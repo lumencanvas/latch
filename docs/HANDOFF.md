@@ -38,6 +38,10 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   (plan §9 decision 8). Desktop check recipe: `npx electron-vite dev -- --remote-debugging-port=9229`,
   then Runtime.evaluate over CDP with `userGesture: true` (renderer root is src/renderer, so import
   `/utils/platform.ts`, not `/src/renderer/...`). HID cancel resolves `requestDevice` with `[]`.
+- **E9:** output surface + `blitToCanvas`. Engine GC (all node state) runs only on graph
+  changes while running or at the next Play, so a node deleted while stopped is freed then.
+  Output windows (2.2) must close on delete while stopped, so they need their own trigger.
+  Don't press Play in the maintainer's own "Untitled Flow" during checks (webcam + audio).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

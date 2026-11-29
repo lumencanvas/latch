@@ -3,6 +3,8 @@ import type { NodeDefinition } from '@/stores/nodes'
 import * as THREE from 'three'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { gcOutputSurfaces, updateOutputSurface } from '@/services/output/surface'
+import { defineLifecycle } from '@/engine/nodeState'
 import { canvasTextureCache } from '../../visual/shared'
 
 import { markRaw } from 'vue'
@@ -39,6 +41,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   if (!textureInput) {
     outputs.set('_input_texture', null)
+    updateOutputSurface(ctx.nodeId, null)
     return outputs
   }
 
@@ -65,13 +68,18 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   } else {
     // Unknown type - return null
     outputs.set('_input_texture', null)
+    updateOutputSurface(ctx.nodeId, null)
     return outputs
   }
 
-  // Store the texture - PixiJS display component will render it directly
-  // No more CPU-GPU roundtrip via renderToCanvas()
   outputs.set('_input_texture', outputTexture)
+  // One full-resolution GPU copy per frame into the output surface (E9); the preview, the
+  // Control Panel and output windows draw from it.
+  updateOutputSurface(ctx.nodeId, outputTexture)
   return outputs
 }
+
+// Surfaces keep their last frame through Stop; free them when their node is deleted.
+defineLifecycle({ label: 'output-surface', gc: gcOutputSurfaces })
 
 export default defineNode({ definition, executor })

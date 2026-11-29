@@ -3,13 +3,11 @@ import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { RotateCcw } from 'lucide-vue-next'
-import * as THREE from 'three'
 import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
-import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { attachPointerSurface } from '@/services/input/pointer'
+import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/services/output/surface'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -53,61 +51,21 @@ function syncCanvasResolution() {
   }
 }
 
+/**
+ * Draw the output surface (E9) into the preview: a scaled 2D copy of the full-resolution frame
+ * the executor already blitted, so no GPU read-back here. The surface outlives this component,
+ * so a preview that remounts (scrolled back into view) shows the last frame at once.
+ */
 function updatePreview() {
   const c = previewCanvas.value
   if (!c) return
   syncCanvasResolution()
-  const ctx = c.getContext('2d')
-  if (!ctx) return
-
-  const engine = getExecutionEngine()
-  const texture = engine.getNodeTexture(props.id) as THREE.Texture | null
-
-  if (!texture || !(texture instanceof THREE.Texture)) {
-    ctx.fillStyle = '#1a1a1a'
-    ctx.fillRect(0, 0, c.width, c.height)
-    ctx.fillStyle = '#999' // 'No Input' placeholder: #666 on #1a1a1a was 3.1:1 (canvas-drawn, must be literal)
-    ctx.font = `${14 * dpr}px monospace`
-    ctx.textAlign = 'center'
-    ctx.fillText('No Input', c.width / 2, c.height / 2)
-    return
-  }
-
-  // Canvas/video-backed textures draw directly (avoids a WebGL round-trip).
-  const img = texture.image
-  if (img instanceof HTMLCanvasElement || img instanceof HTMLVideoElement) {
-    const srcW = img instanceof HTMLCanvasElement ? img.width : img.videoWidth
-    const srcH = img instanceof HTMLCanvasElement ? img.height : img.videoHeight
-    if (srcW > 0 && srcH > 0) inputResolution.value = { w: srcW, h: srcH }
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(img, 0, 0, c.width, c.height)
-    return
-  }
-
-  if (texture.image) {
-    const image = texture.image as { width?: number; height?: number; videoWidth?: number; videoHeight?: number }
-    const srcW = image.width ?? image.videoWidth ?? 0
-    const srcH = image.height ?? image.videoHeight ?? 0
-    if (srcW > 0 && srcH > 0) inputResolution.value = { w: srcW, h: srcH }
-  }
-  getThreeShaderRenderer().renderToCanvas(texture, c)
+  const surface = peekOutputSurface(props.id)
+  if (surface?.hasFrame) inputResolution.value = { w: surface.canvas.width, h: surface.canvas.height }
+  drawOutputSurface(props.id, c, dpr)
 }
 
-// Animation loop
-let animationFrame: number | null = null
-function startLoop() {
-  const loop = () => {
-    if (runtimeStore.isRunning) updatePreview()
-    animationFrame = requestAnimationFrame(loop)
-  }
-  loop()
-}
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
-}
+let unsubscribeSurface: (() => void) | null = null
 
 // ---- Drag-to-resize ----
 const resizing = ref(false)
@@ -165,13 +123,13 @@ onMounted(() => {
   if (previewCanvas.value) {
     syncCanvasResolution()
     updatePreview()
-    startLoop()
+    unsubscribeSurface = subscribeOutputSurface(props.id, updatePreview)
     detachPointer = attachPointerSurface(previewCanvas.value, 'main-output')
   }
 })
 onUnmounted(() => {
   detachPointer?.()
-  stopLoop()
+  unsubscribeSurface?.()
   window.removeEventListener('pointermove', onResizeMove)
   window.removeEventListener('pointerup', onResizeEnd)
 })

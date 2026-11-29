@@ -16,10 +16,8 @@ import WaveformEditor from '@/components/controls/WaveformEditor.vue'
 import PianoKeyboard from '@/components/controls/PianoKeyboard.vue'
 import GamepadDisplay from '@/components/controls/GamepadDisplay.vue'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
-import * as THREE from 'three'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
-import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { attachPointerSurface } from '@/services/input/pointer'
+import { drawOutputSurface, subscribeOutputSurface } from '@/services/output/surface'
 
 const uiStore = useUIStore()
 const flowsStore = useFlowsStore()
@@ -594,87 +592,43 @@ function stopScopeLoop() {
   }
 }
 
-// Main-output canvas handling
+// Main-output canvas handling: each tile draws the output surface (E9) whenever it changes,
+// so there is no second render loop or GPU read-back here.
 const outputCanvases = ref<Map<string, HTMLCanvasElement>>(new Map())
-let outputAnimationFrame: number | null = null
+const outputSurfaceUnsub = new Map<string, () => void>()
 
 // Output tiles are pointer surfaces too, so shaders' iMouse follows touches here (E7).
 const outputPointerDetach = new Map<string, () => void>()
 
 function registerOutputCanvas(nodeId: string, canvas: HTMLCanvasElement | null) {
   if (canvas) {
+    const known = outputCanvases.value.get(nodeId) === canvas
     outputCanvases.value.set(nodeId, canvas)
     if (!outputPointerDetach.has(nodeId)) outputPointerDetach.set(nodeId, attachPointerSurface(canvas, 'control-panel'))
+    if (!known) {
+      outputSurfaceUnsub.get(nodeId)?.()
+      outputSurfaceUnsub.set(nodeId, subscribeOutputSurface(nodeId, () => drawOutputSurface(nodeId, canvas)))
+      drawOutputSurface(nodeId, canvas)
+    }
   } else {
     outputCanvases.value.delete(nodeId)
     outputPointerDetach.get(nodeId)?.()
     outputPointerDetach.delete(nodeId)
+    outputSurfaceUnsub.get(nodeId)?.()
+    outputSurfaceUnsub.delete(nodeId)
   }
 }
 
-function updateOutputPreviews() {
-  if (outputCanvases.value.size === 0) {
-    outputAnimationFrame = null
-    return
-  }
-
-  for (const [nodeId, canvas] of outputCanvases.value) {
-    const ctx = canvas.getContext('2d')
-    if (!ctx) continue
-
-    try {
-      // Get texture directly from execution engine
-      const engine = getExecutionEngine()
-      const texture = engine.getNodeTexture(nodeId) as THREE.Texture | null
-
-      if (!texture || !(texture instanceof THREE.Texture)) {
-        // No input - draw placeholder
-        ctx.fillStyle = '#1a1a1a'
-        ctx.fillRect(0, 0, canvas.width, canvas.height)
-        ctx.fillStyle = '#666'
-        ctx.font = '12px monospace'
-        ctx.textAlign = 'center'
-        ctx.fillText('No Input', canvas.width / 2, canvas.height / 2)
-        continue
-      }
-
-      // Use ThreeShaderRenderer's renderToCanvas
-      const threeRenderer = getThreeShaderRenderer()
-      threeRenderer.renderToCanvas(texture, canvas)
-    } catch {
-      // Draw error placeholder
-      ctx.fillStyle = '#1a1a1a'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-    }
-  }
-
-  if (runtimeStore.isRunning) {
-    outputAnimationFrame = requestAnimationFrame(updateOutputPreviews)
-  } else {
-    outputAnimationFrame = null
-  }
-}
-
-function startOutputLoop() {
-  if (outputAnimationFrame === null && runtimeStore.isRunning && outputCanvases.value.size > 0) {
-    outputAnimationFrame = requestAnimationFrame(updateOutputPreviews)
-  }
-}
-
-function stopOutputLoop() {
-  if (outputAnimationFrame !== null) {
-    cancelAnimationFrame(outputAnimationFrame)
-    outputAnimationFrame = null
-  }
+function disposeOutputTiles() {
+  for (const unsub of outputSurfaceUnsub.values()) unsub()
+  outputSurfaceUnsub.clear()
 }
 
 watch(() => runtimeStore.isRunning, (running) => {
   if (running) {
     startScopeLoop()
-    startOutputLoop()
   } else {
     stopScopeLoop()
-    stopOutputLoop()
   }
 })
 
@@ -718,7 +672,6 @@ onMounted(() => {
   if (runtimeStore.isRunning) {
     nextTick(() => {
       startScopeLoop()
-      startOutputLoop()
     })
   }
 
@@ -743,7 +696,7 @@ onUnmounted(() => {
   window.removeEventListener('pointerup', onPointerUp)
   window.removeEventListener('pointercancel', onPointerUp)
   stopScopeLoop()
-  stopOutputLoop()
+  disposeOutputTiles()
   for (const detach of outputPointerDetach.values()) detach()
   outputPointerDetach.clear()
   resizeObserver?.disconnect()

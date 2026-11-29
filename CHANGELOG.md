@@ -9,6 +9,7 @@
 - **Shaders follow the mouse:** drag or touch Main Output's preview (or the Control Panel's output) and shaders get `iMouse` exactly as on Shadertoy, so pasted Shadertoy code that uses the mouse now works. New example: **Touch the Light**. The preview no longer drags the node; move it by its header.
 - Groundwork for the coming texture effects: effect presets can have mode switches, on/off toggles, colour lists, several passes, or no source at all.
 - **Desktop app:** screen capture works through a picker of your screens and windows (nothing is shared unless you pick one), WebHID devices such as a Stream Deck get a device chooser, and output windows can ask which display to open on. Nodes can now say when a browser feature they need (motion, screen capture, WebHID, WebXR, file access, recording, wake lock, location) is missing, and why.
+- **Smoother output preview:** Main Output and the Control Panel now show every frame at full resolution, copied on the GPU, instead of reading pixels back at up to 30 fps. Scrolling the Output node off the canvas and back keeps its last frame.
 
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room
 

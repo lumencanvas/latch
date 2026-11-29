@@ -141,6 +141,7 @@ export class ThreeShaderRenderer {
 
   // Cached display material for renderToCanvas
   private displayMaterial: THREE.MeshBasicMaterial | null = null
+  private blitMaterial: THREE.ShaderMaterial | null = null
 
   // Track if we're using a shared renderer (from UnifiedRenderer)
   private _usesSharedRenderer = false
@@ -818,6 +819,82 @@ export class ThreeShaderRenderer {
   }
 
   /**
+   * Copy a texture into a 2D canvas at the texture's own size, on the GPU (the output surface,
+   * E9): DOM-backed sources draw straight across; anything else is drawn into this renderer's
+   * canvas and copied with drawImage. No readPixels, so no GPU→CPU stall. The canvas only
+   * grows, and a viewport picks the area, so outputs of different sizes don't reallocate it.
+   * Returns false when the texture has nothing to show yet.
+   */
+  blitToCanvas(texture: THREE.Texture, target: HTMLCanvasElement): boolean {
+    if (this._contextLost || !texture) return false
+    const ctx = target.getContext('2d')
+    if (!ctx) return false
+    const fit = (w: number, h: number) => {
+      if (target.width !== w) target.width = w
+      if (target.height !== h) target.height = h
+    }
+
+    const img = texture.image as unknown
+    // Video textures don't upload in this context (they sample black), so draw the element.
+    if (img instanceof HTMLVideoElement) {
+      if (img.readyState < 2 || !img.videoWidth) return false
+      fit(img.videoWidth, img.videoHeight)
+      ctx.drawImage(img, 0, 0)
+      return true
+    }
+    if (
+      img instanceof HTMLCanvasElement ||
+      img instanceof HTMLImageElement ||
+      (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) ||
+      (typeof OffscreenCanvas !== 'undefined' && img instanceof OffscreenCanvas)
+    ) {
+      const w = img instanceof HTMLImageElement ? img.naturalWidth : img.width
+      const h = img instanceof HTMLImageElement ? img.naturalHeight : img.height
+      if (!w || !h) return false
+      fit(w, h)
+      ctx.clearRect(0, 0, w, h)
+      ctx.drawImage(img, 0, 0)
+      return true
+    }
+
+    // Render-target and data textures: { width, height } on image.
+    const size = img as { width?: number; height?: number } | null
+    const w = size?.width ?? 0
+    const h = size?.height ?? 0
+    if (!w || !h) return false
+
+    if (!this.blitMaterial) {
+      this.blitMaterial = new THREE.ShaderMaterial({
+        vertexShader: EFFECT_VERTEX_SHADER,
+        // Raw copy (the renderer outputs linear, so no colour conversion), premultiplied so
+        // drawImage composites alpha (keyed areas) correctly.
+        fragmentShader: `uniform sampler2D map;\nvarying vec2 vUv;\nvoid main() { vec4 c = texture2D(map, vUv); gl_FragColor = vec4(c.rgb * c.a, c.a); }`,
+        uniforms: { map: { value: null } },
+        depthTest: false,
+        depthWrite: false,
+      })
+    }
+    this.blitMaterial.uniforms.map.value = texture
+
+    const cw = Math.max(this.canvas.width, w)
+    const ch = Math.max(this.canvas.height, h)
+    if (cw !== this.canvas.width || ch !== this.canvas.height) this.renderer.setSize(cw, ch, false)
+
+    this.quad.material = this.blitMaterial
+    this.renderer.setRenderTarget(null)
+    this.renderer.setViewport(0, 0, w, h)
+    this.renderer.render(this.scene, this.camera)
+    this.renderer.setViewport(0, 0, cw, ch)
+    this.blitMaterial.uniforms.map.value = null
+
+    fit(w, h)
+    ctx.clearRect(0, 0, w, h)
+    // GL's viewport sits at the bottom left; the canvas copy reads top-down.
+    ctx.drawImage(this.canvas, 0, ch - h, w, h, 0, 0, w, h)
+    return true
+  }
+
+  /**
    * Get or create a render target for a node
    */
   private getOrCreateRenderTarget(
@@ -1086,6 +1163,7 @@ export class ThreeShaderRenderer {
     this.effectShaders.clear()
 
     // Dispose display material
+    this.blitMaterial?.dispose()
     if (this.displayMaterial) {
       this.displayMaterial.dispose()
       this.displayMaterial = null
