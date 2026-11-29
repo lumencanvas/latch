@@ -58,11 +58,15 @@ function walk(dir, out = []) {
   return out
 }
 
-/** Every node id currently registered (parsed from the node.ts/nodes.ts sources). */
+/**
+ * Every node id currently registered (parsed from the node.ts/nodes.ts sources). Port and control
+ * entries also have an `id`, always followed by `type:` (`{ id: 'feedback', type: 'number' }`), so
+ * those are skipped: a control named like a new node (the audio Delay's `feedback`) isn't a clash.
+ */
 function existingIds() {
   const ids = new Set()
   for (const file of walk(REGISTRY)) {
-    for (const m of readFileSync(file, 'utf8').matchAll(/\bid:\s*['"]([^'"]+)['"]/g)) ids.add(m[1])
+    for (const m of readFileSync(file, 'utf8').matchAll(/\bid:\s*['"]([^'"]+)['"](?!\s*,\s*type\s*:)/g)) ids.add(m[1])
   }
   return ids
 }
