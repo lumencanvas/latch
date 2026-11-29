@@ -1,8 +1,50 @@
 <script setup lang="ts">
+import { ref, nextTick, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useUIStore } from '@/stores/ui'
 import { APP_VERSION } from '@/version'
 
 const uiStore = useUIStore()
+
+// The production build writes THIRD_PARTY_LICENSES.txt next to index.html
+// (scripts/thirdPartyLicenses.ts). Shown in place rather than in a new window, because the
+// desktop app blocks popups from its own origin.
+const LICENSES_URL = '/THIRD_PARTY_LICENSES.txt'
+const licencesOpen = ref(false)
+const licencesText = ref<string | null>(null)
+const licencesError = ref<string | null>(null)
+const licencesToggle = ref<HTMLButtonElement | null>(null)
+
+async function loadLicences() {
+  if (licencesText.value !== null) return
+  try {
+    const res = await fetch(LICENSES_URL)
+    // The dev server answers unknown paths with index.html.
+    if (!res.ok || (res.headers.get('content-type') ?? '').includes('text/html')) {
+      throw new Error('missing')
+    }
+    licencesText.value = await res.text()
+    licencesError.value = null
+  } catch {
+    licencesError.value = 'The licence list is written by the production build (npm run build), so it is missing in development.'
+  }
+}
+
+function toggleLicences() {
+  licencesOpen.value = !licencesOpen.value
+  if (licencesOpen.value) void loadLicences()
+}
+
+const route = useRoute()
+onMounted(async () => {
+  if (route?.hash !== '#licences') return
+  licencesOpen.value = true
+  await loadLicences()
+  await nextTick()
+  // Arriving from Help: scroll once the text is in (the page is too short before), and focus.
+  licencesToggle.value?.scrollIntoView?.({ block: 'start' })
+  licencesToggle.value?.focus({ preventScroll: true })
+})
 </script>
 
 <template>
@@ -92,6 +134,40 @@ const uiStore = useUIStore()
           Live Art Tool for Creative Humans<br><br>
           Created by LumenCanvas - 2026
         </p>
+        <button
+          id="licences"
+          ref="licencesToggle"
+          type="button"
+          class="licences-toggle"
+          :aria-expanded="licencesOpen"
+          aria-controls="licences-text"
+          @click="toggleLicences"
+        >
+          {{ licencesOpen ? 'Hide' : 'Show' }} open-source licences
+        </button>
+        <div
+          v-if="licencesOpen"
+          id="licences-text"
+        >
+          <p
+            v-if="licencesError"
+            class="about-text"
+          >
+            {{ licencesError }}
+          </p>
+          <p
+            v-else-if="licencesText === null"
+            class="about-text"
+          >
+            Loading…
+          </p>
+          <pre
+            v-else
+            class="licences-text"
+            tabindex="0"
+            aria-label="Open-source licences"
+          >{{ licencesText }}</pre>
+        </div>
       </section>
     </div>
   </div>
@@ -166,5 +242,38 @@ const uiStore = useUIStore()
   font-size: var(--font-size-sm);
   color: var(--color-neutral-500);
   line-height: var(--line-height-relaxed);
+}
+
+.licences-toggle {
+  margin: var(--space-4) 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: 1px solid var(--color-neutral-300);
+  color: var(--color-neutral-700);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.licences-toggle:hover {
+  border-color: var(--color-neutral-500);
+}
+
+.licences-toggle:focus-visible,
+.licences-text:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 2px;
+}
+
+.licences-text {
+  max-height: 50vh;
+  overflow: auto;
+  padding: var(--space-3);
+  background: var(--color-neutral-50);
+  border: 1px solid var(--color-neutral-200);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-700);
+  white-space: pre-wrap;
 }
 </style>

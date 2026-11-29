@@ -4,6 +4,7 @@
 
 - **Deleted shader and effect nodes now free their GPU memory.** Each one used to keep its full-resolution render target until the page reloaded.
 - Updated the AI model records, weight store and device probe libraries (`@hackbuild/models` 0.2.3, `weights` 0.1.3, `ai-env` 0.1.2) and removed the unused `meyda` dependency.
+- **Open-source licences are listed in the app:** Help → Open-source licences shows the licence and notice text of every library LATCH bundles, written by each build. The build now fails if a dependency's licence can't ship inside MIT-licensed LATCH.
 
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room
 

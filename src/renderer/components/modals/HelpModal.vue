@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { X, HelpCircle, MousePointerClick, Cable, Play, ExternalLink } from 'lucide-vue-next'
+import { useRouter } from 'vue-router'
+import { X, HelpCircle, MousePointerClick, Cable, Play, ExternalLink, Scale } from 'lucide-vue-next'
 import { useUIStore } from '@/stores/ui'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 
@@ -15,6 +16,14 @@ const { onKeydown } = useDialogA11y({
 
 function close() {
   uiStore.closeHelp()
+}
+
+const router = useRouter()
+
+// Settings has no other entry point in the UI, so Help is where people find the notices.
+function openLicences() {
+  close()
+  void router?.push({ name: 'settings', hash: '#licences' })
 }
 
 // Show the platform-correct modifier glyph so the cheat sheet matches the real bindings.
@@ -167,6 +176,14 @@ const groups = computed(() => [
               <ExternalLink :size="14" />
               <span>Full docs &amp; guides at latch.design</span>
             </a>
+            <button
+              type="button"
+              class="docs-link"
+              @click="openLicences"
+            >
+              <Scale :size="14" />
+              <span>Open-source licences</span>
+            </button>
           </div>
         </div>
       </div>
@@ -350,6 +367,14 @@ kbd {
   color: var(--color-neutral-700);
   font-size: var(--font-size-xs);
   text-decoration: none;
+}
+.docs-link + .docs-link {
+  margin-left: var(--space-2);
+}
+button.docs-link {
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
 }
 .docs-link:hover {
   border-color: var(--color-neutral-400);

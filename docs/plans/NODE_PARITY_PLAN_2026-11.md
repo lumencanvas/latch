@@ -1,6 +1,6 @@
 # Node and feature parity plan: what TouchDesigner, Max, Pd and Node-RED have that LATCH doesn't (2026-11-29, rev. 2)
 
-Status: **rev. 2, audited. In progress on branch `node-parity`: E0, E2 done (2026-11-29); see §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
+Status: **rev. 2, audited. In progress on branch `node-parity`: E0, E2, E14 done (2026-11-29); see §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
 
 Goal: close the useful gaps between LATCH and TouchDesigner, Max/MSP, Pure Data and Node-RED,
 using our own libraries first (bellows, `@hackbuild/*`, CLASP, CONDUYT) and proven open-source
@@ -101,7 +101,7 @@ These shape the plan.
 9. **`docs/nodes/*.md` is hand-maintained and stale.** No entry for RGB Shift FX, Kaleidoscope, Blob Track, Bellows Workstation, Point Stream or Euclidean.
 10. **`meyda` is a dependency nothing imports.**
 11. **Effect presets support only float and vec3 uniforms, single pass, with a source required** (`runImageFx`, `ShaderPresets.ts:19-27`). `ShaderPresets.ts` is 1,101 lines.
-12. **No third-party licence notices ship,** although Apache-2.0 code (onnxruntime-web, transformers.js) is bundled today.
+12. **Third-party notices were incomplete** (fixed by E14): only bellows-voice's extra notices shipped (`public/THIRD_PARTY_NOTICES.md`), although Apache-2.0 code is bundled (transformers.js, MediaPipe tasks, WebLLM, Dexie, the WebMCP polyfill, and the vendored OpenCV.js). onnxruntime-web is MIT, not Apache.
 13. **bellowsjs is lazy-loaded** (`import('bellowsjs')` in `bellowsManager.ts:168`). A `node.ts` that value-imports it would pull its DSP into the boot bundle.
 14. **CLASP bridge facts:**
 
@@ -228,7 +228,7 @@ components/…                       presentation; the `ui` schema first, a `com
 | E11 | **Audio tap.** `services/audio/tap.ts`: an AudioWorklet that delivers gap-free sample blocks (a ring buffer on a SharedArrayBuffer; the app is cross-origin isolated). | bellows analysers (`OnsetDetector`, `LoudnessMeter`, `ChromaAnalyzer`) need contiguous `push()` blocks. `AnalyserNode` snapshots overlap and skip. | M |
 | E12 | **Runtime override layer.** Scene morphs, MIDI CC and recorded control motion write to an override map the executors read (`ctx` resolves override → input → control). The store is written only on release or commit. | Writing `updateNodeData` every frame churns reactivity, autosave and undo (`flows.ts:556`). | M |
 | E13 | **Engine error events.** A hook that fires when a node's error appears or changes, on a reserved channel, not `MessageBus`'s user names. | `MessageBus.send` drops repeated equal values, and soft `_error`s are re-reported every frame. | S |
-| E14 | **Third-party notices.** Add `rollup-plugin-license` (MIT, works with LATCH's Vite 5.4) to write `THIRD_PARTY_LICENSES.txt`, shown under Settings → About. | §1 bug 12. Apache-2.0 (onnxruntime, transformers, Rapier, browser-fs-access) and BSD-2 (suncalc) require notices. | S |
+| E14 ✅ | **Third-party notices (done).** `scripts/thirdPartyLicenses.ts` runs `rollup-plugin-license` in the main build and in each worker build (Vite builds workers separately) and writes one `THIRD_PARTY_LICENSES.txt` into the web and Electron renderer outputs: licence and NOTICE texts for every bundled package, the standard text where a package ships none (MediaPipe, onnxruntime, `@clasp-to/core`), plus OpenCV.js and bellows-voice's notices. The build fails if a package's only licence is copyleft or non-commercial. Shown in place under Settings → About (the desktop app blocks app-origin popups); Settings had no entry point, so Help links to it. | §1 bug 12. Later Apache-2.0 (Rapier, browser-fs-access) and BSD-2 (suncalc) additions are picked up automatically. | S |
 
 ---
 
@@ -846,7 +846,7 @@ The order follows the dependencies:
 |---|---|---|---|---|
 | E0 | Render-target leak | GC by prefix, delete test | 0 (M0) | **done** |
 | E2 | hackbuild upgrades | `@hackbuild/models` 0.2.3, `weights` 0.1.3, `ai-env` 0.1.2; `meyda` removed | 0 | **done** |
-| E14 | Licence notices | `THIRD_PARTY_LICENSES.txt`, Settings → About | 0 | todo |
+| E14 | Licence notices | `THIRD_PARTY_LICENSES.txt`, Settings → About (linked from Help), licence allow-list in the build | 0 | **done** |
 | E6 | Docs generator | `npm run docs:nodes`, staleness test | 0 | todo |
 | E7 | Pointer / iMouse | `services/input/pointer.ts` | 0 | todo |
 | E8 | Effect schema | `select`/`bool`/`color[]` uniforms, `generator`, `passes` | 0 | todo |

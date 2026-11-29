@@ -16,6 +16,12 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   through the worker. To run an AI node in a check, load its model in the Model Manager first
   (the node says "Model not loaded" otherwise); `runtime.start()` alone doesn't start the engine,
   press Play.
+- **E14:** `scripts/thirdPartyLicenses.ts` writes `THIRD_PARTY_LICENSES.txt` on `vite build` and
+  `electron-vite build` (35 packages incl. worker deps + OpenCV.js + bellows-voice notices);
+  allow-list fails the build on GPL/AGPL/LGPL/MPL/SSPL/Prosperity/NC. Settings → About shows it in
+  place; Help has the only link to /settings. Dev has no file (Settings says so). Checked on
+  `vite preview` in Chrome. `tsc -p tsconfig.node.json` has 3 old errors in electron.vite.config.ts
+  (not part of `npm run typecheck`).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

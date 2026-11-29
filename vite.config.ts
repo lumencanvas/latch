@@ -1,10 +1,16 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
+import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
+
+const licenses = thirdPartyLicenses(__dirname)
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [vue()],
+  // Writes dist/web/THIRD_PARTY_LICENSES.txt (shown under Settings → About); workers are
+  // separate Rollup builds, so they get the collector too.
+  plugins: [vue(), ...licenses.plugins],
+  worker: { plugins: licenses.workerPlugins },
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src/renderer'),
