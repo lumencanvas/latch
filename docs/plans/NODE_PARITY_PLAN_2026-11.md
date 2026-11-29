@@ -861,7 +861,7 @@ The order follows the dependencies:
 | E11–E13 | Audio tap, override layer, error events | moved to the phases that first need them: E12 with Phase 2 (presets, MIDI learn), E11 with Phase 3 (audio analysis), E13 with Phase 4 (Catch Errors) | 2–4 | moved |
 | E1 | three 0.187 | visual smoke of 3D and shader examples | 0 | **done** |
 | 1.1 | Feedback and delay | `feedback`, `frame-delay`; example Echo Tunnel | 1 | **done** |
-| 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | todo |
+| 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | in progress: geometry done (crop, tile, mirror, lens) |
 | 1.3 | Inputs | `pointer`, `device-motion`, `screen-capture`, `clock`, `location`, keep-awake | 1 | todo |
 | 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | todo |
 | 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | todo |

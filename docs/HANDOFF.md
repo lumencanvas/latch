@@ -65,6 +65,10 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   (`peekOutputSurface`) for content, Stop; delete the flows with `flowStorage.delete` + store.
 - **Phase 1.1:** `feedback` + `frame-delay` (+ Echo Tunnel). `compileFxMaterial` in visual/shared
   is the per-stage compile cache for custom executors. Next: 1.2 texture pack (fx files per effect).
+- **Phase 1.2 (in progress):** geometry batch done. Per effect: `services/visual/fx/<name>.ts` +
+  thin node folder (generated from a JSON spec by a scratchpad script; same template every time) +
+  3-line test via `tests/helpers/fxNodeTest.ts`. Real compile + 1080p timing in Chrome:
+  `(await import('/src/renderer/dev/fxCheck.ts')).checkAllEffects()` (~0.1 ms/pass so far).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

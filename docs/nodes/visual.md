@@ -378,6 +378,56 @@ Maps a 0–1 input to a colour by sampling a gradient palette — the colour equ
 
 ---
 
+## Crop FX
+
+Keeps a rectangle of the image, cut in from each edge.
+
+### Info
+
+Cuts each edge in by a fraction of the frame. Fill stretches what is left to the full frame; In place keeps it where it was and clears the rest, ready to layer with Blend.
+
+**Tips:**
+- Animate Left and Right together with an LFO for a letterbox that breathes.
+- Use In place with Blend to cut a window in one image over another.
+
+**Works well with:** [Transform 2D](#transform-2d), [Blend](#blend), [Tile FX](#tile-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-crop` |
+| **Icon** | `crop` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, crop, crop top, cut, frame, trim, jit.matrix srcdim, video, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_left` | `number` | Left |
+| `u_right` | `number` | Right |
+| `u_top` | `number` | Top |
+| `u_bottom` | `number` | Bottom |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_left` | `slider` | `0.1` | 0 – 0.49, step 0.005 | Left |
+| `u_right` | `slider` | `0.1` | 0 – 0.49, step 0.005 | Right |
+| `u_top` | `slider` | `0.1` | 0 – 0.49, step 0.005 | Top |
+| `u_bottom` | `slider` | `0.1` | 0 – 0.49, step 0.005 | Bottom |
+| `u_mode` | `select` | `fill` | `fill`, `inplace` | Mode |
+
+---
+
 ## CV Background Subtraction
 
 Isolate moving foreground from a static background (OpenCV.js MOG2)
@@ -909,6 +959,93 @@ Reflects the source into radial mirror segments for a kaleidoscope effect. Segme
 
 ---
 
+## Lens FX
+
+Bends the image like a lens: barrel (fisheye) or pincushion.
+
+### Info
+
+Distorts the image radially. A positive Amount bulges it like a fisheye (barrel); a negative one pinches it (pincushion). Zoom crops back in to hide the edges.
+
+**Tips:**
+- A small negative Amount undoes the barrel of a wide webcam lens.
+- Wire an audio level into Amount for a bass-driven bulge.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Crop FX](#crop-fx), [Shader](#shader), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-lens` |
+| **Icon** | `aperture` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, lens, lens distort top, fisheye, barrel, pincushion, distortion, jit.gl.pix, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_amount` | `number` | Amount (barrel + / pinch −) |
+| `u_zoom` | `number` | Zoom (×) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_amount` | `slider` | `0.4` | -1 – 1, step 0.01 | Amount (barrel + / pinch −) |
+| `u_zoom` | `slider` | `1` | 0.5 – 2, step 0.01 | Zoom (×) |
+
+---
+
+## Mirror FX
+
+Reflects one half of the image onto the other half, or one quarter onto all four.
+
+### Info
+
+Keeps one half (left, right, top or bottom) and mirrors it onto the other, for instant symmetry; Top-left quarter mirrors one corner onto all four.
+
+**Tips:**
+- Mirror a webcam left half for a symmetric face.
+- For more than four mirrors, use Kaleidoscope FX.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Kaleidoscope FX](#kaleidoscope-fx), [Tile FX](#tile-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-mirror` |
+| **Icon** | `flip-horizontal-2` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, mirror, mirror top, flip, symmetry, reflect, kaleidoscope, jit.dimmap, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_mode` | `select` | `left` | `left`, `right`, `top`, `bottom`, `quad` | Keep |
+
+---
+
 ## Pixelate FX
 
 Mosaic / pixelation effect by quantizing UV coordinates.
@@ -1308,6 +1445,52 @@ None.
 ### Implementation
 Renders the input texture to the node's preview area. Used for debugging/monitoring visual pipelines.
 <!-- /notes -->
+
+---
+
+## Tile FX
+
+Repeats the image in a grid, optionally mirroring every other tile.
+
+### Info
+
+Repeats the source Across × Down times. Mirror tiles flips every other one so the edges meet seamlessly, like a kaleidoscope on a grid.
+
+**Tips:**
+- Mirror tiles with a moving source makes a seamless wallpaper.
+- Wire a counter into Across for a grid that grows on each beat.
+
+**Works well with:** [Kaleidoscope FX](#kaleidoscope-fx), [Mirror FX](#mirror-fx), [Shader](#shader), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-tile` |
+| **Icon** | `grid-3x3` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, tile, tile top, repeat, grid, wallpaper, jit.repos, pattern, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_count_x` | `number` | Across |
+| `u_count_y` | `number` | Down |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_count_x` | `slider` | `3` | 1 – 16, step 1 | Across |
+| `u_count_y` | `slider` | `3` | 1 – 16, step 1 | Down |
+| `u_mirror` | `toggle` | `false` |  | Mirror tiles |
 
 ---
 

@@ -27,7 +27,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 20 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 39 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
-| [Visual](./visual.md) | 30 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
+| [Visual](./visual.md) | 34 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 6 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 33 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 282 nodes in 19 categories.**
+**Total: 286 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -215,6 +215,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Color](./visual.md#color) | Create RGBA color value |
 | [Color Correction](./visual.md#color-correction) | Adjust brightness, contrast, saturation, hue, and gamma |
 | [Color Ramp](./visual.md#color-ramp) | Map a 0–1 value to a colour via a gradient palette (colormap) |
+| [Crop FX](./visual.md#crop-fx) | Keeps a rectangle of the image, cut in from each edge. |
 | [CV Background Subtraction](./visual.md#cv-background-subtraction) | Isolate moving foreground from a static background (OpenCV.js MOG2) |
 | [CV Blur](./visual.md#cv-blur) | Gaussian or median blur with OpenCV.js |
 | [CV Optical Flow](./visual.md#cv-optical-flow) | Dense Farneback optical flow visualized as a motion field |
@@ -226,6 +227,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Glitch FX](./visual.md#glitch-fx) | Digital glitch / datamosh effect — block displacement and RGB tearing. |
 | [Image Loader](./visual.md#image-loader) | Load images from URL, file, or asset library |
 | [Kaleidoscope FX](./visual.md#kaleidoscope-fx) | Mirror-segment kaleidoscope symmetry. |
+| [Lens FX](./visual.md#lens-fx) | Bends the image like a lens: barrel (fisheye) or pincushion. |
+| [Mirror FX](./visual.md#mirror-fx) | Reflects one half of the image onto the other half, or one quarter onto all four. |
 | [Pixelate FX](./visual.md#pixelate-fx) | Mosaic / pixelation effect by quantizing UV coordinates. |
 | [Posterize FX](./visual.md#posterize-fx) | Quantize colors into a small number of discrete bands. |
 | [RGB Shift FX](./visual.md#rgb-shift-fx) | Chromatic aberration — separates the red/green/blue channels. |
@@ -234,6 +237,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Snapshot](./visual.md#snapshot) | Latch and hold a still frame from any texture feed on trigger |
 | [Text Overlay](./visual.md#text-overlay) | Draw text and live numbers over a texture: scores, captions, titles |
 | [Texture Display](./visual.md#texture-display) | Display texture on canvas |
+| [Tile FX](./visual.md#tile-fx) | Repeats the image in a grid, optionally mirroring every other tile. |
 | [Tracking Overlay](./visual.md#tracking-overlay) | Draws hand, body or face tracking over the video as a styled overlay (tech HUD, neon, dots) |
 | [Transform 2D](./visual.md#transform-2d) | Apply 2D transforms (scale, rotate, translate) |
 | [Video Player](./visual.md#video-player) | Play video from URL or file |
