@@ -711,6 +711,98 @@ Applies a 4×4 ordered (Bayer) dither pattern while quantizing colors, for a cla
 
 ---
 
+## Edges FX
+
+Finds edges and draws them white on black (GPU Sobel).
+
+### Info
+
+Detects edges with a Sobel filter on the GPU and shows them as white lines on black. Threshold sets how strong an edge must be to show. It is the Edge Detection shader preset as a node; CV Canny gives thinner, cleaner lines through OpenCV.
+
+**Tips:**
+- Blend the edges over the original in Screen mode for a comic look.
+- Lower Threshold for more detail, raise it to keep only bold outlines.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Blend](#blend), [CV Canny Edges](./opencv.md#cv-canny-edges), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-edges` |
+| **Icon** | `scan-line` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, edges, edge top, sobel, outline, line art, contour, jit.sobel, canny |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_threshold` | `number` | Threshold |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_threshold` | `slider` | `0.1` | 0 – 1, step 0.01 | Threshold |
+
+---
+
+## Emboss FX
+
+Turns the image into a raised relief lit from one side.
+
+### Info
+
+Shades the image as if its brightness were height, lit from Light angle: edges facing the light brighten, those facing away darken, and flat areas turn mid grey. Colour blends the source colour back in.
+
+**Tips:**
+- Rotate the light with an LFO for a slowly turning relief.
+- Raise Size for broad, soft relief; keep it at 1 for crisp engraved lines.
+
+**Works well with:** [Edges FX](#edges-fx), [Normal Map FX](#normal-map-fx), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-emboss` |
+| **Icon** | `mountain` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, emboss, emboss top, relief, bevel, stamp, 3d look, jit.fx, texture |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_strength` | `number` | Strength |
+| `u_angle` | `number` | Light angle (°) |
+| `u_size` | `number` | Size (px) |
+| `u_color_mix` | `number` | Colour |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_strength` | `slider` | `2` | 0 – 10, step 0.1 | Strength |
+| `u_angle` | `slider` | `135` | 0 – 360, step 1 | Light angle (°) |
+| `u_size` | `slider` | `1` | 0.5 – 6, step 0.1 | Size (px) |
+| `u_color_mix` | `slider` | `0` | 0 – 1, step 0.01 | Colour |
+
+---
+
 ## Emulator
 
 Run a retro game ROM with EmulatorJS — outputs video + audio and takes controller inlets
@@ -1190,6 +1282,50 @@ Keeps one half (left, right, top or bottom) and mirrors it onto the other, for i
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `u_mode` | `select` | `left` | `left`, `right`, `top`, `bottom`, `quad` | Keep |
+
+---
+
+## Normal Map FX
+
+Turns brightness into a normal map for lighting 3D materials.
+
+### Info
+
+Treats brightness as height and outputs the surface direction at each pixel as colour (a tangent-space normal map), the purple-blue image 3D materials use to fake bumps. Strength sets how steep the bumps are.
+
+**Tips:**
+- Feed a noise texture in and wire the output to a 3D material's normal map for a bumpy surface.
+- Turn on Flip green if the bumps look inverted in an engine that uses the DirectX convention.
+
+**Works well with:** [Material 3D](./3d.md#material-3d), [Shader](#shader), [Emboss FX](#emboss-fx), [Render 3D](./3d.md#render-3d)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-normal-map` |
+| **Icon** | `layers-3` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, normal map, normal map top, bump, height map, material, 3d, jit.normalize, texture |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_strength` | `number` | Strength |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_strength` | `slider` | `3` | 0 – 20, step 0.1 | Strength |
+| `u_flip_y` | `toggle` | `false` |  | Flip green (DirectX) |
 
 ---
 

@@ -27,7 +27,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 20 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 39 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
-| [Visual](./visual.md) | 38 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
+| [Visual](./visual.md) | 41 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 6 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 33 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 290 nodes in 19 categories.**
+**Total: 293 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -222,6 +222,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CV Optical Flow](./visual.md#cv-optical-flow) | Dense Farneback optical flow visualized as a motion field |
 | [Displacement](./visual.md#displacement) | Displace texture using displacement map |
 | [Dither FX](./visual.md#dither-fx) | Ordered (Bayer) dithering with color quantization. |
+| [Edges FX](./visual.md#edges-fx) | Finds edges and draws them white on black (GPU Sobel). |
+| [Emboss FX](./visual.md#emboss-fx) | Turns the image into a raised relief lit from one side. |
 | [Emulator](./visual.md#emulator) | Run a retro game ROM with EmulatorJS — outputs video + audio and takes controller inlets |
 | [Feedback FX](./visual.md#feedback-fx) | Trails and echoes: the last frame, zoomed, turned and faded, under the source. |
 | [Frame Delay](./visual.md#frame-delay) | Shows the source as it was a number of frames ago. |
@@ -232,6 +234,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Levels FX](./visual.md#levels-fx) | Sets black and white points and gamma, like Levels in a photo editor. |
 | [Luma Key FX](./visual.md#luma-key-fx) | Makes dark (or bright) areas transparent so layers show through. |
 | [Mirror FX](./visual.md#mirror-fx) | Reflects one half of the image onto the other half, or one quarter onto all four. |
+| [Normal Map FX](./visual.md#normal-map-fx) | Turns brightness into a normal map for lighting 3D materials. |
 | [Pixelate FX](./visual.md#pixelate-fx) | Mosaic / pixelation effect by quantizing UV coordinates. |
 | [Posterize FX](./visual.md#posterize-fx) | Quantize colors into a small number of discrete bands. |
 | [RGB Shift FX](./visual.md#rgb-shift-fx) | Chromatic aberration — separates the red/green/blue channels. |
