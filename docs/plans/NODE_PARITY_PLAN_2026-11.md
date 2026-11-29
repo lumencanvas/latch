@@ -1,6 +1,6 @@
 # Node and feature parity plan: what TouchDesigner, Max, Pd and Node-RED have that LATCH doesn't (2026-11-29, rev. 2)
 
-Status: **rev. 2, audited. In progress on branch `node-parity`: E0, E2, E14, E6 done (2026-11-29); see §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
+Status: **rev. 2, audited. In progress on branch `node-parity`: E0, E2, E14, E6, E7 done (2026-11-29); see §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
 
 Goal: close the useful gaps between LATCH and TouchDesigner, Max/MSP, Pure Data and Node-RED,
 using our own libraries first (bellows, `@hackbuild/*`, CLASP, CONDUYT) and proven open-source
@@ -221,7 +221,7 @@ components/…                       presentation; the `ui` schema first, a `com
 | E4 | **Control Panel.** (a) Move exposed controls and layout from localStorage into the flow (flow state, `PersistedFlow`, `flowStateToDoc`) with a one-time import of existing localStorage entries. (b) An additive `NodeDefinition.performance` field, plus a panel renderer declared with the `ui` schema and a generic fallback, replacing the allow-list and `v-if` chain over time. | §1 bugs 6 and 7. Presets, scenes, bindings and OSC exposure all need (a). | M |
 | E5 | **Widgets and node actions.** Implement the reserved `button`, `gradient`, `curve` and `image` widgets (`stores/nodes.ts:117-120`). Add an additive `NodeSpec.actions: Record<string, (nodeId) => Promise<void> \| void>` that a `button` calls synchronously from its click handler, for permissions, pickers, fullscreen and windows. | §2.3 rule 9. A trigger-bound button is only seen on the next frame, outside the click, and never while stopped. | M |
 | E6 ✅ | **Generated node reference (done).** `src/renderer/utils/nodeDocs.ts` renders each category page's node sections and the README catalog from the definitions, between markers, keeping each file's hand-written intro and closing sections. Per-node notes a definition can't express live in `<!-- notes: <id> -->` blocks and are kept (the old "Implementation" sections were carried over, following nodes that changed category). `tests/unit/docs/nodeDocs.test.ts` fails when a page is stale; `npm run docs:nodes` runs it with `-u` to rewrite them. | §1 bug 9. | S |
-| E7 | **Pointer service and `iMouse`.** `services/input/pointer.ts` keeps a normalised pointer. Each render scales it to that node's resolution in Shadertoy's format (`xy` = current position while down, `zw` = click position, sign = button state). The interactive output area gets `nodrag nopan`. | §1 bug 8. | S–M |
+| E7 ✅ | **Pointer service and `iMouse` (done).** `services/input/pointer.ts` keeps one normalised pointer (0–1, origin bottom left) over registered output surfaces: Main Output's preview (now `nodrag nopan`, `touch-action: none`) and the Control Panel's output tile; output windows register later. `ThreeShaderRenderer` writes `iMouse`/`u_mouse` per render in that node's own pixels, Shadertoy's format (`xy` drag position, `\|zw\|` press position, `z` > 0 while held, `w` > 0 on the press frame only); the press frame is latched once per engine frame in `setTime`, so executors are unchanged. The state also carries hover position, buttons, pressure and pointer type for the 1.3 Mouse & Touch node. Example: Touch the Light. | §1 bug 8. | S–M |
 | E8 | **Effect preset schema.** Add uniform types `select` (→ int), `bool`, `color[]`, plus a `generator` flag (no source) and `passes`, so modes, generators and multi-pass effects fit. One file per effect in `services/visual/fx/`. | §1 bug 11. | M |
 | E9 | **Output surface service.** `services/output/surface.ts` owns one canvas per output at full resolution, filled by a GPU blit each frame, not a synchronous read-back. Main Output's preview, the Control Panel, output windows and the recorder all read it, and it doesn't unmount with the node. | §1 bug 3. Removes the duplicate draw loop. | M |
 | E10 | **Frame driver.** The engine keeps running while hidden if an output window, recorder or schedule is active. A visible output window's animation frame can drive `engine.tick()`. Electron windows set `backgroundThrottling: false`. | §1 bug 2. `ExecutionEngine.ts:889-944`. | M |
@@ -848,7 +848,7 @@ The order follows the dependencies:
 | E2 | hackbuild upgrades | `@hackbuild/models` 0.2.3, `weights` 0.1.3, `ai-env` 0.1.2; `meyda` removed | 0 | **done** |
 | E14 | Licence notices | `THIRD_PARTY_LICENSES.txt`, Settings → About (linked from Help), licence allow-list in the build | 0 | **done** |
 | E6 | Docs generator | `npm run docs:nodes`, staleness test; all 280 nodes documented | 0 | **done** |
-| E7 | Pointer / iMouse | `services/input/pointer.ts` | 0 | todo |
+| E7 | Pointer / iMouse | `services/input/pointer.ts`, Shadertoy `iMouse`, example Touch the Light | 0 | **done** |
 | E8 | Effect schema | `select`/`bool`/`color[]` uniforms, `generator`, `passes` | 0 | todo |
 | E3 | Capabilities | 8 keys + Electron handlers | 0 | todo |
 | E9 | Output surface | `services/output/surface.ts` | 0 | todo |

@@ -995,7 +995,7 @@ Runs custom GLSL fragment shaders with automatic uniform detection. Declared uni
 **Tips:**
 - Start with a preset and modify the code to learn how the uniform-to-port system works.
 - Disable Shadertoy mode if you want to write standard WebGL shaders with your own varying setup.
-- Texture inputs iChannel0 through iChannel3 are always available regardless of what uniforms you declare.
+- iChannel0 to iChannel3 are always available, and iMouse follows a drag on Main Output's preview (Shadertoy's format).
 - Connect a time node to a float uniform for animations that stay in sync with the rest of your flow.
 
 **Works well with:** [Time](./timing.md#time), [LFO](./timing.md#lfo), [Webcam](./inputs.md#webcam), [Blend](#blend), [Texture Display](#texture-display)

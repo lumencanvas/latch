@@ -9,6 +9,7 @@ import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { getExecutionEngine } from '@/engine/ExecutionEngine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { attachPointerSurface } from '@/services/input/pointer'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -157,14 +158,19 @@ function resetSize() {
 
 watch(size, () => { if (previewCanvas.value) { syncCanvasResolution(); updatePreview() } }, { deep: true })
 
+// The preview is the pointer surface shaders read as iMouse (E7).
+let detachPointer: (() => void) | null = null
+
 onMounted(() => {
   if (previewCanvas.value) {
     syncCanvasResolution()
     updatePreview()
     startLoop()
+    detachPointer = attachPointerSurface(previewCanvas.value, 'main-output')
   }
 })
 onUnmounted(() => {
+  detachPointer?.()
   stopLoop()
   window.removeEventListener('pointermove', onResizeMove)
   window.removeEventListener('pointerup', onResizeEnd)
@@ -202,7 +208,7 @@ function getTypeColor(type: string): string {
     >
       <canvas
         ref="previewCanvas"
-        class="preview-canvas"
+        class="preview-canvas nodrag nopan"
         :style="{ width: `${size.w}px`, height: `${size.h}px` }"
       />
 

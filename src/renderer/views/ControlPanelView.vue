@@ -19,6 +19,7 @@ import { emptyControllerState, type ControllerState } from '@/services/input/con
 import * as THREE from 'three'
 import { getExecutionEngine } from '@/engine/ExecutionEngine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { attachPointerSurface } from '@/services/input/pointer'
 
 const uiStore = useUIStore()
 const flowsStore = useFlowsStore()
@@ -597,11 +598,17 @@ function stopScopeLoop() {
 const outputCanvases = ref<Map<string, HTMLCanvasElement>>(new Map())
 let outputAnimationFrame: number | null = null
 
+// Output tiles are pointer surfaces too, so shaders' iMouse follows touches here (E7).
+const outputPointerDetach = new Map<string, () => void>()
+
 function registerOutputCanvas(nodeId: string, canvas: HTMLCanvasElement | null) {
   if (canvas) {
     outputCanvases.value.set(nodeId, canvas)
+    if (!outputPointerDetach.has(nodeId)) outputPointerDetach.set(nodeId, attachPointerSurface(canvas, 'control-panel'))
   } else {
     outputCanvases.value.delete(nodeId)
+    outputPointerDetach.get(nodeId)?.()
+    outputPointerDetach.delete(nodeId)
   }
 }
 
@@ -737,6 +744,8 @@ onUnmounted(() => {
   window.removeEventListener('pointercancel', onPointerUp)
   stopScopeLoop()
   stopOutputLoop()
+  for (const detach of outputPointerDetach.values()) detach()
+  outputPointerDetach.clear()
   resizeObserver?.disconnect()
 })
 </script>

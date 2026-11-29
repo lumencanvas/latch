@@ -26,6 +26,7 @@ const definition: NodeDefinition = {
     tips: [
       'Only one Main Output is needed per flow since additional instances will overwrite each other.',
       'Connect a blend node before this to layer multiple texture sources together.',
+      'Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy\'s format. Move the node by its header.',
     ],
     pairsWith: ['shader', 'blend', 'webcam', 'texture-display', 'render-3d'],
   },

@@ -9,6 +9,7 @@
  */
 
 import * as THREE from 'three'
+import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
 
 /** Pixel dimensions of a texture source, covering canvas/image (width/height) and video (videoWidth/Height). */
 function sourceDimensions(
@@ -123,9 +124,8 @@ export class ThreeShaderRenderer {
   // Time and frame tracking
   private _time = 0
   private _frame = 0
-  private _mouseX = 0
-  private _mouseY = 0
-  private _mouseDown = false
+  // A press on an output surface since the last frame (Shadertoy's positive iMouse.w).
+  private _mouseClicked = false
 
   // Context loss handling
   private _contextLost = false
@@ -443,13 +443,17 @@ export class ThreeShaderRenderer {
     // nothing. Guard each so render() works for both shader-node and effect shaders.
     if (uniforms.iTime) uniforms.iTime.value = this._time
     if (uniforms.iResolution) uniforms.iResolution.value.set(outWidth, outHeight)
-    if (uniforms.iMouse) uniforms.iMouse.value.set(this._mouseX, this._mouseY, this._mouseDown ? 1 : 0, 0)
+    if (uniforms.iMouse || uniforms.u_mouse) {
+      // Shadertoy's iMouse in this render's own pixels, from the shared output-surface pointer.
+      const [mx, my, mz, mw] = shadertoyMouse(getPointer(), this._mouseClicked, outWidth, outHeight)
+      uniforms.iMouse?.value.set(mx, my, mz, mw)
+      uniforms.u_mouse?.value.set(mx, my, mz, mw)
+    }
     if (uniforms.iFrame) uniforms.iFrame.value = this._frame
 
     // Update raw aliases
     if (uniforms.u_time) uniforms.u_time.value = this._time
     if (uniforms.u_resolution) uniforms.u_resolution.value.set(outWidth, outHeight)
-    if (uniforms.u_mouse) uniforms.u_mouse.value.set(this._mouseX, this._mouseY, this._mouseDown ? 1 : 0, 0)
     if (uniforms.u_frame) uniforms.u_frame.value = this._frame
 
     // Reset channels to blank texture
@@ -561,11 +565,14 @@ export class ThreeShaderRenderer {
     // Guard built-in uniforms (absent on effect shaders) — see render().
     if (uniforms.iTime) uniforms.iTime.value = this._time
     if (uniforms.iResolution) uniforms.iResolution.value.set(width, height)
-    if (uniforms.iMouse) uniforms.iMouse.value.set(this._mouseX, this._mouseY, this._mouseDown ? 1 : 0, 0)
+    if (uniforms.iMouse || uniforms.u_mouse) {
+      const [mx, my, mz, mw] = shadertoyMouse(getPointer(), this._mouseClicked, width, height)
+      uniforms.iMouse?.value.set(mx, my, mz, mw)
+      uniforms.u_mouse?.value.set(mx, my, mz, mw)
+    }
     if (uniforms.iFrame) uniforms.iFrame.value = this._frame
     if (uniforms.u_time) uniforms.u_time.value = this._time
     if (uniforms.u_resolution) uniforms.u_resolution.value.set(width, height)
-    if (uniforms.u_mouse) uniforms.u_mouse.value.set(this._mouseX, this._mouseY, this._mouseDown ? 1 : 0, 0)
     if (uniforms.u_frame) uniforms.u_frame.value = this._frame
 
     // Reset channels
@@ -928,15 +935,9 @@ export class ThreeShaderRenderer {
    */
   setTime(time: number): void {
     this._time = time
-  }
-
-  /**
-   * Update mouse position
-   */
-  setMouse(x: number, y: number, down: boolean): void {
-    this._mouseX = x
-    this._mouseY = y
-    this._mouseDown = down
+    // Every shader and effect node sets the same frame time, so this advances the pointer's
+    // click-this-frame flag once per engine frame.
+    this._mouseClicked = beginPointerFrame(time)
   }
 
   /**

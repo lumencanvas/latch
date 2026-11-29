@@ -25,6 +25,11 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
 - **E6:** `npm run docs:nodes` (= nodeDocs.test.ts with `-u`) regenerates docs/nodes between
   markers; hand notes go in `<!-- notes: id -->` blocks. After ANY node definition change, run it
   or `test:unit` fails on the stale page. New pages: clasp.md, devices.md, opencv.md.
+- **E7:** pointer service + Shadertoy `iMouse` (press frame latched in `renderer.setTime`). Known
+  edge: the Shader Editor modal's preview calls `setTime` on the same renderer with its own clock,
+  so while it animates a click's one-frame `w` flag can be missed. Chrome: drag moved the light,
+  held press drew rings at the press point, node didn't move; deleting Main Output detaches.
+  Scripted PointerEvents can't be captured (fixed: capture errors no longer throw).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

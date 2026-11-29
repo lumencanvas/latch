@@ -264,6 +264,26 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = vec4(col, 1.0);
 }`
 
+const TOUCH_LIGHT_GLSL = `// Touch the Light: iMouse from a drag on the Output preview, in Shadertoy's format.
+// xy = where you are dragging, |zw| = where you pressed, z > 0 while held.
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  float aspect = iResolution.x / iResolution.y;
+  vec2 p = vec2(fragCoord.x / iResolution.y, fragCoord.y / iResolution.y);
+  // iMouse is all zero until the first press: rest in the middle.
+  vec2 m = iMouse.xy == vec2(0.0) ? vec2(0.5 * aspect, 0.5) : iMouse.xy / iResolution.y;
+  vec2 press = abs(iMouse.zw) / iResolution.y;
+  float held = step(0.0, iMouse.z) * step(0.001, abs(iMouse.z));
+
+  float d = length(p - m);
+  vec3 col = vec3(0.02, 0.03, 0.07) + vec3(1.0, 0.72, 0.38) * (0.035 / (d + 0.02));
+  // While held, rings travel out from where the press began.
+  float r = length(p - press);
+  float ring = sin(r * 40.0 - iTime * 8.0) * 0.5 + 0.5;
+  col += held * vec3(0.25, 0.55, 1.0) * pow(ring, 12.0) * smoothstep(0.6, 0.0, r);
+  fragColor = vec4(col, 1.0);
+}
+`
+
 const SEED_BAND_GLSL = `// Seed Band: a synthwave horizon that plays along. Kick pumps the sun and grid, snare flashes
 // the scanlines, the lead note sets the hue and the section's intensity opens the sky.
 uniform float u_kick;
@@ -603,6 +623,19 @@ export const gallerySnippets: FlowSnippet[] = [
       'sn-9.time > sn-10.value',
       'sn-10.result > sn-3.u_rotation',
     ),
+  },
+  {
+    id: 'touch-the-light',
+    name: 'Touch the Light',
+    description: 'Drag on the Output to move a light; hold to send rings out from where you pressed. A shader reading iMouse, the same as on Shadertoy, from the mouse, a pen or a finger',
+    category: 'visual',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['shader', 'main-output'],
+    nodes: [
+      node('tl-1', 'shader', 0, 0, { preset: 'custom', code: TOUCH_LIGHT_GLSL }),
+      node('tl-2', 'main-output', 340, 0),
+    ],
+    edges: wires('tl-1.texture > tl-2.texture'),
   },
   {
     id: 'signal-decay',
