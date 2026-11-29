@@ -59,6 +59,10 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   all dirty flows before setting `latch-control-panel-in-flows`. Any code that dirties a
   non-active flow must save explicitly (or call `debouncedSave`). The maintainer's 28 tiles were
   re-imported and verified after two reloads.
+- **E1:** three 0.187 + @types/three 0.187; no code changes; smoke of 12 examples clean. E11–E13
+  moved to Phases 2–4 (plan allows). **Phase 0 is done; next is Phase 1 (1.1 feedback and frame
+  delay).** Smoke recipe: `ui.requestOpenSnippet(id)`, Play, read the output surface
+  (`peekOutputSurface`) for content, Stop; delete the flows with `flowStorage.delete` + store.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
