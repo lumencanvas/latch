@@ -16,6 +16,8 @@ export interface PersistedFlow {
   updatedAt: Date
   /** Shown as a tab (false = closed, kept in the library). Missing on older saves = open. */
   open?: boolean
+  /** Keep running while the window is hidden (E10). Missing = off. */
+  runInBackground?: boolean
 }
 
 export interface AppSettings {

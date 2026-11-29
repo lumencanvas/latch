@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { Volume2 } from 'lucide-vue-next'
+import { Volume2, Moon } from 'lucide-vue-next'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
@@ -45,6 +45,13 @@ const statusClass = computed(() => ({
   'status-stopped': runtimeStore.isStopped,
 }))
 
+// Keep this flow running when the window is hidden (E10); saved with the flow.
+const runInBackground = computed(() => flowsStore.activeFlow?.runInBackground === true)
+function toggleRunInBackground() {
+  const flow = flowsStore.activeFlow
+  if (flow) flowsStore.setRunInBackground(flow.id, !runInBackground.value)
+}
+
 const nodeCount = computed(() => flowsStore.activeNodes.length)
 const edgeCount = computed(() => flowsStore.activeEdges.length)
 const errorCount = computed(() => runtimeStore.errorCount)
@@ -69,6 +76,19 @@ const isElectron = computed(() => {
       >
         <span class="status-value">{{ runtimeStore.fps }}</span> fps
       </span>
+
+      <button
+        v-if="flowsStore.activeFlow"
+        type="button"
+        class="background-toggle"
+        :class="{ on: runInBackground }"
+        :aria-pressed="runInBackground"
+        title="Keep this flow running when the window is hidden or minimized, for installations whose output isn't on screen (MIDI, DMX, CLASP). Uses more power. Saved with the flow."
+        @click="toggleRunInBackground"
+      >
+        <Moon :size="12" />
+        <span>{{ runInBackground ? 'Runs in background' : 'Pauses when hidden' }}</span>
+      </button>
 
       <span
         v-if="errorCount > 0"
@@ -142,8 +162,39 @@ const isElectron = computed(() => {
   filter: brightness(1.05);
 }
 
+.background-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 2px var(--space-2);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-500);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.background-toggle:hover {
+  border-color: var(--color-neutral-300);
+}
+
+.background-toggle.on {
+  color: var(--color-neutral-800);
+  border-color: var(--color-neutral-400);
+}
+
+.background-toggle:focus-visible,
+.enable-audio-btn:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 2px;
+}
+
 @media (pointer: coarse) {
-  .enable-audio-btn {
+  .enable-audio-btn,
+  .background-toggle {
     min-height: 32px;
     padding: 4px var(--space-3);
   }

@@ -58,6 +58,7 @@ export function usePersistence() {
       icon: flow.icon,
       category: flow.category,
       open: flow.open !== false,
+      ...(flow.runInBackground ? { runInBackground: true } : {}),
     } as PersistedFlow
   }
 
@@ -114,6 +115,7 @@ export function usePersistence() {
       icon: (persisted as FlowState).icon,
       category: (persisted as FlowState).category,
       open: persisted.open !== false,
+      ...(persisted.runInBackground ? { runInBackground: true } : {}),
     }
   }
 

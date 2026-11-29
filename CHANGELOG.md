@@ -10,6 +10,7 @@
 - Groundwork for the coming texture effects: effect presets can have mode switches, on/off toggles, colour lists, several passes, or no source at all.
 - **Desktop app:** screen capture works through a picker of your screens and windows (nothing is shared unless you pick one), WebHID devices such as a Stream Deck get a device chooser, and output windows can ask which display to open on. Nodes can now say when a browser feature they need (motion, screen capture, WebHID, WebXR, file access, recording, wake lock, location) is missing, and why.
 - **Smoother output preview:** Main Output and the Control Panel now show every frame at full resolution, copied on the GPU, instead of reading pixels back at up to 30 fps. Scrolling the Output node off the canvas and back keeps its last frame.
+- **Keep running when hidden:** a new status-bar switch keeps a flow running while the window is hidden or minimized, for installations whose output isn't on screen (MIDI, DMX, CLASP). Off by default, so hidden flows still pause to save power; saved with the flow.
 
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room
 

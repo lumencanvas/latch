@@ -1,6 +1,6 @@
 # Node and feature parity plan: what TouchDesigner, Max, Pd and Node-RED have that LATCH doesn't (2026-11-29, rev. 2)
 
-Status: **rev. 2, audited. In progress on branch `node-parity`: E0, E2, E14, E6, E7, E8, E3, E9 done (2026-11-29); see §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
+Status: **rev. 2, audited. In progress on branch `node-parity`: E0, E2, E14, E6, E7, E8, E3, E9, E10 done (2026-11-29); see §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
 
 Goal: close the useful gaps between LATCH and TouchDesigner, Max/MSP, Pure Data and Node-RED,
 using our own libraries first (bellows, `@hackbuild/*`, CLASP, CONDUYT) and proven open-source
@@ -224,7 +224,7 @@ components/…                       presentation; the `ui` schema first, a `com
 | E7 ✅ | **Pointer service and `iMouse` (done).** `services/input/pointer.ts` keeps one normalised pointer (0–1, origin bottom left) over registered output surfaces: Main Output's preview (now `nodrag nopan`, `touch-action: none`) and the Control Panel's output tile; output windows register later. `ThreeShaderRenderer` writes `iMouse`/`u_mouse` per render in that node's own pixels, Shadertoy's format (`xy` drag position, `\|zw\|` press position, `z` > 0 while held, `w` > 0 on the press frame only); the press frame is latched once per engine frame in `setTime`, so executors are unchanged. The state also carries hover position, buttons, pressure and pointer type for the 1.3 Mouse & Touch node. Example: Touch the Light. | §1 bug 8. | S–M |
 | E8 ✅ | **Effect preset schema (done).** `UniformDefinition` gains `select` (the control stores the option key; the shader gets its index as an int), `bool`, and `color[]` (`vec3 name[count]` + `int name_count`); `ShaderPreset` gains `generator` (no source; renders at the node's `width`/`height` controls) and `passes` (each reads the previous pass as iChannel0 and the source as iChannel1, with a `scale`; `fragmentCode` is the final pass). Value marshalling is in `services/visual/fxUniforms.ts`; `runImageFx` takes a preset id or object and renders passes as `${id}_p<n>` (freed by E0's prefix rule). `services/visual/fx/index.ts` globs one file per effect into `getPresetById`; its first files arrive with 1.2. `color[]` maps to the `gradient` control, which renders once E5 lands. Verified in Chrome with inline presets: select/bool/color[] values, a 3-pass chain with a half-scale pass, targets freed. | §1 bug 11. | M |
 | E9 ✅ | **Output surface service (done).** `services/output/surface.ts` keeps one full-resolution canvas per Main Output node, filled each engine frame by the executor through `ThreeShaderRenderer.blitToCanvas` (DOM sources drawn directly; render targets drawn into the renderer's canvas with a raw premultiplied blit and copied with `drawImage`; the canvas only grows and a viewport picks the area). Main Output's preview and the Control Panel tile subscribe and draw a scaled 2D copy, so both read-back loops are gone; a preview that remounts shows the last frame. Surfaces survive Stop and are freed by a `defineLifecycle` GC when their node is deleted (the engine runs GC on graph changes while running, or at the next Play, like all node state). Chrome: 512² surface at 60 updates/s, no Main Output read-backs, remount while stopped shows the last frame, Control Panel tile animates, delete frees it. Node thumbnails (`renderToCanvas`) still read back at 30 fps; out of scope. | §1 bug 3. Removes the duplicate draw loop. | M |
-| E10 | **Frame driver.** The engine keeps running while hidden if an output window, recorder or schedule is active. A visible output window's animation frame can drive `engine.tick()`. Electron windows set `backgroundThrottling: false`. | §1 bug 2. `ExecutionEngine.ts:889-944`. | M |
+| E10 ✅ | **Frame driver (done).** `engine.keepAwake(reason)` returns a release; while any hold is active a hidden page keeps running, driven by a blob-worker clock (`engine/hiddenTicker.ts`; worker timers aren't throttled like main-thread ones) at the target fps or 60, and pauses as before otherwise. `engine.tick()` lets a visible output window's animation frame drive frames while the editor is hidden (the worker clock stands down while it does); a frame-in-flight guard keeps drivers from overlapping. Holders: output windows, recorders, schedules (later phases), and a per-flow **Keep running when hidden** flag (decision 9) in the status bar, saved in the flow and the `.latch` file. The main Electron window keeps default throttling: measured over CDP, a hidden desktop window with a hold ran 58.8 fps for 45 s with no App Nap slowdown, and 0 fps without one. Output windows set `backgroundThrottling: false` in 2.2. | §1 bug 2. `ExecutionEngine.ts:889-944`. | M |
 | E11 | **Audio tap.** `services/audio/tap.ts`: an AudioWorklet that delivers gap-free sample blocks (a ring buffer on a SharedArrayBuffer; the app is cross-origin isolated). | bellows analysers (`OnsetDetector`, `LoudnessMeter`, `ChromaAnalyzer`) need contiguous `push()` blocks. `AnalyserNode` snapshots overlap and skip. | M |
 | E12 | **Runtime override layer.** Scene morphs, MIDI CC and recorded control motion write to an override map the executors read (`ctx` resolves override → input → control). The store is written only on release or commit. | Writing `updateNodeData` every frame churns reactivity, autosave and undo (`flows.ts:556`). | M |
 | E13 | **Engine error events.** A hook that fires when a node's error appears or changes, on a reserved channel, not `MessageBus`'s user names. | `MessageBus.send` drops repeated equal values, and soft `_error`s are re-reported every frame. | S |
@@ -817,6 +817,7 @@ The order follows the dependencies:
 6. **"Characters" palette category.** **Default: yes,** as a drop-in `registry/character/category.ts`.
 7. **Route `video-player` audio through the master** (2.1). **Default: yes,** behind no setting, because the video's sound plays the same and can now be recorded and mixed.
 8. **Screen capture in the desktop app** (E3). **Decided 2026-11-29: our own picker** (screens and windows with thumbnails over the existing chooser IPC), not the macOS-15-only system picker and not off.
+9. **Running in the background** (E10). Maintainer asked for the right pattern, efficient by default. **Decided 2026-11-29:** hidden flows pause unless something holds the engine awake: output windows, recorders and schedules hold it automatically, and a per-flow "Keep running when hidden" flag (off by default, saved with the flow) covers installations whose output isn't on screen. No prompt on every Play. The main desktop window keeps default throttling because the worker clock covers it.
 
 **Risks:**
 
@@ -839,7 +840,7 @@ The order follows the dependencies:
     - Pinia stores still match either way, because they're keyed by store id.
 - **The engine pauses when the tab is hidden** (bug 2), so keep the tab in front during checks; a screenshot brings it forward.
 - **Building flows from a script:** `flowsStore.addEdge(source, sourceHandle, target, targetHandle)` takes positional arguments, and node types live in `node.data.nodeType`.
-- **Delete test flows afterwards** with `flowsStore.deleteFlow(id)`.
+- **Delete test flows afterwards** with `flowStorage.delete(id)` (`services/database.ts`) **and** `flowsStore.deleteFlow(id)`. The store call alone leaves the flow saved, and it comes back on reload. Deleting the flow in the same evaluated script can also lose that script's result ("Promise was collected"), so clean up in a separate call.
 
 ## 11. Tracking
 
@@ -853,7 +854,7 @@ The order follows the dependencies:
 | E8 | Effect schema | `select`/`bool`/`color[]` uniforms, `generator`, `passes`, `services/visual/fx/` | 0 | **done** |
 | E3 | Capabilities | 9 keys + requirements; Electron window-management, HID chooser, screen chooser | 0 | **done** |
 | E9 | Output surface | `services/output/surface.ts`, GPU blit, preview + Control Panel read it | 0 | **done** |
-| E10 | Frame driver | run while hidden; window-driven tick | 0 | todo |
+| E10 | Frame driver | keep-awake holds, worker clock, `tick()`, per-flow Keep running when hidden | 0 | **done** |
 | E5 | Widgets + actions | `button`, `gradient`, `curve`, `image`; `NodeSpec.actions` | 0 | todo |
 | E4 | Control Panel | exposed controls in the flow; `performance` field | 0 | todo |
 | E11–E13 | Audio tap, override layer, error events | may move to Phases 3, 2, 4 | 0 | todo |

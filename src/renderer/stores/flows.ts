@@ -138,6 +138,7 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
   if (flow.description) section.description = flow.description
   if (flow.icon) section.icon = flow.icon
   if (flow.category) section.category = flow.category
+  if (flow.runInBackground) section.runInBackground = true
   if (flow.isSubflow) {
     section.ports = { inputs: flow.subflowInputs, outputs: flow.subflowOutputs }
   }
@@ -234,6 +235,7 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     subflowOutputs: doc.flow.ports?.outputs ?? [],
     icon: doc.flow.icon,
     category: doc.flow.category,
+    ...(doc.flow.runInBackground ? { runInBackground: true } : {}),
   }
   return { flow, migrated: migratedCount, unknownNodes: validation.unknownNodeIds.length, droppedEdges: validation.droppedEdgeIds.length, errors: validation.errors }
 }
@@ -269,6 +271,11 @@ export interface FlowState {
   category?: string
   /** Shown as a tab. false = closed but kept in the flow library (undefined = open, older saves). */
   open?: boolean
+  /**
+   * Keep running while the window is hidden (E10), for flows whose output isn't on screen
+   * (MIDI, DMX, CLASP installations). Off by default: hidden flows pause to save power.
+   */
+  runInBackground?: boolean
 }
 
 interface FlowsStoreState {
@@ -431,6 +438,15 @@ export const useFlowsStore = defineStore('flows', {
           node.type = nt
         }
       }
+    },
+
+    /** Keep a flow running while the window is hidden (see FlowState.runInBackground). */
+    setRunInBackground(flowId: string, on: boolean) {
+      const flow = this.flows.find((f) => f.id === flowId)
+      if (!flow || (flow.runInBackground ?? false) === on) return
+      flow.runInBackground = on || undefined
+      flow.updatedAt = new Date()
+      flow.dirty = true
     },
 
     renameFlow(flowId: string, name: string) {

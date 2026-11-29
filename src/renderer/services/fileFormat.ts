@@ -58,6 +58,8 @@ export interface FlowSection {
   /** Palette icon/category — meaningful when a subflow is reused as a node. */
   icon?: string
   category?: string
+  /** Keep running while the window is hidden (E10). Written only when on. */
+  runInBackground?: boolean
   nodes: NodeRecord[]
   edges: EdgeRecord[]
   /** Present only for subflows. */
@@ -167,6 +169,7 @@ function canonicalFlow(flow: FlowSection): Record<string, unknown> {
   if (flow.description !== undefined) out.description = flow.description
   if (flow.icon !== undefined) out.icon = flow.icon
   if (flow.category !== undefined) out.category = flow.category
+  if (flow.runInBackground) out.runInBackground = true
   out.nodes = byId(flow.nodes).map(canonicalNode)
   out.edges = byId(flow.edges).map(canonicalEdge)
   if (flow.ports) {
@@ -345,6 +348,7 @@ function migrateLegacyFlow(flow: AnyObj, app?: AppInfo): LatchFlowDoc {
   if (typeof flow.description === 'string') section.description = flow.description
   if (typeof flow.icon === 'string') section.icon = flow.icon
   if (typeof flow.category === 'string') section.category = flow.category
+  if (flow.runInBackground === true) section.runInBackground = true
   if (isSubflow) {
     section.ports = {
       inputs: Array.isArray(flow.subflowInputs) ? (flow.subflowInputs as PortRecord[]) : [],
@@ -382,6 +386,7 @@ function normalizeV2Doc(raw: AnyObj): LatchFlowDoc {
   if (typeof flowRaw.description === 'string') section.description = flowRaw.description
   if (typeof flowRaw.icon === 'string') section.icon = flowRaw.icon
   if (typeof flowRaw.category === 'string') section.category = flowRaw.category
+  if (flowRaw.runInBackground === true) section.runInBackground = true
   if (isObj(flowRaw.ports)) {
     const p = flowRaw.ports as AnyObj
     section.ports = {

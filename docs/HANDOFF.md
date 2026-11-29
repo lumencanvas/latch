@@ -42,6 +42,14 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   changes while running or at the next Play, so a node deleted while stopped is freed then.
   Output windows (2.2) must close on delete while stopped, so they need their own trigger.
   Don't press Play in the maintainer's own "Untitled Flow" during checks (webcam + audio).
+- **E10:** keep-awake holds + worker clock + `engine.tick()` + per-flow `runInBackground`
+  (status bar). Maintainer left the background pattern to me; plan §9 decision 9 records it.
+  Electron's CDP lacks `Browser.setWindowBounds`, but the dev window is usually covered, so the page
+  is genuinely hidden: use that to measure (scratchpad script pattern in the plan row).
+- **Test-flow cleanup:** `flowsStore.deleteFlow` alone leaves the flow saved. Use
+  `flowStorage.delete(id)` too (plan §10 corrected). Pre-existing scratch flows `leak-check`,
+  `leak-check-2`, `leak-check-3` (from the E0 session) are still in the web library; left for the
+  maintainer.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
