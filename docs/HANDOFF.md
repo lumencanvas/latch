@@ -30,6 +30,10 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   so while it animates a click's one-frame `w` flag can be missed. Chrome: drag moved the light,
   held press drew rings at the press point, node didn't move; deleting Main Output detaches.
   Scripted PointerEvents can't be captured (fixed: capture errors no longer throw).
+- **E8:** effect schema (select/bool/color[], generator, passes) + `services/visual/fx/` glob.
+  Browser checks after edits: the dev server keeps serving `?t=` URLs for modules it hot-reloaded,
+  even after a page reload, so read the importer's served source
+  (`fetch('/src/.../shared.ts')`) for the exact `ThreeShaderRenderer.ts?t=…` URL and import that.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

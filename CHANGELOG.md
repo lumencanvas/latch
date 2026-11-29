@@ -7,6 +7,7 @@
 - **Open-source licences are listed in the app:** Help → Open-source licences shows the licence and notice text of every library LATCH bundles, written by each build. The build now fails if a dependency's licence can't ship inside MIT-licensed LATCH.
 - **The node reference covers every node:** `docs/nodes` is now generated from the node definitions (`npm run docs:nodes`), with ports, controls, defaults and ranges for all 280 nodes, and a test keeps it current.
 - **Shaders follow the mouse:** drag or touch Main Output's preview (or the Control Panel's output) and shaders get `iMouse` exactly as on Shadertoy, so pasted Shadertoy code that uses the mouse now works. New example: **Touch the Light**. The preview no longer drags the node; move it by its header.
+- Groundwork for the coming texture effects: effect presets can have mode switches, on/off toggles, colour lists, several passes, or no source at all.
 
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room
 

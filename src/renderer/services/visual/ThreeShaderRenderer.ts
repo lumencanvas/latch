@@ -28,9 +28,13 @@ export interface CompiledShaderMaterial {
 
 export interface ThreeShaderUniform {
   name: string
-  type: 'float' | 'int' | 'vec2' | 'vec3' | 'vec4' | 'sampler2D' | 'samplerCube'
-  value: number | number[] | THREE.Texture | null
+  /** `vec3[]` takes a flat number array (`count * 3`), which three uploads as-is. */
+  type: 'float' | 'int' | 'bool' | 'vec2' | 'vec3' | 'vec4' | 'vec3[]' | 'sampler2D' | 'samplerCube'
+  value: number | number[] | boolean | THREE.Texture | null
 }
+
+/** A uniform the compiler declares and defaults; `count` makes it an array (`vec3 name[count]`). */
+type UniformDef = { name: string; type: string; default?: unknown; count?: number }
 
 // Default vertex shader for fullscreen quad
 const DEFAULT_VERTEX_SHADER = `
@@ -232,7 +236,7 @@ export class ThreeShaderRenderer {
    * Skips uniforms that are already declared in the source code
    */
   private generateUniformDeclarations(
-    uniformDefs: Array<{ name: string; type: string; default?: unknown }>,
+    uniformDefs: UniformDef[],
     existingSource?: string
   ): string {
     if (!uniformDefs || uniformDefs.length === 0) return ''
@@ -243,7 +247,7 @@ export class ThreeShaderRenderer {
       if (existingSource) {
         // Check for existing declaration pattern: uniform <type> <name>;
         const alreadyDeclared = new RegExp(
-          `uniform\\s+(?:lowp|mediump|highp)?\\s*\\w+\\s+${def.name}\\s*;`
+          `uniform\\s+(?:lowp|mediump|highp)?\\s*\\w+\\s+${def.name}\\s*(?:\\[\\s*\\d+\\s*\\])?\\s*;`
         ).test(existingSource)
         if (alreadyDeclared) continue
       }
@@ -257,7 +261,7 @@ export class ThreeShaderRenderer {
       else if (def.type === 'vec4') glslType = 'vec4'
       else if (def.type === 'sampler2D') glslType = 'sampler2D'
 
-      declarations.push(`uniform ${glslType} ${def.name};`)
+      declarations.push(`uniform ${glslType} ${def.name}${def.count ? `[${def.count}]` : ''};`)
     }
     return declarations.length > 0 ? declarations.join('\n') + '\n' : ''
   }
@@ -269,7 +273,7 @@ export class ThreeShaderRenderer {
     fragmentSource: string,
     vertexSource?: string,
     isShadertoy: boolean = false,
-    uniformDefs?: Array<{ name: string; type: string; default?: unknown }>
+    uniformDefs?: UniformDef[]
   ): CompiledShaderMaterial | { error: string } {
     try {
       let finalFragmentSource: string
@@ -311,8 +315,15 @@ export class ThreeShaderRenderer {
       // Add user-defined uniforms with default values
       if (uniformDefs) {
         for (const def of uniformDefs) {
-          if (def.type === 'float' || def.type === 'int') {
+          if (def.count) {
+            // Arrays (color lists): three uploads a flat number array of count × components.
+            const size = def.count * (def.type === 'vec2' ? 2 : def.type === 'vec4' ? 4 : def.type === 'vec3' ? 3 : 1)
+            const flat = Array.isArray(def.default) ? (def.default as number[]) : []
+            uniforms[def.name] = { value: Array.from({ length: size }, (_, i) => Number(flat[i]) || 0) }
+          } else if (def.type === 'float' || def.type === 'int') {
             uniforms[def.name] = { value: def.default ?? 0 }
+          } else if (def.type === 'bool') {
+            uniforms[def.name] = { value: def.default === true }
           } else if (def.type === 'vec2') {
             const val = Array.isArray(def.default) ? def.default : [0, 0]
             uniforms[def.name] = { value: new THREE.Vector2(val[0], val[1]) }

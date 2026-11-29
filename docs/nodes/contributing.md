@@ -340,6 +340,24 @@ How it works, in a few lines.
 <!-- /notes -->
 ```
 
+### Effect nodes
+
+An `image-fx-*` node is a thin folder around an effect preset. Put the GLSL in
+`src/renderer/services/visual/fx/<name>.ts`, which default-exports a `ShaderPreset` (import only
+types from `../ShaderPresets`); `getPresetById` finds it. Uniform types beyond GLSL's:
+
+| Type | Control | The shader gets |
+|------|---------|-----------------|
+| `select` (with `options`) | select; stores the option `value` | `int`: the option's index |
+| `bool` | toggle | `bool` |
+| `color[]` (with `count`, default 8) | gradient | `vec3 name[count]` and `int name_count` |
+
+`generator: true` renders with no source, at the node's `width`/`height` controls if it has them.
+`passes` run before `fragmentCode`; each reads the previous pass (the source, first) as
+`iChannel0` and the source as `iChannel1`, and `scale` sets its resolution. The node's executor is
+`makeImageFxExecutor('<preset id>')`; its controls and ports come from
+`generateControlsFromUniforms` / `generateModulationInputs`.
+
 ---
 
 ## Versioning & migration

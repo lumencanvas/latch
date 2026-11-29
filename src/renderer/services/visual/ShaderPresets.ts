@@ -5,25 +5,53 @@
  * All shaders support both Shadertoy mode (mainImage) and raw GLSL.
  */
 
+import { FX_PRESETS } from './fx'
+
+/** `color[]` uniforms default to room for this many colors. */
+export const DEFAULT_COLOR_COUNT = 8
+
 export interface ShaderPreset {
   id: string
   name: string
   category: 'generator' | 'effect' | 'utility' | 'artistic'
   description: string
+  /** The final (or only) pass. */
   fragmentCode: string
   vertexCode?: string
   // Uniforms that this shader uses (for auto-generating inputs)
   uniforms: UniformDefinition[]
+  /** Renders with no source texture (a generator node), at the node's `width`/`height` if it has them. */
+  generator?: boolean
+  /**
+   * Passes that run before `fragmentCode`, in order. Each reads the previous pass (the source,
+   * for the first) as iChannel0 and the original source as iChannel1; all get the same uniforms.
+   */
+  passes?: ShaderPass[]
+}
+
+export interface ShaderPass {
+  fragmentCode: string
+  /** Resolution relative to the output, e.g. 0.5 for a half-size blur. */
+  scale?: number
 }
 
 export interface UniformDefinition {
   name: string
-  type: 'float' | 'vec2' | 'vec3' | 'vec4' | 'int' | 'sampler2D' | 'samplerCube'
+  /**
+   * `select`: the control stores an option's `value`; the shader gets its index as an int.
+   * `bool`: a toggle; the shader gets a bool. `color[]`: a list of colors as `vec3 name[count]`
+   * plus `int name_count`, the number in use.
+   */
+  type: 'float' | 'vec2' | 'vec3' | 'vec4' | 'int' | 'sampler2D' | 'samplerCube' | 'select' | 'bool' | 'color[]'
   label: string
-  default: number | number[]
+  default: number | number[] | boolean | string | string[]
   min?: number
   max?: number
   step?: number
+  /** `select` choices. */
+  options?: Array<{ value: string; label: string }>
+  /** `color[]` array length in GLSL (default 8). */
+  count?: number
 }
 
 // ============================================================================
@@ -656,8 +684,9 @@ export const SHADER_PRESETS: ShaderPreset[] = [
   halftoneShader,
 ]
 
+/** A built-in preset, or an effect from `services/visual/fx/` (one file per effect). */
 export function getPresetById(id: string): ShaderPreset | undefined {
-  return SHADER_PRESETS.find(p => p.id === id)
+  return SHADER_PRESETS.find(p => p.id === id) ?? FX_PRESETS.find(p => p.id === id)
 }
 
 export function getPresetsByCategory(category: ShaderPreset['category']): ShaderPreset[] {
@@ -699,6 +728,15 @@ export function injectUniformDeclarations(code: string, uniforms: UniformDefinit
       case 'samplerCube':
         glslType = 'samplerCube'
         break
+      case 'select':
+        glslType = 'int'
+        break
+      case 'bool':
+        glslType = 'bool'
+        break
+      case 'color[]':
+        declarations.push(`uniform vec3 ${u.name}[${u.count ?? DEFAULT_COLOR_COUNT}];`, `uniform int ${u.name}_count;`)
+        continue
       default:
         continue
     }
@@ -976,6 +1014,12 @@ export function uniformTypeToDataType(uniformType: UniformDefinition['type']): s
       return 'texture'
     case 'samplerCube':
       return 'cubemap'
+    case 'bool':
+      return 'boolean'
+    case 'select':
+      return 'string'
+    case 'color[]':
+      return 'array'
     default:
       return 'any'
   }
@@ -1085,6 +1129,16 @@ export function generateControlsFromUniforms(uniforms: UniformDefinition[]): Arr
       }
       case 'vec4':
         control.type = 'color' // vec4 often used for color with alpha
+        break
+      case 'select':
+        control.type = 'select'
+        control.props = { options: u.options ?? [] }
+        break
+      case 'bool':
+        control.type = 'toggle'
+        break
+      case 'color[]':
+        control.type = 'gradient' // the gradient widget (E5)
         break
       case 'sampler2D':
         // Texture inputs are handled as input ports, not controls
