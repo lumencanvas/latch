@@ -405,7 +405,6 @@ function getTypeColor(type: string): string {
             accent-color="#3b82f6"
             :value-format="(v: number) => `${v}c`"
           />
-
         </div>
 
         <!-- Status indicator -->

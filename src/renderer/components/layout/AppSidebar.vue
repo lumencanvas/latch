@@ -488,17 +488,17 @@ function onSelectConnection(connectionId: string) {
       <PanelLeft :size="18" />
     </button>
   </aside>
-    <Teleport to="body">
-      <div
-        v-if="nodeDrag?.started"
-        class="node-drag-ghost"
-        :class="{ 'is-over-canvas': nodeDrag.overCanvas }"
-        :style="{ transform: `translate(${nodeDrag.x + 12}px, ${nodeDrag.y + 8}px)`, borderLeftColor: nodeDrag.color }"
-        aria-hidden="true"
-      >
-        {{ nodeDrag.name }}
-      </div>
-    </Teleport>
+  <Teleport to="body">
+    <div
+      v-if="nodeDrag?.started"
+      class="node-drag-ghost"
+      :class="{ 'is-over-canvas': nodeDrag.overCanvas }"
+      :style="{ transform: `translate(${nodeDrag.x + 12}px, ${nodeDrag.y + 8}px)`, borderLeftColor: nodeDrag.color }"
+      aria-hidden="true"
+    >
+      {{ nodeDrag.name }}
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
