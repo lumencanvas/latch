@@ -1,6 +1,6 @@
 # Node and feature parity plan: what TouchDesigner, Max, Pd and Node-RED have that LATCH doesn't (2026-11-29, rev. 2)
 
-Status: **rev. 2, audited. E0 done (2026-11-29, branch `node-parity`).** Everything else is to do. §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
+Status: **rev. 2, audited. In progress on branch `node-parity`: E0, E2 done (2026-11-29); see §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
 
 Goal: close the useful gaps between LATCH and TouchDesigner, Max/MSP, Pure Data and Node-RED,
 using our own libraries first (bellows, `@hackbuild/*`, CLASP, CONDUYT) and proven open-source
@@ -216,7 +216,7 @@ components/…                       presentation; the `ui` schema first, a `com
 |---|---|---|---|
 | **E0** ✅ | **Fixed the render-target leak (done).** `ThreeShaderRenderer.gcRenderTargets(isOwned)` frees targets whose render id (a node id, or its own pass like `${id}_h`) has no live node; `gcVisualState` calls it through `peekThreeShaderRenderer()`, so GC never creates a WebGL context, with `shaderCacheKeyOwned` for underscore-safe ownership. Freed on delete, not on Stop (live outputs keep their last frame). Tests in `tests/unit/registry/visual-effects-fixes.test.ts`; verified in Chrome: 3 targets → 2 after deleting one shader, the others kept. | §1 bug 1. Live today; feedback and frame delay depend on it. `registry/visual/shared.ts`, `ThreeShaderRenderer.ts`. | S |
 | E1 | **three.js 0.184 → 0.187.** The 184→187 migration notes touch WebGPU, TSL, PMREM internals, `setViewport` with render targets and `Object3D.dispose()`. LATCH uses none of these except TSL in `services/visual/tslShader.ts` / `rendererBackend.ts` (check its coercion change). No custom `Object3D` subclasses. | Needed by every `@hackbuild/motion` package (`three >= 0.186.1`); `@hackbuild/cameras` and `postprocessing` need `< 0.188`. Visual smoke of the 3D and shader examples. | S–M |
-| E2 | **Upgrade `@hackbuild/models` 0.1.1 → 0.2.3, `weights` → 0.1.3, `ai-env` → 0.1.2; remove `meyda`.** Upstream in hackbuild (yours): `lipsync` and `speak` pin `bellowsjs` at exactly `0.5.0`, so make it `^0.5.0`; `vision`'s `@virgilvox/hackbuild-ui` peer becomes optional. | Current versions for Phase 7. The model-inventory and select-fit tests cover the upgrade. | S |
+| E2 ✅ | **Upgraded `@hackbuild/models` 0.1.1 → 0.2.3, `weights` → 0.1.3, `ai-env` → 0.1.2; removed `meyda` (done).** No API changes touched LATCH; typecheck and all unit tests pass; in Chrome the probe, weight store and fit labels work and a cached depth model ran through `ai.worker.ts`. The upstream pins below only matter once `lipsync`, `speak` or `vision` are installed (Phases 6–7); use an npm `overrides` entry then (§9.5). Upstream in hackbuild (yours): `lipsync` and `speak` pin `bellowsjs` at exactly `0.5.0`, so make it `^0.5.0`; `vision`'s `@virgilvox/hackbuild-ui` peer becomes optional. | Current versions for Phase 7. The model-inventory and select-fit tests cover the upgrade. | S |
 | E3 | **Capabilities:** `deviceMotion`, `screenCapture`, `windowManagement`, `webHid`, `webXr`, `fileSystemAccess`, `mediaRecorder`, `wakeLock`. **In Electron:** add the `display-capture` handler (`setDisplayMediaRequestHandler`), `geolocation` and `window-management` to `ALLOWED_REQUESTS`, and a HID chooser in `deviceChooser.ts`, each with tests, or report the capability false there. | §1 bug 4. `utils/platform.ts`, `src/main/security.ts`, `src/main/deviceChooser.ts`. | M |
 | E4 | **Control Panel.** (a) Move exposed controls and layout from localStorage into the flow (flow state, `PersistedFlow`, `flowStateToDoc`) with a one-time import of existing localStorage entries. (b) An additive `NodeDefinition.performance` field, plus a panel renderer declared with the `ui` schema and a generic fallback, replacing the allow-list and `v-if` chain over time. | §1 bugs 6 and 7. Presets, scenes, bindings and OSC exposure all need (a). | M |
 | E5 | **Widgets and node actions.** Implement the reserved `button`, `gradient`, `curve` and `image` widgets (`stores/nodes.ts:117-120`). Add an additive `NodeSpec.actions: Record<string, (nodeId) => Promise<void> \| void>` that a `button` calls synchronously from its click handler, for permissions, pickers, fullscreen and windows. | §2.3 rule 9. A trigger-bound button is only seen on the next frame, outside the click, and never while stopped. | M |
@@ -845,7 +845,18 @@ The order follows the dependencies:
 | # | Item | Nodes / features | Phase | Status |
 |---|---|---|---|---|
 | E0 | Render-target leak | GC by prefix, delete test | 0 (M0) | **done** |
-| E1–E14 | Foundations | three 0.187; hackbuild upgrades; capabilities + Electron handlers; Control Panel into the flow; widgets + actions; docs generator; pointer/iMouse; effect schema; output surface; frame driver; audio tap; override layer; error events; licence notices | 0 | todo |
+| E2 | hackbuild upgrades | `@hackbuild/models` 0.2.3, `weights` 0.1.3, `ai-env` 0.1.2; `meyda` removed | 0 | **done** |
+| E14 | Licence notices | `THIRD_PARTY_LICENSES.txt`, Settings → About | 0 | todo |
+| E6 | Docs generator | `npm run docs:nodes`, staleness test | 0 | todo |
+| E7 | Pointer / iMouse | `services/input/pointer.ts` | 0 | todo |
+| E8 | Effect schema | `select`/`bool`/`color[]` uniforms, `generator`, `passes` | 0 | todo |
+| E3 | Capabilities | 8 keys + Electron handlers | 0 | todo |
+| E9 | Output surface | `services/output/surface.ts` | 0 | todo |
+| E10 | Frame driver | run while hidden; window-driven tick | 0 | todo |
+| E5 | Widgets + actions | `button`, `gradient`, `curve`, `image`; `NodeSpec.actions` | 0 | todo |
+| E4 | Control Panel | exposed controls in the flow; `performance` field | 0 | todo |
+| E11–E13 | Audio tap, override layer, error events | may move to Phases 3, 2, 4 | 0 | todo |
+| E1 | three 0.187 | visual smoke of 3D and shader examples | 0 | todo |
 | 1.1 | Feedback and delay | `feedback`, `frame-delay` | 1 | todo |
 | 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | todo |
 | 1.3 | Inputs | `pointer`, `device-motion`, `screen-capture`, `clock`, `location`, keep-awake | 1 | todo |

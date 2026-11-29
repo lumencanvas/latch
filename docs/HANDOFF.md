@@ -6,6 +6,17 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-11-29: Node parity plan, Phase 0 (branch `node-parity`)
+
+Working through `docs/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §11 tracks each item.
+One commit per finished item. Do NOT merge; merging deploys latch.design.
+- **E0** (0b2f294): deleted shader/effect nodes free their render targets.
+- **E2:** `@hackbuild/models` 0.2.3, `weights` 0.1.3, `ai-env` 0.1.2; `meyda` removed (nothing
+  imported it). Chrome: probe, weight store, fit labels OK; cached depth-anything-v2-small ran
+  through the worker. To run an AI node in a check, load its model in the Model Manager first
+  (the node says "Model not loaded" otherwise); `runtime.start()` alone doesn't start the engine,
+  press Play.
+
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
 - Node model selects now say "· won't run here (needs webgpu)" or "· slow here (CPU)". Options
