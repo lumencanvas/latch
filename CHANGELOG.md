@@ -8,6 +8,7 @@
 - **The node reference covers every node:** `docs/nodes` is now generated from the node definitions (`npm run docs:nodes`), with ports, controls, defaults and ranges for all 280 nodes, and a test keeps it current.
 - **Shaders follow the mouse:** drag or touch Main Output's preview (or the Control Panel's output) and shaders get `iMouse` exactly as on Shadertoy, so pasted Shadertoy code that uses the mouse now works. New example: **Touch the Light**. The preview no longer drags the node; move it by its header.
 - Groundwork for the coming texture effects: effect presets can have mode switches, on/off toggles, colour lists, several passes, or no source at all.
+- **Desktop app:** screen capture works through a picker of your screens and windows (nothing is shared unless you pick one), WebHID devices such as a Stream Deck get a device chooser, and output windows can ask which display to open on. Nodes can now say when a browser feature they need (motion, screen capture, WebHID, WebXR, file access, recording, wake lock, location) is missing, and why.
 
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room
 

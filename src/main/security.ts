@@ -78,9 +78,12 @@ export function installNavigationGuards(): void {
 
 /**
  * Permission requests the creative-coding nodes legitimately need: camera/mic
- * (`media` — screen capture is `display-capture` since Electron 45 and is not
- * granted), Web MIDI incl. sysex, fullscreen/pointer lock for output windows,
- * clipboard, audio output selection, notifications.
+ * (`media`), Web MIDI incl. sysex, fullscreen/pointer lock for output windows,
+ * clipboard, audio output selection, notifications, `window-management`
+ * (which display an output window opens on; it reveals the screen layout only) and
+ * `display-capture` (only what the person picks in the screen chooser is shared).
+ * Not granted, so the renderer reports these capabilities false in the desktop app
+ * (utils/platform.ts): geolocation, wake lock, file-system access.
  */
 const ALLOWED_REQUESTS = new Set([
   'media',
@@ -92,6 +95,9 @@ const ALLOWED_REQUESTS = new Set([
   'clipboard-sanitized-write',
   'speaker-selection',
   'notifications',
+  'window-management',
+  // Screen capture: the display-media handler (deviceChooser.ts) still decides what is shared.
+  'display-capture',
 ])
 
 /** Permission checks (synchronous queries) — the above plus the device APIs. */

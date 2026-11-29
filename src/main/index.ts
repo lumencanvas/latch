@@ -11,7 +11,7 @@ import {
   isHttpUrl,
   setDevRendererUrl,
 } from './security'
-import { attachDeviceChooser, registerDeviceChooserIpc } from './deviceChooser'
+import { attachDeviceChooser, installDisplayMediaPicker, registerDeviceChooserIpc } from './deviceChooser'
 import { migrateFileOriginStorage } from './storageMigration'
 
 let mainWindow: BrowserWindow | null = null
@@ -82,6 +82,7 @@ app.whenReady().then(async () => {
   handleAppScheme(join(__dirname, '../renderer'))
   installNavigationGuards()
   installPermissionPolicy()
+  installDisplayMediaPicker()
   registerDeviceChooserIpc()
 
   // Default open or close DevTools by F12 in dev mode

@@ -3,11 +3,12 @@ import type {
   UISchema, UIRow, UIWidget, WidgetType, Surface, WhenSchema,
 } from '@/stores/nodes'
 import type { NodeConnectionRequirement } from '@/services/connections/types'
-import type { NodeRequirement } from '@/utils/platform'
+import { NODE_REQUIREMENT_IDS, type NodeRequirement } from '@/utils/platform'
 import type { ModelRequirement } from '@/services/ai/defineModel'
 
 // Valid values for validation
-const VALID_REQUIREMENTS: NodeRequirement[] = ['serial', 'midi', 'bluetooth', 'webgpu', 'camera']
+// A requirement only drives the node's "unavailable here" badge; it grants nothing.
+const VALID_REQUIREMENTS: readonly NodeRequirement[] = NODE_REQUIREMENT_IDS
 
 const VALID_CATEGORIES: NodeCategory[] = [
   'debug', 'inputs', 'outputs', 'math', 'logic', 'audio', 'video',

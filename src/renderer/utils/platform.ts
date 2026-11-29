@@ -84,6 +84,24 @@ export interface PlatformCapabilities {
   webgpu: boolean
   /** Camera/microphone capture (getUserMedia) available */
   camera: boolean
+  /** Phone/tablet motion and orientation events (not the desktop app, which has no sensors) */
+  deviceMotion: boolean
+  /** Screen/window capture (getDisplayMedia) */
+  screenCapture: boolean
+  /** Window Management API (which display an output window opens on) */
+  windowManagement: boolean
+  /** WebHID (Stream Deck and other HID devices) */
+  webHid: boolean
+  /** WebXR (VR/AR) */
+  webXr: boolean
+  /** File System Access API (open/save pickers, folders) */
+  fileSystemAccess: boolean
+  /** MediaRecorder (recording video/audio) */
+  mediaRecorder: boolean
+  /** Screen Wake Lock (keep the display on) */
+  wakeLock: boolean
+  /** Geolocation */
+  geolocation: boolean
 }
 
 /**
@@ -91,6 +109,8 @@ export interface PlatformCapabilities {
  */
 export function getPlatformCapabilities(): PlatformCapabilities {
   const electron = isElectron()
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined
+  const win = typeof window !== 'undefined' ? window : undefined
 
   return {
     // Electron-only capabilities
@@ -111,6 +131,25 @@ export function getPlatformCapabilities(): PlatformCapabilities {
       typeof navigator !== 'undefined' &&
       !!navigator.mediaDevices &&
       typeof navigator.mediaDevices.getUserMedia === 'function',
+
+    // Browser features. In the desktop app each is true only where src/main grants it
+    // (security.ts permission policy, deviceChooser.ts); otherwise it reports false.
+    // Desktop browsers define the API but have no sensors: require a phone, tablet or touch device.
+    deviceMotion:
+      !electron && typeof DeviceMotionEvent !== 'undefined' && (isMobile() || (nav?.maxTouchPoints ?? 0) > 0),
+    // Desktop: the screen chooser in src/main/deviceChooser.ts supplies the source.
+    screenCapture: typeof nav?.mediaDevices?.getDisplayMedia === 'function',
+    windowManagement: !!win && 'getScreenDetails' in win,
+    webHid: !!nav && 'hid' in nav,
+    // Electron doesn't implement WebXR.
+    webXr: !electron && !!nav && 'xr' in nav,
+    // Desktop: enabled with the Phase 4 file nodes (needs the `fileSystem` permission).
+    fileSystemAccess: !electron && !!win && 'showOpenFilePicker' in win,
+    mediaRecorder: typeof MediaRecorder !== 'undefined',
+    // Desktop: wake lock has no Electron permission; keep-awake there uses the main process.
+    wakeLock: !electron && !!nav && 'wakeLock' in nav,
+    // Desktop: needs a macOS usage string and, elsewhere, a Google API key Electron lacks.
+    geolocation: !electron && !!nav && 'geolocation' in nav,
   }
 }
 
@@ -180,6 +219,21 @@ const CAPABILITY_GAPS: Record<keyof PlatformCapabilities, { reason: string; sugg
   dmx: { reason: 'Art-Net / sACN (DMX) requires the desktop app.', suggestion: USE_BRIDGE },
   mdns: { reason: 'mDNS discovery requires the desktop app.', suggestion: USE_DESKTOP },
   nativeClaspRouter: { reason: 'The native CLASP router requires the desktop app.', suggestion: USE_DESKTOP },
+  deviceMotion: { reason: 'Motion sensors are only on phones and tablets.', suggestion: 'Open LATCH in a phone browser.' },
+  screenCapture: { reason: "Screen capture isn't available here.", suggestion: 'Use desktop Chrome, Edge, Firefox or Safari.' },
+  windowManagement: {
+    reason: "Choosing a display for an output window isn't supported here.",
+    suggestion: 'Use Chrome or Edge, or move the window by hand.',
+  },
+  webHid: { reason: "WebHID isn't available in this browser.", suggestion: 'Use Chrome or Edge, or the desktop app.' },
+  webXr: { reason: "WebXR isn't available here.", suggestion: 'Use a WebXR browser (Chrome on Android, Quest Browser).' },
+  fileSystemAccess: {
+    reason: "Opening and saving files directly isn't supported here.",
+    suggestion: 'Files download instead; use Chrome or Edge to save in place.',
+  },
+  mediaRecorder: { reason: "Recording isn't supported in this browser.", suggestion: 'Use a current Chrome, Edge, Firefox or Safari.' },
+  wakeLock: { reason: "Keeping the screen awake isn't supported here.", suggestion: 'Change the display sleep setting by hand.' },
+  geolocation: { reason: "Location isn't available here.", suggestion: 'Use a browser and allow location access.' },
 }
 
 /**
@@ -199,7 +253,16 @@ export function getCapabilityStatus(capability: keyof PlatformCapabilities): Cap
  * so a node can't gate on a single capability key without showing a false
  * "unavailable" badge on the platform where the other path works.
  */
-export type NodeRequirement = 'serial' | 'midi' | 'bluetooth' | 'webgpu' | 'camera'
+export type NodeRequirement =
+  | 'serial' | 'midi' | 'bluetooth' | 'webgpu' | 'camera'
+  | 'deviceMotion' | 'screenCapture' | 'windowManagement' | 'webHid' | 'webXr'
+  | 'fileSystemAccess' | 'mediaRecorder' | 'wakeLock' | 'geolocation'
+
+/** Requirements that map one-to-one onto a capability key, with that key's explanation. */
+const SINGLE_KEY_REQUIREMENTS = [
+  'deviceMotion', 'screenCapture', 'windowManagement', 'webHid', 'webXr',
+  'fileSystemAccess', 'mediaRecorder', 'wakeLock', 'geolocation',
+] as const
 
 /**
  * Each requirement is satisfied if ANY of its `satisfiedBy` capabilities is
@@ -235,7 +298,13 @@ const NODE_REQUIREMENTS: Record<
     reason: 'Camera/microphone access is unavailable.',
     suggestion: 'Grant permission, or use a supported browser over HTTPS.',
   },
+  ...(Object.fromEntries(
+    SINGLE_KEY_REQUIREMENTS.map((key) => [key, { satisfiedBy: [key], ...CAPABILITY_GAPS[key] }]),
+  ) as Record<(typeof SINGLE_KEY_REQUIREMENTS)[number], { satisfiedBy: (keyof PlatformCapabilities)[]; reason: string; suggestion: string }>),
 }
+
+/** Every requirement a node may declare (custom nodes are validated against this). */
+export const NODE_REQUIREMENT_IDS = Object.keys(NODE_REQUIREMENTS) as NodeRequirement[]
 
 /**
  * Resolve a node's abstract requirement against the current platform, honoring

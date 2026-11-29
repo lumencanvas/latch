@@ -34,6 +34,10 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   Browser checks after edits: the dev server keeps serving `?t=` URLs for modules it hot-reloaded,
   even after a page reload, so read the importer's served source
   (`fetch('/src/.../shared.ts')`) for the exact `ThreeShaderRenderer.ts?t=…` URL and import that.
+- **E3:** capabilities + Electron permission work. Maintainer chose the own screen picker
+  (plan §9 decision 8). Desktop check recipe: `npx electron-vite dev -- --remote-debugging-port=9229`,
+  then Runtime.evaluate over CDP with `userGesture: true` (renderer root is src/renderer, so import
+  `/utils/platform.ts`, not `/src/renderer/...`). HID cancel resolves `requestDevice` with `[]`.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
