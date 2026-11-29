@@ -328,6 +328,56 @@ Adjusts brightness, contrast, saturation, hue, and gamma of an input texture. Al
 
 ---
 
+## Color Map FX
+
+Recolours by brightness through a palette or gradient: heat maps, false colour, duotones.
+
+### Info
+
+Looks up each pixel's brightness in a list of colours: dark pixels take the first colour, bright ones the last. Pick one of Color Ramp's palettes or Custom to edit your own gradient. Repeat and Offset cycle through the colours for psychedelic banding.
+
+**Tips:**
+- Fire or Heat on a webcam gives a thermal-camera look; two colours make a duotone.
+- Animate Offset with a Time node to make the colours flow through the image.
+- Mix below 1 tints the original instead of replacing it.
+
+**Works well with:** [Color Ramp](#color-ramp), [Webcam](./inputs.md#webcam), [Levels FX](#levels-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-color-map` |
+| **Icon** | `palette` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, color map, lookup top, false color, heat map, gradient map, duotone, palette, jit.charmap, lut |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_offset` | `number` | Offset |
+| `u_repeat` | `number` | Repeat (×) |
+| `u_mix` | `number` | Mix |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `palette` | `select` | `viridis` | `viridis`, `rainbow`, `heat`, `fire`, `ice`, `cool`, `grayscale`, `custom` | Palette: A Color Ramp palette, or Custom to edit the colours |
+| `u_colors` | `gradient` | *(5 items)* |  | Colours Shown when `palette` is `custom`. |
+| `u_offset` | `slider` | `0` | 0 – 1, step 0.005 | Offset |
+| `u_repeat` | `slider` | `1` | 1 – 8, step 1 | Repeat (×) |
+| `u_mix` | `slider` | `1` | 0 – 1, step 0.01 | Mix |
+
+---
+
 ## Color Ramp
 
 Map a 0–1 value to a colour via a gradient palette (colormap)
@@ -1004,6 +1054,103 @@ Distorts the image radially. A positive Amount bulges it like a fisheye (barrel)
 
 ---
 
+## Levels FX
+
+Sets black and white points and gamma, like Levels in a photo editor.
+
+### Info
+
+Remaps brightness: anything below In black becomes black, above In white becomes white, Gamma bends the middle, and Out black/white set the final range. Setting Out black above Out white inverts the image.
+
+**Tips:**
+- Pull In black up and In white down to add punch to a flat webcam.
+- Out black 1, Out white 0 is an invert; set Gamma below 1 to lift the shadows.
+
+**Works well with:** [Color Correction](#color-correction), [Threshold FX](#threshold-fx), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-levels` |
+| **Icon** | `sliders-horizontal` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, levels, level top, contrast, gamma, black point, white point, invert, jit.brcosa, correction |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_in_black` | `number` | In black |
+| `u_in_white` | `number` | In white |
+| `u_gamma` | `number` | Gamma |
+| `u_out_black` | `number` | Out black |
+| `u_out_white` | `number` | Out white |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_in_black` | `slider` | `0` | 0 – 1, step 0.005 | In black |
+| `u_in_white` | `slider` | `1` | 0 – 1, step 0.005 | In white |
+| `u_gamma` | `slider` | `1` | 0.1 – 5, step 0.01 | Gamma |
+| `u_out_black` | `slider` | `0` | 0 – 1, step 0.005 | Out black |
+| `u_out_white` | `slider` | `1` | 0 – 1, step 0.005 | Out white |
+
+---
+
+## Luma Key FX
+
+Makes dark (or bright) areas transparent so layers show through.
+
+### Info
+
+Keys out by brightness: pixels darker than Threshold become transparent (or brighter ones, with Key out bright). Softness feathers the edge. Layer the result over another image with Blend.
+
+**Tips:**
+- Key the black background off a shader so only its shapes sit over the webcam.
+- For a green screen use Chroma Key FX instead.
+
+**Works well with:** [Blend](#blend), [Chroma Key FX](#chroma-key-fx), [Shader](#shader), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-luma-key` |
+| **Icon** | `layers` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, luma key, lumakey top, key, matte, transparent, alpha, jit.lumakey, compositing |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_threshold` | `number` | Threshold |
+| `u_softness` | `number` | Softness |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_threshold` | `slider` | `0.2` | 0 – 1, step 0.005 | Threshold |
+| `u_softness` | `slider` | `0.1` | 0 – 0.5, step 0.005 | Softness |
+| `u_invert` | `toggle` | `false` |  | Key out bright |
+
+---
+
 ## Mirror FX
 
 Reflects one half of the image onto the other half, or one quarter onto all four.
@@ -1445,6 +1592,53 @@ None.
 ### Implementation
 Renders the input texture to the node's preview area. Used for debugging/monitoring visual pipelines.
 <!-- /notes -->
+
+---
+
+## Threshold FX
+
+Splits the image into bright and dark on the GPU, with an adjustable soft edge.
+
+### Info
+
+Turns pixels brighter than Threshold white and the rest black, with Softness blurring the boundary. Keep colour shows the original colours in the bright areas instead of white. It runs on the GPU every frame; use CV Threshold when you need OpenCV's exact methods.
+
+**Tips:**
+- Feed the result into Blend as a mask, or into Blob Track to find shapes.
+- Wire an LFO into Threshold to sweep a moving contour through the image.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Blend](#blend), [Blob Tracker](#blob-tracker), [CV Threshold](./opencv.md#cv-threshold)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-threshold` |
+| **Icon** | `contrast` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, threshold, threshold top, binarize, mask, black and white, matte, jit.op, cv |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_threshold` | `number` | Threshold |
+| `u_softness` | `number` | Softness |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_threshold` | `slider` | `0.5` | 0 – 1, step 0.005 | Threshold |
+| `u_softness` | `slider` | `0.02` | 0 – 0.5, step 0.005 | Softness |
+| `u_invert` | `toggle` | `false` |  | Invert |
+| `u_keep_color` | `toggle` | `false` |  | Keep colour |
 
 ---
 
