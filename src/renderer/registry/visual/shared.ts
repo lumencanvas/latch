@@ -536,6 +536,24 @@ export function resolveEffectSource(
 }
 
 /**
+ * The compiled material for one shader stage, cached under `key` (a node id or `${id}_<pass>`;
+ * the visual GC frees it with the node). Compiles on first use.
+ */
+export function compileFxMaterial(
+  key: string,
+  fragmentCode: string,
+  uniforms: UniformDefinition[],
+): CompiledShaderMaterial | { error: string } {
+  const cached = compiledShaderMaterials.get(key)
+  if (cached) return cached
+  const code = injectUniformDeclarations(fragmentCode, uniforms)
+  const result = getThreeShaderRenderer().compileShader(code, undefined, true, glslUniformDefs(uniforms))
+  if ('error' in result) return result
+  compiledShaderMaterials.set(key, result)
+  return result
+}
+
+/**
  * Run an effect preset: on the node's `source` texture, or with none for a generator preset.
  * Multi-pass presets render each pass into its own target (`${nodeId}_p<n>`, freed with the node
  * by the E0 prefix rule) and the final pass under the node id. Takes a preset id or the preset.
@@ -570,7 +588,6 @@ export function runImageFx(ctx: ExecutionContext, presetOrId: string | ShaderPre
   renderer.setTime(ctx.totalTime)
   // Control/port id === uniform name; a wired input overrides the control, then the default.
   const values = fxUniformValues(preset.uniforms, (name) => ctx.inputs.get(name) ?? ctx.controls.get(name))
-  const glslDefs = glslUniformDefs(preset.uniforms)
 
   const stages = [...(preset.passes ?? []), { fragmentCode: preset.fragmentCode, scale: 1 }]
   let previous: THREE.Texture | null = source?.tex ?? null
@@ -580,17 +597,11 @@ export function runImageFx(ctx: ExecutionContext, presetOrId: string | ShaderPre
       const key = last ? ctx.nodeId : `${ctx.nodeId}_p${i}`
       // Effect GLSL is constant per node, so compile once and cache under the render id
       // (visual gc/dispose frees these entries + their render targets on teardown).
-      let material = compiledShaderMaterials.get(key)
-      if (!material) {
-        const code = injectUniformDeclarations(stages[i].fragmentCode, preset.uniforms)
-        const result = renderer.compileShader(code, undefined, true, glslDefs)
-        if ('error' in result) {
-          outputs.set('texture', null)
-          outputs.set('_error', preset.passes ? `Pass ${i + 1}: ${result.error}` : result.error)
-          return outputs
-        }
-        material = result
-        compiledShaderMaterials.set(key, material)
+      const material = compileFxMaterial(key, stages[i].fragmentCode, preset.uniforms)
+      if ('error' in material) {
+        outputs.set('texture', null)
+        outputs.set('_error', preset.passes ? `Pass ${i + 1}: ${material.error}` : material.error)
+        return outputs
       }
       const scale = stages[i].scale ?? 1
       const w = width === undefined ? undefined : Math.max(1, Math.round(width * scale))

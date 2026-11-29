@@ -27,7 +27,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 20 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 39 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
-| [Visual](./visual.md) | 28 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
+| [Visual](./visual.md) | 30 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 6 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 33 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 280 nodes in 19 categories.**
+**Total: 282 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -221,6 +221,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Displacement](./visual.md#displacement) | Displace texture using displacement map |
 | [Dither FX](./visual.md#dither-fx) | Ordered (Bayer) dithering with color quantization. |
 | [Emulator](./visual.md#emulator) | Run a retro game ROM with EmulatorJS — outputs video + audio and takes controller inlets |
+| [Feedback FX](./visual.md#feedback-fx) | Trails and echoes: the last frame, zoomed, turned and faded, under the source. |
+| [Frame Delay](./visual.md#frame-delay) | Shows the source as it was a number of frames ago. |
 | [Glitch FX](./visual.md#glitch-fx) | Digital glitch / datamosh effect — block displacement and RGB tearing. |
 | [Image Loader](./visual.md#image-loader) | Load images from URL, file, or asset library |
 | [Kaleidoscope FX](./visual.md#kaleidoscope-fx) | Mirror-segment kaleidoscope symmetry. |

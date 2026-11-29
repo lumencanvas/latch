@@ -667,6 +667,109 @@ Runs a retro game ROM in the browser with EmulatorJS (libretro cores). Upload a 
 
 ---
 
+## Feedback FX
+
+Trails and echoes: the last frame, zoomed, turned and faded, under the source.
+
+### Info
+
+Feeds the output back into itself: each frame, the last frame is zoomed, rotated, shifted, hue-shifted and faded by Amount, then mixed under the source. Moving sources leave trails; a little zoom makes tunnels.
+
+**Tips:**
+- Amount near 1 gives long trails; around 0.8 they fade fast. Above 1.0 zoom pulls the trail outward, below pulls it in.
+- Small Rotate plus Zoom makes a spiral tunnel; Hue Shift cycles the colours as the trail ages.
+- Wire an LFO or audio level into Zoom or Rotate, and a trigger into Reset to clear it on a beat.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Shader](#shader), [Blur](#blur), [Kaleidoscope FX](#kaleidoscope-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `feedback` |
+| **Icon** | `refresh-ccw-dot` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | feedback, trails, echo, video feedback, feedback top, cache, jit.fx, gemframebuffer, tunnel, vj, fx |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `reset` | `trigger` | Reset: Clear the trail |
+| `u_amount` | `number` | Amount |
+| `u_zoom` | `number` | Zoom (×) |
+| `u_rotate` | `number` | Rotate (°) |
+| `u_offset_x` | `number` | Offset X |
+| `u_offset_y` | `number` | Offset Y |
+| `u_hue` | `number` | Hue Shift (°) |
+| `u_blur` | `number` | Blur (px) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_amount` | `slider` | `0.9` | 0 – 1, step 0.01 | Amount |
+| `u_zoom` | `slider` | `1.01` | 0.8 – 1.2, step 0.001 | Zoom (×) |
+| `u_rotate` | `slider` | `0` | -10 – 10, step 0.1 | Rotate (°) |
+| `u_offset_x` | `slider` | `0` | -0.05 – 0.05, step 0.001 | Offset X |
+| `u_offset_y` | `slider` | `0` | -0.05 – 0.05, step 0.001 | Offset Y |
+| `u_hue` | `slider` | `0` | -30 – 30, step 0.5 | Hue Shift (°) |
+| `u_blur` | `slider` | `0` | 0 – 4, step 0.1 | Blur (px) |
+| `u_mode` | `select` | `lighten` | `lighten`, `add`, `over` | Mix |
+
+---
+
+## Frame Delay
+
+Shows the source as it was a number of frames ago.
+
+### Info
+
+Keeps the last frames of its source and shows the one from the chosen number of frames ago. Mix it with the live source in Blend for echoes, or difference them to see motion.
+
+**Tips:**
+- Delay is capped by GPU memory (256 MB): the Delay output shows the delay actually used. Half or Quarter resolution holds four or sixteen times more frames.
+- Blend the delayed and live feeds in Difference mode to light up only what moved.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Blend](#blend), [Feedback FX](#feedback-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `frame-delay` |
+| **Icon** | `history` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | delay, frame delay, time machine, cache, jit.fx.tp.delay, echo, video delay, buffer, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `frames` | `number` | Delay (frames) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `delay` | `number` | Delay: The delay actually used, in frames (capped by memory) |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `frames` | `number` | `30` | 1 – 600, step 1 | Delay (frames): How far back to show; at 60 fps, 60 frames is one second |
+| `resolution` | `select` | `half` | `full`, `half`, `quarter` | Resolution: Lower resolution holds more frames in the same memory |
+
+---
+
 ## Glitch FX
 
 Digital glitch / datamosh effect — block displacement and RGB tearing.

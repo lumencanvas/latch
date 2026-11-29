@@ -1,6 +1,6 @@
 # Node and feature parity plan: what TouchDesigner, Max, Pd and Node-RED have that LATCH doesn't (2026-11-29, rev. 2)
 
-Status: **rev. 2, audited. In progress on branch `node-parity`: Phase 0 done (2026-11-29) except E11–E13, moved to Phases 2–4 as allowed; Phase 1 next. See §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
+Status: **rev. 2, audited. In progress on branch `node-parity`: Phase 0 done (2026-11-29) except E11–E13, moved to Phases 2–4 as allowed; Phase 1: 1.1 done. See §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
 
 Goal: close the useful gaps between LATCH and TouchDesigner, Max/MSP, Pure Data and Node-RED,
 using our own libraries first (bellows, `@hackbuild/*`, CLASP, CONDUYT) and proven open-source
@@ -298,6 +298,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
   - **v1 is delay only.** The per-pixel "Time Machine" mode needs a texture-array or atlas render target (the renderer makes only 2D targets today), so it's a follow-up.
 - Tests: target alternation, memory cap (`logic.ts`), and deleting the node frees every target.
 - Effort: **M**.
+- **Done (2026-11-29).** Feedback's GLSL is `services/visual/fx/feedback.ts` (iChannel1 = previous frame, bound by the node) with a Mix select (lighten / add / over) and a Reset trigger; a resize also clears the trail. Frame Delay: Delay (frames) wireable, Resolution full/half/quarter (half default), a `delay` output with the delay actually used after the 256 MB cap; a shorter delay frees unneeded slots at once. Both register targets as `${id}_a/_b` and `${id}_r<k>`, freed on delete (verified in Chrome: 33 targets → 0 while running). The scaffolder's duplicate check was matching control ids (`feedback` on the audio Delay) and was fixed. Example: Echo Tunnel.
 
 **1.2 Texture pack** (TouchDesigner TOPs, Max `jit.fx.*`). One folder per node; GLSL in `services/visual/fx/`; needs E8.
 
@@ -859,7 +860,7 @@ The order follows the dependencies:
 | E4 | Control Panel | exposed controls and layouts in the flow; `performance` field (Constant first) | 0 | **done** |
 | E11–E13 | Audio tap, override layer, error events | moved to the phases that first need them: E12 with Phase 2 (presets, MIDI learn), E11 with Phase 3 (audio analysis), E13 with Phase 4 (Catch Errors) | 2–4 | moved |
 | E1 | three 0.187 | visual smoke of 3D and shader examples | 0 | **done** |
-| 1.1 | Feedback and delay | `feedback`, `frame-delay` | 1 | todo |
+| 1.1 | Feedback and delay | `feedback`, `frame-delay`; example Echo Tunnel | 1 | **done** |
 | 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | todo |
 | 1.3 | Inputs | `pointer`, `device-motion`, `screen-capture`, `clock`, `location`, keep-awake | 1 | todo |
 | 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | todo |

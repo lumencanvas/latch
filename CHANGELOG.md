@@ -13,6 +13,7 @@
 - **Keep running when hidden:** a new status-bar switch keeps a flow running while the window is hidden or minimized, for installations whose output isn't on screen (MIDI, DMX, CLASP). Off by default, so hidden flows still pause to save power; saved with the flow.
 - New node widgets for upcoming nodes: buttons that can ask for permissions or open pickers, a gradient editor, a curve editor and image previews. Effect colour lists now show a gradient editor.
 - **The Control Panel belongs to the flow:** exposed controls and tile positions are now saved with each flow, so they survive exporting, importing and sharing a flow, and a flow opened on another machine keeps its panel. Existing panels move into their flows automatically on first start.
+- **New: Feedback FX** — trails, echoes and tunnels: the last frame zoomed, turned, hue-shifted and faded under the source. **New: Frame Delay** — show the source as it was some frames ago (memory-capped, with the delay it used as an output). New example: **Echo Tunnel**.
 - Updated three.js to r187 (needed by the coming avatar and camera features).
 
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room

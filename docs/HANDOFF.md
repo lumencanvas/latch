@@ -63,6 +63,8 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   moved to Phases 2–4 (plan allows). **Phase 0 is done; next is Phase 1 (1.1 feedback and frame
   delay).** Smoke recipe: `ui.requestOpenSnippet(id)`, Play, read the output surface
   (`peekOutputSurface`) for content, Stop; delete the flows with `flowStorage.delete` + store.
+- **Phase 1.1:** `feedback` + `frame-delay` (+ Echo Tunnel). `compileFxMaterial` in visual/shared
+  is the per-stage compile cache for custom executors. Next: 1.2 texture pack (fx files per effect).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

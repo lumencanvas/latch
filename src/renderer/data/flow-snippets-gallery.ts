@@ -264,6 +264,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = vec4(col, 1.0);
 }`
 
+const ORBIT_DOTS_GLSL = `// Echo Tunnel: two coloured dots tracing Lissajous orbits on black, for trails to follow.
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = (fragCoord - 0.5 * iResolution.xy) / iResolution.y;
+  float t = iTime;
+  vec2 a = 0.32 * vec2(sin(t * 1.3), sin(t * 1.7 + 1.0));
+  vec2 b = 0.28 * vec2(cos(t * 0.9 + 2.0), sin(t * 2.1));
+  vec3 col = vec3(1.0, 0.35, 0.6) * smoothstep(0.045, 0.0, length(p - a))
+           + vec3(0.3, 0.8, 1.0) * smoothstep(0.035, 0.0, length(p - b));
+  fragColor = vec4(col, 1.0);
+}
+`
+
 const TOUCH_LIGHT_GLSL = `// Touch the Light: iMouse from a drag on the Output preview, in Shadertoy's format.
 // xy = where you are dragging, |zw| = where you pressed, z > 0 while held.
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
@@ -622,6 +634,28 @@ export const gallerySnippets: FlowSnippet[] = [
       'sn-8.result > sn-3.u_segments',
       'sn-9.time > sn-10.value',
       'sn-10.result > sn-3.u_rotation',
+    ),
+  },
+  {
+    id: 'echo-tunnel',
+    name: 'Echo Tunnel',
+    description: 'Two dots orbit; a Frame Delay echoes them half a second late, and Feedback spins the trails into a tunnel that drifts through the colours',
+    category: 'visual',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['shader', 'frame-delay', 'blend', 'feedback', 'main-output'],
+    nodes: [
+      node('et-1', 'shader', 0, 0, { preset: 'custom', code: ORBIT_DOTS_GLSL }),
+      node('et-2', 'frame-delay', 340, 160, { frames: 30 }),
+      node('et-3', 'blend', 680, 0, { mode: 'screen', mix: 0.7 }),
+      node('et-4', 'feedback', 1020, 0, { u_amount: 0.93, u_zoom: 1.02, u_rotate: 1.5, u_hue: 4 }),
+      node('et-5', 'main-output', 1360, 0),
+    ],
+    edges: wires(
+      'et-1.texture > et-2.source',
+      'et-1.texture > et-3.a',
+      'et-2.texture > et-3.b',
+      'et-3.texture > et-4.source',
+      'et-4.texture > et-5.texture',
     ),
   },
   {
