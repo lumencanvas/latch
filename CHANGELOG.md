@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Deleted shader and effect nodes now free their GPU memory.** Each one used to keep its full-resolution render target until the page reloaded.
+
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room
 
 - **YOLO runs on WebGPU** where the browser has it: YOLOv9-C went from 6.5 s to 0.5 s a frame.

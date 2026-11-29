@@ -39,6 +39,7 @@ other; this index tells you which to actually read.
 - [plans/BELLOWSJS_EVALUATION_2026-07-13.md](plans/BELLOWSJS_EVALUATION_2026-07-13.md) — **design (in progress)**: first-party bellowsjs integration (add alongside Tone.js, layered/flexible surface; Thread D).
 - [plans/SUBFLOW_REBUILD_SPEC_2026-06-28.md](plans/SUBFLOW_REBUILD_SPEC_2026-06-28.md) — the subflow runtime rebuild (subflows' authoring UI exists; runtime is being rebuilt).
 - [plans/MODERNIZATION_PLAN_2026.md](plans/MODERNIZATION_PLAN_2026.md) — the phased modernization effort.
+- [plans/NODE_PARITY_PLAN_2026-11.md](plans/NODE_PARITY_PLAN_2026-11.md) — **draft**: nodes and features to match TouchDesigner, Max, Pd and Node-RED, built on bellows, `@hackbuild/*`, CLASP and CONDUYT.
 - [NODE_LIBRARY_REVIEW_2026-06-18.md](NODE_LIBRARY_REVIEW_2026-06-18.md) — the active node backlog.
 
 ## Strategy & positioning

@@ -984,6 +984,24 @@ export class ThreeShaderRenderer {
   }
 
   /**
+   * Free the render targets of nodes that no longer exist. A target belongs to the render id it
+   * was created for (a node id, or a node's own pass such as blur's `${id}_h`); `isOwned` decides
+   * whether that id still has a live node. Without this, every deleted shader or effect node kept
+   * its full-resolution GPU target until reload. Returns how many targets were freed.
+   */
+  gcRenderTargets(isOwned: (renderId: string) => boolean): number {
+    let freed = 0
+    for (const [renderId, key] of [...this.renderTargetKeyByNode]) {
+      if (isOwned(renderId)) continue
+      this.renderTargets.get(key)?.dispose()
+      this.renderTargets.delete(key)
+      this.renderTargetKeyByNode.delete(renderId)
+      freed++
+    }
+    return freed
+  }
+
+  /**
    * Dispose resources for a node
    */
   disposeNode(nodeId: string): void {
@@ -1081,6 +1099,11 @@ export function getThreeShaderRenderer(): ThreeShaderRenderer {
   if (!sharedThreeShaderRenderer) {
     sharedThreeShaderRenderer = new ThreeShaderRenderer()
   }
+  return sharedThreeShaderRenderer
+}
+
+/** The shared renderer if it exists, without creating one (so GC never spins up a WebGL context). */
+export function peekThreeShaderRenderer(): ThreeShaderRenderer | null {
   return sharedThreeShaderRenderer
 }
 

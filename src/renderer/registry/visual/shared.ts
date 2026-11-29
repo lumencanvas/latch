@@ -16,7 +16,7 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { defineLifecycle } from '@/engine/nodeState'
 import { getPresetById, injectUniformDeclarations, type UniformDefinition } from '@/services/visual/ShaderPresets'
 import { getShaderRenderer, hasShaderRenderer } from '@/services/visual/ShaderRenderer'
-import { getThreeShaderRenderer, type CompiledShaderMaterial, type ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
+import { getThreeShaderRenderer, peekThreeShaderRenderer, type CompiledShaderMaterial, type ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
 
 
 // Keep old renderer for legacy framebuffer cleanup during dispose (only if it was used)
@@ -321,6 +321,10 @@ export function gcVisualState(validNodeIds: Set<string>): void {
       getThreeShaderRenderer().disposeNode(nodeId)
     }
   }
+
+  // Free render targets of deleted nodes (ownership by prefix: `${id}` and `${id}_…` passes;
+  // node ids can contain '_', so never split). peek: GC must not create a WebGL context.
+  peekThreeShaderRenderer()?.gcRenderTargets((renderId) => shaderCacheKeyOwned(renderId, validNodeIds))
 
   // Clean lastPreset
   for (const nodeId of lastPreset.keys()) {
