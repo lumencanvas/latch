@@ -83,8 +83,9 @@ export async function checkAllEffects(opts: { width?: number; height?: number; r
       frame() // warm up: first renders include program upload
       const t0 = performance.now()
       for (let n = 0; n < runs; n++) frame()
-      const gl = webgl.getContext()
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel) // wait for the GPU
+      // Read a pixel back from the last pass's own target: that waits for every draw into it.
+      const last = renderer.getRenderTarget(ids[ids.length - 1], width, height)
+      if (last) webgl.readRenderTargetPixels(last, 0, 0, 1, 1, pixel)
       row.msPerPass = Math.round(((performance.now() - t0) / runs / stages.length) * 100) / 100
     }
     for (const m of materials) m.material.dispose()

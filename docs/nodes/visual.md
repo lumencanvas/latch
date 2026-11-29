@@ -478,6 +478,55 @@ Cuts each edge in by a fraction of the frame. Fill stretches what is left to the
 
 ---
 
+## CRT FX
+
+Makes the image look like an old tube TV: curved glass, scanlines, an RGB mask.
+
+### Info
+
+Bends the image as if on curved glass, darkens alternate lines, adds the red-green-blue stripes of a tube's aperture mask and darkens the corners. Each part has its own amount.
+
+**Tips:**
+- Pair with Glow FX for the bloom of a real tube.
+- For scanlines alone, Scanlines FX is lighter.
+
+**Works well with:** [Glow FX](#glow-fx), [Scanlines FX](#scanlines-fx), [Film Grain FX](#film-grain-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-crt` |
+| **Icon** | `tv` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, crt, retro, tv, scanlines, vhs, arcade, jit.fx, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_curvature` | `number` | Curvature |
+| `u_scanlines` | `number` | Scanlines |
+| `u_mask` | `number` | RGB mask |
+| `u_vignette` | `number` | Vignette |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_curvature` | `slider` | `0.15` | 0 – 0.5, step 0.005 | Curvature |
+| `u_scanlines` | `slider` | `0.4` | 0 – 1, step 0.01 | Scanlines |
+| `u_mask` | `slider` | `0.3` | 0 – 1, step 0.01 | RGB mask |
+| `u_vignette` | `slider` | `0.4` | 0 – 1, step 0.01 | Vignette |
+
+---
+
 ## CV Background Subtraction
 
 Isolate moving foreground from a static background (OpenCV.js MOG2)
@@ -917,6 +966,54 @@ Feeds the output back into itself: each frame, the last frame is zoomed, rotated
 
 ---
 
+## Film Grain FX
+
+Adds moving film grain and a little flicker.
+
+### Info
+
+Adds fresh random grain 24 times a second, with an optional gentle brightness flicker. Grain size sets how coarse it is; Mono grain keeps it grey instead of coloured.
+
+**Tips:**
+- A small Amount (0.05–0.1) takes the clean digital edge off generated visuals.
+- Coarse coloured grain with flicker reads as old VHS.
+
+**Works well with:** [CRT FX](#crt-fx), [Levels FX](#levels-fx), [Video Player](#video-player), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-film-grain` |
+| **Icon** | `film` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, film grain, noise, grain, film, analog, jit.noise, texture, retro |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_amount` | `number` | Amount |
+| `u_size` | `number` | Grain size (px) |
+| `u_flicker` | `number` | Flicker |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_amount` | `slider` | `0.12` | 0 – 0.6, step 0.005 | Amount |
+| `u_size` | `slider` | `1.5` | 1 – 6, step 0.1 | Grain size (px) |
+| `u_flicker` | `slider` | `0.03` | 0 – 0.3, step 0.005 | Flicker |
+| `u_mono` | `toggle` | `true` |  | Mono grain |
+
+---
+
 ## Frame Delay
 
 Shows the source as it was a number of frames ago.
@@ -1004,6 +1101,53 @@ Applies a GPU glitch effect to the source texture: random block offsets, scanlin
 |---------|------|---------|-----------------|-------------|
 | `u_intensity` | `slider` | `0.5` | 0 – 1, step 0.01 | Intensity |
 | `u_speed` | `slider` | `5` | 0 – 20, step 0.5 | Speed |
+
+---
+
+## Glow FX
+
+Makes bright areas bloom with a soft halo.
+
+### Info
+
+Takes the parts brighter than Threshold, blurs them at half resolution, and adds them back on top, so highlights bloom. Radius sets the halo size and Intensity how strong it is.
+
+**Tips:**
+- Lower Threshold until only the lights you want are glowing, then raise Intensity.
+- Wire an audio level into Intensity for a glow that pumps with the music.
+
+**Works well with:** [Shader](#shader), [Feedback FX](#feedback-fx), [CRT FX](#crt-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-glow` |
+| **Icon** | `sun` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, glow, bloom, bloom top, halo, light, jit.gl.slab, dreamy, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_threshold` | `number` | Threshold |
+| `u_radius` | `number` | Radius (px) |
+| `u_intensity` | `number` | Intensity |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_threshold` | `slider` | `0.6` | 0 – 1, step 0.01 | Threshold |
+| `u_radius` | `slider` | `8` | 0 – 32, step 0.5 | Radius (px) |
+| `u_intensity` | `slider` | `1.2` | 0 – 4, step 0.05 | Intensity |
 
 ---
 
@@ -1326,6 +1470,49 @@ Treats brightness as height and outputs the surface direction at each pixel as c
 |---------|------|---------|-----------------|-------------|
 | `u_strength` | `slider` | `3` | 0 – 20, step 0.1 | Strength |
 | `u_flip_y` | `toggle` | `false` |  | Flip green (DirectX) |
+
+---
+
+## Painterly FX
+
+Turns the image into flat, brush-like patches while keeping edges sharp.
+
+### Info
+
+A Kuwahara filter: around each pixel it averages four small squares and keeps the flattest one, so smooth areas turn into flat patches while edges stay crisp, like oil paint. Brush size sets the patch size.
+
+**Tips:**
+- Brush size 2–3 keeps faces readable; 5 is very abstract (and the slowest).
+- Follow it with Edges FX blended on top for an inked cartoon.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Edges FX](#edges-fx), [Levels FX](#levels-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-painterly` |
+| **Icon** | `brush` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, painterly, kuwahara, oil paint, watercolor, cartoon, stylize, jit.fx, artistic |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_radius` | `number` | Brush size |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_radius` | `slider` | `3` | 1 – 5, step 1 | Brush size |
 
 ---
 
@@ -1824,6 +2011,55 @@ Repeats the source Across × Down times. Mirror tiles flips every other one so t
 
 ---
 
+## Tilt-Shift FX
+
+Keeps a horizontal band sharp and blurs above and below, so scenes look like miniatures.
+
+### Info
+
+Blurs more the further a pixel is from the Focus height, keeping a Sharp band in the middle. A touch of extra Saturation completes the toy-model look.
+
+**Tips:**
+- Works best on footage seen from above, like streets or crowds.
+- Animate Focus height slowly to rack focus up and down the frame.
+
+**Works well with:** [Video Player](#video-player), [Webcam](./inputs.md#webcam), [Levels FX](#levels-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-tilt-shift` |
+| **Icon** | `focus` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, tilt shift, miniature, depth of field, bokeh, blur top, focus, jit.fx, photo |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_focus` | `number` | Focus height |
+| `u_width` | `number` | Sharp band |
+| `u_blur` | `number` | Blur (px) |
+| `u_saturation` | `number` | Saturation |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_focus` | `slider` | `0.5` | 0 – 1, step 0.005 | Focus height |
+| `u_width` | `slider` | `0.15` | 0 – 0.5, step 0.005 | Sharp band |
+| `u_blur` | `slider` | `8` | 0 – 24, step 0.5 | Blur (px) |
+| `u_saturation` | `slider` | `1.2` | 0 – 2, step 0.01 | Saturation |
+
+---
+
 ## Tracking Overlay
 
 Draws hand, body or face tracking over the video as a styled overlay (tech HUD, neon, dots)
@@ -2039,6 +2275,53 @@ Captures a single still frame from the webcam each time it receives a trigger. U
 ### Implementation
 Maintains a hidden video stream. On trigger, draws current frame to canvas and creates texture/imageData from it.
 <!-- /notes -->
+
+---
+
+## Zoom Blur FX
+
+Streaks the image outward from a point, like zooming during a long exposure.
+
+### Info
+
+Averages samples along lines from Centre outward, so the image streaks away from that point. Strength sets the streak length.
+
+**Tips:**
+- Wire a kick envelope into Strength for a punch on every beat.
+- Move Centre to follow a tracked point, such as a hand from MediaPipe.
+
+**Works well with:** [Envelope Editor](./audio.md#envelope-editor), [Feedback FX](#feedback-fx), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-zoom-blur` |
+| **Icon** | `zoom-in` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, zoom blur, radial blur, blur top, speed, motion blur, warp, jit.fx, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_strength` | `number` | Strength |
+| `u_center_x` | `number` | Centre X |
+| `u_center_y` | `number` | Centre Y |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_strength` | `slider` | `0.15` | 0 – 0.6, step 0.005 | Strength |
+| `u_center_x` | `slider` | `0.5` | 0 – 1, step 0.005 | Centre X |
+| `u_center_y` | `slider` | `0.5` | 0 – 1, step 0.005 | Centre Y |
 
 ---
 <!-- END GENERATED NODES -->
