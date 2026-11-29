@@ -54,6 +54,11 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   temporary definition with `nodesStore.register(def)` and its actions with `registerNodeActions`
   (import the URL NodeView's served source uses), add it to a scratch flow, click for real. A reload
   drops the temporary definition.
+- **E4:** Control Panel in flows. Bug found and fixed in the browser: autosave fires only on the
+  active flow's dirty flag, so the one-time import (touching 7 flows) saved one; startup now saves
+  all dirty flows before setting `latch-control-panel-in-flows`. Any code that dirties a
+  non-active flow must save explicitly (or call `debouncedSave`). The maintainer's 28 tiles were
+  re-imported and verified after two reloads.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

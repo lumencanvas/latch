@@ -59,6 +59,7 @@ export function usePersistence() {
       category: flow.category,
       open: flow.open !== false,
       ...(flow.runInBackground ? { runInBackground: true } : {}),
+      ...(flow.controlPanel ? { controlPanel: JSON.parse(JSON.stringify(flow.controlPanel)) } : {}),
     } as PersistedFlow
   }
 
@@ -116,6 +117,7 @@ export function usePersistence() {
       category: (persisted as FlowState).category,
       open: persisted.open !== false,
       ...(persisted.runInBackground ? { runInBackground: true } : {}),
+      ...(persisted.controlPanel ? { controlPanel: persisted.controlPanel as FlowState['controlPanel'] } : {}),
     }
   }
 
@@ -360,6 +362,21 @@ export function usePersistence() {
     await initializeDatabase()
     await loadSettings()
     await loadFlows()
+    // Control Panel state lives in the flows (E4). The first run also merges the old localStorage
+    // copy into them; it can touch any flow, and autosave only fires on the active flow's edits,
+    // so save every dirty flow now and only then mark the import done.
+    const { importedLegacy } = uiStore.syncControlPanelFromFlows()
+    saveError.value = null
+    await saveDirtyFlows()
+    if (importedLegacy && !saveError.value) uiStore.markControlPanelImported()
+    // A flow that arrives later (import, paste, duplicate, example) brings its panel with it.
+    watch(
+      () => flowsStore.flows.map((f) => f.id).join('|'),
+      () => {
+        uiStore.syncControlPanelFromFlows()
+        debouncedSave()
+      },
+    )
     startAutoSave()
   }
 

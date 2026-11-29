@@ -217,6 +217,17 @@ export interface NodeDefinition {
   trust?: TrustTier
   /** Additional info displayed in the Info tab of the properties panel. */
   info?: NodeInfo
+  /**
+   * How the node appears in the Control Panel (E4). Declaring this puts the node there
+   * automatically: `ui` lays out its tile with the `ui` schema (rendered by NodeView), otherwise
+   * each control renders generically. `size` is the tile's default size in grid cells.
+   */
+  performance?: NodePerformance
+}
+
+export interface NodePerformance {
+  ui?: UISchema
+  size?: { w: number; h: number }
 }
 
 interface NodesStoreState {

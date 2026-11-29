@@ -3,7 +3,8 @@ import { computed, ref, onMounted, onUnmounted, watch, nextTick, inject } from '
 import { useUIStore, type ControlLayout } from '@/stores/ui'
 import { needsReflow, reflow, exposedControlSize, type LayoutItem } from '@/utils/controlPanelLayout'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
-import type { ControlDefinition } from '@/stores/nodes'
+import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
+import NodeView from '@/components/controls/NodeView.vue'
 import type { Node } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
@@ -45,7 +46,9 @@ const containerWidth = ref(1200)
 const GRID_COLS = computed(() => Math.max(4, Math.floor(containerWidth.value / CELL_SIZE)))
 
 // Control node types that should auto-appear
-const controlNodeTypes = ['slider', 'knob', 'trigger', 'xy-pad', 'constant', 'lfo', 'envelope-visual', 'parametric-eq', 'wavetable', 'keyboard', 'synth', 'gamepad-visual']
+// Hand-built tiles below. A node can instead declare `performance` on its definition (E4): it then
+// appears automatically and renders with NodeView or generically, and leaves this list.
+const controlNodeTypes = ['slider', 'knob', 'trigger', 'xy-pad', 'lfo', 'envelope-visual', 'parametric-eq', 'wavetable', 'keyboard', 'synth', 'gamepad-visual']
 const monitorNodeTypes = ['monitor', 'oscilloscope', 'main-output']
 
 // Edit mode
@@ -111,6 +114,20 @@ interface TileSource {
   accentColor: string
   /** Set for a single control exposed from the Properties panel. */
   control?: ControlDefinition
+  /** Set when the node declares `performance` (E4): its tile renders from the definition. */
+  definition?: NodeDefinition
+}
+
+/** A declared tile's definition with its performance layout as the `ui` schema NodeView renders. */
+function performanceDefinition(def: NodeDefinition): NodeDefinition {
+  return { ...def, ui: def.performance?.ui }
+}
+
+/** Saved control values over the definition's defaults, for the declared tiles. */
+function performanceValues(def: NodeDefinition, node: Node): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const c of def.controls) out[c.id] = node.data?.[c.id] ?? c.default
+  return out
 }
 
 // Tile sources: whole control/monitor nodes, plus individual controls exposed
@@ -122,8 +139,9 @@ const tileSources = computed<TileSource[]>(() => {
   const out: TileSource[] = []
   for (const node of flow.nodes) {
     const nodeType = node.data?.nodeType as string
-    if (!controlNodeTypes.includes(nodeType) && !monitorNodeTypes.includes(nodeType)) continue
     const definition = nodesStore.getDefinition(nodeType)
+    const performance = definition?.performance
+    if (!performance && !controlNodeTypes.includes(nodeType) && !monitorNodeTypes.includes(nodeType)) continue
     out.push({
       key: node.id,
       node,
@@ -131,6 +149,7 @@ const tileSources = computed<TileSource[]>(() => {
       label: (node.data?.label as string) || definition?.name || nodeType,
       isMonitor: monitorNodeTypes.includes(nodeType),
       accentColor: accentColors[nodeType] || '#00d4aa',
+      definition: performance ? definition : undefined,
     })
   }
   for (const exposed of uiStore.exposedControls) {
@@ -158,7 +177,7 @@ const tileSources = computed<TileSource[]>(() => {
 const layoutItems = computed<LayoutItem[]>(() => tileSources.value.map(t => ({
   key: t.key,
   nodeType: t.nodeType,
-  size: t.control ? exposedControlSize(t.control.type) : undefined,
+  size: t.control ? exposedControlSize(t.control.type) : t.definition?.performance?.size,
 })))
 
 const tileKeys = computed(() => new Set(tileSources.value.map(t => t.key)))
@@ -767,7 +786,7 @@ onUnmounted(() => {
 
         <!-- Control Items - Cardless floating controls -->
         <div
-          v-for="{ key, node, nodeType, label, layout, isMonitor, accentColor, control } in controlNodes"
+          v-for="{ key, node, nodeType, label, layout, isMonitor, accentColor, control, definition } in controlNodes"
           :key="key"
           class="control-item"
           :class="[nodeType, {
@@ -835,6 +854,33 @@ onUnmounted(() => {
                   context="panel"
                   @update="(v: unknown) => updateControlValue(node.id, control.id, v)"
                 />
+              </div>
+            </template>
+
+            <!-- A node that declares its tile (E4): its performance ui, or each control generically -->
+            <template v-else-if="definition">
+              <div
+                class="performance-tile"
+                data-theme="dark"
+              >
+                <NodeView
+                  v-if="definition.performance?.ui"
+                  :node-id="node.id"
+                  :definition="performanceDefinition(definition)"
+                  :values="performanceValues(definition, node)"
+                  surface="panel"
+                  @update="(id: string, v: unknown) => updateControlValue(node.id, id, v)"
+                />
+                <template v-else>
+                  <ControlRenderer
+                    v-for="c in definition.controls"
+                    :key="c.id"
+                    :control="c"
+                    :model-value="getControlValue(node.id, c.id, c.default)"
+                    context="panel"
+                    @update="(v: unknown) => updateControlValue(node.id, c.id, v)"
+                  />
+                </template>
               </div>
             </template>
 
@@ -934,16 +980,6 @@ onUnmounted(() => {
             </template>
 
             <!-- Constant -->
-            <template v-else-if="nodeType === 'constant'">
-              <input
-                type="number"
-                class="constant-input"
-                :value="getControlValue(node.id, 'value', 0)"
-                step="0.1"
-                @input="updateControlValue(node.id, 'value', parseFloat(($event.target as HTMLInputElement).value) || 0)"
-              >
-            </template>
-
             <!-- LFO -->
             <template v-else-if="nodeType === 'lfo'">
               <div class="lfo-controls">
@@ -1598,25 +1634,6 @@ onUnmounted(() => {
   margin-top: 4px;
 }
 
-/* Constant Input */
-.constant-input {
-  width: 100%;
-  max-width: 120px;
-  padding: 8px;
-  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
-  font-size: 18px;
-  text-align: center;
-  background: #111;
-  border: 1px solid #333;
-  border-radius: 4px;
-  color: #aaa;
-}
-
-.constant-input:focus {
-  outline: none;
-  border-color: var(--accent-color, #888);
-}
-
 /* LFO Controls */
 .lfo-controls {
   display: flex;
@@ -1725,6 +1742,15 @@ onUnmounted(() => {
   width: 100%;
   padding: 4px 2px;
   background: transparent;
+}
+
+/* A node's declared tile (E4): its controls stacked */
+.performance-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 2px;
 }
 
 .reflow-note {

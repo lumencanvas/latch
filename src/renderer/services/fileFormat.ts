@@ -60,6 +60,8 @@ export interface FlowSection {
   category?: string
   /** Keep running while the window is hidden (E10). Written only when on. */
   runInBackground?: boolean
+  /** Control Panel: exposed controls and tile layouts, keyed by node ids (E4). */
+  controlPanel?: { exposed: Record<string, unknown>[]; layout: Record<string, unknown>[] }
   nodes: NodeRecord[]
   edges: EdgeRecord[]
   /** Present only for subflows. */
@@ -156,6 +158,19 @@ function canonicalNode(n: NodeRecord): Record<string, unknown> {
   return { id: n.id, type: n.type, version: n.version, controls: sortDeep(n.controls ?? {}) }
 }
 
+/**
+ * A file's Control Panel section, kept only if it is well formed: entries are plain objects keyed
+ * by a string node id (exposed controls also by a control id). Anything else is dropped.
+ */
+function sanitizeControlPanel(raw: unknown): FlowSection['controlPanel'] | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const r = raw as Record<string, unknown>
+  const objs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)) : [])
+  const exposed = objs(r.exposed).filter((c) => typeof c.id === 'string' && typeof c.nodeId === 'string' && typeof c.controlId === 'string')
+  const layout = objs(r.layout).filter((l) => typeof l.nodeId === 'string' && ['x', 'y', 'w', 'h'].every((k) => typeof l[k] === 'number'))
+  return exposed.length || layout.length ? { exposed, layout } : undefined
+}
+
 function canonicalEdge(e: EdgeRecord): Record<string, unknown> {
   return { id: e.id, from: e.from, to: e.to }
 }
@@ -170,6 +185,7 @@ function canonicalFlow(flow: FlowSection): Record<string, unknown> {
   if (flow.icon !== undefined) out.icon = flow.icon
   if (flow.category !== undefined) out.category = flow.category
   if (flow.runInBackground) out.runInBackground = true
+  if (flow.controlPanel) out.controlPanel = sortDeep(flow.controlPanel)
   out.nodes = byId(flow.nodes).map(canonicalNode)
   out.edges = byId(flow.edges).map(canonicalEdge)
   if (flow.ports) {
@@ -349,6 +365,8 @@ function migrateLegacyFlow(flow: AnyObj, app?: AppInfo): LatchFlowDoc {
   if (typeof flow.icon === 'string') section.icon = flow.icon
   if (typeof flow.category === 'string') section.category = flow.category
   if (flow.runInBackground === true) section.runInBackground = true
+  const legacyPanel = sanitizeControlPanel(flow.controlPanel)
+  if (legacyPanel) section.controlPanel = legacyPanel
   if (isSubflow) {
     section.ports = {
       inputs: Array.isArray(flow.subflowInputs) ? (flow.subflowInputs as PortRecord[]) : [],
@@ -387,6 +405,8 @@ function normalizeV2Doc(raw: AnyObj): LatchFlowDoc {
   if (typeof flowRaw.icon === 'string') section.icon = flowRaw.icon
   if (typeof flowRaw.category === 'string') section.category = flowRaw.category
   if (flowRaw.runInBackground === true) section.runInBackground = true
+  const panel = sanitizeControlPanel(flowRaw.controlPanel)
+  if (panel) section.controlPanel = panel
   if (isObj(flowRaw.ports)) {
     const p = flowRaw.ports as AnyObj
     section.ports = {

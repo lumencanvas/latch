@@ -6,6 +6,8 @@ import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
 import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
+import type { ExposedControl } from './ui'
+import type { ControlLayout } from '@/utils/controlPanelLayout'
 import {
   CODE_DISABLED_KEY,
   CODE_NODE_TYPES,
@@ -139,6 +141,7 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
   if (flow.icon) section.icon = flow.icon
   if (flow.category) section.category = flow.category
   if (flow.runInBackground) section.runInBackground = true
+  if (flow.controlPanel) section.controlPanel = JSON.parse(JSON.stringify(flow.controlPanel))
   if (flow.isSubflow) {
     section.ports = { inputs: flow.subflowInputs, outputs: flow.subflowOutputs }
   }
@@ -236,6 +239,7 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     icon: doc.flow.icon,
     category: doc.flow.category,
     ...(doc.flow.runInBackground ? { runInBackground: true } : {}),
+    ...(doc.flow.controlPanel ? { controlPanel: doc.flow.controlPanel as unknown as FlowControlPanel } : {}),
   }
   return { flow, migrated: migratedCount, unknownNodes: validation.unknownNodeIds.length, droppedEdges: validation.droppedEdgeIds.length, errors: validation.errors }
 }
@@ -276,6 +280,16 @@ export interface FlowState {
    * (MIDI, DMX, CLASP installations). Off by default: hidden flows pause to save power.
    */
   runInBackground?: boolean
+  /**
+   * This flow's Control Panel (E4): exposed controls and tile layouts, keyed by its node ids.
+   * Written by the ui store (persistControlPanel); omitted when empty.
+   */
+  controlPanel?: FlowControlPanel
+}
+
+export interface FlowControlPanel {
+  exposed: ExposedControl[]
+  layout: ControlLayout[]
 }
 
 interface FlowsStoreState {

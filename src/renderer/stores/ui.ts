@@ -47,9 +47,13 @@ function allFlowNodeIds(): string[] {
 }
 
 // LocalStorage keys
+// Exposed controls and tile layouts used to live here, global to the browser; since E4 they are
+// saved in each flow (FlowState.controlPanel). These keys are only read once, to import them.
 const STORAGE_KEY_EXPOSED_CONTROLS = 'clasp-exposed-controls'
 const STORAGE_KEY_CONTROL_GROUPS = 'clasp-control-groups'
 const STORAGE_KEY_CONTROL_LAYOUT = 'latch-control-layout'
+/** Set once the old localStorage panel entries have been imported into flows (E4). */
+const STORAGE_KEY_CONTROL_PANEL_IN_FLOWS = 'latch-control-panel-in-flows'
 
 // Grid packing (priorities, default sizes, collision, reflow) is pure and lives
 // in utils/controlPanelLayout.ts; this store only owns state + persistence.
@@ -265,12 +269,13 @@ export const useUIStore = defineStore('ui', {
     viewMode: 'editor',
 
     // Control panel - load from localStorage for persistence
-    exposedControls: loadFromStorage<ExposedControl[]>(STORAGE_KEY_EXPOSED_CONTROLS, []),
+    // The working set across all flows; each flow saves its own share (persistControlPanel).
+    exposedControls: [],
     controlPanelGroups: loadFromStorage<ControlPanelGroup[]>(STORAGE_KEY_CONTROL_GROUPS, [
       { id: 'default', name: 'Controls', order: 0, collapsed: false },
     ]),
     controlPanelEditMode: false,
-    controlPanelLayout: loadFromStorage<ControlLayout[]>(STORAGE_KEY_CONTROL_LAYOUT, []),
+    controlPanelLayout: [],
     controlPanelGridSize: 20, // 20px grid cells
 
     // Notifications
@@ -540,6 +545,75 @@ export const useUIStore = defineStore('ui', {
     // =========================================================================
 
     /**
+     * Save each flow's share of the Control Panel (exposed controls + tile layouts) into that flow
+     * (E4), so it travels with the flow: autosave, export, import and duplicate. An entry belongs to
+     * the flow holding its node; entries for nodes in no flow stay in memory only.
+     */
+    persistControlPanel() {
+      let flowsStore: ReturnType<typeof useFlowsStore>
+      try {
+        flowsStore = useFlowsStore()
+      } catch {
+        return // no active pinia (isolated tests)
+      }
+      const owner = new Map<string, string>()
+      for (const f of flowsStore.flows) for (const n of f.nodes) owner.set(n.id, f.id)
+      for (const f of flowsStore.flows) {
+        const exposed = this.exposedControls.filter((c) => owner.get(c.nodeId) === f.id).map((c) => ({ ...c }))
+        const layout = this.controlPanelLayout.filter((l) => owner.get(tileNodeId(l.nodeId)) === f.id).map((l) => ({ ...l }))
+        const next = exposed.length || layout.length ? { exposed, layout } : undefined
+        if (JSON.stringify(next) === JSON.stringify(f.controlPanel)) continue
+        f.controlPanel = next
+        f.updatedAt = new Date()
+        f.dirty = true
+      }
+    },
+
+    /**
+     * Rebuild the working set from the flows (on load, and when flows are added: import,
+     * duplicate). Entries already in memory for nodes a flow now holds are kept and written into
+     * it. Until `markControlPanelImported()` is called (after the flows are saved), this also
+     * merges in the old browser-global localStorage entries. Returns whether it did.
+     */
+    syncControlPanelFromFlows(): { importedLegacy: boolean } {
+      let flowsStore: ReturnType<typeof useFlowsStore>
+      try {
+        flowsStore = useFlowsStore()
+      } catch {
+        return { importedLegacy: false }
+      }
+      const exposed = new Map<string, ExposedControl>()
+      const layout = new Map<string, ControlLayout>()
+      for (const f of flowsStore.flows) {
+        for (const c of f.controlPanel?.exposed ?? []) exposed.set(c.id, { ...c })
+        for (const l of f.controlPanel?.layout ?? []) layout.set(l.nodeId, { ...l })
+      }
+      const legacy = typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY_CONTROL_PANEL_IN_FLOWS) !== '1'
+      const carried = [
+        ...this.exposedControls,
+        ...(legacy ? loadFromStorage<ExposedControl[]>(STORAGE_KEY_EXPOSED_CONTROLS, []) : []),
+      ]
+      const carriedLayout = [
+        ...this.controlPanelLayout,
+        ...(legacy ? loadFromStorage<ControlLayout[]>(STORAGE_KEY_CONTROL_LAYOUT, []) : []),
+      ]
+      for (const c of carried) if (!exposed.has(c.id)) exposed.set(c.id, { ...c })
+      for (const l of carriedLayout) if (!layout.has(l.nodeId)) layout.set(l.nodeId, { ...l })
+      this.exposedControls = [...exposed.values()]
+      this.controlPanelLayout = [...layout.values()]
+      this.persistControlPanel()
+      return { importedLegacy: legacy }
+    },
+
+    /**
+     * Record that the old localStorage panel entries now live in saved flows, so they aren't
+     * merged again. Call only after those flows were saved. The old keys stay for older builds.
+     */
+    markControlPanelImported() {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY_CONTROL_PANEL_IN_FLOWS, '1')
+    },
+
+    /**
      * Expose a control to the control panel
      */
     exposeControl(
@@ -582,7 +656,7 @@ export const useUIStore = defineStore('ui', {
       this.exposedControls.push(control)
       // Persist — previously only unexpose/update saved, so a freshly exposed
       // control vanished on reload.
-      saveToStorage(STORAGE_KEY_EXPOSED_CONTROLS, this.exposedControls)
+      this.persistControlPanel()
       return control
     },
 
@@ -610,11 +684,11 @@ export const useUIStore = defineStore('ui', {
       }
       if (exposed.length) {
         this.exposedControls = [...this.exposedControls, ...exposed]
-        saveToStorage(STORAGE_KEY_EXPOSED_CONTROLS, this.exposedControls)
+        this.persistControlPanel()
       }
       if (layouts.length) {
         this.controlPanelLayout = [...this.controlPanelLayout, ...layouts]
-        saveToStorage(STORAGE_KEY_CONTROL_LAYOUT, this.controlPanelLayout)
+        this.persistControlPanel()
       }
     },
 
@@ -625,7 +699,7 @@ export const useUIStore = defineStore('ui', {
       this.exposedControls = this.exposedControls.filter(
         (c) => !(c.nodeId === nodeId && c.controlId === controlId)
       )
-      saveToStorage(STORAGE_KEY_EXPOSED_CONTROLS, this.exposedControls)
+      this.persistControlPanel()
     },
 
     /**
@@ -647,7 +721,7 @@ export const useUIStore = defineStore('ui', {
       const control = this.exposedControls.find((c) => c.id === id)
       if (control) {
         Object.assign(control, updates)
-        saveToStorage(STORAGE_KEY_EXPOSED_CONTROLS, this.exposedControls)
+        this.persistControlPanel()
       }
     },
 
@@ -661,7 +735,7 @@ export const useUIStore = defineStore('ui', {
           control.order = index
         }
       })
-      saveToStorage(STORAGE_KEY_EXPOSED_CONTROLS, this.exposedControls)
+      this.persistControlPanel()
     },
 
     /**
@@ -699,7 +773,7 @@ export const useUIStore = defineStore('ui', {
       })
 
       this.controlPanelGroups = this.controlPanelGroups.filter((g) => g.id !== groupId)
-      saveToStorage(STORAGE_KEY_EXPOSED_CONTROLS, this.exposedControls)
+      this.persistControlPanel()
       saveToStorage(STORAGE_KEY_CONTROL_GROUPS, this.controlPanelGroups)
     },
 
@@ -765,7 +839,7 @@ export const useUIStore = defineStore('ui', {
       const before = this.exposedControls.length
       this.exposedControls = this.exposedControls.filter((c) => keep.has(c.nodeId))
       if (this.exposedControls.length !== before) {
-        saveToStorage(STORAGE_KEY_EXPOSED_CONTROLS, this.exposedControls)
+        this.persistControlPanel()
       }
       this.pruneControlLayouts(keep)
     },
@@ -815,7 +889,7 @@ export const useUIStore = defineStore('ui', {
       if (existing) return existing
       const layout = placeItem(this.controlPanelLayout, { key: nodeId, nodeType: nodeType ?? 'unknown' }, gridCols)
       this.controlPanelLayout.push(layout)
-      saveToStorage(STORAGE_KEY_CONTROL_LAYOUT, this.controlPanelLayout)
+      this.persistControlPanel()
       return layout
     },
 
@@ -835,7 +909,7 @@ export const useUIStore = defineStore('ui', {
         inScope.push(layout)
         this.controlPanelLayout.push(layout)
       }
-      saveToStorage(STORAGE_KEY_CONTROL_LAYOUT, this.controlPanelLayout)
+      this.persistControlPanel()
       return true
     },
 
@@ -851,7 +925,7 @@ export const useUIStore = defineStore('ui', {
         ...this.controlPanelLayout.filter(l => !keys.has(l.nodeId)),
         ...fresh,
       ]
-      saveToStorage(STORAGE_KEY_CONTROL_LAYOUT, this.controlPanelLayout)
+      this.persistControlPanel()
     },
 
     /**
@@ -864,7 +938,7 @@ export const useUIStore = defineStore('ui', {
         ...this.controlPanelLayout.filter(l => !keys.has(l.nodeId)),
         ...list.map(l => ({ ...l })),
       ]
-      saveToStorage(STORAGE_KEY_CONTROL_LAYOUT, this.controlPanelLayout)
+      this.persistControlPanel()
     },
 
     /**
@@ -889,7 +963,7 @@ export const useUIStore = defineStore('ui', {
           manuallyPlaced: markManual && (updates.x !== undefined || updates.y !== undefined),
         })
       }
-      saveToStorage(STORAGE_KEY_CONTROL_LAYOUT, this.controlPanelLayout)
+      this.persistControlPanel()
     },
 
     /**
@@ -920,7 +994,7 @@ export const useUIStore = defineStore('ui', {
         const p = findNearestFreePosition(mates, r, gridCols)
         Object.assign(layout, { x: p.x, y: p.y, w: r.w, h: r.h, manuallyPlaced: true })
       }
-      saveToStorage(STORAGE_KEY_CONTROL_LAYOUT, this.controlPanelLayout)
+      this.persistControlPanel()
       return layout
     },
 
@@ -929,7 +1003,7 @@ export const useUIStore = defineStore('ui', {
      */
     removeControlLayout(nodeId: string) {
       this.controlPanelLayout = this.controlPanelLayout.filter(l => l.nodeId !== nodeId)
-      saveToStorage(STORAGE_KEY_CONTROL_LAYOUT, this.controlPanelLayout)
+      this.persistControlPanel()
     },
 
     /**
@@ -941,7 +1015,7 @@ export const useUIStore = defineStore('ui', {
       const before = this.controlPanelLayout.length
       this.controlPanelLayout = this.controlPanelLayout.filter(l => liveNodeIds.has(tileNodeId(l.nodeId)))
       if (this.controlPanelLayout.length !== before) {
-        saveToStorage(STORAGE_KEY_CONTROL_LAYOUT, this.controlPanelLayout)
+        this.persistControlPanel()
       }
     },
 

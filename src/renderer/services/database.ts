@@ -18,6 +18,8 @@ export interface PersistedFlow {
   open?: boolean
   /** Keep running while the window is hidden (E10). Missing = off. */
   runInBackground?: boolean
+  /** Control Panel: exposed controls + tile layouts (E4). Missing = none. */
+  controlPanel?: { exposed: unknown[]; layout: unknown[] }
 }
 
 export interface AppSettings {
