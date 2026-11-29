@@ -7,8 +7,10 @@
  * Presentational: it reads `values` + runtime outputs and emits `update(controlId, value)` (aggregates
  * fan out one per changed field); the host owns the write/undo path. See the DECLARATIVE_UI design doc.
  */
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import type { NodeDefinition, ControlDefinition, UIWidget, Surface } from '@/stores/nodes'
+import { runNodeAction } from '@/engine/nodeActions'
+import TexturePreview from '@/components/preview/TexturePreview.vue'
 import { evaluateWhen } from '@/composables/useControlHelpers'
 import { useRuntimeStore } from '@/stores/runtime'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
@@ -34,7 +36,29 @@ const emit = defineEmits<{
 const runtimeStore = useRuntimeStore()
 
 /** Primitive widget types delegate to <ControlRenderer>; the rest dispatch below. */
-const PRIMITIVES = new Set(['slider', 'number', 'toggle', 'select', 'text', 'color'])
+const PRIMITIVES = new Set(['slider', 'number', 'toggle', 'select', 'text', 'color', 'gradient', 'curve'])
+
+// ── button: runs a node action (E5) inside the click, so permission prompts, pickers, fullscreen
+// and windows get the user gesture they require. Works while the flow is stopped.
+const actionState = reactive({ pending: new Set<string>(), errors: {} as Record<string, string> })
+
+function onAction(w: UIWidget): void {
+  const id = w.bind
+  delete actionState.errors[id]
+  actionState.pending.add(id)
+  // Called synchronously here, not after an await: the gesture only lasts for this task.
+  runNodeAction(props.definition.id, id, props.nodeId)
+    .catch((err: unknown) => {
+      actionState.errors[id] = err instanceof Error ? err.message : String(err)
+    })
+    .finally(() => actionState.pending.delete(id))
+}
+
+// ── image: a texture output (`source: 'output'`), or an image URL held in a control.
+function imageSrc(w: UIWidget): string | null {
+  const v = props.values[w.bind]
+  return typeof v === 'string' && /^(https:|data:image\/|blob:)/.test(v) ? v : null
+}
 
 const controlContext = computed(() => (props.surface === 'node' ? 'canvas' : 'panel'))
 
@@ -239,7 +263,7 @@ function onXy(w: UIWidget, data: XYValue): void {
             @mousedown.stop
           >
             <label
-              v-if="w.label"
+              v-if="w.label && w.type !== 'button'"
               class="nv-label"
             >{{ w.label }}</label>
 
@@ -317,6 +341,41 @@ function onXy(w: UIWidget, data: XYValue): void {
               :model-value="xyValue(w)"
               @update:model-value="(v: XYValue) => onXy(w, v)"
             />
+
+            <!-- Button: a node action, run inside the click (E5) -->
+            <template v-else-if="w.type === 'button'">
+              <button
+                type="button"
+                class="nv-button nodrag"
+                :disabled="actionState.pending.has(w.bind)"
+                :aria-busy="actionState.pending.has(w.bind)"
+                @click="onAction(w)"
+              >
+                {{ w.label ?? w.bind }}
+              </button>
+              <span
+                v-if="actionState.errors[w.bind]"
+                class="nv-action-error"
+                role="alert"
+              >{{ actionState.errors[w.bind] }}</span>
+            </template>
+
+            <!-- Image: a texture output, or an image URL from a control -->
+            <TexturePreview
+              v-else-if="w.type === 'image' && w.source === 'output'"
+              :node-id="nodeId"
+              :port-id="w.bind"
+              :width="num(w, 'width', 120)"
+              :height="num(w, 'height', 80)"
+              :show-placeholder="true"
+            />
+            <img
+              v-else-if="w.type === 'image' && imageSrc(w)"
+              class="nv-image"
+              :src="imageSrc(w) ?? undefined"
+              :alt="w.label ?? ''"
+              :style="{ maxWidth: `${num(w, 'width', 120)}px`, maxHeight: `${num(w, 'height', 80)}px` }"
+            >
           </div>
         </template>
       </div>
@@ -355,5 +414,39 @@ function onXy(w: UIWidget, data: XYValue): void {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   color: var(--color-primary-500);
+}
+
+.nv-button {
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-800);
+  background: var(--color-neutral-50);
+  border: 1px solid var(--color-neutral-400);
+  cursor: pointer;
+}
+
+.nv-button:hover:not(:disabled) {
+  border-color: var(--color-neutral-600);
+}
+
+.nv-button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.nv-button:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 2px;
+}
+
+.nv-action-error {
+  font-size: var(--font-size-xs);
+  color: var(--color-error-700);
+}
+
+.nv-image {
+  display: block;
+  object-fit: contain;
 }
 </style>

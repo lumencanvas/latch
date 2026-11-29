@@ -50,6 +50,10 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   `flowStorage.delete(id)` too (plan §10 corrected). Pre-existing scratch flows `leak-check`,
   `leak-check-2`, `leak-check-3` (from the E0 session) are still in the web library; left for the
   maintainer.
+- **E5:** widgets + `NodeSpec.actions`. To check a widget before any node uses it: register a
+  temporary definition with `nodesStore.register(def)` and its actions with `registerNodeActions`
+  (import the URL NodeView's served source uses), add it to a scratch flow, click for real. A reload
+  drops the temporary definition.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

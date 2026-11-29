@@ -7,6 +7,8 @@ import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 
 const props = withDefaults(defineProps<{
   nodeId: string
+  /** Show this output port (the `image` widget); default: the node's video / display / texture. */
+  portId?: string
   width?: number
   height?: number
   showPlaceholder?: boolean
@@ -47,7 +49,7 @@ function updatePreview() {
 
   // Check for video element first (webcam, video player)
   ctx.imageSmoothingQuality = 'high'
-  const video = outputs.get('video') as HTMLVideoElement | undefined
+  const video = (props.portId ? undefined : outputs.get('video')) as HTMLVideoElement | undefined
   if (video instanceof HTMLVideoElement && video.readyState >= 2) {
     hasTexture.value = true
     ctx.drawImage(video, 0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -55,7 +57,7 @@ function updatePreview() {
   }
 
   // Check for direct canvas display (preferred — avoids Three.js round-trip)
-  const display = outputs.get('_display')
+  const display = props.portId ? undefined : outputs.get('_display')
   if (display instanceof HTMLCanvasElement) {
     hasTexture.value = true
     ctx.drawImage(display, 0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -63,7 +65,7 @@ function updatePreview() {
   }
 
   // Check for texture outputs
-  const texture = outputs.get('texture')
+  const texture = outputs.get(props.portId ?? 'texture')
 
   if (!texture) {
     hasTexture.value = false

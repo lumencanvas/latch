@@ -2,6 +2,8 @@
 import { guardedStep, snapClamp } from '@/utils/controlValue'
 import { computed, ref, onUnmounted } from 'vue'
 import type { ControlDefinition } from '@/stores/nodes'
+import GradientEditor from '@/components/controls/GradientEditor.vue'
+import CurveEditor from '@/components/controls/CurveEditor.vue'
 import {
   useControlSelectOptions,
   isDeviceOptions,
@@ -30,6 +32,12 @@ const { getSelectOptions } = useControlSelectOptions()
  * unrecognised context falls back to canvas behavior.
  */
 const ctxClass = computed(() => `ctx-${props.context ?? 'canvas'}`)
+
+/** A gradient control's colours: the saved list, else its default (as a string array). */
+const gradientValue = computed<string[]>(() => {
+  const v = Array.isArray(props.modelValue) ? props.modelValue : props.control.default
+  return Array.isArray(v) ? v.map(String) : []
+})
 const showToggleLabel = computed(() => props.context !== 'panel')
 
 /**
@@ -226,6 +234,26 @@ onUnmounted(() => {
     >
     <span class="color-value">{{ modelValue }}</span>
   </div>
+
+  <!-- Gradient: a list of colours (E5; `color[]` effect uniforms) -->
+  <GradientEditor
+    v-else-if="control.type === 'gradient'"
+    :class="ctxClass"
+    :model-value="gradientValue"
+    :label="control.label"
+    @update:model-value="(v: string[]) => emit('update', v)"
+    @mousedown="onControlMousedown"
+  />
+
+  <!-- Curve: points in 0–1 (E5) -->
+  <CurveEditor
+    v-else-if="control.type === 'curve'"
+    :class="ctxClass"
+    :model-value="modelValue ?? control.default"
+    :label="control.label"
+    @update:model-value="(v: unknown) => emit('update', v)"
+    @mousedown="onControlMousedown"
+  />
 </template>
 
 <style scoped>

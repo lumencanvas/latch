@@ -116,7 +116,8 @@ export type WidgetType =
   // tier C — event / dual-state. RESERVED enum slots with NO NodeView render branch yet — a node
   // needing one uses the `component?` escape hatch instead (see the later-86 ui-migration audit).
   | 'piano' | 'gamepad'
-  // deferred / future slots — RESERVED, NO NodeView render branch (use `component?`).
+  // E5: `curve` / `gradient` edit a control of that type; `image` shows a texture output or an
+  // image URL; `button` runs a node action (`NodeSpec.actions`) inside its click.
   | 'curve' | 'gradient' | 'image' | 'button'
 
 export interface UIWidget {

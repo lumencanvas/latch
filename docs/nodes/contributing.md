@@ -118,6 +118,7 @@ interface NodeSpec {
   readonly requires?: NodeRequirement[]         // hardware/runtime capabilities (serial/webgpu/mic…)
   readonly connections?: NodeConnectionRequirement[]  // connection protocols the node needs
   readonly models?: ModelRequirement[]          // AI model/task needs → derives a model select + std outputs
+  readonly actions?: Record<string, (nodeId: string) => Promise<void> | void>  // what `button` widgets run
 }
 ```
 
@@ -266,12 +267,31 @@ ui: {
 A widget binds to a control id (2-way) or, with `source: 'output'`, an output-port
 id (read-only readout). **Widget types `NodeView` currently dispatches:**
 
-- primitives: `slider` · `number` · `toggle` · `select` · `text` · `color`
-- rich: `knob` · `xy` · `eq` · `env` · `wave` · `readout` · `asset` · `connection`
+- primitives: `slider` · `number` · `toggle` · `select` · `text` · `color` · `gradient` · `curve`
+- rich: `knob` · `xy` · `eq` · `env` · `wave` · `readout` · `asset` · `connection` · `image` · `button`
 
-> `piano`, `gamepad`, `curve`, `gradient`, `image`, and `button` are reserved enum
-> slots with **no renderer yet** — a node needing one must use the `component`
-> escape hatch below (adding the widget is a separate framework task).
+`gradient` edits a list of colours (a `gradient` control, e.g. a `color[]` effect uniform) and
+`curve` a list of `[x, y]` points in 0–1 (a `curve` control; read it with `evaluateCurve` from
+`@/utils/curve`). `image` shows a texture output (`source: 'output'`) or an `https:`/`data:` image
+URL held in a control. `button` runs a **node action**:
+
+```ts
+export default defineNode({
+  definition: { /* … */ ui: { rows: [{ widgets: [{ type: 'button', bind: 'pick', label: 'Pick screen' }] }] } },
+  executor,
+  actions: {
+    // Runs inside the click, so permission prompts, pickers, fullscreen and new windows are
+    // allowed. Make the gesture-gated call before the first await. Works while stopped.
+    pick: async (nodeId) => { const stream = await navigator.mediaDevices.getDisplayMedia({ video: true }); /* … */ },
+  },
+})
+```
+
+Don't use a trigger port for these: the executor reads it on the next frame, outside the click,
+and never while the flow is stopped. A guard test checks every `button` binds to an action.
+
+> `piano` and `gamepad` are reserved enum slots with **no renderer yet** — a node needing one
+> must use the `component` escape hatch below.
 
 The **`component` escape hatch** (`component: markRaw(MyNode)` on the definition,
 or `--component` from the scaffold) is for nodes that capture raw input
