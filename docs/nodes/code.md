@@ -7,64 +7,68 @@
 
 ---
 
-## Function
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
-Custom JavaScript function with sandboxed execution.
+## Counter
+
+Increment/decrement counter with min/max
 
 ### Info
 
-Runs custom JavaScript code in a sandboxed environment with up to four generic inputs. You can maintain state across frames and return values to downstream nodes. The error output fires when your code throws, making it possible to handle failures gracefully.
+Maintains a count that responds to increment, decrement, and reset triggers (rising edges), stepping by Step within Min…Max. Set Value jumps the count whenever the wired value changes (clamped to the range), so increments keep working afterwards. The normalized output gives a 0-1 value based on the min/max range. Wrap mode makes the counter loop back to the opposite bound when it exceeds a limit.
 
 **Tips:**
-- Use getState/setState to persist values between frames instead of relying on closures.
-- Return an object with named keys to populate multiple outputs from a single function.
-- Connect the error output to a console node during development to surface runtime issues quickly.
+- Connect a trigger node to increment for a manual step sequencer.
+- Enable wrap mode and use normalized output to drive cyclic animations.
+- Wire atMin and atMax to toggle or gate nodes to build conditional logic around boundaries.
 
-**Works well with:** Console, Expression, Trigger, Monitor
+**Works well with:** [Trigger](./inputs.md#trigger), [Gate](./logic.md#gate), [Switch](./logic.md#switch), [Interval](./timing.md#interval)
 
 | Property | Value |
 |----------|-------|
-| **ID** | `function` |
-| **Icon** | `code-2` |
+| **ID** | `counter` |
+| **Icon** | `list-ordered` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | counter, count, increment, decrement |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `a` | `any` | Input A |
-| `b` | `any` | Input B |
-| `c` | `any` | Input C |
-| `d` | `any` | Input D |
+| `increment` | `trigger` | Increment |
+| `decrement` | `trigger` | Decrement |
+| `reset` | `trigger` | Reset |
+| `set` | `number` | Set Value |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `result` | `any` | Function result |
-| `error` | `string` | Error message |
+| `count` | `number` | Count |
+| `normalized` | `number` | Normalized |
+| `atMin` | `boolean` | At Min |
+| `atMax` | `boolean` | At Max |
 
 ### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `code` | `code` | (see below) | JavaScript code |
 
-**Default Code:**
-```javascript
-// Access inputs via: inputs.a, inputs.b, etc.
-// Access time via: time, deltaTime, frame
-// Use state: getState('key', default), setState('key', value)
-// Return a value or object with multiple outputs
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `min` | `number` | `0` |  | Min |
+| `max` | `number` | `100` |  | Max |
+| `step` | `number` | `1` |  | Step |
+| `wrap` | `toggle` | `false` |  | Wrap Around |
 
-return inputs.a + inputs.b;
-```
-
+<!-- notes: counter -->
 ### Implementation
-Executes JavaScript in a sandboxed environment. Provides access to inputs, timing variables, and persistent state APIs. Returns value becomes the `result` output.
+Maintains an integer or floating point count with configurable bounds. Optional wrap-around behavior allows cycling through values.
+<!-- /notes -->
 
 ---
 
 ## Expression
 
-Inline math expression evaluator.
+Inline math expression evaluator
 
 ### Info
 
@@ -75,41 +79,98 @@ Evaluates a single-line math expression using up to four numeric inputs. Standar
 - Chain multiple expression nodes for staged calculations rather than writing one complicated expression.
 - The error output tells you about syntax problems at runtime, so connect it to a console during setup.
 
-**Works well with:** Constant, Slider, Oscillator, Map Range
+**Works well with:** [Constant](./inputs.md#constant), [Slider](./inputs.md#slider), [Oscillator](./audio.md#oscillator), [Map Range](./math.md#map-range)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `expression` |
 | **Icon** | `calculator` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `a` | `number` | Input A |
-| `b` | `number` | Input B |
-| `c` | `number` | Input C |
-| `d` | `number` | Input D |
+| `a` | `number` | A |
+| `b` | `number` | B |
+| `c` | `number` | C |
+| `d` | `number` | D |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `result` | `number` | Expression result |
-| `error` | `string` | Error message |
+| `result` | `number` | Result |
+| `error` | `string` | Error |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `expression` | `text` | `a + b` | placeholder: "e.g., sin(t) * a + b" | Math expression |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `expression` | `text` | `a + b` |  | Expression |
+
+<!-- notes: expression -->
 ### Implementation
 Parses and evaluates mathematical expressions with variables. Supports standard math functions (`sin`, `cos`, `tan`, `sqrt`, `pow`, etc.) and time variable `t`.
+<!-- /notes -->
+
+---
+
+## Function
+
+Run custom JavaScript (restricted — no DOM/network/storage globals)
+
+### Info
+
+Runs custom JavaScript with up to four generic inputs. The host globals (window, document, fetch, localStorage, the Electron bridge, …) are shadowed so node code stays focused on data — it is restricted, not a hardened sandbox, so only run flows you trust. You can maintain state across frames and return values to downstream nodes. The error output fires when your code throws.
+
+**Tips:**
+- Use getState/setState to persist values between frames instead of relying on closures.
+- Return an object with named keys to populate multiple outputs from a single function.
+- Connect the error output to a console node during development to surface runtime issues quickly.
+
+**Works well with:** [Console](./debug.md#console), [Expression](#expression), [Trigger](./inputs.md#trigger), [Monitor](./debug.md#monitor)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `function` |
+| **Icon** | `code-2` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `a` | `any` | A |
+| `b` | `any` | B |
+| `c` | `any` | C |
+| `d` | `any` | D |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `result` | `any` | Result |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `code` | `code` | *(code, 6 lines)* |  | Code |
+
+<!-- notes: function -->
+### Implementation
+Executes JavaScript in a sandboxed environment. Provides access to inputs, timing variables, and persistent state APIs. Returns value becomes the `result` output.
+<!-- /notes -->
 
 ---
 
 ## Template
 
-String template with variable interpolation.
+String template with variable interpolation
 
 ### Info
 
@@ -120,90 +181,46 @@ Builds a string by replacing placeholders with live input values. Placeholders u
 - Combine with json-parse to build structured string payloads from multiple data sources.
 - Placeholders for disconnected inputs resolve to an empty string, so unused slots are safe to leave in the template.
 
-**Works well with:** Textbox, Console, Concat, JSON Parse
+**Works well with:** [Textbox](./inputs.md#textbox), [Console](./debug.md#console), [String Concat](./string.md#string-concat), [JSON Parse](./data.md#json-parse)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `template` |
 | **Icon** | `text-cursor-input` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `a` | `any` | Variable A |
-| `b` | `any` | Variable B |
-| `c` | `any` | Variable C |
-| `d` | `any` | Variable D |
+| `a` | `any` | A |
+| `b` | `any` | B |
+| `c` | `any` | C |
+| `d` | `any` | D |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `output` | `string` | Interpolated string |
+| `output` | `string` | Output |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `template` | `text` | `Value: {{a}}` | placeholder: "Use {{varname}} for interpolation" | Template string |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `template` | `text` | `Value: {{a}}` |  | Template |
+
+<!-- notes: template -->
 ### Implementation
 Replaces `{{varname}}` placeholders with corresponding input values. Useful for formatting output strings or constructing messages.
-
----
-
-## Counter
-
-Increment/decrement counter with min/max bounds.
-
-### Info
-
-Maintains an integer count that responds to increment, decrement, and reset triggers. The normalized output gives a 0-1 value based on the min/max range. Wrap mode makes the counter loop back to the opposite bound when it exceeds a limit.
-
-**Tips:**
-- Connect a trigger node to increment for a manual step sequencer.
-- Enable wrap mode and use normalized output to drive cyclic animations.
-- Wire atMin and atMax to toggle or gate nodes to build conditional logic around boundaries.
-
-**Works well with:** Trigger, Gate, Switch, Interval
-
-| Property | Value |
-|----------|-------|
-| **ID** | `counter` |
-| **Icon** | `list-ordered` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `increment` | `trigger` | Increment counter |
-| `decrement` | `trigger` | Decrement counter |
-| `reset` | `trigger` | Reset to min value |
-| `set` | `number` | Set to specific value |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `count` | `number` | Current count |
-| `normalized` | `number` | Count normalized to 0-1 |
-| `atMin` | `boolean` | At minimum value |
-| `atMax` | `boolean` | At maximum value |
-
-### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `min` | `number` | `0` | Minimum value |
-| `max` | `number` | `100` | Maximum value |
-| `step` | `number` | `1` | Increment/decrement amount |
-| `wrap` | `toggle` | `false` | Wrap around at bounds |
-
-### Implementation
-Maintains an integer or floating point count with configurable bounds. Optional wrap-around behavior allows cycling through values.
+<!-- /notes -->
 
 ---
 
 ## Toggle
 
-Flip-flop toggle with set/reset.
+Flip-flop toggle with set/reset
 
 ### Info
 
@@ -214,113 +231,88 @@ A flip-flop that alternates between true and false each time its trigger fires. 
 - Wire a beat-detect trigger into the toggle input for rhythm-synced on/off effects.
 - Combine with a gate node to let signals through only while the toggle is active.
 
-**Works well with:** Trigger, Gate, Beat Detect, Switch
+**Works well with:** [Trigger](./inputs.md#trigger), [Gate](./logic.md#gate), [Beat Detect](./audio.md#beat-detect), [Switch](./logic.md#switch)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `toggle` |
 | **Icon** | `toggle-left` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `trigger` | `trigger` | Toggle state |
-| `set` | `trigger` | Force true |
-| `reset` | `trigger` | Force false |
+| `trigger` | `trigger` | Toggle |
+| `set` | `trigger` | Set |
+| `reset` | `trigger` | Reset |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `value` | `boolean` | Current state |
-| `inverted` | `boolean` | Inverted state |
-| `number` | `number` | State as 0 or 1 |
+| `value` | `boolean` | Value |
+| `inverted` | `boolean` | Inverted |
+| `number` | `number` | Number |
 
 ### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `initial` | `toggle` | `false` | Initial value |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `initial` | `toggle` | `false` |  | Initial Value |
+
+<!-- notes: toggle -->
 ### Implementation
 Classic flip-flop logic. Toggle input flips state, set/reset force specific states. Useful for on/off control flow.
-
----
-
-## Sample & Hold
-
-Capture and hold value on trigger.
-
-### Info
-
-Captures the current value of its input only when the trigger fires, then holds that value until the next trigger. This is useful for freezing a continuously changing signal at a specific moment. The output stays constant between triggers regardless of input changes.
-
-**Tips:**
-- Pair with an interval node to sample a signal at a fixed rate.
-- Use with a random or oscillator source to generate stepped random sequences.
-- Chain multiple sample-hold nodes with offset triggers for a shift-register effect.
-
-**Works well with:** Trigger, Interval, Oscillator, LFO
-
-| Property | Value |
-|----------|-------|
-| **ID** | `sample-hold` |
-| **Icon** | `clipboard` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `input` | `any` | Value to sample |
-| `trigger` | `trigger` | Sample now |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `output` | `any` | Held value |
-
-### Controls
-*None*
-
-### Implementation
-Captures the current input value when triggered and holds it until the next trigger. Useful for freezing values at specific moments.
+<!-- /notes -->
 
 ---
 
 ## Value Delay
 
-Delay value by N frames.
+Delay value by N frames
 
 ### Info
 
-Delays the pass-through of any value by a configurable number of frames. The node buffers incoming values and releases them after the specified frame count. This is useful for creating time-offset effects or comparing a signal with its past self.
+Delays the pass-through of any value by a configurable number of frames (up to 3600). The node buffers incoming values and releases them after the specified frame count; until the buffer has filled it outputs nothing. This is useful for creating time-offset effects or comparing a signal with its past self.
 
 **Tips:**
 - Set frames to 1 to get the previous frame value, which is useful for computing velocity or change detection.
 - Chain several value-delay nodes at different frame counts to build a visual trail or echo effect.
 - Higher frame counts consume more memory, so keep the delay under 60 frames for complex flows.
 
-**Works well with:** Subtract, Smooth, Compare, Expression
+**Works well with:** [Subtract](./math.md#subtract), [Smooth](./math.md#smooth), [Compare](./logic.md#compare), [Expression](#expression)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `value-delay` |
 | **Icon** | `timer` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `input` | `any` | Value to delay |
+| `input` | `any` | Input |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `output` | `any` | Delayed value |
+| `output` | `any` | Output |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `frames` | `number` | `1` | min: 1, max: 300 | Delay in frames |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `frames` | `number` | `1` | 1 – 300 | Frames |
+
+<!-- notes: value-delay -->
 ### Implementation
 Maintains a circular buffer of past values. Output is the value from N frames ago. Useful for creating motion trails or comparing current vs past values.
+<!-- /notes -->
+
+---
+<!-- END GENERATED NODES -->

@@ -325,6 +325,21 @@ Helper API:
 Vitest discovers co-located tests via the `src/renderer/registry/**` include, so
 `npm run test:unit` runs them alongside the guard suite.
 
+### Docs
+
+`docs/nodes/<category>.md` is generated from the definitions: name, description, `info`, ports,
+controls (default, range, `when`), `requires`, tags. After adding or changing a node run
+`npm run docs:nodes` and commit the result; `tests/unit/docs/nodeDocs.test.ts` fails while the
+docs are stale. To add notes a definition can't express (how it works, patterns), put a block
+anywhere in the node's section and it is kept on every regeneration:
+
+```md
+<!-- notes: my-node -->
+### Implementation
+How it works, in a few lines.
+<!-- /notes -->
+```
+
 ---
 
 ## Versioning & migration

@@ -11,325 +11,415 @@
 
 LATCH uses a node-based system where each node represents a discrete operation or data source. Nodes are connected via ports (inlets and outlets) to create dataflow graphs called "flows". This document provides a comprehensive reference of all available nodes.
 
+The catalog below and the node sections of each category page are generated from the node
+definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
+
+<!-- BEGIN GENERATED CATALOG (npm run docs:nodes) -->
+
 ## Quick Navigation
 
-| Category | Count | Description | Link |
-|----------|-------|-------------|------|
-| [Inputs](#inputs) | 8 | Input controls and data sources | [inputs.md](./inputs.md) |
-| [Debug](#debug) | 5 | Visualization and debugging tools | [debug.md](./debug.md) |
-| [Math](#math) | 19 | Mathematical operations | [math.md](./math.md) |
-| [Logic](#logic) | 18 | Boolean and conditional logic | [logic.md](./logic.md) |
-| [Timing](#timing) | 8 | Time-based nodes and clocks | [timing.md](./timing.md) |
-| [Audio](#audio) | 16 | Audio synthesis and processing | [audio.md](./audio.md) |
-| [Visual](#visual) | 12 | Image/texture processing and shaders | [visual.md](./visual.md) |
-| [3D](#3d) | 16 | 3D geometry, materials, and rendering | [3d.md](./3d.md) |
-| [Connectivity](#connectivity) | 21 | Network and device communication | [connectivity.md](./connectivity.md) |
-| [Code](#code) | 7 | Custom code execution | [code.md](./code.md) |
-| [AI](#ai) | 15 | Local machine learning models | [ai.md](./ai.md) |
-| [Data](#data) | 34 | Data manipulation and conversion | [data.md](./data.md) |
-| [String](#string) | 12 | String manipulation | [string.md](./string.md) |
-| [Messaging](#messaging) | 2 | Internal message passing | [messaging.md](./messaging.md) |
-| [Subflows](#subflows) | 2 | Flow composition | [subflows.md](./subflows.md) |
-| [Outputs](#outputs) | 1 | Final output destinations | [outputs.md](./outputs.md) |
-| [Emulation](./emulation.md) | 3 | Game controllers + in-browser retro emulator | [emulation.md](./emulation.md) |
+| Category | Nodes | Description |
+|----------|-------|-------------|
+| [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
+| [Inputs](./inputs.md) | 13 | User-interactive input controls for creating values in LATCH flows. |
+| [Outputs](./outputs.md) | 1 | Final output and display nodes in LATCH. |
+| [Timing](./timing.md) | 18 | Time-based nodes, oscillators, and clock sources in LATCH. |
+| [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
+| [Logic](./logic.md) | 20 | Boolean and conditional logic operations in LATCH. |
+| [Audio](./audio.md) | 39 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
+| [Visual](./visual.md) | 28 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
+| [OpenCV](./opencv.md) | 6 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
+| [Data](./data.md) | 33 | JSON parsing, serialization, and data conversion nodes in LATCH. |
+| [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
+| [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
+| [3D](./3d.md) | 19 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
+| [Connectivity](./connectivity.md) | 7 | Network and device communication protocols in LATCH. |
+| [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
+| [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
+| [Subflows](./subflows.md) | 2 | Create reusable node groups with custom inputs and outputs in LATCH. |
+| [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
+| [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 208 nodes** (per-category counts in the table above are being refreshed)
-
----
+**Total: 280 nodes in 19 categories.**
 
 ## Node Categories
 
-### Inputs
-User-interactive input controls for creating values.
+### [Debug](./debug.md)
 
 | Node | Description |
 |------|-------------|
-| Constant | Output a constant numeric value |
-| Slider | Slider control (0-1) |
-| Knob | Rotary knob control (0-1) |
-| Trigger | Manual trigger button with output types |
-| XY Pad | 2D position controller |
-| Textbox | Resizable text input |
-| Keyboard | Virtual piano keyboard for MIDI note input |
-| Audio Input | Capture audio from microphone |
+| [Console](./debug.md#console) | Log value to console |
+| [Equalizer](./debug.md#equalizer) | Visualize audio frequency spectrum as bars |
+| [Graph](./debug.md#graph) | Plot X/Y values with dynamic point inputs |
+| [Monitor](./debug.md#monitor) | Display input values |
+| [Oscilloscope](./debug.md#oscilloscope) | Visualize signal waveform over time |
 
-### Debug
-Visualization and debugging tools.
+### [Inputs](./inputs.md)
 
 | Node | Description |
 |------|-------------|
-| Console | Log values to browser console |
-| Monitor | Display input values inline |
-| Oscilloscope | Visualize signal waveforms |
-| Graph | Plot X/Y values |
-| Equalizer | Visualize audio frequency spectrum |
+| [Audio Input](./inputs.md#audio-input) | Capture audio from microphone |
+| [Constant](./inputs.md#constant) | Output a constant value |
+| [Gamepad](./inputs.md#gamepad) | Read a physical game controller via the Web Gamepad API as a unified ControllerState |
+| [Key Input](./inputs.md#key-input) | Arrow keys / WASD as X and Y axes, plus Space, Shift and a custom key: game controls from the keyboard |
+| [Keyboard](./inputs.md#keyboard) | Virtual piano keyboard for MIDI note input |
+| [Knob](./inputs.md#knob) | Rotary knob control (0-1) |
+| [MIDI Input](./inputs.md#midi-input) | Receive MIDI messages from devices |
+| [Slider](./inputs.md#slider) | Slider control (0-1) |
+| [Textbox](./inputs.md#textbox) | Resizable text input that outputs a string |
+| [Trigger](./inputs.md#trigger) | Manual trigger button with various output types |
+| [Visual Gamepad](./inputs.md#visual-gamepad) | A controller you can see and play — visualizes an incoming ControllerState and outputs your touches |
+| [Webcam](./inputs.md#webcam) | Capture video from camera |
+| [XY Pad](./inputs.md#xy-pad) | 2D position controller with X/Y outputs |
 
-### Math
-Mathematical operations on numbers.
-
-| Node | Description |
-|------|-------------|
-| Add | Add two numbers |
-| Subtract | Subtract two numbers |
-| Multiply | Multiply two numbers |
-| Divide | Divide two numbers |
-| Modulo | Remainder operation |
-| Clamp | Constrain value between min/max |
-| Absolute | Get absolute value |
-| Random | Generate random numbers |
-| Map Range | Remap value between ranges |
-| Smooth | Smooth value changes over time |
-| Trig | Trigonometric functions |
-| Lerp | Linear interpolation between two values |
-| Power/Root | Power, root, and log functions |
-| Quantize | Round value to nearest step |
-| Remap | Remap value with clamping and easing |
-| Smoothstep | Hermite interpolation between 0 and 1 |
-| Step | Returns 0 if value < edge, otherwise 1 |
-| Vector Math | 3D vector operations |
-| Wrap | Wrap value to stay within range |
-
-### Logic
-Boolean and conditional operations.
+### [Outputs](./outputs.md)
 
 | Node | Description |
 |------|-------------|
-| And | Logical AND |
-| Changed | Only output when value changes from previous |
-| Coalesce | Return first non-null/undefined value |
-| Compare | Compare two values |
-| Default | Return input value, or default if null/undefined/empty |
-| Equals | Type-agnostic equality comparison |
-| Gate | Pass or block values |
-| In Range | Check if number is within a range |
-| Is Empty | Check if value is null, undefined, empty string, or empty array |
-| Is Null | Check if value is null or undefined |
-| Latch | Flip-flop style latch with set and reset inputs |
-| Not | Logical NOT |
-| Or | Logical OR |
-| Pass If | Pass value through only if condition is met |
-| Sample & Hold | Sample value when triggered, hold until next trigger |
-| Select | Select from multiple inputs by index |
-| Switch | Select between two values |
-| Type Of | Get the type of a value |
+| [Main Output](./outputs.md#main-output) | Final output viewer with large preview |
 
-### Timing
-Time-based nodes and oscillators.
+### [Timing](./timing.md)
 
 | Node | Description |
 |------|-------------|
-| Time | Current time, delta, and frame |
-| LFO | Low frequency oscillator |
-| Start | Fires once when flow starts |
-| Interval | Fires at regular intervals |
-| Delay | Delay a value by time |
-| Timer | Stopwatch with start/stop/reset |
-| Metronome | Musical tempo source |
-| Step Sequencer | Pattern-based sequencer |
+| [Arpeggiator](./timing.md#arpeggiator) | Clock-driven arpeggiator — emits a note stream over a chord/scale (bellowsjs) |
+| [Cellular Rhythm](./timing.md#cellular-rhythm) | Rhythms that evolve by themselves: an elementary cellular automaton (Rule 30, 90, 110…) read as a step sequence (bellowsjs) |
+| [Chord](./timing.md#chord) | Harmony source — emits a chord as a MIDI note array (bellowsjs theory) |
+| [Chord Detect](./timing.md#chord-detect) | Names the chord in a set of notes (C, Dm7, F#m7b5…) and its Roman numeral in a key (bellowsjs theory) |
+| [Delay](./timing.md#delay) | Delays a value by specified time |
+| [Euclidean Rhythm](./timing.md#euclidean-rhythm) | Distribute N pulses evenly across M steps (Euclidean / Bjorklund pattern) |
+| [Interval](./timing.md#interval) | Fires at regular intervals |
+| [L-System Melody](./timing.md#l-system-melody) | Grows a melody from rewriting rules (a Lindenmayer system), the way plants grow: self-similar phrases in key (bellowsjs) |
+| [LFO](./timing.md#lfo) | Low frequency oscillator |
+| [Melody Walk](./timing.md#melody-walk) | Clock-driven random walk over scale degrees — a tonal, stepwise melody generator (bellowsjs) |
+| [Metronome](./timing.md#metronome) | Musical tempo source with beats and bars |
+| [Progression](./timing.md#progression) | Clock-driven, voice-led diatonic chord progression (bellowsjs) |
+| [Scale Quantize](./timing.md#scale-quantize) | Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory) |
+| [Start](./timing.md#start) | Fires once when flow starts running |
+| [Step Sequencer](./timing.md#step-sequencer) | Step-based pattern sequencer for rhythm and automation |
+| [Tap Tempo](./timing.md#tap-tempo) | Derive BPM by tapping a trigger in time with the beat. |
+| [Time](./timing.md#time) | Current time and frame info |
+| [Timer](./timing.md#timer) | Stopwatch timer with start/stop/reset |
 
-### Audio
-Audio synthesis, processing, and analysis using Web Audio API.
-
-| Node | Description |
-|------|-------------|
-| Oscillator | Generate audio waveforms |
-| Audio Output | Output audio to speakers |
-| Audio Analyzer | Analyze audio levels and frequencies |
-| Gain | Adjust audio volume |
-| Filter | Filter audio frequencies |
-| SVF Filter | State variable filter with multiple outputs |
-| Delay (Audio) | Add delay/echo effect |
-| Reverb | Add reverb effect |
-| Beat Detect | Detect beats and estimate BPM |
-| Pitch Detect | Detect pitch from audio |
-| Envelope (ADSR) | ADSR amplitude envelope |
-| Envelope Editor | Visual ADSR with draggable controls |
-| Parametric EQ | 3-band parametric equalizer |
-| Wavetable | Wavetable oscillator with drawable waveform |
-| Audio Player | Play audio files from URL |
-| Synth | Polyphonic synthesizer with multiple instruments |
-
-### Visual
-Image/texture processing and shader effects using WebGL/Three.js.
+### [Math](./math.md)
 
 | Node | Description |
 |------|-------------|
-| Shader | Custom GLSL shader with dynamic uniforms |
-| Webcam | Capture video from camera |
-| Webcam Snapshot | Capture snapshots on trigger |
-| Color | Create RGBA color values |
-| Texture Display | Display texture on canvas |
-| Blend | Blend two textures |
-| Blur | Gaussian blur effect |
-| Color Correction | Adjust brightness, contrast, saturation |
-| Displacement | Displace using displacement map |
-| Transform 2D | Scale, rotate, translate |
-| Image Loader | Load images from URL/file |
-| Video Player | Play video from URL |
+| [Absolute](./math.md#absolute) | Get absolute value |
+| [Add](./math.md#add) | Add two numbers |
+| [Atan2](./math.md#atan2) | Quadrant-aware angle (radians) from Y and X components |
+| [Clamp](./math.md#clamp) | Clamp a value between min and max |
+| [Derivative](./math.md#derivative) | Rate of change of the input signal per second (velocity). |
+| [Divide](./math.md#divide) | Divide two numbers |
+| [Easing](./math.md#easing) | Shape a 0–1 value through an easing curve (ease in/out, back, elastic, bounce) |
+| [Integral](./math.md#integral) | Time-accumulated sum of the input (with optional clamping). |
+| [Lerp](./math.md#lerp) | Linear interpolation between two values |
+| [Map Range](./math.md#map-range) | Remap a value from one range to another |
+| [Max](./math.md#max) | Output the larger of two numbers |
+| [Min](./math.md#min) | Output the smaller of two numbers |
+| [Modulo](./math.md#modulo) | Modulo (remainder) operation |
+| [Multiply](./math.md#multiply) | Multiply two numbers |
+| [Noise](./math.md#noise) | Coherent simplex noise — smooth pseudo-random values for organic motion |
+| [Power/Root](./math.md#powerroot) | Power, root, and logarithm functions |
+| [Quantize](./math.md#quantize) | Round value to nearest step |
+| [Random](./math.md#random) | Generate random number |
+| [Remap](./math.md#remap) | Remap value with clamping and easing |
+| [Slew Limiter](./math.md#slew-limiter) | Limit how fast a value can change — separate rise/fall rates (units per second). |
+| [Smooth](./math.md#smooth) | Smooth value changes over time |
+| [Smoothstep](./math.md#smoothstep) | Hermite interpolation between 0 and 1 |
+| [Spring](./math.md#spring) | Physics spring toward a target (mass / tension / friction) — natural overshoot and settle |
+| [Step](./math.md#step) | Returns 0 if value < edge, otherwise 1 |
+| [Subtract](./math.md#subtract) | Subtract two numbers |
+| [Trig](./math.md#trig) | Trigonometric functions |
+| [Tween To Target](./math.md#tween-to-target) | Smoothly ease toward a moving target value (frame-rate independent). |
+| [Vector Math](./math.md#vector-math) | 3D vector operations |
+| [Wrap](./math.md#wrap) | Wrap value to stay within range |
 
-### 3D
-3D geometry, materials, lighting, and rendering using Three.js.
-
-| Node | Description |
-|------|-------------|
-| Scene 3D | Container for 3D objects |
-| Camera 3D | Perspective/orthographic camera |
-| Render 3D | Render scene to texture |
-| Box 3D | Create box/cube mesh |
-| Sphere 3D | Create sphere mesh |
-| Plane 3D | Create plane mesh |
-| Cylinder 3D | Create cylinder mesh |
-| Torus 3D | Create torus (donut) mesh |
-| Transform 3D | Apply position/rotation/scale |
-| Material 3D | Create PBR materials |
-| Group 3D | Combine objects into group |
-| Ambient Light | Uniform lighting |
-| Directional Light | Sun-like directional light |
-| Point Light | Omnidirectional point light |
-| Spot Light | Cone-shaped spotlight |
-| GLTF Loader | Load 3D models (GLTF/GLB) |
-
-### Connectivity
-Network and device communication.
+### [Logic](./logic.md)
 
 | Node | Description |
 |------|-------------|
-| HTTP Request | Make REST API requests |
-| WebSocket | Real-time WebSocket connection |
-| MIDI Input | Receive MIDI messages |
-| MIDI Output | Send MIDI messages |
-| MQTT | MQTT pub/sub messaging |
-| OSC | Open Sound Control protocol |
-| Serial Port | Serial port communication |
-| Bluetooth LE | Bluetooth Low Energy (simple) |
-| BLE Scanner | Scan and select BLE devices |
-| BLE Device | Connect to BLE device, enumerate services |
-| BLE Characteristic | Read/write/subscribe to BLE characteristics |
-| CLASP Connection | Manage CLASP connections |
-| CLASP Gesture | Receive gesture signals (touch/pen/motion) from CLASP |
-| CLASP Subscribe | Subscribe to CLASP patterns |
-| CLASP Set | Set CLASP parameter values |
-| CLASP Emit | Emit CLASP events |
-| CLASP Get | Get CLASP parameter values |
-| CLASP Stream | Stream high-rate data |
-| CLASP Bundle | Send atomic bundles |
-| CLASP Video Receive | Receive video stream from a CLASP relay room |
-| CLASP Video Send | Send video stream to a CLASP relay room |
+| [And](./logic.md#and) | Logical AND |
+| [Changed](./logic.md#changed) | Only output when value changes from previous |
+| [Coalesce](./logic.md#coalesce) | Return first non-null/undefined value |
+| [Compare](./logic.md#compare) | Compare two values |
+| [Default](./logic.md#default) | Return input value, or default if null/undefined/empty |
+| [Dispatch](./logic.md#dispatch) | Route to outputs based on multiple conditions |
+| [Equals](./logic.md#equals) | Type-agnostic equality comparison |
+| [Gate](./logic.md#gate) | Pass or block value |
+| [In Range](./logic.md#in-range) | Check if number is within a range |
+| [Is Empty](./logic.md#is-empty) | Check if value is null, undefined, empty string, or empty array |
+| [Is Null](./logic.md#is-null) | Check if value is null or undefined |
+| [Latch](./logic.md#latch) | Flip-flop style latch with set and reset inputs |
+| [Match Value](./logic.md#match-value) | Check if input equals a specific value |
+| [Not](./logic.md#not) | Logical NOT |
+| [Or](./logic.md#or) | Logical OR |
+| [Pass If](./logic.md#pass-if) | Pass value through only if condition is met |
+| [Sample & Hold](./logic.md#sample--hold) | Sample value when triggered, hold until next trigger |
+| [Select](./logic.md#select) | Select one of multiple inputs by index |
+| [Switch](./logic.md#switch) | Select between two values |
+| [Type Of](./logic.md#type-of) | Get the type of a value |
 
-### Code
-Custom code execution and utilities.
+### [Audio](./audio.md)
 
 | Node | Description |
 |------|-------------|
-| Function | Custom JavaScript function |
-| Expression | Inline math expression |
-| Template | String template interpolation |
-| Counter | Increment/decrement counter |
-| Toggle | Flip-flop toggle |
-| Sample & Hold | Capture and hold on trigger |
-| Value Delay | Delay value by N frames |
+| [Audio Analyzer](./audio.md#audio-analyzer) | Analyze audio levels and frequencies |
+| [Audio Output](./audio.md#audio-output) | Output audio to speakers |
+| [Audio Player](./audio.md#audio-player) | Play audio files from URL |
+| [Beat Detect](./audio.md#beat-detect) | Detect beats and estimate BPM |
+| [Bellows Beatbox](./audio.md#bellows-beatbox) | A human beatboxer from a physical model of the mouth: kicks, snares, hats, clicks and hummed bass from a step pattern |
+| [Bellows Delay](./audio.md#bellows-delay) | Stereo, tape (wow, flutter, saturation, hiss) and four-tap delays from bellowsjs |
+| [Bellows Dynamics](./audio.md#bellows-dynamics) | Compressor, limiter, noise gate and transient shaper from bellowsjs |
+| [Bellows EQ](./audio.md#bellows-eq) | Six-band parametric EQ (low shelf, four bells, high shelf) from bellowsjs |
+| [Bellows Filter](./audio.md#bellows-filter) | Studio filter from bellowsjs: low/high/band-pass, notch, shelves and a Moog-style ladder, 12 or 24 dB |
+| [Bellows Granular](./audio.md#bellows-granular) | Granular synthesis from any audio file: freeze, stretch, scatter and re-pitch a sound into clouds of tiny grains |
+| [Bellows Instrument](./audio.md#bellows-instrument) | bellowsjs synth voice — 50 presets or a hand-built engine, played by note / gate / trigger |
+| [Bellows Modulation](./audio.md#bellows-modulation) | Chorus, flanger, phaser, tremolo, auto-pan, ring modulator and frequency shifter from bellowsjs |
+| [Bellows Reverb](./audio.md#bellows-reverb) | Hall (8-line FDN) and Plate (Dattorro) reverbs from bellowsjs |
+| [Bellows Saturator](./audio.md#bellows-saturator) | 4x oversampled saturation and wavefolding from bellowsjs |
+| [Bellows Singer](./audio.md#bellows-singer) | Sings lyrics on a melody with a physical model of a human voice, in 31 English accents (bellows-voice) |
+| [Bellows SoundFont](./audio.md#bellows-soundfont) | Plays any SoundFont (.sf2) instrument: pianos, orchestras, General MIDI sets, drum kits |
+| [Bellows Speak](./audio.md#bellows-speak) | Speaks text in 31 English accents with a physical model of a human voice — fully offline, no TTS service (bellows-voice) |
+| [Bellows Spectral](./audio.md#bellows-spectral) | Pitch shift, spectral freeze, blur, robotize, whisper and denoise from bellowsjs |
+| [Bellows Tuning](./audio.md#bellows-tuning) | Retunes every bellows instrument: any equal division of the octave (19-EDO, 24-EDO quarter tones…), just intonation, or a Scala .scl tuning |
+| [Bellows Voice Keys](./audio.md#bellows-voice-keys) | Play the singing voice like an instrument: hold a vowel on each key, or step through lyrics one syllable per key |
+| [Bellows Workstation](./audio.md#bellows-workstation) | A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, several instruments |
+| [Bitcrusher](./audio.md#bitcrusher) | Bit-depth reduction for lo-fi, crunchy digital distortion. |
+| [Compressor](./audio.md#compressor) | Dynamic-range compressor / limiter — tames peaks and evens out levels. |
+| [Delay](./audio.md#delay) | Add delay/echo effect |
+| [Distortion](./audio.md#distortion) | Waveshaping distortion / overdrive. |
+| [Envelope (ADSR)](./audio.md#envelope-adsr) | ADSR amplitude envelope |
+| [Envelope Editor](./audio.md#envelope-editor) | Visual ADSR envelope with draggable curve control points |
+| [Filter](./audio.md#filter) | Filter audio frequencies |
+| [Gain](./audio.md#gain) | Adjust audio volume |
+| [Mouth Calibrate](./audio.md#mouth-calibrate) | Records your mouth on a few vowels so Mouth Voice reads your face, not an average one |
+| [Mouth Voice](./audio.md#mouth-voice) | Your mouth shape becomes a voice: face tracking picks the vowel you are making and the articulatory voice sings it |
+| [Oscillator](./audio.md#oscillator) | Generate audio waveform |
+| [Parametric EQ](./audio.md#parametric-eq) | 3-band parametric equalizer with visual frequency response and draggable bands |
+| [Pitch Detect](./audio.md#pitch-detect) | Detect pitch from audio input |
+| [Poly Voice](./audio.md#poly-voice) | Plays a chord — a MIDI-note array — as simultaneous bellowsjs voices |
+| [Reverb](./audio.md#reverb) | Add reverb effect |
+| [SVF Filter](./audio.md#svf-filter) | State Variable Filter with multiple outputs |
+| [Synth](./audio.md#synth) | Easy synthesizer: pick an instrument and play it with notes (bellows engine) |
+| [Wavetable](./audio.md#wavetable) | Wavetable oscillator with drawable/editable waveform |
 
-### AI
-Local machine learning using Transformers.js and MediaPipe (runs in browser).
-
-| Node | Description |
-|------|-------------|
-| Text Generate | Generate text with language models |
-| Classify Image | Classify images (Vision Transformer) |
-| Sentiment | Analyze text sentiment |
-| Caption Image | Generate image captions |
-| Text Embed | Convert text to embeddings |
-| Detect Objects | Detect objects in images |
-| Speech to Text | Transcribe audio (Whisper) |
-| Text Transform | Summarize/translate/rewrite |
-| Hand Tracking | MediaPipe hand landmark detection |
-| Face Mesh | MediaPipe face landmarks and blendshapes |
-| Pose Estimation | MediaPipe body pose detection |
-| Object Detection (MP) | MediaPipe real-time object detection |
-| Selfie Segmentation | MediaPipe person/background separation |
-| Gesture Recognition | MediaPipe hand gesture recognition |
-| Audio Classifier | MediaPipe audio classification (YamNet) |
-
-### Data
-Data manipulation and conversion.
-
-| Node | Description |
-|------|-------------|
-| Array Contains | Check if array contains a value |
-| Array First/Last | Get first and last elements |
-| Array Get | Get element at index |
-| Array Join | Join array elements into string |
-| Array Length | Get length of array |
-| Array Push | Add element(s) to array |
-| Array Range | Generate an array of sequential numbers |
-| Array Reverse | Reverse array order |
-| Array Slice | Get subset of array |
-| Array Sort | Sort array values |
-| Array Unique | Remove duplicate values |
-| Counter | Count triggers with optional min/max bounds |
-| Debounce | Only output value after it stops changing for a period |
-| Filter Nulls | Remove null/undefined/empty values from array |
-| Format Number | Format number with locale and options |
-| JSON Parse | Parse JSON string to object |
-| JSON Stringify | Convert object to JSON string |
-| Object Create | Create object from key/value pairs |
-| Object Entries | Get array of [key, value] pairs |
-| Object Get | Get property from object by path |
-| Object Has | Check if object has property |
-| Object Keys | Get array of object keys |
-| Object Merge | Merge two objects (shallow merge) |
-| Object Set | Set property on object (returns new object) |
-| Object Values | Get array of object values |
-| Parse Float | Parse string to floating point number |
-| Parse Int | Parse string to integer with radix support |
-| Router | Route value to one of multiple outputs based on index |
-| Texture to Data | Convert texture to image data for AI processing |
-| Throttle | Limit how often value is output |
-| To Array | Wrap value in array, or split string to array |
-| To Boolean | Convert value to boolean (truthy/falsy) |
-| To Number | Convert value to number |
-| To String | Convert any value to string |
-
-### String
-String manipulation operations.
+### [Visual](./visual.md)
 
 | Node | Description |
 |------|-------------|
-| String Case | Convert string case |
-| String Concat | Concatenate multiple strings |
-| String Contains | Check if string contains a substring |
-| String Length | Get length of a string |
-| String Pad | Pad string to target length |
-| String Replace | Replace text in a string |
-| String Slice | Extract a portion of a string |
-| String Split | Split string into parts |
-| String Template | String interpolation with placeholders |
-| String Trim | Remove whitespace from string |
-| Starts/Ends With | Check if string starts or ends with substring |
-| Regex Match | Match string against regex pattern |
+| [Blend](./visual.md#blend) | Blend two textures together |
+| [Blob Tracker](./visual.md#blob-tracker) | Boxes, labels and connecting lines on everything that moves (the blob-tracking look) |
+| [Blur](./visual.md#blur) | Apply Gaussian blur to texture |
+| [Chroma Key FX](./visual.md#chroma-key-fx) | Green-screen keying — makes a key color transparent for compositing. |
+| [Color](./visual.md#color) | Create RGBA color value |
+| [Color Correction](./visual.md#color-correction) | Adjust brightness, contrast, saturation, hue, and gamma |
+| [Color Ramp](./visual.md#color-ramp) | Map a 0–1 value to a colour via a gradient palette (colormap) |
+| [CV Background Subtraction](./visual.md#cv-background-subtraction) | Isolate moving foreground from a static background (OpenCV.js MOG2) |
+| [CV Blur](./visual.md#cv-blur) | Gaussian or median blur with OpenCV.js |
+| [CV Optical Flow](./visual.md#cv-optical-flow) | Dense Farneback optical flow visualized as a motion field |
+| [Displacement](./visual.md#displacement) | Displace texture using displacement map |
+| [Dither FX](./visual.md#dither-fx) | Ordered (Bayer) dithering with color quantization. |
+| [Emulator](./visual.md#emulator) | Run a retro game ROM with EmulatorJS — outputs video + audio and takes controller inlets |
+| [Glitch FX](./visual.md#glitch-fx) | Digital glitch / datamosh effect — block displacement and RGB tearing. |
+| [Image Loader](./visual.md#image-loader) | Load images from URL, file, or asset library |
+| [Kaleidoscope FX](./visual.md#kaleidoscope-fx) | Mirror-segment kaleidoscope symmetry. |
+| [Pixelate FX](./visual.md#pixelate-fx) | Mosaic / pixelation effect by quantizing UV coordinates. |
+| [Posterize FX](./visual.md#posterize-fx) | Quantize colors into a small number of discrete bands. |
+| [RGB Shift FX](./visual.md#rgb-shift-fx) | Chromatic aberration — separates the red/green/blue channels. |
+| [Scanlines FX](./visual.md#scanlines-fx) | CRT-style horizontal scanlines with optional roll. |
+| [Shader](./visual.md#shader) | Custom GLSL shader with dynamic uniform inputs. Uniforms in your code automatically become input ports. |
+| [Snapshot](./visual.md#snapshot) | Latch and hold a still frame from any texture feed on trigger |
+| [Text Overlay](./visual.md#text-overlay) | Draw text and live numbers over a texture: scores, captions, titles |
+| [Texture Display](./visual.md#texture-display) | Display texture on canvas |
+| [Tracking Overlay](./visual.md#tracking-overlay) | Draws hand, body or face tracking over the video as a styled overlay (tech HUD, neon, dots) |
+| [Transform 2D](./visual.md#transform-2d) | Apply 2D transforms (scale, rotate, translate) |
+| [Video Player](./visual.md#video-player) | Play video from URL or file |
+| [Webcam Snapshot](./visual.md#webcam-snapshot) | Capture snapshots from webcam on trigger |
 
-### Messaging
-Internal message passing between nodes.
+### [OpenCV](./opencv.md)
 
 | Node | Description |
 |------|-------------|
-| Send | Send values to named channel |
-| Receive | Receive values from channel |
+| [CV Canny Edges](./opencv.md#cv-canny-edges) | Detect edges with the OpenCV.js Canny detector |
+| [CV Contours](./opencv.md#cv-contours) | Find and draw contours, with bounding-box data output |
+| [CV Corners](./opencv.md#cv-corners) | Detect and mark Shi-Tomasi corner features with OpenCV.js |
+| [CV Grayscale](./opencv.md#cv-grayscale) | Convert a feed to grayscale with OpenCV.js |
+| [CV Morphology](./opencv.md#cv-morphology) | Erode, dilate, open, or close with OpenCV.js |
+| [CV Threshold](./opencv.md#cv-threshold) | Binarize a feed with fixed, Otsu, or adaptive thresholding |
 
-### Subflows
-Flow composition and reuse.
-
-| Node | Description |
-|------|-------------|
-| Subflow Input | Input port for subflow |
-| Subflow Output | Output port for subflow |
-
-### Outputs
-Final output destinations.
+### [Data](./data.md)
 
 | Node | Description |
 |------|-------------|
-| Main Output | Final output viewer with preview |
+| [Array Contains](./data.md#array-contains) | Check if array contains a value |
+| [Array First/Last](./data.md#array-firstlast) | Get first and last elements |
+| [Array Get](./data.md#array-get) | Get element at index |
+| [Array Join](./data.md#array-join) | Join array elements into string |
+| [Array Length](./data.md#array-length) | Get length of array |
+| [Array Push](./data.md#array-push) | Add element(s) to array |
+| [Array Range](./data.md#array-range) | Generate an array of sequential numbers |
+| [Array Reverse](./data.md#array-reverse) | Reverse array order |
+| [Array Slice](./data.md#array-slice) | Get subset of array |
+| [Array Sort](./data.md#array-sort) | Sort array values |
+| [Array Unique](./data.md#array-unique) | Remove duplicate values |
+| [Debounce](./data.md#debounce) | Only output value after it stops changing for a period |
+| [Filter Nulls](./data.md#filter-nulls) | Remove null/undefined/empty values from array |
+| [Format Number](./data.md#format-number) | Format number with locale and options |
+| [JSON Parse](./data.md#json-parse) | Parse JSON string to object |
+| [JSON Stringify](./data.md#json-stringify) | Convert object to JSON string |
+| [Object Create](./data.md#object-create) | Create object from key/value pairs |
+| [Object Entries](./data.md#object-entries) | Get array of [key, value] pairs |
+| [Object Get](./data.md#object-get) | Get property from object by path |
+| [Object Has](./data.md#object-has) | Check if object has property |
+| [Object Keys](./data.md#object-keys) | Get array of object keys |
+| [Object Merge](./data.md#object-merge) | Merge two objects (shallow merge) |
+| [Object Set](./data.md#object-set) | Set property on object (returns new object) |
+| [Object Values](./data.md#object-values) | Get array of object values |
+| [Parse Float](./data.md#parse-float) | Parse string to floating point number |
+| [Parse Int](./data.md#parse-int) | Parse string to integer with radix support |
+| [Router](./data.md#router) | Route value to one of multiple outputs based on index |
+| [Texture to Data](./data.md#texture-to-data) | Convert texture to image data for AI processing |
+| [Throttle](./data.md#throttle) | Limit how often value is output |
+| [To Array](./data.md#to-array) | Wrap value in array, or split string to array |
+| [To Boolean](./data.md#to-boolean) | Convert value to boolean (truthy/falsy) |
+| [To Number](./data.md#to-number) | Convert value to number |
+| [To String](./data.md#to-string) | Convert any value to string |
+
+### [AI (Local)](./ai.md)
+
+| Node | Description |
+|------|-------------|
+| [Audio Classifier](./ai.md#audio-classifier) | Classify audio using MediaPipe YamNet model |
+| [Caption Image](./ai.md#caption-image) | Generate captions for images |
+| [Classify Image](./ai.md#classify-image) | Classify images using Vision Transformer |
+| [Depth Estimation](./ai.md#depth-estimation) | Estimate a per-pixel depth map from any image/video feed (Depth-Anything). |
+| [Detect Objects](./ai.md#detect-objects) | Detect and locate objects in images |
+| [Detect Objects (Live)](./ai.md#detect-objects-live) | Continuously detect objects on a live feed with an annotated texture output |
+| [Detect Objects (YOLO)](./ai.md#detect-objects-yolo) | Live object detection with a raw YOLOv8/v9/v10 ONNX model via onnxruntime-web |
+| [Face Mesh](./ai.md#face-mesh) | Detect face landmarks and blendshapes using MediaPipe |
+| [Gesture Recognition](./ai.md#gesture-recognition) | Recognize hand gestures using MediaPipe |
+| [Hand Tracking](./ai.md#hand-tracking) | Detect and track hand landmarks using MediaPipe |
+| [LLM (Streaming)](./ai.md#llm-streaming) | Stream text from a local WebGPU LLM (WebLLM / MLC) |
+| [Object Detection (MediaPipe)](./ai.md#object-detection-mediapipe) | Detect objects in video using MediaPipe EfficientDet |
+| [Pose Estimation](./ai.md#pose-estimation) | Detect body pose landmarks using MediaPipe |
+| [Retrieve](./ai.md#retrieve) | Rank pre-embedded documents by similarity to a query embedding (RAG) |
+| [Segment Anything](./ai.md#segment-anything) | Cut out whatever is under a point: outputs its mask and the cut-out (SlimSAM, on-device). |
+| [Selfie Segmentation](./ai.md#selfie-segmentation) | Segment person from background using MediaPipe |
+| [Sentiment](./ai.md#sentiment) | Analyze text sentiment (positive/negative) |
+| [Speech to Text](./ai.md#speech-to-text) | Transcribe audio to text using Whisper with manual, continuous, or VAD modes |
+| [Text Embed](./ai.md#text-embed) | Convert text to embedding vectors |
+| [Text Generate](./ai.md#text-generate) | Generate text using local language models |
+| [Text to Speech](./ai.md#text-to-speech) | Speak text aloud with the browser speech synthesizer — offline, no model download. |
+| [Text Transform](./ai.md#text-transform) | Transform text - summarize, translate, or rewrite using T5/Flan models |
+| [Vector Memory](./ai.md#vector-memory) | Build a RAG corpus incrementally — store embeddings + text over time |
+| [Vision-Language-Action](./ai.md#vision-language-action) | Image + instruction → an action/answer, in-browser (SmolVLM) |
+
+### [Code](./code.md)
+
+| Node | Description |
+|------|-------------|
+| [Counter](./code.md#counter) | Increment/decrement counter with min/max |
+| [Expression](./code.md#expression) | Inline math expression evaluator |
+| [Function](./code.md#function) | Run custom JavaScript (restricted — no DOM/network/storage globals) |
+| [Template](./code.md#template) | String template with variable interpolation |
+| [Toggle](./code.md#toggle) | Flip-flop toggle with set/reset |
+| [Value Delay](./code.md#value-delay) | Delay value by N frames |
+
+### [3D](./3d.md)
+
+| Node | Description |
+|------|-------------|
+| [Ambient Light](./3d.md#ambient-light) | Uniform lighting from all directions |
+| [Box 3D](./3d.md#box-3d) | Create a box/cube mesh |
+| [Camera 3D](./3d.md#camera-3d) | Perspective or orthographic camera |
+| [Collide 3D](./3d.md#collide-3d) | Detects when a point (a player) touches any of a list of positions: hit trigger, contact, nearest distance |
+| [Cylinder 3D](./3d.md#cylinder-3d) | Create a cylinder mesh |
+| [Directional Light](./3d.md#directional-light) | Light from a specific direction (like sun) |
+| [GLTF Loader](./3d.md#gltf-loader) | Load 3D models in GLTF/GLB format |
+| [Group 3D](./3d.md#group-3d) | Combine multiple objects into a group |
+| [Instances 3D](./3d.md#instances-3d) | Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data |
+| [Material 3D](./3d.md#material-3d) | Create a PBR material |
+| [Plane 3D](./3d.md#plane-3d) | Create a plane mesh |
+| [Point Light](./3d.md#point-light) | Light that radiates in all directions from a point |
+| [Point Stream 3D](./3d.md#point-stream-3d) | Endless stream of points flowing past the camera (asteroids, stars, rain): positions for Instances 3D |
+| [Render 3D](./3d.md#render-3d) | Render 3D scene to texture |
+| [Scene 3D](./3d.md#scene-3d) | Container for 3D objects |
+| [Sphere 3D](./3d.md#sphere-3d) | Create a sphere mesh |
+| [Spot Light](./3d.md#spot-light) | Cone-shaped light like a spotlight |
+| [Torus 3D](./3d.md#torus-3d) | Create a torus (donut) mesh |
+| [Transform 3D](./3d.md#transform-3d) | Apply position, rotation, and scale |
+
+### [Connectivity](./connectivity.md)
+
+| Node | Description |
+|------|-------------|
+| [Bluetooth LE](./connectivity.md#bluetooth-le) | Bluetooth Low Energy communication (Web Bluetooth API) |
+| [HTTP Request](./connectivity.md#http-request) | Make HTTP/REST API requests with optional template support |
+| [MIDI Output](./connectivity.md#midi-output) | Send MIDI messages to devices |
+| [MQTT](./connectivity.md#mqtt) | MQTT pub/sub messaging using ConnectionManager |
+| [OSC](./connectivity.md#osc) | Open Sound Control over WebSocket |
+| [Serial Port](./connectivity.md#serial-port) | Serial port communication (Web Serial API) |
+| [WebSocket](./connectivity.md#websocket) | Real-time WebSocket connection using ConnectionManager |
+
+### [Devices](./devices.md)
+
+| Node | Description |
+|------|-------------|
+| [BLE Characteristic](./devices.md#ble-characteristic) | Read, write, and subscribe to BLE characteristic values — pick a device, then a service & characteristic |
+| [BLE Device](./devices.md#ble-device) | Connect to a Bluetooth LE device and enumerate its services |
+| [BLE Scanner](./devices.md#ble-scanner) | Scan for Bluetooth LE devices and select one to connect |
+| [Muse EEG](./devices.md#muse-eeg) | Muse 2 EEG headband: raw channels, δ/θ/α/β/γ band powers, blink & jaw-clench, focus/calm, contact & battery |
+| [Neosensory Buzz](./devices.md#neosensory-buzz) | Drive a Neosensory Buzz haptic wristband — 4 vibration motors, battery, buttons, LED |
+| [Thermal Printer](./devices.md#thermal-printer) | Print images, textures, or text to a BLE ESC/POS thermal printer, with a live dithered preview |
+
+### [CLASP](./clasp.md)
+
+| Node | Description |
+|------|-------------|
+| [CLASP Bundle](./clasp.md#clasp-bundle) | Send atomic bundles of operations |
+| [CLASP Connection](./clasp.md#clasp-connection) | Manage a named CLASP connection (can be shared across nodes) |
+| [CLASP Emit](./clasp.md#clasp-emit) | Emit a CLASP event (one-time trigger) |
+| [CLASP Gesture](./clasp.md#clasp-gesture) | Receive gesture signals (touch/pen/motion) from CLASP |
+| [CLASP Get](./clasp.md#clasp-get) | Get current value of a CLASP parameter |
+| [CLASP Set](./clasp.md#clasp-set) | Set a CLASP parameter value (persistent state) |
+| [CLASP Stream](./clasp.md#clasp-stream) | Stream high-rate data (continuous updates) |
+| [CLASP Subscribe](./clasp.md#clasp-subscribe) | Subscribe to CLASP address patterns and receive values |
+| [CLASP Video Receive](./clasp.md#clasp-video-receive) | Receive video stream from a CLASP relay room or direct address |
+| [CLASP Video Send](./clasp.md#clasp-video-send) | Send video stream to a CLASP relay room |
+
+### [Subflows](./subflows.md)
+
+| Node | Description |
+|------|-------------|
+| [Subflow Input](./subflows.md#subflow-input) | Input port for a subflow |
+| [Subflow Output](./subflows.md#subflow-output) | Output port for a subflow |
+
+### [String](./string.md)
+
+| Node | Description |
+|------|-------------|
+| [Regex Match](./string.md#regex-match) | Match string against regex pattern |
+| [Starts/Ends With](./string.md#startsends-with) | Check if string starts or ends with substring |
+| [String Case](./string.md#string-case) | Convert string case |
+| [String Concat](./string.md#string-concat) | Concatenate multiple strings |
+| [String Contains](./string.md#string-contains) | Check if string contains a substring |
+| [String Length](./string.md#string-length) | Get length of a string |
+| [String Pad](./string.md#string-pad) | Pad string to target length |
+| [String Replace](./string.md#string-replace) | Replace text in a string |
+| [String Slice](./string.md#string-slice) | Extract a portion of a string |
+| [String Split](./string.md#string-split) | Split string into parts |
+| [String Template](./string.md#string-template) | String interpolation with placeholders |
+| [String Trim](./string.md#string-trim) | Remove whitespace from string |
+
+### [Messaging](./messaging.md)
+
+| Node | Description |
+|------|-------------|
+| [Receive](./messaging.md#receive) | Receive values from a named channel |
+| [Send](./messaging.md#send) | Send values to a named channel |
+
+<!-- END GENERATED CATALOG -->
 
 ---
 
@@ -339,6 +429,7 @@ For detailed information about the node system architecture, see:
 
 - **[Node Type Definitions](./node-types.md)** - TypeScript interfaces, data types, and registration system
 - **[Contributing Nodes](./contributing.md)** - Guide for creating new nodes
+- **[Controllers & Emulation](./emulation.md)** - How the gamepad, controller-state and emulator nodes fit together
 
 ---
 

@@ -1,6 +1,6 @@
 # Node and feature parity plan: what TouchDesigner, Max, Pd and Node-RED have that LATCH doesn't (2026-11-29, rev. 2)
 
-Status: **rev. 2, audited. In progress on branch `node-parity`: E0, E2, E14 done (2026-11-29); see §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
+Status: **rev. 2, audited. In progress on branch `node-parity`: E0, E2, E14, E6 done (2026-11-29); see §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
 
 Goal: close the useful gaps between LATCH and TouchDesigner, Max/MSP, Pure Data and Node-RED,
 using our own libraries first (bellows, `@hackbuild/*`, CLASP, CONDUYT) and proven open-source
@@ -98,7 +98,7 @@ These shape the plan.
 6. **Exposed controls and Control Panel layouts live in global localStorage** (`stores/ui.ts:50-52`), not in the flow file. The `bindable` control flag exists but is unused (`stores/nodes.ts:152`).
 7. **The Control Panel renders whole-node tiles from a per-type `v-if` chain** (`ControlPanelView.vue:880-1123`), alongside the allow-list at `:49-50`. Any control can already be exposed and renders generically.
 8. **`iMouse` is never fed.** `setMouse()` has no callers. `render()` also writes `(x, y, down, 0)`, which isn't Shadertoy's format.
-9. **`docs/nodes/*.md` is hand-maintained and stale.** No entry for RGB Shift FX, Kaleidoscope, Blob Track, Bellows Workstation, Point Stream or Euclidean.
+9. **`docs/nodes/*.md` was hand-maintained and stale** (fixed by E6): 142 of 280 nodes had an entry, the CLASP, Devices and OpenCV categories had no page, and the README said 208 nodes.
 10. **`meyda` is a dependency nothing imports.**
 11. **Effect presets support only float and vec3 uniforms, single pass, with a source required** (`runImageFx`, `ShaderPresets.ts:19-27`). `ShaderPresets.ts` is 1,101 lines.
 12. **Third-party notices were incomplete** (fixed by E14): only bellows-voice's extra notices shipped (`public/THIRD_PARTY_NOTICES.md`), although Apache-2.0 code is bundled (transformers.js, MediaPipe tasks, WebLLM, Dexie, the WebMCP polyfill, and the vendored OpenCV.js). onnxruntime-web is MIT, not Apache.
@@ -220,7 +220,7 @@ components/…                       presentation; the `ui` schema first, a `com
 | E3 | **Capabilities:** `deviceMotion`, `screenCapture`, `windowManagement`, `webHid`, `webXr`, `fileSystemAccess`, `mediaRecorder`, `wakeLock`. **In Electron:** add the `display-capture` handler (`setDisplayMediaRequestHandler`), `geolocation` and `window-management` to `ALLOWED_REQUESTS`, and a HID chooser in `deviceChooser.ts`, each with tests, or report the capability false there. | §1 bug 4. `utils/platform.ts`, `src/main/security.ts`, `src/main/deviceChooser.ts`. | M |
 | E4 | **Control Panel.** (a) Move exposed controls and layout from localStorage into the flow (flow state, `PersistedFlow`, `flowStateToDoc`) with a one-time import of existing localStorage entries. (b) An additive `NodeDefinition.performance` field, plus a panel renderer declared with the `ui` schema and a generic fallback, replacing the allow-list and `v-if` chain over time. | §1 bugs 6 and 7. Presets, scenes, bindings and OSC exposure all need (a). | M |
 | E5 | **Widgets and node actions.** Implement the reserved `button`, `gradient`, `curve` and `image` widgets (`stores/nodes.ts:117-120`). Add an additive `NodeSpec.actions: Record<string, (nodeId) => Promise<void> \| void>` that a `button` calls synchronously from its click handler, for permissions, pickers, fullscreen and windows. | §2.3 rule 9. A trigger-bound button is only seen on the next frame, outside the click, and never while stopped. | M |
-| E6 | **Generated node reference.** `npm run docs:nodes` writes the node sections of `docs/nodes/<category>.md` from definitions, below a marker, keeping each file's hand-written intro. A test fails when stale. | §1 bug 9. | S |
+| E6 ✅ | **Generated node reference (done).** `src/renderer/utils/nodeDocs.ts` renders each category page's node sections and the README catalog from the definitions, between markers, keeping each file's hand-written intro and closing sections. Per-node notes a definition can't express live in `<!-- notes: <id> -->` blocks and are kept (the old "Implementation" sections were carried over, following nodes that changed category). `tests/unit/docs/nodeDocs.test.ts` fails when a page is stale; `npm run docs:nodes` runs it with `-u` to rewrite them. | §1 bug 9. | S |
 | E7 | **Pointer service and `iMouse`.** `services/input/pointer.ts` keeps a normalised pointer. Each render scales it to that node's resolution in Shadertoy's format (`xy` = current position while down, `zw` = click position, sign = button state). The interactive output area gets `nodrag nopan`. | §1 bug 8. | S–M |
 | E8 | **Effect preset schema.** Add uniform types `select` (→ int), `bool`, `color[]`, plus a `generator` flag (no source) and `passes`, so modes, generators and multi-pass effects fit. One file per effect in `services/visual/fx/`. | §1 bug 11. | M |
 | E9 | **Output surface service.** `services/output/surface.ts` owns one canvas per output at full resolution, filled by a GPU blit each frame, not a synchronous read-back. Main Output's preview, the Control Panel, output windows and the recorder all read it, and it doesn't unmount with the node. | §1 bug 3. Removes the duplicate draw loop. | M |
@@ -847,7 +847,7 @@ The order follows the dependencies:
 | E0 | Render-target leak | GC by prefix, delete test | 0 (M0) | **done** |
 | E2 | hackbuild upgrades | `@hackbuild/models` 0.2.3, `weights` 0.1.3, `ai-env` 0.1.2; `meyda` removed | 0 | **done** |
 | E14 | Licence notices | `THIRD_PARTY_LICENSES.txt`, Settings → About (linked from Help), licence allow-list in the build | 0 | **done** |
-| E6 | Docs generator | `npm run docs:nodes`, staleness test | 0 | todo |
+| E6 | Docs generator | `npm run docs:nodes`, staleness test; all 280 nodes documented | 0 | **done** |
 | E7 | Pointer / iMouse | `services/input/pointer.ts` | 0 | todo |
 | E8 | Effect schema | `select`/`bool`/`color[]` uniforms, `generator`, `passes` | 0 | todo |
 | E3 | Capabilities | 8 keys + Electron handlers | 0 | todo |

@@ -9,9 +9,11 @@ Subflows allow you to encapsulate groups of nodes into reusable components. Subf
 
 ---
 
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
+
 ## Subflow Input
 
-Input port for a subflow.
+Input port for a subflow
 
 ### Info
 
@@ -22,37 +24,43 @@ Defines an input port on a subflow. When a subflow is used as a node inside anot
 - Setting a default value lets the subflow work even when the parent leaves the input disconnected.
 - Change the port type from "any" to a specific type to enforce connection compatibility.
 
-**Works well with:** Subflow Output, Function, Expression, Router
+**Works well with:** [Subflow Output](#subflow-output), [Function](./code.md#function), [Expression](./code.md#expression), [Router](./data.md#router)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `subflow-input` |
 | **Icon** | `log-in` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
-*None*
+
+None.
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `value` | `any` | Value from parent flow |
+| `value` | `any` | Value |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `portName` | `text` | `input` | - | Port name (displayed on subflow node) |
-| `portType` | `select` | `any` | options: any, number, string, boolean, trigger, audio, texture, data | Port data type |
-| `defaultValue` | `text` | `''` | - | Default value when not connected |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `portName` | `text` | `input` |  | Port Name |
+| `portType` | `select` | `any` | `any`, `number`, `string`, `boolean`, `trigger`, `audio`, `texture`, `data` | Type |
+| `defaultValue` | `text` | `""` |  | Default |
+
+<!-- notes: subflow-input -->
 ### Implementation
 Exposes an input port on the parent subflow node. When the subflow is used as a node, connections to this port appear at the position defined by this Subflow Input node.
+<!-- /notes -->
 
 ---
 
 ## Subflow Output
 
-Output port for a subflow.
+Output port for a subflow
 
 ### Info
 
@@ -62,32 +70,39 @@ Defines an output port on a subflow. When a subflow is used as a node inside ano
 - Give each output a descriptive port name so the parent flow is easy to read.
 - You can have multiple outputs to return different signals from the same subflow.
 
-**Works well with:** Subflow Input, Function, Expression, Router
+**Works well with:** [Subflow Input](#subflow-input), [Function](./code.md#function), [Expression](./code.md#expression), [Router](./data.md#router)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `subflow-output` |
 | **Icon** | `log-out` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `value` | `any` | Value to output |
+| `value` | `any` | Value |
 
 ### Outputs
-*None*
+
+None.
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `portName` | `text` | `output` | - | Port name (displayed on subflow node) |
-| `portType` | `select` | `any` | options: any, number, string, boolean, trigger, audio, texture, data | Port data type |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `portName` | `text` | `output` |  | Port Name |
+| `portType` | `select` | `any` | `any`, `number`, `string`, `boolean`, `trigger`, `audio`, `texture`, `data` | Type |
+
+<!-- notes: subflow-output -->
 ### Implementation
 Exposes an output port on the parent subflow node. Values connected to this node's input become available as outputs when the subflow is used.
+<!-- /notes -->
 
 ---
+<!-- END GENERATED NODES -->
 
 ## Creating Subflows
 

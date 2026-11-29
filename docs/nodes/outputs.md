@@ -7,9 +7,11 @@
 
 ---
 
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
+
 ## Main Output
 
-Final output viewer with large preview.
+Final output viewer with large preview
 
 ### Info
 
@@ -19,25 +21,31 @@ Displays the final texture output as a large preview. Use this as the terminal n
 - Only one Main Output is needed per flow since additional instances will overwrite each other.
 - Connect a blend node before this to layer multiple texture sources together.
 
-**Works well with:** Shader, Blend, Webcam, Texture Display, Render 3D
+**Works well with:** [Shader](./visual.md#shader), [Blend](./visual.md#blend), [Webcam](./inputs.md#webcam), [Texture Display](./visual.md#texture-display), [Render 3D](./3d.md#render-3d)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `main-output` |
 | **Icon** | `monitor-play` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | main output, output, screen, projector, display, render, final, master, preview |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Texture to display |
+| `texture` | `texture` | Texture |
 
 ### Outputs
-*None*
+
+None.
 
 ### Controls
-*None*
 
+None.
+
+<!-- notes: main-output -->
 ### Custom UI
 This node has a custom Vue component (`MainOutputNode.vue`) that provides:
 - Large preview canvas
@@ -73,8 +81,10 @@ Connect any texture-producing node to the Main Output to see the final result:
 ```
 
 The Main Output node is typically the terminus of visual processing chains. Only one Main Output should generally be active in a flow, though multiple can exist for A/B comparison during development.
+<!-- /notes -->
 
 ---
+<!-- END GENERATED NODES -->
 
 ## Related Nodes
 

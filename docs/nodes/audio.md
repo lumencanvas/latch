@@ -7,55 +7,66 @@
 
 ---
 
-## Oscillator
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
-Generate audio waveforms at specified frequencies.
+## Audio Analyzer
+
+Analyze audio levels and frequencies
 
 ### Info
 
-Generates a continuous audio waveform at a specified frequency. Supports sine, square, triangle, and sawtooth shapes. This is a fundamental building block for synthesis, test tones, and modulation sources.
+Splits an incoming audio signal into level, bass, mid, and high frequency bands as numeric outputs. Use it to drive visuals, animations, or any parameter that should react to sound.
 
 **Tips:**
-- Use sine for pure tones and sub-bass; use sawtooth for harmonically rich leads and basses.
-- Connect the frequency input from a MIDI node or envelope to play melodic pitches.
-- Detune two oscillators slightly against each other for a thick, chorused sound.
+- Increase smoothing (up to 0.99) for slower, more stable readings; decrease it for snappier response. At 1 the readings would never change, so 0.99 is the limit.
+- Map the bass output to scale or brightness for kick-driven visual effects.
+- Place this after a gain node to control the analysis input level independently of the output volume.
 
-**Works well with:** Gain, Filter, Envelope (ADSR), Audio Output, Audio Analyzer
+**Works well with:** [Audio Player](#audio-player), [Gain](#gain), [Oscillator](#oscillator), [Beat Detect](#beat-detect)
 
 | Property | Value |
 |----------|-------|
-| **ID** | `oscillator` |
-| **Icon** | `waves` |
+| **ID** | `audio-analyzer` |
+| **Icon** | `bar-chart-2` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `frequency` | `number` | Frequency in Hz |
-| `detune` | `number` | Detune in cents |
+| `audio` | `audio` | Audio |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `audio` | `audio` | Audio signal (OscillatorNode) |
-| `frequency` | `number` | Current frequency value |
+| `level` | `number` | Level |
+| `bass` | `number` | Bass |
+| `mid` | `number` | Mid |
+| `high` | `number` | High |
+| `spectrum` | `data` | Spectrum (32 bands, 0–1) |
 
 ### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `frequency` | `number` | `440` | Base frequency (Hz) |
-| `detune` | `number` | `0` | Detune (cents) |
-| `waveform` | `select` | `sine` | Wave type (sine, square, triangle, sawtooth) |
-| `volume` | `number` | `-6` | Output volume (dB) |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `smoothing` | `number` | `0.8` | 0 – 0.99, step 0.01 | Smoothing |
+
+<!-- notes: audio-analyzer -->
 ### Implementation
-Creates a Web Audio `OscillatorNode` connected to a `GainNode` for volume control.
+Uses Web Audio `AnalyserNode.getByteFrequencyData()`:
+- Bass: 20-250 Hz bands
+- Mid: 250-4000 Hz bands
+- High: 4000-20000 Hz bands
+- Level: RMS of all bands
+<!-- /notes -->
 
 ---
 
 ## Audio Output
 
-Output audio to speakers/headphones.
+Output audio to speakers
 
 ### Info
 
@@ -66,560 +77,42 @@ Routes audio to the system speakers or headphones. This is the final destination
 - Use the mute toggle for quick A/B testing without tearing down connections.
 - Only one audio output node is needed per patch; connect a gain node before it for master volume control.
 
-**Works well with:** Gain, Reverb, Filter, Audio Player
+**Works well with:** [Gain](#gain), [Reverb](#reverb), [Filter](#filter), [Audio Player](#audio-player)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `audio-output` |
 | **Icon** | `volume-2` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `audio` | `audio` | Audio signal to output |
+| `audio` | `audio` | Audio |
 
 ### Outputs
-*None*
+
+None.
 
 ### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `volume` | `number` | `0` | Master volume (dB) |
-| `mute` | `toggle` | `false` | Mute output |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `volume` | `number` | `0` |  | Volume (dB) |
+| `mute` | `toggle` | `false` |  | Mute |
+
+<!-- notes: audio-output -->
 ### Implementation
 Connects input audio node to the Web Audio `AudioContext.destination` through a gain node for volume control.
-
----
-
-## Audio Analyzer
-
-Analyze audio levels and frequency bands.
-
-### Info
-
-Splits an incoming audio signal into level, bass, mid, and high frequency bands as numeric outputs. Use it to drive visuals, animations, or any parameter that should react to sound.
-
-**Tips:**
-- Increase smoothing (closer to 1) for slower, more stable readings; decrease it for snappier response.
-- Map the bass output to scale or brightness for kick-driven visual effects.
-- Place this after a gain node to control the analysis input level independently of the output volume.
-
-**Works well with:** Audio Player, Gain, Oscillator, Beat Detect
-
-| Property | Value |
-|----------|-------|
-| **ID** | `audio-analyzer` |
-| **Icon** | `bar-chart-2` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal to analyze |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `level` | `number` | Overall RMS level (0-1) |
-| `bass` | `number` | Bass frequency level (0-1) |
-| `mid` | `number` | Mid frequency level (0-1) |
-| `high` | `number` | High frequency level (0-1) |
-
-### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `smoothing` | `number` | `0.8` | Temporal smoothing (0-1) |
-
-### Implementation
-Uses Web Audio `AnalyserNode.getByteFrequencyData()`:
-- Bass: 20-250 Hz bands
-- Mid: 250-4000 Hz bands
-- High: 4000-20000 Hz bands
-- Level: RMS of all bands
-
----
-
-## Gain
-
-Adjust audio volume/amplitude.
-
-### Info
-
-Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain.
-
-**Tips:**
-- Connect an envelope output to the gain input for amplitude modulation.
-- Place a gain node right before audio output as a master volume control.
-- Use a gain of 0 as a quick mute, or connect an LFO for tremolo effects.
-
-**Works well with:** Audio Output, Oscillator, Filter, Envelope (ADSR), Audio Player
-
-| Property | Value |
-|----------|-------|
-| **ID** | `gain` |
-| **Icon** | `volume-1` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal |
-| `gain` | `number` | Gain multiplier |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Amplified audio |
-
-### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `gain` | `number` | `1` | Gain multiplier (1 = unity) |
-
-### Implementation
-Creates a Web Audio `GainNode`. Gain of 0 = silence, 1 = unity, 2 = double amplitude.
-
----
-
-## Filter
-
-Filter audio frequencies using biquad filters.
-
-### Info
-
-A standard biquad filter that removes or emphasizes frequencies in the audio signal. Supports lowpass, highpass, bandpass, and notch modes. The Q parameter controls the sharpness of the filter curve around the cutoff frequency.
-
-**Tips:**
-- Automate the frequency input with an envelope or LFO for classic filter sweep effects.
-- Use bandpass mode with a high Q to isolate a narrow frequency band.
-- Chain two filters in series for a steeper rolloff (24 dB/octave instead of 12).
-
-**Works well with:** Oscillator, Gain, Envelope (ADSR), Audio Output, SVF Filter
-
-| Property | Value |
-|----------|-------|
-| **ID** | `filter` |
-| **Icon** | `sliders` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal |
-| `frequency` | `number` | Cutoff frequency |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Filtered audio |
-
-### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `frequency` | `number` | `1000` | Cutoff frequency (Hz) |
-| `Q` | `number` | `1` | Q factor (resonance) |
-| `type` | `select` | `lowpass` | Filter type (lowpass, highpass, bandpass, notch) |
-
-### Implementation
-Creates a Web Audio `BiquadFilterNode` with the specified type and parameters.
-
----
-
-## SVF Filter
-
-State Variable Filter with multiple simultaneous outputs.
-
-### Info
-
-A state variable filter that provides simultaneous lowpass, highpass, bandpass, and notch outputs from a single input. This lets you tap multiple filter shapes at once without duplicating nodes. Includes a drive control for mild saturation.
-
-**Tips:**
-- Use the bandpass output for vocal or instrument isolation in a specific frequency range.
-- Increase drive for warm saturation before the filter stage.
-- Modulate the cutoff input with an LFO or envelope for evolving timbral movement.
-
-**Works well with:** Oscillator, Gain, Envelope (ADSR), Filter, Audio Output
-
-| Property | Value |
-|----------|-------|
-| **ID** | `svf-filter` |
-| **Icon** | `filter` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal |
-| `cutoff` | `number` | Cutoff frequency |
-| `resonance` | `number` | Resonance amount |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `lowpass` | `audio` | Lowpass filtered output |
-| `highpass` | `audio` | Highpass filtered output |
-| `bandpass` | `audio` | Bandpass filtered output |
-| `notch` | `audio` | Notch filtered output |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `cutoff` | `number` | `1000` | min: 20, max: 20000 | Cutoff frequency (Hz) |
-| `resonance` | `slider` | `0.5` | min: 0, max: 1 | Resonance amount |
-| `drive` | `slider` | `0` | min: 0, max: 2 | Drive/saturation |
-
-### Implementation
-Implements a state variable filter topology using Web Audio API, providing all four filter responses simultaneously from a single filter.
-
----
-
-## Delay (Audio)
-
-Add delay/echo effect to audio.
-
-### Info
-
-Adds a delay or echo effect to the audio signal. The feedback control determines how many times the delayed signal repeats, and the wet control blends between dry and delayed audio.
-
-**Tips:**
-- Set feedback below 0.5 for a clean slapback echo, or above 0.7 for long, building repeats.
-- Automate the delay time input for tape-style pitch warble effects.
-- Use a short delay (under 30ms) with no feedback to create a simple doubling or comb filter effect.
-
-**Works well with:** Reverb, Gain, Filter, Audio Output
-
-| Property | Value |
-|----------|-------|
-| **ID** | `audio-delay` |
-| **Icon** | `repeat` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal |
-| `time` | `number` | Delay time |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Delayed audio |
-
-### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `time` | `number` | `0.25` | Delay time (seconds) |
-| `feedback` | `number` | `0.5` | Feedback amount (0-1) |
-| `wet` | `number` | `0.5` | Wet/dry mix (0-1) |
-
-### Implementation
-Creates a feedback delay using `DelayNode` and `GainNode` for feedback routing. Wet/dry mixing combines original and delayed signals.
-
----
-
-## Reverb
-
-Add reverb effect using convolution.
-
-### Info
-
-Simulates the reflections of a physical space by applying a reverb tail to the audio signal. The decay control sets how long the reverb rings out, and the wet control blends between dry and reverberant audio.
-
-**Tips:**
-- Keep wet below 0.3 for subtle room ambience, or push above 0.7 for atmospheric wash effects.
-- Increase pre-delay slightly to preserve transient clarity before the reverb tail begins.
-- Place reverb after delay in the signal chain for a cleaner echo-into-space effect.
-
-**Works well with:** Delay, Gain, Audio Output, Filter
-
-| Property | Value |
-|----------|-------|
-| **ID** | `reverb` |
-| **Icon** | `waves` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal (required) |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Reverbed audio |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `decay` | `slider` | `1.5` | min: 0.1, max: 10 | Reverb decay time (seconds) |
-| `wet` | `slider` | `0.5` | min: 0, max: 1 | Wet/dry mix |
-| `preDelay` | `slider` | `0.01` | min: 0, max: 0.1 | Pre-delay time |
-
-### Implementation
-Generates impulse response programmatically or uses `ConvolverNode` with a synthesized IR based on decay time.
-
----
-
-## Beat Detect
-
-Detect beats and estimate BPM from audio.
-
-### Info
-
-Analyzes an audio signal to detect rhythmic beats and estimate the tempo in BPM. Outputs a trigger on each detected beat, the current BPM estimate, and the instantaneous energy level.
-
-**Tips:**
-- Lower sensitivity to reduce false triggers on complex, busy audio material.
-- Increase min interval to reject double-triggers on fast transients.
-- Connect the beat trigger to an envelope or visual parameter for beat-synced animations.
-
-**Works well with:** Audio Player, Audio Analyzer, Envelope (ADSR), Gain
-
-| Property | Value |
-|----------|-------|
-| **ID** | `beat-detect` |
-| **Icon** | `activity` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal (required) |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `beat` | `trigger` | Fires on detected beat |
-| `bpm` | `number` | Estimated BPM |
-| `energy` | `number` | Current energy level |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `sensitivity` | `slider` | `1.5` | min: 1, max: 3 | Detection sensitivity |
-| `minInterval` | `number` | `200` | min: 50, max: 500 | Minimum beat interval (ms) |
-| `decayRate` | `slider` | `0.95` | min: 0.8, max: 0.99 | Energy decay rate |
-
-### Implementation
-Uses energy-based beat detection:
-1. Calculate instantaneous energy from frequency data
-2. Compare to running average energy
-3. Trigger beat when energy exceeds threshold
-4. Track beat intervals to estimate BPM
-
----
-
-## Pitch Detect
-
-Detect pitch from audio signal.
-
-### Info
-
-Analyzes an audio signal to estimate its fundamental pitch. Outputs the detected frequency in Hz, the musical note name, octave number, MIDI note value, and a confidence score indicating detection reliability.
-
-**Tips:**
-- Narrow the min/max frequency range to improve accuracy for a known instrument or voice.
-- Use the confidence output to gate downstream processing so only strong detections pass through.
-- Feed the MIDI output into a synth node to create a pitch-following harmonizer.
-
-**Works well with:** Audio Player, Audio Analyzer, Synth, Oscillator
-
-| Property | Value |
-|----------|-------|
-| **ID** | `pitch-detect` |
-| **Icon** | `music` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `frequency` | `number` | Detected frequency (Hz) |
-| `note` | `string` | Note name (e.g., "A4") |
-| `octave` | `number` | Octave number |
-| `midi` | `number` | MIDI note number |
-| `confidence` | `number` | Detection confidence (0-1) |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `minFreq` | `number` | `50` | min: 20, max: 1000 | Minimum detectable frequency |
-| `maxFreq` | `number` | `2000` | min: 100, max: 10000 | Maximum detectable frequency |
-
-### Implementation
-Uses autocorrelation-based pitch detection (YIN algorithm or similar) on the audio signal's time-domain data.
-
----
-
-## Envelope (ADSR)
-
-ADSR amplitude envelope generator.
-
-### Info
-
-Generates a standard ADSR (Attack, Decay, Sustain, Release) amplitude envelope. When triggered, it ramps up through attack and decay to the sustain level, then ramps down on release. The envelope output can modulate volume, filter cutoff, or any other parameter.
-
-**Tips:**
-- Use a very short attack (under 5ms) for percussive sounds and longer values (50ms+) for pads.
-- Connect the value output to non-audio parameters like visual brightness for synced animations.
-- Pair with an oscillator and gain to build a basic subtractive synth voice from scratch.
-
-**Works well with:** Oscillator, Gain, Filter, Synth, Beat Detect
-
-| Property | Value |
-|----------|-------|
-| **ID** | `envelope` |
-| **Icon** | `trending-up` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `trigger` | `trigger` | Trigger attack phase |
-| `release` | `trigger` | Trigger release phase |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `envelope` | `audio` | Envelope signal (for modulation) |
-| `value` | `number` | Current envelope value (0-1) |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `attack` | `slider` | `0.01` | min: 0.001, max: 2 | Attack time (s) |
-| `decay` | `slider` | `0.1` | min: 0.001, max: 2 | Decay time (s) |
-| `sustain` | `slider` | `0.5` | min: 0, max: 1 | Sustain level |
-| `release` | `slider` | `0.3` | min: 0.001, max: 5 | Release time (s) |
-
-### Implementation
-Uses Web Audio `GainNode` with scheduled parameter automation for precise envelope timing. Can be used to modulate other audio parameters.
-
----
-
-## Envelope Editor
-
-Visual ADSR envelope with draggable control points.
-
-### Info
-
-A visual ADSR envelope editor with draggable control points for shaping attack, decay, sustain, and release curves. Functions identically to the standard Envelope node but adds an interactive graphical display for intuitive editing.
-
-**Tips:**
-- Drag the control points directly on the curve for faster, more intuitive shaping than typing numbers.
-- Use this node in place of the plain Envelope when you want visual feedback during design.
-- Connect the value output to visual parameters for real-time envelope monitoring.
-
-**Works well with:** Oscillator, Gain, Filter, Synth, Beat Detect
-
-| Property | Value |
-|----------|-------|
-| **ID** | `envelope-visual` |
-| **Icon** | `trending-up` |
-| **Version** | 1.0.0 |
-| **Custom UI** | Yes (`EnvelopeVisualNode.vue`) |
-
-Same functionality as Envelope but with visual editing UI showing the envelope curve with draggable points for ADSR parameters.
-
----
-
-## Parametric EQ
-
-3-band parametric equalizer with visual frequency response.
-
-### Info
-
-A 3-band parametric equalizer with a visual frequency response display and draggable band controls. Each band has independent frequency, gain, and Q settings for precise tonal shaping across the low, mid, and high ranges.
-
-**Tips:**
-- Drag the band handles in the visual display for quick, intuitive adjustments.
-- Cut narrow bands (high Q, negative gain) to remove problem frequencies rather than boosting others.
-- Use gentle broad boosts (low Q, small positive gain) for overall tonal warmth or brightness.
-
-**Works well with:** Audio Player, Gain, Audio Output, Reverb, Filter
-
-| Property | Value |
-|----------|-------|
-| **ID** | `parametric-eq` |
-| **Icon** | `sliders-horizontal` |
-| **Version** | 1.0.0 |
-| **Custom UI** | Yes (`ParametricEqNode.vue`) |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Equalized audio |
-
-### Controls (per band, 3 bands)
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `freqN` | `number` | varies | min: 20, max: 20000 | Band frequency |
-| `gainN` | `number` | `0` | min: -24, max: 24 | Band gain (dB) |
-| `qN` | `number` | `1` | min: 0.1, max: 10 | Band Q factor |
-
-### Implementation
-Custom UI with visual frequency response curve and draggable band markers. Uses three `BiquadFilterNode`s in series for each band.
-
----
-
-## Wavetable
-
-Wavetable oscillator with drawable waveform.
-
-### Info
-
-A wavetable oscillator that lets you select from preset waveforms or draw a custom waveshape. The drawn waveform is stored as a wavetable and played back at the specified frequency, giving you full control over the harmonic content.
-
-**Tips:**
-- Select the custom preset and draw directly on the waveform display to create unique timbres.
-- Start from a preset waveform and modify it slightly for variations on familiar sounds.
-- Modulate the frequency input with an LFO for vibrato or with a MIDI source for melodic play.
-
-**Works well with:** Gain, Filter, Envelope (ADSR), Audio Output, SVF Filter
-
-| Property | Value |
-|----------|-------|
-| **ID** | `wavetable` |
-| **Icon** | `waves` |
-| **Version** | 1.0.0 |
-| **Custom UI** | Yes (`WavetableNode.vue`) |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `frequency` | `number` | Playback frequency |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `audio` | `audio` | Audio signal |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `frequency` | `number` | `440` | min: 20, max: 2000 | Base frequency |
-| `volume` | `slider` | `0.5` | min: 0, max: 1 | Output volume |
-| `preset` | `select` | `sine` | options: sine, square, sawtooth, triangle, custom | Waveform preset |
-
-### Implementation
-Custom UI allows drawing custom waveforms. Uses `PeriodicWave` API to create custom oscillator waveforms from the drawn shape.
+<!-- /notes -->
 
 ---
 
 ## Audio Player
 
-Play audio files from URL.
+Play audio files from URL
 
 ### Info
 
@@ -630,96 +123,2356 @@ Loads and plays audio files from a URL. Supports looping, autoplay, volume, and 
 - Use the playing and duration outputs to synchronize other nodes with the audio timeline.
 - Check the error output to detect broken URLs or unsupported formats.
 
-**Works well with:** Audio Output, Gain, Audio Analyzer, Reverb, Beat Detect
+**Works well with:** [Audio Output](#audio-output), [Gain](#gain), [Audio Analyzer](#audio-analyzer), [Reverb](#reverb), [Beat Detect](#beat-detect)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `audio-player` |
 | **Icon** | `play-circle` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `url` | `string` | Audio file URL |
-| `play` | `trigger` | Start playback |
-| `stop` | `trigger` | Stop playback |
+| `url` | `string` | URL |
+| `play` | `trigger` | Play |
+| `stop` | `trigger` | Stop |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `audio` | `audio` | Audio signal |
-| `playing` | `boolean` | Playback state |
-| `duration` | `number` | File duration (s) |
-| `loading` | `boolean` | Loading state |
-| `error` | `string` | Error message |
+| `audio` | `audio` | Audio |
+| `playing` | `boolean` | Playing |
+| `duration` | `number` | Duration |
+| `loading` | `boolean` | Loading |
+| `error` | `string` | Error |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `url` | `text` | `''` | - | Audio file URL |
-| `loop` | `toggle` | `false` | - | Loop playback |
-| `autoplay` | `toggle` | `false` | - | Start on load |
-| `volume` | `slider` | `0` | min: -40, max: 6 | Volume (dB) |
-| `playbackRate` | `slider` | `1` | min: 0.5, max: 2 | Playback speed |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `url` | `text` | `""` |  | URL |
+| `loop` | `toggle` | `false` |  | Loop |
+| `autoplay` | `toggle` | `false` |  | Autoplay |
+| `volume` | `slider` | `0` | -40 – 6, step 1 | Volume (dB) |
+| `playbackRate` | `slider` | `1` | 0.5 – 2, step 0.1 | Speed |
+
+<!-- notes: audio-player -->
 ### Implementation
 Uses `fetch()` to load audio, `AudioContext.decodeAudioData()` to decode, and `AudioBufferSourceNode` for playback.
+<!-- /notes -->
+
+---
+
+## Beat Detect
+
+Detect beats and estimate BPM
+
+### Info
+
+Analyzes an audio signal to detect rhythmic beats and estimate the tempo in BPM. Outputs a trigger on each detected beat, the current BPM estimate, and the instantaneous energy level.
+
+**Tips:**
+- Lower sensitivity to reduce false triggers on complex, busy audio material.
+- Increase min interval to reject double-triggers on fast transients.
+- Connect the beat trigger to an envelope or visual parameter for beat-synced animations.
+
+**Works well with:** [Audio Player](#audio-player), [Audio Analyzer](#audio-analyzer), [Envelope (ADSR)](#envelope-adsr), [Gain](#gain)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `beat-detect` |
+| **Icon** | `activity` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | beat, beat detect, bpm, tempo, onset, kick, rhythm, audio reactive |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio (required) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `beat` | `trigger` | Beat |
+| `bpm` | `number` | BPM |
+| `energy` | `number` | Energy |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `sensitivity` | `slider` | `1.5` | 1 – 3, step 0.1 | Sensitivity |
+| `minInterval` | `number` | `200` | 50 – 500 | Min Interval (ms) |
+| `decayRate` | `slider` | `0.95` | 0.8 – 0.99, step 0.01 | Decay Rate |
+
+<!-- notes: beat-detect -->
+### Implementation
+Uses energy-based beat detection:
+1. Calculate instantaneous energy from frequency data
+2. Compare to running average energy
+3. Trigger beat when energy exceeds threshold
+4. Track beat intervals to estimate BPM
+<!-- /notes -->
+
+---
+
+## Bellows Beatbox
+
+A human beatboxer from a physical model of the mouth: kicks, snares, hats, clicks and hummed bass from a step pattern
+
+### Info
+
+Beatboxing from the same articulatory voice that sings: an ejective kick (the larynx rising like a piston behind closed lips), pulmonic hats and snares, an inward snare drawn in through the mouth, tongue clicks, lip pops and a hummed bass line. Pick one of eight grooves or type your own step pattern, and pulse Play. The mouth outputs show the lips and jaw making every sound.
+
+**Tips:**
+- Turn on Loop for a continuous groove, or drive Play from a Metronome’s bar output to start it on the beat.
+- In a custom pattern, m:43 hums MIDI note 43, so a bass line rides along with the drums.
+- Any voice can beatbox; the beatboxer voice has a close microphone that hears the air of each kick.
+
+**Works well with:** [Metronome](./timing.md#metronome), [Bellows Reverb](#bellows-reverb), [Bellows Dynamics](#bellows-dynamics), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-beatbox` |
+| **Icon** | `mic` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, beatbox, drums, voice, vocal, percussion, rhythm |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Play |
+| `stop` | `trigger` | Stop |
+| `pattern` | `string` | Pattern |
+| `bpm` | `number` | BPM |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `busy` | `boolean` | Playing |
+| `done` | `trigger` | Done |
+| `jaw` | `number` | Jaw Open (0–1) |
+| `mouthOpen` | `number` | Lip Opening (0–1) |
+| `lipRound` | `number` | Lip Rounding (0–1) |
+| `lipWidth` | `number` | Lip Spread (0–1) |
+| `nasal` | `number` | Nasal / Velum (0–1) |
+| `voicing` | `number` | Voicing (0–1) |
+| `tongueX` | `number` | Tongue X (cm) |
+| `tongueY` | `number` | Tongue Y (cm) |
+| `phoneme` | `string` | Phoneme (IPA) |
+| `sounding` | `boolean` | Sounding |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `preset` | `select` | `boots-and-cats` | `boots-and-cats`, `four-on-the-floor`, `breakbeat`, `rimshot-shuffle`, `inward-snare`, `clicks-and-pops`, `hum-bass`, `psh-groove`, … (9) | Pattern |
+| `pattern` | `text` | `B . t . | Pf . t .` |  | Custom Pattern: One step per sixteenth. B kick, t hat, tss open hat, Pf snare, K rimshot, ^K inward snare, ! click, P! lip pop, kch crash, ch closed hat, Psh snare, m hum (m:43 hums MIDI 43), . rest, \| bar, > accent. Shown when `preset` is ``. |
+| `bpm` | `number` | `0` | 0 – 220, step 1 | BPM (0 = pattern’s own) |
+| `swing` | `number` | `-1` | -1 – 0.75, step 0.01 | Swing: -1 uses the pattern’s own swing. |
+| `repeat` | `number` | `1` | 1 – 16, step 1 | Repeats per Play |
+| `loop` | `toggle` | `false` |  | Loop: Start again each time the pattern finishes. |
+| `vel` | `number` | `0.8` | 0 – 1, step 0.01 | Intensity |
+| `voice` | `select` | `beatboxer` | `narrator-male`, `narrator-female`, `child`, `bass`, `baritone`, `tenor`, `contralto`, `mezzo`, … (14) | Voice |
+| `accent` | `select` | `general-american` | `general-american`, `canadian`, `californian`, `new-york`, `boston`, `inland-north`, `southern-us`, `received-pronunciation`, … (31) | Accent |
+| `shape` | `select` | `neutral` | `neutral`, `smile`, `pout`, `operatic`, `belt`, `nasal`, `muffled`, `tense`, … (10) | Mouth Posture |
+| `mouth` | `toggle` | `true` |  | Mouth Outputs: Read the jaw / lips / tongue as it plays (up to 8 voices at once). |
+| `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Bellows Delay
+
+Stereo, tape (wow, flutter, saturation, hiss) and four-tap delays from bellowsjs
+
+### Info
+
+Echoes. Stereo Delay has separate left and right times with cross feedback for ping-pong. Tape Delay models a tape echo: wow and flutter wobble the pitch, saturation and tone darken each repeat, and feedback past 1.0 self-oscillates into a runaway. Multitap plays four taps with their own times and levels, smeared by Diffusion.
+
+**Tips:**
+- Set left and right times to different values (e.g. 0.25 and 0.375 s) for a wide stereo bounce.
+- Tape Delay with Feedback near 1 and a little Wow makes dub-style washes.
+
+**Works well with:** [Bellows Instrument](#bellows-instrument), [Bellows Reverb](#bellows-reverb), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-delay` |
+| **Icon** | `repeat` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, effect, fx, audio, delay, echo, tape, dub |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `fx_delay_mix` | `number` | Mix (dry → wet) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `effect` | `select` | `delay` | `delay`, `tapeDelay`, `multitap` | Effect |
+| `fx_delay_timeL` | `number` | `0.35` | 0.001 – 4, step 0.00009999999999999999 | Time Left (s) Shown when `effect` is `delay`. |
+| `fx_delay_timeR` | `number` | `0.5` | 0.001 – 4, step 0.00009999999999999999 | Time Right (s) Shown when `effect` is `delay`. |
+| `fx_delay_feedback` | `number` | `0.4` | 0 – 0.99, step 0.00009999999999999999 | Feedback Shown when `effect` is `delay`. |
+| `fx_delay_crossFeedback` | `number` | `0` | 0 – 1, step 0.001 | Cross Feedback Shown when `effect` is `delay`. |
+| `fx_delay_damping` | `number` | `8000` | 200 – 20000, step 1 | Damping (Hz) Shown when `effect` is `delay`. |
+| `fx_delay_mix` | `number` | `0.35` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `delay`. |
+| `fx_tapeDelay_time` | `number` | `0.35` | 0.005 – 2, step 0.00009999999999999999 | Time (s) Shown when `effect` is `tapeDelay`. |
+| `fx_tapeDelay_feedback` | `number` | `0.45` | 0 – 1.1, step 0.001 | Feedback Shown when `effect` is `tapeDelay`. |
+| `fx_tapeDelay_wow` | `number` | `0.3` | 0 – 1, step 0.001 | Wow Shown when `effect` is `tapeDelay`. |
+| `fx_tapeDelay_flutter` | `number` | `0.15` | 0 – 1, step 0.001 | Flutter Shown when `effect` is `tapeDelay`. |
+| `fx_tapeDelay_saturation` | `number` | `0.4` | 0 – 1, step 0.001 | Saturation Shown when `effect` is `tapeDelay`. |
+| `fx_tapeDelay_tone` | `number` | `4500` | 500 – 15000, step 1 | Tone (Hz) Shown when `effect` is `tapeDelay`. |
+| `fx_tapeDelay_hiss` | `number` | `0` | 0 – 1, step 0.001 | Hiss Shown when `effect` is `tapeDelay`. |
+| `fx_tapeDelay_mix` | `number` | `0.35` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `tapeDelay`. |
+| `fx_multitap_time1` | `number` | `0.125` | 0.001 – 2, step 0.00009999999999999999 | time1 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time2` | `number` | `0.25` | 0.001 – 2, step 0.00009999999999999999 | time2 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time3` | `number` | `0.375` | 0.001 – 2, step 0.00009999999999999999 | time3 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time4` | `number` | `0.5` | 0.001 – 2, step 0.00009999999999999999 | time4 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_level1` | `number` | `1` | 0 – 1, step 0.001 | level1 Shown when `effect` is `multitap`. |
+| `fx_multitap_level2` | `number` | `0.8` | 0 – 1, step 0.001 | level2 Shown when `effect` is `multitap`. |
+| `fx_multitap_level3` | `number` | `0.6` | 0 – 1, step 0.001 | level3 Shown when `effect` is `multitap`. |
+| `fx_multitap_level4` | `number` | `0.45` | 0 – 1, step 0.001 | level4 Shown when `effect` is `multitap`. |
+| `fx_multitap_diffusion` | `number` | `0.4` | 0 – 1, step 0.001 | Diffusion Shown when `effect` is `multitap`. |
+| `fx_multitap_mix` | `number` | `0.5` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `multitap`. |
+| `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
+
+---
+
+## Bellows Dynamics
+
+Compressor, limiter, noise gate and transient shaper from bellowsjs
+
+### Info
+
+Controls loudness over time. The Compressor evens out levels (Threshold, Ratio, Attack, Release, Makeup), the Limiter stops peaks going over a Ceiling, the Gate silences anything below its Threshold, and the Transient Shaper boosts or softens the attack and the sustain of each hit independently.
+
+**Tips:**
+- A compressor at Ratio 4 with Threshold around -18 dB glues a mix together.
+- Put the Limiter last before Audio Output to keep a live patch from clipping.
+
+**Works well with:** [Bellows Instrument](#bellows-instrument), [Audio Output](#audio-output), [Gain](#gain)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-dynamics` |
+| **Icon** | `activity` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, effect, fx, audio, compressor, limiter, gate, transient, dynamics |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `effect` | `select` | `compressor` | `compressor`, `limiter`, `gate`, `transient` | Effect |
+| `fx_compressor_threshold` | `number` | `-18` | -60 – 0, step 0.01 | Threshold (dB) Shown when `effect` is `compressor`. |
+| `fx_compressor_ratio` | `number` | `4` | 1 – 20, step 0.01 | Ratio Shown when `effect` is `compressor`. |
+| `fx_compressor_knee` | `number` | `6` | 0 – 24, step 0.01 | Knee (dB) Shown when `effect` is `compressor`. |
+| `fx_compressor_attack` | `number` | `0.01` | 0.0001 – 0.5, step 0.000009999999999999999 | Attack (s) Shown when `effect` is `compressor`. |
+| `fx_compressor_release` | `number` | `0.2` | 0.01 – 2, step 0.00009999999999999999 | Release (s) Shown when `effect` is `compressor`. |
+| `fx_compressor_makeup` | `number` | `0` | -1 – 24, step 0.01 | Makeup Gain (dB) Shown when `effect` is `compressor`. |
+| `fx_compressor_lookahead` | `number` | `0` | 0 – 0.01, step 0.000009999999999999999 | Lookahead (s) Shown when `effect` is `compressor`. |
+| `fx_compressor_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `compressor`. |
+| `fx_limiter_ceiling` | `number` | `-0.3` | -24 – 0, step 0.01 | Ceiling (dB) Shown when `effect` is `limiter`. |
+| `fx_limiter_release` | `number` | `0.05` | 0.001 – 1, step 0.000009999999999999999 | Release (s) Shown when `effect` is `limiter`. |
+| `fx_limiter_truePeak` | `toggle` | `false` |  | True Peak Shown when `effect` is `limiter`. |
+| `fx_gate_threshold` | `number` | `-40` | -80 – 0, step 0.01 | Threshold (dB) Shown when `effect` is `gate`. |
+| `fx_gate_attack` | `number` | `0.001` | 0.0001 – 0.1, step 0.000001 | Attack (s) Shown when `effect` is `gate`. |
+| `fx_gate_hold` | `number` | `0.05` | 0 – 1, step 0.001 | Hold (s) Shown when `effect` is `gate`. |
+| `fx_gate_release` | `number` | `0.1` | 0.001 – 2, step 0.00009999999999999999 | Release (s) Shown when `effect` is `gate`. |
+| `fx_gate_range` | `number` | `-60` | -80 – 0, step 0.01 | Range (dB) Shown when `effect` is `gate`. |
+| `fx_transient_attack` | `number` | `0` | -1 – 1, step 0.001 | Attack Shown when `effect` is `transient`. |
+| `fx_transient_sustain` | `number` | `0` | -1 – 1, step 0.001 | Sustain Shown when `effect` is `transient`. |
+| `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
+
+---
+
+## Bellows EQ
+
+Six-band parametric EQ (low shelf, four bells, high shelf) from bellowsjs
+
+### Info
+
+A six-band parametric equalizer: a low shelf, four bell bands and a high shelf, each with its own frequency, gain and Q, and an on/off switch. A band at 0 dB passes audio untouched.
+
+**Tips:**
+- Cut before you boost: a narrow bell cut removes a harsh resonance more cleanly than boosting everything else.
+
+**Works well with:** [Bellows Instrument](#bellows-instrument), [Audio Input](./inputs.md#audio-input), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-eq` |
+| **Icon** | `sliders` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, effect, fx, audio, eq, equalizer, tone |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `fx_eq_b0freq` | `number` | `80` | 20 – 20000, step 1 | Low Shelf Freq (Hz) |
+| `fx_eq_b0gain` | `number` | `0` | -24 – 24, step 0.01 | Low Shelf Gain (dB) |
+| `fx_eq_b0q` | `number` | `0.707` | 0.1 – 12, step 0.01 | Low Shelf Q |
+| `fx_eq_b0enabled` | `toggle` | `true` |  | Low Shelf On |
+| `fx_eq_b1freq` | `number` | `250` | 20 – 20000, step 1 | Bell 1 Freq (Hz) |
+| `fx_eq_b1gain` | `number` | `0` | -24 – 24, step 0.01 | Bell 1 Gain (dB) |
+| `fx_eq_b1q` | `number` | `1` | 0.1 – 12, step 0.01 | Bell 1 Q |
+| `fx_eq_b1enabled` | `toggle` | `true` |  | Bell 1 On |
+| `fx_eq_b2freq` | `number` | `800` | 20 – 20000, step 1 | Bell 2 Freq (Hz) |
+| `fx_eq_b2gain` | `number` | `0` | -24 – 24, step 0.01 | Bell 2 Gain (dB) |
+| `fx_eq_b2q` | `number` | `1` | 0.1 – 12, step 0.01 | Bell 2 Q |
+| `fx_eq_b2enabled` | `toggle` | `true` |  | Bell 2 On |
+| `fx_eq_b3freq` | `number` | `2500` | 20 – 20000, step 1 | Bell 3 Freq (Hz) |
+| `fx_eq_b3gain` | `number` | `0` | -24 – 24, step 0.01 | Bell 3 Gain (dB) |
+| `fx_eq_b3q` | `number` | `1` | 0.1 – 12, step 0.01 | Bell 3 Q |
+| `fx_eq_b3enabled` | `toggle` | `true` |  | Bell 3 On |
+| `fx_eq_b4freq` | `number` | `6000` | 20 – 20000, step 1 | Bell 4 Freq (Hz) |
+| `fx_eq_b4gain` | `number` | `0` | -24 – 24, step 0.01 | Bell 4 Gain (dB) |
+| `fx_eq_b4q` | `number` | `1` | 0.1 – 12, step 0.01 | Bell 4 Q |
+| `fx_eq_b4enabled` | `toggle` | `true` |  | Bell 4 On |
+| `fx_eq_b5freq` | `number` | `12000` | 20 – 20000, step 1 | High Shelf Freq (Hz) |
+| `fx_eq_b5gain` | `number` | `0` | -24 – 24, step 0.01 | High Shelf Gain (dB) |
+| `fx_eq_b5q` | `number` | `0.707` | 0.1 – 12, step 0.01 | High Shelf Q |
+| `fx_eq_b5enabled` | `toggle` | `true` |  | High Shelf On |
+| `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
+
+---
+
+## Bellows Filter
+
+Studio filter from bellowsjs: low/high/band-pass, notch, shelves and a Moog-style ladder, 12 or 24 dB
+
+### Info
+
+Shapes the tone of any audio: cut the highs with a low-pass, thin out the lows with a high-pass, isolate a band, notch a frequency out, or boost and cut with a bell or shelf. The Ladder mode is a four-stage transistor-ladder low-pass with its own warm saturation (Drive), the classic resonant synth sweep. Cutoff glides smoothly, so wiring an LFO, envelope or slider into the Cutoff input sweeps without zipper noise.
+
+**Tips:**
+- Wire an LFO or Envelope into Cutoff for a filter sweep; Resonance adds the whistle at the cutoff.
+- Slope 24 dB cuts twice as steeply as 12 dB; the Ladder is always 24 dB.
+- Wire Audio out on to an Audio Output (through more effects if you like) to hear it.
+
+**Works well with:** [Bellows Instrument](#bellows-instrument), [Oscillator](#oscillator), [LFO](./timing.md#lfo), [Envelope (ADSR)](#envelope-adsr), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-filter` |
+| **Icon** | `filter` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, effect, fx, audio, filter, lowpass, highpass, ladder, eq |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `fx_filter_cutoff` | `number` | Cutoff (Hz) |
+| `fx_filter_resonance` | `number` | Resonance |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `fx_filter_type` | `select` | `0` | `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, … (10) | Type |
+| `fx_filter_cutoff` | `number` | `1000` | 20 – 20000, step 1 | Cutoff (Hz) |
+| `fx_filter_resonance` | `number` | `0.1` | 0 – 1, step 0.001 | Resonance |
+| `fx_filter_gain` | `number` | `0` | -24 – 24, step 0.01 | Gain (dB) |
+| `fx_filter_slope` | `select` | `0` | `0`, `1` | Slope |
+| `fx_filter_drive` | `number` | `1` | 1 – 10, step 0.00009999999999999999 | Drive |
+| `fx_filter_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) |
+| `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
+
+---
+
+## Bellows Granular
+
+Granular synthesis from any audio file: freeze, stretch, scatter and re-pitch a sound into clouds of tiny grains
+
+### Info
+
+Granular synthesis plays a sound as thousands of tiny overlapping grains read from anywhere in an audio file. Hold a note (Gate) and the file becomes an instrument: Position chooses where in the file the grains come from (sweep it to scrub or stretch time, hold it still to freeze a moment), Grain Size and Density set the texture from smooth pads to stuttering clouds, Spray scatters the read position, and Pitch or the played note re-pitches it without changing speed.
+
+**Tips:**
+- Wire a slow LFO into Position to drift through the file; a Slider gives you a hand-held scrub.
+- Large grains with high density sound smooth; tiny grains with low density sound like rain.
+- Root Note is the key that plays the file at its own pitch (69 = A4); other keys transpose it.
+- Files longer than a minute are trimmed to their first 60 seconds.
+
+**Works well with:** [LFO](./timing.md#lfo), [Keyboard](./inputs.md#keyboard), [MIDI Input](./inputs.md#midi-input), [Bellows Reverb](#bellows-reverb), [Bellows Filter](#bellows-filter), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-granular` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, granular, grains, sampler, texture, ambient, freeze, time stretch, audio |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `notes` | `array` | Notes (chord) |
+| `velocity` | `number` | Velocity |
+| `gate` | `boolean` | Gate |
+| `trigger` | `trigger` | Trigger |
+| `url` | `string` | Audio URL |
+| `position` | `number` | Position |
+| `grainSize` | `number` | Grain Size |
+| `density` | `number` | Density |
+| `pitch` | `number` | Pitch |
+| `spray` | `number` | Spray |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `seconds` | `number` | File Length (s) |
+| `loading` | `boolean` | Loading |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | Audio File |
+| `url` | `text` | `""` |  | or URL |
+| `grainSize` | `number` | `80` | 10 – 500, step 1 | Grain Size (ms) |
+| `density` | `number` | `20` | 0.5 – 400, step 0.1 | Density (grains/s) |
+| `position` | `number` | `0.25` | 0 – 1, step 0.001 | Position (0 → 1 through the file) |
+| `spray` | `number` | `0.05` | 0 – 1, step 0.001 | Spray (position scatter) |
+| `pitch` | `number` | `1` | 0.25 – 4, step 0.01 | Pitch (× speed) |
+| `pitchJitter` | `number` | `0` | 0 – 12, step 0.01 | Pitch Jitter (semitones) |
+| `spread` | `number` | `0.5` | 0 – 1, step 0.01 | Stereo Spread |
+| `reverse` | `number` | `0` | 0 – 1, step 0.01 | Reverse Grains |
+| `baseNote` | `number` | `69` | 24 – 96, step 1 | Root Note (plays the file at its own pitch) |
+| `level` | `number` | `0.9` | 0 – 1, step 0.01 | Grain Level |
+| `length` | `number` | `1` | 0.05 – 30, step 0.01 | Trigger Note Length (s) |
+| `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Bellows Instrument
+
+bellowsjs synth voice — 50 presets or a hand-built engine, played by note / gate / trigger
+
+### Info
+
+A bellowsjs synthesizer voice with a layered surface. Pick one of fifty ready-to-play presets (guitars, strings, winds, brass, keys, mallets, voices, synths) for instant sound — or switch Preset to “Manual” and build a sound on any of seventeen engines (virtual analog, FM, additive, wavetable, plucked and bowed strings, wind tube, modal mallets, west-coast, formant, drums…). Manual mode opens on each engine’s core controls; “Show All Parameters” reveals the rest. Add an insert effect, and a Bellows Reverb after it for space. Play it from LATCH note / gate / trigger inputs: the trigger fires a one-shot eighth note; the gate sustains a note while it stays high. Wire its Audio output to an Audio Output to hear it, through any effects on the way (Bellows Filter, Reverb, Delay…, or any LATCH audio node).
+
+**Tips:**
+- Start with a Preset — 50 curated instruments, zero theory required. Choose “Manual” to pick an engine and shape it yourself.
+- Changing Preset or Engine starts that sound fresh from its defaults — the previous sound rings out instead of cutting off.
+- Wire a keyboard, sequencer, MIDI or Arpeggiator node into Note, then pulse Trigger for one-shot hits.
+- Hold notes with the Gate input — it plays on the rising edge and releases when Gate goes low.
+- This plays ONE note per trigger — to sound a chord array from Chord/Progression, use the Poly Voice node.
+- Raw Engine Params reaches params the panel omits: e.g. “ratio2=3.5, level2=0.7” on FM, or “partial3=0.5” on additive. Delete an entry to return it to the engine default.
+- Effect Settings tunes the insert effect, e.g. “semitones=7” on Pitch Shift or “feedback=0.7, mix=0.5” on a delay.
+
+**Works well with:** [Arpeggiator](./timing.md#arpeggiator), [Poly Voice](#poly-voice), [Keyboard](./inputs.md#keyboard), `sequencer`, [MIDI Input](./inputs.md#midi-input)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-instrument` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, synth, instrument, preset, generative, audio |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `velocity` | `number` | Velocity |
+| `gate` | `boolean` | Gate |
+| `trigger` | `trigger` | Trigger |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `preset` | `select` | `""` | ``, `nylon-guitar`, `steel-guitar`, `twelve-string`, `muted-electric`, `clean-electric`, `bass-guitar`, `banjo`, … (51) | Preset: A ready-made instrument, or Manual to build your own from an engine. |
+| `m_tone` | `slider` | `0` | -1 – 1, step 0.01 | Tone (darker ↔ brighter): Shades the preset: 0 is the instrument as voiced. Shown when `preset` isn't ``. |
+| `m_attack` | `slider` | `0` | -1 – 1, step 0.01 | Attack (snappier ↔ softer) Shown when `preset` isn't ``. |
+| `m_release` | `slider` | `0` | -1 – 1, step 0.01 | Release (shorter ↔ longer) Shown when `preset` isn't ``. |
+| `m_length` | `slider` | `0` | -1 – 1, step 0.01 | Length (shorter ↔ longer ring) Shown when `preset` isn't ``. |
+| `m_vibrato` | `slider` | `0` | 0 – 1, step 0.01 | Vibrato: Bowed strings and voices. Shown when `preset` isn't ``. |
+| `engine` | `select` | `va` | `va`, `fm`, `additive`, `wavetable`, `pluck`, `string`, `tube`, `modal`, … (17) | Engine Shown when `preset` is ``. |
+| `p_va_shape` | `select` | `0` | `0`, `1`, `2`, `3` | Waveform Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_detune` | `number` | `7` | 0 – 100, step 0.1 | Detune (cents) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_sub` | `number` | `0` | 0 – 1, step 0.001 | Sub Oscillator Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_cutoff` | `number` | `9000` | 20 – 20000, step 1 | Cutoff (Hz) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_resonance` | `number` | `0.2` | 0 – 1, step 0.001 | Resonance Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_filterType` | `select` | `0` | `0`, `1` | Filter Type Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_envAmount` | `number` | `0` | -6 – 6, step 0.01 | Filter Env Amount (oct) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_attack` | `number` | `0.005` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_decay` | `number` | `0.1` | 0 – 10, step 0.001 | Decay (s) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_sustain` | `number` | `0.8` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_release` | `number` | `0.2` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_fAttack` | `number` | `0.003` | 0 – 10, step 0.001 | Filter Attack (s) Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_fDecay` | `number` | `0.15` | 0 – 10, step 0.001 | Filter Decay (s) Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_fSustain` | `number` | `0.5` | 0 – 1, step 0.001 | Filter Sustain Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_fRelease` | `number` | `0.2` | 0 – 10, step 0.001 | Filter Release (s) Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_drift` | `number` | `0` | 0 – 1, step 0.001 | Analog Drift Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_velLevel` | `number` | `0.5` | 0 – 1, step 0.001 | Velocity → Level Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_velFilter` | `number` | `0` | 0 – 4, step 0.001 | Velocity → Cutoff (oct) Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_ops` | `number` | `4` | 2 – 6, step 1 | Operators Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_algorithm` | `number` | `1` | 1 – 8, step 1 | Algorithm Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_feedback` | `number` | `0` | 0 – 1, step 0.001 | Feedback Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_brightness` | `number` | `0.5` | 0 – 2, step 0.001 | Brightness Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_attack` | `number` | `0.003` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_decay` | `number` | `0.3` | 0 – 10, step 0.001 | Decay (s) Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_sustain` | `number` | `0.7` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_release` | `number` | `0.3` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_mAttack` | `number` | `0.002` | 0 – 10, step 0.001 | Mod Attack (s) Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_mDecay` | `number` | `0.4` | 0 – 10, step 0.001 | Mod Decay (s) Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_mSustain` | `number` | `0.5` | 0 – 1, step 0.001 | Mod Sustain Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_mRelease` | `number` | `0.2` | 0 – 10, step 0.001 | Mod Release (s) Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_additive_morph` | `number` | `0` | 0 – 1, step 0.001 | Partial Morph Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_inharm` | `number` | `0` | 0 – 0.02, step 0.000009999999999999999 | Inharmonicity Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_decay` | `number` | `2` | 0.01 – 20, step 0.001 | Partial Decay (s) Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_rolloff` | `number` | `0.8` | 0.3 – 1, step 0.00009999999999999999 | Partial Rolloff Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_attack` | `number` | `0.002` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_release` | `number` | `0.3` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_gain` | `number` | `1` | 0 – 2, step 0.001 | Engine Gain Shown when `engine` is `additive` and `preset` is `` and `advanced` is `true`. |
+| `p_wavetable_position` | `number` | `0` | 0 – 1, step 0.001 | Table Position Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_scanRate` | `number` | `0.5` | 0 – 20, step 0.001 | Scan Rate (Hz) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_scanDepth` | `number` | `0` | 0 – 1, step 0.001 | Scan Depth Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_envToPosition` | `number` | `0` | -1 – 1, step 0.001 | Envelope → Position Shown when `engine` is `wavetable` and `preset` is `` and `advanced` is `true`. |
+| `p_wavetable_attack` | `number` | `0.005` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_decay` | `number` | `0.1` | 0 – 10, step 0.001 | Decay (s) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_sustain` | `number` | `0.8` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_release` | `number` | `0.2` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_filter` | `number` | `0` | 0 – 1, step 0.001 | Filter Amount Shown when `engine` is `wavetable` and `preset` is `` and `advanced` is `true`. |
+| `p_wavetable_cutoff` | `number` | `8000` | 20 – 20000, step 1 | Cutoff (Hz) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_resonance` | `number` | `0.1` | 0 – 1, step 0.001 | Resonance Shown when `engine` is `wavetable` and `preset` is `` and `advanced` is `true`. |
+| `p_pluck_damp` | `number` | `0.35` | 0 – 1, step 0.001 | Damping Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_pickPos` | `number` | `0.28` | 0 – 0.95, step 0.00009999999999999999 | Pick Position Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_exciteType` | `select` | `0` | `0`, `1` | Excitation Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_decay` | `number` | `2.5` | 0.05 – 20, step 0.001 | Decay (s) Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_level` | `number` | `0.9` | 0 – 1, step 0.001 | Level Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_string_damp` | `number` | `0.35` | 0 – 1, step 0.001 | Damping Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_sustain` | `number` | `0.6` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_dispersion` | `number` | `0` | 0 – 1, step 0.001 | Stiffness Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_bow` | `number` | `0` | 0 – 1, step 0.001 | Bowing Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_bowPressure` | `number` | `0.5` | 0 – 1, step 0.001 | Bow Pressure Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_bowSpeed` | `number` | `0.5` | 0 – 1, step 0.001 | Bow Speed Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_level` | `number` | `0.9` | 0 – 1, step 0.001 | Level Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_body` | `number` | `0` | 0 – 1, step 0.001 | Body Resonance Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_bodySize` | `number` | `0` | 0 – 1, step 0.001 | Body Size Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_bowNoise` | `number` | `0` | 0 – 1, step 0.001 | Bow Noise Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_attackBite` | `number` | `0` | 0 – 1, step 0.001 | Attack Bite Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_vibRate` | `number` | `6.1` | 3 – 9, step 0.001 | Vibrato Rate (Hz) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_vibDepth` | `number` | `0` | 0 – 50, step 0.01 | Vibrato Depth (cents) Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_vibOnset` | `number` | `0.3` | 0 – 1, step 0.001 | Vibrato Onset (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_bowPos` | `number` | `0.11` | 0.06 – 0.2, step 0.00009999999999999999 | Bow Position Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_dynamics` | `number` | `0` | 0 – 1, step 0.001 | Dynamics Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_polDetune` | `number` | `0` | 0 – 5, step 0.001 | Polarization Detune (cents) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_glide` | `number` | `0.03` | 0 – 0.5, step 0.00009999999999999999 | Glide (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_legatoScratch` | `number` | `0.15` | 0 – 1, step 0.001 | Legato Scratch Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_tube_breath` | `number` | `0.85` | 0 – 1, step 0.001 | Breath Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_noise` | `number` | `0.1` | 0 – 1, step 0.001 | Noise Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_level` | `number` | `0.7` | 0 – 1, step 0.001 | Level Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_glide` | `number` | `0.03` | 0 – 0.5, step 0.00009999999999999999 | Glide (s) Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_legatoScratch` | `number` | `0.15` | 0 – 1, step 0.001 | Legato Scratch Shown when `engine` is `tube` and `preset` is ``. |
+| `p_modal_material` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Material Shown when `engine` is `modal` and `preset` is ``. |
+| `p_modal_decay` | `number` | `2` | 0.05 – 30, step 0.001 | Decay (s) Shown when `engine` is `modal` and `preset` is ``. |
+| `p_modal_brightness` | `number` | `0.5` | 0 – 1, step 0.001 | Brightness Shown when `engine` is `modal` and `preset` is ``. |
+| `p_modal_strikeHardness` | `number` | `0.6` | 0 – 1, step 0.001 | Strike Hardness Shown when `engine` is `modal` and `preset` is ``. |
+| `p_modal_level` | `number` | `0.6` | 0 – 1, step 0.001 | Level Shown when `engine` is `modal` and `preset` is ``. |
+| `p_westcoast_foldAmount` | `number` | `0.35` | 0 – 1, step 0.001 | Fold Amount Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_foldStages` | `number` | `2` | 1 – 6, step 1 | Fold Stages Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_foldEnv` | `number` | `0.5` | 0 – 1, step 0.001 | Fold Envelope Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_lpgColor` | `number` | `0.7` | 0 – 1, step 0.001 | Low-Pass Gate Color Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_lpgDecay` | `number` | `0.5` | 0.02 – 5, step 0.00009999999999999999 | Low-Pass Gate Decay (s) Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_level` | `number` | `0.8` | 0 – 1, step 0.001 | Level Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_formant_vowel` | `number` | `0` | 0 – 4, step 0.001 | Vowel (a → e → i → o → u) Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_breath` | `number` | `0.1` | 0 – 1, step 0.001 | Breath Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_vibratoRate` | `number` | `5` | 0 – 12, step 0.01 | Vibrato Rate (Hz) Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_vibratoDepth` | `number` | `0.25` | 0 – 2, step 0.001 | Vibrato Depth (semitones) Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_shape` | `select` | `0` | `0`, `1` | Source Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_level` | `number` | `1` | 0 – 2, step 0.001 | Level Shown when `engine` is `formant` and `preset` is ``. |
+| `p_harmonic_brightness` | `number` | `0.5` | 0 – 1, step 0.001 | Brightness Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_evenOdd` | `number` | `0.5` | 0 – 1, step 0.001 | Even / Odd Harmonics Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_formantShift` | `number` | `1` | 0.25 – 4, step 0.00009999999999999999 | Formant Shift Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_noiseMix` | `number` | `0.1` | 0 – 1, step 0.001 | Noise Mix Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_noiseColor` | `number` | `2` | 0.25 – 16, step 0.001 | Noise Color Shown when `engine` is `harmonic` and `preset` is `` and `advanced` is `true`. |
+| `p_harmonic_portamento` | `number` | `0` | 0 – 4, step 0.001 | Portamento (s) Shown when `engine` is `harmonic` and `preset` is `` and `advanced` is `true`. |
+| `p_harmonic_attack` | `number` | `0.01` | 0.001 – 4, step 0.00009999999999999999 | Attack (s) Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_release` | `number` | `0.3` | 0.01 – 8, step 0.00009999999999999999 | Release (s) Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_level` | `number` | `0.8` | 0 – 1, step 0.001 | Level Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_noise_color` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Noise Color Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_filterMode` | `select` | `0` | `0`, `1`, `2` | Filter Mode Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_cutoff` | `number` | `2000` | 20 – 20000, step 1 | Cutoff (Hz) Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_resonance` | `number` | `0.1` | 0 – 1, step 0.001 | Resonance Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_envAmount` | `number` | `0` | -6 – 6, step 0.01 | Filter Env Amount (oct) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_keyTrack` | `number` | `0` | 0 – 1, step 0.001 | Key Tracking Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_attack` | `number` | `0.002` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_decay` | `number` | `0.15` | 0 – 10, step 0.001 | Decay (s) Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_sustain` | `number` | `0.3` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_release` | `number` | `0.1` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_fAttack` | `number` | `0.001` | 0 – 10, step 0.001 | Filter Attack (s) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_fDecay` | `number` | `0.12` | 0 – 10, step 0.001 | Filter Decay (s) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_fSustain` | `number` | `0` | 0 – 1, step 0.001 | Filter Sustain Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_fRelease` | `number` | `0.1` | 0 – 10, step 0.001 | Filter Release (s) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_kick_clickTune` | `number` | `6` | 1 – 16, step 1 | Click Pitch Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_pitchDecay` | `number` | `0.05` | 0.005 – 0.5, step 0.000009999999999999999 | Pitch Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_decay` | `number` | `0.4` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_drive` | `number` | `2` | 0 – 10, step 0.01 | Drive Shown when `engine` is `kick` and `preset` is ``. |
+| `p_snare_tone` | `number` | `0.5` | 0 – 1, step 0.001 | Tone Shown when `engine` is `snare` and `preset` is ``. |
+| `p_snare_decay` | `number` | `0.18` | 0.05 – 1, step 0.000009999999999999999 | Decay (s) Shown when `engine` is `snare` and `preset` is ``. |
+| `p_snare_snap` | `number` | `0.15` | 0.02 – 1, step 0.000009999999999999999 | Snap (s) Shown when `engine` is `snare` and `preset` is ``. |
+| `p_hat_decay` | `number` | `0.08` | 0.02 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `hat` and `preset` is ``. |
+| `p_hat_tone` | `number` | `1` | 0.2 – 2, step 0.001 | Tone Shown when `engine` is `hat` and `preset` is ``. |
+| `p_clap_decay` | `number` | `0.25` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `clap` and `preset` is ``. |
+| `p_clap_spread` | `number` | `0.012` | 0.005 – 0.05, step 0.000001 | Spread (s) Shown when `engine` is `clap` and `preset` is ``. |
+| `p_clap_tone` | `number` | `1200` | 400 – 4000, step 0.1 | Tone (Hz) Shown when `engine` is `clap` and `preset` is ``. |
+| `p_tom_decay` | `number` | `0.35` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `tom` and `preset` is ``. |
+| `p_tom_sweep` | `number` | `0.08` | 0.01 – 0.5, step 0.000009999999999999999 | Pitch Sweep (s) Shown when `engine` is `tom` and `preset` is ``. |
+| `p_tom_noise` | `number` | `0.15` | 0 – 1, step 0.001 | Noise Shown when `engine` is `tom` and `preset` is ``. |
+| `advanced` | `toggle` | `false` |  | Show All Parameters Shown when `preset` is ``. |
+| `insertFx` | `select` | `""` | ``, `filter`, `delay`, `tapeDelay`, `multitap`, `chorus`, `flanger`, `phaser`, … (23) | Insert Effect Shown when `preset` is ``. |
+| `fxParams` | `text` | `""` |  | Effect Settings (k=v) Shown when `preset` is `` and `insertFx` isn't ``. |
+| `params` | `text` | `""` |  | Raw Engine Params (k=v) Shown when `preset` is ``. |
+| `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Bellows Modulation
+
+Chorus, flanger, phaser, tremolo, auto-pan, ring modulator and frequency shifter from bellowsjs
+
+### Info
+
+Movement and color. Chorus thickens, Flanger and Phaser sweep a comb or notches through the sound, Tremolo and Auto-Pan pulse the volume and stereo position, the Ring Modulator multiplies the audio by a sine for metallic, bell-like tones, and the Frequency Shifter moves every partial by a fixed number of Hz for inharmonic, barber-pole effects.
+
+**Tips:**
+- Ring Mod at a low frequency (under 20 Hz) becomes a choppy tremolo; higher is clangorous.
+- A few Hz of Frequency Shift on a pad makes a slow, endless shimmer.
+
+**Works well with:** [Bellows Instrument](#bellows-instrument), [Oscillator](#oscillator), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-modulation` |
+| **Icon** | `git-merge` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, effect, fx, audio, chorus, flanger, phaser, tremolo, ringmod, modulation |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `fx_chorus_mix` | `number` | Mix (dry → wet) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `effect` | `select` | `chorus` | `chorus`, `flanger`, `phaser`, `tremolo`, `autopan`, `ringmod`, `freqshift` | Effect |
+| `fx_chorus_rate` | `number` | `0.5` | 0.01 – 10, step 0.00009999999999999999 | Rate (Hz) Shown when `effect` is `chorus`. |
+| `fx_chorus_depth` | `number` | `0.5` | 0 – 1, step 0.001 | Depth Shown when `effect` is `chorus`. |
+| `fx_chorus_mix` | `number` | `0.5` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `chorus`. |
+| `fx_chorus_feedback` | `number` | `0` | 0 – 0.5, step 0.00009999999999999999 | Feedback Shown when `effect` is `chorus`. |
+| `fx_flanger_rate` | `number` | `0.25` | 0.01 – 10, step 0.00009999999999999999 | Rate (Hz) Shown when `effect` is `flanger`. |
+| `fx_flanger_depth` | `number` | `0.7` | 0 – 1, step 0.001 | Depth Shown when `effect` is `flanger`. |
+| `fx_flanger_manual` | `number` | `0.25` | 0 – 1, step 0.001 | Manual Shown when `effect` is `flanger`. |
+| `fx_flanger_feedback` | `number` | `0.4` | 0 – 0.9, step 0.00009999999999999999 | Feedback Shown when `effect` is `flanger`. |
+| `fx_flanger_mix` | `number` | `0.5` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `flanger`. |
+| `fx_flanger_invert` | `toggle` | `false` |  | Invert Shown when `effect` is `flanger`. |
+| `fx_phaser_rate` | `number` | `0.3` | 0.01 – 10, step 0.00009999999999999999 | Rate (Hz) Shown when `effect` is `phaser`. |
+| `fx_phaser_freqlo` | `number` | `300` | 40 – 2000, step 0.1 | Sweep Low (Hz) Shown when `effect` is `phaser`. |
+| `fx_phaser_freqhi` | `number` | `3000` | 200 – 12000, step 1 | Sweep High (Hz) Shown when `effect` is `phaser`. |
+| `fx_phaser_feedback` | `number` | `0.3` | 0 – 0.9, step 0.00009999999999999999 | Feedback Shown when `effect` is `phaser`. |
+| `fx_phaser_stages` | `number` | `6` | 4 – 8, step 1 | Stages Shown when `effect` is `phaser`. |
+| `fx_phaser_spread` | `number` | `0.25` | 0 – 1, step 0.001 | Stereo Spread Shown when `effect` is `phaser`. |
+| `fx_phaser_mix` | `number` | `0.5` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `phaser`. |
+| `fx_tremolo_rate` | `number` | `4` | 0.05 – 40, step 0.001 | Rate (Hz) Shown when `effect` is `tremolo`. |
+| `fx_tremolo_depth` | `number` | `0.8` | 0 – 1, step 0.001 | Depth Shown when `effect` is `tremolo`. |
+| `fx_tremolo_shape` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Shape Shown when `effect` is `tremolo`. |
+| `fx_tremolo_phase` | `number` | `0` | 0 – 1, step 0.001 | Phase Shown when `effect` is `tremolo`. |
+| `fx_autopan_rate` | `number` | `1` | 0.05 – 20, step 0.001 | Rate (Hz) Shown when `effect` is `autopan`. |
+| `fx_autopan_depth` | `number` | `1` | 0 – 1, step 0.001 | Depth Shown when `effect` is `autopan`. |
+| `fx_autopan_shape` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Shape Shown when `effect` is `autopan`. |
+| `fx_ringmod_freq` | `number` | `440` | 1 – 8000, step 0.1 | Frequency (Hz) Shown when `effect` is `ringmod`. |
+| `fx_ringmod_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `ringmod`. |
+| `fx_freqshift_shift` | `number` | `0` | -2000 – 2000, step 1 | Shift (Hz) Shown when `effect` is `freqshift`. |
+| `fx_freqshift_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `freqshift`. |
+| `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
+
+---
+
+## Bellows Reverb
+
+Hall (8-line FDN) and Plate (Dattorro) reverbs from bellowsjs
+
+### Info
+
+Puts audio in a space. Hall is a modulated eight-line feedback delay network: Size and Decay set the room, Damping darkens the tail, Pre-Delay separates the dry sound from the reverb. Plate is the Dattorro plate, a dense bright classic for vocals and drums.
+
+**Tips:**
+- Mix sets dry against wet: around 0.3 for a room, 1.0 for a pure reverb return.
+- Long Decay with high Damping gives a dark, ambient wash.
+
+**Works well with:** [Bellows Instrument](#bellows-instrument), [Bellows Singer](#bellows-singer), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-reverb` |
+| **Icon** | `waves` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, effect, fx, audio, reverb, hall, plate, space |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `fx_fdn_mix` | `number` | Mix (dry → wet) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `effect` | `select` | `fdn` | `fdn`, `plate` | Effect |
+| `fx_fdn_size` | `number` | `1` | 0.25 – 3, step 0.001 | Size Shown when `effect` is `fdn`. |
+| `fx_fdn_decay` | `number` | `2` | 0.1 – 20, step 0.001 | Decay (s) Shown when `effect` is `fdn`. |
+| `fx_fdn_damp` | `number` | `6000` | 500 – 20000, step 1 | Damping (Hz) Shown when `effect` is `fdn`. |
+| `fx_fdn_chorus` | `number` | `0.3` | 0 – 1, step 0.001 | Modulation Shown when `effect` is `fdn`. |
+| `fx_fdn_predelay` | `number` | `0.01` | 0 – 0.25, step 0.00009999999999999999 | Pre-Delay (s) Shown when `effect` is `fdn`. |
+| `fx_fdn_mix` | `number` | `0.35` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `fdn`. |
+| `fx_plate_decay` | `number` | `0.5` | 0 – 0.98, step 0.00009999999999999999 | Decay Shown when `effect` is `plate`. |
+| `fx_plate_damping` | `number` | `0.3` | 0 – 0.99, step 0.00009999999999999999 | Damping Shown when `effect` is `plate`. |
+| `fx_plate_bandwidth` | `number` | `0.9995` | 0 – 1, step 0.001 | Bandwidth Shown when `effect` is `plate`. |
+| `fx_plate_predelay` | `number` | `0` | 0 – 0.25, step 0.00009999999999999999 | Pre-Delay (s) Shown when `effect` is `plate`. |
+| `fx_plate_modDepth` | `number` | `1` | 0 – 2, step 0.001 | Modulation Depth Shown when `effect` is `plate`. |
+| `fx_plate_mix` | `number` | `0.35` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `plate`. |
+| `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
+
+---
+
+## Bellows Saturator
+
+4x oversampled saturation and wavefolding from bellowsjs
+
+### Info
+
+Adds warmth, grit or full distortion without harsh aliasing (it runs at four times the sample rate). Curves: Tanh for warm tape-like saturation, Soft Clip, a Wavefolder for west-coast style folding, and Chebyshev for added harmonics. Output level is compensated automatically as Drive rises; Tone tilts the result darker or brighter.
+
+**Tips:**
+- Wire an LFO into Drive with the Wavefolder curve for evolving, metallic timbres.
+
+**Works well with:** [Bellows Instrument](#bellows-instrument), [Oscillator](#oscillator), [Bellows Filter](#bellows-filter)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-saturator` |
+| **Icon** | `zap` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, effect, fx, audio, distortion, saturation, overdrive, wavefolder |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `fx_saturator_drive` | `number` | Drive |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `fx_saturator_drive` | `number` | `2` | 0.1 – 20, step 0.001 | Drive |
+| `fx_saturator_curve` | `select` | `0` | `0`, `1`, `2`, `3` | Curve |
+| `fx_saturator_tone` | `number` | `0` | -1 – 1, step 0.001 | Tone |
+| `fx_saturator_output` | `number` | `0` | -24 – 24, step 0.01 | Output (dB) |
+| `fx_saturator_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) |
+| `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
+
+---
+
+## Bellows Singer
+
+Sings lyrics on a melody with a physical model of a human voice, in 31 English accents (bellows-voice)
+
+### Info
+
+An articulatory singing voice: lyrics move a model of the jaw, tongue, lips and soft palate, and air from the lungs flows through that shape — so it actually sings the words, on your melody, in any of 31 English accents. Pick a starter voice (soprano, tenor, pop, rock…), type lyrics and a melody (or wire them in), and pulse Sing. Each note’s vowel lands on its beat. The mouth outputs report what the voice is doing as you hear it — wire Jaw or Lip Opening into a shader or a 3D face to lip-sync visuals.
+
+**Tips:**
+- One note per syllable: split words with hyphens (“twin-kle”), hold a vowel across notes with “~”, and end a phrase with punctuation or a rest.
+- More words than notes? Melody “Loop” repeats the tune until every word is sung; “Make up a melody” ignores the Melody and writes one for whatever text comes in (great with Speech to Text or an LLM).
+- Melody accepts note names or MIDI numbers: “C4 E4 G4:2 - A4” (“:2” = two beats, “-” = rest), or an array from a sequencer / Melody Walk.
+- Write IPA between slashes for exact pronunciation: /ˈhɛ.loʊ/.
+- Sing again while a line is still going and the new line starts when the current one ends; Stop cuts it off.
+- Done fires when the line finishes — chain it into the next node’s trigger for call-and-response.
+- Up to 8 voices can report mouth outputs at once; switch Mouth Outputs off on voices you only need to hear.
+
+**Works well with:** [Bellows Speak](#bellows-speak), [Melody Walk](./timing.md#melody-walk), [Progression](./timing.md#progression), [Shader](./visual.md#shader), [Metronome](./timing.md#metronome)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-singer` |
+| **Icon** | `mic` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, voice, sing, singing, vocal, lyrics, accent, lip-sync, articulator |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `lyrics` | `string` | Lyrics |
+| `notes` | `data` | Melody |
+| `trigger` | `trigger` | Sing |
+| `stop` | `trigger` | Stop |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `ipa` | `string` | IPA |
+| `busy` | `boolean` | Busy |
+| `done` | `trigger` | Done |
+| `jaw` | `number` | Jaw Open (0–1) |
+| `mouthOpen` | `number` | Lip Opening (0–1) |
+| `lipRound` | `number` | Lip Rounding (0–1) |
+| `lipWidth` | `number` | Lip Spread (0–1) |
+| `nasal` | `number` | Nasal / Velum (0–1) |
+| `voicing` | `number` | Voicing (0–1) |
+| `tongueX` | `number` | Tongue X (cm) |
+| `tongueY` | `number` | Tongue Y (cm) |
+| `phoneme` | `string` | Phoneme (IPA) |
+| `sounding` | `boolean` | Sounding |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `voice` | `select` | `pop-female` | `narrator-male`, `narrator-female`, `child`, `bass`, `baritone`, `tenor`, `contralto`, `mezzo`, … (14) | Voice |
+| `accent` | `select` | `general-american` | `general-american`, `canadian`, `californian`, `new-york`, `boston`, `inland-north`, `southern-us`, `received-pronunciation`, … (31) | Accent |
+| `shape` | `select` | `neutral` | `neutral`, `smile`, `pout`, `operatic`, `belt`, `nasal`, `muffled`, `tense`, … (10) | Mouth Posture |
+| `dictionary` | `toggle` | `true` |  | Dictionary Pronunciation: Pronounce words with the CMU Pronouncing Dictionary (124k words) so vowels, stress and irregular words sound right — e.g. "beautiful", "island", the schwa in "listen". Loads ~570 KB once. Off: letter-to-sound rules only (~77% of words exact). Tip: write /IPA/ between slashes to set any word's sounds directly. |
+| `lyrics` | `text` | `twinkle twinkle little star` |  | Lyrics |
+| `notes` | `text` | `C4 C4 G4 G4 A4 A4 G4:2` |  | Melody |
+| `melodyMode` | `select` | `loop` | `loop`, `fixed`, `improvise` | Melody: Loop repeats the melody when there are more words than notes; Make Up writes a new tune for whatever text arrives. |
+| `improvKey` | `select` | `C` | `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, … (12) | Key Shown when `melodyMode` is `improvise`. |
+| `improvScale` | `select` | `major` | `major`, `minor`, `major pentatonic`, `minor pentatonic`, `dorian`, `blues` | Scale Shown when `melodyMode` is `improvise`. |
+| `improvOctave` | `number` | `4` | 2 – 6, step 1 | Octave Shown when `melodyMode` is `improvise`. |
+| `noteLength` | `select` | `1` | `0.25`, `0.5`, `1`, `2`, `4` | Note Length |
+| `bpm` | `number` | `100` | 20 – 400, step 1 | Tempo (BPM) |
+| `mouth` | `toggle` | `true` |  | Mouth Outputs: Read the jaw / lips / tongue as it plays (up to 8 voices at once). |
+| `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Bellows SoundFont
+
+Plays any SoundFont (.sf2) instrument: pianos, orchestras, General MIDI sets, drum kits
+
+### Info
+
+Turns any SoundFont 2 file into a playable instrument. SoundFonts are free sample libraries (pianos, strings, guitars, full General MIDI sets, drum kits) in one .sf2 file. Upload one in the asset picker (or paste a URL), choose a Preset # (the Preset Name output tells you which instrument that is), and play it from Note + Trigger, hold notes with Gate, or send a whole chord to Notes. Wire Audio to an Audio Output to hear it, through any effects on the way.
+
+**Tips:**
+- Free, high-quality General MIDI fonts include GeneralUser GS and MuseScore General; in a GM font, Preset # 0 is the piano and the drum kits sit in bank 128 at the end of the list.
+- Wire a Counter or Slider into Preset # to flip through instruments live; the All Presets output lists every name.
+- A Chord or Progression node into Notes plus a Trigger plays the whole chord at once.
+- Big fonts take a moment to load the first time; the Loading output is high meanwhile.
+
+**Works well with:** [Keyboard](./inputs.md#keyboard), [MIDI Input](./inputs.md#midi-input), `sequencer`, [Progression](./timing.md#progression), [Arpeggiator](./timing.md#arpeggiator), [Bellows Reverb](#bellows-reverb)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-soundfont` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, soundfont, sf2, sampler, instrument, general midi, gm, piano, audio |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `notes` | `array` | Notes (chord) |
+| `velocity` | `number` | Velocity |
+| `gate` | `boolean` | Gate |
+| `trigger` | `trigger` | Trigger |
+| `preset` | `number` | Preset # |
+| `url` | `string` | SoundFont URL |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `presetName` | `string` | Preset Name |
+| `presets` | `array` | All Presets |
+| `presetCount` | `number` | Preset Count |
+| `loading` | `boolean` | Loading |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `font` | `asset-picker` | — |  | SoundFont (.sf2) |
+| `url` | `text` | `""` |  | or URL |
+| `preset` | `number` | `0` | 0 – 1023, step 1 | Preset #: Which instrument in the font, in bank / program order. The Preset Name output shows what you picked. |
+| `attack` | `number` | `0.002` | 0 – 10, step 0.001 | Attack (s) |
+| `release` | `number` | `0.25` | 0 – 10, step 0.01 | Release (s) |
+| `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Bellows Speak
+
+Speaks text in 31 English accents with a physical model of a human voice — fully offline, no TTS service (bellows-voice)
+
+### Info
+
+Text-to-speech from a physical model of a voice — no cloud service, no samples, no network after load. The text is read in the chosen accent (General American, Scottish, Nigerian, Indian, Australian… 31 in all), with that accent’s vowels, rhythm and melody: statements fall, questions rise. Pulse Speak to say the Text (typed or wired from a string). The mouth outputs track the jaw, lips and tongue as you hear them, so a face, shader or particle system can lip-sync to the speech.
+
+**Tips:**
+- Wire an LLM, a text node or a speech-recognition transcript into Text, and a trigger into Speak.
+- End with “?” for a rising question; commas and full stops make phrases (and breaths).
+- Numbers, times and money are read as words (“$5.50”, “10:30”).
+- Speed scales the accent’s own speaking rate; Pitch overrides the voice’s natural speaking pitch.
+- Done fires when it finishes speaking — use it to advance a script or open a mic.
+
+**Works well with:** [Bellows Singer](#bellows-singer), [Text Generate](./ai.md#text-generate), [Speech to Text](./ai.md#speech-to-text), [Shader](./visual.md#shader)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-speak` |
+| **Icon** | `message-square` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, voice, speech, speak, tts, text-to-speech, accent, lip-sync, articulator |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `text` | `string` | Text |
+| `trigger` | `trigger` | Speak |
+| `stop` | `trigger` | Stop |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `ipa` | `string` | IPA |
+| `busy` | `boolean` | Busy |
+| `done` | `trigger` | Done |
+| `jaw` | `number` | Jaw Open (0–1) |
+| `mouthOpen` | `number` | Lip Opening (0–1) |
+| `lipRound` | `number` | Lip Rounding (0–1) |
+| `lipWidth` | `number` | Lip Spread (0–1) |
+| `nasal` | `number` | Nasal / Velum (0–1) |
+| `voicing` | `number` | Voicing (0–1) |
+| `tongueX` | `number` | Tongue X (cm) |
+| `tongueY` | `number` | Tongue Y (cm) |
+| `phoneme` | `string` | Phoneme (IPA) |
+| `sounding` | `boolean` | Sounding |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `voice` | `select` | `narrator-female` | `narrator-male`, `narrator-female`, `child`, `bass`, `baritone`, `tenor`, `contralto`, `mezzo`, … (14) | Voice |
+| `accent` | `select` | `general-american` | `general-american`, `canadian`, `californian`, `new-york`, `boston`, `inland-north`, `southern-us`, `received-pronunciation`, … (31) | Accent |
+| `shape` | `select` | `neutral` | `neutral`, `smile`, `pout`, `operatic`, `belt`, `nasal`, `muffled`, `tense`, … (10) | Mouth Posture |
+| `dictionary` | `toggle` | `true` |  | Dictionary Pronunciation: Pronounce words with the CMU Pronouncing Dictionary (124k words) so vowels, stress and irregular words sound right — e.g. "beautiful", "island", the schwa in "listen". Loads ~570 KB once. Off: letter-to-sound rules only (~77% of words exact). Tip: write /IPA/ between slashes to set any word's sounds directly. |
+| `text` | `text` | *(long text)* |  | Text |
+| `rate` | `number` | `1` | 0.5 – 2, step 0.05 | Speed |
+| `pitch` | `number` | `0` | 0 – 400, step 1 | Pitch (Hz, 0 = voice default) |
+| `breath` | `select` | `between` | `between`, `all`, `none` | Breaths |
+| `mouth` | `toggle` | `true` |  | Mouth Outputs: Read the jaw / lips / tongue as it plays (up to 8 voices at once). |
+| `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Bellows Spectral
+
+Pitch shift, spectral freeze, blur, robotize, whisper and denoise from bellowsjs
+
+### Info
+
+Effects that work on the spectrum. Pitch Shift transposes without changing speed; Spectral Freeze holds the current sound as an endless drone while Freeze is on; Blur smears the spectrum into a wash; Robotize flattens pitch into a robot voice; Whisper removes pitch for a breathy whisper; Denoise removes steady background hiss.
+
+**Tips:**
+- Wire a Button or Gate into Freeze (choose Spectral Freeze) to capture a moment of sound and hold it.
+- Robotize or Whisper on a Bellows Singer, mic or speech changes the character of the voice.
+
+**Works well with:** [Bellows Singer](#bellows-singer), [Bellows Speak](#bellows-speak), [Audio Input](./inputs.md#audio-input), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-spectral` |
+| **Icon** | `layers` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, effect, fx, audio, spectral, pitch, freeze, robot, whisper, vocoder |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `fx_pitchshift_semitones` | `number` | Semitones (st) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `effect` | `select` | `pitchshift` | `pitchshift`, `freeze`, `blur`, `robot`, `whisper`, `denoise` | Effect |
+| `fx_pitchshift_semitones` | `number` | `0` | -24 – 24, step 0.01 | Semitones (st) Shown when `effect` is `pitchshift`. |
+| `fx_pitchshift_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `pitchshift`. |
+| `fx_freeze_freeze` | `toggle` | `false` |  | Freeze Shown when `effect` is `freeze`. |
+| `fx_freeze_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `freeze`. |
+| `fx_blur_amount` | `number` | `0.5` | 0 – 1, step 0.001 | Amount Shown when `effect` is `blur`. |
+| `fx_blur_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `blur`. |
+| `fx_blur_seed` | `number` | `1` | 0 – 1000000000, step 1 | Seed Shown when `effect` is `blur`. |
+| `fx_robot_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `robot`. |
+| `fx_whisper_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `whisper`. |
+| `fx_whisper_seed` | `number` | `1` | 0 – 1000000000, step 1 | Seed Shown when `effect` is `whisper`. |
+| `fx_denoise_amount` | `number` | `1` | 0 – 4, step 0.001 | Amount Shown when `effect` is `denoise`. |
+| `fx_denoise_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `denoise`. |
+| `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
+
+---
+
+## Bellows Tuning
+
+Retunes every bellows instrument: any equal division of the octave (19-EDO, 24-EDO quarter tones…), just intonation, or a Scala .scl tuning
+
+### Info
+
+Changes the tuning system of every bellows sound in the flow (Bellows Instrument, Chord, SoundFont, Granular, Singer, Voice Keys). Equal Division splits the octave into any number of equal steps: 19-EDO for sweeter thirds, 24 for quarter tones, 31 for meantone-like harmony. Just Intonation tunes the twelve keys to pure whole-number ratios from the root. Scala loads any of the thousands of historical and experimental tunings in the .scl format. In EDO tunings each MIDI note number is one step, so a keyboard plays the new scale step by step.
+
+**Tips:**
+- Use one Tuning node per flow; deleting it returns bellows to standard tuning.
+- Note → Hz converts a note through the current tuning, so you can feed a Tone.js Oscillator the same pitches.
+- In 19-EDO the octave is 19 keys wide on the keyboard: play upward from MIDI 60 to hear the scale.
+
+**Works well with:** [Bellows Instrument](#bellows-instrument), [Bellows SoundFont](#bellows-soundfont), [Keyboard](./inputs.md#keyboard), [MIDI Input](./inputs.md#midi-input), [Oscillator](#oscillator)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-tuning` |
+| **Icon** | `sliders` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | tuning, microtonal, edo, just intonation, scala, xenharmonic, temperament, bellows |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `hz` | `number` | Note → Hz |
+| `cents` | `number` | Cents from 12-TET |
+| `name` | `string` | Tuning |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `edo` | `12`, `edo`, `ji`, `scala` | Tuning |
+| `edo` | `number` | `19` | 5 – 72, step 1 | Notes per Octave Shown when `mode` is `edo`. |
+| `root` | `select` | `C` | `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, … (12) | Root (1/1) Shown when `mode` isn't `edo`. |
+| `scl` | `text` | `""` |  | Scala .scl: Paste the contents of a .scl file (thousands are free in the Scala archive). Shown when `mode` is `scala`. |
+| `reference` | `number` | `440` | 380 – 480, step 0.1 | A4 Reference (Hz) |
+
+---
+
+## Bellows Voice Keys
+
+Play the singing voice like an instrument: hold a vowel on each key, or step through lyrics one syllable per key
+
+### Info
+
+The articulatory singing voice as a keyboard instrument. In Lyrics mode, type a line of words: every key press sings the next syllable on that key’s pitch (its consonants, then the vowel, held for as long as the key is down, then the closing consonants on release), so playing a melody on a MIDI or on-screen keyboard sings the words. In Vowel mode every key sings the vowel you pick, like a choir patch. Legato glides between held keys instead of re-attacking.
+
+**Tips:**
+- Wire a Keyboard or MIDI In node’s Note, Velocity and Gate in, then play the melody: the lyric advances one syllable per key.
+- Split a word across keys with a hyphen ("twin-kle"); the Syllable output shows what sings next.
+- Pulse Back to First Syllable to restart the line; turn Loop off to stop at the end.
+- Trigger plays a one-shot syllable of Trigger Note Length; drive it from a Sequencer for a sung pattern.
+- Wire the mouth outputs (Jaw, Lip Opening…) into visuals to lip-sync to what you play.
+
+**Works well with:** [Keyboard](./inputs.md#keyboard), [MIDI Input](./inputs.md#midi-input), `sequencer`, [Bellows Reverb](#bellows-reverb), [Bellows Singer](#bellows-singer)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-vocal-keys` |
+| **Icon** | `mic` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, voice, vocal, sing, keyboard, instrument, lyrics, choir, chimera, lip-sync |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `velocity` | `number` | Velocity |
+| `gate` | `boolean` | Gate (hold) |
+| `trigger` | `trigger` | Trigger (one-shot) |
+| `lyrics` | `string` | Lyrics |
+| `reset` | `trigger` | Back to First Syllable |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `syllable` | `string` | Syllable |
+| `syllableIndex` | `number` | Syllable # |
+| `ipa` | `string` | IPA |
+| `held` | `boolean` | Sounding |
+| `jaw` | `number` | Jaw Open (0–1) |
+| `mouthOpen` | `number` | Lip Opening (0–1) |
+| `lipRound` | `number` | Lip Rounding (0–1) |
+| `lipWidth` | `number` | Lip Spread (0–1) |
+| `nasal` | `number` | Nasal / Velum (0–1) |
+| `voicing` | `number` | Voicing (0–1) |
+| `tongueX` | `number` | Tongue X (cm) |
+| `tongueY` | `number` | Tongue Y (cm) |
+| `phoneme` | `string` | Phoneme (IPA) |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `lyrics` | `lyrics`, `vowel` | Play |
+| `lyrics` | `text` | `twin-kle twin-kle lit-tle star` |  | Lyrics Shown when `mode` is `lyrics`. |
+| `loop` | `toggle` | `true` |  | Loop Lyrics Shown when `mode` is `lyrics`. |
+| `vowel` | `select` | `ɑ` | `ɑ`, `i`, `u`, `e`, `o`, `ɛ`, `æ`, `ɪ`, … (15) | Vowel Shown when `mode` is `vowel`. |
+| `legato` | `toggle` | `false` |  | Legato: A new key while one is still held glides to it (and sings the next syllable) without a new attack. |
+| `length` | `number` | `0.4` | 0.05 – 4, step 0.01 | Trigger Note Length (s) |
+| `voice` | `select` | `pop-female` | `narrator-male`, `narrator-female`, `child`, `bass`, `baritone`, `tenor`, `contralto`, `mezzo`, … (14) | Voice |
+| `accent` | `select` | `general-american` | `general-american`, `canadian`, `californian`, `new-york`, `boston`, `inland-north`, `southern-us`, `received-pronunciation`, … (31) | Accent |
+| `shape` | `select` | `neutral` | `neutral`, `smile`, `pout`, `operatic`, `belt`, `nasal`, `muffled`, `tense`, … (10) | Mouth Posture |
+| `dictionary` | `toggle` | `true` |  | Dictionary Pronunciation: Pronounce words with the CMU Pronouncing Dictionary (124k words) so vowels, stress and irregular words sound right — e.g. "beautiful", "island", the schwa in "listen". Loads ~570 KB once. Off: letter-to-sound rules only (~77% of words exact). Tip: write /IPA/ between slashes to set any word's sounds directly. |
+| `mouth` | `toggle` | `true` |  | Mouth Outputs: Read the jaw / lips / tongue as it plays (up to 8 voices at once). |
+| `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Bellows Workstation
+
+A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, several instruments
+
+### Info
+
+A whole piece of music from one seed. The seed picks a key, mode, tempo and song form (intro, verses, choruses, a break, an outro). Each section gets a chord progression from a Markov chain of functional harmony, a melody built from short motifs that repeat, vary and answer (a Markov chain over melodic steps, landing on chord tones), and Euclidean grooves for drums and bass. Several bellows instruments play it, chosen by the style. It keeps going: each pass through the form keeps the song and varies the details. The outputs follow the music, so visuals can move with the kick, the chords and the sections.
+
+**Tips:**
+- Type any words as the seed. Same seed, same song: write it down to come back to one you like.
+- Energy shapes the arrangement live. Wire an Audio Analyzer, a slider or a hand tracker into it.
+- New Seed moves to a fresh song (seed, seed+1, seed+2 …); the Seed output shows the one playing.
+- Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.
+
+**Works well with:** [Audio Output](#audio-output), [Bellows Reverb](#bellows-reverb), [Audio Analyzer](#audio-analyzer), [Shader](./visual.md#shader), [XY Pad](./inputs.md#xy-pad)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-workstation` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, generative, music, markov, euclidean, seed, song, band, workstation, procedural, audio |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `seed` | `string` | Seed |
+| `playing` | `boolean` | Play |
+| `energy` | `number` | Energy |
+| `next` | `trigger` | New Seed |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `kick` | `trigger` | Kick |
+| `snare` | `trigger` | Snare |
+| `hat` | `trigger` | Hat |
+| `bass` | `number` | Bass Note |
+| `lead` | `number` | Lead Note |
+| `leadHit` | `trigger` | Lead Hit |
+| `chord` | `string` | Chord |
+| `chordNotes` | `data` | Chord Notes |
+| `section` | `string` | Section |
+| `bar` | `number` | Bar |
+| `intensity` | `number` | Intensity |
+| `song` | `string` | Song |
+| `seedOut` | `string` | Seed |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `seed` | `text` | `latch` |  | Seed: Any words. The same seed always plays the same song; share a song by sharing its seed. |
+| `style` | `select` | `lofi` | `lofi`, `house`, `synthwave`, `ambient`, `folk`, `techno`, `ember`, `draw`, … (12) | Style |
+| `key` | `select` | `auto` | `auto`, `C`, `C#`, `D`, `Eb`, `E`, `F`, `F#`, … (13) | Key |
+| `scale` | `select` | `auto` | `auto`, `major`, `minor`, `dorian`, `mixolydian`, `phrygian`, `lydian`, `harmonic minor`, … (9) | Mode |
+| `bpm` | `number` | `0` | 0 – 220, step 1 | BPM (0 = style) |
+| `playing` | `toggle` | `true` |  | Play |
+| `energy` | `slider` | `0` | -1 – 1, step 0.01 | Energy: Shifts the arrangement: up brings in drums, arpeggios and fills sooner; down strips it back. |
+| `level` | `slider` | `0.8` | 0 – 1.5, step 0.01 | Level |
+| `drums` | `toggle` | `true` |  | Drums |
+| `bassOn` | `toggle` | `true` |  | Bass |
+| `chordsOn` | `toggle` | `true` |  | Chords |
+| `leadOn` | `toggle` | `true` |  | Lead |
+| `arpOn` | `toggle` | `true` |  | Arpeggio |
+
+---
+
+## Bitcrusher
+
+Bit-depth reduction for lo-fi, crunchy digital distortion.
+
+### Info
+
+Quantizes the signal to a reduced bit depth for a crunchy, lo-fi digital sound. Fewer Bits = harsher crush; Mix blends against the clean input.
+
+**Tips:**
+- Bits around 4–6 give a classic 8-bit / chiptune character.
+- Pair with a low-pass Filter to tame the harsh high frequencies it adds.
+
+**Works well with:** [Oscillator](#oscillator), [Distortion](#distortion), [Filter](#filter), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-bitcrusher` |
+| **Icon** | `grid-2x2` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bitcrusher, lo-fi, crush, digital, distortion, audio, effect, 8-bit |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `bits` | `number` | Bits |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `bits` | `slider` | `4` | 1 – 16, step 1 | Bits |
+| `wet` | `slider` | `1` | 0 – 1, step 0.01 | Mix |
+
+---
+
+## Compressor
+
+Dynamic-range compressor / limiter — tames peaks and evens out levels.
+
+### Info
+
+Reduces the dynamic range of the signal: anything above the threshold is attenuated by the ratio. Use a high ratio (12–20) as a limiter to catch peaks, or a gentle ratio (2–4) to glue a mix together. The Reduction output reports current gain reduction in dB for metering.
+
+**Tips:**
+- Set Threshold so only the loudest moments cross it, then dial Ratio for the amount of squash.
+- Short Attack catches transients; longer Release sounds more natural.
+
+**Works well with:** [Audio Output](#audio-output), [Gain](#gain), [Audio Analyzer](#audio-analyzer), [Beat Detect](#beat-detect)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-compressor` |
+| **Icon** | `minimize-2` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | compressor, limiter, dynamics, audio, effect, mastering |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `threshold` | `number` | Threshold |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `reduction` | `number` | Reduction (dB) |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `threshold` | `slider` | `-24` | -60 – 0, step 1 | Threshold (dB) |
+| `ratio` | `slider` | `4` | 1 – 20, step 0.5 | Ratio |
+| `attack` | `slider` | `0.003` | 0 – 1, step 0.001 | Attack (s) |
+| `release` | `slider` | `0.25` | 0 – 1, step 0.01 | Release (s) |
+| `knee` | `slider` | `30` | 0 – 40, step 1 | Knee (dB) |
+
+---
+
+## Delay
+
+Add delay/echo effect
+
+### Info
+
+Adds a delay or echo effect to the audio signal. The feedback control determines how many times the delayed signal repeats, and the wet control blends between dry and delayed audio.
+
+**Tips:**
+- Set feedback below 0.5 for a clean slapback echo, or above 0.7 for long, building repeats.
+- Automate the delay time input for tape-style pitch warble effects.
+- Use a short delay (under 30ms) with no feedback to create a simple doubling or comb filter effect.
+
+**Works well with:** [Reverb](#reverb), [Gain](#gain), [Filter](#filter), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-delay` |
+| **Icon** | `repeat` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | delay, echo, feedback, repeat, effect |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `time` | `number` | Time |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `time` | `number` | `0.25` |  | Delay (s) |
+| `feedback` | `number` | `0.5` |  | Feedback |
+| `wet` | `number` | `0.5` |  | Wet |
+
+<!-- notes: audio-delay -->
+### Implementation
+Creates a feedback delay using `DelayNode` and `GainNode` for feedback routing. Wet/dry mixing combines original and delayed signals.
+<!-- /notes -->
+
+---
+
+## Distortion
+
+Waveshaping distortion / overdrive.
+
+### Info
+
+Adds harmonic distortion by waveshaping the signal. Amount controls how hard it is driven; Mix blends the distorted signal against the clean input.
+
+**Tips:**
+- Drive Amount from an envelope or LFO for evolving grit.
+- Lower the Mix for parallel distortion that keeps the original punch.
+
+**Works well with:** [Oscillator](#oscillator), [Filter](#filter), [Audio Output](#audio-output), [Bitcrusher](#bitcrusher)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-distortion` |
+| **Icon** | `flame` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | distortion, overdrive, fuzz, waveshaper, audio, effect |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `amount` | `number` | Amount |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `amount` | `slider` | `0.4` | 0 – 1, step 0.01 | Amount |
+| `wet` | `slider` | `1` | 0 – 1, step 0.01 | Mix |
+
+---
+
+## Envelope (ADSR)
+
+ADSR amplitude envelope
+
+### Info
+
+Generates a standard ADSR (Attack, Decay, Sustain, Release) amplitude envelope. When triggered, it ramps up through attack and decay to the sustain level, then ramps down on release. The envelope output can modulate volume, filter cutoff, or any other parameter.
+
+**Tips:**
+- Use a very short attack (under 5ms) for percussive sounds and longer values (50ms+) for pads.
+- Connect the value output to non-audio parameters like visual brightness for synced animations.
+- Pair with an oscillator and gain to build a basic subtractive synth voice from scratch.
+
+**Works well with:** [Oscillator](#oscillator), [Gain](#gain), [Filter](#filter), [Synth](#synth), [Beat Detect](#beat-detect)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `envelope` |
+| **Icon** | `trending-up` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger |
+| `release` | `trigger` | Release |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `envelope` | `audio` | Envelope |
+| `value` | `number` | Value |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `attack` | `slider` | `0.01` | 0.001 – 2, step 0.001 | Attack |
+| `decay` | `slider` | `0.1` | 0.001 – 2, step 0.001 | Decay |
+| `sustain` | `slider` | `0.5` | 0 – 1, step 0.01 | Sustain |
+| `release` | `slider` | `0.3` | 0.001 – 5, step 0.001 | Release |
+
+<!-- notes: envelope -->
+### Implementation
+Uses Web Audio `GainNode` with scheduled parameter automation for precise envelope timing. Can be used to modulate other audio parameters.
+<!-- /notes -->
+
+---
+
+## Envelope Editor
+
+Visual ADSR envelope with draggable curve control points
+
+### Info
+
+A visual ADSR envelope editor with draggable control points for shaping attack, decay, sustain, and release curves. Functions identically to the standard Envelope node but adds an interactive graphical display for intuitive editing.
+
+**Tips:**
+- Drag the control points directly on the curve for faster, more intuitive shaping than typing numbers.
+- Use this node in place of the plain Envelope when you want visual feedback during design.
+- Connect the value output to visual parameters for real-time envelope monitoring.
+
+**Works well with:** [Oscillator](#oscillator), [Gain](#gain), [Filter](#filter), [Synth](#synth), [Beat Detect](#beat-detect)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `envelope-visual` |
+| **Icon** | `trending-up` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger |
+| `release` | `trigger` | Release |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `envelope` | `audio` | Envelope |
+| `value` | `number` | Value |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `attack` | `number` | `0.01` | 0.001 – 2, step 0.001 | Attack |
+| `decay` | `number` | `0.1` | 0.001 – 2, step 0.001 | Decay |
+| `sustain` | `number` | `0.5` | 0 – 1, step 0.01 | Sustain |
+| `release` | `number` | `0.3` | 0.001 – 5, step 0.001 | Release |
+
+---
+
+## Filter
+
+Filter audio frequencies
+
+### Info
+
+A standard biquad filter that removes or emphasizes frequencies in the audio signal. Supports lowpass, highpass, bandpass, and notch modes. The Q parameter controls the sharpness of the filter curve around the cutoff frequency.
+
+**Tips:**
+- Automate the frequency input with an envelope or LFO for classic filter sweep effects.
+- Use bandpass mode with a high Q to isolate a narrow frequency band.
+- Chain two filters in series for a steeper rolloff (24 dB/octave instead of 12).
+
+**Works well with:** [Oscillator](#oscillator), [Gain](#gain), [Envelope (ADSR)](#envelope-adsr), [Audio Output](#audio-output), [SVF Filter](#svf-filter)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `filter` |
+| **Icon** | `sliders` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | filter, lowpass, highpass, bandpass, cutoff, resonance, eq, effect |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `frequency` | `number` | Freq |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `frequency` | `number` | `1000` |  | Frequency |
+| `Q` | `number` | `1` |  | Q |
+| `type` | `select` | `lowpass` | `lowpass`, `highpass`, `bandpass`, `notch` | Type |
+
+<!-- notes: filter -->
+### Implementation
+Creates a Web Audio `BiquadFilterNode` with the specified type and parameters.
+<!-- /notes -->
+
+---
+
+## Gain
+
+Adjust audio volume
+
+### Info
+
+Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain.
+
+**Tips:**
+- Connect an envelope output to the gain input for amplitude modulation.
+- Place a gain node right before audio output as a master volume control.
+- Use a gain of 0 as a quick mute, or connect an LFO for tremolo effects.
+
+**Works well with:** [Audio Output](#audio-output), [Oscillator](#oscillator), [Filter](#filter), [Envelope (ADSR)](#envelope-adsr), [Audio Player](#audio-player)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `gain` |
+| **Icon** | `volume-1` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | gain, volume, level, amplitude, amp, loudness |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `gain` | `number` | Gain |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `gain` | `number` | `1` |  | Gain |
+
+<!-- notes: gain -->
+### Implementation
+Creates a Web Audio `GainNode`. Gain of 0 = silence, 1 = unity, 2 = double amplitude.
+<!-- /notes -->
+
+---
+
+## Mouth Calibrate
+
+Records your mouth on a few vowels so Mouth Voice reads your face, not an average one
+
+### Info
+
+Teaches Mouth Voice your mouth. Turn on Calibrate Now (or pulse Start) and follow the Prompt: relax, then say and hold AH, EE, OO, OH and EH. Each shape is held for a moment while the node averages what the camera sees. The result is saved inside the node, so it stays with the flow, and comes out of Calibration: wire it into Mouth Voice. Run it again any time (new lighting, different person).
+
+**Tips:**
+- Wire Prompt into a Tracking Overlay Label so the instructions show over the video (it goes empty once calibrated).
+- Exaggerate a little and keep your head still while each shape is held.
+- Wire the same Landmarks into both nodes: calibration and playing must see the same features.
+
+**Works well with:** [Mouth Voice](#mouth-voice), [Face Mesh](./ai.md#face-mesh), [Tracking Overlay](./visual.md#tracking-overlay)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `mouth-calibrate` |
+| **Icon** | `scan-face` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | calibrate, mouth, face, vowel, voice, mediapipe, training |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `blendshapes` | `data` | Face Blendshapes |
+| `landmarks` | `data` | Face Landmarks |
+| `video` | `video` | Video (tongue reading) |
+| `start` | `trigger` | Start |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `calibration` | `data` | Calibration |
+| `prompt` | `string` | Prompt |
+| `progress` | `number` | Progress |
+| `calibrated` | `boolean` | Calibrated |
+| `done` | `trigger` | Done |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `calibrate` | `toggle` | `false` |  | Calibrate Now: Turn on to start the guided run; it switches itself off when done. |
+| `holdSeconds` | `slider` | `1.5` | 0.8 – 4, step 0.1 | Hold Each Shape (s) |
+| `readTongue` | `toggle` | `false` |  | Record Tongue (experimental): Also record the tongue reading; match it with Read Tongue on in Mouth Voice. |
+| `saved` | `text` | `""` |  | Saved Calibration: Filled in by the run. Clear it to forget the calibration. |
+
+---
+
+## Mouth Voice
+
+Your mouth shape becomes a voice: face tracking picks the vowel you are making and the articulatory voice sings it
+
+### Info
+
+Mime and it speaks. Feed it MediaPipe Face blendshapes and it reads your mouth as three numbers: how open, how rounded (pucker) and how spread (smile). The nearest vowel (ee, ih, ay, eh, a, ah, uh, aw, oh, oo) is what the articulatory voice sings, morphing between them at your speed, while the voice’s own jaw, lips and tongue follow your mouth between vowels. Lip gestures add consonants: hum (m), puff then open (p), hum then open (b), oo opening fast (w), lower lip under the teeth (v), funnelled lips with teeth showing (sh), tongue out (th). Wire Face Landmarks too for a sharper reading of lip opening and width, and a Calibration from Mouth Calibrate to match YOUR mouth instead of an average one.
+
+**Tips:**
+- Basic: Webcam → MediaPipe Face → Blendshapes into Face Blendshapes, Audio on to an Audio Output.
+- Better: also wire Face → Landmarks, and add a Mouth Calibrate node: run it once (relax, ah, ee, oo, oh, eh) and wire its Calibration in.
+- Shapes read differently on every face. Uncalibrated, raise Mouth Sensitivity if the vowel rarely leaves "uh", lower it if it jumps to "ah".
+- Read Tongue From Video is a rough guess from the colours inside your mouth; it helps ee vs eh in good light and does little in dim light.
+- Wire a pitch into Note (a Keyboard, or eyebrows through a Remap and Scale Quantize) to sing with your mouth.
+
+**Works well with:** [Face Mesh](./ai.md#face-mesh), [Mouth Calibrate](#mouth-calibrate), [Tracking Overlay](./visual.md#tracking-overlay), [Scale Quantize](./timing.md#scale-quantize), [Bellows Reverb](#bellows-reverb), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `bellows-mouth-voice` |
+| **Icon** | `mic` |
+| **Version** | 2.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | bellows, voice, vocal, mouth, lip, face, vowel, ipa, puppet, mime, articulatory, mediapipe, calibrate |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `blendshapes` | `data` | Face Blendshapes |
+| `landmarks` | `data` | Face Landmarks (sharper) |
+| `calibration` | `data` | Calibration |
+| `video` | `video` | Video (tongue reading) |
+| `note` | `number` | Note |
+| `gate` | `boolean` | Gate (override) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `ipa` | `string` | Sound (IPA) |
+| `word` | `string` | Sound (as in…) |
+| `open` | `number` | Open |
+| `round` | `number` | Round |
+| `spread` | `number` | Spread |
+| `tongue` | `number` | Tongue Height |
+| `calibrated` | `boolean` | Calibrated |
+| `sounding` | `boolean` | Sounding |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `voicing` | `select` | `open` | `open`, `face`, `gate` | Sound When |
+| `threshold` | `slider` | `0.1` | 0.02 – 0.5, step 0.01 | Open Threshold |
+| `sensitivity` | `slider` | `1.2` | 0.5 – 3, step 0.05 | Mouth Sensitivity |
+| `follow` | `slider` | `0.6` | 0 – 1, step 0.05 | Follow Mouth Exactly: How far the voice’s jaw, lips and tongue follow your exact shape between vowels (0 = clean vowels only). |
+| `glide` | `slider` | `0.08` | 0.01 – 0.4, step 0.01 | Morph Speed (s) |
+| `consonants` | `toggle` | `true` |  | Lip Consonants (p b m w v sh th): Puffed cheeks then open = p; hum then open = b; oo opening fast = w; funnelled lips with teeth showing = sh. |
+| `readTongue` | `toggle` | `false` |  | Read Tongue From Video (experimental): Looks inside the open mouth for how high the tongue sits. Needs Video and Landmarks wired and light on your face. |
+| `baseNote` | `number` | `57` | 24 – 96, step 1 | Note (if unwired) |
+| `voice` | `select` | `pop-female` | `narrator-male`, `narrator-female`, `child`, `bass`, `baritone`, `tenor`, `contralto`, `mezzo`, … (14) | Voice |
+| `accent` | `select` | `general-american` | `general-american`, `canadian`, `californian`, `new-york`, `boston`, `inland-north`, `southern-us`, `received-pronunciation`, … (31) | Accent |
+| `shape` | `select` | `neutral` | `neutral`, `smile`, `pout`, `operatic`, `belt`, `nasal`, `muffled`, `tense`, … (10) | Mouth Posture |
+| `dictionary` | `toggle` | `true` |  | Dictionary Pronunciation: Pronounce words with the CMU Pronouncing Dictionary (124k words) so vowels, stress and irregular words sound right — e.g. "beautiful", "island", the schwa in "listen". Loads ~570 KB once. Off: letter-to-sound rules only (~77% of words exact). Tip: write /IPA/ between slashes to set any word's sounds directly. |
+| `mouth` | `toggle` | `true` |  | Mouth Outputs: Read the jaw / lips / tongue as it plays (up to 8 voices at once). |
+| `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Oscillator
+
+Generate audio waveform
+
+### Info
+
+Generates a continuous audio waveform at a specified frequency. Supports sine, square, triangle, and sawtooth shapes. This is a fundamental building block for synthesis, test tones, and modulation sources.
+
+**Tips:**
+- Use sine for pure tones and sub-bass; use sawtooth for harmonically rich leads and basses.
+- Connect the frequency input from a MIDI node or envelope to play melodic pitches.
+- Detune two oscillators slightly against each other for a thick, chorused sound.
+
+**Works well with:** [Gain](#gain), [Filter](#filter), [Envelope (ADSR)](#envelope-adsr), [Audio Output](#audio-output), [Audio Analyzer](#audio-analyzer)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `oscillator` |
+| **Icon** | `waves` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | oscillator, osc, tone, sine, square, saw, triangle, synth, generator |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `frequency` | `number` | Freq |
+| `detune` | `number` | Detune |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `frequency` | `number` | Freq |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `frequency` | `number` | `440` |  | Frequency |
+| `detune` | `number` | `0` |  | Detune |
+| `waveform` | `select` | `sine` | `sine`, `square`, `triangle`, `sawtooth` | Waveform |
+| `volume` | `number` | `-6` |  | Volume (dB) |
+
+<!-- notes: oscillator -->
+### Implementation
+Creates a Web Audio `OscillatorNode` connected to a `GainNode` for volume control.
+<!-- /notes -->
+
+---
+
+## Parametric EQ
+
+3-band parametric equalizer with visual frequency response and draggable bands
+
+### Info
+
+A 3-band parametric equalizer with a visual frequency response display and draggable band controls. Each band has independent frequency, gain, and Q settings for precise tonal shaping across the low, mid, and high ranges.
+
+**Tips:**
+- Drag the band handles in the visual display for quick, intuitive adjustments.
+- Cut narrow bands (high Q, negative gain) to remove problem frequencies rather than boosting others.
+- Use gentle broad boosts (low Q, small positive gain) for overall tonal warmth or brightness.
+
+**Works well with:** [Audio Player](#audio-player), [Gain](#gain), [Audio Output](#audio-output), [Reverb](#reverb), [Filter](#filter)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `parametric-eq` |
+| **Icon** | `sliders-horizontal` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `freq1` | `number` | `200` | 20 – 20000, step 1 | Freq 1 |
+| `gain1` | `number` | `0` | -24 – 24, step 0.1 | Gain 1 |
+| `q1` | `number` | `1` | 0.1 – 10, step 0.1 | Q 1 |
+| `freq2` | `number` | `1000` | 20 – 20000, step 1 | Freq 2 |
+| `gain2` | `number` | `0` | -24 – 24, step 0.1 | Gain 2 |
+| `q2` | `number` | `1` | 0.1 – 10, step 0.1 | Q 2 |
+| `freq3` | `number` | `5000` | 20 – 20000, step 1 | Freq 3 |
+| `gain3` | `number` | `0` | -24 – 24, step 0.1 | Gain 3 |
+| `q3` | `number` | `1` | 0.1 – 10, step 0.1 | Q 3 |
+
+<!-- notes: parametric-eq -->
+### Controls (per band, 3 bands)
+| Control | Type | Default | Props | Description |
+|---------|------|---------|-------|-------------|
+| `freqN` | `number` | varies | min: 20, max: 20000 | Band frequency |
+| `gainN` | `number` | `0` | min: -24, max: 24 | Band gain (dB) |
+| `qN` | `number` | `1` | min: 0.1, max: 10 | Band Q factor |
+
+### Implementation
+Custom UI with visual frequency response curve and draggable band markers. Uses three `BiquadFilterNode`s in series for each band.
+<!-- /notes -->
+
+---
+
+## Pitch Detect
+
+Detect pitch from audio input
+
+### Info
+
+Analyzes an audio signal to estimate its fundamental pitch. Outputs the detected frequency in Hz, the musical note name, octave number, MIDI note value, and a confidence score indicating detection reliability.
+
+**Tips:**
+- Narrow the min/max frequency range to improve accuracy for a known instrument or voice.
+- Use the confidence output to gate downstream processing so only strong detections pass through.
+- Feed the MIDI output into a synth node to create a pitch-following harmonizer.
+
+**Works well with:** [Audio Player](#audio-player), [Audio Analyzer](#audio-analyzer), [Synth](#synth), [Oscillator](#oscillator)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `pitch-detect` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `frequency` | `number` | Frequency (Hz) |
+| `note` | `string` | Note |
+| `octave` | `number` | Octave |
+| `midi` | `number` | MIDI |
+| `confidence` | `number` | Confidence |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `minFreq` | `number` | `50` | 20 – 1000, step 1 | Min Freq |
+| `maxFreq` | `number` | `2000` | 100 – 10000, step 1 | Max Freq |
+
+<!-- notes: pitch-detect -->
+### Implementation
+Uses autocorrelation-based pitch detection (YIN algorithm or similar) on the audio signal's time-domain data.
+<!-- /notes -->
+
+---
+
+## Poly Voice
+
+Plays a chord — a MIDI-note array — as simultaneous bellowsjs voices
+
+### Info
+
+The polyphonic counterpart to the Bellows Instrument: it takes a Notes array (a chord) and plays every note at once on one bellowsjs voice, so harmony from a Chord or Progression node actually sounds as a chord. Pick a preset or a manual engine, just like Bellows Instrument. Trigger fires the whole chord as a one-shot; Gate sustains it until Gate goes low. Wire Chord.notes or Progression.notes into Notes and a clock into Trigger (or a held Gate).
+
+**Tips:**
+- Feed Chord or Progression’s Notes output straight in — no arpeggiator needed to hear a chord.
+- Trigger plays the chord as a one-shot; hold Gate high to sustain it.
+- Pick a polyphonic engine (additive, va, fm, modal…) so all voices ring together.
+
+**Works well with:** [Chord](./timing.md#chord), [Progression](./timing.md#progression), [Metronome](./timing.md#metronome), [Bellows Instrument](#bellows-instrument), [Scale Quantize](./timing.md#scale-quantize)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `poly-voice` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | poly, chord, polyphony, bellows, harmony, voice |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `notes` | `data` | Notes |
+| `velocity` | `number` | Velocity |
+| `gate` | `boolean` | Gate |
+| `trigger` | `trigger` | Trigger |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `preset` | `select` | `""` | ``, `nylon-guitar`, `steel-guitar`, `twelve-string`, `muted-electric`, `clean-electric`, `bass-guitar`, `banjo`, … (51) | Preset: A ready-made instrument, or Manual to build your own from an engine. |
+| `m_tone` | `slider` | `0` | -1 – 1, step 0.01 | Tone (darker ↔ brighter): Shades the preset: 0 is the instrument as voiced. Shown when `preset` isn't ``. |
+| `m_attack` | `slider` | `0` | -1 – 1, step 0.01 | Attack (snappier ↔ softer) Shown when `preset` isn't ``. |
+| `m_release` | `slider` | `0` | -1 – 1, step 0.01 | Release (shorter ↔ longer) Shown when `preset` isn't ``. |
+| `m_length` | `slider` | `0` | -1 – 1, step 0.01 | Length (shorter ↔ longer ring) Shown when `preset` isn't ``. |
+| `m_vibrato` | `slider` | `0` | 0 – 1, step 0.01 | Vibrato: Bowed strings and voices. Shown when `preset` isn't ``. |
+| `engine` | `select` | `additive` | `va`, `fm`, `additive`, `wavetable`, `pluck`, `string`, `tube`, `modal`, … (17) | Engine Shown when `preset` is ``. |
+| `p_va_shape` | `select` | `0` | `0`, `1`, `2`, `3` | Waveform Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_detune` | `number` | `7` | 0 – 100, step 0.1 | Detune (cents) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_sub` | `number` | `0` | 0 – 1, step 0.001 | Sub Oscillator Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_cutoff` | `number` | `9000` | 20 – 20000, step 1 | Cutoff (Hz) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_resonance` | `number` | `0.2` | 0 – 1, step 0.001 | Resonance Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_filterType` | `select` | `0` | `0`, `1` | Filter Type Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_envAmount` | `number` | `0` | -6 – 6, step 0.01 | Filter Env Amount (oct) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_attack` | `number` | `0.005` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_decay` | `number` | `0.1` | 0 – 10, step 0.001 | Decay (s) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_sustain` | `number` | `0.8` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_release` | `number` | `0.2` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `va` and `preset` is ``. |
+| `p_va_fAttack` | `number` | `0.003` | 0 – 10, step 0.001 | Filter Attack (s) Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_fDecay` | `number` | `0.15` | 0 – 10, step 0.001 | Filter Decay (s) Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_fSustain` | `number` | `0.5` | 0 – 1, step 0.001 | Filter Sustain Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_fRelease` | `number` | `0.2` | 0 – 10, step 0.001 | Filter Release (s) Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_drift` | `number` | `0` | 0 – 1, step 0.001 | Analog Drift Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_velLevel` | `number` | `0.5` | 0 – 1, step 0.001 | Velocity → Level Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_va_velFilter` | `number` | `0` | 0 – 4, step 0.001 | Velocity → Cutoff (oct) Shown when `engine` is `va` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_ops` | `number` | `4` | 2 – 6, step 1 | Operators Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_algorithm` | `number` | `1` | 1 – 8, step 1 | Algorithm Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_feedback` | `number` | `0` | 0 – 1, step 0.001 | Feedback Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_brightness` | `number` | `0.5` | 0 – 2, step 0.001 | Brightness Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_attack` | `number` | `0.003` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_decay` | `number` | `0.3` | 0 – 10, step 0.001 | Decay (s) Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_sustain` | `number` | `0.7` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_release` | `number` | `0.3` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `fm` and `preset` is ``. |
+| `p_fm_mAttack` | `number` | `0.002` | 0 – 10, step 0.001 | Mod Attack (s) Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_mDecay` | `number` | `0.4` | 0 – 10, step 0.001 | Mod Decay (s) Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_mSustain` | `number` | `0.5` | 0 – 1, step 0.001 | Mod Sustain Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_fm_mRelease` | `number` | `0.2` | 0 – 10, step 0.001 | Mod Release (s) Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
+| `p_additive_morph` | `number` | `0` | 0 – 1, step 0.001 | Partial Morph Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_inharm` | `number` | `0` | 0 – 0.02, step 0.000009999999999999999 | Inharmonicity Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_decay` | `number` | `2` | 0.01 – 20, step 0.001 | Partial Decay (s) Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_rolloff` | `number` | `0.8` | 0.3 – 1, step 0.00009999999999999999 | Partial Rolloff Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_attack` | `number` | `0.002` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_release` | `number` | `0.3` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_gain` | `number` | `1` | 0 – 2, step 0.001 | Engine Gain Shown when `engine` is `additive` and `preset` is `` and `advanced` is `true`. |
+| `p_wavetable_position` | `number` | `0` | 0 – 1, step 0.001 | Table Position Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_scanRate` | `number` | `0.5` | 0 – 20, step 0.001 | Scan Rate (Hz) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_scanDepth` | `number` | `0` | 0 – 1, step 0.001 | Scan Depth Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_envToPosition` | `number` | `0` | -1 – 1, step 0.001 | Envelope → Position Shown when `engine` is `wavetable` and `preset` is `` and `advanced` is `true`. |
+| `p_wavetable_attack` | `number` | `0.005` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_decay` | `number` | `0.1` | 0 – 10, step 0.001 | Decay (s) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_sustain` | `number` | `0.8` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_release` | `number` | `0.2` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_filter` | `number` | `0` | 0 – 1, step 0.001 | Filter Amount Shown when `engine` is `wavetable` and `preset` is `` and `advanced` is `true`. |
+| `p_wavetable_cutoff` | `number` | `8000` | 20 – 20000, step 1 | Cutoff (Hz) Shown when `engine` is `wavetable` and `preset` is ``. |
+| `p_wavetable_resonance` | `number` | `0.1` | 0 – 1, step 0.001 | Resonance Shown when `engine` is `wavetable` and `preset` is `` and `advanced` is `true`. |
+| `p_pluck_damp` | `number` | `0.35` | 0 – 1, step 0.001 | Damping Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_pickPos` | `number` | `0.28` | 0 – 0.95, step 0.00009999999999999999 | Pick Position Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_exciteType` | `select` | `0` | `0`, `1` | Excitation Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_decay` | `number` | `2.5` | 0.05 – 20, step 0.001 | Decay (s) Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_level` | `number` | `0.9` | 0 – 1, step 0.001 | Level Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_string_damp` | `number` | `0.35` | 0 – 1, step 0.001 | Damping Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_sustain` | `number` | `0.6` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_dispersion` | `number` | `0` | 0 – 1, step 0.001 | Stiffness Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_bow` | `number` | `0` | 0 – 1, step 0.001 | Bowing Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_bowPressure` | `number` | `0.5` | 0 – 1, step 0.001 | Bow Pressure Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_bowSpeed` | `number` | `0.5` | 0 – 1, step 0.001 | Bow Speed Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_level` | `number` | `0.9` | 0 – 1, step 0.001 | Level Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_body` | `number` | `0` | 0 – 1, step 0.001 | Body Resonance Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_bodySize` | `number` | `0` | 0 – 1, step 0.001 | Body Size Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_bowNoise` | `number` | `0` | 0 – 1, step 0.001 | Bow Noise Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_attackBite` | `number` | `0` | 0 – 1, step 0.001 | Attack Bite Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_vibRate` | `number` | `6.1` | 3 – 9, step 0.001 | Vibrato Rate (Hz) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_vibDepth` | `number` | `0` | 0 – 50, step 0.01 | Vibrato Depth (cents) Shown when `engine` is `string` and `preset` is ``. |
+| `p_string_vibOnset` | `number` | `0.3` | 0 – 1, step 0.001 | Vibrato Onset (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_bowPos` | `number` | `0.11` | 0.06 – 0.2, step 0.00009999999999999999 | Bow Position Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_dynamics` | `number` | `0` | 0 – 1, step 0.001 | Dynamics Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_polDetune` | `number` | `0` | 0 – 5, step 0.001 | Polarization Detune (cents) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_glide` | `number` | `0.03` | 0 – 0.5, step 0.00009999999999999999 | Glide (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_legatoScratch` | `number` | `0.15` | 0 – 1, step 0.001 | Legato Scratch Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_tube_breath` | `number` | `0.85` | 0 – 1, step 0.001 | Breath Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_noise` | `number` | `0.1` | 0 – 1, step 0.001 | Noise Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_level` | `number` | `0.7` | 0 – 1, step 0.001 | Level Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_glide` | `number` | `0.03` | 0 – 0.5, step 0.00009999999999999999 | Glide (s) Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_legatoScratch` | `number` | `0.15` | 0 – 1, step 0.001 | Legato Scratch Shown when `engine` is `tube` and `preset` is ``. |
+| `p_modal_material` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Material Shown when `engine` is `modal` and `preset` is ``. |
+| `p_modal_decay` | `number` | `2` | 0.05 – 30, step 0.001 | Decay (s) Shown when `engine` is `modal` and `preset` is ``. |
+| `p_modal_brightness` | `number` | `0.5` | 0 – 1, step 0.001 | Brightness Shown when `engine` is `modal` and `preset` is ``. |
+| `p_modal_strikeHardness` | `number` | `0.6` | 0 – 1, step 0.001 | Strike Hardness Shown when `engine` is `modal` and `preset` is ``. |
+| `p_modal_level` | `number` | `0.6` | 0 – 1, step 0.001 | Level Shown when `engine` is `modal` and `preset` is ``. |
+| `p_westcoast_foldAmount` | `number` | `0.35` | 0 – 1, step 0.001 | Fold Amount Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_foldStages` | `number` | `2` | 1 – 6, step 1 | Fold Stages Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_foldEnv` | `number` | `0.5` | 0 – 1, step 0.001 | Fold Envelope Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_lpgColor` | `number` | `0.7` | 0 – 1, step 0.001 | Low-Pass Gate Color Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_lpgDecay` | `number` | `0.5` | 0.02 – 5, step 0.00009999999999999999 | Low-Pass Gate Decay (s) Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_level` | `number` | `0.8` | 0 – 1, step 0.001 | Level Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_formant_vowel` | `number` | `0` | 0 – 4, step 0.001 | Vowel (a → e → i → o → u) Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_breath` | `number` | `0.1` | 0 – 1, step 0.001 | Breath Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_vibratoRate` | `number` | `5` | 0 – 12, step 0.01 | Vibrato Rate (Hz) Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_vibratoDepth` | `number` | `0.25` | 0 – 2, step 0.001 | Vibrato Depth (semitones) Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_shape` | `select` | `0` | `0`, `1` | Source Shown when `engine` is `formant` and `preset` is ``. |
+| `p_formant_level` | `number` | `1` | 0 – 2, step 0.001 | Level Shown when `engine` is `formant` and `preset` is ``. |
+| `p_harmonic_brightness` | `number` | `0.5` | 0 – 1, step 0.001 | Brightness Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_evenOdd` | `number` | `0.5` | 0 – 1, step 0.001 | Even / Odd Harmonics Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_formantShift` | `number` | `1` | 0.25 – 4, step 0.00009999999999999999 | Formant Shift Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_noiseMix` | `number` | `0.1` | 0 – 1, step 0.001 | Noise Mix Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_noiseColor` | `number` | `2` | 0.25 – 16, step 0.001 | Noise Color Shown when `engine` is `harmonic` and `preset` is `` and `advanced` is `true`. |
+| `p_harmonic_portamento` | `number` | `0` | 0 – 4, step 0.001 | Portamento (s) Shown when `engine` is `harmonic` and `preset` is `` and `advanced` is `true`. |
+| `p_harmonic_attack` | `number` | `0.01` | 0.001 – 4, step 0.00009999999999999999 | Attack (s) Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_release` | `number` | `0.3` | 0.01 – 8, step 0.00009999999999999999 | Release (s) Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_level` | `number` | `0.8` | 0 – 1, step 0.001 | Level Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_noise_color` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Noise Color Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_filterMode` | `select` | `0` | `0`, `1`, `2` | Filter Mode Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_cutoff` | `number` | `2000` | 20 – 20000, step 1 | Cutoff (Hz) Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_resonance` | `number` | `0.1` | 0 – 1, step 0.001 | Resonance Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_envAmount` | `number` | `0` | -6 – 6, step 0.01 | Filter Env Amount (oct) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_keyTrack` | `number` | `0` | 0 – 1, step 0.001 | Key Tracking Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_attack` | `number` | `0.002` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_decay` | `number` | `0.15` | 0 – 10, step 0.001 | Decay (s) Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_sustain` | `number` | `0.3` | 0 – 1, step 0.001 | Sustain Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_release` | `number` | `0.1` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `noise` and `preset` is ``. |
+| `p_noise_fAttack` | `number` | `0.001` | 0 – 10, step 0.001 | Filter Attack (s) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_fDecay` | `number` | `0.12` | 0 – 10, step 0.001 | Filter Decay (s) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_fSustain` | `number` | `0` | 0 – 1, step 0.001 | Filter Sustain Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_noise_fRelease` | `number` | `0.1` | 0 – 10, step 0.001 | Filter Release (s) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
+| `p_kick_clickTune` | `number` | `6` | 1 – 16, step 1 | Click Pitch Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_pitchDecay` | `number` | `0.05` | 0.005 – 0.5, step 0.000009999999999999999 | Pitch Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_decay` | `number` | `0.4` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_drive` | `number` | `2` | 0 – 10, step 0.01 | Drive Shown when `engine` is `kick` and `preset` is ``. |
+| `p_snare_tone` | `number` | `0.5` | 0 – 1, step 0.001 | Tone Shown when `engine` is `snare` and `preset` is ``. |
+| `p_snare_decay` | `number` | `0.18` | 0.05 – 1, step 0.000009999999999999999 | Decay (s) Shown when `engine` is `snare` and `preset` is ``. |
+| `p_snare_snap` | `number` | `0.15` | 0.02 – 1, step 0.000009999999999999999 | Snap (s) Shown when `engine` is `snare` and `preset` is ``. |
+| `p_hat_decay` | `number` | `0.08` | 0.02 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `hat` and `preset` is ``. |
+| `p_hat_tone` | `number` | `1` | 0.2 – 2, step 0.001 | Tone Shown when `engine` is `hat` and `preset` is ``. |
+| `p_clap_decay` | `number` | `0.25` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `clap` and `preset` is ``. |
+| `p_clap_spread` | `number` | `0.012` | 0.005 – 0.05, step 0.000001 | Spread (s) Shown when `engine` is `clap` and `preset` is ``. |
+| `p_clap_tone` | `number` | `1200` | 400 – 4000, step 0.1 | Tone (Hz) Shown when `engine` is `clap` and `preset` is ``. |
+| `p_tom_decay` | `number` | `0.35` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `tom` and `preset` is ``. |
+| `p_tom_sweep` | `number` | `0.08` | 0.01 – 0.5, step 0.000009999999999999999 | Pitch Sweep (s) Shown when `engine` is `tom` and `preset` is ``. |
+| `p_tom_noise` | `number` | `0.15` | 0 – 1, step 0.001 | Noise Shown when `engine` is `tom` and `preset` is ``. |
+| `advanced` | `toggle` | `false` |  | Show All Parameters Shown when `preset` is ``. |
+| `insertFx` | `select` | `""` | ``, `filter`, `delay`, `tapeDelay`, `multitap`, `chorus`, `flanger`, `phaser`, … (23) | Insert Effect Shown when `preset` is ``. |
+| `fxParams` | `text` | `""` |  | Effect Settings (k=v) Shown when `preset` is `` and `insertFx` isn't ``. |
+| `params` | `text` | `""` |  | Raw Engine Params (k=v) Shown when `preset` is ``. |
+| `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Reverb
+
+Add reverb effect
+
+### Info
+
+Simulates the reflections of a physical space by applying a reverb tail to the audio signal. The decay control sets how long the reverb rings out, and the wet control blends between dry and reverberant audio.
+
+**Tips:**
+- Keep wet below 0.3 for subtle room ambience, or push above 0.7 for atmospheric wash effects.
+- Increase pre-delay slightly to preserve transient clarity before the reverb tail begins.
+- Place reverb after delay in the signal chain for a cleaner echo-into-space effect.
+
+**Works well with:** [Delay](#delay), [Gain](#gain), [Audio Output](#audio-output), [Filter](#filter)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `reverb` |
+| **Icon** | `waves` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | reverb, room, space, ambience, hall, echo, effect |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio (required) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `decay` | `slider` | `1.5` | 0.1 – 10, step 0.1 | Decay |
+| `wet` | `slider` | `0.5` | 0 – 1, step 0.01 | Wet |
+| `preDelay` | `slider` | `0.01` | 0 – 0.1, step 0.001 | Pre-Delay |
+
+<!-- notes: reverb -->
+### Implementation
+Generates impulse response programmatically or uses `ConvolverNode` with a synthesized IR based on decay time.
+<!-- /notes -->
+
+---
+
+## SVF Filter
+
+State Variable Filter with multiple outputs
+
+### Info
+
+A state variable filter that provides simultaneous lowpass, highpass, bandpass, and notch outputs from a single input. This lets you tap multiple filter shapes at once without duplicating nodes. Includes a drive control for mild saturation.
+
+**Tips:**
+- Use the bandpass output for vocal or instrument isolation in a specific frequency range.
+- Increase drive for warm saturation before the filter stage.
+- Modulate the cutoff input with an LFO or envelope for evolving timbral movement.
+
+**Works well with:** [Oscillator](#oscillator), [Gain](#gain), [Envelope (ADSR)](#envelope-adsr), [Filter](#filter), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `svf-filter` |
+| **Icon** | `filter` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `cutoff` | `number` | Cutoff |
+| `resonance` | `number` | Resonance |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `lowpass` | `audio` | Lowpass |
+| `highpass` | `audio` | Highpass |
+| `bandpass` | `audio` | Bandpass |
+| `notch` | `audio` | Notch |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `cutoff` | `number` | `1000` | 20 – 20000, step 1 | Cutoff (Hz) |
+| `resonance` | `slider` | `0.5` | 0 – 1, step 0.01 | Resonance |
+| `drive` | `slider` | `0` | 0 – 2, step 0.01 | Drive |
+
+<!-- notes: svf-filter -->
+### Implementation
+Implements a state variable filter topology using Web Audio API, providing all four filter responses simultaneously from a single filter.
+<!-- /notes -->
 
 ---
 
 ## Synth
 
-Polyphonic synthesizer with multiple instrument presets.
+Easy synthesizer: pick an instrument and play it with notes (bellows engine)
 
 ### Info
 
-An all-in-one synthesizer that responds to MIDI note, velocity, and gate inputs. Includes six instrument presets ranging from simple sine to moog bass, piano, organ, pluck, and pad. Each preset exposes relevant parameters like filter cutoff, brightness, and voice count.
+The easy synthesizer. Pick an instrument and play it from a Keyboard, MIDI, a sequencer or any note source: Gate holds a note while high, Trigger plays a short one. Sine, Moog Bass, Warm Pad and Pluck follow the envelope and filter knobs; the rest (electric piano, organ, guitar, harp, cello, flute, brass, mallets, bell, choir, leads) are modelled bellows instruments, shaded by Tone, Attack, Release, Length and Vibrato dials (whichever the instrument responds to; centred = as designed). Wire Audio to an Audio Output to hear it. For every engine and parameter, use Bellows Instrument.
 
 **Tips:**
-- Use the gate input for held notes and the trigger input for one-shot percussive hits.
-- Switch to the moog preset and lower the cutoff for classic acid bass lines.
-- Increase voices and detune on the pad preset for wide, lush chord textures.
+- Changing notes while the gate stays high glides the voice to the new note, so legato playing never leaves a note hanging.
+- Moog Bass: lower Cutoff and raise Resonance and Filter Env for acid squelch.
+- Add Bellows Reverb between Synth and Audio Output for space.
 
-**Works well with:** MIDI Input, Envelope (ADSR), Audio Output, Reverb, Gain
+**Works well with:** [Keyboard](./inputs.md#keyboard), [MIDI Input](./inputs.md#midi-input), [Step Sequencer](./timing.md#step-sequencer), [Audio Output](#audio-output), [Bellows Reverb](#bellows-reverb), [Bellows Instrument](#bellows-instrument)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `synth` |
 | **Icon** | `music` |
-| **Version** | 1.0.0 |
-| **Custom UI** | Yes (`SynthNode.vue`) |
+| **Version** | 2.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | synth, instrument, keyboard, bellows, piano, bass, pad |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `note` | `number` | MIDI note number (0-127) |
-| `velocity` | `number` | Note velocity (0-127) |
-| `gate` | `boolean` | Note gate (true=on, false=off) |
-| `trigger` | `trigger` | Alternative note trigger |
+| `note` | `number` | Note |
+| `velocity` | `number` | Velocity |
+| `gate` | `boolean` | Gate |
+| `trigger` | `trigger` | Trigger |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `audio` | `audio` | Audio output |
+| `audio` | `audio` | Audio |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `instrument` | `select` | `sine` | options: sine, moog, piano, organ, pluck, pad | Instrument preset |
-| `volume` | `number` | `-6` | min: -60, max: 0 | Volume (dB) |
-| `attack` | `number` | `0.01` | min: 0.001, max: 2 | Attack time (s) |
-| `decay` | `number` | `0.1` | min: 0.001, max: 2 | Decay time (s) |
-| `sustain` | `number` | `0.7` | min: 0, max: 1 | Sustain level |
-| `release` | `number` | `0.3` | min: 0.001, max: 5 | Release time (s) |
-| `cutoff` | `number` | `2000` | min: 20, max: 20000 | Filter cutoff (Hz, Moog) |
-| `resonance` | `number` | `1` | min: 0.1, max: 30 | Filter resonance (Moog) |
-| `filterEnv` | `number` | `0.5` | min: 0, max: 1 | Filter envelope amount (Moog) |
-| `brightness` | `number` | `0.5` | min: 0, max: 1 | Pluck brightness |
-| `damping` | `number` | `0.5` | min: 0, max: 1 | Pluck damping |
-| `detune` | `number` | `10` | min: 0, max: 50 | Voice detune (Pad) |
-| `voices` | `number` | `3` | min: 1, max: 8 | Voice count (Pad) |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `instrument` | `select` | `sine` | `sine`, `moog`, `pad`, `pluck`, `piano`, `organ`, `guitar`, `harp`, … (18) | Instrument |
+| `volume` | `number` | `-6` | -60 – 6, step 1 | Volume |
+| `attack` | `number` | `0.01` | 0.001 – 4, step 0.001 | Attack |
+| `decay` | `number` | `0.2` | 0.001 – 4, step 0.001 | Decay |
+| `sustain` | `number` | `0.7` | 0 – 1, step 0.01 | Sustain |
+| `release` | `number` | `0.4` | 0.001 – 8, step 0.001 | Release |
+| `cutoff` | `number` | `2000` | 20 – 20000, step 1 | Cutoff |
+| `resonance` | `number` | `1` | 0.1 – 30, step 0.1 | Resonance |
+| `filterEnv` | `number` | `0.5` | 0 – 1, step 0.01 | Filter Env |
+| `brightness` | `number` | `0.5` | 0 – 1, step 0.01 | Brightness |
+| `damping` | `number` | `0.5` | 0 – 1, step 0.01 | Damping |
+| `detune` | `number` | `10` | 0 – 50, step 1 | Detune |
+| `m_tone` | `slider` | `0` | -1 – 1, step 0.01 | Tone (darker ↔ brighter): Shades the preset: 0 is the instrument as voiced. |
+| `m_attack` | `slider` | `0` | -1 – 1, step 0.01 | Attack (snappier ↔ softer) |
+| `m_release` | `slider` | `0` | -1 – 1, step 0.01 | Release (shorter ↔ longer) |
+| `m_length` | `slider` | `0` | -1 – 1, step 0.01 | Length (shorter ↔ longer ring) |
+| `m_vibrato` | `slider` | `0` | 0 – 1, step 0.01 | Vibrato: Bowed strings and voices. |
+
+<!-- notes: synth -->
 ### Implementation
 Polyphonic synth using Tone.js. Connects directly to Keyboard node for MIDI-style input. Each instrument preset uses different synthesis techniques:
 - **sine**: Pure sine wave with ADSR envelope
@@ -728,3 +2481,57 @@ Polyphonic synth using Tone.js. Connects directly to Keyboard node for MIDI-styl
 - **organ**: Additive Hammond-style organ
 - **pluck**: Karplus-Strong physical modeling
 - **pad**: Detuned multi-voice pad
+<!-- /notes -->
+
+---
+
+## Wavetable
+
+Wavetable oscillator with drawable/editable waveform
+
+### Info
+
+A wavetable oscillator that lets you select from preset waveforms or draw a custom waveshape. The drawn waveform is stored as a wavetable and played back at the specified frequency, giving you full control over the harmonic content.
+
+**Tips:**
+- Select the custom preset and draw directly on the waveform display to create unique timbres.
+- Start from a preset waveform and modify it slightly for variations on familiar sounds.
+- Modulate the frequency input with an LFO for vibrato or with a MIDI source for melodic play.
+
+**Works well with:** [Gain](#gain), [Filter](#filter), [Envelope (ADSR)](#envelope-adsr), [Audio Output](#audio-output), [SVF Filter](#svf-filter)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `wavetable` |
+| **Icon** | `waves` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `frequency` | `number` | Freq |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `waveform` | `data` | *(64 items)* |  | Waveform |
+| `frequency` | `number` | `440` | 20 – 2000, step 1 | Frequency |
+| `volume` | `slider` | `0.5` | 0 – 1, step 0.01 | Volume |
+| `preset` | `select` | `sine` | `sine`, `square`, `sawtooth`, `triangle`, `custom` | Preset |
+
+<!-- notes: wavetable -->
+### Implementation
+Custom UI allows drawing custom waveforms. Uses `PeriodicWave` API to create custom oscillator waveforms from the drawn shape.
+<!-- /notes -->
+
+---
+<!-- END GENERATED NODES -->

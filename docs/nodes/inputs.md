@@ -7,267 +7,11 @@
 
 ---
 
-## Constant
-
-Output a constant numeric value.
-
-### Info
-
-Outputs a single fixed numeric value that does not change over time. It is the simplest way to feed a known number into other nodes. The value control can be exposed for quick adjustment without opening the node.
-
-**Tips:**
-- Use constants for thresholds or multipliers that you want to label clearly in the flow.
-- Prefer a slider or knob instead when you need to tweak a value interactively during playback.
-
-**Works well with:** Multiply, Add, Expression, Map Range
-
-| Property | Value |
-|----------|-------|
-| **ID** | `constant` |
-| **Icon** | `hash` |
-| **Version** | 1.0.0 |
-
-### Inputs
-*None*
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `value` | `number` | The constant value |
-
-### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `value` | `number` | `0` | The value to output (exposable) |
-
-### Implementation
-Simply outputs the control value on every frame.
-
----
-
-## Slider
-
-Slider control that outputs a value between 0 and 1.
-
-### Info
-
-A horizontal slider that outputs a normalized 0-to-1 value. It provides fine-grained control with a step size of 0.01 by default. The value can be exposed on the node surface for quick access.
-
-**Tips:**
-- Feed the slider into a map-range node to rescale the 0-1 output to any target range.
-- Expose the slider value to adjust it without opening the node, which speeds up live tweaking.
-- Connect to a smooth node to filter out abrupt jumps when dragging quickly.
-
-**Works well with:** Map Range, Smooth, Gain, Lerp
-
-| Property | Value |
-|----------|-------|
-| **ID** | `slider` |
-| **Icon** | `sliders-horizontal` |
-| **Version** | 1.0.0 |
-
-### Inputs
-*None*
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `value` | `number` | Current slider value (0-1) |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `value` | `slider` | `0.5` | min: 0, max: 1, step: 0.01 | Slider position (exposable) |
-
-### Implementation
-Outputs the slider value on every frame. Commonly used for real-time parameter control.
-
----
-
-## Knob
-
-Rotary knob control with configurable range.
-
-### Info
-
-A rotary knob that outputs a numeric value within a configurable range. The default range is 0 to 1 but can be adjusted with the min and max controls. The knob value can be exposed for direct manipulation on the node surface.
-
-**Tips:**
-- Set custom min/max to output frequency or gain values directly without a downstream map-range.
-- Use the exposable option to adjust the knob without opening the node inspector.
-- Knobs work well for parameters you rotate slowly, while sliders suit fast sweeps.
-
-**Works well with:** Gain, Filter, Oscillator, Map Range
-
-| Property | Value |
-|----------|-------|
-| **ID** | `knob` |
-| **Icon** | `disc` |
-| **Version** | 1.0.0 |
-| **Custom UI** | Yes (`KnobNode.vue`) |
-
-### Inputs
-*None*
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `value` | `number` | Current knob value |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `value` | `slider` | `0.5` | min: 0, max: 1, step: 0.01 | Knob position (exposable) |
-| `min` | `number` | `0` | - | Minimum output value |
-| `max` | `number` | `1` | - | Maximum output value |
-
-### Implementation
-Uses a custom Vue component with rotary knob UI. Value is internally 0-1 but mapped to min/max range for output.
-
----
-
-## Trigger
-
-Manual trigger button with configurable output types.
-
-### Info
-
-A manual button that fires a trigger signal when clicked. It supports multiple output types including boolean, number, string, JSON, and timestamp. This makes it useful for both simple fire-and-forget pulses and sending specific data payloads on demand.
-
-**Tips:**
-- Use timestamp mode to tag events with the exact time they were triggered.
-- Set the type to JSON and provide a payload to send structured data to downstream nodes with one click.
-- Connect multiple trigger nodes to a counter for a manual step-through interface.
-
-**Works well with:** Counter, Toggle, Sample & Hold, Gate
-
-| Property | Value |
-|----------|-------|
-| **ID** | `trigger` |
-| **Icon** | `zap` |
-| **Version** | 1.0.0 |
-| **Custom UI** | Yes (`TriggerNode.vue`) |
-
-### Inputs
-*None*
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `trigger` | `trigger` | Fires when button is pressed |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `outputType` | `select` | `boolean` | options: boolean, number, string, json, timestamp | Type of value to output |
-| `value` | `toggle` | `false` | - | Boolean value to send |
-| `stringValue` | `text` | `''` | - | String value to send |
-| `jsonValue` | `text` | `'{}'` | - | JSON value to send |
-
-### Implementation
-Custom UI with a prominent button. When clicked, emits a trigger signal followed by value reset (creates a pulse). Output format depends on `outputType`:
-- `boolean`: Sends true then false
-- `number`: Sends 1 then 0
-- `string`: Sends the configured string
-- `json`: Sends parsed JSON object
-- `timestamp`: Sends `Date.now()`
-
----
-
-## XY Pad
-
-2D position controller with X/Y outputs.
-
-### Info
-
-A two-dimensional pad that outputs X and Y positions in both raw and normalized forms. The raw outputs use the configured min/max ranges while the normalized outputs always produce 0-to-1 values. This is ideal for controlling two parameters simultaneously with a single gesture.
-
-**Tips:**
-- Map normalized X and Y to different shader uniforms for interactive 2D visual control.
-- Set asymmetric min/max ranges to bias the raw output toward a useful operating region.
-- Connect each axis to a smooth node independently to get different smoothing rates for X and Y.
-
-**Works well with:** Smooth, Shader, Map Range, Oscillator
-
-| Property | Value |
-|----------|-------|
-| **ID** | `xy-pad` |
-| **Icon** | `move` |
-| **Version** | 1.0.0 |
-| **Custom UI** | Yes (`XYPadNode.vue`) |
-
-### Inputs
-*None*
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `rawX` | `number` | X mapped to min/max range |
-| `rawY` | `number` | Y mapped to min/max range |
-| `normX` | `number` | X normalized (0-1) |
-| `normY` | `number` | Y normalized (0-1) |
-
-### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `normalizedX` | `number` | `0.5` | X position (0-1, exposable) |
-| `normalizedY` | `number` | `0.5` | Y position (0-1, exposable) |
-| `minX` | `number` | `0` | Minimum X output |
-| `maxX` | `number` | `1` | Maximum X output |
-| `minY` | `number` | `0` | Minimum Y output |
-| `maxY` | `number` | `1` | Maximum Y output |
-
-### Implementation
-Custom UI with a 2D pad that can be dragged. Outputs both raw (mapped to range) and normalized (0-1) values.
-
----
-
-## Textbox
-
-Resizable text input that outputs a string.
-
-### Info
-
-A resizable text input area that outputs its contents as a string. The optional trigger input lets you control when the text value updates downstream. The height control adjusts the visible editing area without affecting output.
-
-**Tips:**
-- Use the trigger input to send text only on demand rather than on every keystroke.
-- Pair with a template node to insert the text output into a larger formatted string.
-- Set a tall height for multi-line content like JSON payloads or code snippets.
-
-**Works well with:** Template, JSON Parse, Console, Concat
-
-| Property | Value |
-|----------|-------|
-| **ID** | `textbox` |
-| **Icon** | `type` |
-| **Version** | 1.0.0 |
-| **Custom UI** | Yes (`TextboxNode.vue`) |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `trigger` | `trigger` | Trigger to emit current text |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `text` | `string` | The text content |
-
-### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `text` | `text` | `''` | The text content |
-| `height` | `number` | `100` | Height of the text area in pixels |
-
-### Implementation
-Custom UI with a resizable textarea. Can be triggered to emit text or emits on change (based on usage).
-
----
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
 ## Audio Input
 
-Capture audio from microphone or system audio.
+Capture audio from microphone
 
 ### Info
 
@@ -278,29 +22,36 @@ Captures live audio from a microphone or other system input device. It provides 
 - Use the level output with a map-range node to scale microphone loudness to a useful parameter range.
 - Grant microphone permissions before adding this node to avoid silent failures.
 
-**Works well with:** Audio Analyzer, Beat Detect, Gain, Filter
+**Works well with:** [Audio Analyzer](./audio.md#audio-analyzer), [Beat Detect](./audio.md#beat-detect), [Gain](./audio.md#gain), [Filter](./audio.md#filter)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `audio-input` |
 | **Icon** | `mic` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Requires** | `camera` |
+| **Tags** | audio input, microphone, mic, line in, capture, source |
 
 ### Inputs
-*None*
+
+None.
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `audio` | `audio` | Audio signal from microphone |
-| `level` | `number` | Current audio level (0-1) |
-| `beat` | `trigger` | Beat detection trigger |
+| `audio` | `audio` | Audio |
+| `level` | `number` | Level |
+| `beat` | `trigger` | Beat |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `source` | `select` | `default` | deviceType: 'audio-input' | Audio input device |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `source` | `select` | `default` |  | Source |
+
+<!-- notes: audio-input -->
 ### Implementation
 Uses Web Audio API's `getUserMedia()` to capture microphone input. Creates a `MediaStreamSourceNode` connected to:
 - Direct output (for audio signal)
@@ -308,12 +59,154 @@ Uses Web Audio API's `getUserMedia()` to capture microphone input. Creates a `Me
 - Beat detection algorithm (for beat trigger)
 
 The device selector is dynamically populated with available audio input devices via `navigator.mediaDevices.enumerateDevices()`.
+<!-- /notes -->
+
+---
+
+## Constant
+
+Output a constant value
+
+### Info
+
+Outputs a single fixed numeric value that does not change over time. It is the simplest way to feed a known number into other nodes. The value control can be exposed for quick adjustment without opening the node.
+
+**Tips:**
+- Use constants for thresholds or multipliers that you want to label clearly in the flow.
+- Prefer a slider or knob instead when you need to tweak a value interactively during playback.
+
+**Works well with:** [Multiply](./math.md#multiply), [Add](./math.md#add), [Expression](./code.md#expression), [Map Range](./math.md#map-range)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `constant` |
+| **Icon** | `hash` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Pure** | yes (skipped when its inputs don't change) |
+| **Tags** | constant, value, number, fixed, literal, source |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `number` | Value |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `value` | `number` | `0` |  | Value |
+
+<!-- notes: constant -->
+### Implementation
+Simply outputs the control value on every frame.
+<!-- /notes -->
+
+---
+
+## Gamepad
+
+Read a physical game controller via the Web Gamepad API as a unified ControllerState
+
+### Info
+
+Reads a connected game controller through the browser Gamepad API every frame and outputs a unified ControllerState — named buttons (0..1) and sticks (-1..1). After plugging in a pad, press any button once so the browser exposes it. Wire State into the Visual Gamepad, the Emulator node, or any logic.
+
+**Tips:**
+- Choose "First connected" or pin a specific player slot.
+- Raise Deadzone if the sticks drift while at rest.
+- Wire State into a Monitor node to see the live values.
+
+**Works well with:** [Visual Gamepad](#visual-gamepad), [Emulator](./visual.md#emulator), [Monitor](./debug.md#monitor)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `gamepad` |
+| **Icon** | `gamepad-2` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | gamepad, controller, input, joystick |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `state` | `data` | State |
+| `connected` | `boolean` | Connected |
+| `anyButton` | `trigger` | Any Button |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `pad` | `select` | `auto` | `auto`, `0`, `1`, `2`, `3` | Controller |
+| `deadzone` | `number` | `0.08` | 0 – 0.5, step 0.01 | Deadzone |
+
+---
+
+## Key Input
+
+Arrow keys / WASD as X and Y axes, plus Space, Shift and a custom key: game controls from the keyboard
+
+### Info
+
+Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with → (or D); Y is +1 with ↑ (or W) and −1 with ↓ (or S). Space, Shift and one Custom Key come out as held booleans and press triggers, and Last Key names the most recent key. Keys typed into a text field are ignored, and everything releases when the window loses focus.
+
+**Tips:**
+- Feed X through a Spring or Slew Limiter, then into a Transform 3D position, to steer an object.
+- Space Pressed makes a good jump / fire / restart trigger.
+- Raise Axis Smoothing for a softer, analog feel without extra nodes.
+
+**Works well with:** [Transform 3D](./3d.md#transform-3d), [Spring](./math.md#spring), [Slew Limiter](./math.md#slew-limiter), [Counter](./code.md#counter), [Collide 3D](./3d.md#collide-3d)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `key-input` |
+| **Icon** | `keyboard` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | keyboard, keys, arrows, wasd, game, controls, input, space |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `x` | `number` | X (← −1 … +1 →) |
+| `y` | `number` | Y (↓ −1 … +1 ↑) |
+| `space` | `boolean` | Space |
+| `spacePressed` | `trigger` | Space Pressed |
+| `shift` | `boolean` | Shift |
+| `custom` | `boolean` | Custom Key |
+| `customPressed` | `trigger` | Custom Key Pressed |
+| `lastKey` | `string` | Last Key |
+| `anyPressed` | `trigger` | Any Key Pressed |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `keys` | `select` | `both` | `both`, `arrows`, `wasd` | Axis Keys |
+| `customKey` | `text` | `e` |  | Custom Key |
+| `smoothing` | `slider` | `0` | 0 – 0.95, step 0.05 | Axis Smoothing: 0 = instant; higher eases the axes in and out like an analog stick. |
 
 ---
 
 ## Keyboard
 
-Virtual piano keyboard for MIDI note input.
+Virtual piano keyboard for MIDI note input
 
 ### Info
 
@@ -324,39 +217,443 @@ Provides an on-screen piano keyboard that outputs MIDI note numbers, velocity, n
 - Set velocity sensitivity to false for uniform note-on values when precision is not needed.
 - Connect the note output to an oscillator frequency input through a MIDI-to-frequency expression.
 
-**Works well with:** Oscillator, Envelope, MIDI Input, Gate
+**Works well with:** [Oscillator](./audio.md#oscillator), [Envelope (ADSR)](./audio.md#envelope-adsr), [MIDI Input](#midi-input), [Gate](./logic.md#gate)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `keyboard` |
 | **Icon** | `piano` |
 | **Version** | 1.0.0 |
-| **Custom UI** | Yes (`KeyboardNode.vue`) |
+| **Platforms** | web, electron |
+| **Tags** | keyboard, piano, midi, notes, keys, music |
 
 ### Inputs
-*None*
+
+None.
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `note` | `number` | MIDI note number (0-127) |
-| `velocity` | `number` | Note velocity (0-127) |
-| `noteOn` | `trigger` | Fires when note is pressed |
-| `gate` | `boolean` | True while note held, false on release |
+| `note` | `number` | Note |
+| `velocity` | `number` | Velocity |
+| `noteOn` | `trigger` | Note On |
+| `gate` | `boolean` | Gate |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `numKeys` | `select` | `25` | options: 25, 49, 61, 88 | Number of keys to display |
-| `startOctave` | `number` | `3` | min: 0, max: 8 | Starting octave |
-| `octaveShift` | `number` | `0` | min: -4, max: 4 | Keyboard shift offset |
-| `includeBlackKeys` | `toggle` | `true` | - | Show black keys |
-| `velocitySensitive` | `toggle` | `true` | - | Enable velocity sensitivity |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `numKeys` | `select` | `25` | `25`, `49`, `61`, `88` | Keys |
+| `startOctave` | `number` | `3` | 0 – 8 | Start Octave |
+| `octaveShift` | `number` | `0` | -4 – 4 | Key Shift |
+| `includeBlackKeys` | `toggle` | `true` |  | Black Keys |
+| `velocitySensitive` | `toggle` | `true` |  | Velocity |
+
+<!-- notes: keyboard -->
 ### Implementation
 Custom UI with interactive piano keyboard. Click or use computer keyboard to play notes. Outputs MIDI-compatible values suitable for connecting to Synth or MIDI Output nodes.
+<!-- /notes -->
 
 ---
+
+## Knob
+
+Rotary knob control (0-1)
+
+### Info
+
+A rotary knob that outputs a numeric value within a configurable range. The default range is 0 to 1 but can be adjusted with the min and max controls. The knob value can be exposed for direct manipulation on the node surface.
+
+**Tips:**
+- Set custom min/max to output frequency or gain values directly without a downstream map-range.
+- Use the exposable option to adjust the knob without opening the node inspector.
+- Knobs work well for parameters you rotate slowly, while sliders suit fast sweeps.
+
+**Works well with:** [Gain](./audio.md#gain), [Filter](./audio.md#filter), [Oscillator](./audio.md#oscillator), [Map Range](./math.md#map-range)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `knob` |
+| **Icon** | `disc` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `number` | Value |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `value` | `slider` | `0.5` | 0 – 1, step 0.01 | Value |
+| `min` | `number` | `0` |  | Min |
+| `max` | `number` | `1` |  | Max |
+
+<!-- notes: knob -->
+### Implementation
+Uses a custom Vue component with rotary knob UI. Value is internally 0-1 but mapped to min/max range for output.
+<!-- /notes -->
+
+---
+
+## MIDI Input
+
+Receive MIDI messages from devices
+
+### Info
+
+Receives MIDI messages from connected hardware or virtual MIDI devices. Outputs include note number, velocity, note on/off state, and control change values. Set the channel to -1 to listen on all channels at once.
+
+**Tips:**
+- Set the channel to -1 to receive messages from all MIDI channels simultaneously. Channels are zero-based (0 = "Channel 1" on most hardware).
+- Web MIDI is unavailable in Safari — use Chrome, Edge, Firefox or the desktop app.
+- Use the CC Value output to map hardware knobs and faders to parameters in your flow.
+- Pair with a MIDI Output node to build MIDI processing chains.
+
+**Works well with:** [MIDI Output](./connectivity.md#midi-output), [Gain](./audio.md#gain), [Oscillator](./audio.md#oscillator), [Expression](./code.md#expression), [Monitor](./debug.md#monitor)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `midi-input` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Requires** | `midi` |
+| **Tags** | midi, input, controller, cc, notes, music, hardware |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `velocity` | `number` | Velocity |
+| `noteOn` | `boolean` | Note On |
+| `cc` | `number` | CC Number |
+| `ccValue` | `number` | CC Value |
+| `connected` | `boolean` | Connected |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `enabled` | `toggle` | `true` |  | Enabled |
+| `channel` | `number` | `-1` | -1 – 15, step 1 | Channel (0–15, -1 = all) |
+
+<!-- notes: midi-input -->
+### Implementation
+Uses Web MIDI API (`navigator.requestMIDIAccess()`). Listens to all connected MIDI input devices.
+<!-- /notes -->
+
+---
+
+## Slider
+
+Slider control (0-1)
+
+### Info
+
+A horizontal slider that outputs a normalized 0-to-1 value. It provides fine-grained control with a step size of 0.01 by default. The value can be exposed on the node surface for quick access.
+
+**Tips:**
+- Feed the slider into a map-range node to rescale the 0-1 output to any target range.
+- Expose the slider value to adjust it without opening the node, which speeds up live tweaking.
+- Connect to a smooth node to filter out abrupt jumps when dragging quickly.
+
+**Works well with:** [Map Range](./math.md#map-range), [Smooth](./math.md#smooth), [Gain](./audio.md#gain), [Lerp](./math.md#lerp)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `slider` |
+| **Icon** | `sliders-horizontal` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | slider, fader, value, range, control, input |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `number` | Value |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `value` | `slider` | `0.5` | 0 – 1, step 0.01 | Value |
+
+<!-- notes: slider -->
+### Implementation
+Outputs the slider value on every frame. Commonly used for real-time parameter control.
+<!-- /notes -->
+
+---
+
+## Textbox
+
+Resizable text input that outputs a string
+
+### Info
+
+A resizable text input area that outputs its contents as a string. The optional trigger input lets you control when the text value updates downstream. The height control adjusts the visible editing area without affecting output.
+
+**Tips:**
+- Use the trigger input to send text only on demand rather than on every keystroke.
+- Pair with a template node to insert the text output into a larger formatted string.
+- Set a tall height for multi-line content like JSON payloads or code snippets.
+
+**Works well with:** [Template](./code.md#template), [JSON Parse](./data.md#json-parse), [Console](./debug.md#console), [String Concat](./string.md#string-concat)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `textbox` |
+| **Icon** | `type` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | textbox, text, string, input, label, type |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `text` | `string` | Text |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `text` | `text` | `""` |  | Text |
+| `height` | `number` | `100` |  | Height |
+
+<!-- notes: textbox -->
+### Implementation
+Custom UI with a resizable textarea. Can be triggered to emit text or emits on change (based on usage).
+<!-- /notes -->
+
+---
+
+## Trigger
+
+Manual trigger button with various output types
+
+### Info
+
+A manual button that fires a trigger signal when clicked. It supports multiple output types including boolean, number, string, JSON, and timestamp. This makes it useful for both simple fire-and-forget pulses and sending specific data payloads on demand.
+
+**Tips:**
+- Use timestamp mode to tag events with the exact time they were triggered.
+- Set the type to JSON and provide a payload to send structured data to downstream nodes with one click.
+- Connect multiple trigger nodes to a counter for a manual step-through interface.
+
+**Works well with:** [Counter](./code.md#counter), [Toggle](./code.md#toggle), [Sample & Hold](./logic.md#sample--hold), [Gate](./logic.md#gate)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `trigger` |
+| **Icon** | `zap` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | trigger, button, bang, pulse, fire, gate, manual |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `outputType` | `select` | `boolean` | `boolean`, `number`, `string`, `json`, `timestamp` | Type |
+| `value` | `toggle` | `false` |  | Value |
+| `stringValue` | `text` | `""` |  | String Value |
+| `jsonValue` | `text` | `{}` |  | JSON Value |
+
+<!-- notes: trigger -->
+### Implementation
+Custom UI with a prominent button. When clicked, emits a trigger signal followed by value reset (creates a pulse). Output format depends on `outputType`:
+- `boolean`: Sends true then false
+- `number`: Sends 1 then 0
+- `string`: Sends the configured string
+- `json`: Sends parsed JSON object
+- `timestamp`: Sends `Date.now()`
+<!-- /notes -->
+
+---
+
+## Visual Gamepad
+
+A controller you can see and play — visualizes an incoming ControllerState and outputs your touches
+
+### Info
+
+Shows a live controller that lights up from a ControllerState wired into its input, and is itself playable — click or touch the buttons and drag the sticks to generate a ControllerState on its output. Add it to the Control Panel to use it as a virtual controller during a performance.
+
+**Tips:**
+- Wire a Gamepad node’s State in to mirror a physical pad.
+- Click/touch buttons and drag the sticks to play; the output is input + your touches.
+- Add it to the Control Panel for a big, playable pad.
+
+**Works well with:** [Gamepad](#gamepad), [Emulator](./visual.md#emulator)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `gamepad-visual` |
+| **Icon** | `gamepad-2` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | gamepad, controller, virtual, input, visual |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `state` | `data` | State |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `state` | `data` | State |
+| `connected` | `boolean` | Connected |
+
+### Controls
+
+None.
+
+---
+
+## Webcam
+
+Capture video from camera
+
+### Info
+
+Streams live video from a camera and outputs it as a continuously updating texture. Also provides a raw video element and the current resolution. This is the primary node for getting real-time camera input into a visual flow.
+
+**Tips:**
+- Disable the node when not in use to release the camera and free system resources.
+- If you have multiple cameras, use the device selector to pick a specific one rather than relying on the default.
+- The video element output can be fed into both shader and blend nodes simultaneously for parallel processing.
+
+**Works well with:** [Shader](./visual.md#shader), [Blend](./visual.md#blend), [Color Correction](./visual.md#color-correction), [Displacement](./visual.md#displacement), [Texture Display](./visual.md#texture-display)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `webcam` |
+| **Icon** | `camera` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Requires** | `camera` |
+| **Tags** | webcam, camera, video, live, input, capture, source |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `video` | `video` | Video |
+| `width` | `number` | Width |
+| `height` | `number` | Height |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `enabled` | `toggle` | `true` |  | Enabled |
+| `device` | `select` | `default` |  | Device |
+
+<!-- notes: webcam -->
+### Implementation
+Uses `navigator.mediaDevices.getUserMedia()` to access camera. Creates a `VideoTexture` that updates each frame.
+<!-- /notes -->
+
+---
+
+## XY Pad
+
+2D position controller with X/Y outputs
+
+### Info
+
+A two-dimensional pad that outputs X and Y positions in both raw and normalized forms. The raw outputs use the configured min/max ranges while the normalized outputs always produce 0-to-1 values. This is ideal for controlling two parameters simultaneously with a single gesture.
+
+**Tips:**
+- Map normalized X and Y to different shader uniforms for interactive 2D visual control.
+- Set asymmetric min/max ranges to bias the raw output toward a useful operating region.
+- Connect each axis to a smooth node independently to get different smoothing rates for X and Y.
+
+**Works well with:** [Smooth](./math.md#smooth), [Shader](./visual.md#shader), [Map Range](./math.md#map-range), [Oscillator](./audio.md#oscillator)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `xy-pad` |
+| **Icon** | `move` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | xy pad, xy, pad, 2d, joystick, position, vector, touch |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `rawX` | `number` | Raw X |
+| `rawY` | `number` | Raw Y |
+| `normX` | `number` | 0-1 X |
+| `normY` | `number` | 0-1 Y |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `normalizedX` | `number` | `0.5` |  | X |
+| `normalizedY` | `number` | `0.5` |  | Y |
+| `minX` | `number` | `0` |  | Min X |
+| `maxX` | `number` | `1` |  | Max X |
+| `minY` | `number` | `0` |  | Min Y |
+| `maxY` | `number` | `1` |  | Max Y |
+
+<!-- notes: xy-pad -->
+### Implementation
+Custom UI with a 2D pad that can be dragged. Outputs both raw (mapped to range) and normalized (0-1) values.
+<!-- /notes -->
+
+---
+<!-- END GENERATED NODES -->
 
 ## Usage Examples
 

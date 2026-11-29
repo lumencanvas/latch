@@ -9,54 +9,11 @@ Messaging nodes enable wireless connections between nodes using named channels. 
 
 ---
 
-## Send
-
-Send values to a named channel.
-
-### Info
-
-Publishes a value to a named channel that any Receive node can pick up. Use it to avoid tangled connections across a large flow. With "Send on Change" enabled, it fires automatically whenever the input value updates.
-
-**Tips:**
-- Disable "Send on Change" and use the trigger input when you need precise control over timing.
-- Pair with multiple Receive nodes to broadcast one value to many places at once.
-
-**Works well with:** Receive, Trigger, Changed, Throttle
-
-| Property | Value |
-|----------|-------|
-| **ID** | `send` |
-| **Icon** | `send` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `value` | `any` | Value to send |
-| `trigger` | `trigger` | Send now |
-
-### Outputs
-*None*
-
-### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `channel` | `text` | `default` | Channel name |
-| `sendOnChange` | `toggle` | `true` | Auto-send when value changes |
-
-### Implementation
-Publishes values to an internal message bus. Multiple Send nodes can publish to the same channel. With `sendOnChange` enabled, automatically sends whenever the input value differs from the previous value.
-
-### Usage Example
-```
-[Slider] → [Send: channel="volume"]
-```
-
----
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
 ## Receive
 
-Receive values from a named channel.
+Receive values from a named channel
 
 ### Info
 
@@ -67,28 +24,33 @@ Listens on a named channel and outputs whatever value a Send node publishes to t
 - Use descriptive channel names to keep large flows readable.
 - Multiple Receive nodes can listen on the same channel to fan out a value.
 
-**Works well with:** Send, Gate, Monitor, Latch
+**Works well with:** [Send](#send), [Gate](./logic.md#gate), [Monitor](./debug.md#monitor), [Latch](./logic.md#latch)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `receive` |
 | **Icon** | `inbox` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
-*None*
+
+None.
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `value` | `any` | Last received value |
-| `changed` | `trigger` | Fires when new value arrives |
+| `value` | `any` | Value |
+| `changed` | `trigger` | Changed |
 
 ### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `channel` | `text` | `default` | Channel name |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `channel` | `text` | `default` |  | Channel |
+
+<!-- notes: receive -->
 ### Implementation
 Subscribes to an internal message bus channel. Outputs the most recent value sent to that channel. The `changed` trigger fires each time a new value is received.
 
@@ -96,8 +58,61 @@ Subscribes to an internal message bus channel. Outputs the most recent value sen
 ```
 [Receive: channel="volume"] → [Gain]
 ```
+<!-- /notes -->
 
 ---
+
+## Send
+
+Send values to a named channel
+
+### Info
+
+Publishes a value to a named channel that any Receive node can pick up. Use it to avoid tangled connections across a large flow. With "Send on Change" enabled, it fires automatically whenever the input value updates.
+
+**Tips:**
+- Disable "Send on Change" and use the trigger input when you need precise control over timing.
+- Pair with multiple Receive nodes to broadcast one value to many places at once.
+
+**Works well with:** [Receive](#receive), [Trigger](./inputs.md#trigger), [Changed](./logic.md#changed), [Throttle](./data.md#throttle)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `send` |
+| **Icon** | `send` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `any` | Value |
+| `trigger` | `trigger` | Send |
+
+### Outputs
+
+None.
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `channel` | `text` | `default` |  | Channel |
+| `sendOnChange` | `toggle` | `true` |  | Send on Change |
+
+<!-- notes: send -->
+### Implementation
+Publishes values to an internal message bus. Multiple Send nodes can publish to the same channel. With `sendOnChange` enabled, automatically sends whenever the input value differs from the previous value.
+
+### Usage Example
+```
+[Slider] → [Send: channel="volume"]
+```
+<!-- /notes -->
+
+---
+<!-- END GENERATED NODES -->
 
 ## Common Patterns
 

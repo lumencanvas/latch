@@ -22,6 +22,9 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   place; Help has the only link to /settings. Dev has no file (Settings says so). Checked on
   `vite preview` in Chrome. `tsc -p tsconfig.node.json` has 3 old errors in electron.vite.config.ts
   (not part of `npm run typecheck`).
+- **E6:** `npm run docs:nodes` (= nodeDocs.test.ts with `-u`) regenerates docs/nodes between
+  markers; hand notes go in `<!-- notes: id -->` blocks. After ANY node definition change, run it
+  or `test:unit` fails on the stale page. New pages: clasp.md, devices.md, opencv.md.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

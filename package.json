@@ -24,6 +24,7 @@
     "lint:check": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx",
     "new-node": "node scripts/new-node.mjs node",
     "new-category": "node scripts/new-node.mjs category",
+    "docs:nodes": "vitest run tests/unit/docs/nodeDocs.test.ts -u",
     "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.main.json",
     "package": "electron-vite build && electron-forge package",
     "make": "electron-vite build && electron-forge make"

@@ -7,9 +7,986 @@
 
 ---
 
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
+
+## Blend
+
+Blend two textures together
+
+### Info
+
+Combines two texture inputs into a single output using a selectable blend mode and a mix slider. Supports normal, add, multiply, screen, and overlay modes. This is the standard way to layer visuals together.
+
+**Tips:**
+- Animate the mix value with an LFO to crossfade between two sources rhythmically.
+- Add mode is useful for combining bright elements on dark backgrounds without washing out the image.
+- Chain multiple blend nodes to composite more than two layers together.
+
+**Works well with:** [Shader](#shader), [Webcam](./inputs.md#webcam), [Color Correction](#color-correction), [LFO](./timing.md#lfo), [Image Loader](#image-loader)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `blend` |
+| **Icon** | `layers` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | blend, mix, composite, layer, crossfade, merge, add, multiply, screen, overlay |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `a` | `texture` | A |
+| `b` | `texture` | B |
+| `mix` | `number` | Mix |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mix` | `slider` | `0.5` | 0 – 1, step 0.01 | Mix |
+| `mode` | `select` | `normal` | `normal`, `add`, `multiply`, `screen`, `overlay` | Mode |
+
+<!-- notes: blend -->
+### Implementation
+Uses a shader that implements blend modes:
+- **normal**: Linear interpolation
+- **add**: `a + b`
+- **multiply**: `a * b`
+- **screen**: `1 - (1-a) * (1-b)`
+- **overlay**: Conditional multiply/screen
+<!-- /notes -->
+
+---
+
+## Blob Tracker
+
+Boxes, labels and connecting lines on everything that moves (the blob-tracking look)
+
+### Info
+
+The blob-tracking look from TouchDesigner and glitch-art edits: small boxes snap onto whatever moves, each tagged with an id and its coordinates, joined by thin lines like a network graph. Motion mode compares each frame with the last; Bright and Dark track light or shadow instead. The blobs also come out as data (count, activity, the biggest blob's position and a trigger on each new blob), so movement can drive sound.
+
+**Tips:**
+- Wire a Webcam texture into Source and Texture into a Main Output for the classic look.
+- Invert inside and Everything to everything give the busiest, most glitchy result.
+- Activity (0–1) is how much of the frame is moving: map it to a filter, a volume or a shader.
+- New Blob fires when something starts moving: wire it to an instrument trigger to play the room.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Video Player](#video-player), [Main Output](./outputs.md#main-output), [RGB Shift FX](#rgb-shift-fx), [Bellows Instrument](./audio.md#bellows-instrument)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `blob-track` |
+| **Icon** | `scan` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | blob, tracking, motion, glitch, boxes, network, graph, touchdesigner, detection, aesthetic |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `sensitivity` | `number` | Sensitivity |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `blobs` | `data` | Blobs |
+| `count` | `number` | Count |
+| `activity` | `number` | Activity (0–1) |
+| `x` | `number` | Biggest X (0–1) |
+| `y` | `number` | Biggest Y (0–1) |
+| `onset` | `trigger` | New Blob |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `motion` | `motion`, `bright`, `dark` | Track |
+| `sensitivity` | `slider` | `0.6` | 0 – 1, step 0.01 | Sensitivity |
+| `maxBlobs` | `number` | `24` | 1 – 64, step 1 | Max Blobs |
+| `minSize` | `number` | `2` | 1 – 40, step 1 | Min Blob Size (cells) |
+| `style` | `select` | `outline` | `outline`, `corners`, `invert`, `fill` | Box Style |
+| `links` | `select` | `nearest` | `nearest`, `chain`, `all`, `none` | Lines |
+| `labels` | `select` | `coords` | `coords`, `id`, `none` | Labels |
+| `color` | `color` | `#ffffff` |  | Color |
+| `lineWidth` | `slider` | `1` | 0.5 – 4, step 0.5 | Line Width |
+| `showSource` | `toggle` | `true` |  | Show Video |
+
+---
+
+## Blur
+
+Apply Gaussian blur to texture
+
+### Info
+
+Applies a Gaussian blur to the input texture. The radius controls how far the blur spreads, and the passes control determines quality. More passes produce a smoother result at the cost of performance.
+
+**Tips:**
+- Keep passes at 2 or 3 for a good balance between quality and speed; going above 5 rarely looks different.
+- Animate the radius with an LFO for a pulsing depth-of-field effect.
+- Use a small blur radius as a noise reduction step before feeding into edge detection or color correction.
+
+**Works well with:** [Shader](#shader), [Blend](#blend), [Color Correction](#color-correction), [LFO](./timing.md#lfo), [Displacement](#displacement)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `blur` |
+| **Icon** | `droplet` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | blur, gaussian, bloom, glow, soften, defocus, depth of field, effect |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `radius` | `number` | Radius |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `radius` | `slider` | `5` | 0 – 50, step 0.5 | Radius |
+| `passes` | `number` | `2` | 1 – 10 | Passes |
+
+<!-- notes: blur -->
+### Implementation
+Uses separable Gaussian blur (horizontal then vertical passes) for efficiency. Multiple passes increase blur quality.
+<!-- /notes -->
+
+---
+
+## Chroma Key FX
+
+Green-screen keying — makes a key color transparent for compositing.
+
+### Info
+
+Removes a key color (green by default) by making matching pixels transparent, so the source can be composited over another layer with a Blend node. Similarity widens the keyed range, Smoothness softens the matte edge, and Spill Removal kills colored fringing.
+
+**Tips:**
+- Set Key Color by sampling your actual backdrop, then raise Similarity until it clears.
+- Feed the keyed output and a background into a Blend node to composite.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Blend](#blend), [Video Player](#video-player), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-chroma-key` |
+| **Icon** | `eraser` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, chroma key, green screen, keying, matte, composite, video, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_similarity` | `number` | Similarity |
+| `u_smoothness` | `number` | Smoothness |
+| `u_spill` | `number` | Spill Removal |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_key_color` | `color` | `#00ff00` |  | Key Color |
+| `u_similarity` | `slider` | `0.4` | 0 – 1, step 0.01 | Similarity |
+| `u_smoothness` | `slider` | `0.1` | 0 – 0.5, step 0.01 | Smoothness |
+| `u_spill` | `slider` | `0.1` | 0 – 1, step 0.01 | Spill Removal |
+
+---
+
+## Color
+
+Create RGBA color value
+
+### Info
+
+Creates an RGBA color value from individual channel sliders or numeric inputs. Outputs both the combined color object and separate R, G, B, A channel values. Useful as a color source for shaders and visual effects.
+
+**Tips:**
+- Connect LFO nodes to individual channels to create animated color cycling without writing shader code.
+- Use the separate channel outputs to feed different parts of a flow with the same base color values.
+- Set alpha below 1.0 when using this as a tint layer through a blend node in normal mode.
+
+**Works well with:** [Shader](#shader), [Blend](#blend), [LFO](./timing.md#lfo), [Color Correction](#color-correction), [Map Range](./math.md#map-range)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `color` |
+| **Icon** | `palette` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | color, colour, rgb, rgba, swatch, picker, fill, solid, tint |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `r` | `number` | R |
+| `g` | `number` | G |
+| `b` | `number` | B |
+| `a` | `number` | A |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `color` | `data` | Color |
+| `r` | `number` | R |
+| `g` | `number` | G |
+| `b` | `number` | B |
+| `a` | `number` | A |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `r` | `slider` | `1` | 0 – 1, step 0.01 | R |
+| `g` | `slider` | `1` | 0 – 1, step 0.01 | G |
+| `b` | `slider` | `1` | 0 – 1, step 0.01 | B |
+| `a` | `slider` | `1` | 0 – 1, step 0.01 | A |
+
+---
+
+## Color Correction
+
+Adjust brightness, contrast, saturation, hue, and gamma
+
+### Info
+
+Adjusts brightness, contrast, saturation, hue, and gamma of an input texture. All parameters can be driven by external inputs, making it easy to animate color grading in real time.
+
+**Tips:**
+- Drive the hue input with an LFO for a continuously shifting palette. The wired input is in turns (1 = a full trip around the color wheel), so an LFO swinging ±1 sweeps every hue; the slider is in degrees.
+- Set saturation to 0 to convert any texture to grayscale before further processing.
+- Small gamma adjustments (0.8 to 1.2) can significantly improve perceived contrast without clipping highlights.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Blend](#blend), [Shader](#shader), [LFO](./timing.md#lfo), [Image Loader](#image-loader)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `color-correction` |
+| **Icon** | `palette` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | color correction, grade, grading, levels, lut, brightness, contrast, saturation, hue, gamma, adjust |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `brightness` | `number` | Brightness |
+| `contrast` | `number` | Contrast |
+| `saturation` | `number` | Saturation |
+| `hue` | `number` | Hue (turns) |
+| `gamma` | `number` | Gamma |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `brightness` | `slider` | `0` | -1 – 1, step 0.01 | Brightness |
+| `contrast` | `slider` | `1` | 0 – 3, step 0.01 | Contrast |
+| `saturation` | `slider` | `1` | 0 – 3, step 0.01 | Saturation |
+| `hue` | `slider` | `0` | -180 – 180, step 1 | Hue (°) |
+| `gamma` | `slider` | `1` | 0.1 – 3, step 0.01 | Gamma |
+
+---
+
+## Color Ramp
+
+Map a 0–1 value to a colour via a gradient palette (colormap)
+
+### Info
+
+Maps a 0–1 input to a colour by sampling a gradient palette — the colour equivalent of Map Range. Pick a built-in colormap (viridis, rainbow, heat, fire, ice, cool, grayscale), or choose "custom" to interpolate between the Color A and Color B inputs. Outputs an [r,g,b,a] colour plus separate channels.
+
+**Tips:**
+- Drive T with an LFO, Noise, or audio level to cycle colours in time with your flow.
+- Feed the colour output straight into a Shader uniform or a Color Correction tint.
+- Use "custom" with two Color nodes for a simple two-stop brand-colour gradient.
+- Enable Reverse to flip the palette direction.
+
+**Works well with:** [LFO](./timing.md#lfo), [Noise](./math.md#noise), [Audio Analyzer](./audio.md#audio-analyzer), [Shader](#shader), [Color](#color)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `color-ramp` |
+| **Icon** | `palette` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | color ramp, gradient, palette, colormap, lut, lookup, heatmap, rainbow, viridis, color |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `t` | `number` | T |
+| `colorA` | `data` | Color A |
+| `colorB` | `data` | Color B |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `color` | `data` | Color |
+| `r` | `number` | R |
+| `g` | `number` | G |
+| `b` | `number` | B |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `preset` | `select` | `viridis` | `viridis`, `rainbow`, `heat`, `fire`, `ice`, `cool`, `grayscale`, `custom` | Palette |
+| `reverse` | `toggle` | `false` |  | Reverse |
+
+---
+
+## CV Background Subtraction
+
+Isolate moving foreground from a static background (OpenCV.js MOG2)
+
+### Info
+
+Learns the static background of a feed over time (OpenCV.js MOG2, CPU) and outputs a white-on-black mask of the moving foreground, plus the foreground pixel ratio for reacting to overall motion. Keep the camera still so only moving subjects light up. The subtractor adapts continuously — History sets how fast it forgets.
+
+**Tips:**
+- Hold the source steady; the model needs a few seconds to learn the background.
+- Lower Sensitivity (varThreshold) to catch subtler motion at the cost of more noise.
+- Drive a gate/envelope from the Foreground output to trigger on movement; pair with CV Morphology to clean the mask.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [CV Morphology](./opencv.md#cv-morphology), [CV Contours](./opencv.md#cv-contours), [Main Output](./outputs.md#main-output), [Gate](./logic.md#gate)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `cv-background-subtraction` |
+| **Icon** | `layers` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | opencv, cv, background subtraction, mog2, motion, foreground, mask, vision |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Mask |
+| `foreground` | `number` | Foreground |
+| `loading` | `boolean` | Loading |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `history` | `number` | `500` | 1 – 5000 | History |
+| `varThreshold` | `slider` | `16` | 1 – 100, step 1 | Sensitivity |
+| `detectShadows` | `toggle` | `true` |  | Detect Shadows |
+| `interval` | `number` | `2` | 1 – 60 | Frame Interval |
+
+---
+
+## CV Blur
+
+Gaussian or median blur with OpenCV.js
+
+### Info
+
+Blurs the source frame (OpenCV.js, CPU). Gaussian is a smooth low-pass blur; Median removes salt-and-pepper noise while preserving edges. Kernel size is forced to an odd value.
+
+**Tips:**
+- Use Median to clean speckle noise before edge detection.
+- Larger kernels blur more but cost more CPU — raise Frame Interval if needed.
+
+**Works well with:** [CV Canny Edges](./opencv.md#cv-canny-edges), [CV Threshold](./opencv.md#cv-threshold), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `cv-blur` |
+| **Icon** | `droplet` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | opencv, cv, blur, gaussian, median, smooth, denoise, vision |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `width` | `number` | Width |
+| `height` | `number` | Height |
+| `loading` | `boolean` | Loading |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `gaussian` | `gaussian`, `median` | Mode |
+| `kernel` | `slider` | `5` | 1 – 51, step 2 | Kernel Size |
+| `interval` | `number` | `2` | 1 – 60 | Frame Interval |
+
+---
+
+## CV Optical Flow
+
+Dense Farneback optical flow visualized as a motion field
+
+### Info
+
+Computes dense optical flow (OpenCV.js Farneback, CPU) between consecutive frames and renders it as the classic flow field: hue encodes motion direction and brightness encodes speed. Also outputs the mean motion magnitude as a number for triggering on movement.
+
+**Tips:**
+- Hold the camera still — only moving regions light up.
+- Larger Window Size smooths the flow but costs more CPU; raise Frame Interval if it stutters.
+- Drive a gate or envelope from the Motion output to react to movement in the scene.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [CV Blur](#cv-blur), [Main Output](./outputs.md#main-output), [Gate](./logic.md#gate)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `cv-optical-flow` |
+| **Icon** | `wind` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | opencv, cv, optical flow, farneback, motion, movement, flow, vision |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Flow |
+| `motion` | `number` | Motion |
+| `loading` | `boolean` | Loading |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `winSize` | `slider` | `15` | 3 – 51, step 2 | Window Size |
+| `levels` | `number` | `3` | 1 – 6 | Pyramid Levels |
+| `interval` | `number` | `2` | 1 – 60 | Frame Interval |
+
+---
+
+## Displacement
+
+Displace texture using displacement map
+
+### Info
+
+Warps the input texture by using a second texture as a displacement map. The brightness values of the displacement map shift pixel positions in the source. Strength controls how far pixels are moved, and channel selects which map channels drive the displacement axes.
+
+**Tips:**
+- Feed a noise shader into the displacement map input for organic, fluid-like distortion.
+- Animate the strength value with an LFO to pulse the distortion in and out.
+- The rg channel mode gives independent horizontal and vertical displacement; use r for horizontal only. rgb works like rg but the blue channel scales the amount per pixel.
+
+**Works well with:** [Shader](#shader), [Blur](#blur), [Webcam](./inputs.md#webcam), [LFO](./timing.md#lfo), [Blend](#blend)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `displacement` |
+| **Icon** | `move` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | displacement, displace, warp, distortion, glitch, liquify, map, effect |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `displacement` | `texture` | Displacement Map |
+| `strength` | `number` | Strength |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `strength` | `slider` | `0.1` | 0 – 1, step 0.01 | Strength |
+| `channel` | `select` | `rg` | `r`, `rg`, `rgb` | Channel |
+
+---
+
+## Dither FX
+
+Ordered (Bayer) dithering with color quantization.
+
+### Info
+
+Applies a 4×4 ordered (Bayer) dither pattern while quantizing colors, for a classic 1-bit / GameBoy / newsprint look. Levels sets the palette depth; Pixel Scale enlarges the dither cells.
+
+**Tips:**
+- Levels = 2 gives a stark 1-bit look; raise it for more tonal range.
+- Increase Pixel Scale for a chunkier, more visible dither grid.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Posterize FX](#posterize-fx), [CV Grayscale](./opencv.md#cv-grayscale), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-dither` |
+| **Icon** | `grip` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, dither, bayer, retro, lo-fi, effect, video, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_levels` | `number` | Levels |
+| `u_scale` | `number` | Pixel Scale |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_levels` | `slider` | `3` | 2 – 8, step 1 | Levels |
+| `u_scale` | `slider` | `1` | 1 – 8, step 1 | Pixel Scale |
+
+---
+
+## Emulator
+
+Run a retro game ROM with EmulatorJS — outputs video + audio and takes controller inlets
+
+### Info
+
+Runs a retro game ROM in the browser with EmulatorJS (libretro cores). Upload a ROM in the editor (stored in IndexedDB), pick a system (or auto-detect from the file), and Load. The emulator canvas is exposed as a Video texture and its sound as an Audio output, so you can route them through other nodes. It shows one controller inlet per player the core supports — feed them with the Gamepad node or a CLASP receive carrying a ControllerState. Resize the node to resize the emulator. Only one emulator can run at a time.
+
+**Tips:**
+- Upload a ROM via the ROM picker, then press Load.
+- Wire a Gamepad → Player 1, and Video → Main Output, Audio → Audio Output.
+- A CLASP receive whose value is a ControllerState can drive a remote player.
+- Drag the bottom-right corner to resize the emulator.
+
+**Works well with:** [Gamepad](./inputs.md#gamepad), [Visual Gamepad](./inputs.md#visual-gamepad), [Main Output](./outputs.md#main-output), [Audio Output](./audio.md#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `emulator` |
+| **Icon** | `gamepad-2` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | emulator, emulatorjs, retro, game, rom, libretro, video |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `start` | `trigger` | Start |
+| `stop` | `trigger` | Stop |
+| `reset` | `trigger` | Reset |
+| `controller0` | `data` | Player 1 |
+| `controller1` | `data` | Player 2 |
+| `controller2` | `data` | Player 3 |
+| `controller3` | `data` | Player 4 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Video |
+| `audio` | `audio` | Audio |
+| `running` | `boolean` | Running |
+| `system` | `string` | System |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `rom` | `asset-picker` | — |  | ROM |
+| `core` | `select` | `auto` | `auto`, `nes`, `snes`, `n64`, `gb`, `gbc`, `gba`, `genesis`, … (12) | System |
+| `volume` | `number` | `0.5` | 0 – 1, step 0.05 | Volume |
+| `pathToData` | `text` | `https://cdn.emulatorjs.org/stable/data/` |  | EmulatorJS data URL |
+
+---
+
+## Glitch FX
+
+Digital glitch / datamosh effect — block displacement and RGB tearing.
+
+### Info
+
+Applies a GPU glitch effect to the source texture: random block offsets, scanline jumps, and RGB split that re-roll over time. Runs every frame on the GPU.
+
+**Tips:**
+- Drive Intensity from an audio or LFO node for beat-reactive glitching.
+- Keep Speed low for sparse, punctuated glitches; raise it for constant chaos.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Shader](#shader), [Blend](#blend), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-glitch` |
+| **Icon** | `zap` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, glitch, datamosh, effect, video, vj, distortion |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_intensity` | `number` | Intensity |
+| `u_speed` | `number` | Speed |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_intensity` | `slider` | `0.5` | 0 – 1, step 0.01 | Intensity |
+| `u_speed` | `slider` | `5` | 0 – 20, step 0.5 | Speed |
+
+---
+
+## Image Loader
+
+Load images from URL, file, or asset library
+
+### Info
+
+Loads a still image from a URL, local file, or the built-in asset library and outputs it as a texture. Also provides the image dimensions and a loading state. Supports reload via trigger input.
+
+**Tips:**
+- Use the reload trigger input to swap images at runtime without rebuilding connections.
+- Set cross-origin to none when loading local files to avoid unnecessary CORS restrictions.
+- The loading output can gate downstream nodes so they only process after the image is ready.
+
+**Works well with:** [Blend](#blend), [Shader](#shader), [Displacement](#displacement), [Color Correction](#color-correction), [Start](./timing.md#start)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-loader` |
+| **Icon** | `image` |
+| **Version** | 1.1.0 |
+| **Platforms** | web, electron |
+| **Tags** | image, picture, photo, load, file, texture, source, still |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `url` | `string` | URL |
+| `trigger` | `trigger` | Reload |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `width` | `number` | Width |
+| `height` | `number` | Height |
+| `loading` | `boolean` | Loading |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `assetId` | `asset-picker` | — |  | Asset |
+| `url` | `text` | `""` |  | Or URL |
+| `crossOrigin` | `select` | `anonymous` | `anonymous`, `use-credentials`, `none` | Cross Origin |
+
+---
+
+## Kaleidoscope FX
+
+Mirror-segment kaleidoscope symmetry.
+
+### Info
+
+Reflects the source into radial mirror segments for a kaleidoscope effect. Segments sets how many mirror wedges; Rotation spins the pattern.
+
+**Tips:**
+- Connect a Time node to Rotation for a continuously turning kaleidoscope.
+- Feed a moving source (webcam, shader) for the most striking results.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Shader](#shader), [Blend](#blend), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-kaleidoscope` |
+| **Icon** | `aperture` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, kaleidoscope, mirror, symmetry, effect, video, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_segments` | `number` | Segments |
+| `u_rotation` | `number` | Rotation |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_segments` | `slider` | `6` | 2 – 16, step 1 | Segments |
+| `u_rotation` | `slider` | `0` | 0 – 6.28, step 0.01 | Rotation |
+
+---
+
+## Pixelate FX
+
+Mosaic / pixelation effect by quantizing UV coordinates.
+
+### Info
+
+Snaps the image to a coarse grid for a blocky, retro mosaic look. Pixels sets the grid resolution (lower = chunkier).
+
+**Tips:**
+- Automate Pixels from an audio envelope to "resolve" the image on a beat.
+- Stack with Posterize for a true 8-bit aesthetic.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Posterize FX](#posterize-fx), [Blend](#blend), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-pixelate` |
+| **Icon** | `grid-3x3` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, pixelate, mosaic, lo-fi, effect, video, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_pixels` | `number` | Pixels |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_pixels` | `slider` | `64` | 4 – 512, step 4 | Pixels |
+
+---
+
+## Posterize FX
+
+Quantize colors into a small number of discrete bands.
+
+### Info
+
+Reduces each color channel to a small number of levels for a flat, screen-printed / poster look. Lower Levels = stronger banding.
+
+**Tips:**
+- Combine with Pixelate for a true lo-fi 8-bit aesthetic.
+- Posterizing after a Blur gives clean cel-shaded regions.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Pixelate FX](#pixelate-fx), [Blur](#blur), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-posterize` |
+| **Icon** | `layers` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, posterize, quantize, banding, effect, video, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_levels` | `number` | Levels |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_levels` | `slider` | `4` | 2 – 16, step 1 | Levels |
+
+---
+
+## RGB Shift FX
+
+Chromatic aberration — separates the red/green/blue channels.
+
+### Info
+
+Offsets the red and blue channels in opposite directions for a chromatic-aberration / VHS look. Amount sets the separation distance; Angle sets the direction.
+
+**Tips:**
+- A small Amount (0.005–0.02) reads as a subtle lens fringe; large values look broken/glitchy.
+- Animate Angle with a Time node for a swirling color split.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Glitch FX](#glitch-fx), [Blend](#blend), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-rgb-shift` |
+| **Icon** | `shuffle` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, rgb shift, chromatic aberration, effect, video, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_amount` | `number` | Amount |
+| `u_angle` | `number` | Angle |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_amount` | `slider` | `0.01` | 0 – 0.1, step 0.001 | Amount |
+| `u_angle` | `slider` | `0` | 0 – 6.28, step 0.01 | Angle |
+
+---
+
+## Scanlines FX
+
+CRT-style horizontal scanlines with optional roll.
+
+### Info
+
+Darkens alternating horizontal lines for a CRT / broadcast look. Lines sets the density, Intensity the contrast, and Scroll rolls the lines up or down.
+
+**Tips:**
+- Pair with RGB Shift and Vignette for a full retro-TV chain.
+- A small non-zero Scroll adds subtle life; large values look like a vertical-hold glitch.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [RGB Shift FX](#rgb-shift-fx), [Shader](#shader), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-scanlines` |
+| **Icon** | `tv` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, scanlines, crt, retro, effect, video, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_count` | `number` | Lines |
+| `u_intensity` | `number` | Intensity |
+| `u_speed` | `number` | Scroll |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_count` | `slider` | `240` | 20 – 800, step 1 | Lines |
+| `u_intensity` | `slider` | `0.4` | 0 – 1, step 0.01 | Intensity |
+| `u_speed` | `slider` | `0` | -5 – 5, step 0.1 | Scroll |
+
+---
+
 ## Shader
 
-Custom GLSL shader with dynamic uniform inputs.
+Custom GLSL shader with dynamic uniform inputs. Uniforms in your code automatically become input ports.
 
 ### Info
 
@@ -21,37 +998,41 @@ Runs custom GLSL fragment shaders with automatic uniform detection. Declared uni
 - Texture inputs iChannel0 through iChannel3 are always available regardless of what uniforms you declare.
 - Connect a time node to a float uniform for animations that stay in sync with the rest of your flow.
 
-**Works well with:** Time, LFO, Webcam, Blend, Texture Display
+**Works well with:** [Time](./timing.md#time), [LFO](./timing.md#lfo), [Webcam](./inputs.md#webcam), [Blend](#blend), [Texture Display](#texture-display)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `shader` |
 | **Icon** | `code` |
 | **Version** | 3.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | shader, glsl, fragment, generator, procedural, noise, plasma, glitch, kaleidoscope, voronoi, chromatic aberration, pixelate, effect, shadertoy |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `iChannel0` | `texture` | Texture input channel 0 |
-| `iChannel1` | `texture` | Texture input channel 1 |
-| `iChannel2` | `texture` | Texture input channel 2 |
-| `iChannel3` | `texture` | Texture input channel 3 |
-| *(dynamic)* | varies | Generated from shader uniforms |
+| `iChannel0` | `texture` | Channel 0 |
+| `iChannel1` | `texture` | Channel 1 |
+| `iChannel2` | `texture` | Channel 2 |
+| `iChannel3` | `texture` | Channel 3 |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Rendered output texture |
+| `texture` | `texture` | Texture |
 
 ### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `preset` | `select` | `custom` | Built-in shader presets |
-| `code` | `code` | (default shader) | Fragment shader GLSL code |
-| `vertexCode` | `code` | `''` | Optional vertex shader |
-| `shadertoy` | `toggle` | `true` | Shadertoy compatibility mode |
-| *(dynamic)* | varies | - | Generated from shader uniforms |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `preset` | `select` | `custom` | `custom`, `gradient`, `noise`, `plasma`, `circles`, `waves`, `voronoi`, `chromatic-aberration`, … (22) | Preset |
+| `code` | `code` | *(code, 10 lines)* |  | Fragment Shader |
+| `vertexCode` | `code` | `""` |  | Vertex Shader (optional) |
+| `shadertoy` | `toggle` | `true` |  | Shadertoy Mode |
+
+<!-- notes: shader -->
 ### Built-in Presets
 - **Generators**: gradient, noise, plasma, circles, waves, voronoi
 - **Effects**: chromatic-aberration, pixelate, vignette, glitch, edge-detect, kaleidoscope
@@ -74,150 +1055,118 @@ uniform float u_brightness;  // -> creates number input
 uniform vec3 u_color;        // -> creates data input
 uniform sampler2D u_image;   // -> creates texture input
 ```
+<!-- /notes -->
 
 ---
 
-## Webcam
+## Snapshot
 
-Capture video from camera.
+Latch and hold a still frame from any texture feed on trigger
 
 ### Info
 
-Streams live video from a camera and outputs it as a continuously updating texture. Also provides a raw video element and the current resolution. This is the primary node for getting real-time camera input into a visual flow.
+Captures and holds a still frame from any texture input. On each trigger pulse it latches the current source frame and keeps emitting it until the next capture. Enable Continuous to pass frames through live. Outputs the held texture, raw image data, and dimensions.
 
 **Tips:**
-- Disable the node when not in use to release the camera and free system resources.
-- If you have multiple cameras, use the device selector to pick a specific one rather than relying on the default.
-- The video element output can be fed into both shader and blend nodes simultaneously for parallel processing.
+- Wire any texture-producing node (shader, webcam, video) into Source and a trigger into Capture.
+- Use the Captured output to chain actions that should run only when a new frame is latched.
+- Continuous mode turns this into a mirror/passthrough; leave it off to freeze on demand.
 
-**Works well with:** Shader, Blend, Color Correction, Displacement, Texture Display
+**Works well with:** [Webcam](./inputs.md#webcam), [Shader](#shader), [Interval](./timing.md#interval), [Detect Objects (Live)](./ai.md#detect-objects-live), [Blend](#blend)
 
 | Property | Value |
 |----------|-------|
-| **ID** | `webcam` |
+| **ID** | `snapshot` |
 | **Icon** | `camera` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | snapshot, still, capture, freeze, hold, latch, frame |
 
 ### Inputs
-*None*
 
-### Outputs
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Video as texture |
-| `video` | `video` | HTMLVideoElement |
-| `width` | `number` | Video width |
-| `height` | `number` | Video height |
+| `source` | `texture` | Source |
+| `trigger` | `trigger` | Capture |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `imageData` | `data` | Image Data |
+| `width` | `number` | Width |
+| `height` | `number` | Height |
+| `captured` | `trigger` | Captured |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `enabled` | `toggle` | `true` | - | Enable/disable capture |
-| `device` | `select` | `default` | deviceType: 'video-input' | Camera device |
 
-### Implementation
-Uses `navigator.mediaDevices.getUserMedia()` to access camera. Creates a `VideoTexture` that updates each frame.
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `continuous` | `toggle` | `false` |  | Continuous: Capture every frame instead of only on trigger |
+| `mirror` | `toggle` | `false` |  | Mirror |
 
 ---
 
-## Webcam Snapshot
+## Text Overlay
 
-Capture snapshots from webcam on trigger.
-
-### Info
-
-Captures a single still frame from the webcam each time it receives a trigger. Unlike the continuous webcam node, this only updates on demand. Outputs the captured texture, raw image data, and dimensions.
-
-**Tips:**
-- Connect an interval node to the trigger input to capture frames at a controlled rate lower than full video.
-- Use the captured trigger output to chain actions that should happen only after a new frame is taken.
-- The imageData output carries raw pixel data suitable for analysis nodes or the function node.
-
-**Works well with:** Interval, Blend, Shader, Start, Color Correction
-
-| Property | Value |
-|----------|-------|
-| **ID** | `webcam-snapshot` |
-| **Icon** | `camera` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `trigger` | `trigger` | Capture snapshot |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `texture` | `texture` | Captured image as texture |
-| `imageData` | `data` | Image data for AI processing |
-| `width` | `number` | Image width |
-| `height` | `number` | Image height |
-| `captured` | `trigger` | Fires when capture completes |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `device` | `select` | `default` | deviceType: 'video-input' | Camera device |
-| `resolution` | `select` | `720p` | options: 480p, 720p, 1080p | Capture resolution |
-| `mirror` | `toggle` | `false` | - | Mirror horizontally |
-
-### Implementation
-Maintains a hidden video stream. On trigger, draws current frame to canvas and creates texture/imageData from it.
-
----
-
-## Color
-
-Create RGBA color values with individual channel control.
+Draw text and live numbers over a texture: scores, captions, titles
 
 ### Info
 
-Creates an RGBA color value from individual channel sliders or numeric inputs. Outputs both the combined color object and separate R, G, B, A channel values. Useful as a color source for shaders and visual effects.
+Draws text over the Source texture (or over black when unwired). {value} and {value2} in the text are replaced by the Value inputs, so “SCORE {value}” with a Counter wired in becomes a live score. A Subtitle input adds a smaller second line, and Text wired in replaces the Text control.
 
 **Tips:**
-- Connect LFO nodes to individual channels to create animated color cycling without writing shader code.
-- Use the separate channel outputs to feed different parts of a flow with the same base color values.
-- Set alpha below 1.0 when using this as a tint layer through a blend node in normal mode.
+- Put it last before Main Output so the text sits on top of everything.
+- Center position with a big size makes a title or GAME OVER screen.
+- Numbers are rounded to Number Decimals.
 
-**Works well with:** Shader, Blend, LFO, Color Correction, Map Range
+**Works well with:** [Render 3D](./3d.md#render-3d), [Counter](./code.md#counter), [Main Output](./outputs.md#main-output), [Webcam](./inputs.md#webcam), [Template](./code.md#template)
 
 | Property | Value |
 |----------|-------|
-| **ID** | `color` |
-| **Icon** | `palette` |
+| **ID** | `text-overlay` |
+| **Icon** | `type` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | text, overlay, hud, score, caption, title, label, type |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `r` | `number` | Red channel override |
-| `g` | `number` | Green channel override |
-| `b` | `number` | Blue channel override |
-| `a` | `number` | Alpha channel override |
+| `source` | `texture` | Source |
+| `text` | `string` | Text |
+| `value` | `any` | Value |
+| `value2` | `any` | Value 2 |
+| `subtitle` | `string` | Subtitle |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `color` | `data` | Color object {r, g, b, a} |
-| `r` | `number` | Red value (0-1) |
-| `g` | `number` | Green value (0-1) |
-| `b` | `number` | Blue value (0-1) |
-| `a` | `number` | Alpha value (0-1) |
+| `texture` | `texture` | Texture |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `r` | `slider` | `1` | min: 0, max: 1 | Red |
-| `g` | `slider` | `1` | min: 0, max: 1 | Green |
-| `b` | `slider` | `1` | min: 0, max: 1 | Blue |
-| `a` | `slider` | `1` | min: 0, max: 1 | Alpha |
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `text` | `text` | `SCORE {value}` |  | Text |
+| `subtitle` | `text` | `""` |  | Subtitle |
+| `position` | `select` | `top-left` | `top-left`, `top`, `top-right`, `center`, `bottom-left`, `bottom`, `bottom-right` | Position |
+| `size` | `number` | `36` | 8 – 300, step 1 | Size |
+| `font` | `select` | `mono` | `mono`, `sans`, `serif` | Font |
+| `color` | `color` | `#ffffff` |  | Color |
+| `glow` | `color` | `#00e5ff` |  | Glow |
+| `glowAmount` | `slider` | `0.6` | 0 – 1, step 0.05 | Glow Amount |
+| `box` | `toggle` | `false` |  | Backing Box |
+| `decimals` | `number` | `0` | 0 – 6, step 1 | Number Decimals |
 
 ---
 
 ## Texture Display
 
-Display a texture for preview.
+Display texture on canvas
 
 ### Info
 
@@ -228,213 +1177,97 @@ Renders an input texture directly onto a visible canvas in the node. This is the
 - This node does not pass the texture through, so branch the connection if you also need to continue the chain.
 - Use it alongside the main-output node to compare intermediate results with the final render.
 
-**Works well with:** Shader, Blend, Webcam, Main Output, Color Correction
+**Works well with:** [Shader](#shader), [Blend](#blend), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output), [Color Correction](#color-correction)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `texture-display` |
 | **Icon** | `monitor` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | texture display, preview, view, monitor, output, screen, display |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Texture to display |
+| `texture` | `texture` | Texture |
 
 ### Outputs
-*None*
+
+None.
 
 ### Controls
-*None*
 
+None.
+
+<!-- notes: texture-display -->
 ### Implementation
 Renders the input texture to the node's preview area. Used for debugging/monitoring visual pipelines.
+<!-- /notes -->
 
 ---
 
-## Blend
+## Tracking Overlay
 
-Blend two textures using various blend modes.
-
-### Info
-
-Combines two texture inputs into a single output using a selectable blend mode and a mix slider. Supports normal, add, multiply, screen, and overlay modes. This is the standard way to layer visuals together.
-
-**Tips:**
-- Animate the mix value with an LFO to crossfade between two sources rhythmically.
-- Add mode is useful for combining bright elements on dark backgrounds without washing out the image.
-- Chain multiple blend nodes to composite more than two layers together.
-
-**Works well with:** Shader, Webcam, Color Correction, LFO, Image Loader
-
-| Property | Value |
-|----------|-------|
-| **ID** | `blend` |
-| **Icon** | `layers` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `a` | `texture` | Base texture |
-| `b` | `texture` | Blend texture |
-| `mix` | `number` | Mix amount override |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `texture` | `texture` | Blended result |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `mix` | `slider` | `0.5` | min: 0, max: 1 | Blend amount |
-| `mode` | `select` | `normal` | options: normal, add, multiply, screen, overlay | Blend mode |
-
-### Implementation
-Uses a shader that implements blend modes:
-- **normal**: Linear interpolation
-- **add**: `a + b`
-- **multiply**: `a * b`
-- **screen**: `1 - (1-a) * (1-b)`
-- **overlay**: Conditional multiply/screen
-
----
-
-## Blur
-
-Apply Gaussian blur to texture.
+Draws hand, body or face tracking over the video as a styled overlay (tech HUD, neon, dots)
 
 ### Info
 
-Applies a Gaussian blur to the input texture. The radius controls how far the blur spreads, and the passes control determines quality. More passes produce a smoother result at the cost of performance.
+Turns tracking data into the overlay look from hand-tracking and body-tracking videos: a skeleton of thin lines with small square joints, a bracketed box tagged with what it is and where, live fingertip coordinates, and a web of lines between all fingertips. Wire a Webcam texture into Source and the Landmarks output of MediaPipe Hand, Pose or Face into Landmarks; it recognises which one it got. Label and Note print big next to the box, for showing the note a gesture plays.
 
 **Tips:**
-- Keep passes at 2 or 3 for a good balance between quality and speed; going above 5 rarely looks different.
-- Animate the radius with an LFO for a pulsing depth-of-field effect.
-- Use a small blur radius as a noise reduction step before feeding into edge detection or color correction.
+- Wire MediaPipe Hand → All Hands into Landmarks to draw both hands and web them together.
+- Use a second tracker (Pose or Face) on Landmarks 2 to layer body and hands.
+- Neon looks best with Dim Video around 0.5; Tech HUD with a white Color and a bright Accent.
 
-**Works well with:** Shader, Blend, Color Correction, LFO, Displacement
+**Works well with:** [Hand Tracking](./ai.md#hand-tracking), [Pose Estimation](./ai.md#pose-estimation), [Face Mesh](./ai.md#face-mesh), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output), [Blob Tracker](#blob-tracker)
 
 | Property | Value |
 |----------|-------|
-| **ID** | `blur` |
-| **Icon** | `droplet` |
+| **ID** | `tracking-overlay` |
+| **Icon** | `scan-face` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | overlay, hud, tracking, skeleton, hand, pose, face, landmarks, mediapipe, touchdesigner |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Input texture |
-| `radius` | `number` | Blur radius override |
+| `source` | `texture` | Source |
+| `landmarks` | `data` | Landmarks |
+| `landmarks2` | `data` | Landmarks 2 |
+| `label` | `string` | Label |
+| `note` | `number` | Note (shown as C4…) |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Blurred result |
+| `texture` | `texture` | Texture |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `radius` | `slider` | `5` | min: 0, max: 50 | Blur radius (pixels) |
-| `passes` | `number` | `2` | min: 1, max: 10 | Number of blur passes |
 
-### Implementation
-Uses separable Gaussian blur (horizontal then vertical passes) for efficiency. Multiple passes increase blur quality.
-
----
-
-## Color Correction
-
-Adjust brightness, contrast, saturation, hue, and gamma.
-
-### Info
-
-Adjusts brightness, contrast, saturation, hue, and gamma of an input texture. All parameters can be driven by external inputs, making it easy to animate color grading in real time.
-
-**Tips:**
-- Drive the hue input with an LFO for a continuously shifting color palette effect.
-- Set saturation to 0 to convert any texture to grayscale before further processing.
-- Small gamma adjustments (0.8 to 1.2) can significantly improve perceived contrast without clipping highlights.
-
-**Works well with:** Webcam, Blend, Shader, LFO, Image Loader
-
-| Property | Value |
-|----------|-------|
-| **ID** | `color-correction` |
-| **Icon** | `palette` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `texture` | `texture` | Input texture |
-| `brightness` | `number` | Brightness override |
-| `contrast` | `number` | Contrast override |
-| `saturation` | `number` | Saturation override |
-| `hue` | `number` | Hue shift override |
-| `gamma` | `number` | Gamma override |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `texture` | `texture` | Corrected result |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `brightness` | `slider` | `0` | min: -1, max: 1 | Brightness adjustment |
-| `contrast` | `slider` | `1` | min: 0, max: 3 | Contrast multiplier |
-| `saturation` | `slider` | `1` | min: 0, max: 3 | Saturation multiplier |
-| `hue` | `slider` | `0` | min: -180, max: 180 | Hue rotation (degrees) |
-| `gamma` | `slider` | `1` | min: 0.1, max: 3 | Gamma correction |
-
----
-
-## Displacement
-
-Displace texture using a displacement map.
-
-### Info
-
-Warps the input texture by using a second texture as a displacement map. The brightness values of the displacement map shift pixel positions in the source. Strength controls how far pixels are moved, and channel selects which map channels drive the displacement axes.
-
-**Tips:**
-- Feed a noise shader into the displacement map input for organic, fluid-like distortion.
-- Animate the strength value with an LFO to pulse the distortion in and out.
-- The rg channel mode gives independent horizontal and vertical displacement; use r for horizontal only.
-
-**Works well with:** Shader, Blur, Webcam, LFO, Blend
-
-| Property | Value |
-|----------|-------|
-| **ID** | `displacement` |
-| **Icon** | `move` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `texture` | `texture` | Source texture |
-| `displacement` | `texture` | Displacement map |
-| `strength` | `number` | Strength override |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `texture` | `texture` | Displaced result |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `strength` | `slider` | `0.1` | min: 0, max: 1 | Displacement strength |
-| `channel` | `select` | `rg` | options: r, rg, rgb | Channel(s) for displacement |
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `style` | `select` | `tech` | `tech`, `neon`, `dots` | Style |
+| `color` | `color` | `#ffffff` |  | Color |
+| `accent` | `color` | `#00ffcc` |  | Accent |
+| `showBox` | `toggle` | `true` |  | Bracket Box + Tag |
+| `showCoords` | `toggle` | `true` |  | Fingertip Coordinates |
+| `web` | `toggle` | `true` |  | Fingertip Web |
+| `lineWidth` | `slider` | `1.5` | 0.5 – 6, step 0.5 | Line Width |
+| `dim` | `slider` | `0.25` | 0 – 1, step 0.05 | Dim Video |
+| `strings` | `number` | `0` | 0 – 48, step 1 | Guide Strings: Horizontal lines across the video, like harp strings, so you can see where each note is (0 = off). |
+| `stringsTop` | `slider` | `0.15` | 0 – 1, step 0.01 | Strings Top |
+| `stringsBottom` | `slider` | `0.85` | 0 – 1, step 0.01 | Strings Bottom |
 
 ---
 
 ## Transform 2D
 
-Apply 2D transforms to texture.
+Apply 2D transforms (scale, rotate, translate)
 
 ### Info
 
@@ -445,87 +1278,48 @@ Applies scale, rotation, and translation transforms to a texture. All parameters
 - Scale values below 1.0 shrink the texture, revealing the border; combine with blend to composite over a background.
 - Translation values are normalized, so 0.5 moves the texture halfway across the frame.
 
-**Works well with:** Blend, Shader, LFO, Webcam, Displacement
+**Works well with:** [Blend](#blend), [Shader](#shader), [LFO](./timing.md#lfo), [Webcam](./inputs.md#webcam), [Displacement](#displacement)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `transform-2d` |
 | **Icon** | `move-3d` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | transform, transform 2d, scale, rotate, translate, move, position, pan, zoom, flip |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Input texture |
-| `scaleX` | `number` | Scale X override |
-| `scaleY` | `number` | Scale Y override |
-| `rotate` | `number` | Rotation override |
-| `translateX` | `number` | Translate X override |
-| `translateY` | `number` | Translate Y override |
+| `texture` | `texture` | Texture |
+| `scaleX` | `number` | Scale X |
+| `scaleY` | `number` | Scale Y |
+| `rotate` | `number` | Rotation |
+| `translateX` | `number` | Translate X |
+| `translateY` | `number` | Translate Y |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Transformed result |
+| `texture` | `texture` | Texture |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `scaleX` | `slider` | `1` | min: 0.1, max: 5 | Horizontal scale |
-| `scaleY` | `slider` | `1` | min: 0.1, max: 5 | Vertical scale |
-| `rotate` | `slider` | `0` | min: -180, max: 180 | Rotation (degrees) |
-| `translateX` | `slider` | `0` | min: -1, max: 1 | Horizontal offset |
-| `translateY` | `slider` | `0` | min: -1, max: 1 | Vertical offset |
 
----
-
-## Image Loader
-
-Load images from URL, file, or asset library.
-
-### Info
-
-Loads a still image from a URL, local file, or the built-in asset library and outputs it as a texture. Also provides the image dimensions and a loading state. Supports reload via trigger input.
-
-**Tips:**
-- Use the reload trigger input to swap images at runtime without rebuilding connections.
-- Set cross-origin to none when loading local files to avoid unnecessary CORS restrictions.
-- The loading output can gate downstream nodes so they only process after the image is ready.
-
-**Works well with:** Blend, Shader, Displacement, Color Correction, Start
-
-| Property | Value |
-|----------|-------|
-| **ID** | `image-loader` |
-| **Icon** | `image` |
-| **Version** | 1.1.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `url` | `string` | Image URL override |
-| `trigger` | `trigger` | Reload image |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `texture` | `texture` | Loaded image as texture |
-| `width` | `number` | Image width |
-| `height` | `number` | Image height |
-| `loading` | `boolean` | Loading state |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `assetId` | `asset-picker` | `null` | assetType: 'image' | Select from asset library |
-| `url` | `text` | `''` | - | Direct URL input |
-| `crossOrigin` | `select` | `anonymous` | options: anonymous, use-credentials, none | CORS mode |
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `scaleX` | `slider` | `1` | 0.1 – 5, step 0.01 | Scale X |
+| `scaleY` | `slider` | `1` | 0.1 – 5, step 0.01 | Scale Y |
+| `rotate` | `slider` | `0` | -180 – 180, step 1 | Rotation |
+| `translateX` | `slider` | `0` | -1 – 1, step 0.01 | Translate X |
+| `translateY` | `slider` | `0` | -1 – 1, step 0.01 | Translate Y |
 
 ---
 
 ## Video Player
 
-Play video from URL.
+Play video from URL or file
 
 ### Info
 
@@ -536,42 +1330,102 @@ Plays a video file from a URL and outputs its frames as a texture. Provides play
 - Set loop to true and connect a metronome to the seek input to create rhythmic video scrubbing.
 - The video element output can be shared with other nodes that accept raw video for additional processing.
 
-**Works well with:** Blend, Shader, Color Correction, Metronome, Texture Display
+**Works well with:** [Blend](#blend), [Shader](#shader), [Color Correction](#color-correction), [Metronome](./timing.md#metronome), [Texture Display](#texture-display)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `video-player` |
 | **Icon** | `play-circle` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | video, player, movie, clip, footage, playback, source, file |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `url` | `string` | Video URL override |
-| `play` | `trigger` | Start playback |
-| `pause` | `trigger` | Pause playback |
-| `seek` | `number` | Seek to time (seconds) |
+| `url` | `string` | URL |
+| `play` | `trigger` | Play |
+| `pause` | `trigger` | Pause |
+| `seek` | `number` | Seek (s) |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Video as texture |
-| `video` | `video` | HTMLVideoElement |
-| `playing` | `boolean` | Playing state |
-| `time` | `number` | Current time (s) |
-| `duration` | `number` | Total duration (s) |
+| `texture` | `texture` | Texture |
+| `video` | `video` | Video Element |
+| `playing` | `boolean` | Playing |
+| `time` | `number` | Current Time |
+| `duration` | `number` | Duration |
 | `progress` | `number` | Progress (0-1) |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `url` | `text` | `''` | - | Video URL |
-| `autoplay` | `toggle` | `false` | - | Auto-start on load |
-| `loop` | `toggle` | `true` | - | Loop playback |
-| `playbackRate` | `number` | `1` | min: 0.25, max: 4 | Playback speed |
-| `volume` | `slider` | `0.5` | min: 0, max: 1 | Audio volume |
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `url` | `text` | `""` |  | Video URL |
+| `autoplay` | `toggle` | `false` |  | Autoplay |
+| `loop` | `toggle` | `true` |  | Loop |
+| `playbackRate` | `number` | `1` | 0.25 – 4, step 0.25 | Playback Rate |
+| `volume` | `slider` | `0.5` | 0 – 1, step 0.01 | Volume |
 
 ---
+
+## Webcam Snapshot
+
+Capture snapshots from webcam on trigger
+
+### Info
+
+Captures a single still frame from the webcam each time it receives a trigger. Unlike the continuous webcam node, this only updates on demand. Outputs the captured texture, raw image data, and dimensions.
+
+**Tips:**
+- Connect an interval node to the trigger input to capture frames at a controlled rate lower than full video.
+- Use the captured trigger output to chain actions that should happen only after a new frame is taken.
+- The imageData output carries raw pixel data suitable for analysis nodes or the function node.
+
+**Works well with:** [Interval](./timing.md#interval), [Blend](#blend), [Shader](#shader), [Start](./timing.md#start), [Color Correction](#color-correction)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `webcam-snapshot` |
+| **Icon** | `camera` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | webcam snapshot, snapshot, still, capture, freeze, photo, camera |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Capture |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `imageData` | `data` | Image Data |
+| `width` | `number` | Width |
+| `height` | `number` | Height |
+| `captured` | `trigger` | Captured |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `device` | `select` | `default` |  | Camera |
+| `resolution` | `select` | `720p` | `480p`, `720p`, `1080p` | Resolution |
+| `mirror` | `toggle` | `false` |  | Mirror |
+
+<!-- notes: webcam-snapshot -->
+### Implementation
+Maintains a hidden video stream. On trigger, draws current frame to canvas and creates texture/imageData from it.
+<!-- /notes -->
+
+---
+<!-- END GENERATED NODES -->
 
 ## Rendering Architecture
 
