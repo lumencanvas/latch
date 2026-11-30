@@ -10,6 +10,7 @@
  * oldest blocks are dropped rather than growing without limit.
  */
 import * as Tone from 'tone'
+import { loadWorkletModule } from '@/services/audio/worklets'
 
 /** Frames per block the worklet posts. */
 export const TAP_BLOCK = 1024
@@ -40,18 +41,8 @@ class LatchAudioTap extends AudioWorkletProcessor {
 registerProcessor('${PROCESSOR}', LatchAudioTap)
 `
 
-let loaded: Promise<void> | null = null
-let loadedFor: unknown = null
-
 function loadModule(ctx: Tone.BaseContext): Promise<void> {
-  if (loaded && loadedFor === ctx) return loaded
-  const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'text/javascript' }))
-  loadedFor = ctx
-  loaded = ctx.addAudioWorkletModule(url).finally(() => URL.revokeObjectURL(url))
-  loaded.catch(() => {
-    loaded = null
-  })
-  return loaded
+  return loadWorkletModule(ctx, PROCESSOR, WORKLET_SOURCE)
 }
 
 /** A queue of [left, right] blocks, capped to `maxBlocks` (oldest dropped). Pure, for tests. */

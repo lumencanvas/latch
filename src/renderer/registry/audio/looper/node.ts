@@ -13,6 +13,8 @@ interface LooperState {
   retryAt: number
   bars: BarClock
   maxSeconds: number
+  /** Triggers that arrived while the worklet was starting (applied in order once it's ready). */
+  queued: LooperTrigger[]
 }
 
 /** Per node; the worklet and its buffer are freed on Stop and delete. */
@@ -65,7 +67,7 @@ const definition: NodeDefinition = {
 const TRIGGERS: LooperTrigger[] = ['clear', 'record', 'overdub', 'play']
 
 const executor = (ctx: ExecutionContext) => {
-  const s = looperState.getOrCreate(ctx.nodeId, () => ({ looper: null, starting: false, error: null, retryAt: 0, bars: newBarClock(), maxSeconds: 60 }))
+  const s = looperState.getOrCreate(ctx.nodeId, () => ({ looper: null, starting: false, error: null, retryAt: 0, bars: newBarClock(), maxSeconds: 60, queued: [] }))
   if (!s.looper && !s.starting && performance.now() >= s.retryAt) {
     s.starting = true
     s.maxSeconds = Math.max(1, Math.min(300, ctx.num('maxSeconds', 60)))
@@ -87,14 +89,21 @@ const executor = (ctx: ExecutionContext) => {
   if (ctx.trig('bar')) s.bars = countBar(s.bars, ctx.totalTime)
   const barSeconds = barLength(s.bars, ctx.totalTime)
 
+  const fired = TRIGGERS.filter((t) => ctx.trig(t))
   const l = s.looper
-  if (l) {
+  if (!l) {
+    // Still starting (the worklet loads asynchronously): keep the presses, e.g. a Record fired on
+    // the first bar right after Play, instead of dropping them.
+    if (fired.length) s.queued = [...s.queued, ...fired].slice(-8)
+  } else {
     l.setInput((ctx.inputs.get('audio') as Tone.ToneAudioNode | null | undefined) ?? null)
-    for (const t of TRIGGERS) {
-      if (!ctx.trig(t)) continue
-      const action = nextAction(l.status().mode, t)
+    // The worklet reports its mode back asynchronously, so track it here across several presses.
+    let mode = l.status().mode
+    for (const t of [...s.queued.splice(0), ...fired]) {
+      const action = nextAction(mode, t)
       if (action === 'close') l.close(barSeconds)
       else if (action) l[action]()
+      mode = action === 'record' ? 'recording' : action === 'close' || action === 'play' ? 'playing' : action === 'overdub' ? 'overdubbing' : action === 'stop' ? 'stopped' : action === 'clear' ? 'empty' : mode
     }
   }
   const st = l?.status()

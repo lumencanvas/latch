@@ -10,6 +10,7 @@
  * NaN becomes silence, so a mistake can't blast the speakers.
  */
 import * as Tone from 'tone'
+import { loadWorkletModule } from '@/services/audio/worklets'
 
 export const AUDIO_CODE_PARAMS = ['p1', 'p2', 'p3', 'p4'] as const
 
@@ -72,18 +73,8 @@ class LatchAudioCode extends AudioWorkletProcessor {
 registerProcessor('${PROCESSOR}', LatchAudioCode)
 `
 
-let loaded: Promise<void> | null = null
-let loadedFor: unknown = null
-
 function loadModule(ctx: Tone.BaseContext): Promise<void> {
-  if (loaded && loadedFor === ctx) return loaded
-  const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'text/javascript' }))
-  loadedFor = ctx
-  loaded = ctx.addAudioWorkletModule(url).finally(() => URL.revokeObjectURL(url))
-  loaded.catch(() => {
-    loaded = null
-  })
-  return loaded
+  return loadWorkletModule(ctx, PROCESSOR, WORKLET_SOURCE)
 }
 
 export interface AudioCodeVoice {

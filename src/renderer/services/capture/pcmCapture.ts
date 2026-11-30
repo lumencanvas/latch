@@ -6,6 +6,7 @@
  * loads its own (same-origin, so cross-origin isolation is fine).
  */
 import * as Tone from 'tone'
+import { loadWorkletModule } from '@/services/audio/worklets'
 import { audioManager } from '@/services/audio/AudioManager'
 
 /** The longest WAV take kept in memory (stereo 48 kHz float is ~23 MB a minute). */
@@ -33,19 +34,8 @@ class LatchPcmTap extends AudioWorkletProcessor {
 registerProcessor('${PROCESSOR}', LatchPcmTap)
 `
 
-let moduleLoaded: Promise<void> | null = null
-let loadedFor: unknown = null
-
 function loadModule(ctx: Tone.BaseContext): Promise<void> {
-  // A new audio context (after a reload of the audio system) needs the module again.
-  if (moduleLoaded && loadedFor === ctx) return moduleLoaded
-  const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'text/javascript' }))
-  loadedFor = ctx
-  moduleLoaded = ctx.addAudioWorkletModule(url).finally(() => URL.revokeObjectURL(url))
-  moduleLoaded.catch(() => {
-    moduleLoaded = null
-  })
-  return moduleLoaded
+  return loadWorkletModule(ctx, PROCESSOR, WORKLET_SOURCE)
 }
 
 export interface PcmCapture {

@@ -67,6 +67,13 @@ describe('looper (Looper)', () => {
     expect(h.calls.at(-1)).toBe('close:2') // the average of four bars, not the last interval (1.984)
   })
 
+  it('keeps a Record pressed while the worklet is still starting', async () => {
+    await runFrames(spec, [{ inputs: { record: 1 } }], 'l4') // first frame: starting
+    await flush()
+    await runFrames(spec, [{ inputs: { record: 0 } }], 'l4')
+    expect(h.calls).toEqual(['record'])
+  })
+
   it('frees the worklet on Stop', async () => {
     await runFrames(spec, [{}], 'l3')
     await flush()
