@@ -61,8 +61,10 @@ describe('E3 capabilities', () => {
     expect(getPlatformCapabilities()).toMatchObject({
       // granted: window-management permission, the HID and screen choosers; MediaRecorder needs nothing
       windowManagement: true, webHid: true, screenCapture: true, mediaRecorder: true,
+      // granted for picked files (Open File / Save File, 4.3)
+      fileSystemAccess: true,
       // no sensors / not granted / not supported in Electron
-      deviceMotion: false, webXr: false, fileSystemAccess: false, wakeLock: false, geolocation: false,
+      deviceMotion: false, webXr: false, wakeLock: false, geolocation: false,
     })
   })
 

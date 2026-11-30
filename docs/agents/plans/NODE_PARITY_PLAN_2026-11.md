@@ -533,6 +533,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - browser-fs-access in browsers, and in Electron through the browser APIs plus the E3 permissions.
 - Writing to arbitrary desktop paths through new IPC is out of scope here. It's its own item with a security review (§1 bug 5; the 2026-11 audit flagged bridge exposure).
 - Effort: **S** each.
+- **Done (2026-11-30):** `services/files/fileAccess.ts` (browser-fs-access 0.39.0, Apache-2.0, loaded lazily; `npm audit` totals unchanged), `inputs/file-open` (also under Data) and `outputs/file-save` (also under Data). Open File: an "Open file…" button (pickers need a click) → text (≤16 MB), json, bytes (≤64 MB), url (a blob URL, revoked on replace/delete), name, size, Loaded; Reload re-reads through the handle. Save File: "Choose file…" picks the file and writes at once; each Save trigger then writes that file in place; with none chosen (or no File System Access) Save downloads. Picked files/handles live for the session, survive Stop, and go with the node (never saved in the flow). Code differs from plan: no drop target (the canvas has no file drop; the button is the way in). **Electron:** `fileSystem` granted to LATCH's own origin for files only, never folders (`fileSystemAllowed` in `src/main/security.ts`, request and check handlers); `fileSystemAccess` capability now true on desktop. No new IPC. Checked in Chrome with stand-in pickers (the native dialog can't be driven): opened a CSV (text, blob URL), chose a save file (written at once), two Saves wrote it in place, no downloads. Needs a hand test: Open File and Save File in the desktop app's native dialogs.
 
 **4.4 Store:**
 
@@ -920,7 +921,7 @@ The order follows the dependencies:
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11); audited 2026-11-30, 14 fixes (`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`) |
-| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1, 4.2 done |
+| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1–4.3 done |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |
 | 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |

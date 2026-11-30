@@ -144,7 +144,8 @@ export function getPlatformCapabilities(): PlatformCapabilities {
     // Electron doesn't implement WebXR.
     webXr: !electron && !!nav && 'xr' in nav,
     // Desktop: enabled with the Phase 4 file nodes (needs the `fileSystem` permission).
-    fileSystemAccess: !electron && !!win && 'showOpenFilePicker' in win,
+    // Desktop: granted for picked files by the main process's permission policy (4.3).
+    fileSystemAccess: !!win && 'showOpenFilePicker' in win,
     mediaRecorder: typeof MediaRecorder !== 'undefined',
     // Desktop: wake lock has no Electron permission; keep-awake there uses the main process
     // (`electronAPI.power`, a display-sleep blocker).

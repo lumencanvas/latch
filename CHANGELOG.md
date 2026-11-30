@@ -31,6 +31,7 @@
 - **Audio Code:** write your own effect or sound generator in JavaScript, run per sample block in an AudioWorklet, with P1–P4 inputs. Like Function, an imported flow asks before its code runs; output is limited to ±1.
 - **CSV, XML, YAML and HTML Select:** read and write the common data formats (spreadsheets, feeds, config files) and pick text or links out of web pages with CSS selectors.
 - **Split, Join and Batch:** step through a list one item at a time, gather items back into lists, or group a stream into batches and sliding windows.
+- **Open File and Save File:** open a file from your computer as text, JSON, bytes or a URL, and save data back to a file you choose (in place in Chrome, Edge and the desktop app; as a download elsewhere).
 - **Palette:** nodes appear in every section they belong to (Audio Output under Outputs and Audio, and so on); the CV nodes that sat under Visual are now under OpenCV.
 - **Desktop app top bar** no longer runs off the right edge on macOS: it now narrows by its own width, which leaves room for the window buttons.
 - **Webcam** now turns the camera off when the flow stops or the last Webcam node is deleted or turned off (it used to stay on, camera light included).

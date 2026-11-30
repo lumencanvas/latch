@@ -241,6 +241,54 @@ Records what LATCH shows to a file. With nothing wired it records the output tha
 | `autoDownload` | `toggle` | `true` |  | Auto-download: Save each take when it ends; off keeps it until you press Save |
 
 ---
+
+## Save File
+
+Saves data to a file: in place, to a file you chose, or as a download.
+
+### Info
+
+Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app. Without a chosen file, or in browsers that can't write files, each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.
+
+**Tips:**
+- CSV's CSV out into Data and a button into Save exports a table.
+- A Metronome into Save keeps a file up to date while the flow runs.
+- Only the file you chose is ever written: a flow can't pick a location by itself.
+
+**Works well with:** [Open File](./inputs.md#open-file), [CSV](./data.md#csv), [JSON Stringify](./data.md#json-stringify), [Join](./data.md#join)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `file-save` |
+| **Icon** | `file-down` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [data](./data.md) |
+| **Tags** | file, save, write, export, download, disk, json, csv, log |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `data` | `any` | Data: Text, bytes, or any data (written as JSON) |
+| `save` | `trigger` | Save: Write Data now |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `done` | `trigger` | Saved: Fires when a save has been written |
+| `file` | `string` | File: Where it saves |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `fileName` | `text` | `latch-data.json` |  | File name |
+| `format` | `select` | `auto` | `auto`, `text`, `json` | Write as |
+
+---
 <!-- END GENERATED NODES -->
 
 ## Related Nodes

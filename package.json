@@ -47,6 +47,7 @@
     "@w3c/webmcp-polyfill": "0.2.0",
     "bellows-voice": "^0.8.0",
     "bellowsjs": "^0.5.2",
+    "browser-fs-access": "^0.39.0",
     "dexie": "^4.0.1",
     "fast-xml-parser": "^5.12.1",
     "fflate": "0.8.3",

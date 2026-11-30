@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 336 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 338 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -32,6 +32,7 @@ the full reference.
 - `clock`: The current time and date, sunrise and sunset, and a tick every second, minute and hour.
 - `constant`: Output a constant value
 - `device-motion`: How a phone or tablet is tilted, turned and shaken.
+- `file-open`: Opens a file from your computer as text, JSON, bytes or a URL.
 - `gamepad`: Read a physical game controller via the Web Gamepad API as a unified ControllerState
 - `gamepad-visual`: A controller you can see and play — visualizes an incoming ControllerState and outputs your touches
 - `key-input`: Arrow keys / WASD as X and Y axes, plus Space, Shift and a custom key: game controls from the keyboard
@@ -49,6 +50,7 @@ the full reference.
 
 ### Outputs
 
+- `file-save`: Saves data to a file: in place, to a file you chose, or as a download.
 - `main-output`: Final output viewer with large preview
 - `output-window`: Shows a texture in its own window: on another screen, a projector or a second monitor.
 - `record-audio`: Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV.

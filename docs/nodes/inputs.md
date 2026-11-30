@@ -517,6 +517,57 @@ None.
 
 ---
 
+## Open File
+
+Opens a file from your computer as text, JSON, bytes or a URL.
+
+### Info
+
+Opens a file you pick from your computer and gives you its contents: Text, JSON (when it is JSON), raw Bytes, and a URL that players and image nodes can load. Reload reads it again after you edit it elsewhere. The file stays open while the flow runs and across Stop; a saved flow doesn't keep it, so pick it again after reopening the flow.
+
+**Tips:**
+- Text into CSV or YAML reads a spreadsheet or settings file from disk.
+- URL into Audio Player plays a sound file from your computer.
+- A Keyboard key into Reload re-reads a file you are editing in another app.
+
+**Works well with:** [CSV](./data.md#csv), [YAML](./data.md#yaml), [Audio Player / Sampler](./audio.md#audio-player--sampler), [Save File](./outputs.md#save-file), [Split](./data.md#split)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `file-open` |
+| **Icon** | `file-input` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [data](./data.md) |
+| **Tags** | file, open, load, import, read, upload, csv, json, text, disk |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `reload` | `trigger` | Reload: Read the file again, e.g. after editing it (Chrome, Edge, desktop app) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `text` | `string` | Text: The contents as text (files up to 16 MB) |
+| `json` | `data` | JSON: The contents parsed as JSON, when they are JSON |
+| `bytes` | `data` | Bytes: The raw bytes (files up to 64 MB) |
+| `url` | `string` | URL: A link to the file for Audio Player, Video Player or image nodes |
+| `name` | `string` | Name |
+| `size` | `number` | Size (bytes) |
+| `loaded` | `trigger` | Loaded: Fires when a file has been read |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `accept` | `text` | `""` |  | File types: Extensions to offer, e.g. .csv .json .txt (empty: any file) |
+
+---
+
 ## Phone Motion
 
 How a phone or tablet is tilted, turned and shaken.

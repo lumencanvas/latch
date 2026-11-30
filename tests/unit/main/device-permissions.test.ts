@@ -39,7 +39,7 @@ import { attachDeviceChooser, installDisplayMediaPicker, registerDeviceChooserIp
 const APP = 'app://latch/index.html'
 
 describe('permission policy', () => {
-  type RequestHandler = (wc: unknown, permission: string, cb: (ok: boolean) => void, details: { requestingUrl: string }) => void
+  type RequestHandler = (wc: unknown, permission: string, cb: (ok: boolean) => void, details: { requestingUrl: string; isDirectory?: boolean }) => void
   let request: RequestHandler
 
   beforeEach(() => {
@@ -48,9 +48,9 @@ describe('permission policy', () => {
     request = calls[calls.length - 1][0] as RequestHandler
   })
 
-  const ask = (permission: string, url = APP) => {
+  const ask = (permission: string, url = APP, extra: { isDirectory?: boolean } = {}) => {
     let granted: boolean | undefined
-    request(null, permission, (ok) => { granted = ok }, { requestingUrl: url })
+    request(null, permission, (ok) => { granted = ok }, { requestingUrl: url, ...extra })
     return granted
   }
 
@@ -71,7 +71,13 @@ describe('permission policy', () => {
   })
 
   it('denies what the renderer reports as unavailable in the desktop app', () => {
-    for (const p of ['geolocation', 'fileSystem', 'openExternal', 'unknown']) expect(ask(p), p).toBe(false)
+    for (const p of ['geolocation', 'openExternal', 'unknown']) expect(ask(p), p).toBe(false)
+  })
+
+  it('grants file-system access for picked files to the app only, never for folders', () => {
+    expect(ask('fileSystem', APP, { isDirectory: false })).toBe(true)
+    expect(ask('fileSystem', APP, { isDirectory: true })).toBe(false)
+    expect(ask('fileSystem', 'https://example.com/', { isDirectory: false })).toBe(false)
   })
 })
 

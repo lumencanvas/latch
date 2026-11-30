@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 336 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 338 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1145,8 +1145,8 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 ## All nodes by category
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
-- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `textbox`, `trigger`, `webcam`, `xy-pad`
-- **Outputs** (`outputs`): `main-output`, `output-window`, `record-audio`, `record-video`
+- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `textbox`, `trigger`, `webcam`, `xy-pad`
+- **Outputs** (`outputs`): `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
@@ -1328,6 +1328,30 @@ Needs a phone or tablet with motion sensors (iPhone asks with an Allow motion bu
   - Tilt X and Tilt Y into an XY position steer something by tilting the phone.
   - Shake into a Counter or an Envelope for a shake-to-trigger.
   - Smooth the tilt values before mapping them: raw sensors jitter.
+
+### `file-open` (Open File)
+
+Opens a file you pick from your computer and gives you its contents: Text, JSON (when it is JSON), raw Bytes, and a URL that players and image nodes can load. Reload reads it again after you edit it elsewhere. The file stays open while the flow runs and across Stop; a saved flow doesn't keep it, so pick it again after reopening the flow.
+
+Also listed under `data` in the palette.
+
+- Inputs:
+  - `reload` trigger: Read the file again, e.g. after editing it (Chrome, Edge, desktop app)
+- Outputs:
+  - `text` string: The contents as text (files up to 16 MB)
+  - `json` data: The contents parsed as JSON, when they are JSON
+  - `bytes` data: The raw bytes (files up to 64 MB)
+  - `url` string: A link to the file for Audio Player, Video Player or image nodes
+  - `name` string
+  - `size` number
+  - `loaded` trigger: Fires when a file has been read
+  - `error` string
+- Controls:
+  - `accept` (text; default `""`): Extensions to offer, e.g. .csv .json .txt (empty: any file)
+- Tips:
+  - Text into CSV or YAML reads a spreadsheet or settings file from disk.
+  - URL into Audio Player plays a sound file from your computer.
+  - A Keyboard key into Reload re-reads a file you are editing in another app.
 
 ### `gamepad` (Gamepad)
 
@@ -1599,6 +1623,27 @@ A two-dimensional pad that outputs X and Y positions in both raw and normalized 
   - Connect each axis to a smooth node independently to get different smoothing rates for X and Y.
 
 ## Outputs nodes (`outputs`)
+
+### `file-save` (Save File)
+
+Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app. Without a chosen file, or in browsers that can't write files, each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.
+
+Also listed under `data` in the palette.
+
+- Inputs:
+  - `data` any: Text, bytes, or any data (written as JSON)
+  - `save` trigger: Write Data now
+- Outputs:
+  - `done` trigger: Fires when a save has been written
+  - `file` string: Where it saves
+  - `error` string
+- Controls:
+  - `fileName` (text; default `latch-data.json`)
+  - `format` (select; default `auto`; one of `auto` (Automatic), `text` (Text), `json` (JSON))
+- Tips:
+  - CSV's CSV out into Data and a button into Save exports a table.
+  - A Metronome into Save keeps a file up to date while the flow runs.
+  - Only the file you chose is ever written: a flow can't pick a location by itself.
 
 ### `main-output` (Main Output)
 

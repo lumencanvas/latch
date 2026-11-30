@@ -21,8 +21,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Category | Nodes | Description |
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
-| [Inputs](./inputs.md) | 18 | User-interactive input controls for creating values in LATCH flows. |
-| [Outputs](./outputs.md) | 4 | Final output and display nodes in LATCH. |
+| [Inputs](./inputs.md) | 19 | User-interactive input controls for creating values in LATCH flows. |
+| [Outputs](./outputs.md) | 5 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 21 | Boolean and conditional logic operations in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 336 nodes in 19 categories.**
+**Total: 338 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -68,6 +68,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Location](./inputs.md#location) | Where this device is: latitude, longitude and how accurate that is. |
 | [MIDI Input](./inputs.md#midi-input) | Receive MIDI messages from devices |
 | [Mouse & Touch](./inputs.md#mouse--touch) | The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches. |
+| [Open File](./inputs.md#open-file) | Opens a file from your computer as text, JSON, bytes or a URL. |
 | [Phone Motion](./inputs.md#phone-motion) | How a phone or tablet is tilted, turned and shaken. |
 | [Screen Capture](./inputs.md#screen-capture) | A screen, window or browser tab as live video, with its sound where the browser shares it. |
 | [Slider](./inputs.md#slider) | Slider control (0-1) |
@@ -85,6 +86,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Output Window](./outputs.md#output-window) | Shows a texture in its own window: on another screen, a projector or a second monitor. |
 | [Record Audio](./outputs.md#record-audio) | Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV. |
 | [Record Video](./outputs.md#record-video) | Records the output (or a wired texture) and the sound to a video file or a PNG sequence. |
+| [Save File](./outputs.md#save-file) | Saves data to a file: in place, to a file you chose, or as a download. |
 
 ### [Timing](./timing.md)
 
