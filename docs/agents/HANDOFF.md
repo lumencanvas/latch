@@ -11,8 +11,19 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §11 tracks each item.
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
-**Resume here (2026-11-30, at b85a49d):** Phases 0–3 done and audited; Phase 4: 4.1–4.3 done. Next:
-Maintainer decisions 2026-11-30: 4.6 DMX skipped for now; 4.8 FFmpeg uses the GPL core ("just include it"). 4.8 first nodes done; next Phase 5. 345 nodes. Per item: verify the plan
+**Resume here (2026-11-30): release 1.6.0 prepared on `node-parity` (814cbc2), waiting for the
+maintainer to say how to publish.** Phases 0–4 done (4.6 DMX skipped by the maintainer; 4.8 FFmpeg
+uses the GPL core, "just include it": Convert/Trim/Probe done), audited three times
+(`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`). 345 nodes, 20 categories, package.json 1.6.0,
+CHANGELOG "1.6.0" (94 new nodes since 1.5.1, 15 new examples, counted from the 1.5.1 release
+commit 93f255f). Unit suite, typecheck, lint, `npm run build` and `npm run build:electron` pass; the
+production build served locally booted and ran real FFmpeg. Publishing (push, PR to main, merge,
+which deploys latch.design, tag) only on the maintainer's word. After the release: Phase 5 (3D,
+needs E1). Hand tests owed by the maintainer: Looper with a mic, SFZ with a real library, Key Detect
+on songs, Audio Code on live input, Open/Save File in the desktop app's native dialogs, a CONDUYT
+board, a Stream Deck, Show Guardian with a failing camera.
+
+Per item (for whoever continues the plan): verify the plan
 against the code, co-located tests, `npm run typecheck` + lint + `npm run test:unit` (commit only
 when all three are clean), `npm run docs:nodes` + `docs:llm`, bump the README/CLAUDE.md count, a
 Chrome-tab check (drop, wire, play, stop, delete; clean up the test flow from the store, then
@@ -294,6 +305,12 @@ the maintainer's hands/ears: listed under each phase below.
   Next: Phase 5 (3D), or the rest of 4.8 (frames-to-video, command) if wanted.
 - **Third audit (2026-11-30): 10 fixes** (FFmpeg cancel/copy/verify, per-session flow tokens in
   `resourceKey`, Choose-without-writing, Stream Deck owner); record at the end of the audit doc.
+- **Release prep (1.6.0):** a production preview caught the new FFmpeg download check rejecting good
+  downloads: jsdelivr compresses, so Content-Length is the wire size. Size is now only checked for
+  uncompressed responses. Lesson: test downloads on a fresh origin (no cache). Examples added this
+  round: Orbiting Sound, Show Guardian, Show Settings in YAML, Hardware Sketch, Stream Deck Synth (the
+  last three need hardware or a camera: checked structurally only). zsh: write `${ref}:path`, not
+  `$ref:path` (`:s` is a history modifier).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
