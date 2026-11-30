@@ -861,9 +861,9 @@ A bellowsjs synthesizer voice with a layered surface. Pick one of fifty ready-to
 | `p_fm_mSustain` | `number` | `0.5` | 0 – 1, step 0.001 | Mod Sustain Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
 | `p_fm_mRelease` | `number` | `0.2` | 0 – 10, step 0.001 | Mod Release (s) Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
 | `p_additive_morph` | `number` | `0` | 0 – 1, step 0.001 | Partial Morph Shown when `engine` is `additive` and `preset` is ``. |
-| `p_additive_inharm` | `number` | `0` | 0 – 0.02, step 0.000009999999999999999 | Inharmonicity Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_inharm` | `number` | `0` | 0 – 0.02, step 0.00001 | Inharmonicity Shown when `engine` is `additive` and `preset` is ``. |
 | `p_additive_decay` | `number` | `2` | 0.01 – 20, step 0.001 | Partial Decay (s) Shown when `engine` is `additive` and `preset` is ``. |
-| `p_additive_rolloff` | `number` | `0.8` | 0.3 – 1, step 0.00009999999999999999 | Partial Rolloff Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_rolloff` | `number` | `0.8` | 0.3 – 1, step 0.0001 | Partial Rolloff Shown when `engine` is `additive` and `preset` is ``. |
 | `p_additive_attack` | `number` | `0.002` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `additive` and `preset` is ``. |
 | `p_additive_release` | `number` | `0.3` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `additive` and `preset` is ``. |
 | `p_additive_gain` | `number` | `1` | 0 – 2, step 0.001 | Engine Gain Shown when `engine` is `additive` and `preset` is `` and `advanced` is `true`. |
@@ -879,7 +879,7 @@ A bellowsjs synthesizer voice with a layered surface. Pick one of fifty ready-to
 | `p_wavetable_cutoff` | `number` | `8000` | 20 – 20000, step 1 | Cutoff (Hz) Shown when `engine` is `wavetable` and `preset` is ``. |
 | `p_wavetable_resonance` | `number` | `0.1` | 0 – 1, step 0.001 | Resonance Shown when `engine` is `wavetable` and `preset` is `` and `advanced` is `true`. |
 | `p_pluck_damp` | `number` | `0.35` | 0 – 1, step 0.001 | Damping Shown when `engine` is `pluck` and `preset` is ``. |
-| `p_pluck_pickPos` | `number` | `0.28` | 0 – 0.95, step 0.00009999999999999999 | Pick Position Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_pickPos` | `number` | `0.28` | 0 – 0.95, step 0.0001 | Pick Position Shown when `engine` is `pluck` and `preset` is ``. |
 | `p_pluck_exciteType` | `select` | `0` | `0`, `1` | Excitation Shown when `engine` is `pluck` and `preset` is ``. |
 | `p_pluck_decay` | `number` | `2.5` | 0.05 – 20, step 0.001 | Decay (s) Shown when `engine` is `pluck` and `preset` is ``. |
 | `p_pluck_level` | `number` | `0.9` | 0 – 1, step 0.001 | Level Shown when `engine` is `pluck` and `preset` is ``. |
@@ -897,15 +897,15 @@ A bellowsjs synthesizer voice with a layered surface. Pick one of fifty ready-to
 | `p_string_vibRate` | `number` | `6.1` | 3 – 9, step 0.001 | Vibrato Rate (Hz) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_string_vibDepth` | `number` | `0` | 0 – 50, step 0.01 | Vibrato Depth (cents) Shown when `engine` is `string` and `preset` is ``. |
 | `p_string_vibOnset` | `number` | `0.3` | 0 – 1, step 0.001 | Vibrato Onset (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
-| `p_string_bowPos` | `number` | `0.11` | 0.06 – 0.2, step 0.00009999999999999999 | Bow Position Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_bowPos` | `number` | `0.11` | 0.06 – 0.2, step 0.0001 | Bow Position Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_string_dynamics` | `number` | `0` | 0 – 1, step 0.001 | Dynamics Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_string_polDetune` | `number` | `0` | 0 – 5, step 0.001 | Polarization Detune (cents) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
-| `p_string_glide` | `number` | `0.03` | 0 – 0.5, step 0.00009999999999999999 | Glide (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_glide` | `number` | `0.03` | 0 – 0.5, step 0.0001 | Glide (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_string_legatoScratch` | `number` | `0.15` | 0 – 1, step 0.001 | Legato Scratch Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_tube_breath` | `number` | `0.85` | 0 – 1, step 0.001 | Breath Shown when `engine` is `tube` and `preset` is ``. |
 | `p_tube_noise` | `number` | `0.1` | 0 – 1, step 0.001 | Noise Shown when `engine` is `tube` and `preset` is ``. |
 | `p_tube_level` | `number` | `0.7` | 0 – 1, step 0.001 | Level Shown when `engine` is `tube` and `preset` is ``. |
-| `p_tube_glide` | `number` | `0.03` | 0 – 0.5, step 0.00009999999999999999 | Glide (s) Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_glide` | `number` | `0.03` | 0 – 0.5, step 0.0001 | Glide (s) Shown when `engine` is `tube` and `preset` is ``. |
 | `p_tube_legatoScratch` | `number` | `0.15` | 0 – 1, step 0.001 | Legato Scratch Shown when `engine` is `tube` and `preset` is ``. |
 | `p_modal_material` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Material Shown when `engine` is `modal` and `preset` is ``. |
 | `p_modal_decay` | `number` | `2` | 0.05 – 30, step 0.001 | Decay (s) Shown when `engine` is `modal` and `preset` is ``. |
@@ -916,7 +916,7 @@ A bellowsjs synthesizer voice with a layered surface. Pick one of fifty ready-to
 | `p_westcoast_foldStages` | `number` | `2` | 1 – 6, step 1 | Fold Stages Shown when `engine` is `westcoast` and `preset` is ``. |
 | `p_westcoast_foldEnv` | `number` | `0.5` | 0 – 1, step 0.001 | Fold Envelope Shown when `engine` is `westcoast` and `preset` is ``. |
 | `p_westcoast_lpgColor` | `number` | `0.7` | 0 – 1, step 0.001 | Low-Pass Gate Color Shown when `engine` is `westcoast` and `preset` is ``. |
-| `p_westcoast_lpgDecay` | `number` | `0.5` | 0.02 – 5, step 0.00009999999999999999 | Low-Pass Gate Decay (s) Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_lpgDecay` | `number` | `0.5` | 0.02 – 5, step 0.0001 | Low-Pass Gate Decay (s) Shown when `engine` is `westcoast` and `preset` is ``. |
 | `p_westcoast_level` | `number` | `0.8` | 0 – 1, step 0.001 | Level Shown when `engine` is `westcoast` and `preset` is ``. |
 | `p_formant_vowel` | `number` | `0` | 0 – 4, step 0.001 | Vowel (a → e → i → o → u) Shown when `engine` is `formant` and `preset` is ``. |
 | `p_formant_breath` | `number` | `0.1` | 0 – 1, step 0.001 | Breath Shown when `engine` is `formant` and `preset` is ``. |
@@ -926,12 +926,12 @@ A bellowsjs synthesizer voice with a layered surface. Pick one of fifty ready-to
 | `p_formant_level` | `number` | `1` | 0 – 2, step 0.001 | Level Shown when `engine` is `formant` and `preset` is ``. |
 | `p_harmonic_brightness` | `number` | `0.5` | 0 – 1, step 0.001 | Brightness Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_harmonic_evenOdd` | `number` | `0.5` | 0 – 1, step 0.001 | Even / Odd Harmonics Shown when `engine` is `harmonic` and `preset` is ``. |
-| `p_harmonic_formantShift` | `number` | `1` | 0.25 – 4, step 0.00009999999999999999 | Formant Shift Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_formantShift` | `number` | `1` | 0.25 – 4, step 0.0001 | Formant Shift Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_harmonic_noiseMix` | `number` | `0.1` | 0 – 1, step 0.001 | Noise Mix Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_harmonic_noiseColor` | `number` | `2` | 0.25 – 16, step 0.001 | Noise Color Shown when `engine` is `harmonic` and `preset` is `` and `advanced` is `true`. |
 | `p_harmonic_portamento` | `number` | `0` | 0 – 4, step 0.001 | Portamento (s) Shown when `engine` is `harmonic` and `preset` is `` and `advanced` is `true`. |
-| `p_harmonic_attack` | `number` | `0.01` | 0.001 – 4, step 0.00009999999999999999 | Attack (s) Shown when `engine` is `harmonic` and `preset` is ``. |
-| `p_harmonic_release` | `number` | `0.3` | 0.01 – 8, step 0.00009999999999999999 | Release (s) Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_attack` | `number` | `0.01` | 0.001 – 4, step 0.0001 | Attack (s) Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_release` | `number` | `0.3` | 0.01 – 8, step 0.0001 | Release (s) Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_harmonic_level` | `number` | `0.8` | 0 – 1, step 0.001 | Level Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_noise_color` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Noise Color Shown when `engine` is `noise` and `preset` is ``. |
 | `p_noise_filterMode` | `select` | `0` | `0`, `1`, `2` | Filter Mode Shown when `engine` is `noise` and `preset` is ``. |
@@ -948,19 +948,19 @@ A bellowsjs synthesizer voice with a layered surface. Pick one of fifty ready-to
 | `p_noise_fSustain` | `number` | `0` | 0 – 1, step 0.001 | Filter Sustain Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
 | `p_noise_fRelease` | `number` | `0.1` | 0 – 10, step 0.001 | Filter Release (s) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
 | `p_kick_clickTune` | `number` | `6` | 1 – 16, step 1 | Click Pitch Shown when `engine` is `kick` and `preset` is ``. |
-| `p_kick_pitchDecay` | `number` | `0.05` | 0.005 – 0.5, step 0.000009999999999999999 | Pitch Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
-| `p_kick_decay` | `number` | `0.4` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_pitchDecay` | `number` | `0.05` | 0.005 – 0.5, step 0.00001 | Pitch Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_decay` | `number` | `0.4` | 0.05 – 2, step 0.0001 | Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
 | `p_kick_drive` | `number` | `2` | 0 – 10, step 0.01 | Drive Shown when `engine` is `kick` and `preset` is ``. |
 | `p_snare_tone` | `number` | `0.5` | 0 – 1, step 0.001 | Tone Shown when `engine` is `snare` and `preset` is ``. |
-| `p_snare_decay` | `number` | `0.18` | 0.05 – 1, step 0.000009999999999999999 | Decay (s) Shown when `engine` is `snare` and `preset` is ``. |
-| `p_snare_snap` | `number` | `0.15` | 0.02 – 1, step 0.000009999999999999999 | Snap (s) Shown when `engine` is `snare` and `preset` is ``. |
-| `p_hat_decay` | `number` | `0.08` | 0.02 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `hat` and `preset` is ``. |
+| `p_snare_decay` | `number` | `0.18` | 0.05 – 1, step 0.00001 | Decay (s) Shown when `engine` is `snare` and `preset` is ``. |
+| `p_snare_snap` | `number` | `0.15` | 0.02 – 1, step 0.00001 | Snap (s) Shown when `engine` is `snare` and `preset` is ``. |
+| `p_hat_decay` | `number` | `0.08` | 0.02 – 2, step 0.0001 | Decay (s) Shown when `engine` is `hat` and `preset` is ``. |
 | `p_hat_tone` | `number` | `1` | 0.2 – 2, step 0.001 | Tone Shown when `engine` is `hat` and `preset` is ``. |
-| `p_clap_decay` | `number` | `0.25` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `clap` and `preset` is ``. |
+| `p_clap_decay` | `number` | `0.25` | 0.05 – 2, step 0.0001 | Decay (s) Shown when `engine` is `clap` and `preset` is ``. |
 | `p_clap_spread` | `number` | `0.012` | 0.005 – 0.05, step 0.000001 | Spread (s) Shown when `engine` is `clap` and `preset` is ``. |
 | `p_clap_tone` | `number` | `1200` | 400 – 4000, step 0.1 | Tone (Hz) Shown when `engine` is `clap` and `preset` is ``. |
-| `p_tom_decay` | `number` | `0.35` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `tom` and `preset` is ``. |
-| `p_tom_sweep` | `number` | `0.08` | 0.01 – 0.5, step 0.000009999999999999999 | Pitch Sweep (s) Shown when `engine` is `tom` and `preset` is ``. |
+| `p_tom_decay` | `number` | `0.35` | 0.05 – 2, step 0.0001 | Decay (s) Shown when `engine` is `tom` and `preset` is ``. |
+| `p_tom_sweep` | `number` | `0.08` | 0.01 – 0.5, step 0.00001 | Pitch Sweep (s) Shown when `engine` is `tom` and `preset` is ``. |
 | `p_tom_noise` | `number` | `0.15` | 0 – 1, step 0.001 | Noise Shown when `engine` is `tom` and `preset` is ``. |
 | `advanced` | `toggle` | `false` |  | Show All Parameters Shown when `preset` is ``. |
 | `insertFx` | `select` | `""` | ``, `filter`, `delay`, `tapeDelay`, `multitap`, `chorus`, `flanger`, `phaser`, … (23) | Insert Effect Shown when `preset` is ``. |
@@ -2673,9 +2673,9 @@ The polyphonic counterpart to the Bellows Instrument: it takes a Notes array (a 
 | `p_fm_mSustain` | `number` | `0.5` | 0 – 1, step 0.001 | Mod Sustain Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
 | `p_fm_mRelease` | `number` | `0.2` | 0 – 10, step 0.001 | Mod Release (s) Shown when `engine` is `fm` and `preset` is `` and `advanced` is `true`. |
 | `p_additive_morph` | `number` | `0` | 0 – 1, step 0.001 | Partial Morph Shown when `engine` is `additive` and `preset` is ``. |
-| `p_additive_inharm` | `number` | `0` | 0 – 0.02, step 0.000009999999999999999 | Inharmonicity Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_inharm` | `number` | `0` | 0 – 0.02, step 0.00001 | Inharmonicity Shown when `engine` is `additive` and `preset` is ``. |
 | `p_additive_decay` | `number` | `2` | 0.01 – 20, step 0.001 | Partial Decay (s) Shown when `engine` is `additive` and `preset` is ``. |
-| `p_additive_rolloff` | `number` | `0.8` | 0.3 – 1, step 0.00009999999999999999 | Partial Rolloff Shown when `engine` is `additive` and `preset` is ``. |
+| `p_additive_rolloff` | `number` | `0.8` | 0.3 – 1, step 0.0001 | Partial Rolloff Shown when `engine` is `additive` and `preset` is ``. |
 | `p_additive_attack` | `number` | `0.002` | 0 – 10, step 0.001 | Attack (s) Shown when `engine` is `additive` and `preset` is ``. |
 | `p_additive_release` | `number` | `0.3` | 0 – 10, step 0.001 | Release (s) Shown when `engine` is `additive` and `preset` is ``. |
 | `p_additive_gain` | `number` | `1` | 0 – 2, step 0.001 | Engine Gain Shown when `engine` is `additive` and `preset` is `` and `advanced` is `true`. |
@@ -2691,7 +2691,7 @@ The polyphonic counterpart to the Bellows Instrument: it takes a Notes array (a 
 | `p_wavetable_cutoff` | `number` | `8000` | 20 – 20000, step 1 | Cutoff (Hz) Shown when `engine` is `wavetable` and `preset` is ``. |
 | `p_wavetable_resonance` | `number` | `0.1` | 0 – 1, step 0.001 | Resonance Shown when `engine` is `wavetable` and `preset` is `` and `advanced` is `true`. |
 | `p_pluck_damp` | `number` | `0.35` | 0 – 1, step 0.001 | Damping Shown when `engine` is `pluck` and `preset` is ``. |
-| `p_pluck_pickPos` | `number` | `0.28` | 0 – 0.95, step 0.00009999999999999999 | Pick Position Shown when `engine` is `pluck` and `preset` is ``. |
+| `p_pluck_pickPos` | `number` | `0.28` | 0 – 0.95, step 0.0001 | Pick Position Shown when `engine` is `pluck` and `preset` is ``. |
 | `p_pluck_exciteType` | `select` | `0` | `0`, `1` | Excitation Shown when `engine` is `pluck` and `preset` is ``. |
 | `p_pluck_decay` | `number` | `2.5` | 0.05 – 20, step 0.001 | Decay (s) Shown when `engine` is `pluck` and `preset` is ``. |
 | `p_pluck_level` | `number` | `0.9` | 0 – 1, step 0.001 | Level Shown when `engine` is `pluck` and `preset` is ``. |
@@ -2709,15 +2709,15 @@ The polyphonic counterpart to the Bellows Instrument: it takes a Notes array (a 
 | `p_string_vibRate` | `number` | `6.1` | 3 – 9, step 0.001 | Vibrato Rate (Hz) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_string_vibDepth` | `number` | `0` | 0 – 50, step 0.01 | Vibrato Depth (cents) Shown when `engine` is `string` and `preset` is ``. |
 | `p_string_vibOnset` | `number` | `0.3` | 0 – 1, step 0.001 | Vibrato Onset (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
-| `p_string_bowPos` | `number` | `0.11` | 0.06 – 0.2, step 0.00009999999999999999 | Bow Position Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_bowPos` | `number` | `0.11` | 0.06 – 0.2, step 0.0001 | Bow Position Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_string_dynamics` | `number` | `0` | 0 – 1, step 0.001 | Dynamics Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_string_polDetune` | `number` | `0` | 0 – 5, step 0.001 | Polarization Detune (cents) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
-| `p_string_glide` | `number` | `0.03` | 0 – 0.5, step 0.00009999999999999999 | Glide (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
+| `p_string_glide` | `number` | `0.03` | 0 – 0.5, step 0.0001 | Glide (s) Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_string_legatoScratch` | `number` | `0.15` | 0 – 1, step 0.001 | Legato Scratch Shown when `engine` is `string` and `preset` is `` and `advanced` is `true`. |
 | `p_tube_breath` | `number` | `0.85` | 0 – 1, step 0.001 | Breath Shown when `engine` is `tube` and `preset` is ``. |
 | `p_tube_noise` | `number` | `0.1` | 0 – 1, step 0.001 | Noise Shown when `engine` is `tube` and `preset` is ``. |
 | `p_tube_level` | `number` | `0.7` | 0 – 1, step 0.001 | Level Shown when `engine` is `tube` and `preset` is ``. |
-| `p_tube_glide` | `number` | `0.03` | 0 – 0.5, step 0.00009999999999999999 | Glide (s) Shown when `engine` is `tube` and `preset` is ``. |
+| `p_tube_glide` | `number` | `0.03` | 0 – 0.5, step 0.0001 | Glide (s) Shown when `engine` is `tube` and `preset` is ``. |
 | `p_tube_legatoScratch` | `number` | `0.15` | 0 – 1, step 0.001 | Legato Scratch Shown when `engine` is `tube` and `preset` is ``. |
 | `p_modal_material` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Material Shown when `engine` is `modal` and `preset` is ``. |
 | `p_modal_decay` | `number` | `2` | 0.05 – 30, step 0.001 | Decay (s) Shown when `engine` is `modal` and `preset` is ``. |
@@ -2728,7 +2728,7 @@ The polyphonic counterpart to the Bellows Instrument: it takes a Notes array (a 
 | `p_westcoast_foldStages` | `number` | `2` | 1 – 6, step 1 | Fold Stages Shown when `engine` is `westcoast` and `preset` is ``. |
 | `p_westcoast_foldEnv` | `number` | `0.5` | 0 – 1, step 0.001 | Fold Envelope Shown when `engine` is `westcoast` and `preset` is ``. |
 | `p_westcoast_lpgColor` | `number` | `0.7` | 0 – 1, step 0.001 | Low-Pass Gate Color Shown when `engine` is `westcoast` and `preset` is ``. |
-| `p_westcoast_lpgDecay` | `number` | `0.5` | 0.02 – 5, step 0.00009999999999999999 | Low-Pass Gate Decay (s) Shown when `engine` is `westcoast` and `preset` is ``. |
+| `p_westcoast_lpgDecay` | `number` | `0.5` | 0.02 – 5, step 0.0001 | Low-Pass Gate Decay (s) Shown when `engine` is `westcoast` and `preset` is ``. |
 | `p_westcoast_level` | `number` | `0.8` | 0 – 1, step 0.001 | Level Shown when `engine` is `westcoast` and `preset` is ``. |
 | `p_formant_vowel` | `number` | `0` | 0 – 4, step 0.001 | Vowel (a → e → i → o → u) Shown when `engine` is `formant` and `preset` is ``. |
 | `p_formant_breath` | `number` | `0.1` | 0 – 1, step 0.001 | Breath Shown when `engine` is `formant` and `preset` is ``. |
@@ -2738,12 +2738,12 @@ The polyphonic counterpart to the Bellows Instrument: it takes a Notes array (a 
 | `p_formant_level` | `number` | `1` | 0 – 2, step 0.001 | Level Shown when `engine` is `formant` and `preset` is ``. |
 | `p_harmonic_brightness` | `number` | `0.5` | 0 – 1, step 0.001 | Brightness Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_harmonic_evenOdd` | `number` | `0.5` | 0 – 1, step 0.001 | Even / Odd Harmonics Shown when `engine` is `harmonic` and `preset` is ``. |
-| `p_harmonic_formantShift` | `number` | `1` | 0.25 – 4, step 0.00009999999999999999 | Formant Shift Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_formantShift` | `number` | `1` | 0.25 – 4, step 0.0001 | Formant Shift Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_harmonic_noiseMix` | `number` | `0.1` | 0 – 1, step 0.001 | Noise Mix Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_harmonic_noiseColor` | `number` | `2` | 0.25 – 16, step 0.001 | Noise Color Shown when `engine` is `harmonic` and `preset` is `` and `advanced` is `true`. |
 | `p_harmonic_portamento` | `number` | `0` | 0 – 4, step 0.001 | Portamento (s) Shown when `engine` is `harmonic` and `preset` is `` and `advanced` is `true`. |
-| `p_harmonic_attack` | `number` | `0.01` | 0.001 – 4, step 0.00009999999999999999 | Attack (s) Shown when `engine` is `harmonic` and `preset` is ``. |
-| `p_harmonic_release` | `number` | `0.3` | 0.01 – 8, step 0.00009999999999999999 | Release (s) Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_attack` | `number` | `0.01` | 0.001 – 4, step 0.0001 | Attack (s) Shown when `engine` is `harmonic` and `preset` is ``. |
+| `p_harmonic_release` | `number` | `0.3` | 0.01 – 8, step 0.0001 | Release (s) Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_harmonic_level` | `number` | `0.8` | 0 – 1, step 0.001 | Level Shown when `engine` is `harmonic` and `preset` is ``. |
 | `p_noise_color` | `select` | `0` | `0`, `1`, `2`, `3`, `4` | Noise Color Shown when `engine` is `noise` and `preset` is ``. |
 | `p_noise_filterMode` | `select` | `0` | `0`, `1`, `2` | Filter Mode Shown when `engine` is `noise` and `preset` is ``. |
@@ -2760,19 +2760,19 @@ The polyphonic counterpart to the Bellows Instrument: it takes a Notes array (a 
 | `p_noise_fSustain` | `number` | `0` | 0 – 1, step 0.001 | Filter Sustain Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
 | `p_noise_fRelease` | `number` | `0.1` | 0 – 10, step 0.001 | Filter Release (s) Shown when `engine` is `noise` and `preset` is `` and `advanced` is `true`. |
 | `p_kick_clickTune` | `number` | `6` | 1 – 16, step 1 | Click Pitch Shown when `engine` is `kick` and `preset` is ``. |
-| `p_kick_pitchDecay` | `number` | `0.05` | 0.005 – 0.5, step 0.000009999999999999999 | Pitch Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
-| `p_kick_decay` | `number` | `0.4` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_pitchDecay` | `number` | `0.05` | 0.005 – 0.5, step 0.00001 | Pitch Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
+| `p_kick_decay` | `number` | `0.4` | 0.05 – 2, step 0.0001 | Decay (s) Shown when `engine` is `kick` and `preset` is ``. |
 | `p_kick_drive` | `number` | `2` | 0 – 10, step 0.01 | Drive Shown when `engine` is `kick` and `preset` is ``. |
 | `p_snare_tone` | `number` | `0.5` | 0 – 1, step 0.001 | Tone Shown when `engine` is `snare` and `preset` is ``. |
-| `p_snare_decay` | `number` | `0.18` | 0.05 – 1, step 0.000009999999999999999 | Decay (s) Shown when `engine` is `snare` and `preset` is ``. |
-| `p_snare_snap` | `number` | `0.15` | 0.02 – 1, step 0.000009999999999999999 | Snap (s) Shown when `engine` is `snare` and `preset` is ``. |
-| `p_hat_decay` | `number` | `0.08` | 0.02 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `hat` and `preset` is ``. |
+| `p_snare_decay` | `number` | `0.18` | 0.05 – 1, step 0.00001 | Decay (s) Shown when `engine` is `snare` and `preset` is ``. |
+| `p_snare_snap` | `number` | `0.15` | 0.02 – 1, step 0.00001 | Snap (s) Shown when `engine` is `snare` and `preset` is ``. |
+| `p_hat_decay` | `number` | `0.08` | 0.02 – 2, step 0.0001 | Decay (s) Shown when `engine` is `hat` and `preset` is ``. |
 | `p_hat_tone` | `number` | `1` | 0.2 – 2, step 0.001 | Tone Shown when `engine` is `hat` and `preset` is ``. |
-| `p_clap_decay` | `number` | `0.25` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `clap` and `preset` is ``. |
+| `p_clap_decay` | `number` | `0.25` | 0.05 – 2, step 0.0001 | Decay (s) Shown when `engine` is `clap` and `preset` is ``. |
 | `p_clap_spread` | `number` | `0.012` | 0.005 – 0.05, step 0.000001 | Spread (s) Shown when `engine` is `clap` and `preset` is ``. |
 | `p_clap_tone` | `number` | `1200` | 400 – 4000, step 0.1 | Tone (Hz) Shown when `engine` is `clap` and `preset` is ``. |
-| `p_tom_decay` | `number` | `0.35` | 0.05 – 2, step 0.00009999999999999999 | Decay (s) Shown when `engine` is `tom` and `preset` is ``. |
-| `p_tom_sweep` | `number` | `0.08` | 0.01 – 0.5, step 0.000009999999999999999 | Pitch Sweep (s) Shown when `engine` is `tom` and `preset` is ``. |
+| `p_tom_decay` | `number` | `0.35` | 0.05 – 2, step 0.0001 | Decay (s) Shown when `engine` is `tom` and `preset` is ``. |
+| `p_tom_sweep` | `number` | `0.08` | 0.01 – 0.5, step 0.00001 | Pitch Sweep (s) Shown when `engine` is `tom` and `preset` is ``. |
 | `p_tom_noise` | `number` | `0.15` | 0 – 1, step 0.001 | Noise Shown when `engine` is `tom` and `preset` is ``. |
 | `advanced` | `toggle` | `false` |  | Show All Parameters Shown when `preset` is ``. |
 | `insertFx` | `select` | `""` | ``, `filter`, `delay`, `tapeDelay`, `multitap`, `chorus`, `flanger`, `phaser`, … (23) | Insert Effect Shown when `preset` is ``. |
