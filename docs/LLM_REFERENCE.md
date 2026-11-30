@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 322 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 323 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1150,7 +1150,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
-- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `mixer`, `mouth-calibrate`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `svf-filter`, `synth`, `wavetable`
+- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `looper`, `mixer`, `mouth-calibrate`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `debounce`, `format-number`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`
@@ -3965,6 +3965,29 @@ Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audi
   - Connect an envelope output to the gain input for amplitude modulation.
   - Place a gain node right before audio output as a master volume control.
   - Use a gain of 0 as a quick mute, or connect an LFO for tremolo effects.
+
+### `looper` (Looper)
+
+A live looper. Fire Record to start the first take and again to end it: that sets the loop's length, and it starts playing. Overdub layers whatever comes in on top as it plays; Play/Stop pauses it; Clear empties it. Wire a Metronome's Bar into Bar and the first take snaps to whole bars, so loops stay in time. Record also toggles overdub once a loop exists, for a one-button pedal.
+
+- Inputs:
+  - `audio` audio
+  - `record` trigger: Start the first take, end it, then switch overdub on and off
+  - `overdub` trigger: Layer what comes in on top of the loop (again to stop layering)
+  - `play` trigger
+  - `clear` trigger
+  - `bar` trigger: A Metronome's Bar: the first take is snapped to whole bars
+- Outputs:
+  - `audio` audio
+  - `state` string: empty, recording, playing, overdubbing or stopped
+  - `length` number: Loop length in seconds
+  - `position` number: Where the loop is, 0–1
+- Controls:
+  - `maxSeconds` (number; default `60`; 1 to 300): Memory set aside for the loop (applies to a new looper: Stop and Play)
+- Tips:
+  - A Keyboard key or a MIDI pedal into Record makes a one-button loop pedal.
+  - Wire a Metronome's Bar so loops line up with the beat.
+  - Several loopers on a Mixer give separate layers you can mute.
 
 ### `mixer` (Mixer)
 

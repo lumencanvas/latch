@@ -23,6 +23,7 @@
 - **Presets and scenes:** save a node's settings as a named preset (Properties panel) and recall, rename or delete it; save the Control Panel's controls as scenes, recall them with a click, and morph between two with a slider; new **Scene Morph** node automates the morph. Both are saved in the flow and its file.
 - **Mixing and space:** new **Mixer** (four channels with level, pan, mute, solo and meters), **3D Panner** (HRTF, heard from a 3D Camera with Audio listener on) and **Noise (audio)** (white, pink, brown).
 - **Audio Player / Sampler:** loop points, reverse, scrubbing with Position (and a Position output), pitch without changing speed, and recording from a wired sound.
+- **Looper:** record a loop from any sound, then play, overdub layers on top, stop or clear; a Metronome's Bar keeps loops to whole bars.
 - **Palette:** nodes appear in every section they belong to (Audio Output under Outputs and Audio, and so on); the CV nodes that sat under Visual are now under OpenCV.
 - **Desktop app top bar** no longer runs off the right edge on macOS: it now narrows by its own width, which leaves room for the window buttons.
 - **Webcam** now turns the camera off when the flow stops or the last Webcam node is deleted or turned off (it used to stay on, camera light included).

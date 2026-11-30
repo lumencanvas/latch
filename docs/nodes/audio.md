@@ -1890,6 +1890,57 @@ Creates a Web Audio `GainNode`. Gain of 0 = silence, 1 = unity, 2 = double ampli
 
 ---
 
+## Looper
+
+Records a loop from a sound, then plays it and layers more on top.
+
+### Info
+
+A live looper. Fire Record to start the first take and again to end it: that sets the loop's length, and it starts playing. Overdub layers whatever comes in on top as it plays; Play/Stop pauses it; Clear empties it. Wire a Metronome's Bar into Bar and the first take snaps to whole bars, so loops stay in time. Record also toggles overdub once a loop exists, for a one-button pedal.
+
+**Tips:**
+- A Keyboard key or a MIDI pedal into Record makes a one-button loop pedal.
+- Wire a Metronome's Bar so loops line up with the beat.
+- Several loopers on a Mixer give separate layers you can mute.
+
+**Works well with:** [Metronome](./timing.md#metronome), [Mixer](#mixer), [Audio Input](./inputs.md#audio-input), [Bellows Instrument](#bellows-instrument)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `looper` |
+| **Icon** | `repeat-2` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | looper, loop, overdub, record, layer, loop station, groove~, karma~, live looping |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `record` | `trigger` | Record: Start the first take, end it, then switch overdub on and off |
+| `overdub` | `trigger` | Overdub: Layer what comes in on top of the loop (again to stop layering) |
+| `play` | `trigger` | Play/Stop |
+| `clear` | `trigger` | Clear |
+| `bar` | `trigger` | Bar: A Metronome's Bar: the first take is snapped to whole bars |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `state` | `string` | State: empty, recording, playing, overdubbing or stopped |
+| `length` | `number` | Length: Loop length in seconds |
+| `position` | `number` | Position: Where the loop is, 0–1 |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `maxSeconds` | `number` | `60` | 1 – 300, step 1 | Longest loop (s): Memory set aside for the loop (applies to a new looper: Stop and Play) |
+
+---
+
 ## Mixer
 
 Mixes up to four sounds, each with its own level, pan, mute and solo.

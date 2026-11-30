@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 322 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 323 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -167,6 +167,7 @@ the full reference.
 - `envelope-visual`: Visual ADSR envelope with draggable curve control points
 - `filter`: Filter audio frequencies
 - `gain`: Adjust audio volume
+- `looper`: Records a loop from a sound, then plays it and layers more on top.
 - `mixer`: Mixes up to four sounds, each with its own level, pan, mute and solo.
 - `mouth-calibrate`: Records your mouth on a few vowels so Mouth Voice reads your face, not an average one
 - `oscillator`: Generate audio waveform

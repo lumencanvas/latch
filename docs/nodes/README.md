@@ -26,7 +26,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 21 | Boolean and conditional logic operations in LATCH. |
-| [Audio](./audio.md) | 42 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
+| [Audio](./audio.md) | 43 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 34 | JSON parsing, serialization, and data conversion nodes in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 322 nodes in 19 categories.**
+**Total: 323 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -206,6 +206,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Envelope Editor](./audio.md#envelope-editor) | Visual ADSR envelope with draggable curve control points |
 | [Filter](./audio.md#filter) | Filter audio frequencies |
 | [Gain](./audio.md#gain) | Adjust audio volume |
+| [Looper](./audio.md#looper) | Records a loop from a sound, then plays it and layers more on top. |
 | [Mixer](./audio.md#mixer) | Mixes up to four sounds, each with its own level, pan, mute and solo. |
 | [Mouth Calibrate](./audio.md#mouth-calibrate) | Records your mouth on a few vowels so Mouth Voice reads your face, not an average one |
 | [Mouth Voice](./audio.md#mouth-voice) | Your mouth shape becomes a voice: face tracking picks the vowel you are making and the articulatory voice sings it |
