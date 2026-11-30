@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Nodes can now change their settings between versions without breaking saved flows:** each node
+  is saved with its data version, and older flows (from a file or from this browser) are upgraded
+  as they open.
 ## 1.7.1: security and data fixes, CONDUYT fixes, palette essentials
 
 - **Security fix: scenes and presets can no longer change code.** A flow file opened with code

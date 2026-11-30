@@ -6,6 +6,7 @@ import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
 import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
+import { currentNodeVersion, nodeMigrate, savedVersion } from '@/services/nodeMigrations'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
@@ -78,7 +79,8 @@ function disableCodeNodes(flows: FlowState[]): number {
 // and `_dynamicInputs`/`_dynamicControls`/`_dynamicOutputs` (shader/dispatch),
 // which are real persisted state regenerated only while the engine runs
 // (ExecutionEngine.ts:461). Stripping them would lose node sizing/ports until play.
-const RESERVED_DATA_KEYS = new Set(['nodeType', 'label', 'definition', '_unknownType'])
+// `_savedVersion`: a placeholder's saved data version, kept so the type migrates from it once known.
+const RESERVED_DATA_KEYS = new Set(['nodeType', 'label', 'definition', '_unknownType', '_savedVersion'])
 function isControlKey(key: string): boolean {
   return !RESERVED_DATA_KEYS.has(key)
 }
@@ -112,7 +114,10 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
       if (isPlaceholder && DYNAMIC_PORT_KEYS.has(key)) continue // derived from edges; never persist
       controls[key] = data[key]
     }
-    nodes.push({ id: n.id, type, version: 1, controls })
+    // A known type is saved at its current version (its data was migrated on load); a placeholder
+    // keeps the version its data was written at.
+    const version = isPlaceholder ? savedVersion(data._savedVersion) : currentNodeVersion(type)
+    nodes.push({ id: n.id, type, version, controls })
 
     const layout: fileFormat.LayoutNode = { x: n.position?.x ?? 0, y: n.position?.y ?? 0 }
     const dims = (n as { dimensions?: { width?: number; height?: number } }).dimensions
@@ -153,6 +158,26 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
   return { format: fileFormat.FORMAT, formatVersion: fileFormat.FORMAT_VERSION, flow: section, layout: { nodes: layoutNodes } }
 }
 
+/**
+ * A node kept in IndexedDB, brought to its type's current data version: its control keys go
+ * through the type's `migrate()` from the `nodeVersion` it was saved at (missing = 1). The
+ * reserved keys (type, label, placeholder marks) are kept as they are. Placeholders aren't migrated.
+ */
+export function migrateStoredNode<N extends { data?: Record<string, unknown>; nodeVersion?: unknown }>(node: N): N {
+  const data = node.data ?? {}
+  const type = data.nodeType
+  if (typeof type !== 'string' || data._unknownType === true) return node
+  const from = savedVersion(node.nodeVersion)
+  const migrate = nodeMigrate(type)
+  if (from >= currentNodeVersion(type) || !migrate) return node
+  const controls: Record<string, unknown> = {}
+  const kept: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(data)) (isControlKey(k) ? controls : kept)[k] = v
+  const next = { ...kept }
+  for (const [k, v] of Object.entries(migrate({ ...controls }, from))) if (isControlKey(k)) next[k] = v
+  return { ...node, data: next, nodeVersion: currentNodeVersion(type) }
+}
+
 /** A file's presets, if shaped right (values are only applied through the presettable filter). */
 function isPresetMap(v: unknown): v is Record<string, NodePreset[]> {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false
@@ -182,7 +207,7 @@ interface DocImportResult {
 function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImportResult {
   const isKnownType = (t: string) => !!getDef(t)
   const validation = fileFormat.validateDocument(doc, { isKnownType })
-  const resolver: fileFormat.NodeMigrationResolver = (t) => (getDef(t) ? { version: 1 } : undefined)
+  const resolver: fileFormat.NodeMigrationResolver = (t) => (getDef(t) ? { version: currentNodeVersion(t), migrate: nodeMigrate(t) } : undefined)
   const { doc: migrated, migratedCount } = fileFormat.migrateDocumentNodes(doc, resolver)
 
   const droppedSet = new Set(validation.droppedEdgeIds)
@@ -220,6 +245,7 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     data.label = ln.label ?? def?.name ?? `Unknown: ${nr.type}`
     if (!def) {
       data._unknownType = true
+      data._savedVersion = savedVersion(nr.version)
       data._dynamicInputs = [...(inPorts.get(nr.id)?.values() ?? [])]
       data._dynamicOutputs = [...(outPorts.get(nr.id)?.values() ?? [])]
     }

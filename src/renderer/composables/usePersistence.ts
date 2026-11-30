@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue'
-import { useFlowsStore, type FlowState } from '@/stores/flows'
+import { useFlowsStore, migrateStoredNode, type FlowState } from '@/stores/flows'
+import { currentNodeVersion, savedVersion } from '@/services/nodeMigrations'
 import { useUIStore } from '@/stores/ui'
 import { useConnectionsStore } from '@/stores/connections'
 import { flowStorage, settingsStorage, initializeDatabase, type PersistedFlow } from '@/services/database'
@@ -29,6 +30,14 @@ function debounce<T extends (...args: unknown[]) => unknown>(fn: T, ms: number):
 /**
  * Composable for managing persistence
  */
+/** A node about to be stored, stamped with its data version (a placeholder keeps the one it was saved at). */
+function stampNodeVersion(node: Node): Node & { nodeVersion: number } {
+  const data = (node.data ?? {}) as Record<string, unknown>
+  const type = typeof data.nodeType === 'string' ? data.nodeType : ''
+  const nodeVersion = data._unknownType === true || !type ? savedVersion(data._savedVersion) : currentNodeVersion(type)
+  return { ...node, nodeVersion }
+}
+
 export function usePersistence() {
   const flowsStore = useFlowsStore()
   const uiStore = useUIStore()
@@ -48,7 +57,8 @@ export function usePersistence() {
       id: flow.id,
       name: flow.name,
       description: flow.description,
-      nodes: JSON.parse(JSON.stringify(flow.nodes)),
+      // Each node carries the data version it's saved at, so a later version can migrate it.
+      nodes: (JSON.parse(JSON.stringify(flow.nodes)) as Node[]).map(stampNodeVersion),
       edges: JSON.parse(JSON.stringify(flow.edges)),
       connections: JSON.parse(JSON.stringify(connectionsStore.exportConnections())),
       createdAt: flow.createdAt,
@@ -74,7 +84,7 @@ export function usePersistence() {
     const specialNodeTypes = PERSISTENCE_SPECIAL_NODE_TYPES
 
     // Migrate nodes - ensure special nodes have correct Vue Flow type
-    const migratedNodes = persisted.nodes.map(node => {
+    const migratedNodes = persisted.nodes.map(migrateStoredNode).map(node => {
       const nodeType = node.data?.nodeType as string | undefined
 
       // If nodeType is a special type, ensure Vue Flow type matches

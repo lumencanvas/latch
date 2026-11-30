@@ -60,6 +60,9 @@ npm run docs:llm     # regenerate docs/LLM_REFERENCE.md + public/llms*.txt
 
 - Match surrounding code style. Per-node state goes in `defineNodeState` (its `dispose` runs on
   Stop and on delete) — resource leaks have been a recurring bug class here.
+- Changing what a node saves (renaming or removing a control, changing a value's meaning or a
+  default): bump the spec's `version` and add `migrate(data, from)` in its `node.ts`. Both load
+  paths (file import, IndexedDB restore) run it; see `services/nodeMigrations.ts`.
 - Run `npm run typecheck` before declaring work done. Pre-existing `.vue` module
   resolution warnings are expected; don't chase them.
 - Never assume — read the actual implementation or verify with research before
