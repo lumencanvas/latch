@@ -465,6 +465,55 @@ None.
 
 ---
 
+## Phone Motion
+
+How a phone or tablet is tilted, turned and shaken.
+
+### Info
+
+Reads the motion sensors of a phone or tablet: tilt, compass heading, acceleration and rotation rate, plus a Shake trigger. Open LATCH on the phone itself. On iPhone and iPad, tap Allow motion first; other phones send motion straight away. Desktops and laptops have no motion sensors.
+
+**Tips:**
+- Tilt X and Tilt Y into an XY position steer something by tilting the phone.
+- Shake into a Counter or an Envelope for a shake-to-trigger.
+- Smooth the tilt values before mapping them: raw sensors jitter.
+
+**Works well with:** [Smooth](./math.md#smooth), [Map Range](./math.md#map-range), [Envelope Editor](./audio.md#envelope-editor), [Counter](./code.md#counter)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `device-motion` |
+| **Icon** | `smartphone` |
+| **Version** | 1.0.0 |
+| **Platforms** | web |
+| **Tags** | motion, accelerometer, gyroscope, tilt, orientation, compass, shake, phone, accelerometer chop, mobile |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `tiltX` | `number` | Tilt X: Left/right tilt, degrees (−90 to 90) |
+| `tiltY` | `number` | Tilt Y: Front/back tilt, degrees (−180 to 180) |
+| `heading` | `number` | Heading: Compass heading, degrees from north |
+| `accelX` | `number` | Accel X: m/s², gravity removed where the device can |
+| `accelY` | `number` | Accel Y: m/s² |
+| `accelZ` | `number` | Accel Z: m/s² |
+| `rotationRate` | `array` | Rotation rate: [alpha, beta, gamma], degrees per second |
+| `shake` | `trigger` | Shake: Fires when shaken harder than Shake threshold |
+| `status` | `string` | Status: listening, waiting for motion, tap Allow motion, or not allowed |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `shakeThreshold` | `slider` | `15` | 5 – 40, step 0.5 | Shake threshold (m/s²): How hard a shake must be |
+
+---
+
 ## Slider
 
 Slider control (0-1)

@@ -21,7 +21,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Category | Nodes | Description |
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
-| [Inputs](./inputs.md) | 15 | User-interactive input controls for creating values in LATCH flows. |
+| [Inputs](./inputs.md) | 16 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 1 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 18 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 308 nodes in 19 categories.**
+**Total: 309 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -67,6 +67,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Knob](./inputs.md#knob) | Rotary knob control (0-1) |
 | [MIDI Input](./inputs.md#midi-input) | Receive MIDI messages from devices |
 | [Mouse & Touch](./inputs.md#mouse--touch) | The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches. |
+| [Phone Motion](./inputs.md#phone-motion) | How a phone or tablet is tilted, turned and shaken. |
 | [Slider](./inputs.md#slider) | Slider control (0-1) |
 | [Textbox](./inputs.md#textbox) | Resizable text input that outputs a string |
 | [Trigger](./inputs.md#trigger) | Manual trigger button with various output types |
