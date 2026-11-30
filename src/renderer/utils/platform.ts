@@ -146,8 +146,9 @@ export function getPlatformCapabilities(): PlatformCapabilities {
     // Desktop: enabled with the Phase 4 file nodes (needs the `fileSystem` permission).
     fileSystemAccess: !electron && !!win && 'showOpenFilePicker' in win,
     mediaRecorder: typeof MediaRecorder !== 'undefined',
-    // Desktop: wake lock has no Electron permission; keep-awake there uses the main process.
-    wakeLock: !electron && !!nav && 'wakeLock' in nav,
+    // Desktop: wake lock has no Electron permission; keep-awake there uses the main process
+    // (`electronAPI.power`, a display-sleep blocker).
+    wakeLock: electron ? !!win?.electronAPI?.power : !!nav && 'wakeLock' in nav,
     // Desktop: needs a macOS usage string and, elsewhere, a Google API key Electron lacks.
     geolocation: !electron && !!nav && 'geolocation' in nav,
   }

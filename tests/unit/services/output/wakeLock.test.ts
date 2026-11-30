@@ -69,3 +69,28 @@ describe('screen wake lock', () => {
     expect(getScreenAwakeState()).toBe('unsupported')
   })
 })
+
+describe('screen wake lock in the desktop app', () => {
+  it('asks the main process once each way, and stays on while hidden', async () => {
+    const keepAwake = vi.fn(async (on: boolean) => on)
+    Object.defineProperty(window, 'electronAPI', { configurable: true, value: { power: { keepAwake } } })
+    try {
+      const a = holdScreenAwake()
+      const b = holdScreenAwake()
+      await flush()
+      expect(keepAwake.mock.calls).toEqual([[true]])
+      expect(getScreenAwakeState()).toBe('on')
+      setVisible(false)
+      setVisible(true)
+      await flush()
+      expect(keepAwake).toHaveBeenCalledTimes(1)
+      a()
+      b()
+      await flush()
+      expect(keepAwake.mock.calls).toEqual([[true], [false]])
+      expect(getScreenAwakeState()).toBe('off')
+    } finally {
+      Reflect.deleteProperty(window, 'electronAPI')
+    }
+  })
+})

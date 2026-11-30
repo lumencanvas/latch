@@ -13,6 +13,7 @@ import {
 } from './security'
 import { attachDeviceChooser, installDisplayMediaPicker, registerDeviceChooserIpc } from './deviceChooser'
 import { migrateFileOriginStorage } from './storageMigration'
+import { registerPowerIpc } from './power'
 
 let mainWindow: BrowserWindow | null = null
 let customNodesWatcher: FSWatcher | null = null
@@ -172,6 +173,9 @@ handleTrusted('window:close', () => {
 })
 
 handleTrusted('window:isMaximized', () => mainWindow?.isMaximized() ?? false)
+
+// Keep the display awake (Main Output's Keep screen awake)
+registerPowerIpc()
 
 // Shell: http(s) only — never file://, custom schemes or OS handlers.
 handleTrusted('shell:openExternal', (_, url: unknown) => {

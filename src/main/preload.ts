@@ -81,6 +81,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     respond: (requestId: number, deviceId: string | null) =>
       ipcRenderer.invoke('deviceChooser:respond', requestId, deviceId),
   },
+
+  // Keep the display awake: on/off only, released by the main process if this page goes away.
+  power: {
+    keepAwake: (on: boolean) => ipcRenderer.invoke('power:keepAwake', on === true),
+  },
 })
 
 // Type definitions for renderer
@@ -118,6 +123,9 @@ declare global {
       deviceChooser: {
         onUpdate: (callback: (update: DeviceChooserUpdate) => void) => () => void
         respond: (requestId: number, deviceId: string | null) => Promise<boolean>
+      }
+      power?: {
+        keepAwake: (on: boolean) => Promise<boolean>
       }
     }
   }
