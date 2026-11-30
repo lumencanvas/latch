@@ -194,6 +194,19 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
 - **Maintainer request (2026-11-29), added to the plan as 1.5:** after the control pack, update all
   docs, move agent-only notes (handoffs, audits, plans, logs) to their own folder, and write a
   generated public LLM reference so an agent can build flows knowing every node.
+- **Phase 3, 3.1–3.4 done** (f27fef3 mixer/panner/noise, 45afa23 sampler, 15fca40 looper,
+  c00c3d3 SFZ, d62c885 tap + analysis). Notes for whoever continues:
+  - Worklets load from blob URLs (pcmCapture, looper, tap all follow the same `loadModule(ctx)`
+    pattern, re-loading on a new audio context). The tap transfers blocks over the port instead
+    of the plan's SharedArrayBuffer (no isolation needed).
+  - `services/audio/analysis.ts` imports bellows statically, so nodes load it with a dynamic
+    import inside `ensureTapped`; keep bellows out of node.ts value imports.
+  - Node tests for tapped nodes use `tests/helpers/fakeTap.ts` (real analysers, fake worklet).
+  - SFZ folders are held in memory per session (a saved flow keeps URLs only).
+  - Commit guard is now tests + lint + `npm run typecheck` (a test-file type error got through once).
+  - Needs the maintainer's ears: looper overdub feel with a mic, SFZ with a real multi-sample
+    library (Salamander), key-detect on real songs.
+  - Next: 3.5 note-pattern, 3.6 offline render, 3.7 audio-code (security: CODE_NODE_TYPES).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
