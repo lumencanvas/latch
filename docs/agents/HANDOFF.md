@@ -206,7 +206,15 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   - Commit guard is now tests + lint + `npm run typecheck` (a test-file type error got through once).
   - Needs the maintainer's ears: looper overdub feel with a mic, SFZ with a real multi-sample
     library (Salamander), key-detect on real songs.
-  - Next: 3.5 note-pattern, 3.6 offline render, 3.7 audio-code (security: CODE_NODE_TYPES).
+- **Phase 3 complete** (6cc0d69 note-pattern, 0362939 workstation WAV export, aa28a7a audio-code).
+  - Note Pattern's parser is ours (`utils/patternParser.ts`), not bellows combinators (whole-step only).
+  - `b.render()` replays EVERY clock callback: any future clock user must branch on `b.rendering`
+    (the Workstation plays into a per-render cursor) or a render will move its live state.
+  - Audio Code is a code node (CODE_NODE_TYPES 'audio-code'); its `AudioCodeNode.vue` wraps
+    FunctionNode, which now reads title/ports/starter code from the definition. New custom-component
+    nodes must be added to `tests/unit/registry/custom-node-components.test.ts`'s pinned lists.
+  - Needs the maintainer: Audio Code feel on real input; WAV export of a long song on a slow machine.
+  - Next: Phase 4 (4.1 formats: csv/xml/yaml/html-select).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
