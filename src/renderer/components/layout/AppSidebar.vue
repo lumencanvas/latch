@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useUIStore } from '@/stores/ui'
-import { useNodesStore, categoryMeta, paletteCategoriesOf, type NodeDefinition } from '@/stores/nodes'
-import { Search, PanelLeftClose, PanelLeft, ChevronDown, ChevronRight, Brain, Download, Blocks, FolderOpen, Plug, Workflow } from 'lucide-vue-next'
+import { useNodesStore, categoryMeta, paletteCategoriesOf, withEssentialsFirst, type NodeDefinition } from '@/stores/nodes'
+import { Search, PanelLeftClose, PanelLeft, ChevronDown, ChevronRight, Brain, Download, Blocks, FolderOpen, Plug, Workflow, Star } from 'lucide-vue-next'
 import { getCategoryIcon } from '@/utils/categoryIcons'
 import { aiInference } from '@/services/ai/AIInference'
 import AssetBrowser from '@/components/assets/AssetBrowser.vue'
@@ -113,9 +113,15 @@ const nodesByCategory = computed(() => {
       groups.set(cat, categoryNodes)
     }
   }
+  for (const [cat, list] of groups) groups.set(cat, withEssentialsFirst(list, categoryMeta[cat]?.essentials))
 
   return groups
 })
+
+/** Is this node one of its section's essentials (listed first and marked)? */
+function isEssential(categoryId: string, nodeId: string): boolean {
+  return !!categoryMeta[categoryId]?.essentials?.includes(nodeId)
+}
 
 // Categories that have nodes to show
 const visibleCategories = computed(() => {
@@ -453,7 +459,9 @@ function onSelectConnection(connectionId: string) {
                   :key="node.id"
                   type="button"
                   class="node-item"
-                  :aria-label="`Add ${node.name} node`"
+                  :class="{ 'node-item--essential': isEssential(categoryId, node.id) }"
+                  :style="isEssential(categoryId, node.id) ? { '--essential-color': meta.color } : undefined"
+                  :aria-label="`Add ${node.name} node${isEssential(categoryId, node.id) ? ' (essential)' : ''}`"
                   :title="`Drag onto the canvas, or tap to add`"
                   @pointerdown="(e) => onItemPointerDown(e, node, meta.color)"
                   @dragstart.prevent
@@ -464,7 +472,15 @@ function onSelectConnection(connectionId: string) {
                     :style="{ background: meta.color }"
                   />
                   <div class="node-item-info">
-                    <span class="node-item-name">{{ node.name }}</span>
+                    <span class="node-item-name">
+                      {{ node.name }}
+                      <Star
+                        v-if="isEssential(categoryId, node.id)"
+                        class="node-item-star"
+                        :size="11"
+                        aria-hidden="true"
+                      />
+                    </span>
                     <span class="node-item-desc">{{ node.description }}</span>
                   </div>
                 </button>
@@ -931,6 +947,34 @@ function onSelectConnection(connectionId: string) {
 .node-item:active {
   cursor: grabbing;
   background: var(--color-neutral-100);
+}
+
+/* A section's essentials: listed first, tinted with the category colour and starred (the star keeps
+   them apart without relying on colour). A gap closes the group off from the rest. */
+.node-item--essential {
+  background: color-mix(in srgb, var(--essential-color) 10%, transparent);
+  border-color: color-mix(in srgb, var(--essential-color) 35%, transparent);
+}
+
+.node-item--essential:hover {
+  background: color-mix(in srgb, var(--essential-color) 16%, transparent);
+  border-color: color-mix(in srgb, var(--essential-color) 55%, transparent);
+}
+
+.node-item--essential + .node-item:not(.node-item--essential) {
+  margin-top: var(--space-2);
+}
+
+.node-item--essential .node-item-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.node-item-star {
+  display: inline-block;
+  vertical-align: -1px;
+  margin-left: 2px;
+  color: var(--essential-color);
+  fill: currentColor;
 }
 
 .node-item-color {

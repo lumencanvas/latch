@@ -357,7 +357,13 @@ export const useNodesStore = defineStore('nodes', {
 // Category metadata for UI (label / icon / accent colour). `icon` is a string name
 // for built-ins (inert — they render via `utils/categoryIcons`) or a Vue component
 // for a drop-in category that wants a rendered icon (see `getCategoryIcon`).
-export type CategoryMeta = { label: string; icon: string | Component; color: string }
+export type CategoryMeta = {
+  label: string
+  icon: string | Component
+  color: string
+  /** Node ids the palette lists first in this section, in this order, marked as the essentials. */
+  essentials?: readonly string[]
+}
 
 // The built-in seed. `satisfies` keeps it EXHAUSTIVE over the known categories
 // (drop one and it's a compile error), while `categoryMeta` below is a widened,
@@ -365,8 +371,8 @@ export type CategoryMeta = { label: string; icon: string | Component; color: str
 // can extend it at registry assembly (`allNodes.ts`) with no edit here.
 const BUILTIN_CATEGORY_META = {
   debug: { label: 'Debug', icon: 'bug', color: '#64748B' },
-  inputs: { label: 'Inputs', icon: 'download', color: '#22C55E' },
-  outputs: { label: 'Outputs', icon: 'upload', color: '#3B82F6' },
+  inputs: { label: 'Inputs', icon: 'download', color: '#22C55E', essentials: ['trigger', 'audio-input', 'knob', 'webcam'] },
+  outputs: { label: 'Outputs', icon: 'upload', color: '#3B82F6', essentials: ['audio-output', 'main-output'] },
   timing: { label: 'Timing', icon: 'clock', color: '#F97316' },
   math: { label: 'Math', icon: 'calculator', color: '#F59E0B' },
   logic: { label: 'Logic', icon: 'git-branch', color: '#EF4444' },
@@ -419,6 +425,14 @@ export const dataTypeMeta: Record<DataType, { label: string; color: string; line
   light3d: { label: 'Light 3D', color: '#FCD34D', lineStyle: 'solid', glyph: 'L' },
   transform3d: { label: 'Transform 3D', color: '#A5F3FC', lineStyle: 'solid', glyph: 'T' },
   device: { label: 'Device', color: '#F97316', lineStyle: 'dashed', glyph: 'D' },
+}
+
+/** A section's nodes with its essentials first (in their listed order), the rest as they were. */
+export function withEssentialsFirst<T extends { id: string }>(nodes: readonly T[], essentials: readonly string[] = []): T[] {
+  if (!essentials.length) return [...nodes]
+  const rank = new Map(essentials.map((id, i) => [id, i]))
+  const first = nodes.filter((n) => rank.has(n.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
+  return [...first, ...nodes.filter((n) => !rank.has(n.id))]
 }
 
 /** Every palette section a node is listed under: its home category, then `alsoIn`. */
