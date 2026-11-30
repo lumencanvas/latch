@@ -32,7 +32,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
-| [3D](./3d.md) | 19 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
+| [3D](./3d.md) | 20 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 8 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
@@ -41,7 +41,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 | [FFmpeg](./ffmpeg.md) | 3 | FFmpeg nodes in LATCH. |
 
-**Total: 345 nodes in 20 categories.**
+**Total: 346 nodes in 20 categories.**
 
 ## Node Categories
 
@@ -398,6 +398,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Collide 3D](./3d.md#collide-3d) | Detects when a point (a player) touches any of a list of positions: hit trigger, contact, nearest distance |
 | [Cylinder 3D](./3d.md#cylinder-3d) | Create a cylinder mesh |
 | [Directional Light](./3d.md#directional-light) | Light from a specific direction (like sun) |
+| [Environment](./3d.md#environment) | Light a 3D scene from a studio, a sky or an HDRI, and show it behind |
 | [GLTF Loader](./3d.md#gltf-loader) | Load 3D models in GLTF/GLB format |
 | [Group 3D](./3d.md#group-3d) | Combine multiple objects into a group |
 | [Instances 3D](./3d.md#instances-3d) | Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data |

@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 345 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 346 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1156,7 +1156,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `conduyt-board`, `http-request`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -7409,6 +7409,41 @@ Emits parallel light rays from a given direction, simulating a distant source li
   - Position the light high and to the side (e.g., 5, 5, 5) for classic three-quarter lighting.
   - Enable Cast Shadow and add a plane underneath objects to see ground shadows.
   - Combine with a low-intensity Ambient Light to fill in shadow areas.
+
+### `environment-3d` (Environment)
+
+Lights a scene the way the world does: from every direction at once, so shiny and metal materials get real reflections. Place it between Scene 3D and Render 3D. The light can come from a built-in studio, a physical sky with a sun you can move (with real shadows), or an HDRI photo of a place.
+
+- Inputs:
+  - `scene` scene3d
+  - `hdri` string
+  - `intensity` number
+  - `sunElevation` number
+  - `sunAzimuth` number
+- Outputs:
+  - `scene` scene3d
+  - `status` string
+  - `error` string
+- Controls:
+  - `source` (select; default `room`; one of `room` (Studio (no file)), `sky` (Sky (sun, haze, clouds)), `hdri` (HDRI file (.hdr)))
+  - `intensity` (slider; default `1`; 0 to 4)
+  - `background` (toggle; default `true`)
+  - `blur` (slider; default `0`; 0 to 1; used when background = true)
+  - `backgroundIntensity` (slider; default `1`; 0 to 4; used when background = true)
+  - `onlyLight` (toggle; default `true`): Hides Scene 3D's fallback lights so this light shows as it is. Lights you wire into the scene stay.
+  - `sunElevation` (slider; default `20`; -10 to 90; used when source = sky)
+  - `sunAzimuth` (slider; default `180`; 0 to 360; used when source = sky)
+  - `haze` (slider; default `2`; 0 to 20; used when source = sky)
+  - `clouds` (slider; default `0.4`; 0 to 1; used when source = sky)
+  - `sunLight` (toggle; default `true`; used when source = sky)
+  - `sunIntensity` (slider; default `2`; 0 to 10; used when source = sky and sunLight = true)
+  - `hdriUrl` (text; default `""`; used when source = hdri): An equirectangular .hdr. Or wire Open File's URL into HDRI URL.
+- Tips:
+  - Physical and metallic materials (Material 3D) show it best; matte ones just look evenly lit.
+  - Wire an LFO or Time into Sun Elevation for a day going by: the sky, the light and the shadows all follow.
+  - Blur the background to keep the light of a place but soften what is behind your subject.
+  - Pair with Render 3D's Tone Mapping (ACES or AgX): skies and HDRIs are brighter than a screen can show.
+  - Free HDRIs: polyhaven.com (CC0). Pick one with Open File and wire its URL in.
 
 ### `gltf-loader` (GLTF Loader)
 

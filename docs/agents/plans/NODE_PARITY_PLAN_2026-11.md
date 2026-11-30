@@ -616,7 +616,19 @@ four together at 60 fps, no errors.
 - `ThreeRenderer` gets a services-only `getRenderer()`; its renderer is private today.
 - Effort: **M**.
 
-**5.2 Environment:**
+**5.2 Environment:** ✅ **done (2026-11-30).** `environment-3d` (**Environment**) sits between Scene 3D
+and Render 3D (`scene` → `scene`, not `→ object`: an environment is a scene property, not an object).
+Light from a built-in studio (RoomEnvironment), a physical Sky (sun elevation/azimuth wireable, haze,
+clouds, an optional shadow-casting sun that warms and dims near the horizon) or an HDRI URL (input or
+typed); intensity, background on/off, blur, brightness; replaces Scene 3D's fallback lights. Scene 3D
+cooperates through two `scene.userData` flags. Code: `services/visual/environment.ts` (PMREM in the 3D
+context; sky rebuilds throttled to 100 ms and rounded; stale HDRI loads dropped). Followed the code over
+the plan on presets: `@hackbuild/environment` 0.1.2 stages a character in Kenney-kit sets whose HDRIs
+and models LATCH would have to host, and it changes the shared renderer's tone mapping, so it is not
+used; hosting those kits is a **maintainer decision** if presets are wanted later. Chrome: studio,
+sky (day and sunset, sun shadows on a floor) and a Poly Haven HDRI (loads under COEP) all render.
+Example: **A Day Goes By**.
+
 
 - `environment-3d` — **Environment**: `scene` → `object`.
 - Presets via `@hackbuild/environment`, or an HDRI via three's HDR loader + PMREM (cube-based since r187). Intensity, background, blur, shadows.
@@ -945,7 +957,7 @@ The order follows the dependencies:
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11); audited 2026-11-30, 14 fixes (`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`) |
 | 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | 4.1–4.5, 4.7 done; 4.8 first nodes done; 4.6 skipped (maintainer) |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | convert, trim, probe, gif **done** (GPL core, maintainer 2026-11-30); extract/frames-to-video/command later |
-| 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | 5.1 render-3d effects **done**; rest todo |
+| 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | 5.1 effects, 5.2 environment **done**; rest todo |
 | 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |
 | 7.x | AI | `text-to-image`, `stem-split`, `audio-to-midi`, `segment-everything`, voices, `llm-json`, `character-chat`, `agent`, chat backends, `eeg-classify` | 7 | todo |
 | 8.x | Platform | subflows + `replicator`, `timeline`, record motion, projection mapping, control over CLASP, desktop bridge, Syphon | 8 | todo |

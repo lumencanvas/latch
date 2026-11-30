@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **New node: Environment.** Lights a 3D scene from every direction like the real world, with
+  reflections on shiny materials: a built-in studio, a physical sky whose sun you can move (with
+  shadows that follow), or any HDRI photo. Put it between Scene 3D and Render 3D. New example:
+  **A Day Goes By**.
 - **Render 3D gets a camera look:** Tone Mapping (ACES Filmic, AgX, Neutral) with Exposure, and an
   Effects section with Bloom, Depth of Field, Ambient Occlusion and Vignette, all off by default. They
   run on the GPU next to the scene, so depth of field and occlusion read its real depth. New example:
