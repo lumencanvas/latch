@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fix: a subflow made from nodes with no wires leaving the selection was never saved**, so after a
+  reload its instance pointed at nothing (1.7.1 saves only changed flows, and the new subflow wasn't
+  marked as changed).
+- **Fix: an edit made while a save was being written could be lost on reload.** A failed save also
+  keeps the flow marked as changed now.
+- CONDUYT: Datastream decodes 8- and 16-bit values the firmware sends by itself; a built-in-pin read
+  error on the Board node clears once the pin reads or Built-in pins is off; NeoPixel sends brightness
+  and colours together, so a slow link can't apply them in the wrong order.
 - **Nodes can now change their settings between versions without breaking saved flows:** each node
   is saved with its data version, and older flows (from a file or from this browser) are upgraded
   as they open.

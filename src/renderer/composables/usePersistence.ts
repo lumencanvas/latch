@@ -194,11 +194,14 @@ export function usePersistence() {
     isSaving.value = true
     saveError.value = null
 
+    // Clean as of the snapshot: an edit during the write marks it dirty again (and autosave runs).
+    const persisted = toPersistedFlow(flow)
+    flowsStore.markFlowSaved(flowId)
     try {
-      await flowStorage.save(toPersistedFlow(flow))
-      flowsStore.markFlowSaved(flowId)
+      await flowStorage.save(persisted)
       lastSaveTime.value = new Date()
     } catch (error) {
+      flow.dirty = true // not saved: keep it for the next save
       saveError.value = error instanceof Error ? error.message : 'Failed to save flow'
       console.error('Failed to save flow:', error)
     } finally {
@@ -276,16 +279,18 @@ export function usePersistence() {
   async function saveDirtyFlows(liveConnectionsFor: string | null = flowsStore.activeFlowId): Promise<void> {
     for (const flow of flowsStore.flows) {
       if (!flow.dirty) continue
+      // Clean as of the snapshot: an edit during the write marks it dirty again (and autosave runs).
+      const persisted = toPersistedFlow(flow)
+      flowsStore.markFlowSaved(flow.id)
       try {
-        const persisted = toPersistedFlow(flow)
         if (flow.id !== liveConnectionsFor) {
           const existing = await flowStorage.getById(flow.id)
           persisted.connections = existing?.connections ?? []
         }
         await flowStorage.save(persisted)
-        flowsStore.markFlowSaved(flow.id)
         lastSaveTime.value = new Date()
       } catch (error) {
+        flow.dirty = true // not saved: keep it for the next save
         saveError.value = error instanceof Error ? error.message : 'Failed to save flow'
         console.error('Failed to save flow:', flow.id, error)
       }

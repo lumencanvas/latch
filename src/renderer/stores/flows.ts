@@ -1097,8 +1097,9 @@ export const useFlowsStore = defineStore('flows', {
       const minX = Math.min(...selectedNodes.map((n) => n.position.x))
       const minY = Math.min(...selectedNodes.map((n) => n.position.y))
 
-      // Create the subflow
+      // Create the subflow (dirty: only changed flows are saved, and nothing else may touch it)
       const subflow = this.createSubflow(name)
+      subflow.dirty = true
 
       // Copy nodes with adjusted positions
       const nodeIdMap = new Map<string, string>() // old ID -> new ID

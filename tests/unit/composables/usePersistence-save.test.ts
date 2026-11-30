@@ -3,11 +3,17 @@ import { setActivePinia, createPinia } from 'pinia'
 
 // An in-memory IndexedDB stand-in: what's in `db` is what another LATCH tab would see.
 const db = new Map<string, { id: string; name: string } & Record<string, unknown>>()
+const io = { delay: 0, fail: false }
 vi.mock('@/services/database', () => ({
   flowStorage: {
     getAll: async () => [...db.values()],
     getById: async (id: string) => db.get(id),
-    save: async (flow: { id: string; name: string }) => { db.set(flow.id, JSON.parse(JSON.stringify(flow))) },
+    save: async (flow: { id: string; name: string }) => {
+      const copy = JSON.parse(JSON.stringify(flow))
+      if (io.delay) await new Promise((r) => setTimeout(r, io.delay))
+      if (io.fail) throw new Error('disk full')
+      db.set(flow.id, copy)
+    },
     delete: async (id: string) => { db.delete(id) },
     deleteAll: async () => db.clear(),
   },
@@ -22,6 +28,7 @@ let flows: ReturnType<typeof useFlowsStore>
 
 beforeEach(() => {
   db.clear()
+  Object.assign(io, { delay: 0, fail: false })
   setActivePinia(createPinia())
   flows = useFlowsStore()
 })
@@ -70,5 +77,34 @@ describe('Save writes only flows this tab changed', () => {
 
     for (const id of [...report.flowIds!, single.id]) expect(db.has(id)).toBe(true)
     expect(db.has(source.id)).toBe(false) // unchanged here, so not written
+  })
+
+  it('keeps an edit made while a save is being written (it stays changed, for the next save)', async () => {
+    const { saveChangedFlows } = usePersistence()
+    const flow = flows.createFlow('Busy')
+    flows.markDirty()
+    io.delay = 30
+    const saving = saveChangedFlows()
+    await new Promise((r) => setTimeout(r, 5))
+    flows.renameFlow(flow.id, 'Busy, edited mid-save')
+    flows.markDirty()
+    await saving
+    expect(db.get(flow.id)?.name).toBe('Busy') // the snapshot
+    expect(flows.getFlowById(flow.id)!.dirty).toBe(true) // the edit isn't forgotten
+    io.delay = 0
+    await saveChangedFlows()
+    expect(db.get(flow.id)?.name).toBe('Busy, edited mid-save')
+  })
+
+  it('keeps a flow changed when its write fails', async () => {
+    const { saveChangedFlows, saveFlow } = usePersistence()
+    const flow = flows.createFlow('Unlucky')
+    flows.markDirty()
+    io.fail = true
+    await saveChangedFlows()
+    expect(flows.getFlowById(flow.id)!.dirty).toBe(true)
+    flows.markDirty()
+    await saveFlow(flow.id)
+    expect(flows.getFlowById(flow.id)!.dirty).toBe(true)
   })
 })
