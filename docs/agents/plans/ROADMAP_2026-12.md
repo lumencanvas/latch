@@ -1,0 +1,295 @@
+# LATCH roadmap, December 2026: one plan, verified against the code
+
+Written 2026-11-30 on branch `post-1.7` (3 commits on top of `origin/main` d8248a5 = 1.7.0, live on
+latch.design). **This is the plan of record.** It replaces, for sequencing and status:
+
+- `plans/MASTER_PLAN.md` (the README's phases 0–11; Phase 10/11 leftovers are carried here, §2.1)
+- `plans/ROADMAP_2026-06-28.md` (June's canonical order; its phases 2–9 are checked here, §2.2)
+- `plans/NODE_PARITY_PLAN_2026-11.md` §7 and §11 (still the design reference for each node item;
+  this file owns order and status, §2.3)
+
+Design detail stays in the older docs (parity plan §5 for node specs, `SUBFLOW_RUNTIME_2026-11.md`
+for subflows, `AUDIT_2026-11-30_1.7.0.md` for the CONDUYT findings). This file says what is done,
+what is left, in what order, and what the maintainer has to decide.
+
+Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
+
+---
+
+## 1. Review: what is done, verified
+
+### 1.1 Gates (run 2026-11-30 on `post-1.7`)
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck` (vue-tsc + `tsconfig.main.json`) | clean |
+| `npm run test:unit` | 343 files, **3961 passed**, 11 todo, 0 failed |
+| lint (`eslint .`, the `lint:check` form, so nothing was rewritten) | 0 errors, 47 warnings |
+
+### 1.2 Browser spot-checks (Claude in Chrome tab)
+
+- **latch.design (1.7.0):** boots; palette has CONDUYT (12) and FFmpeg (3). No essentials yet, as
+  expected (they are unreleased).
+- **Dev build (`post-1.7`):** Inputs lists Trigger, Audio Input, Knob, Webcam first, tinted and
+  starred. **Firefly Bokeh** (Render 3D effects) runs at 61 fps with a lit output and no console
+  errors. **A Day Goes By** (Environment, sky) runs at 61 fps, a pale midday sky with the objects lit
+  and reflected. Stop works. Both test flows were deleted from the store and IndexedDB afterwards.
+- Not checked (needs hardware): every CONDUYT node on a real board.
+
+### 1.3 Release state found
+
+- **Desktop users are on 1.5.0.** Desktop builds run only on a pushed `v*` tag
+  (`.github/workflows/release.yml:3-5`); tags stop at `v1.5.0` and the last GitHub release is
+  v1.5.0 (2026-11-26). 1.6.0 and 1.7.0 shipped to the web only. Signing for macOS is in place
+  (`release.yml:52-69`).
+- Local `main` is stale (points at 1.5.0, 1249565); `origin/main` is d8248a5. Harmless, but
+  `git log main..post-1.7` shows 5 commits, not 3.
+- `docs/agents/HANDOFF.md` is 572 KB / 7,234 lines; the Nov-23 audit already asked to archive the
+  pre-November entries.
+
+### 1.4 What the 1.7.0 audit missed in the 1.6.0 / 1.7.0 diffs
+
+1.6.0 (4efe1eb) is 446 files and +58,880 lines; only its Phase 3–4.1 part had been audited
+(`AUDIT_2026-11-30_PHASE3-4.1.md`). The unaudited slices (Electron main/preload changes, presets and
+scenes import, file and store nodes, FFmpeg loading, output windows and recording, Stream Deck) were
+reviewed cold for this plan (one reviewer, no conclusions handed to it). Its findings, each with my
+check:
+
+| # | Sev | Finding | Checked |
+|---|---|---|---|
+| R1 | **High (security)** | **Scenes and presets can carry Expression code past the import trust prompt and re-enable it.** `isPresettable` (`utils/presets.ts:27-29`) drops only `type: 'code'` controls, but Expression's source is `type: 'text'` (`registry/code/expression/node.ts:24`). A scene recall writes it through `flows.updateNodeData` (`stores/presets.ts:159-160`), which deletes `_codeDisabled` whenever a code node's code key changes (`stores/flows.ts:613-621`). A file with a harmless Expression, a scene holding other JS, and a Scene Morph whose `recall` fires on Play runs that JS even when the person chose "open with code disabled". The trust prompt previews only the stored source (`flowTrust.ts:101`). | **confirmed** by reading the full path |
+| R2 | Medium | Stop during FFmpeg's first download leaks an ffmpeg instance (worker + WASM) and still runs the cancelled job (`services/media/ffmpeg.ts:88-93,183,217-221`). | plausible, not re-traced |
+| R3 | Medium | FFmpeg core loads from jsdelivr pinned by version but with no hash check (`ffmpeg.ts:14,44-48,109-112`); it runs in a worker on LATCH's origin. Fix: pin SHA-256 of both files. | confirmed no integrity check |
+| R4 | Medium-low | Switching flow tabs while playing GCs the previous flow's nodes: output windows close, recordings stop, FFmpeg jobs cancel (`ExecutionEngine.updateGraph:349-365`, `output/windows.ts:331-335`, `capture/outputRecording.ts:69-71`). | plausible, not re-traced |
+| R5 | Low | PNG-sequence zip can peak near 3 GB at the 1 GB frame cap (`capture/pngSequence.ts:48-53,82`). | estimate |
+| R6 | Low | Stream Deck keys can stay lit after Stop/delete; presses queued while stopped fire on next Play (`services/hardware/streamDeck.ts:141-161`). | needs hardware |
+| R7 | Low | Store's per-flow scope keys on the flow id, not the per-session token, so values outlive a deleted flow and pass to a re-import with that id (`services/data/store.ts:37-39`). | plausible |
+
+Checked clean by the reviewer: Electron IPC sender checks (`handleTrusted`), the output-window popup
+allow-list, screen-capture and HID choosers, `fileSystem` permission (files only), `power:keepAwake`,
+file access tokens, Catch Errors, recorders, output surfaces. 1.7.0's own diff was covered by the
+1.7.0 audit and nothing new turned up in its spot-checks.
+
+---
+
+## 2. Status of every older roadmap item (checked in the code)
+
+### 2.1 MASTER_PLAN (README) Phase 10 "Polish & Export" and Phase 11 "Distribution"
+
+| Item | Status | Evidence |
+|---|---|---|
+| Mobile responsive UI | **partial** | panels become overlay drawers below a breakpoint (`App.vue:88-94,202-204,285`, `ui.isMobile`); the canvas editor isn't designed for phones |
+| Touch gestures | **partial** | Mouse & Touch node, touch-safe wire drop, output touch (iMouse); no pinch/long-press editing design |
+| Dark/light theme | done | `assets/styles/tokens.css` |
+| Accessibility | done (ongoing) | keyboard wiring (`composables/useCanvasKeyboard.ts:21-36`), focus rings (1.3.0), a11y audits |
+| Flow export/import | done | `.latch` v2 (`services/fileFormat.ts`), Flows library (1.4.3), import trust prompt (1.3.0) |
+| **Standalone runtime export** | **missing** | no player/embed build or export path anywhere in `src/` |
+| Example flows library | done | `data/flow-snippets-gallery.ts`, grouped examples (1.5.0) |
+| **Tutorial system** | **missing** | no tour/tutorial code; onboarding is the empty-canvas starters + Help |
+| User documentation | done | `docs/nodes/` (generated), `docs/LLM_REFERENCE.md`, llms.txt |
+| Landing page | done | latch.design |
+| CI multi-platform builds | done | `release.yml` matrix, macOS signed |
+| **Electron auto-update** | **missing** | no `autoUpdater` / `update-electron-app` in `src/` or `package.json` |
+| **NPM embeddable editor** | **missing** | `package.json` `"private": true`, no library build |
+| Landing site, community, contributor docs, alpha/beta/v1.0 | done | |
+
+### 2.2 ROADMAP_2026-06-28 phases 2–9
+
+| Phase | Status | Evidence / what's left |
+|---|---|---|
+| 0 Foundations | done (one gap) | per-node `migrate()` plumbing exists (`fileFormat.ts:666+`) but **is not wired** (below) |
+| 1 De-monolith, leak class | done | only `subflow` still hand-wired (`ExecutionEngine.ts`), by design until subflows are rebuilt |
+| 2 Register-once subsystems | done | `services/connections/defineProtocol.ts`, `protocolRegistry.ts`; `runModelInference` in AI nodes; trust tier + import trust prompt |
+| 3 Control system + declarative UI | done | `components/controls/NodeView.vue`, one `when`; `visibleWhen`/`showWhen` remain only as legacy reads in `BaseNode.vue` / `useControlHelpers.ts`. Bespoke SFC → `ui` migration: optional, deferred |
+| 4 Canvas, onboarding, a11y | mostly done | keyboard wiring, wire-drop suggestions (`canvas/WireSuggestionPopover.vue`), shift-drag selection (`EditorView.vue:1138`), example starters. **Left:** on-wire value preview / freeze-frame debugging (only the Monitor node shows values) |
+| 5 Modulation gap | mostly done | image-fx ports, `atan2`/`min`/`max`, feedback + frame delay (1.6), LFO `phase`/`reset` (`lfo/node.ts:18,25`). **Left:** `phasor`/`ramp`/`edge` nodes, audio `wet`/`Q`/sidechain ports, `blur.passes`, gain unit unification (all S) |
+| 6 Per-node co-location | done | 100% co-located, `npm run new-node` scaffold |
+| 7 Subflow rebuild | **not started** | `engine/executors/subflow.ts:139,152` still read `_getSubflow`/`_executeNode` that nothing injects; `registry/subflows/` has only `subflow-input`/`-output` (no instance definition); `stores/flows.ts:1043` still creates instances |
+| 8 Live/VJ + installation | **partial** | done: perform/fullscreen, output windows, keep awake, run-when-hidden, presets/scenes/morph, Cue List. **Left:** global transport/BPM, MIDI/OSC learn + mappings, MIDI clock, kiosk mode (autostart / restart on crash / schedule), atomic crash-safe autosave, headless replay, soak tests |
+| 9 Multiplayer | not started | deferred (§4) |
+
+Jul-23 / Nov-23 audit leftovers, re-checked:
+
+| Item | Status |
+|---|---|
+| Nov-23 §2 security (trust prompt, Electron bridge, sandbox, MediaPipe pin) | **closed** in 1.3.0 |
+| Nov-23 §4 focus rings, envelope sustain, material-3d per frame, held-trigger storms | **closed** in 1.3.0 |
+| Nov-23 §7 CI: Node 24, gh-pages jobs, `lint:check` | closed (`ci.yml:19`, `package.json:24`); **Dependabot/Renovate still missing** |
+| Nov-23 §6 toolchain | **open**: vite 5, vitest 1, happy-dom 14, ESLint 8 (EOL), TS 5.4, pinia 2, vue-router 4, monaco 0.55, `lucide-vue-next` (deprecated) |
+| Jul-23 D1 ~45 stateless nodes not `pure` | **open** (0 of 54 `data`/`string` nodes marked `pure`); needs sign-off, semantics change |
+| Jul-23 D2 image-fx texture per frame | closed (cached, `registry/visual/shared.ts:71,444`) |
+| Jul-23 D5 audio params pushed every frame | open (perf only) |
+| Jul-23 D6–D8 BLE dispose order, refcount, masked drops | D7 closed (`BleAdapter.ts:354`); D6/D8 unverified, need hardware |
+| Jul-23 D9 CLASP subscribers | closed (`executors/clasp.ts:136-141`) |
+| Jul-23 D12 label rename bypasses undo | **open** (`PropertiesPanel.vue:254`) |
+| Jul-23 D-test-4 no end-to-end subflow test | open (lands with subflows) |
+| HANDOFF.md archive | **open** |
+
+### 2.3 NODE_PARITY_PLAN_2026-11 (§11)
+
+Done: E0–E14, Phase 1, 2.1–2.3, Phase 3, Phase 4 (less 4.6, skipped by the maintainer), 4.8's
+Convert/Trim/Probe/GIF, 5.1, 5.2, the CONDUYT category. Open:
+
+| Item | Size | Note |
+|---|---|---|
+| 2.4 MIDI (messages, output, clock, file player/recorder, learn + key mapping) | M–L | passed over with no reason recorded; `midi-input` today has note/velocity/CC only |
+| 2.5 Scheduler (`schedule`) | S | passed over; `croner` + `suncalc` (already a dep) |
+| 4.8 later FFmpeg nodes (extract audio/frames, frames-to-video, raw command) | S each | |
+| 5.3 camera modes, 5.4 clips, 5.5 formats, 5.6 geometry, 5.7 picking | S–M each | 5.3/5.5 change existing nodes' data: need per-node migration first |
+| 5.8 particles, 5.9 depth to 3D, 5.10 splats, 5.11 physics, 5.12 WebXR | M–L | |
+| Phase 6 characters (6.1–6.8) | ~2–3 wk | needs decision 6 (category) and pose-solver spike |
+| Phase 7 AI (7.1–7.10) | ~3 wk | |
+| Phase 8 platform: subflows + replicator, timeline, record motion, projection mapping, CLASP control, desktop bridge, Syphon | L each | |
+
+---
+
+## 3. Known bugs and debts, ranked
+
+Ranking rule (maintainer's): data loss and broken shipped features first; then what blocks other
+work; then what the audience uses most; then breadth.
+
+| # | Item | Kind | Size | Where |
+|---|---|---|---|---|
+| 0 | **Scenes/presets smuggle Expression code past the import trust prompt** (R1). Fix: `isPresettable` / `safeSceneRow` drop the code key of every type in `CODE_NODE_TYPES`, plus a test that a scene can't change an Expression's source or clear `_codeDisabled`. | security | S | `utils/presets.ts:27` |
+| 1 | **Two tabs lose deletes and can overwrite edits.** No cross-tab coordination; `saveAllFlows` (`composables/usePersistence.ts:207`, called on Save and after every import via `useFlowLibrary.ts:30`) writes every in-memory flow, so a stale tab resurrects deleted flows and can overwrite newer edits. | data loss | M | persistence |
+| 2 | **Per-node migration unwired.** Saves stamp `version: 1` (`stores/flows.ts:115`), the load resolver returns `{ version: 1 }` for every type (`:185`), IndexedDB restore never migrates. Any node whose data shape changes silently breaks old flows (bit 1.7.0). Blocks 5.3, 5.5 and any control rename. | latent data loss, blocker | M | `stores/flows.ts`, `usePersistence.ts`, `fileFormat.ts` |
+| 3 | **CONDUYT Board legacy pins (1.7.0 regression).** Fixed on `post-1.7` (e8b57dd), unreleased. | broken shipped | done | `utils/legacyNodeData.ts` |
+| 4 | **CONDUYT DHT and Encoder decode from the wrong offset** (SDK vs firmware). Encoder 256× too large, DHT garbage; stepper Arrived only fires for module 0. | broken shipped | S | `services/hardware/conduyt.ts`, audit item 3 |
+| 5 | **CONDUYT Analog/Digital In swallow errors; `A0` maps to pin 0** (Analog In's default reads 0 forever on an Uno). | broken shipped | S | `conduyt.ts:242,295` |
+| 6 | **CONDUYT Stop can drop hardware cleanup** (fixed 50 ms wait then close). Motors can keep running. | broken shipped, safety | S | `conduyt.ts` close path |
+| 7 | **Subflows are creatable but never run**, and instances have no ports. | broken shipped | L | `SUBFLOW_RUNTIME_2026-11.md` |
+| 8 | CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
+| 9 | Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
+| 10 | Desktop app stuck at 1.5.0 (no tags since). | distribution | XS (tags) | `release.yml` |
+| 11 | Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
+| 12 | Toolchain drift; ESLint 8 is EOL. | maintenance, blocker later | M–L | `package.json` |
+| 13 | FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
+| 14 | Tab switch while playing closes output windows and ends recordings (R4). Fix: GC only the flow being changed, or key these resources by `resourceKey` (flow+node). | broken shipped | S–M | `ExecutionEngine.ts:349-365` |
+| 15 | Stream Deck keys lit after Stop (R6), Store scope key (R7), PNG zip memory (R5). | minor | XS–S each | see §1.4 |
+
+---
+
+## 4. The plan: releases
+
+### 1.7.1: hotfix and safety (~3 days)
+
+Already on `post-1.7`: Board legacy pins (#3), palette essentials. Add, all LATCH-side (no CONDUYT
+repo change):
+
+- **Security first (#0):** scenes and presets can't hold or write any code node's code key. Fixes
+  the plan's own stated rule (parity plan 2.3: "presets and scenes never hold or write code"), so no
+  new security design is needed.
+- FFmpeg hash pin and cancel-during-load leak (#13), and the tab-switch GC (#14) if it stays S.
+- CONDUYT #4 (DHT/Encoder via `d.module(...).cmd(0x02)`, decode from offset 1; stepper Arrived by
+  module id), #5 (map `A<n>` through the HELLO capabilities, surface read/mode errors), #6 (drain the
+  queue with a timeout before close), #8 (resend pixels after brightness; Datastream Read off by
+  default with an explaining error; remove the legacy watch), #9 (drop near/far from the key).
+- **Two-tab fix, first half (#1):** `saveAllFlows` writes only flows this tab changed (dirty set),
+  so a stale tab can no longer overwrite or resurrect. S.
+- Release: merge, then tag `v1.7.1` so desktop users get a build (decision 2).
+
+### 1.8.0: trust the file, live control (~3 weeks)
+
+1. **Per-node migration wired (#2), M.** Save each spec's `version`; inject a `{version, migrate}`
+   resolver from `nodeSpecs` into `docToFlowState` (no registry import into the flows store); version
+   marker in IndexedDB node data; unstamped nodes treated as version 1. Golden fixture tests per load
+   path. First thing in the release: everything after it may change node data.
+2. **Two-tab fix, second half (#1), S–M:** a `BroadcastChannel` that announces saves and deletes,
+   with tombstones so a delete in one tab removes the flow in the others (decision 5).
+3. **2.5 Scheduler, S.** Installations use it daily; it is small and its deps are in place.
+4. **2.4 MIDI, M–L,** in two steps: (a) Messages select on MIDI In/Out, MIDI Clock (send scheduled
+   ahead, follow), learn and key mapping with a Mappings panel; (b) MIDI file player and recorder
+   (bellows `parseMidi`/`writeMidi`). Ships (a) in 1.8.0, (b) in 1.8.x if it runs long (decision 7).
+5. Global transport/BPM (June Phase 8): fold into MIDI Clock's design so the Metronome, Clock and
+   Workstation share one tempo. M. Optional for 1.8.0.
+6. Small fixes: label undo (#11), Dependabot config (XS), archive HANDOFF before November (XS).
+
+### 1.9.0: subflows and the standalone player (~3–4 weeks)
+
+1. **Subflow runtime (#7), L,** exactly per `SUBFLOW_RUNTIME_2026-11.md` §4–5 (`engine/expandGraph.ts`,
+   pass-through boundary nodes, real instance definition, golden tests first). Then delete the last
+   hand-wired lifecycle. Then **Replicator** (8.1), M.
+2. **Standalone player export (Phase 10 leftover), M–L:** export a flow as a self-contained web
+   page (and a `latch.design/play` route) that runs it without the editor: Main Output fullscreen
+   plus the Control Panel. This is what installation artists and people sharing work ask for most,
+   and it is the honest form of "web embed". Security-relevant: code nodes in a shared player follow
+   the import trust rules; needs decision 8 before building.
+3. **Kiosk mode** for the desktop app (autostart a flow, fullscreen, restart on crash), M. Needs
+   Electron changes beyond any current plan, so it waits for decision 9.
+
+### 1.10.0: 3D for creative coders (~2 weeks)
+
+5.3 camera modes, 5.4 clips, 5.5 formats (now safe with migration), 5.6 Line/Text/Lathe/Heightfield,
+5.7 Pick 3D, then 5.8 particles. Projection mapping (8.4: corner pin, mesh warp, edge blend in output
+windows), M–L, belongs here too: it is the VJ/installation feature with the most reach.
+
+### 1.11.0: characters (~2–3 weeks)
+
+Parity Phase 6 as written (6.1–6.8), after the pose-solver spike. Needs decision 6.
+
+### 1.12.0: AI (~3 weeks)
+
+Parity Phase 7, ordered by audience: 7.5 voices (recordable TTS, better STT), 7.6 LLM → JSON,
+7.1 text to image, 7.4 segment everything, 7.2 stems, 7.3 audio to MIDI, 7.9 more chat backends.
+
+### Maintenance track (interleave, ~1 week total)
+
+Not features, but they stop being optional: toolchain in the Nov-23 order (ESLint 10 flat config
+first, since 8 is EOL; then Vite 8 + vitest 5 + happy-dom 21; pinia/router/`@lucide/vue`; TS 6),
+one per release, each behind green gates. Electron auto-update (macOS is already signed) once
+desktop releases are regular again (decision 2).
+
+### Ongoing / opportunistic
+
+June Phase 5 leftovers (`phasor`, `ramp`, `edge`, audio modulation ports, `blur.passes`), D5 audio
+param diffing, later FFmpeg nodes, timeline (8.2) and record motion (8.3) after MIDI learn lands
+(they share the override layer).
+
+---
+
+## 5. Cut or deferred, and why
+
+| Item | Call | Why |
+|---|---|---|
+| NPM embeddable editor (Phase 11) | **cut** | No user has asked; it freezes internal APIs as public ones and conflicts with moving fast on the node format. The standalone player covers the "embed" need. |
+| Full mobile editor (Phase 10) | **defer** | Phones are performers (Control Panel, Phone Motion, output windows), not editors. Keep the drawers; spend effort on the player and Control Panel on phones. |
+| Tutorial system (Phase 10) | **defer, small version later** | The examples and starters already teach; a guided tour is high upkeep. A cheaper form: "Start here" examples with step notes (decision 14). |
+| Multiplayer (June Phase 9) | defer | Large; nothing else depends on it. |
+| 5.10 splats, 5.11 physics, 5.12 WebXR | defer past 1.12 | Big, niche for the audience compared with MIDI, subflows, player, mapping. |
+| 7.8 Agent node, 7.10 EEG | defer | Security review (agent) and a hardware niche (EEG). |
+| 8.5 CLASP control, 8.6 desktop native bridge / Syphon | defer | Need security review and other-repo work. |
+| 4.6 | stays skipped | maintainer's earlier call |
+| Jul-23 D1 `pure` flags | hold | perf gain, but a semantics change across 45 nodes (decision 11) |
+| SFC → declarative `ui` migration | defer | no user-facing gain |
+
+---
+
+## 6. Decisions needed from the maintainer
+
+1. **1.7.1 scope:** ship the committed fixes plus the scene/preset code fix (#0), FFmpeg (#13),
+   tab-switch GC (#14), CONDUYT #4–#9 and the dirty-only save, as above? Or ship #0 with what's
+   committed now (fastest path for the security fix) and do the rest as 1.7.2?
+2. **Desktop releases:** tag `v1.7.1` (and back-tag `v1.6.0`/`v1.7.0`?) so the desktop app catches up
+   from 1.5.0; and tag every release from now on?
+3. **Issue #1 (Termux):** post a reply saying it's fixed since 1.3.0 (unverified on a device)? I can
+   draft it; posting is yours.
+4. **CONDUYT SDK vs firmware disagreement** (module-reply offset, stepper module id): workaround in
+   LATCH only (planned), and/or a fix in the CONDUYT repo? I won't touch that repo without your word.
+5. **Two-tab approach:** dirty-only writes + BroadcastChannel with tombstones (planned), or simpler:
+   one editing tab at a time via Web Locks, others read-only?
+6. **Subflows until 1.9.0:** leave creatable-but-dead (README says so), or hide "Create subflow"
+   until the runtime lands?
+7. **MIDI scope for 1.8.0:** messages + clock + learn first, files after (planned), or all of 2.4?
+8. **Standalone player:** single exported HTML file, a hosted `latch.design/play` link, or both? And
+   should a player ever run code nodes (Function, Audio Code) from someone else's flow?
+9. **Kiosk mode** (desktop autostart / restart on crash): wanted? It needs Electron changes no plan
+   covers yet.
+10. **Order after 1.9.0:** 3D (1.10) → characters (1.11) → AI (1.12) as planned, or AI or characters
+    first?
+11. **`pure` flags on ~45 data/string nodes** (Jul-23 D1): approve the semantics change?
+12. **Electron auto-update:** wanted, and from GitHub releases (update.electronjs.org)?
+13. **Leftover flows in the dev browser** (Env check, leak-check-2/3, Test Pattern, several Untitled):
+    delete them, or are some yours?
+14. **Tutorial system:** drop it, or the cheap "examples with step notes" form?
+15. Carried from the parity plan: host Kenney kits for Environment presets (5.2 note), the
+    "Characters" category (decision 6 there).
