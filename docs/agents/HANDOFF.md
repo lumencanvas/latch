@@ -6,10 +6,18 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-11-29: Node parity plan, Phase 0 (branch `node-parity`)
+## 2026-11-29: Node parity plan, Phases 0–4 (branch `node-parity`)
 
 Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §11 tracks each item.
 One commit per finished item. Do NOT merge; merging deploys latch.design.
+
+**Resume here (state at b53fd6a):** Phases 0–3 done, Phase 4 started (4.1 done). Next: 4.2
+message flow (`split`, `join`, `batch`), then 4.3 files. 333 nodes. Per item: verify the plan
+against the code, co-located tests, `npm run typecheck` + lint + `npm run test:unit` (commit only
+when all three are clean), `npm run docs:nodes` + `docs:llm`, bump the README/CLAUDE.md count, a
+Chrome-tab check (drop, wire, play, stop, delete; clean up the test flow from the store, then
+IndexedDB), then the plan's item note + §11 row, CHANGELOG "Unreleased" and this log. Waiting on
+the maintainer's hands/ears: listed under each phase below.
 - **E0** (0b2f294): deleted shader/effect nodes free their render targets.
 - **E2:** `@hackbuild/models` 0.2.3, `weights` 0.1.3, `ai-env` 0.1.2; `meyda` removed (nothing
   imported it). Chrome: probe, weight store, fit labels OK; cached depth-anything-v2-small ran
@@ -215,6 +223,16 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
     nodes must be added to `tests/unit/registry/custom-node-components.test.ts`'s pinned lists.
   - Needs the maintainer: Audio Code feel on real input; WAV export of a long song on a slow machine.
   - Next: Phase 4 (4.1 formats: csv/xml/yaml/html-select).
+- **Phase 4.1 done** (b53fd6a CSV, XML, YAML, HTML Select).
+  - New deps: papaparse, fast-xml-parser, yaml (+ @types/papaparse); `npm audit` totals unchanged.
+    They load lazily through `services/data/formats.ts` (`formatLib(kind)` returns null until
+    loaded; node tests `await loadFormat(kind)` first), then run synchronously; `memo(slot, keys)`
+    skips re-parsing unchanged input.
+  - happy-dom executes `<script>` in DOMParser documents (browsers don't): HTML Select's
+    "page never runs" guarantee is checked in Chrome, not in unit tests. happy-dom also accepts
+    some selectors browsers reject.
+  - `pairsWith` of the format nodes omits `split`/`file-open`/`file-save`: add them when 4.2/4.3
+    land (pairsWith must name existing nodes).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
