@@ -52,6 +52,12 @@ export interface UniformDefinition {
   options?: Array<{ value: string; label: string }>
   /** `color[]` array length in GLSL (default 8). */
   count?: number
+  /**
+   * Set by the node each draw (e.g. Pixel Sort's step parity), not a control or port. It must
+   * still be listed: three builds a program's uniform list when it compiles, so a uniform first
+   * set on a later draw is never uploaded.
+   */
+  hidden?: boolean
 }
 
 // ============================================================================
@@ -1057,7 +1063,7 @@ export function generateModulationInputs(uniforms: UniformDefinition[]): Array<{
   default: unknown
 }> {
   return uniforms
-    .filter(u => u.type === 'float' || u.type === 'int')
+    .filter(u => !u.hidden && (u.type === 'float' || u.type === 'int'))
     .map(u => ({
       id: u.name,
       type: 'number' as const,
@@ -1151,5 +1157,5 @@ export function generateControlsFromUniforms(uniforms: UniformDefinition[]): Arr
     }
 
     return control
-  }).filter(c => c.type !== 'hidden')
+  }).filter((c, i) => c.type !== 'hidden' && !uniforms[i].hidden)
 }

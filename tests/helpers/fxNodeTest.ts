@@ -15,7 +15,7 @@ export function describeFxNode(spec: NodeSpec, presetOrId: string | ShaderPreset
   describe(`${def.id} (${def.name})`, () => {
     it('is built from its effect preset', () => {
       expect(preset, `preset "${presetId}"`).toBeDefined()
-      const uniformIds = preset!.uniforms.filter((u) => u.type !== 'sampler2D').map((u) => u.name)
+      const uniformIds = preset!.uniforms.filter((u) => u.type !== 'sampler2D' && !u.hidden).map((u) => u.name)
       expect(def.controls.map((c) => c.id)).toEqual(expect.arrayContaining(uniformIds))
       if (!preset!.generator) expect(def.inputs[0]).toMatchObject({ id: 'source', type: 'texture' })
       // A generator has no source and renders at its Width × Height controls.
@@ -25,7 +25,7 @@ export function describeFxNode(spec: NodeSpec, presetOrId: string | ShaderPreset
       }
       expect(def.outputs[0]).toMatchObject({ id: 'texture', type: 'texture' })
       // Numeric uniforms can be wired (a port per control id).
-      for (const u of preset!.uniforms.filter((x) => x.type === 'float' || x.type === 'int')) {
+      for (const u of preset!.uniforms.filter((x) => !x.hidden && (x.type === 'float' || x.type === 'int'))) {
         expect(def.inputs.some((p) => p.id === u.name && p.type === 'number'), `${u.name} port`).toBe(true)
       }
     })

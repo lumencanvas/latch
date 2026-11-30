@@ -1610,6 +1610,59 @@ A Kuwahara filter: around each pixel it averages four small squares and keeps th
 
 ---
 
+## Pixel Sort FX
+
+Sorts runs of pixels by brightness into glitchy streaks.
+
+### Info
+
+Sorts pixels along rows (or columns) by brightness, but only those whose brightness is inside the Range, so mid-tones melt into streaks while shadows and highlights hold. Live re-sorts every frame for short streaks on video; Accumulate keeps sorting the same image, so streaks grow until you Reset.
+
+**Tips:**
+- Narrow the Range to sort only part of the image; widen it to melt everything.
+- Accumulate on a still image or a paused video makes the classic long pixel-sort streaks.
+- Each step is a full pass on the GPU: raise Steps for longer streaks, or lower Resolution to keep it fast.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Glitch FX](#glitch-fx), [RGB Shift FX](#rgb-shift-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-pixel-sort` |
+| **Icon** | `arrow-down-wide-narrow` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, pixel sort, pixelsort, glitch, sort, databending, streaks, jit.fx, vj |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `reset` | `trigger` | Reset: Start sorting again from the source (Accumulate mode) |
+| `u_low` | `number` | Range low |
+| `u_high` | `number` | Range high |
+| `steps` | `number` | Steps per frame |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_low` | `slider` | `0.25` | 0 – 1, step 0.01 | Range low |
+| `u_high` | `slider` | `0.85` | 0 – 1, step 0.01 | Range high |
+| `u_direction` | `select` | `horizontal` | `horizontal`, `vertical` | Direction |
+| `u_reverse` | `toggle` | `false` |  | Reverse order |
+| `steps` | `number` | `24` | 1 – 96, step 1 | Steps per frame: Sort steps each frame: longer streaks cost more |
+| `mode` | `select` | `live` | `live`, `accumulate` | Mode: Live sorts each new frame; Accumulate keeps sorting the last result until Reset |
+| `resolution` | `select` | `half` | `full`, `half`, `quarter` | Resolution: Lower resolution sorts longer streaks for the same cost |
+
+---
+
 ## Pixelate FX
 
 Mosaic / pixelation effect by quantizing UV coordinates.

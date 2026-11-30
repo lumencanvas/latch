@@ -69,6 +69,10 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   thin node folder (generated from a JSON spec by a scratchpad script; same template every time) +
   3-line test via `tests/helpers/fxNodeTest.ts`. Real compile + 1080p timing in Chrome:
   `(await import('/src/renderer/dev/fxCheck.ts')).checkAllEffects()` (~0.1 ms/pass so far).
+- **Three gotcha found by Pixel Sort:** a uniform the shader declares but that isn't in the
+  compile-time uniform defs (first set on a later draw) is never uploaded. three builds the
+  program's uniform list at compile. Node-driven uniforms go in the preset with `hidden: true`.
+  (Back-to-back draws of one material do upload changed values; checked in r187.)
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
