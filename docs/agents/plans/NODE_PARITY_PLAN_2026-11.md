@@ -449,6 +449,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
   - The listener comes from one place, a "Listener" setting on render-3d's camera, because the context has a single listener.
 - `audio-noise` — **Noise (audio)**: white / pink / brown. Uses `Tone.Noise`.
 - Effort: **S** each.
+- **Done (2026-11-29).** Mixer (`Tone.PanVol` + `Tone.Meter` per channel; solo resolved inside the node, since Tone's `Channel.solo` is context-wide), 3D Panner (`Tone.Panner3D`, HRTF/equal power, rolloff, full-volume distance), Noise (audio), and an **Audio listener** toggle on 3D Camera (`services/audio/listener.ts`; one listener per context, last camera wins). UI rows gained `inline` (widgets side by side) for the channel strips. Checked in Chrome with real sound: per-channel levels, solo and mute.
 
 **3.2 Sampler and looper:**
 

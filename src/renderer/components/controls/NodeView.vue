@@ -263,7 +263,7 @@ function onXy(w: UIWidget, data: XYValue): void {
       <div
         v-if="isVisible(row.when)"
         class="nv-row"
-        :class="{ 'nv-button-row': isButtonRow(row) }"
+        :class="{ 'nv-button-row': isButtonRow(row), 'nv-inline-row': row.inline }"
       >
         <span
           v-if="row.label"
@@ -474,6 +474,13 @@ function onXy(w: UIWidget, data: XYValue): void {
 .nv-button:focus-visible {
   outline: 2px solid var(--color-primary-400);
   outline-offset: 2px;
+}
+
+.nv-inline-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
 }
 
 .nv-button-row {

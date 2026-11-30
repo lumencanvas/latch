@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 319 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 322 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1150,7 +1150,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
-- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `mouth-calibrate`, `oscillator`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `svf-filter`, `synth`, `wavetable`
+- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `mixer`, `mouth-calibrate`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `debounce`, `format-number`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`
@@ -3016,6 +3016,23 @@ Adds harmonic distortion by waveshaping the signal. Amount controls how hard it 
   - Drive Amount from an envelope or LFO for evolving grit.
   - Lower the Mix for parallel distortion that keeps the original punch.
 
+### `audio-noise` (Noise (audio))
+
+Plays continuous noise. White noise is bright, pink noise sounds even from low to high, and brown noise is deep and soft, like surf. Shape it with a Filter and an Envelope to make wind, waves, hi-hats or risers.
+
+- Inputs:
+  - `level` number
+  - `gate` boolean: Overrides the On control
+- Outputs:
+  - `audio` audio
+- Controls:
+  - `color` (select; default `white`; one of `white` (White), `pink` (Pink), `brown` (Brown)): White is bright and hissy; pink is even across octaves; brown is deep, like surf.
+  - `level` (slider; default `0.3`; 0 to 1)
+  - `gate` (toggle; default `true`)
+- Tips:
+  - Noise through a Filter with an LFO on the cutoff sounds like wind.
+  - A short Envelope on Level turns white noise into a hi-hat or snare.
+
 ### `audio-output` (Audio Output)
 
 Routes audio to the system speakers or headphones. This is the final destination node in any audio chain. Volume is set in decibels and a mute toggle silences output without disconnecting the graph.
@@ -3938,6 +3955,41 @@ Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audi
   - Place a gain node right before audio output as a master volume control.
   - Use a gain of 0 as a quick mute, or connect an LFO for tremolo effects.
 
+### `mixer` (Mixer)
+
+Combines up to four sounds into one. Each channel has a level (1 = unchanged), a pan from left to right, mute, and solo: soloing a channel silences the ones that aren't soloed, in this mixer only. Levels outputs each channel's level after its fader, for meters or visuals.
+
+- Inputs:
+  - `a` audio
+  - `b` audio
+  - `c` audio
+  - `d` audio
+- Outputs:
+  - `audio` audio
+  - `levels` array: Each channel's level after its fader, 0–1
+- Controls:
+  - `level_a` (slider; default `0.8`; 0 to 1.5)
+  - `pan_a` (slider; default `0`; -1 to 1): −1 left, 0 centre, 1 right
+  - `mute_a` (toggle; default `false`)
+  - `solo_a` (toggle; default `false`)
+  - `level_b` (slider; default `0.8`; 0 to 1.5)
+  - `pan_b` (slider; default `0`; -1 to 1): −1 left, 0 centre, 1 right
+  - `mute_b` (toggle; default `false`)
+  - `solo_b` (toggle; default `false`)
+  - `level_c` (slider; default `0.8`; 0 to 1.5)
+  - `pan_c` (slider; default `0`; -1 to 1): −1 left, 0 centre, 1 right
+  - `mute_c` (toggle; default `false`)
+  - `solo_c` (toggle; default `false`)
+  - `level_d` (slider; default `0.8`; 0 to 1.5)
+  - `pan_d` (slider; default `0`; -1 to 1): −1 left, 0 centre, 1 right
+  - `mute_d` (toggle; default `false`)
+  - `solo_d` (toggle; default `false`)
+  - `master` (slider; default `1`; 0 to 1.5)
+- Tips:
+  - Mix drums, bass and a pad here, then send the result to Audio Output or a Reverb.
+  - Expose the levels to the Control Panel for a live mixing desk.
+  - Levels into a visual makes each instrument drive its own shape.
+
 ### `mouth-calibrate` (Mouth Calibrate)
 
 Teaches Mouth Voice your mouth. Turn on Calibrate Now (or pulse Start) and follow the Prompt: relax, then say and hold AH, EE, OO, OH and EH. Each shape is held for a moment while the node averages what the camera sees. The result is saved inside the node, so it stays with the flow, and comes out of Calibration: wire it into Mouth Voice. Run it again any time (new lighting, different person).
@@ -3982,6 +4034,29 @@ Generates a continuous audio waveform at a specified frequency. Supports sine, s
   - Use sine for pure tones and sub-bass; use sawtooth for harmonically rich leads and basses.
   - Connect the frequency input from a MIDI node or envelope to play melodic pitches.
   - Detune two oscillators slightly against each other for a thick, chorused sound.
+
+### `panner-3d` (3D Panner)
+
+Puts a sound at a point in 3D space. It is heard from the listener: by default at the origin facing −Z, or from a 3D Camera with Audio listener turned on, so a sound attached to a moving 3D object pans and fades as the camera moves. HRTF panning is convincing on headphones, including above and behind; it gets quieter beyond "Full volume within", faster with more Rolloff.
+
+- Inputs:
+  - `audio` audio
+  - `x` number: Right of the listener (default listener: the origin, facing −Z)
+  - `y` number: Above
+  - `z` number: Behind (negative is in front)
+- Outputs:
+  - `audio` audio
+- Controls:
+  - `x` (number; default `0`)
+  - `y` (number; default `0`)
+  - `z` (number; default `-1`)
+  - `model` (select; default `HRTF`; one of `HRTF` (HRTF (headphones)), `equalpower` (Equal power)): HRTF: realistic on headphones, including above and behind. Equal power: a simple left/right pan, lighter on the CPU.
+  - `rolloff` (slider; default `1`; 0 to 4): How fast it gets quieter with distance
+  - `refDistance` (number; default `1`; 0.01 to …)
+- Tips:
+  - Wire the same X, Y and Z into a 3D object's transform so the sound comes from the object.
+  - Two LFOs (sine and cosine) into X and Z circle a sound around your head.
+  - Use headphones for HRTF; on speakers Equal power is clearer.
 
 ### `parametric-eq` (Parametric EQ)
 
@@ -6822,10 +6897,12 @@ Defines the viewpoint used to render a 3D scene. Supports both perspective proje
   - `targetX` (number; default `0`)
   - `targetY` (number; default `0`)
   - `targetZ` (number; default `0`)
+  - `audioListener` (toggle; default `false`): Hear 3D Panner sounds from this camera's position and direction (one camera at a time)
 - Tips:
   - Lower the FOV (30-40) for a telephoto look or raise it (90+) for a wide-angle feel.
   - Switch to orthographic mode for UI mockups or isometric game views.
   - Animate the position inputs with an LFO or time node to create camera sweeps.
+  - Turn on Audio listener so 3D Panner sounds are heard from where the camera is, facing where it looks.
 
 ### `collide-3d` (Collide 3D)
 

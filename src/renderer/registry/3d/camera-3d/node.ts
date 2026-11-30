@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
+import { setListenerPose } from '@/services/audio/listener'
 
 const definition: NodeDefinition = {
   id: 'camera-3d',
@@ -34,6 +35,7 @@ const definition: NodeDefinition = {
     { id: 'targetX', type: 'number', label: 'Target X', default: 0 },
     { id: 'targetY', type: 'number', label: 'Target Y', default: 0 },
     { id: 'targetZ', type: 'number', label: 'Target Z', default: 0 },
+    { id: 'audioListener', type: 'toggle', label: 'Audio listener', default: false, description: 'Hear 3D Panner sounds from this camera\'s position and direction (one camera at a time)' },
   ],
   tags: ['camera', '3d', 'view', 'perspective', 'orthographic', 'lens'],
   info: {
@@ -42,6 +44,7 @@ const definition: NodeDefinition = {
       'Lower the FOV (30-40) for a telephoto look or raise it (90+) for a wide-angle feel.',
       'Switch to orthographic mode for UI mockups or isometric game views.',
       'Animate the position inputs with an LFO or time node to create camera sweeps.',
+      'Turn on Audio listener so 3D Panner sounds are heard from where the camera is, facing where it looks.',
     ],
     pairsWith: ['render-3d', 'scene-3d', 'transform-3d'],
   },
@@ -74,6 +77,9 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     position: [posX, posY, posZ],
     target: [targetX, targetY, targetZ],
   })
+
+  // 3D Panner sounds are heard from this camera (the context has one listener).
+  if (ctx.bool('audioListener', false)) setListenerPose([posX, posY, posZ], [targetX, targetY, targetZ])
 
   const outputs = new Map<string, unknown>()
   outputs.set('camera', camera)

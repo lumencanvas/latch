@@ -9,6 +9,57 @@
 
 <!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
+## 3D Panner
+
+Places a sound in 3D space around the listener, quieter with distance.
+
+### Info
+
+Puts a sound at a point in 3D space. It is heard from the listener: by default at the origin facing −Z, or from a 3D Camera with Audio listener turned on, so a sound attached to a moving 3D object pans and fades as the camera moves. HRTF panning is convincing on headphones, including above and behind; it gets quieter beyond "Full volume within", faster with more Rolloff.
+
+**Tips:**
+- Wire the same X, Y and Z into a 3D object's transform so the sound comes from the object.
+- Two LFOs (sine and cosine) into X and Z circle a sound around your head.
+- Use headphones for HRTF; on speakers Equal power is clearer.
+
+**Works well with:** [Camera 3D](./3d.md#camera-3d), [Transform 3D](./3d.md#transform-3d), [LFO](./timing.md#lfo), [Audio Output](#audio-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `panner-3d` |
+| **Icon** | `orbit` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | 3d, spatial, panner, hrtf, binaural, surround, position, distance, spat, audio 3d |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `x` | `number` | X: Right of the listener (default listener: the origin, facing −Z) |
+| `y` | `number` | Y: Above |
+| `z` | `number` | Z: Behind (negative is in front) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `x` | `number` | `0` |  | X |
+| `y` | `number` | `0` |  | Y |
+| `z` | `number` | `-1` |  | Z |
+| `model` | `select` | `HRTF` | `HRTF`, `equalpower` | Panning: HRTF: realistic on headphones, including above and behind. Equal power: a simple left/right pan, lighter on the CPU. |
+| `rolloff` | `slider` | `1` | 0 – 4, step 0.05 | Rolloff: How fast it gets quieter with distance |
+| `refDistance` | `number` | `1` | 0.01 – …, step 0.1 | Full volume within |
+
+---
+
 ## Audio Analyzer
 
 Analyze audio levels and frequencies
@@ -1828,6 +1879,69 @@ Creates a Web Audio `GainNode`. Gain of 0 = silence, 1 = unity, 2 = double ampli
 
 ---
 
+## Mixer
+
+Mixes up to four sounds, each with its own level, pan, mute and solo.
+
+### Info
+
+Combines up to four sounds into one. Each channel has a level (1 = unchanged), a pan from left to right, mute, and solo: soloing a channel silences the ones that aren't soloed, in this mixer only. Levels outputs each channel's level after its fader, for meters or visuals.
+
+**Tips:**
+- Mix drums, bass and a pad here, then send the result to Audio Output or a Reverb.
+- Expose the levels to the Control Panel for a live mixing desk.
+- Levels into a visual makes each instrument drive its own shape.
+
+**Works well with:** [Audio Output](#audio-output), [Reverb](#reverb), [Bellows Instrument](#bellows-instrument), [Audio Analyzer](#audio-analyzer)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `mixer` |
+| **Icon** | `sliders-vertical` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | mixer, mix, channel, pan, mute, solo, bus, sum, matrix~, mixer chop, console |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `a` | `audio` | In 1 |
+| `b` | `audio` | In 2 |
+| `c` | `audio` | In 3 |
+| `d` | `audio` | In 4 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `levels` | `array` | Levels: Each channel's level after its fader, 0–1 |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `level_a` | `slider` | `0.8` | 0 – 1.5, step 0.01 | Level 1 |
+| `pan_a` | `slider` | `0` | -1 – 1, step 0.01 | Pan 1: −1 left, 0 centre, 1 right |
+| `mute_a` | `toggle` | `false` |  | Mute 1 |
+| `solo_a` | `toggle` | `false` |  | Solo 1 |
+| `level_b` | `slider` | `0.8` | 0 – 1.5, step 0.01 | Level 2 |
+| `pan_b` | `slider` | `0` | -1 – 1, step 0.01 | Pan 2: −1 left, 0 centre, 1 right |
+| `mute_b` | `toggle` | `false` |  | Mute 2 |
+| `solo_b` | `toggle` | `false` |  | Solo 2 |
+| `level_c` | `slider` | `0.8` | 0 – 1.5, step 0.01 | Level 3 |
+| `pan_c` | `slider` | `0` | -1 – 1, step 0.01 | Pan 3: −1 left, 0 centre, 1 right |
+| `mute_c` | `toggle` | `false` |  | Mute 3 |
+| `solo_c` | `toggle` | `false` |  | Solo 3 |
+| `level_d` | `slider` | `0.8` | 0 – 1.5, step 0.01 | Level 4 |
+| `pan_d` | `slider` | `0` | -1 – 1, step 0.01 | Pan 4: −1 left, 0 centre, 1 right |
+| `mute_d` | `toggle` | `false` |  | Mute 4 |
+| `solo_d` | `toggle` | `false` |  | Solo 4 |
+| `master` | `slider` | `1` | 0 – 1.5, step 0.01 | Master |
+
+---
+
 ## Mouth Calibrate
 
 Records your mouth on a few vowels so Mouth Voice reads your face, not an average one
@@ -1950,6 +2064,51 @@ Mime and it speaks. Feed it MediaPipe Face blendshapes and it reads your mouth a
 | `mouth` | `toggle` | `true` |  | Mouth Outputs: Read the jaw / lips / tongue as it plays (up to 8 voices at once). |
 | `gain` | `number` | `0.8` | 0 – 2, step 0.01 | Level |
 | `pan` | `number` | `0` | -1 – 1, step 0.01 | Pan (L ← → R) |
+
+---
+
+## Noise (audio)
+
+White, pink or brown noise: a sound source for wind, surf, hi-hats and risers.
+
+### Info
+
+Plays continuous noise. White noise is bright, pink noise sounds even from low to high, and brown noise is deep and soft, like surf. Shape it with a Filter and an Envelope to make wind, waves, hi-hats or risers.
+
+**Tips:**
+- Noise through a Filter with an LFO on the cutoff sounds like wind.
+- A short Envelope on Level turns white noise into a hi-hat or snare.
+
+**Works well with:** [Filter](#filter), [Envelope (ADSR)](#envelope-adsr), [Mixer](#mixer), [Reverb](#reverb)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-noise` |
+| **Icon** | `audio-waveform` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | noise, white noise, pink noise, brown noise, hiss, wind, noise~, pink~, noise chop |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `level` | `number` | Level |
+| `gate` | `boolean` | On: Overrides the On control |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `color` | `select` | `white` | `white`, `pink`, `brown` | Colour: White is bright and hissy; pink is even across octaves; brown is deep, like surf. |
+| `level` | `slider` | `0.3` | 0 – 1, step 0.01 | Level |
+| `gate` | `toggle` | `true` |  | On |
 
 ---
 

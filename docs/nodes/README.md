@@ -26,7 +26,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 21 | Boolean and conditional logic operations in LATCH. |
-| [Audio](./audio.md) | 39 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
+| [Audio](./audio.md) | 42 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 34 | JSON parsing, serialization, and data conversion nodes in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 319 nodes in 19 categories.**
+**Total: 322 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -176,6 +176,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 | Node | Description |
 |------|-------------|
+| [3D Panner](./audio.md#3d-panner) | Places a sound in 3D space around the listener, quieter with distance. |
 | [Audio Analyzer](./audio.md#audio-analyzer) | Analyze audio levels and frequencies |
 | [Audio Output](./audio.md#audio-output) | Output audio to speakers |
 | [Audio Player](./audio.md#audio-player) | Play audio files from URL |
@@ -205,8 +206,10 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Envelope Editor](./audio.md#envelope-editor) | Visual ADSR envelope with draggable curve control points |
 | [Filter](./audio.md#filter) | Filter audio frequencies |
 | [Gain](./audio.md#gain) | Adjust audio volume |
+| [Mixer](./audio.md#mixer) | Mixes up to four sounds, each with its own level, pan, mute and solo. |
 | [Mouth Calibrate](./audio.md#mouth-calibrate) | Records your mouth on a few vowels so Mouth Voice reads your face, not an average one |
 | [Mouth Voice](./audio.md#mouth-voice) | Your mouth shape becomes a voice: face tracking picks the vowel you are making and the articulatory voice sings it |
+| [Noise (audio)](./audio.md#noise-audio) | White, pink or brown noise: a sound source for wind, surf, hi-hats and risers. |
 | [Oscillator](./audio.md#oscillator) | Generate audio waveform |
 | [Parametric EQ](./audio.md#parametric-eq) | 3-band parametric equalizer with visual frequency response and draggable bands |
 | [Pitch Detect](./audio.md#pitch-detect) | Detect pitch from audio input |

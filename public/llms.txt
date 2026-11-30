@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 319 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 322 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -141,6 +141,7 @@ the full reference.
 - `audio-compressor`: Dynamic-range compressor / limiter — tames peaks and evens out levels.
 - `audio-delay`: Add delay/echo effect
 - `audio-distortion`: Waveshaping distortion / overdrive.
+- `audio-noise`: White, pink or brown noise: a sound source for wind, surf, hi-hats and risers.
 - `audio-output`: Output audio to speakers
 - `audio-player`: Play audio files from URL
 - `beat-detect`: Detect beats and estimate BPM
@@ -166,8 +167,10 @@ the full reference.
 - `envelope-visual`: Visual ADSR envelope with draggable curve control points
 - `filter`: Filter audio frequencies
 - `gain`: Adjust audio volume
+- `mixer`: Mixes up to four sounds, each with its own level, pan, mute and solo.
 - `mouth-calibrate`: Records your mouth on a few vowels so Mouth Voice reads your face, not an average one
 - `oscillator`: Generate audio waveform
+- `panner-3d`: Places a sound in 3D space around the listener, quieter with distance.
 - `parametric-eq`: 3-band parametric equalizer with visual frequency response and draggable bands
 - `pitch-detect`: Detect pitch from audio input
 - `poly-voice`: Plays a chord — a MIDI-note array — as simultaneous bellowsjs voices

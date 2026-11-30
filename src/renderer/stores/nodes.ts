@@ -135,6 +135,8 @@ export interface UIRow {
   label?: string
   when?: WhenSchema
   widgets: UIWidget[]
+  /** Lay the widgets side by side (wrapping when narrow), e.g. a mixer channel strip. */
+  inline?: boolean
 }
 
 export interface UISchema {
