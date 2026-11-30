@@ -3,8 +3,9 @@
  *
  * The composer runs inside ThreeRenderer's own WebGL context (LATCH has three separate contexts and
  * textures don't cross them), so the effects that need depth (DOF, AO) read it where it was drawn.
- * One composer per Render 3D node; it is rebuilt only when the scene, the camera (or its near/far)
- * or the set of enabled effects changes, and settings are applied to the live passes each frame.
+ * One composer per Render 3D node; it is rebuilt only when the scene, the camera or the set of
+ * enabled effects changes, and settings are applied to the live passes each frame. Camera near/far
+ * and projection aren't in the key: GTAO and Bokeh copy them from the camera on every render.
  */
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -109,11 +110,6 @@ interface Built {
   vignette?: ShaderPass
 }
 
-function cameraKey(camera: THREE.Camera): string {
-  const c = camera as THREE.PerspectiveCamera
-  return `${camera.uuid}:${c.near ?? ''}:${c.far ?? ''}`
-}
-
 /** One node's composer. */
 export class PostFx {
   private built: Built | null = null
@@ -122,7 +118,7 @@ export class PostFx {
 
   /** Draw `scene` through the effects to the renderer's canvas (already sized to width × height). */
   render(scene: THREE.Scene, camera: THREE.Camera, width: number, height: number, s: PostFxSettings): void {
-    const key = `${scene.uuid}|${cameraKey(camera)}|${passPlan(s).join(',')}`
+    const key = `${scene.uuid}|${camera.uuid}|${passPlan(s).join(',')}`
     if (this.built?.key !== key) {
       this.dispose()
       this.built = this.build(key, scene, camera, width, height, s)
