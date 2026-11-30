@@ -25,7 +25,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Outputs](./outputs.md) | 5 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
-| [Logic](./logic.md) | 21 | Boolean and conditional logic operations in LATCH. |
+| [Logic](./logic.md) | 22 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 339 nodes in 19 categories.**
+**Total: 340 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -153,6 +153,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Node | Description |
 |------|-------------|
 | [And](./logic.md#and) | Logical AND |
+| [Catch Errors](./logic.md#catch-errors) | Fires when a node in the flow reports an error, with the message and which node. |
 | [Chance](./logic.md#chance) | On each trigger, roll the dice: fires Yes with the given probability, otherwise No. |
 | [Changed](./logic.md#changed) | Only output when value changes from previous |
 | [Coalesce](./logic.md#coalesce) | Return first non-null/undefined value |

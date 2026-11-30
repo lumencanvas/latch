@@ -548,6 +548,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - `catch-errors` — **Catch Errors**: → `message`, `node`, `trigger`, firing when an error appears or changes.
 - Scope: all nodes or chosen nodes.
 - Effort: **S**.
+- **Done (2026-11-30), with E13:** `engine/errorEvents.ts` (`reportNodeError`, called by the engine after every node with its soft or thrown error; only changes become events, so a per-frame error is one event; `onNodeErrorChange`, `errorEventsSince`, `currentNodeErrors`; cleared on Stop, a deleted node's entry dropped by GC) and `logic/catch-errors`: Message, Node (label, else type), Node ID, Caught, Cleared, Errors now; Watch takes names, types or IDs (empty = all). Errors present before the node started count in Errors now but don't fire Caught; it ignores its own. Checked in Chrome: an HTML Select with selector `[` fired Caught once over a second with the message and "Scraper", Errors now 1, then Cleared on fixing it.
 
 **4.6 Show control through the CLASP bridge:**
 
@@ -909,7 +910,7 @@ The order follows the dependencies:
 | E10 | Frame driver | keep-awake holds, worker clock, `tick()`, per-flow Keep running when hidden | 0 | **done** |
 | E5 | Widgets + actions | `button`, `gradient`, `curve`, `image`; `NodeSpec.actions` | 0 | **done** |
 | E4 | Control Panel | exposed controls and layouts in the flow; `performance` field (Constant first) | 0 | **done** |
-| E11–E13 | Audio tap, override layer, error events | moved to the phases that first need them: E12 with Phase 2 (presets, MIDI learn), E11 with Phase 3 (audio analysis), E13 with Phase 4 (Catch Errors) | 2–4 | moved |
+| E11–E13 | Audio tap, override layer, error events (all done) | moved to the phases that first need them: E12 with Phase 2 (presets, MIDI learn), E11 with Phase 3 (audio analysis), E13 with Phase 4 (Catch Errors) | 2–4 | moved |
 | E1 | three 0.187 | visual smoke of 3D and shader examples | 0 | **done** |
 | 1.1 | Feedback and delay | `feedback`, `frame-delay`; example Echo Tunnel | 1 | **done** |
 | 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | **done** |
@@ -922,7 +923,7 @@ The order follows the dependencies:
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11); audited 2026-11-30, 14 fixes (`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`) |
-| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1–4.4 done |
+| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1–4.5 done |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |
 | 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |

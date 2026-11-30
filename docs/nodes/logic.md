@@ -58,6 +58,52 @@ Outputs true only when both inputs are true. This is the standard boolean AND op
 
 ---
 
+## Catch Errors
+
+Fires when a node in the flow reports an error, with the message and which node.
+
+### Info
+
+Watches the flow for errors and tells you about them: Caught fires when a node's error appears or changes (once, not every frame), with the Message and the Node it came from; Cleared fires when it goes away; Errors now counts how many watched nodes are failing. Leave Watch empty for every node, or list node names, types or IDs.
+
+**Tips:**
+- Message into a Text node or a notification shows problems on an installation's screen.
+- Caught into an HTTP Request or MQTT reports a failing show to you remotely.
+- Watch "Webcam" to switch to a fallback scene when the camera drops out.
+
+**Works well with:** [HTTP Request](./connectivity.md#http-request), [MQTT](./connectivity.md#mqtt), [Switch](#switch), [Monitor](./debug.md#monitor)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `catch-errors` |
+| **Icon** | `shield-alert` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | error, catch, exception, fail, alert, watchdog, monitor, status, try |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `message` | `string` | Message: The latest error |
+| `node` | `string` | Node: The name of the node it came from |
+| `nodeId` | `string` | Node ID |
+| `trigger` | `trigger` | Caught: Fires when an error appears or changes |
+| `cleared` | `trigger` | Cleared: Fires when a watched node's error goes away |
+| `active` | `number` | Errors now: How many watched nodes have an error right now |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `nodes` | `text` | `""` |  | Watch: Node names, types or IDs, separated by commas (empty: every node) |
+
+---
+
 ## Chance
 
 On each trigger, roll the dice: fires Yes with the given probability, otherwise No.

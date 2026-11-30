@@ -9,6 +9,14 @@ import { nodeTrust } from '@/services/security/trust'
 import type { ConnectionHandle } from '@/services/connections/ConnectionHandle'
 import type { LifecycleHooks } from './nodeState'
 import { startHiddenTicker, type TickerFactory } from './hiddenTicker'
+import { reportNodeError } from './errorEvents'
+
+/** A node's name for error events: its label, else its type. */
+function errorInfo(node: Node): { node: string; type: string } {
+  const data = (node.data ?? {}) as { label?: unknown; nodeType?: unknown }
+  const type = typeof data.nodeType === 'string' ? data.nodeType : String(node.type ?? '')
+  return { node: typeof data.label === 'string' && data.label ? data.label : type, type }
+}
 // Every stateful executor category now self-registers its cleanup with the engine's
 // generic lifecycle loop — via defineNodeState (auto gc/dispose) or defineLifecycle
 // (audio, visual, 3d, connectivity, clasp, ai, opencv, emulation, webllm: ordering-
@@ -615,6 +623,7 @@ export class ExecutionEngine {
         outputValues: Object.fromEntries(outputs),
         softError,
       })
+      reportNodeError(node.id, softError, errorInfo(node))
 
       return {
         nodeId: node.id,
@@ -629,6 +638,7 @@ export class ExecutionEngine {
         message: err.message,
         timestamp: Date.now(),
       })
+      reportNodeError(node.id, err.message || 'error', errorInfo(node))
 
       return {
         nodeId: node.id,

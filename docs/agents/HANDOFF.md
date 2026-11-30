@@ -12,7 +12,7 @@ Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
 **Resume here (2026-11-30, at b85a49d):** Phases 0–3 done and audited; Phase 4: 4.1–4.3 done. Next:
-4.5 Catch Errors (needs E13) onward (see §11 row 4.x). 339 nodes. Per item: verify the plan
+4.6 DMX (needs the maintainer's CLASP decision), 4.7 hardware, 4.8 FFmpeg (licence decision). 340 nodes. Per item: verify the plan
 against the code, co-located tests, `npm run typecheck` + lint + `npm run test:unit` (commit only
 when all three are clean), `npm run docs:nodes` + `docs:llm`, bump the README/CLAUDE.md count, a
 Chrome-tab check (drop, wire, play, stop, delete; clean up the test flow from the store, then
@@ -262,6 +262,8 @@ the maintainer's hands/ears: listed under each phase below.
 - **Phase 4.4 done** (Store). Dexie is now at **version 3** (`store` table); any future table is
   version 4. A node finds its flow through `scopeFor()` in `services/data/store.ts` (lazy flows
   store). Triggers in node tests fire on the rising edge: alternate 1/0 between pulses.
+- **E13 + 4.5 done** (Catch Errors). `engine/errorEvents.ts` gets every node's error each frame from
+  the engine and emits only changes; subscribe with `onNodeErrorChange`.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

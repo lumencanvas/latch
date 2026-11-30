@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 339 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 340 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -115,6 +115,7 @@ the full reference.
 ### Logic
 
 - `and`: Logical AND
+- `catch-errors`: Fires when a node in the flow reports an error, with the message and which node.
 - `chance`: On each trigger, roll the dice: fires Yes with the given probability, otherwise No.
 - `changed`: Only output when value changes from previous
 - `coalesce`: Return first non-null/undefined value
