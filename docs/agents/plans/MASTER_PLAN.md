@@ -1,5 +1,7 @@
 # LATCH - Master Project Plan
 
+> **Superseded (2026-11-30) by `ROADMAP_2026-12.md`** for status and order. Phase 10/11 leftovers are carried there (§2.1). Kept for history.
+
 **Project**: LATCH - Live Art Tool for Creative Humans
 **Organization**: LumenCanvas
 **Version**: 0.1.0

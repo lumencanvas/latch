@@ -39,7 +39,7 @@ LumenCanvas protocol).
 - `docs/` — public docs: `nodes/` (generated node reference), `architecture/`, `AGENT_ACCESS.md`
   (WebMCP), `LLM_REFERENCE.md` (generated; everything an LLM needs to write flows).
 - `docs/agents/` — material for coding agents and the maintainer, not users: `HANDOFF.md` (the
-  running session log, newest first), `plans/` (incl. the current `NODE_PARITY_PLAN_2026-11.md`),
+  running session log, newest first), `plans/` (the plan of record is `ROADMAP_2026-12.md`),
   audits, `handoff/`, `strategy/`, `archive/`. Put new plans, audits and session notes here.
 
 ## Dev commands

@@ -6,9 +6,19 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-11-30 (later): Review and one roadmap (branch `post-1.7`, local, not pushed)
+
+**Resume here: read `docs/agents/plans/ROADMAP_2026-12.md` first.** It is the plan of record: status
+of every older roadmap item checked against the code, a ranked bug list, releases 1.7.1 → 1.12.0, what
+is cut or deferred, and 15 decisions waiting on the maintainer. No feature work until the plan is
+approved. Gates on `post-1.7`: typecheck clean, 3961 tests pass, lint 0 errors. Chrome: essentials,
+Firefly Bokeh and A Day Goes By OK on dev; latch.design boots 1.7.0. **New, high:** scenes/presets can
+carry Expression code past the import trust prompt and re-enable it (`utils/presets.ts:27`, plan §1.4
+R1); fix first in 1.7.1. Desktop app is still on 1.5.0 (no tags since).
+
 ## 2026-11-30: 1.7.0 released, audit, palette essentials (branch `post-1.7`, local, not pushed)
 
-**Resume here.** latch.design runs **1.7.0** (PR #11, squash d8248a5): 5.1 Render 3D effects, 5.2
+**(Superseded by the entry above.)** latch.design runs **1.7.0** (PR #11, squash d8248a5): 5.1 Render 3D effects, 5.2
 Environment, the CONDUYT category (12 nodes, `device` port type). Branch `post-1.7` (from main, no
 upstream) holds, committed but **not pushed or released**:
 - **Fix (live regression in 1.7.0):** CONDUYT Board flows from 1.6 opened with their built-in pins
