@@ -1,6 +1,6 @@
 # Node and feature parity plan: what TouchDesigner, Max, Pd and Node-RED have that LATCH doesn't (2026-11-29, rev. 2)
 
-Status: **rev. 2, audited. In progress on branch `node-parity`: Phase 0 done (2026-11-29) except E11–E13, moved to Phases 2–4 as allowed; Phase 1: 1.1, 1.2 done. See §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
+Status: **rev. 2, audited. In progress on branch `node-parity`: Phase 0 done (2026-11-29) except E11–E13, moved to Phases 2–4 as allowed; Phase 1: 1.1, 1.2, 1.3 done. See §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
 
 Goal: close the useful gaps between LATCH and TouchDesigner, Max/MSP, Pure Data and Node-RED,
 using our own libraries first (bellows, `@hackbuild/*`, CLASP, CONDUYT) and proven open-source
@@ -332,6 +332,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - `location` — **Location**: → `latitude`, `longitude`, `accuracy`. Low priority.
 - **Keep the screen awake** is a toggle on Main Output and output windows, not a node.
 - Effort: **S** each.
+- **Done (2026-11-29).** All six, plus example Light Painter. Code disagreed with the plan in two places, now followed: Main Output had no controls, so Keep screen awake is a `keepAwake` control with a footer button (output windows don't exist yet; they'll take the same toggle); geolocation and wake lock are off in the desktop app (E3), so Location is web-only and the toggle hides there. A desktop keep-awake would need a main-process `powerSaveBlocker` and a new IPC call, which this plan doesn't state: **open question for the maintainer**. Clock's latitude/longitude became inputs so Location wires in. Node actions may return a message the button shows (Allow motion looked dead on desktop, where nothing needs allowing). Phone Motion, Screen Capture's picker and real geolocation still need a hand test on real hardware/prompts; Chrome checks used stand-in streams and sensors.
 
 **1.4 Control pack: extend first** (Max `drunk`, `urn`, `decide`, `prob`, `uzi`, `histo`, `qlist`).
 
@@ -863,7 +864,7 @@ The order follows the dependencies:
 | E1 | three 0.187 | visual smoke of 3D and shader examples | 0 | **done** |
 | 1.1 | Feedback and delay | `feedback`, `frame-delay`; example Echo Tunnel | 1 | **done** |
 | 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | **done** |
-| 1.3 | Inputs | `pointer`, `device-motion`, `screen-capture`, `clock`, `location`, keep-awake | 1 | in progress: clock, pointer, device-motion, screen-capture, location done |
+| 1.3 | Inputs | `pointer`, `device-motion`, `screen-capture`, `clock`, `location`, keep-awake | 1 | **done** |
 | 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | todo |
 | 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | todo |
 | 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | todo |

@@ -111,7 +111,18 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
     accuracy; cleared on Stop and delete. Clock gained `latitude`/`longitude` inputs, so Location
     wires straight in. Chrome-checked with a stand-in `navigator.geolocation` (the real prompt is
     yours to answer): Location → Clock gave Phoenix's 07:13 / 17:21.
-  - Next: keep-awake toggle on Main Output, then a 1.3 example, then 1.4.
+  - Keep screen awake: `services/output/wakeLock.ts` (refcounted `holdScreenAwake`, re-asks on
+    `visibilitychange`), held by Main Output's executor while `keepAwake` is on and the flow
+    plays; sun button in its footer (hidden where E3 says no wake lock). Real Chrome lock
+    verified on, then off on Stop and delete. Personas are a fixed list (`SNIPPET_PERSONAS`).
+- **Phase 1.3 done.** Example Light Painter (Mouse & Touch → Shape Texture → Feedback, Clock's
+  minute tick wipes it, Keep screen awake on).
+  - **Open question for the maintainer:** a desktop keep-awake needs `powerSaveBlocker` in the
+    main process and a new IPC call: not in the plan, so not built.
+  - Hand tests owed: Phone Motion on an iPhone and an Android phone, Screen Capture's real picker
+    (browser and desktop app), Location's real prompt.
+  - Next: 1.4 control pack (random kinds + index, counter step input, changed deadband, chance,
+    repeat, histogram, cue-list).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

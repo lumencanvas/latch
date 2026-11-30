@@ -637,6 +637,28 @@ export const gallerySnippets: FlowSnippet[] = [
     ),
   },
   {
+    id: 'light-painter',
+    name: 'Light Painter',
+    description: 'Drag on the output to paint glowing, colour-shifting trails; the canvas wipes itself every minute and the screen stays awake for an installation',
+    category: 'visual',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['pointer', 'shape-texture', 'feedback', 'clock', 'main-output'],
+    nodes: [
+      node('lp-1', 'pointer', 0, 0),
+      node('lp-2', 'shape-texture', 340, 0, { u_size: 0.06, u_softness: 0.04, u_fill_color: [1, 0.55, 0.15] }),
+      node('lp-3', 'feedback', 680, 0, { u_amount: 0.97, u_zoom: 1.003, u_hue: 2 }),
+      node('lp-4', 'main-output', 1020, 0, { keepAwake: true }),
+      node('lp-5', 'clock', 340, 420),
+    ],
+    edges: wires(
+      'lp-1.x > lp-2.u_pos_x',
+      'lp-1.y > lp-2.u_pos_y',
+      'lp-2.texture > lp-3.source',
+      'lp-3.texture > lp-4.texture',
+      'lp-5.minuteTick > lp-3.reset',
+    ),
+  },
+  {
     id: 'neon-static',
     name: 'Neon Static',
     description: 'Drifting noise recoloured through an ice palette, blooming with glow on a curved CRT with film grain; Analyze Image reports how bright the screen is',
