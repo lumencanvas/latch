@@ -72,6 +72,7 @@ Splits an incoming audio signal into level, bass, mid, and high frequency bands 
 - Increase smoothing (up to 0.99) for slower, more stable readings; decrease it for snappier response. At 1 the readings would never change, so 0.99 is the limit.
 - Map the bass output to scale or brightness for kick-driven visual effects.
 - Place this after a gain node to control the analysis input level independently of the output volume.
+- Attack and Release turn Level into an envelope follower: a short attack with a long release gives a level that jumps on hits and decays smoothly.
 
 **Works well with:** [Audio Player / Sampler](#audio-player--sampler), [Gain](#gain), [Oscillator](#oscillator), [Beat Detect](#beat-detect)
 
@@ -103,6 +104,8 @@ Splits an incoming audio signal into level, bass, mid, and high frequency bands 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `smoothing` | `number` | `0.8` | 0 – 0.99, step 0.01 | Smoothing |
+| `attack` | `number` | `0` | 0 – 5, step 0.005 | Attack (s): How fast Level rises (an envelope follower; 0 = instantly) |
+| `release` | `number` | `0` | 0 – 10, step 0.01 | Release (s): How slowly Level falls back (0 = instantly) |
 
 <!-- notes: audio-analyzer -->
 ### Implementation
@@ -112,6 +115,53 @@ Uses Web Audio `AnalyserNode.getByteFrequencyData()`:
 - High: 4000-20000 Hz bands
 - Level: RMS of all bands
 <!-- /notes -->
+
+---
+
+## Audio Features
+
+Measures how a sound sounds: bright or dark, tone or noise, and when each new hit lands.
+
+### Info
+
+Listens to a sound and describes it, sample-accurately: Brightness (where its energy sits, in Hz), Noisiness (tone versus hiss), Rolloff, Zero crossings, a Timbre fingerprint (MFCC) for classifiers, and an Onset trigger on each new hit or note. Unlike Audio Analyzer's bands, these follow what the sound is like rather than how loud it is.
+
+**Tips:**
+- Onset into a Counter or a visual trigger catches every drum hit or plucked note.
+- Map Brightness to colour: dark sounds warm, bright sounds cool.
+- Timbre (MFCC) into a classifier tells sounds apart (a clap from a snap).
+
+**Works well with:** [Audio Input](./inputs.md#audio-input), [Audio Analyzer](#audio-analyzer), [Beat Detect](#beat-detect), [Map Range](./math.md#map-range)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-features` |
+| **Icon** | `activity` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | audio features, spectral centroid, brightness, flatness, rolloff, zcr, onset, mfcc, timbre, meyda, descriptors, analysis |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `brightness` | `number` | Brightness (Hz): Spectral centroid: where the sound's weight sits, in Hz. Higher is brighter. |
+| `noisiness` | `number` | Noisiness: Spectral flatness: 0 for a pure tone, near 1 for noise. |
+| `rolloff` | `number` | Rolloff (Hz): Spectral rolloff: the frequency below which 85% of the sound lies. |
+| `zcr` | `number` | Zero crossings: Zero-crossing rate per sample (0–1): high for hiss and noisy sounds. |
+| `onset` | `trigger` | Onset: Fires on each new note or hit (spectral-flux onset detection). |
+| `onsetStrength` | `number` | Onset strength: How much the spectrum just changed (spectral flux), roughly 0–1. |
+| `mfcc` | `array` | Timbre (MFCC): 13 mel-frequency cepstral coefficients: a fingerprint of the sound's colour, for classifiers. |
+
+### Controls
+
+None.
 
 ---
 
@@ -1890,6 +1940,53 @@ Creates a Web Audio `GainNode`. Gain of 0 = silence, 1 = unity, 2 = double ampli
 
 ---
 
+## Key Detect
+
+Hears what key a sound or song is in. Unlike Chord Detect it listens to audio, not note numbers.
+
+### Info
+
+Listens to audio and estimates its musical key: the tonic (C to B) and whether it is major or minor, with a confidence. It collects which pitch classes sound over the last few seconds (chroma) and matches them against major and minor key profiles. Chord Detect, by contrast, names the chord from note numbers you give it.
+
+**Tips:**
+- Key # + 60 into a synth or Scale Quantize keeps generated notes in the song's key.
+- Shorten "Listen over" for music that modulates; lengthen it for a steady read.
+- Related keys share notes, so a single held chord can read as a neighbour (a G chord alone may say B minor or E minor): it is surest on a melody or a whole passage.
+
+**Works well with:** [Audio Input](./inputs.md#audio-input), [Audio Player / Sampler](#audio-player--sampler), [Scale Quantize](./timing.md#scale-quantize), [Chord Detect](./timing.md#chord-detect)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `key-detect` |
+| **Icon** | `key-round` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | key, key detection, tonality, scale, chroma, krumhansl, harmony, music analysis |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `reset` | `trigger` | Reset: Forget what it has heard and start over |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `key` | `string` | Key: The tonic: C, C#, D … B (empty until it has heard enough) |
+| `scale` | `string` | Scale: major or minor |
+| `confidence` | `number` | Confidence: How clearly it matches, 0–1 |
+| `keyNumber` | `number` | Key #: The tonic as 0 (C) to 11 (B), −1 when unknown; add 60 for a MIDI note |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `window` | `number` | `10` | 1 – 120, step 1 | Listen over (s): How much recent sound the estimate weighs: longer is steadier, shorter follows key changes |
+
+---
+
 ## Looper
 
 Records a loop from a sound, then plays it and layers more on top.
@@ -1938,6 +2035,51 @@ A live looper. Fire Record to start the first take and again to end it: that set
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `maxSeconds` | `number` | `60` | 1 – 300, step 1 | Longest loop (s): Memory set aside for the loop (applies to a new looper: Stop and Play) |
+
+---
+
+## Loudness (LUFS)
+
+Measures loudness the way broadcast and streaming do (LUFS), not just signal level.
+
+### Info
+
+A loudness meter to the EBU R128 / ITU BS.1770 standard. Momentary and Short-term follow how loud it sounds now; Integrated is the whole performance's loudness since you started or fired Reset, the figure streaming services normalise to (around −14 LUFS). True peak catches clipping between samples. Unlike Audio Analyzer's level, LUFS weighs frequencies the way ears do.
+
+**Tips:**
+- Put it on the master (an Audio Output's source) to check a set's level.
+- Short-term through a Map Range makes a calmer level meter than raw level.
+- Fire Reset at the start of a take so Integrated covers just that take.
+
+**Works well with:** [Audio Analyzer](#audio-analyzer), [Mixer](#mixer), [Record Audio](./outputs.md#record-audio), [Map Range](./math.md#map-range)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `loudness` |
+| **Icon** | `gauge` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | loudness, lufs, lkfs, ebu r128, bs.1770, meter, true peak, mastering, broadcast |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `reset` | `trigger` | Reset: Start the Integrated measurement over |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `momentary` | `number` | Momentary: LUFS over the last 0.4 s (−70 is silence) |
+| `shortTerm` | `number` | Short-term: LUFS over the last 3 s |
+| `integrated` | `number` | Integrated: Gated LUFS since start or Reset: the number streaming targets (around −14) refer to |
+| `truePeak` | `number` | True peak (dB): Highest inter-sample peak, dBTP |
+
+### Controls
+
+None.
 
 ---
 

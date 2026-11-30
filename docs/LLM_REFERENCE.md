@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 324 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 327 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1150,7 +1150,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
-- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `looper`, `mixer`, `mouth-calibrate`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
+- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `debounce`, `format-number`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`
@@ -2941,10 +2941,13 @@ Splits an incoming audio signal into level, bass, mid, and high frequency bands 
   - `spectrum` data
 - Controls:
   - `smoothing` (number; default `0.8`; 0 to 0.99)
+  - `attack` (number; default `0`; 0 to 5): How fast Level rises (an envelope follower; 0 = instantly)
+  - `release` (number; default `0`; 0 to 10): How slowly Level falls back (0 = instantly)
 - Tips:
   - Increase smoothing (up to 0.99) for slower, more stable readings; decrease it for snappier response. At 1 the readings would never change, so 0.99 is the limit.
   - Map the bass output to scale or brightness for kick-driven visual effects.
   - Place this after a gain node to control the analysis input level independently of the output volume.
+  - Attack and Release turn Level into an envelope follower: a short attack with a long release gives a level that jumps on hits and decays smoothly.
 
 ### `audio-bitcrusher` (Bitcrusher)
 
@@ -3015,6 +3018,25 @@ Adds harmonic distortion by waveshaping the signal. Amount controls how hard it 
 - Tips:
   - Drive Amount from an envelope or LFO for evolving grit.
   - Lower the Mix for parallel distortion that keeps the original punch.
+
+### `audio-features` (Audio Features)
+
+Listens to a sound and describes it, sample-accurately: Brightness (where its energy sits, in Hz), Noisiness (tone versus hiss), Rolloff, Zero crossings, a Timbre fingerprint (MFCC) for classifiers, and an Onset trigger on each new hit or note. Unlike Audio Analyzer's bands, these follow what the sound is like rather than how loud it is.
+
+- Inputs:
+  - `audio` audio
+- Outputs:
+  - `brightness` number: Spectral centroid: where the sound's weight sits, in Hz. Higher is brighter.
+  - `noisiness` number: Spectral flatness: 0 for a pure tone, near 1 for noise.
+  - `rolloff` number: Spectral rolloff: the frequency below which 85% of the sound lies.
+  - `zcr` number: Zero-crossing rate per sample (0–1): high for hiss and noisy sounds.
+  - `onset` trigger: Fires on each new note or hit (spectral-flux onset detection).
+  - `onsetStrength` number: How much the spectrum just changed (spectral flux), roughly 0–1.
+  - `mfcc` array: 13 mel-frequency cepstral coefficients: a fingerprint of the sound's colour, for classifiers.
+- Tips:
+  - Onset into a Counter or a visual trigger catches every drum hit or plucked note.
+  - Map Brightness to colour: dark sounds warm, bright sounds cool.
+  - Timbre (MFCC) into a classifier tells sounds apart (a clap from a snap).
 
 ### `audio-noise` (Noise (audio))
 
@@ -3966,6 +3988,25 @@ Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audi
   - Place a gain node right before audio output as a master volume control.
   - Use a gain of 0 as a quick mute, or connect an LFO for tremolo effects.
 
+### `key-detect` (Key Detect)
+
+Listens to audio and estimates its musical key: the tonic (C to B) and whether it is major or minor, with a confidence. It collects which pitch classes sound over the last few seconds (chroma) and matches them against major and minor key profiles. Chord Detect, by contrast, names the chord from note numbers you give it.
+
+- Inputs:
+  - `audio` audio
+  - `reset` trigger: Forget what it has heard and start over
+- Outputs:
+  - `key` string: The tonic: C, C#, D … B (empty until it has heard enough)
+  - `scale` string: major or minor
+  - `confidence` number: How clearly it matches, 0–1
+  - `keyNumber` number: The tonic as 0 (C) to 11 (B), −1 when unknown; add 60 for a MIDI note
+- Controls:
+  - `window` (number; default `10`; 1 to 120): How much recent sound the estimate weighs: longer is steadier, shorter follows key changes
+- Tips:
+  - Key # + 60 into a synth or Scale Quantize keeps generated notes in the song's key.
+  - Shorten "Listen over" for music that modulates; lengthen it for a steady read.
+  - Related keys share notes, so a single held chord can read as a neighbour (a G chord alone may say B minor or E minor): it is surest on a melody or a whole passage.
+
 ### `looper` (Looper)
 
 A live looper. Fire Record to start the first take and again to end it: that sets the loop's length, and it starts playing. Overdub layers whatever comes in on top as it plays; Play/Stop pauses it; Clear empties it. Wire a Metronome's Bar into Bar and the first take snaps to whole bars, so loops stay in time. Record also toggles overdub once a loop exists, for a one-button pedal.
@@ -3988,6 +4029,23 @@ A live looper. Fire Record to start the first take and again to end it: that set
   - A Keyboard key or a MIDI pedal into Record makes a one-button loop pedal.
   - Wire a Metronome's Bar so loops line up with the beat.
   - Several loopers on a Mixer give separate layers you can mute.
+
+### `loudness` (Loudness (LUFS))
+
+A loudness meter to the EBU R128 / ITU BS.1770 standard. Momentary and Short-term follow how loud it sounds now; Integrated is the whole performance's loudness since you started or fired Reset, the figure streaming services normalise to (around −14 LUFS). True peak catches clipping between samples. Unlike Audio Analyzer's level, LUFS weighs frequencies the way ears do.
+
+- Inputs:
+  - `audio` audio
+  - `reset` trigger: Start the Integrated measurement over
+- Outputs:
+  - `momentary` number: LUFS over the last 0.4 s (−70 is silence)
+  - `shortTerm` number: LUFS over the last 3 s
+  - `integrated` number: Gated LUFS since start or Reset: the number streaming targets (around −14) refer to
+  - `truePeak` number: Highest inter-sample peak, dBTP
+- Tips:
+  - Put it on the master (an Audio Output's source) to check a set's level.
+  - Short-term through a Map Range makes a calmer level meter than raw level.
+  - Fire Reset at the start of a take so Integrated covers just that take.
 
 ### `mixer` (Mixer)
 

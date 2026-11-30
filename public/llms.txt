@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 324 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 327 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -141,6 +141,7 @@ the full reference.
 - `audio-compressor`: Dynamic-range compressor / limiter — tames peaks and evens out levels.
 - `audio-delay`: Add delay/echo effect
 - `audio-distortion`: Waveshaping distortion / overdrive.
+- `audio-features`: Measures how a sound sounds: bright or dark, tone or noise, and when each new hit lands.
 - `audio-noise`: White, pink or brown noise: a sound source for wind, surf, hi-hats and risers.
 - `audio-output`: Output audio to speakers
 - `audio-player`: Plays a sound file, or records from an input, with loop points, reverse, scrubbing and pitch.
@@ -167,7 +168,9 @@ the full reference.
 - `envelope-visual`: Visual ADSR envelope with draggable curve control points
 - `filter`: Filter audio frequencies
 - `gain`: Adjust audio volume
+- `key-detect`: Hears what key a sound or song is in. Unlike Chord Detect it listens to audio, not note numbers.
 - `looper`: Records a loop from a sound, then plays it and layers more on top.
+- `loudness`: Measures loudness the way broadcast and streaming do (LUFS), not just signal level.
 - `mixer`: Mixes up to four sounds, each with its own level, pan, mute and solo.
 - `mouth-calibrate`: Records your mouth on a few vowels so Mouth Voice reads your face, not an average one
 - `oscillator`: Generate audio waveform
