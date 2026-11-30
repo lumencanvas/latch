@@ -4,6 +4,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { levelToDb } from '../mixer/logic'
+import { setParam } from '../shared'
 
 /** Per node; stopped and freed on Stop and delete. */
 export const noiseState = defineNodeState<Tone.Noise>({
@@ -53,7 +54,7 @@ const executor = (ctx: ExecutionContext) => {
   const n = noiseState.getOrCreate(ctx.nodeId, () => new Tone.Noise(color).start())
   if (n.type !== color && ['white', 'pink', 'brown'].includes(color)) n.type = color
   const db = ctx.bool('gate', true) ? levelToDb(Math.max(0, ctx.num('level', 0.3))) : -Infinity
-  if (n.volume.value !== db) n.volume.value = db
+  setParam(n.volume, db) // only when it changes (a dB read-back rarely matches exactly)
   return new Map<string, unknown>([['audio', n]])
 }
 

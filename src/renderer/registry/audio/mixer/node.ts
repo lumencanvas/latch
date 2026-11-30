@@ -4,6 +4,7 @@ import type { ControlDefinition, NodeDefinition, UIWidget } from '@/stores/nodes
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { audible, levelToDb, type ChannelSettings } from './logic'
+import { setParam } from '../shared'
 
 const CHANNELS = ['a', 'b', 'c', 'd'] as const
 
@@ -129,8 +130,10 @@ const executor = (ctx: ExecutionContext) => {
     }
     const c = settings[i]
     const db = heard[i] ? levelToDb(c.level) : -Infinity
-    if (strip.panVol.volume.value !== db) strip.panVol.volume.value = db
-    if (strip.panVol.pan.value !== c.pan) strip.panVol.pan.value = Math.max(-1, Math.min(1, c.pan))
+    // setParam remembers what it wrote: reading .value back goes through dB→gain→dB and rarely
+    // matches exactly, which made every frame write (and cancel scheduled values) again.
+    setParam(strip.panVol.volume, db)
+    setParam(strip.panVol.pan, Math.max(-1, Math.min(1, c.pan)))
     const v = strip.meter.getValue()
     return typeof v === 'number' ? v : (v[0] ?? 0)
   })

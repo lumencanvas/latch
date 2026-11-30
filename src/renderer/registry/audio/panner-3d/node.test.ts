@@ -1,18 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
-  panners: [] as Array<{ pos: number[]; panningModel: string; rolloffFactor: number; refDistance: number; disposed: boolean }>,
+  panners: [] as Array<{ positionX: { value: number }; positionY: { value: number }; positionZ: { value: number }; panningModel: string; rolloffFactor: number; refDistance: number; disposed: boolean }>,
   listener: {} as Record<string, { value: number }>,
 }))
 vi.mock('tone', () => ({
   Panner3D: class {
-    pos: number[] = []
+    positionX = { value: 0 }
+    positionY = { value: 0 }
+    positionZ = { value: 0 }
     panningModel: string
     rolloffFactor = 1
     refDistance = 1
     disposed = false
     constructor(o: { panningModel: string }) { this.panningModel = o.panningModel; h.panners.push(this) }
-    setPosition(x: number, y: number, z: number) { this.pos = [x, y, z] }
     dispose() { this.disposed = true }
   },
   getListener: () => h.listener,
@@ -34,7 +35,7 @@ describe('panner-3d (3D Panner)', () => {
     const [out] = await runFrames(spec, [{ inputs: { audio, x: 2 }, controls: { model: 'equalpower', rolloff: 2 } }], 'p1')
     const p = h.panners[0]
     expect(audio.connect).toHaveBeenCalledWith(p)
-    expect([p.pos, p.panningModel, p.rolloffFactor]).toEqual([[2, 0, -1], 'equalpower', 2])
+    expect([[p.positionX.value, p.positionY.value, p.positionZ.value], p.panningModel, p.rolloffFactor]).toEqual([[2, 0, -1], 'equalpower', 2])
     expect(out.get('audio')).toBe(p)
     resetNodeState()
     expect(audio.disconnect).toHaveBeenCalledWith(p)
@@ -53,5 +54,13 @@ describe('audio listener', () => {
     expect([h.listener.positionY.value, h.listener.positionZ.value]).toEqual([2, 5])
     expect([h.listener.forwardX.value, h.listener.forwardY.value, h.listener.forwardZ.value]).toEqual([0, 0, -1])
     expect(h.listener.upY.value).toBe(1)
+  })
+
+  it('keeps a usable up when looking straight down, and rests at the origin facing −Z', async () => {
+    setListenerPose([0, 10, 0], [0, 0, 0])
+    expect([h.listener.forwardY.value, h.listener.upX.value, h.listener.upY.value, h.listener.upZ.value]).toEqual([-1, 0, 0, -1])
+    const { resetListener } = await import('@/services/audio/listener')
+    resetListener()
+    expect([h.listener.positionY.value, h.listener.forwardZ.value, h.listener.upY.value]).toEqual([0, -1, 1])
   })
 })

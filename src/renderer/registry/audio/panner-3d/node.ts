@@ -3,6 +3,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
+import { setParam } from '../shared'
 
 interface PannerState {
   panner: Tone.Panner3D
@@ -85,7 +86,9 @@ const executor = (ctx: ExecutionContext) => {
   if (p.rolloffFactor !== rolloff) p.rolloffFactor = rolloff
   const ref = Math.max(0.01, ctx.num('refDistance', 1))
   if (p.refDistance !== ref) p.refDistance = ref
-  p.setPosition(ctx.num('x', 0), ctx.num('y', 0), ctx.num('z', -1))
+  setParam(p.positionX, ctx.num('x', 0))
+  setParam(p.positionY, ctx.num('y', 0))
+  setParam(p.positionZ, ctx.num('z', -1))
   return new Map<string, unknown>([['audio', source ? p : null]])
 }
 

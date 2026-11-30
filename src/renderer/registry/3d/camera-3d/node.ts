@@ -2,7 +2,14 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
-import { setListenerPose } from '@/services/audio/listener'
+import { defineNodeState } from '@/engine/nodeState'
+import { resetListener, setListenerPose } from '@/services/audio/listener'
+
+/**
+ * Cameras that hold the audio listener. Letting go (toggle off, delete, Stop) puts it back at rest,
+ * so 3D Panner sounds aren't left heard from a camera that's gone.
+ */
+export const listenerHolders = defineNodeState<true>({ label: 'camera-audio-listener', dispose: () => resetListener() })
 
 const definition: NodeDefinition = {
   id: 'camera-3d',
@@ -79,7 +86,10 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   })
 
   // 3D Panner sounds are heard from this camera (the context has one listener).
-  if (ctx.bool('audioListener', false)) setListenerPose([posX, posY, posZ], [targetX, targetY, targetZ])
+  if (ctx.bool('audioListener', false)) {
+    listenerHolders.set(ctx.nodeId, true)
+    setListenerPose([posX, posY, posZ], [targetX, targetY, targetZ])
+  } else if (listenerHolders.has(ctx.nodeId)) listenerHolders.delete(ctx.nodeId)
 
   const outputs = new Map<string, unknown>()
   outputs.set('camera', camera)
