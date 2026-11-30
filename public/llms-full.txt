@@ -1648,7 +1648,7 @@ A two-dimensional pad that outputs X and Y positions in both raw and normalized 
 
 ### `file-save` (Save File)
 
-Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app. Without a chosen file, or in browsers that can't write files, each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.
+Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app; there, Save does nothing until a file is chosen. In browsers that can't write files (Firefox, Safari), each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.
 
 Also listed under `data` in the palette.
 
@@ -6393,7 +6393,7 @@ Turns a list into a stream of items. Unwired, it hands out one item per frame un
 
 ### `store` (Store)
 
-Remembers a value under a name and keeps it when the page is reloaded or the app restarts: a high score, a calibration, the last scene. Store nodes with the same name share one value, in this flow or across all flows. Wire Set to choose when to remember Value; with Set unwired it remembers Value each time it changes. Values stay on this computer, in this browser: they are not saved in the flow file.
+Remembers a value under a name and keeps it when the page is reloaded or the app restarts: a high score, a calibration, the last scene. Store nodes with the same name share one value, in this flow or across all flows. Wire Set to choose when to remember Value; with Set unwired it remembers Value each time it changes. Values stay on this computer, in this browser: they are not saved in the flow file. Wait for Ready before deciding a value is missing. Anything kept under "All flows" can be read by any flow you open, including ones imported from a file, so don't keep secrets there.
 
 - Inputs:
   - `value` any: What to remember
@@ -6404,6 +6404,7 @@ Remembers a value under a name and keeps it when the page is reloaded or the app
 - Outputs:
   - `value` any: The remembered value
   - `exists` boolean
+  - `ready` boolean: True once the remembered value has been read: before that, Has value is false even if one is saved
   - `changed` trigger: Fires when the remembered value changes (from any Store with this name)
   - `error` string
 - Controls:

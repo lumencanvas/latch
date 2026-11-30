@@ -2,6 +2,7 @@
  * Main-process security guards: IPC sender validation, navigation / window-open
  * lockdown, and the session permission policy.
  */
+import { statSync } from 'node:fs'
 import { app, ipcMain, session, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { isAppSchemeUrl } from './protocol'
 import { onWindowCreated, outputWindowDecision } from './outputWindows'
@@ -111,9 +112,21 @@ const ALLOWED_REQUESTS = new Set([
 /** Permission checks (synchronous queries) — the above plus the device APIs. */
 const ALLOWED_CHECKS = new Set([...ALLOWED_REQUESTS, 'serial', 'hid', 'usb', 'bluetooth'])
 
-/** File System Access for picked files (read, and write back to a chosen file); never a folder. */
-export function fileSystemAllowed(details: { isDirectory?: boolean } | undefined): boolean {
-  return details?.isDirectory !== true
+/**
+ * File System Access for picked files (read, and write back to a chosen file); never a folder.
+ * Electron doesn't always say whether a request is for a folder, so a path that is a folder on
+ * disk is refused too; a path that doesn't exist yet (a new file being saved) is allowed.
+ */
+export function fileSystemAllowed(details: { isDirectory?: boolean; filePath?: string } | undefined): boolean {
+  if (details?.isDirectory === true) return false
+  if (details?.filePath) {
+    try {
+      if (statSync(details.filePath).isDirectory()) return false
+    } catch {
+      /* not there yet: a new file */
+    }
+  }
+  return true
 }
 
 /**

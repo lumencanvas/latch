@@ -8,6 +8,7 @@
  * winning, so a slider moving every frame doesn't flood the link.
  */
 import { defineLifecycle } from '@/engine/nodeState'
+import { resourceAlive, resourceKey } from '@/services/flowOfNode'
 
 type Sdk = typeof import('conduyt-js')
 /** Web Serial isn't in this project's DOM types: the little we use of it. */
@@ -17,14 +18,19 @@ type Device = InstanceType<Sdk['ConduytDevice']>
 
 // ── Ports chosen per node (session) ──────────────────────────────────────────
 
+/** Chosen ports by flow + node (see flowOfNode.ts: an imported flow can't borrow one by node id). */
 const ports = new Map<string, SerialPort>()
+/** A connection to a port that is still closing: the next open of that port waits for it. */
+const closing = new Map<string, Promise<void>>()
 
 /** Ask for the board's serial port (call inside a click). False when cancelled. */
 export async function chooseBoardPort(nodeId: string): Promise<boolean> {
   const serial = (navigator as Navigator & { serial?: Serial }).serial
   if (!serial) throw new Error('Web Serial needs Chrome, Edge or the desktop app')
+  const key = resourceKey(nodeId)
+  if (!key) throw new Error('the flow is still loading: try again')
   try {
-    ports.set(nodeId, await serial.requestPort())
+    ports.set(key, await serial.requestPort())
     return true
   } catch (e) {
     if ((e as Error)?.name === 'NotFoundError') return false // the chooser was closed
@@ -33,12 +39,13 @@ export async function chooseBoardPort(nodeId: string): Promise<boolean> {
 }
 
 export function boardPort(nodeId: string): SerialPort | undefined {
-  return ports.get(nodeId)
+  const key = resourceKey(nodeId)
+  return key ? ports.get(key) : undefined
 }
 
 defineLifecycle({
   label: 'conduyt-ports',
-  gc: (valid) => { for (const id of [...ports.keys()]) if (!valid.has(id)) ports.delete(id) },
+  gc: () => { for (const key of [...ports.keys()]) if (!resourceAlive(key)) ports.delete(key) },
 })
 
 // ── A connected board ────────────────────────────────────────────────────────
@@ -78,14 +85,17 @@ function describe(e: unknown, sdk: Sdk | null): string {
 
 /** Connect to the node's chosen port. Rejects when no port was chosen. */
 export function openBoard(nodeId: string, baudRate: number): Board {
-  const port = ports.get(nodeId)
-  if (!port) throw new Error('choose the board first')
+  const key = resourceKey(nodeId)
+  const port = key ? ports.get(key) : undefined
+  if (!key || !port) throw new Error('choose the board first')
   let sdk: Sdk | null = null
   let device: Device | null = null
   let queue: Promise<unknown> = Promise.resolve()
   let closed = false
   const want = new Map<string, string>() // what was last sent, per channel
-  let inputStop: (() => void) | null = null
+  let inputToken = 0 // bumped to stop the input poll (new pin/mode, or close)
+  /** The newest command waiting per channel: a slow link sends the latest value, not a backlog. */
+  const waiting = new Map<string, (d: Device) => Promise<unknown>>()
   let servo: { attach(pin: number): Promise<void>; write(a: number): Promise<void>; detach(): Promise<void> } | null = null
   let servoPin = -1
   let pixels: { begin(p: number, n: number): Promise<void>; setPixel(i: number, r: number, g: number, b: number): Promise<void>; show(): Promise<void> } | null = null
@@ -114,6 +124,17 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       }
     })
   }
+  /** Queue `fn` for `channel`, replacing a command for it that hasn't been sent yet. */
+  const runLatest = (channel: string, fn: (d: Device) => Promise<unknown>) => {
+    const queued = waiting.has(channel)
+    waiting.set(channel, fn)
+    if (queued) return
+    run(async (d) => {
+      const f = waiting.get(channel)
+      waiting.delete(channel)
+      if (f) await f(d)
+    })
+  }
   /** Send only when `value` differs from what this channel last sent. */
   const changed = (channel: string, value: unknown) => {
     const v = JSON.stringify(value)
@@ -124,9 +145,19 @@ export function openBoard(nodeId: string, baudRate: number): Board {
 
   void (async () => {
     try {
+      await closing.get(key)?.catch(() => {}) // the last connection to this port finishes closing first
+      if (closed) return
       sdk = await import('conduyt-js')
       const { WebSerialTransport } = await import('conduyt-js/transports/web-serial')
-      const d = await sdk.ConduytDevice.connect(new WebSerialTransport({ port: port as never, baudRate }))
+      const transport = new WebSerialTransport({ port: port as never, baudRate })
+      const d = new sdk.ConduytDevice(transport)
+      try {
+        await d.connect()
+      } catch (e) {
+        // connect() opens the port before the handshake: close it, or every retry finds it open.
+        await transport.disconnect().catch(() => {})
+        throw e
+      }
       if (closed) { await d.disconnect().catch(() => {}); return }
       device = d
       const caps = d.capabilities
@@ -151,32 +182,28 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       if (pin < 0 || !device) return
       const v = mode === 'pwm' ? Math.round(Math.max(0, Math.min(255, value))) : value ? 1 : 0
       if (changed(`out-mode:${pin}`, mode)) run((d) => d.pin(pin).mode(mode === 'pwm' ? 'pwm' : 'output'))
-      if (changed(`out:${pin}`, v)) run((d) => d.pin(pin).write(v))
+      if (changed(`out:${pin}`, v)) runLatest(`out:${pin}`, (d) => d.pin(pin).write(v))
     },
     setInput(pin, mode) {
       if (!device) return
       if (!changed('in', [pin, mode])) return
-      inputStop?.()
-      inputStop = null
+      const token = ++inputToken
       board.input = null
       if (!pin) return
       const id: number | string = /^\d+$/.test(pin) ? Number(pin) : pin.toUpperCase()
-      let stop = false
-      inputStop = () => { stop = true }
-      run(async (d) => {
-        await d.pin(id).mode(mode === 'analog' ? 'analog' : mode === 'pullup' ? 'input_pullup' : 'input')
-        // Subscribed: the board sends values (analog polled at 50 Hz, digital on change).
-        void (async () => {
-          try {
-            for await (const v of d.pin(id).subscribe({ mode: mode === 'analog' ? 4 : 1, intervalMs: 20 })) {
-              if (stop || closed) break
-              board.input = v
-            }
-          } catch (e) {
-            if (!stop && !closed) board.error = describe(e, sdk)
-          }
-        })()
-      })
+      run((d) => d.pin(id).mode(mode === 'analog' ? 'analog' : mode === 'pullup' ? 'input_pullup' : 'input'))
+      // Polled (about 40 Hz) through the same one-at-a-time queue, newest request winning. A pin
+      // subscription can't be swapped cleanly: the old one's unsubscribe also ends a new one on the
+      // same pin, and the library keeps its event handlers.
+      const poll = () => {
+        if (closed || token !== inputToken) return
+        runLatest('in', async (d) => {
+          const v = mode === 'analog' ? await d.pin(id).analogRead() : await d.pin(id).digitalRead()
+          if (token === inputToken) board.input = v
+        })
+        setTimeout(poll, 25)
+      }
+      poll()
     },
     setServo(pin, angle) {
       if (!device) return
@@ -196,7 +223,7 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       }
       if (pin < 0) return
       const a = Math.round(Math.max(0, Math.min(180, angle)))
-      if (changed('servo', a)) run(async () => { await servo?.write(a) })
+      if (changed('servo', a)) runLatest('servo', async () => { await servo?.write(a) })
     },
     setPixels(setup, colors) {
       if (!device || setup.pin < 0 || setup.count <= 0) return
@@ -230,13 +257,18 @@ export function openBoard(nodeId: string, baudRate: number): Board {
     },
     async close() {
       if (closed) return
-      inputStop?.()
-      await new Promise((r) => setTimeout(r, 50)) // let in-flight reads settle before closing the port
-      closed = true
-      board.status = 'closed'
-      const d = device
-      device = null
-      try { await d?.disconnect() } catch { /* already gone */ }
+      inputToken++
+      const done = (async () => {
+        await new Promise((r) => setTimeout(r, 50)) // let in-flight reads settle before closing the port
+        closed = true
+        board.status = 'closed'
+        const d = device
+        device = null
+        try { await d?.disconnect() } catch { /* already gone */ }
+      })()
+      closing.set(key, done)
+      await done
+      if (closing.get(key) === done) closing.delete(key)
     },
   }
   return api

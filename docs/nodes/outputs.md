@@ -248,7 +248,7 @@ Saves data to a file: in place, to a file you chose, or as a download.
 
 ### Info
 
-Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app. Without a chosen file, or in browsers that can't write files, each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.
+Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app; there, Save does nothing until a file is chosen. In browsers that can't write files (Firefox, Safari), each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.
 
 **Tips:**
 - CSV's CSV out into Data and a button into Save exports a table.

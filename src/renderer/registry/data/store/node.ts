@@ -35,6 +35,7 @@ const definition: NodeDefinition = {
   outputs: [
     { id: 'value', type: 'any', label: 'Value', description: 'The remembered value' },
     { id: 'exists', type: 'boolean', label: 'Has value' },
+    { id: 'ready', type: 'boolean', label: 'Ready', description: 'True once the remembered value has been read: before that, Has value is false even if one is saved' },
     { id: 'changed', type: 'trigger', label: 'Changed', description: 'Fires when the remembered value changes (from any Store with this name)' },
     { id: 'error', type: 'string', label: 'Error' },
   ],
@@ -45,7 +46,7 @@ const definition: NodeDefinition = {
   tags: ['store', 'save', 'remember', 'persist', 'variable', 'storage', 'localstorage', 'database', 'global', 'state', 'high score'],
   info: {
     overview:
-      'Remembers a value under a name and keeps it when the page is reloaded or the app restarts: a high score, a calibration, the last scene. Store nodes with the same name share one value, in this flow or across all flows. Wire Set to choose when to remember Value; with Set unwired it remembers Value each time it changes. Values stay on this computer, in this browser: they are not saved in the flow file.',
+      'Remembers a value under a name and keeps it when the page is reloaded or the app restarts: a high score, a calibration, the last scene. Store nodes with the same name share one value, in this flow or across all flows. Wire Set to choose when to remember Value; with Set unwired it remembers Value each time it changes. Values stay on this computer, in this browser: they are not saved in the flow file. Wait for Ready before deciding a value is missing. Anything kept under "All flows" can be read by any flow you open, including ones imported from a file, so don\'t keep secrets there.',
     tips: [
       'A high score: Max of the score and this Value, into Value, with Set fired at game over.',
       'A button into Set remembers a calibration (a sensor\'s resting value) for next time.',
@@ -61,7 +62,7 @@ const executor = (ctx: ExecutionContext) => {
   const key = ctx.str('key', 'my-value').trim() || 'my-value'
   const scope = scopeFor(ctx.nodeId, ctx.str('scope', 'flow') === 'all' ? 'all' : ('flow' as StoreScope))
   if (scope === null) {
-    return new Map<string, unknown>([['value', undefined], ['exists', false], ['changed', 0], ['error', '']])
+    return new Map<string, unknown>([['value', undefined], ['exists', false], ['ready', false], ['changed', 0], ['error', '']])
   }
   const id = `${scope}:${key}`
   if (id !== s.id) {
@@ -87,6 +88,7 @@ const executor = (ctx: ExecutionContext) => {
   return new Map<string, unknown>([
     ['value', entry.value],
     ['exists', entry.exists],
+    ['ready', entry.loaded],
     ['changed', changed ? TRIGGER : 0],
     ['error', s.error ?? ''],
   ])

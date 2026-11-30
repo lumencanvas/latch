@@ -65,6 +65,29 @@ describe('store (Store)', () => {
     expect([storable({ a: [1, 'x', null] }), storable(new Uint8Array(2)), storable(() => 1), storable(new Date())]).toEqual([true, true, false, false])
   })
 
+  it('still saves a value that never stops changing, and saves at once on Stop', async () => {
+    await settle('n2', { controls: { key: 'lfo' } })
+    const t0 = Date.now()
+    let v = 0
+    while (Date.now() - t0 < 500) { // a value changing every frame for half a second (Set unwired)
+      await runFrames(spec, [{ inputs: { value: ++v }, controls: { key: 'lfo' } }], 'n2')
+      await new Promise((r) => setTimeout(r, 16))
+    }
+    expect(h.puts).toBeGreaterThanOrEqual(2) // the old debounce never fired while it kept changing
+    await runFrames(spec, [{ inputs: { value: 9999 }, controls: { key: 'lfo' } }], 'n2')
+    resetNodeState() // Stop
+    await flush()
+    expect(h.rows.get('flowA:lfo')?.value).toBe(9999)
+  })
+
+  it('says when the remembered value has been read', async () => {
+    const [first] = await runFrames(spec, [{ controls: { key: 'r' } }], 'n3')
+    expect(first.get('ready')).toBe(false)
+    await settle('n3', { controls: { key: 'r' } })
+    const [later] = await runFrames(spec, [{ controls: { key: 'r' } }], 'n3')
+    expect(later.get('ready')).toBe(true)
+  })
+
   it('writes a value changing every frame once, after it settles', async () => {
     await settle('n1', { controls: { key: 'slider' } })
     // A Set pulse every other frame (triggers fire on the rising edge).

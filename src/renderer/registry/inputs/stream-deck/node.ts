@@ -3,7 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
-import { blankDeck, chooseDeck, deckFor, showColors, showPanel, takeEvents } from '@/services/hardware/streamDeck'
+import { blankDeck, chooseDeck, deckFor, peekDeck, preloadStreamDeck, showColors, showPanel, takeEvents } from '@/services/hardware/streamDeck'
 import { toColors } from '@/services/hardware/conduyt'
 import { probeTexture } from '../../visual/probe'
 
@@ -11,7 +11,7 @@ import { probeTexture } from '../../visual/probe'
 export const streamDeckState = defineNodeState<{ key: number; sentAt: number; nodeId: string }>({
   label: 'stream-deck',
   dispose: (s) => {
-    const h = deckFor(s.nodeId)
+    const h = peekDeck(s.nodeId) // never reopens (deckFor would, for a node being deleted)
     if (h) blankDeck(h)
   },
 })
@@ -70,6 +70,7 @@ const definition: NodeDefinition = {
 
 const executor = (ctx: ExecutionContext) => {
   const s = streamDeckState.getOrCreate(ctx.nodeId, () => ({ key: -1, sentAt: -Infinity, nodeId: ctx.nodeId }))
+  preloadStreamDeck()
   const h = deckFor(ctx.nodeId)
   let down = false
   let up = false

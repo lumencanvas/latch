@@ -9,10 +9,29 @@
  */
 import { defineLifecycle } from '@/engine/nodeState'
 import { saveFile } from '@/services/capture/recorder'
+import { resourceAlive, resourceKey } from '@/services/flowOfNode'
 
 type Fsa = typeof import('browser-fs-access')
 let fsa: Promise<Fsa> | null = null
 const lib = () => (fsa ??= import('browser-fs-access'))
+
+/**
+ * Start loading the library ahead of the first click: a picker needs the click's user activation,
+ * which can run out while a slow import is still arriving. The nodes call this every frame.
+ */
+export function preloadFileAccess(): void {
+  void lib().catch(() => { fsa = null })
+}
+
+/** Where in-place saving exists (Chrome, Edge, the desktop app); elsewhere Save downloads. */
+export const canSaveInPlace = () => typeof window !== 'undefined' && 'showSaveFilePicker' in window
+
+/** A node's key (flow + node; see flowOfNode.ts), or an error when its flow isn't known yet. */
+function keyOf(nodeId: string): string {
+  const key = resourceKey(nodeId)
+  if (!key) throw new Error('the flow is still loading: try again')
+  return key
+}
 
 /** ".csv, json txt" → [".csv", ".json", ".txt"]; empty means any file. */
 export function parseExtensions(accept: string): string[] {
@@ -45,7 +64,10 @@ export interface OpenedFile {
 }
 
 const opened = new Map<string, OpenedFile>()
+/** The latest open/reload per node: an earlier one that finishes later is thrown away. */
+const requests = new Map<string, number>()
 let version = 0
+let requestSeq = 0
 
 async function read(file: File, handle: FileSystemFileHandle | null): Promise<OpenedFile> {
   const text = file.size <= MAX_TEXT_BYTES ? await file.text() : ''
@@ -61,14 +83,22 @@ async function read(file: File, handle: FileSystemFileHandle | null): Promise<Op
   return { name: file.name, size: file.size, type: file.type, text, json, bytes, url: URL.createObjectURL(file), version: ++version, handle, error: null }
 }
 
-function keep(nodeId: string, f: OpenedFile): void {
-  const old = opened.get(nodeId)
+/** Keep `f` for the node if `request` is still its latest (else free it: superseded, or the node went). */
+function keep(key: string, request: number, f: OpenedFile): void {
+  if (requests.get(key) !== request) {
+    URL.revokeObjectURL(f.url)
+    return
+  }
+  const old = opened.get(key)
   if (old?.url) URL.revokeObjectURL(old.url)
-  opened.set(nodeId, f)
+  opened.set(key, f)
 }
 
 /** Ask for a file (call inside a click) and read it. Null when the person cancels. */
 export async function openFile(nodeId: string, accept: string): Promise<OpenedFile | null> {
+  const key = keyOf(nodeId)
+  const request = ++requestSeq
+  requests.set(key, request)
   const { fileOpen } = await lib()
   const extensions = parseExtensions(accept)
   let file: File & { handle?: FileSystemFileHandle }
@@ -79,27 +109,31 @@ export async function openFile(nodeId: string, accept: string): Promise<OpenedFi
     throw e
   }
   const f = await read(file, file.handle ?? null)
-  keep(nodeId, f)
-  return f
+  keep(key, request, f)
+  return opened.get(key) === f ? f : null
 }
 
 /** Read the open file again (it may have changed on disk). Needs a handle: Chrome, Edge, desktop. */
 export async function reloadFile(nodeId: string): Promise<void> {
-  const cur = opened.get(nodeId)
-  if (!cur) return
+  const key = resourceKey(nodeId)
+  const cur = key ? opened.get(key) : undefined
+  if (!key || !cur) return
   if (!cur.handle) {
     cur.error = "this browser can't read a file again: open it once more"
     return
   }
+  const request = ++requestSeq
+  requests.set(key, request)
   try {
-    keep(nodeId, await read(await cur.handle.getFile(), cur.handle))
+    keep(key, request, await read(await cur.handle.getFile(), cur.handle))
   } catch (e) {
     cur.error = `couldn't read it again: ${(e as Error)?.message ?? e}`
   }
 }
 
 export function openedFile(nodeId: string): OpenedFile | undefined {
-  return opened.get(nodeId)
+  const key = resourceKey(nodeId)
+  return key ? opened.get(key) : undefined
 }
 
 // ── Save ─────────────────────────────────────────────────────────────────────
@@ -124,9 +158,24 @@ interface SaveTarget {
   name: string
 }
 const targets = new Map<string, SaveTarget>()
+/** Each Save File's latest Data, file name and format: kept across Stop for Choose file… and read
+ *  at the moment a write happens (not when it was asked for). */
+const latest = new Map<string, { data: unknown; fileName: string; format: SaveFormat }>()
+
+export function rememberSave(nodeId: string, data: unknown, fileName: string, format: SaveFormat): void {
+  const key = resourceKey(nodeId)
+  if (key && data !== undefined) latest.set(key, { data, fileName, format })
+  else if (key && latest.has(key)) latest.set(key, { ...latest.get(key)!, fileName, format })
+}
+
+export function latestSave(nodeId: string): { data: unknown; fileName: string; format: SaveFormat } | undefined {
+  const key = resourceKey(nodeId)
+  return key ? latest.get(key) : undefined
+}
 
 /** Ask where to save (call inside a click) and write `blob` there. Null when cancelled. */
 export async function chooseAndSave(nodeId: string, blob: Blob, fileName: string): Promise<SaveTarget | null> {
+  keyOf(nodeId)
   const { fileSave } = await lib()
   const ext = fileName.includes('.') ? fileName.slice(fileName.lastIndexOf('.')) : ''
   let handle: FileSystemFileHandle | null
@@ -137,38 +186,47 @@ export async function chooseAndSave(nodeId: string, blob: Blob, fileName: string
     throw e
   }
   const t = { handle, name: handle?.name ?? fileName }
-  targets.set(nodeId, t)
+  targets.set(keyOf(nodeId), t)
   return t
 }
 
 /**
- * Write `blob` to the file this node picked; with none picked (or no File System Access), it
- * downloads instead. Resolves with the name written.
+ * Write `blob` to the file this node picked. With none picked: where saving in place exists it
+ * asks for Choose file… (a download per Save would pop a save dialog each time on the desktop);
+ * elsewhere it downloads. Resolves with the name written.
  */
 export async function saveTo(nodeId: string, blob: Blob, fileName: string): Promise<string> {
-  const t = targets.get(nodeId)
+  const key = resourceKey(nodeId)
+  const t = key ? targets.get(key) : undefined
   if (t?.handle) {
     const { fileSave } = await lib()
     await fileSave(blob, { fileName: t.name }, t.handle, true)
     return t.name
   }
+  if (canSaveInPlace()) throw new Error('press Choose file… first (this browser saves in place)')
   saveFile(blob, fileName) // a download: works from a trigger, no click needed
   return fileName
 }
 
 export function saveTarget(nodeId: string): SaveTarget | undefined {
-  return targets.get(nodeId)
+  const key = resourceKey(nodeId)
+  return key ? targets.get(key) : undefined
 }
 
+// Kept until the node is gone from every flow (not just from the graph that is playing: switching
+// flows mustn't forget a file picked in another one).
 defineLifecycle({
   label: 'file-access',
-  gc: (valid) => {
-    for (const [id, f] of [...opened]) {
-      if (valid.has(id)) continue
+  gc: () => {
+    for (const [key, f] of [...opened]) {
+      if (resourceAlive(key)) continue
       if (f.url) URL.revokeObjectURL(f.url)
-      opened.delete(id)
+      opened.delete(key)
+      requests.delete(key)
     }
-    for (const id of [...targets.keys()]) if (!valid.has(id)) targets.delete(id)
+    for (const key of [...requests.keys()]) if (!resourceAlive(key)) requests.delete(key)
+    for (const key of [...targets.keys()]) if (!resourceAlive(key)) targets.delete(key)
+    for (const key of [...latest.keys()]) if (!resourceAlive(key)) latest.delete(key)
   },
 })
 
@@ -177,4 +235,6 @@ export function __resetFileAccessForTest(): void {
   for (const f of opened.values()) if (f.url) URL.revokeObjectURL(f.url)
   opened.clear()
   targets.clear()
+  requests.clear()
+  latest.clear()
 }

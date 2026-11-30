@@ -279,6 +279,15 @@ the maintainer's hands/ears: listed under each phase below.
   context (now `services/audio/worklets.ts`), and the Looper dropped triggers while starting.
   Lesson: check a new audio node in a page where another worklet node already ran. Snippet checks
   (`starter-flows.test.ts`) catch bad ports, but a boolean can't feed a trigger input (use Gate).
+- **Second audit (2026-11-30): 14 fixes**, recorded at the end of
+  `docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`. To remember:
+  - Anything kept per node beyond Stop (files, handles, ports, devices, Store scopes) must be keyed
+    with `resourceKey()` from `services/flowOfNode.ts` (flow + node) and GC'd with `resourceAlive()`:
+    imports keep node ids, so a bare node id lets an imported flow borrow another flow's resource.
+  - Debounced writes need a maximum wait and a flush on Stop/pagehide.
+  - A library's connect() may open a port before its handshake: close on failure.
+  - Someone else may be using LATCH in another window of the same Chrome profile (flows appear in
+    IndexedDB mid-session): only ever delete flows by the exact names the checks created.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

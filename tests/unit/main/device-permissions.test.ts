@@ -79,6 +79,12 @@ describe('permission policy', () => {
     expect(ask('fileSystem', APP, { isDirectory: true })).toBe(false)
     expect(ask('fileSystem', 'https://example.com/', { isDirectory: false })).toBe(false)
   })
+
+  it('refuses a folder even when Electron does not say it is one', async () => {
+    const { tmpdir } = await import('node:os')
+    expect(ask('fileSystem', APP, { filePath: tmpdir() } as never)).toBe(false)
+    expect(ask('fileSystem', APP, { filePath: `${tmpdir()}/latch-new-file-that-does-not-exist.json` } as never)).toBe(true)
+  })
 })
 
 describe('HID device chooser', () => {

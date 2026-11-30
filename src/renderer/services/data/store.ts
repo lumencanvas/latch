@@ -9,6 +9,8 @@
  * files can't import stores).
  */
 import { db } from '@/services/database'
+import { defineLifecycle } from '@/engine/nodeState'
+import { flowOfNode } from '@/services/flowOfNode'
 
 export type StoreScope = 'flow' | 'all'
 
@@ -21,6 +23,9 @@ interface Entry {
 }
 
 const cache = new Map<string, Entry>()
+/** Keys kept in memory; the least recently used beyond this are dropped (a Name wired to a counter
+ *  would otherwise grow the cache forever). Pending writes are never dropped. */
+export const MAX_CACHED_KEYS = 500
 const pending = new Map<string, { scope: string; key: string; value: unknown; remove: boolean }>()
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 /** Writes reach the database this long after the last change. */
@@ -28,29 +33,9 @@ export const WRITE_DELAY_MS = 200
 
 // ── Which flow a node is in ──────────────────────────────────────────────────
 
-type FlowsLike = { flows: Array<{ id: string; nodes: Array<{ id: string }> }> }
-let flowsStore: FlowsLike | null = null
-let flowsLoading = false
-const flowOf = new Map<string, string>()
-
 /** The scope id for a node: '*' for all flows, else its flow's id (null until the flows store is reachable). */
 export function scopeFor(nodeId: string, scope: StoreScope): string | null {
-  if (scope === 'all') return '*'
-  const known = flowOf.get(nodeId)
-  if (known) return known
-  if (!flowsStore) {
-    if (!flowsLoading) {
-      flowsLoading = true
-      void import('@/stores/flows').then((m) => {
-        flowsStore = m.useFlowsStore() as unknown as FlowsLike
-      }).finally(() => { flowsLoading = false })
-    }
-    return null
-  }
-  const flow = flowsStore.flows.find((f) => f.nodes.some((n) => n.id === nodeId))
-  if (!flow) return null
-  flowOf.set(nodeId, flow.id)
-  return flow.id
+  return scope === 'all' ? '*' : flowOfNode(nodeId)
 }
 
 // ── Values ───────────────────────────────────────────────────────────────────
@@ -79,10 +64,19 @@ export function storable(v: unknown, depth = 0): boolean {
 function entry(scope: string, key: string): Entry {
   const id = idOf(scope, key)
   let e = cache.get(id)
-  if (!e) {
-    e = { value: undefined, exists: false, loaded: false, version: 0 }
+  if (e) {
+    cache.delete(id) // most recently used goes last
     cache.set(id, e)
-    void load(id, e)
+    return e
+  }
+  e = { value: undefined, exists: false, loaded: false, version: 0 }
+  cache.set(id, e)
+  void load(id, e)
+  if (cache.size > MAX_CACHED_KEYS) {
+    for (const old of cache.keys()) {
+      if (cache.size <= MAX_CACHED_KEYS) break
+      if (!pending.has(old)) cache.delete(old)
+    }
   }
   return e
 }
@@ -141,8 +135,9 @@ export function reloadStored(scope: string, key: string): void {
 
 function queue(scope: string, key: string, value: unknown, remove: boolean): void {
   pending.set(idOf(scope, key), { scope, key, value, remove })
-  if (flushTimer) clearTimeout(flushTimer)
-  flushTimer = setTimeout(() => void flushStore(), WRITE_DELAY_MS)
+  // At most WRITE_DELAY_MS after the first unsaved change, however often values keep changing (a
+  // timer restarted on every change would never fire for a value that changes every frame).
+  flushTimer ??= setTimeout(() => void flushStore(), WRITE_DELAY_MS)
 }
 
 /** Write every pending change now. */
@@ -161,12 +156,17 @@ export async function flushStore(): Promise<void> {
   }
 }
 
+// Unsaved changes are written on Stop, and when the page is hidden or closed.
+defineLifecycle({ label: 'store-flush', disposeAll: () => { if (pending.size) void flushStore() } })
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { if (pending.size) void flushStore() })
+  document.addEventListener('visibilitychange', () => { if (document.hidden && pending.size) void flushStore() })
+}
+
 /** Test seam. */
 export function __resetStoreForTest(): void {
   cache.clear()
   pending.clear()
-  flowOf.clear()
-  flowsStore = null
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = null
 }

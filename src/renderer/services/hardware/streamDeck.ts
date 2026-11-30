@@ -6,6 +6,7 @@
  * and images are sent only when they change, at most one panel update at a time.
  */
 import { defineLifecycle } from '@/engine/nodeState'
+import { resourceAlive, resourceKey } from '@/services/flowOfNode'
 
 type Lib = typeof import('@elgato-stream-deck/webhid')
 type Deck = Awaited<ReturnType<Lib['requestStreamDecks']>>[number]
@@ -25,9 +26,15 @@ export interface DeckHandle {
   busy: boolean
 }
 
+/** Open decks by flow + node (see flowOfNode.ts). */
 const decks = new Map<string, DeckHandle>()
 let lib: Promise<Lib> | null = null
 const load = () => (lib ??= import('@elgato-stream-deck/webhid'))
+
+/** Load the library ahead of the first click (the HID chooser needs the click's activation). */
+export function preloadStreamDeck(): void {
+  void load().catch(() => { lib = null })
+}
 
 function wrap(deck: Deck): DeckHandle {
   const buttons = deck.CONTROLS.filter((c) => c.type === 'button') as Array<{ index: number; feedbackType: string }>
@@ -53,21 +60,29 @@ function wrap(deck: Deck): DeckHandle {
   return h
 }
 
-async function adopt(nodeId: string, deck: Deck): Promise<DeckHandle> {
-  const old = decks.get(nodeId)
+async function adopt(key: string, deck: Deck): Promise<DeckHandle> {
+  const old = decks.get(key)
   if (old && old.deck !== deck) await old.deck.close().catch(() => {})
   const h = wrap(deck)
-  decks.set(nodeId, h)
+  decks.set(key, h)
   await deck.clearPanel().catch(() => {})
   return h
 }
 
 /** Ask for a deck (call inside a click). Null when cancelled. */
 export async function chooseDeck(nodeId: string): Promise<DeckHandle | null> {
+  const key = resourceKey(nodeId)
+  if (!key) throw new Error('the flow is still loading: try again')
   const { requestStreamDecks } = await load()
   const found = await requestStreamDecks()
   if (!found.length) return null
-  return adopt(nodeId, found[0])
+  return adopt(key, found[0])
+}
+
+/** The node's open deck, if any; never opens one (for Stop and delete). */
+export function peekDeck(nodeId: string): DeckHandle | null {
+  const key = resourceKey(nodeId)
+  return (key && decks.get(key)) || null
 }
 
 let reopening = false
@@ -77,20 +92,22 @@ export const REOPEN_INTERVAL_MS = 3000
 
 /** The node's deck; after a reload, reopens the one deck this site may already use. */
 export function deckFor(nodeId: string): DeckHandle | null {
-  const h = decks.get(nodeId)
+  const key = resourceKey(nodeId)
+  if (!key) return null
+  const h = decks.get(key)
   if (h) return h
   const hid = (navigator as Navigator & { hid?: unknown }).hid
   const now = performance.now()
-  if (!reopening && hid && now - lastReopen >= REOPEN_INTERVAL_MS) {
+  // Only while no deck is open in this session at all: the library hands back new wrappers on each
+  // call, so a deck another node already uses can't be told apart from a free one.
+  if (!reopening && hid && decks.size === 0 && now - lastReopen >= REOPEN_INTERVAL_MS) {
     reopening = true
     lastReopen = now
     void load()
       .then(async ({ getStreamDecks }) => {
         const found = await getStreamDecks()
-        const taken = new Set([...decks.values()].map((d) => d.deck))
-        const free = found.filter((d) => !taken.has(d))
-        if (free.length === 1 && !decks.has(nodeId)) await adopt(nodeId, free[0])
-        else for (const d of free) await d.close().catch(() => {})
+        if (found.length === 1 && decks.size === 0 && resourceAlive(key)) await adopt(key, found[0])
+        else for (const d of found) await d.close().catch(() => {})
       })
       .catch(() => {})
       .finally(() => { reopening = false })
@@ -138,11 +155,11 @@ export function takeEvents(h: DeckHandle): Array<{ key: number; down: boolean }>
 
 defineLifecycle({
   label: 'stream-deck',
-  gc: (valid) => {
-    for (const [id, h] of [...decks]) {
-      if (valid.has(id)) continue
+  gc: () => {
+    for (const [key, h] of [...decks]) {
+      if (resourceAlive(key)) continue
       void h.deck.close().catch(() => {})
-      decks.delete(id)
+      decks.delete(key)
     }
   },
 })

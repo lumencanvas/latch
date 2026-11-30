@@ -5,7 +5,7 @@ import { defineNodeState } from '@/engine/nodeState'
 import { boardPort, chooseBoardPort, openBoard, toColors, type Board } from '@/services/hardware/conduyt'
 
 /** Per node: the open connection (closed on Stop and delete; the chosen port stays for the session). */
-export const conduytState = defineNodeState<{ board: Board | null; baud: number }>({
+export const conduytState = defineNodeState<{ board: Board | null; baud: number; erroredAt: number }>({
   label: 'conduyt-board',
   dispose: (s) => { void s.board?.close() },
 })
@@ -67,11 +67,20 @@ const definition: NodeDefinition = {
 }
 
 const executor = (ctx: ExecutionContext) => {
-  const s = conduytState.getOrCreate(ctx.nodeId, () => ({ board: null, baud: 0 }))
+  const s = conduytState.getOrCreate(ctx.nodeId, () => ({ board: null, baud: 0, erroredAt: 0 }))
   const baud = Number(ctx.controls.get('baudRate') ?? 115200) || 115200
   if (s.board && s.baud !== baud) {
-    void s.board.close()
+    void s.board.close() // the reopen below waits for this close to finish
     s.board = null
+  }
+  // A failed connection (unplugged, wrong firmware or baud) is tried again every few seconds.
+  if (s.board?.status === 'error') {
+    if (!s.erroredAt) s.erroredAt = performance.now()
+    else if (performance.now() - s.erroredAt > 3000) {
+      void s.board.close()
+      s.board = null
+      s.erroredAt = 0
+    }
   }
   if (!s.board && boardPort(ctx.nodeId)) {
     s.baud = baud

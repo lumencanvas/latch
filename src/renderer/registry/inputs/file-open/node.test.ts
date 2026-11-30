@@ -13,13 +13,18 @@ vi.mock('browser-fs-access', () => ({
 import spec from './node'
 import { __resetFileAccessForTest } from '@/services/files/fileAccess'
 import { collectedLifecycles } from '@/engine/nodeState'
+import { __setFlowsForTest } from '@/services/flowOfNode'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
 
+const flows = { activeFlowId: 'A', flows: [{ id: 'A', nodes: ['f1', 'f2', 'f3', 'f4'].map((id) => ({ id })) }] }
+
 beforeEach(() => {
   resetNodeState()
   __resetFileAccessForTest()
+  __setFlowsForTest(flows)
+  flows.flows[0].nodes = ['f1', 'f2', 'f3', 'f4'].map((id) => ({ id }))
   Object.assign(h, { contents: '{"a":1}', name: 'data.json', cancel: false })
 })
 
@@ -45,9 +50,26 @@ describe('file-open (Open File)', () => {
     resetNodeState() // Stop
     const [afterStop] = await runFrames(spec, [{}], 'f2')
     expect(afterStop.get('text')).toBe('changed')
+    flows.flows[0].nodes = flows.flows[0].nodes.filter((n) => n.id !== 'f2') // deleted
     for (const l of collectedLifecycles()) l.gc?.(new Set())
     const [gone] = await runFrames(spec, [{}], 'f2')
     expect(gone.get('name')).toBe('')
+  })
+
+  it('keeps the newest file when an earlier open finishes later', async () => {
+    let release: () => void = () => {}
+    const slow = new Promise<void>((r) => { release = r })
+    h.contents = 'old'
+    const first = spec.actions!.open('f4', {})
+    // A second pick (newer) completes first.
+    const { openFile } = await import('@/services/files/fileAccess')
+    h.contents = 'new'
+    await openFile('f4', '')
+    void slow
+    release()
+    await first
+    const [o] = await runFrames(spec, [{}], 'f4')
+    expect(o.get('text')).toBe('new')
   })
 
   it('says so when no file is chosen', async () => {

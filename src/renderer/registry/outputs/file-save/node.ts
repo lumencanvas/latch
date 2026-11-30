@@ -3,7 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
-import { chooseAndSave, saveTarget, saveTo, toBlob, type SaveFormat } from '@/services/files/fileAccess'
+import { chooseAndSave, latestSave, preloadFileAccess, rememberSave, saveTarget, saveTo, toBlob, type SaveFormat } from '@/services/files/fileAccess'
 
 interface SaveState {
   busy: boolean
@@ -15,8 +15,6 @@ interface SaveState {
 /** Per node: a write in progress, and whether one finished since the last frame. */
 export const fileSaveState = defineNodeState<SaveState>({ label: 'file-save' })
 
-/** The node's current Data, for the Choose button (an action can't read inputs). */
-const latestData = defineNodeState<{ value: unknown }>({ label: 'file-save-data' })
 
 const definition: NodeDefinition = {
   id: 'file-save',
@@ -51,7 +49,7 @@ const definition: NodeDefinition = {
   tags: ['file', 'save', 'write', 'export', 'download', 'disk', 'json', 'csv', 'log'],
   info: {
     overview:
-      'Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app. Without a chosen file, or in browsers that can\'t write files, each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.',
+      'Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app; there, Save does nothing until a file is chosen. In browsers that can\'t write files (Firefox, Safari), each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.',
     tips: [
       'CSV\'s CSV out into Data and a button into Save exports a table.',
       'A Metronome into Save keeps a file up to date while the flow runs.',
@@ -61,6 +59,8 @@ const definition: NodeDefinition = {
   },
 }
 
+const canSaveInPlaceNow = () => typeof window !== 'undefined' && 'showSaveFilePicker' in window
+
 const formatOf = (ctx: ExecutionContext): SaveFormat => {
   const f = ctx.str('format', 'auto')
   return f === 'text' || f === 'json' ? f : 'auto'
@@ -68,12 +68,15 @@ const formatOf = (ctx: ExecutionContext): SaveFormat => {
 
 const executor = (ctx: ExecutionContext) => {
   const s = fileSaveState.getOrCreate(ctx.nodeId, () => ({ busy: false, again: false, done: false, error: null }))
-  const data = ctx.inputs.get('data')
-  latestData.set(ctx.nodeId, { value: data })
+  preloadFileAccess()
+  const nodeId = ctx.nodeId
   const fileName = ctx.str('fileName', 'latch-data.json').trim() || 'latch-data.json'
+  rememberSave(nodeId, ctx.inputs.get('data'), fileName, formatOf(ctx))
+  // Reads Data and the name when the write happens: a Save queued during a write saves the latest.
   const write = () => {
+    const cur = latestSave(nodeId)
     s.busy = true
-    saveTo(ctx.nodeId, toBlob(ctx.inputs.get('data'), formatOf(ctx)), fileName).then(
+    saveTo(nodeId, toBlob(cur?.data, cur?.format ?? 'auto'), cur?.fileName ?? fileName).then(
       () => {
         s.done = true
         s.error = null
@@ -96,7 +99,7 @@ const executor = (ctx: ExecutionContext) => {
   const target = saveTarget(ctx.nodeId)
   return new Map<string, unknown>([
     ['done', saved ? TRIGGER : 0],
-    ['file', target ? target.name : `${fileName} (downloads)`],
+    ['file', target ? target.name : canSaveInPlaceNow() ? 'choose a file' : `${fileName} (downloads)`],
     ['error', s.error ?? ''],
   ])
 }
@@ -108,7 +111,9 @@ export default defineNode({
     choose: async (nodeId, controls) => {
       const name = String(controls?.fileName ?? 'latch-data.json').trim() || 'latch-data.json'
       const f = String(controls?.format ?? 'auto')
-      const t = await chooseAndSave(nodeId, toBlob(latestData.get(nodeId)?.value, f === 'text' || f === 'json' ? f : 'auto'), name)
+      const cur = latestSave(nodeId)
+      if (cur?.data === undefined) return 'Nothing to save yet: play the flow so Data arrives, then choose the file'
+      const t = await chooseAndSave(nodeId, toBlob(cur.data, f === 'text' || f === 'json' ? f : 'auto'), name)
       if (!t) return 'No file chosen'
       return t.handle ? `Saving to ${t.name}` : `Downloaded ${t.name} (this browser can't save in place)`
     },

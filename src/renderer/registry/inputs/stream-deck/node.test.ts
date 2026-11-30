@@ -21,13 +21,19 @@ vi.mock('../../visual/probe', () => ({ probeTexture: () => ({ data: h.probe, has
 
 import spec from './node'
 import { __resetDecksForTest } from '@/services/hardware/streamDeck'
+import { __setFlowsForTest } from '@/services/flowOfNode'
+import { collectedLifecycles } from '@/engine/nodeState'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
 
+const flows = { activeFlowId: 'A', flows: [{ id: 'A', nodes: ['d0', 'd1', 'd2', 'd3', 'd4'].map((id) => ({ id })) }] }
+
 beforeEach(() => {
   resetNodeState()
   __resetDecksForTest()
+  __setFlowsForTest(flows)
+  flows.flows[0].nodes = ['d0', 'd1', 'd2', 'd3', 'd4'].map((id) => ({ id }))
   h.calls.length = 0
   for (const k of Object.keys(h.listeners)) delete h.listeners[k]
   h.probe = null
@@ -44,6 +50,22 @@ describe('stream-deck (Stream Deck)', () => {
       await flush()
     }
     expect(looks).toBe(1)
+    spy.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('deleting the node closes the deck and does not reopen it', async () => {
+    let looks = 0
+    vi.stubGlobal('navigator', { hid: {} })
+    const lib = await import('@elgato-stream-deck/webhid')
+    const spy = vi.spyOn(lib, 'getStreamDecks').mockImplementation(async () => { looks++; return [h.deck as never] })
+    await spec.actions!.choose('d4', {})
+    await runFrames(spec, [{}], 'd4')
+    flows.flows[0].nodes = flows.flows[0].nodes.filter((n) => n.id !== 'd4') // deleted
+    for (const l of collectedLifecycles()) l.gc?.(new Set())
+    await flush()
+    expect(h.calls).toContain('close')
+    expect(looks).toBe(0)
     spy.mockRestore()
     vi.unstubAllGlobals()
   })
