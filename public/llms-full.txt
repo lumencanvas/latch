@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 345 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 357 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -83,7 +83,7 @@ Rules:
 
 ### Port types
 
-`trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `any`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`. An input of type `any` accepts everything.
+`trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `any`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device`. An input of type `any` accepts everything.
 
 | Output type | Also connects to (besides the same type) |
 |---|---|
@@ -96,7 +96,7 @@ Rules:
 | `texture` | `any` |
 | `data` | `string`, `any` |
 | `array` | `data`, `any` |
-| `any` | `trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d` |
+| `any` | `trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device` |
 | `scene3d` | `any` |
 | `object3d` | `any` |
 | `geometry3d` | `any` |
@@ -104,6 +104,7 @@ Rules:
 | `camera3d` | `any` |
 | `light3d` | `any`, `object3d` |
 | `transform3d` | `data`, `any` |
+| `device` | `any` |
 
 ### Nodes with extra ports
 
@@ -1156,13 +1157,14 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
-- **Connectivity** (`connectivity`): `ble`, `conduyt-board`, `http-request`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
+- **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
 - **Subflows** (`subflows`): `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
+- **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
 ## Debug nodes (`debug`)
@@ -7410,6 +7412,41 @@ Emits parallel light rays from a given direction, simulating a distant source li
   - Enable Cast Shadow and add a plane underneath objects to see ground shadows.
   - Combine with a low-intensity Ambient Light to fill in shadow areas.
 
+### `environment-3d` (Environment)
+
+Lights a scene the way the world does: from every direction at once, so shiny and metal materials get real reflections. Place it between Scene 3D and Render 3D. The light can come from a built-in studio, a physical sky with a sun you can move (with real shadows), or an HDRI photo of a place.
+
+- Inputs:
+  - `scene` scene3d
+  - `hdri` string
+  - `intensity` number
+  - `sunElevation` number
+  - `sunAzimuth` number
+- Outputs:
+  - `scene` scene3d
+  - `status` string
+  - `error` string
+- Controls:
+  - `source` (select; default `room`; one of `room` (Studio (no file)), `sky` (Sky (sun, haze, clouds)), `hdri` (HDRI file (.hdr)))
+  - `intensity` (slider; default `1`; 0 to 4)
+  - `background` (toggle; default `true`)
+  - `blur` (slider; default `0`; 0 to 1; used when background = true)
+  - `backgroundIntensity` (slider; default `1`; 0 to 4; used when background = true)
+  - `onlyLight` (toggle; default `true`): Hides Scene 3D's fallback lights so this light shows as it is. Lights you wire into the scene stay.
+  - `sunElevation` (slider; default `20`; -10 to 90; used when source = sky)
+  - `sunAzimuth` (slider; default `180`; 0 to 360; used when source = sky)
+  - `haze` (slider; default `2`; 0 to 20; used when source = sky)
+  - `clouds` (slider; default `0.4`; 0 to 1; used when source = sky)
+  - `sunLight` (toggle; default `true`; used when source = sky)
+  - `sunIntensity` (slider; default `2`; 0 to 10; used when source = sky and sunLight = true)
+  - `hdriUrl` (text; default `""`; used when source = hdri): An equirectangular .hdr. Or wire Open File's URL into HDRI URL.
+- Tips:
+  - Physical and metallic materials (Material 3D) show it best; matte ones just look evenly lit.
+  - Wire an LFO or Time into Sun Elevation for a day going by: the sky, the light and the shadows all follow.
+  - Blur the background to keep the light of a place but soften what is behind your subject.
+  - Pair with Render 3D's Tone Mapping (ACES or AgX): skies and HDRIs are brighter than a screen can show.
+  - Free HDRIs: polyhaven.com (CC0). Pick one with Open File and wire its URL in.
+
 ### `gltf-loader` (GLTF Loader)
 
 Loads external 3D models in GLTF or GLB format from a URL and outputs them as scene objects. This is the primary way to bring complex, pre-built assets into the scene. The loading output lets you show progress feedback.
@@ -7619,10 +7656,28 @@ Takes a scene and a camera and produces a rendered texture output. This is the f
   - `width` (number; default `512`; 64 to 2048)
   - `height` (number; default `512`; 64 to 2048)
   - `includeDepth` (toggle; default `false`)
+  - `toneMapping` (select; default `none`; one of `none` (None), `aces` (ACES Filmic), `agx` (AgX), `neutral` (Neutral))
+  - `exposure` (slider; default `1`; 0 to 4; used when toneMapping is not none)
+  - `effects` (toggle; default `false`)
+  - `bloom` (toggle; default `false`; used when effects = true)
+  - `bloomStrength` (slider; default `0.8`; 0 to 3; used when effects = true and bloom = true)
+  - `bloomRadius` (slider; default `0.4`; 0 to 1; used when effects = true and bloom = true)
+  - `bloomThreshold` (slider; default `0.8`; 0 to 1; used when effects = true and bloom = true)
+  - `dof` (toggle; default `false`; used when effects = true)
+  - `focus` (number; default `5`; 0.01 to 1000; used when effects = true and dof = true)
+  - `aperture` (slider; default `0.5`; 0 to 10; used when effects = true and dof = true)
+  - `maxBlur` (slider; default `0.01`; 0 to 0.05; used when effects = true and dof = true)
+  - `ao` (toggle; default `false`; used when effects = true)
+  - `aoRadius` (slider; default `0.5`; 0.01 to 4; used when effects = true and ao = true)
+  - `aoIntensity` (slider; default `1`; 0 to 1; used when effects = true and ao = true)
+  - `vignette` (toggle; default `false`; used when effects = true)
+  - `vignetteAmount` (slider; default `1`; 0 to 2; used when effects = true and vignette = true)
 - Tips:
   - Increase width and height for sharper output, but watch performance on complex scenes.
   - Enable Include Depth to get a depth texture for fog, DOF, or edge-detection effects.
   - Connect the texture output to an image display or further processing nodes.
+  - Tone Mapping (ACES, AgX, Neutral) squeezes bright lights into range; Exposure brightens or darkens before it.
+  - Turn on Effects for Bloom, Depth of Field, Ambient Occlusion and Vignette. They run on the GPU next to the scene, so they can read its depth; each costs frame time, so turn on only what you use.
 
 ### `scene-3d` (Scene 3D)
 
@@ -7774,38 +7829,6 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge).
 - Tips:
   - Enter both the service UUID and characteristic UUID before toggling Connect.
   - Use the dedicated BLE Scanner and BLE Characteristic nodes for multi-characteristic workflows.
-
-### `conduyt-board` (CONDUYT Board)
-
-Talks to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB. Press Choose board… once; after that Play connects by itself. Drive an output pin (on/off or PWM brightness), read an input pin (a button, or a sensor on an analog pin), turn a servo, and colour a NeoPixel strip. Board and Modules say what the firmware supports. Needs Chrome, Edge or the desktop app.
-
-Needs a serial device (USB) and the desktop app or a browser with Web Serial. Also listed under `outputs`, `inputs` in the palette.
-
-- Inputs:
-  - `out` number: Value for the output pin: on/off (digital) or 0–255 (PWM)
-  - `angle` number: 0–180 degrees
-  - `colors` any: One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values
-- Outputs:
-  - `in` number: The input pin: 0/1 digital, 0–1023 analog
-  - `inNorm` number: Analog input scaled to 0–1
-  - `connected` boolean
-  - `board` string: Firmware name and version
-  - `modules` array: What the firmware can drive (servo, neopixel …)
-  - `error` string
-- Controls:
-  - `baudRate` (select; default `115200`; one of `undefined`, `undefined`, `undefined`, `undefined`, `undefined`)
-  - `outPin` (number; default `13`; -1 to …): -1: none
-  - `outMode` (select; default `digital`; one of `digital` (On / off), `pwm` (PWM 0–255))
-  - `inPin` (text; default `A0`): A number, or A0–A15 (empty: none)
-  - `inMode` (select; default `analog`; one of `analog` (Analog), `digital` (Digital), `pullup` (Digital, pull-up))
-  - `servoPin` (number; default `-1`; -1 to …): -1: none
-  - `pixelPin` (number; default `-1`; -1 to …): -1: none
-  - `pixelCount` (number; default `8`; 1 to 512)
-- Tips:
-  - A potentiometer on A0: Input 0–1 into a Map Range drives anything in the flow.
-  - Output as PWM with a Slider or LFO into Output fades an LED.
-  - Pixel colors takes a list from a gradient or audio spectrum, one colour per pixel.
-  - Flash the firmware first: see the CONDUYT project for one-click flashing.
 
 ### `http-request` (HTTP Request)
 
@@ -8622,6 +8645,283 @@ Publishes a value to a named channel that any Receive node can pick up. Use it t
 - Tips:
   - Disable "Send on Change" and use the trigger input when you need precise control over timing.
   - Pair with multiple Receive nodes to broadcast one value to many places at once.
+
+## CONDUYT nodes (`conduyt`)
+
+### `conduyt-analog-in` (Analog In)
+
+Reads an analog pin of a CONDUYT board about 40 times a second and gives it as 0–1, smoothed. Potentiometers, light sensors (LDR), flex and force sensors, joysticks: anything that turns into a voltage.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+- Outputs:
+  - `value` number: 0–1
+  - `raw` number: As the board reads it (0–1023 or 0–4095)
+  - `error` string
+- Controls:
+  - `pin` (text; default `A0`): A0–A15, or a pin number
+  - `resolution` (select; default `1023`; one of `1023` (10-bit (Arduino, 0–1023)), `4095` (12-bit (ESP32, Pico, 0–4095)))
+  - `smoothing` (slider; default `0.5`; 0 to 0.98): Steadies a jittery sensor; higher is smoother but slower
+- Tips:
+  - Value into a Map Range drives any control in the flow.
+  - Set Board ADC to 12-bit on an ESP32 or Pico, or the value only reaches a quarter.
+  - Turn Smoothing down for fast gestures, up for slow sensors.
+
+### `conduyt-board` (CONDUYT Board)
+
+Connects to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB. Press Choose board… once; after that Play connects by itself. Wire its Board output into the CONDUYT nodes, one per thing you want the board to do: Digital Out / In, PWM Out, Analog In, Servo, NeoPixel, OLED Text, DHT, Encoder, Stepper and Datastream. They share this one connection. Firmware and Modules say what the board supports. Needs Chrome, Edge or the desktop app.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial. Also listed under `connectivity` in the palette.
+
+- Inputs:
+  - `out` number: Value for the output pin: on/off (digital) or 0–255 (PWM)
+  - `angle` number: 0–180 degrees
+  - `colors` any: One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values
+- Outputs:
+  - `device` device: Wire into the CONDUYT pin and module nodes (Digital Out, Analog In, Servo, NeoPixel …)
+  - `connected` boolean
+  - `board` string: Firmware name and version
+  - `modules` array: What the firmware can drive (servo, neopixel …)
+  - `datastreams` array: Named values the firmware declares (for the Datastream node)
+  - `error` string
+  - `in` number: Built-in pins (older flows): the input pin, 0/1 digital, 0–1023 analog
+  - `inNorm` number: Built-in pins (older flows): analog input scaled to 0–1
+- Controls:
+  - `baudRate` (select; default `115200`; one of `undefined`, `undefined`, `undefined`, `undefined`, `undefined`)
+  - `legacyPins` (toggle; default `false`): The pins this node drove itself before the CONDUYT category (1.6 flows). New flows: use the pin and module nodes.
+  - `outPin` (number; default `13`; -1 to …; used when legacyPins = true): -1: none
+  - `outMode` (select; default `digital`; one of `digital` (On / off), `pwm` (PWM 0–255))
+  - `inPin` (text; default `A0`; used when legacyPins = true): A number, or A0–A15 (empty: none)
+  - `inMode` (select; default `analog`; one of `analog` (Analog), `digital` (Digital), `pullup` (Digital, pull-up))
+  - `servoPin` (number; default `-1`; -1 to …; used when legacyPins = true): -1: none
+  - `pixelPin` (number; default `-1`; -1 to …; used when legacyPins = true): -1: none
+  - `pixelCount` (number; default `8`; 1 to 512; used when legacyPins = true)
+- Tips:
+  - One Board node per physical board; wire its Board output into as many pin and module nodes as you like.
+  - Modules (servo, NeoPixel, OLED…) come from the firmware: Modules lists the ones yours has.
+  - Flash the firmware first: see the CONDUYT project for one-click flashing.
+  - Flows from 1.6 keep this node's built-in pins (the Built-in pins toggle).
+
+### `conduyt-datastream` (Datastream)
+
+CONDUYT firmware can declare named values (datastreams) with a type and unit: a sensor reading, a setpoint, a mode. This node reads one (Value, 10 times a second) and, if the firmware made it writable, sends Write to it whenever Write changes.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+  - `value` any: Sent to the board when it changes (writable datastreams only)
+- Outputs:
+  - `value` any
+  - `unit` string
+  - `writable` boolean
+  - `error` string
+- Controls:
+  - `name` (text; default `""`): As the firmware names it: the Board node's Datastreams output lists them
+  - `read` (toggle; default `true`): Read the value 10 times a second
+- Tips:
+  - Check the Board node's Datastreams output for the names your firmware has.
+  - A writable setpoint plus a read-back makes a thermostat or motor speed loop.
+
+### `conduyt-dht` (DHT Sensor)
+
+Reads a DHT temperature and humidity sensor on a CONDUYT board every 2 seconds (as often as these sensors allow). Outputs hold the last reading in between.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+- Outputs:
+  - `temperature` number
+  - `fahrenheit` number
+  - `humidity` number
+  - `ready` boolean: A reading has arrived
+  - `error` string
+- Controls:
+  - `pin` (number; default `2`; 0 to 99)
+  - `type` (select; default `22`; one of `22` (DHT22 / AM2302), `11` (DHT11))
+- Tips:
+  - Into OLED Text through a Format node for a little weather station.
+  - Humidity into Map Range drives visuals that react to breath (breathe on the sensor).
+
+### `conduyt-digital-in` (Digital In)
+
+Reads one pin of a CONDUYT board about 40 times a second. With Pull-up on (the default), a button wired from the pin to GND just works: Pressed is on while it is held, and Down / Up fire on each press and release.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+- Outputs:
+  - `pressed` boolean: On while pressed (Pressed Reads Low taken into account)
+  - `down` trigger: Fires when pressed
+  - `up` trigger: Fires when released
+  - `raw` number: The pin as read: 0 or 1
+  - `error` string
+- Controls:
+  - `pin` (text; default `2`): A number, or A0–A15
+  - `pullup` (toggle; default `true`): Uses the board's pull-up resistor: wire the button between the pin and GND, no resistor needed
+  - `activeLow` (toggle; default `true`): With a pull-up, a pressed button reads 0
+- Tips:
+  - Down into a Counter, Toggle or Sampler trigger makes a physical controller.
+  - PIR motion sensors and reed switches work too (turn Pressed Reads Low off for sensors that go high).
+
+### `conduyt-digital-out` (Digital Out)
+
+Sets one pin of a CONDUYT board high (on) or low (off). Wire a Board into Board, then anything true/false or a number into On. The value is only sent when it changes.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+  - `value` boolean: On / off (numbers above 0 are on)
+- Outputs:
+  - `error` string
+- Controls:
+  - `pin` (number; default `13`; 0 to 99)
+  - `value` (toggle; default `false`)
+  - `invert` (toggle; default `false`): For things that switch on when the pin is low (many relay boards)
+- Tips:
+  - Pin 13 is the built-in LED on most Arduinos.
+  - A Gate, Compare or a Button node makes a good On.
+  - For brightness or speed use PWM Out instead.
+
+### `conduyt-encoder` (Encoder)
+
+Reads a rotary encoder on a CONDUYT board: Count goes up turning one way and down the other, without end, unlike a potentiometer. Change gives the clicks since the last frame, which suits scrolling, nudging a value or stepping through presets.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+  - `reset` trigger: Back to 0
+- Outputs:
+  - `count` number
+  - `delta` number: Clicks since the last frame (+ one way, − the other)
+  - `turned` trigger
+  - `error` string
+- Controls:
+  - `pinA` (number; default `2`; 0 to 99)
+  - `pinB` (number; default `3`; 0 to 99)
+- Tips:
+  - Use interrupt-capable pins for A and B (2 and 3 on an Uno).
+  - Change into an Accumulator or Counter steps a value; Count into Map Range turns it into a dial.
+
+### `conduyt-neopixel` (NeoPixel)
+
+Sets the colours of a NeoPixel strip on a CONDUYT board. Give one colour for all of it or a list with one per pixel. A strip update is many commands, so while one is being sent only the newest waits: the strip follows fast changes without lagging behind. The firmware's module drives one strip per board.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+  - `colors` any: One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values
+  - `brightness` number: 0–1
+- Outputs:
+  - `error` string
+- Controls:
+  - `pin` (number; default `6`; 0 to 99)
+  - `count` (number; default `8`; 1 to 512)
+  - `colors` (color; default `#ff3df0`)
+  - `brightness` (slider; default `0.3`; 0 to 1)
+- Tips:
+  - Keep Brightness low on USB power: a full white strip draws more than a USB port gives.
+  - A gradient or the audio spectrum as a list makes a VU meter.
+  - Turned black on Stop and delete.
+
+### `conduyt-oled` (OLED Text)
+
+Writes text to a 128×64 (or 128×32) SSD1306 OLED on the board's I2C pins. Each new line in Text is a row; what doesn't fit is cut off. The screen is redrawn only when the text changes, and while one redraw is going out only the newest text waits.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+  - `text` string: New lines start new rows; numbers work too
+- Outputs:
+  - `error` string
+- Controls:
+  - `text` (text; default `Hello from LATCH`)
+  - `size` (select; default `1`; one of `undefined`, `undefined`, `undefined`, `undefined`)
+  - `width` (number; default `128`; 32 to 256)
+  - `height` (select; default `64`; one of `undefined`, `undefined`)
+  - `address` (select; default `60`; one of `60` (0x3C), `61` (0x3D))
+- Tips:
+  - A Format node turns sensor values into a readout ("Temp: 21.5°").
+  - Size 2 fits 10 characters by 4 rows on 128×64.
+  - Cleared on Stop and delete.
+
+### `conduyt-pwm-out` (PWM Out)
+
+Sets the duty cycle of a PWM pin on a CONDUYT board, which reads as brightness for an LED or speed for a motor (through a driver). Level is 0–1 by default; the board gets 0–255. Sent only when the level changes, newest value first on a slow link.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+  - `value` number: 0–1 (or 0–255 with Range set so)
+- Outputs:
+  - `error` string
+- Controls:
+  - `pin` (number; default `9`; 0 to 99)
+  - `value` (slider; default `0`; 0 to 1)
+  - `range` (select; default `unit`; one of `unit` (0–1), `byte` (0–255))
+- Tips:
+  - Only some pins do PWM (marked ~ on Arduino boards).
+  - An LFO into Level breathes an LED.
+  - Audio Analyzer level into Level makes a light that follows the music.
+
+### `conduyt-servo` (Servo)
+
+Moves a hobby servo on a CONDUYT board to Angle (0–180°). Uses the firmware's servo module, which drives one servo per board. Angles are sent only when they change, newest first, so a fast LFO doesn't queue up moves.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+  - `angle` number: 0–180 degrees
+- Outputs:
+  - `error` string
+- Controls:
+  - `pin` (number; default `9`; 0 to 99)
+  - `angle` (slider; default `90`; 0 to 180)
+  - `minUs` (number; default `544`; 300 to 1500)
+  - `maxUs` (number; default `2400`; 1500 to 3000)
+- Tips:
+  - Power bigger servos from their own supply (common ground with the board).
+  - If the servo buzzes at the ends, narrow Min / Max pulse.
+  - Face Tracking or a mouse X into Map Range into Angle makes a head that follows.
+
+### `conduyt-stepper` (Stepper)
+
+Drives a stepper motor through a STEP/DIR driver (A4988, DRV8825, TMC…) on a CONDUYT board. Set Position and it moves there at Speed; changing Position on the way sends the new target. Arrived fires when it gets there. The firmware's module drives one stepper per board.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial.
+
+- Inputs:
+  - `board` device: A CONDUYT Board node's Board output
+  - `position` number: Where to go, in steps (or turns, with Units set so)
+  - `speed` number: Steps per second
+  - `stop` trigger: Stop now
+- Outputs:
+  - `position` number: Where it last arrived
+  - `moving` boolean
+  - `done` trigger
+  - `error` string
+- Controls:
+  - `position` (number; default `0`)
+  - `units` (select; default `steps`; one of `steps` (Steps), `turns` (Turns))
+  - `speed` (number; default `400`; 1 to 20000)
+  - `stepsPerRev` (number; default `200`; 1 to 100000)
+  - `stepPin` (number; default `2`; 0 to 99)
+  - `dirPin` (number; default `5`; 0 to 99)
+  - `enablePin` (number; default `8`; 0 to 255)
+- Tips:
+  - Units: Turns with Steps per turn set (200 for most motors, times your microstepping) makes 1 = one full turn.
+  - A Sequencer or Counter into Position steps a turntable through stops for a kinetic piece.
+  - Stopped on Stop and delete.
 
 ## FFmpeg nodes (`ffmpeg`)
 

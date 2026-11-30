@@ -66,13 +66,13 @@ describe('conduyt-board (CONDUYT Board)', () => {
     const [before] = await runFrames(spec, [{}], 'b0')
     expect(before.get('board')).toBe('choose a board')
     await connected('b1')
-    const [o] = await runFrames(spec, [{ controls: { inPin: '' } }], 'b1')
+    const [o] = await runFrames(spec, [{ controls: { legacyPins: true, inPin: '' } }], 'b1')
     expect([o.get('connected'), o.get('board'), o.get('modules')]).toEqual([true, 'TestFW 1.2.0', ['servo', 'neopixel']])
   })
 
   it('writes the output pin only when it changes, and reads the input pin', async () => {
     await connected('b2', {})
-    for (const out of [1, 1, 1, 0]) await runFrames(spec, [{ inputs: { out }, controls: { outPin: 13 } }], 'b2')
+    for (const out of [1, 1, 1, 0]) await runFrames(spec, [{ inputs: { out }, controls: { legacyPins: true, outPin: 13 } }], 'b2')
     await flush()
     expect(h.cmds.filter((c) => c.startsWith('write'))).toEqual(['write 13 1', 'write 13 0'])
     expect(h.cmds).toContain('mode A0 analog')
@@ -84,17 +84,17 @@ describe('conduyt-board (CONDUYT Board)', () => {
 
   it('keeps reading after the input mode changes on the same pin', async () => {
     await connected('b5', { inPin: 'A0', inMode: 'digital' })
-    await runFrames(spec, [{ controls: { inPin: 'A0', inMode: 'analog' } }], 'b5')
+    await runFrames(spec, [{ controls: { legacyPins: true, inPin: 'A0', inMode: 'analog' } }], 'b5')
     h.input = 300
     await wait(80)
-    const [o] = await runFrames(spec, [{ controls: { inPin: 'A0', inMode: 'analog' } }], 'b5')
+    const [o] = await runFrames(spec, [{ controls: { legacyPins: true, inPin: 'A0', inMode: 'analog' } }], 'b5')
     expect(o.get('in')).toBe(300)
   })
 
   it('on a slow link sends the newest value instead of a backlog', async () => {
     await connected('b6')
     h.writeDelay = 30
-    for (let v = 0; v <= 200; v += 10) await runFrames(spec, [{ inputs: { out: v }, controls: { outPin: 9, outMode: 'pwm', inPin: '' } }], 'b6')
+    for (let v = 0; v <= 200; v += 10) await runFrames(spec, [{ inputs: { out: v }, controls: { legacyPins: true, outPin: 9, outMode: 'pwm', inPin: '' } }], 'b6')
     await wait(200)
     const writes = h.cmds.filter((c) => c.startsWith('write 9'))
     expect(writes.length).toBeLessThan(6) // not 21 queued writes
@@ -104,7 +104,7 @@ describe('conduyt-board (CONDUYT Board)', () => {
   it('closes the port when the board never answers, and tries again', async () => {
     h.failHello = true
     await connected('b7')
-    const [o] = await runFrames(spec, [{ controls: { inPin: '' } }], 'b7')
+    const [o] = await runFrames(spec, [{ controls: { legacyPins: true, inPin: '' } }], 'b7')
     expect(o.get('error')).toMatch(/stopped answering/)
     expect(h.transportCloses).toBe(1)
     expect(h.open).toBe(0)
@@ -112,22 +112,22 @@ describe('conduyt-board (CONDUYT Board)', () => {
 
   it('reopens on a baud change only after the old connection has closed', async () => {
     await connected('b8')
-    await runFrames(spec, [{ controls: { inPin: '', baudRate: 9600 } }], 'b8')
+    await runFrames(spec, [{ controls: { legacyPins: true, inPin: '', baudRate: 9600 } }], 'b8')
     await wait(120)
-    const [o] = await runFrames(spec, [{ controls: { inPin: '', baudRate: 9600 } }], 'b8')
+    const [o] = await runFrames(spec, [{ controls: { legacyPins: true, inPin: '', baudRate: 9600 } }], 'b8')
     expect(o.get('connected')).toBe(true)
     expect(h.maxOpen).toBe(1) // never two connections to the port at once
   })
 
   it('drives a servo and NeoPixels, and says why the board refused', async () => {
     await connected('b3')
-    await runFrames(spec, [{ inputs: { angle: 45, colors: '#ff0000' }, controls: { servoPin: 9, pixelPin: 6, pixelCount: 2, inPin: '' } }], 'b3')
+    await runFrames(spec, [{ inputs: { angle: 45, colors: '#ff0000' }, controls: { legacyPins: true, servoPin: 9, pixelPin: 6, pixelCount: 2, inPin: '' } }], 'b3')
     await flush()
     expect(h.cmds).toEqual(expect.arrayContaining(['servo attach 9', 'servo 45', 'pixels 6x2', 'px0 255,0,0', 'px1 255,0,0', 'show']))
     h.nak = true
-    await runFrames(spec, [{ inputs: { out: 1 }, controls: { outPin: 99, inPin: '' } }], 'b3')
+    await runFrames(spec, [{ inputs: { out: 1 }, controls: { legacyPins: true, outPin: 99, inPin: '' } }], 'b3')
     await flush()
-    const [o] = await runFrames(spec, [{ controls: { inPin: '' } }], 'b3')
+    const [o] = await runFrames(spec, [{ controls: { legacyPins: true, inPin: '' } }], 'b3')
     expect(o.get('error')).toBe('that pin does not exist on this board')
   })
 
@@ -136,9 +136,9 @@ describe('conduyt-board (CONDUYT Board)', () => {
     resetNodeState()
     await wait(80)
     expect(h.disconnects).toBe(1)
-    await runFrames(spec, [{ controls: { inPin: '' } }], 'b4')
+    await runFrames(spec, [{ controls: { legacyPins: true, inPin: '' } }], 'b4')
     await flush()
-    const [o] = await runFrames(spec, [{ controls: { inPin: '' } }], 'b4')
+    const [o] = await runFrames(spec, [{ controls: { legacyPins: true, inPin: '' } }], 'b4')
     expect(o.get('connected')).toBe(true)
   })
 
@@ -146,5 +146,14 @@ describe('conduyt-board (CONDUYT Board)', () => {
     expect(toColors('#ff8000')).toEqual([[255, 128, 0]])
     expect(toColors([1, 0.5, 0])).toEqual([[255, 128, 0]])
     expect(toColors([[255, 0, 0], '#00ff00', { r: 0, g: 0, b: 255 }])).toEqual([[255, 0, 0], [0, 255, 0], [0, 0, 255]])
+  })
+})
+
+describe('conduyt-board migration', () => {
+  it('keeps the built-in pins for flows saved before the CONDUYT category, not for new nodes', () => {
+    expect(spec.version).toBe(2)
+    expect(spec.migrate?.({ outPin: 9, outMode: 'pwm' }, 1)).toEqual({ outPin: 9, outMode: 'pwm', legacyPins: true })
+    expect(spec.migrate?.({ legacyPins: false }, 2)).toEqual({ legacyPins: false })
+    expect(spec.definition.controls.find((c) => c.id === 'legacyPins')?.default).toBe(false)
   })
 })

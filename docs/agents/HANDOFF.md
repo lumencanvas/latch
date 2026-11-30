@@ -11,17 +11,20 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §11 tracks each item.
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
-**Resume here (2026-11-30): release 1.6.0 prepared on `node-parity` (814cbc2), waiting for the
-maintainer to say how to publish.** Phases 0–4 done (4.6 DMX skipped by the maintainer; 4.8 FFmpeg
-uses the GPL core, "just include it": Convert/Trim/Probe done), audited three times
-(`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`). 345 nodes, 20 categories, package.json 1.6.0,
-CHANGELOG "1.6.0" (94 new nodes since 1.5.1, 15 new examples, counted from the 1.5.1 release
-commit 93f255f). Unit suite, typecheck, lint, `npm run build` and `npm run build:electron` pass; the
-production build served locally booted and ran real FFmpeg. Publishing (push, PR to main, merge,
-which deploys latch.design, tag) only on the maintainer's word. After the release: Phase 5 (3D,
-needs E1). Hand tests owed by the maintainer: Looper with a mic, SFZ with a real library, Key Detect
-on songs, Audio Code on live input, Open/Save File in the desktop app's native dialogs, a CONDUYT
-board, a Stream Deck, Show Guardian with a failing camera.
+**Resume here (2026-11-30): 1.7.0 is released** (branch `phase-5` pushed and squash-merged on the
+maintainer's word; 1.6.0 was PR #10, 4efe1eb). 1.7.0 carries **5.1 render-3d effects** (tone mapping,
+exposure, Bloom / DOF / AO / Vignette; `services/visual/postfx.ts`; example Firefly Bokeh), **5.2
+Environment** (studio / sky with sun shadows / HDRI; example A Day Goes By), and the **CONDUYT
+category** the maintainer asked for (12 nodes on one shared board connection; plan note above 5.1).
+Issue #1 (Termux EBADPLATFORM): fixed since 1.3.0 by the stubs; rechecked 2026-11-30, no required
+package in the lockfile excludes Android and esbuild/rollup ship android-arm64 (npm --os can't
+emulate the hard-dep check, so not verified on a device). Next: 5.3 camera modes, 5.4 clips, 5.5 formats,
+5.6 geometry, 5.7 picking. Found, not fixed: with two LATCH tabs open on one origin, a flow deleted in
+one comes back (the other tab seems to write its stale list back); deleting then reloading a single tab
+is fine. Merging or pushing only on the maintainer's word. Hand
+tests still owed by the maintainer: every CONDUYT node on a real board (datastream reads especially), Looper with a mic, SFZ with a real library, Key Detect on songs,
+Audio Code on live input, Open/Save File in the desktop app's native dialogs, a CONDUYT board, a
+Stream Deck, Show Guardian with a failing camera.
 
 Per item (for whoever continues the plan): verify the plan
 against the code, co-located tests, `npm run typecheck` + lint + `npm run test:unit` (commit only

@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
+import { ENV_BACKGROUND, ENV_LIGHT } from '@/services/visual/environment'
 import { nodeSceneRefs, sceneNodeState } from '../shared'
 
 const definition: NodeDefinition = {
@@ -44,9 +45,12 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const backgroundColorHex = (ctx.controls.get('backgroundColor') as string) ?? '#000000'
   const showGrid = (ctx.controls.get('showGrid') as boolean) ?? false
 
-  // Background: mutate in place (was a new Color per frame)
-  if (scene.background instanceof THREE.Color) scene.background.set(backgroundColorHex)
-  else scene.background = new THREE.Color(backgroundColorHex)
+  // Background: mutate in place (was a new Color per frame). An Environment 3D node downstream may
+  // own it instead (it sets the flag), and then this leaves it alone.
+  if (!scene.userData[ENV_BACKGROUND]) {
+    if (scene.background instanceof THREE.Color) scene.background.set(backgroundColorHex)
+    else scene.background = new THREE.Color(backgroundColorHex)
+  }
 
   // Persistent helpers. This used to clearScene() every frame — which DISPOSED every upstream
   // mesh's geometry + material (forcing a re-upload and shader recompile per frame) — then
@@ -93,10 +97,11 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   }
   st.current = next
 
-  // Default lighting only if no lights present
+  // Default lighting only if no lights present (an Environment 3D node lighting the scene counts)
+  const lit = hasLight || !!scene.userData[ENV_LIGHT]
   for (const light of [st.ambient, st.directional]) {
     if (light.parent !== scene) scene.add(light)
-    light.visible = !hasLight
+    light.visible = !lit
   }
 
   nodeSceneRefs.set(ctx.nodeId, sceneRef)

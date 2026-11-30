@@ -1,0 +1,41 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import spec from './node'
+import { decodeDatastream } from '@/services/hardware/conduyt'
+import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
+
+beforeEach(() => resetNodeState())
+
+const temp = { name: 'temp', type: 7, unit: 'C', writable: false, index: 0 }
+const setpoint = { name: 'setpoint', type: 5, unit: 'rpm', writable: true, index: 1 }
+
+describe('conduyt-datastream', () => {
+  it('reads and decodes a value, and writes only writable streams when the value changes', async () => {
+    const board = fakeBoard({ datastreams: [temp, setpoint] })
+    const f = new Uint8Array(4)
+    new DataView(f.buffer).setFloat32(0, 21.5, true)
+    board.dsValues.set('temp', f)
+    await runFrames(spec, [{ inputs: { board }, controls: { name: 'temp' } }], 'd1')
+    await board.flush()
+    let out = await runFrames(spec, [{ inputs: { board, value: 3 }, controls: { name: 'temp' } }], 'd1')
+    expect(out.at(-1)?.get('value')).toBe(21.5)
+    expect(out.at(-1)?.get('unit')).toBe('C')
+    expect(board.log).toEqual([])
+    out = await runFrames(spec, [{ inputs: { board, value: 900 }, controls: { name: 'setpoint' } }, { inputs: { board, value: 900 }, controls: { name: 'setpoint' } }], 'd2')
+    await board.flush()
+    expect(board.log).toEqual(['ds setpoint 900'])
+  })
+
+  it('names the streams the firmware has when the name is wrong', async () => {
+    const board = fakeBoard({ datastreams: [temp] })
+    const out = await runFrames(spec, [{ inputs: { board }, controls: { name: 'tmp' } }], 'd1')
+    expect(out.at(-1)?.get('error')).toBe('the firmware has no datastream "tmp" (it has: temp)')
+  })
+
+  it('decodes replies with or without the leading index', () => {
+    expect(decodeDatastream({ type: 5, index: 1 }, new Uint8Array([0x84, 0x03]))).toBe(900)
+    expect(decodeDatastream({ type: 5, index: 1 }, new Uint8Array([1, 0x84, 0x03]))).toBe(900)
+    expect(decodeDatastream({ type: 8, index: 2 }, new Uint8Array([2, 104, 105]))).toBe('hi')
+    expect(decodeDatastream({ type: 1, index: 0 }, new Uint8Array([1]))).toBe(true)
+  })
+})

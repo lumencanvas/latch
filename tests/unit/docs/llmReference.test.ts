@@ -22,7 +22,7 @@ const ROOT = resolve(__dirname, '../../..')
 /** Small, varied, complete flows from the gallery; no long GLSL. */
 const EXAMPLE_IDS = ['lfo-scope', 'value-threshold', 'neon-static', 'light-painter', 'restless-shapes', 'endless-melody', 'audio-reactive', 'spinning-torus-3d']
 
-const DATA_TYPES: DataType[] = ['trigger', 'number', 'string', 'boolean', 'audio', 'video', 'texture', 'data', 'array', 'any', 'scene3d', 'object3d', 'geometry3d', 'material3d', 'camera3d', 'light3d', 'transform3d']
+const DATA_TYPES: DataType[] = ['trigger', 'number', 'string', 'boolean', 'audio', 'video', 'texture', 'data', 'array', 'any', 'scene3d', 'object3d', 'geometry3d', 'material3d', 'camera3d', 'light3d', 'transform3d', 'device']
 
 const byId = new Map<string, NodeDefinition>(allNodes.map((d) => [d.id, d]))
 const examples = EXAMPLE_IDS.map((id) => {
