@@ -21,7 +21,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Category | Nodes | Description |
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
-| [Inputs](./inputs.md) | 19 | User-interactive input controls for creating values in LATCH flows. |
+| [Inputs](./inputs.md) | 20 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 5 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 341 nodes in 19 categories.**
+**Total: 342 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -72,6 +72,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Phone Motion](./inputs.md#phone-motion) | How a phone or tablet is tilted, turned and shaken. |
 | [Screen Capture](./inputs.md#screen-capture) | A screen, window or browser tab as live video, with its sound where the browser shares it. |
 | [Slider](./inputs.md#slider) | Slider control (0-1) |
+| [Stream Deck](./inputs.md#stream-deck) | Elgato Stream Deck keys as triggers, with colours or an image shown on the keys. |
 | [Textbox](./inputs.md#textbox) | Resizable text input that outputs a string |
 | [Trigger](./inputs.md#trigger) | Manual trigger button with various output types |
 | [Visual Gamepad](./inputs.md#visual-gamepad) | A controller you can see and play — visualizes an incoming ControllerState and outputs your touches |

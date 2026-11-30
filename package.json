@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@clasp-to/core": "^4.3.2",
+    "@elgato-stream-deck/webhid": "^7.9.0",
     "@hackbuild/ai-env": "0.1.2",
     "@hackbuild/media": "0.1.2",
     "@hackbuild/models": "0.2.3",

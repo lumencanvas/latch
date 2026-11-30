@@ -12,7 +12,7 @@ Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
 **Resume here (2026-11-30, at b85a49d):** Phases 0–3 done and audited; Phase 4: 4.1–4.3 done. Next:
-4.7 Stream Deck next; 4.6 DMX (needs the maintainer's CLASP decision), 4.8 FFmpeg (licence decision). 341 nodes. Per item: verify the plan
+Phase 4 is done except 4.6 DMX (needs the maintainer's CLASP decision) and 4.8 FFmpeg (licence decision); next Phase 5. 342 nodes. Per item: verify the plan
 against the code, co-located tests, `npm run typecheck` + lint + `npm run test:unit` (commit only
 when all three are clean), `npm run docs:nodes` + `docs:llm`, bump the README/CLAUDE.md count, a
 Chrome-tab check (drop, wire, play, stop, delete; clean up the test flow from the store, then
@@ -267,6 +267,12 @@ the maintainer's hands/ears: listed under each phase below.
 - **4.7 CONDUYT Board done.** Ports are chosen from the node button and kept per node for the session
   (`services/hardware/conduyt.ts`); the connection is node state. conduyt-js 1.0.0's API differs from
   the conduyt skill's 0.2.1 notes only in details: read the dist `.d.ts`. Needs a real board test.
+- **4.7 Stream Deck done.** Browser-check traps found doing it: the first dynamic import of a new
+  npm package makes Vite re-optimize and reload the page mid-check (re-run after it settles);
+  `setActiveFlow` on a flow not loaded in the store is a no-op, so ALWAYS check `activeFlow.name`
+  before pressing Play (one Play ran the maintainer's own "Untitled Flow"; it was stopped at once,
+  nothing changed). Anything that looks for devices from an executor must back off, not poll per
+  frame.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

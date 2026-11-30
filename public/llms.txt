@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 341 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 342 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -43,6 +43,7 @@ the full reference.
 - `pointer`: The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches.
 - `screen-capture`: A screen, window or browser tab as live video, with its sound where the browser shares it.
 - `slider`: Slider control (0-1)
+- `stream-deck`: Elgato Stream Deck keys as triggers, with colours or an image shown on the keys.
 - `textbox`: Resizable text input that outputs a string
 - `trigger`: Manual trigger button with various output types
 - `webcam`: Capture video from camera

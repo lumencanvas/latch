@@ -708,6 +708,56 @@ Outputs the slider value on every frame. Commonly used for real-time parameter c
 
 ---
 
+## Stream Deck
+
+Elgato Stream Deck keys as triggers, with colours or an image shown on the keys.
+
+### Info
+
+Turns an Elgato Stream Deck into a control surface. Press Choose Stream Deck… once; after a reload, Play finds it again. Key down and Key up fire with each press, Key says which (0 is top left, counting along each row), and Held keys lists what is down now. Light the keys with Key colors, or wire an Image to spread a picture or a live visual across them. Needs Chrome, Edge or the desktop app.
+
+**Tips:**
+- Key into Switch or Cue List makes each key fire a different cue.
+- A Shader into Image turns the deck into a tiny screen (about 15 updates a second).
+- Close the Elgato app first: only one program can use the deck at a time.
+
+**Works well with:** [Cue List](./timing.md#cue-list), [Switch](./logic.md#switch), [Scene Morph](./data.md#scene-morph), [Shader](./visual.md#shader), [Counter](./code.md#counter)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `stream-deck` |
+| **Icon** | `grid-3x3` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [connectivity](./connectivity.md), [outputs](./outputs.md) |
+| **Requires** | `webHid` |
+| **Tags** | stream deck, elgato, buttons, keys, controller, macro, hid, show control, pads |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `colors` | `any` | Key colors: One colour for every key, or a list (one per key) |
+| `source` | `texture` | Image: A picture spread across all the keys (replaces the colours) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `down` | `trigger` | Key down: Fires when any key is pressed |
+| `up` | `trigger` | Key up |
+| `key` | `number` | Key: The last key pressed (0 is top left, row by row); -1 before any |
+| `pressed` | `array` | Held keys: One true/false per key |
+| `keys` | `number` | Key count |
+| `model` | `string` | Model |
+| `error` | `string` | Error |
+
+### Controls
+
+None.
+
+---
+
 ## Textbox
 
 Resizable text input that outputs a string

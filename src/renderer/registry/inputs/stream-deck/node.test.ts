@@ -1,0 +1,82 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+
+const h = vi.hoisted(() => {
+  const listeners: Record<string, Array<(c: unknown) => void>> = {}
+  const calls: string[] = []
+  const deck = {
+    PRODUCT_NAME: 'Stream Deck Mini',
+    CONTROLS: [0, 1, 2].map((index) => ({ type: 'button', index, feedbackType: 'lcd' })),
+    calculateFillPanelDimensions: () => ({ width: 2, height: 2 }),
+    on: (ev: string, fn: (c: unknown) => void) => { (listeners[ev] ??= []).push(fn) },
+    emit: (ev: string, c: unknown) => { for (const fn of listeners[ev] ?? []) fn(c) },
+    fillKeyColor: async (i: number, r: number, g: number, b: number) => { calls.push(`key${i} ${r},${g},${b}`) },
+    fillPanelBuffer: async (buf: Uint8Array) => { calls.push(`panel ${Array.from(buf.slice(0, 4)).join(',')}`) },
+    clearPanel: async () => { calls.push('clear') },
+    close: async () => { calls.push('close') },
+  }
+  return { deck, calls, listeners, probe: null as Uint8Array | null }
+})
+vi.mock('@elgato-stream-deck/webhid', () => ({ requestStreamDecks: async () => [h.deck], getStreamDecks: async () => [] }))
+vi.mock('../../visual/probe', () => ({ probeTexture: () => ({ data: h.probe, hasSource: true }) }))
+
+import spec from './node'
+import { __resetDecksForTest } from '@/services/hardware/streamDeck'
+import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
+
+beforeEach(() => {
+  resetNodeState()
+  __resetDecksForTest()
+  h.calls.length = 0
+  for (const k of Object.keys(h.listeners)) delete h.listeners[k]
+  h.probe = null
+})
+
+describe('stream-deck (Stream Deck)', () => {
+  it('looks for an already-allowed deck now and then, not every frame', async () => {
+    let looks = 0
+    vi.stubGlobal('navigator', { hid: {} })
+    const lib = await import('@elgato-stream-deck/webhid')
+    const spy = vi.spyOn(lib, 'getStreamDecks').mockImplementation(async () => { looks++; return [] })
+    for (let i = 0; i < 10; i++) {
+      await runFrames(spec, [{}], 'd0')
+      await flush()
+    }
+    expect(looks).toBe(1)
+    spy.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('reports key presses between frames', async () => {
+    expect(await spec.actions!.choose('d1', {})).toBe('Using Stream Deck Mini (3 keys)')
+    h.deck.emit('down', { type: 'button', index: 2 })
+    const [a] = await runFrames(spec, [{}], 'd1')
+    expect([a.get('down'), a.get('key'), a.get('pressed'), a.get('keys')]).toEqual([1, 2, [false, false, true], 3])
+    h.deck.emit('up', { type: 'button', index: 2 })
+    const [b] = await runFrames(spec, [{}], 'd1')
+    expect([b.get('down'), b.get('up'), b.get('pressed')]).toEqual([0, 1, [false, false, false]])
+  })
+
+  it('colours the keys once per change, and blanks them on Stop', async () => {
+    await spec.actions!.choose('d2', {})
+    h.calls.length = 0
+    await runFrames(spec, [{ inputs: { colors: ['#ff0000', '#00ff00'] } }], 'd2')
+    await flush()
+    await runFrames(spec, [{ inputs: { colors: ['#ff0000', '#00ff00'] } }], 'd2')
+    await flush()
+    expect(h.calls).toEqual(['key0 255,0,0', 'key1 0,255,0', 'key2 0,255,0'])
+    resetNodeState()
+    expect(h.calls.at(-1)).toBe('clear')
+  })
+
+  it('sends an image across the panel with its rows the right way up, at most 15 times a second', async () => {
+    await spec.actions!.choose('d3', {})
+    h.calls.length = 0
+    // 2 × 2 RGBA, bottom row first as the GPU gives it: bottom = 1s, top = 9s.
+    h.probe = new Uint8Array([1, 1, 1, 1, 1, 1, 1, 1, 9, 9, 9, 9, 9, 9, 9, 9])
+    await runFrames(spec, [{ inputs: { source: {} }, totalTime: 1 }, { inputs: { source: {} }, totalTime: 1.01 }], 'd3')
+    await flush()
+    expect(h.calls).toEqual(['panel 9,9,9,9']) // top row first; the second frame was too soon
+  })
+})

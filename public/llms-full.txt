@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 341 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 342 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1145,7 +1145,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 ## All nodes by category
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
-- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `textbox`, `trigger`, `webcam`, `xy-pad`
+- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
 - **Outputs** (`outputs`): `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
@@ -1546,6 +1546,28 @@ A horizontal slider that outputs a normalized 0-to-1 value. It provides fine-gra
   - Feed the slider into a map-range node to rescale the 0-1 output to any target range.
   - Expose the slider value to adjust it without opening the node, which speeds up live tweaking.
   - Connect to a smooth node to filter out abrupt jumps when dragging quickly.
+
+### `stream-deck` (Stream Deck)
+
+Turns an Elgato Stream Deck into a control surface. Press Choose Stream Deck… once; after a reload, Play finds it again. Key down and Key up fire with each press, Key says which (0 is top left, counting along each row), and Held keys lists what is down now. Light the keys with Key colors, or wire an Image to spread a picture or a live visual across them. Needs Chrome, Edge or the desktop app.
+
+Needs a HID device (e.g. a Stream Deck) and a browser with WebHID. Also listed under `connectivity`, `outputs` in the palette.
+
+- Inputs:
+  - `colors` any: One colour for every key, or a list (one per key)
+  - `source` texture: A picture spread across all the keys (replaces the colours)
+- Outputs:
+  - `down` trigger: Fires when any key is pressed
+  - `up` trigger
+  - `key` number: The last key pressed (0 is top left, row by row); -1 before any
+  - `pressed` array: One true/false per key
+  - `keys` number
+  - `model` string
+  - `error` string
+- Tips:
+  - Key into Switch or Cue List makes each key fire a different cue.
+  - A Shader into Image turns the deck into a tiny screen (about 15 updates a second).
+  - Close the Elgato app first: only one program can use the deck at a time.
 
 ### `textbox` (Textbox)
 
