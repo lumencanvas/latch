@@ -2,7 +2,7 @@
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { RotateCcw, Sun } from 'lucide-vue-next'
+import { Circle, RotateCcw, Square, Sun } from 'lucide-vue-next'
 import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
@@ -10,6 +10,7 @@ import { attachPointerSurface } from '@/services/input/pointer'
 import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/services/output/surface'
 import { getScreenAwakeState, onScreenAwakeChange, type ScreenAwakeState } from '@/services/output/wakeLock'
 import { getPlatformCapabilities } from '@/utils/platform'
+import { isRecordingOutput, onOutputRecordingChange, outputRecordingStartedAt, startOutputRecording, stopOutputRecording } from '@/services/capture/outputRecording'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -30,6 +31,49 @@ const awakeTitle = computed(() => {
 })
 function toggleKeepAwake(): void {
   flowsStore.updateNodeData(props.id, { keepAwake: !keepAwake.value })
+}
+
+// Record (2.1): one click records this output and the master sound; Stop (or clicking again)
+// saves the file. The recording lives in a service, so it survives this preview unmounting.
+const canRecord = getPlatformCapabilities().mediaRecorder
+const recording = ref(isRecordingOutput(props.id))
+const recordError = ref<string | null>(null)
+const elapsed = ref(0)
+let tick: ReturnType<typeof setInterval> | null = null
+function syncRecording(): void {
+  recording.value = isRecordingOutput(props.id)
+  if (recording.value && !tick) {
+    tick = setInterval(() => {
+      const t0 = outputRecordingStartedAt(props.id)
+      elapsed.value = t0 === null ? 0 : (performance.now() - t0) / 1000
+    }, 250)
+  } else if (!recording.value && tick) {
+    clearInterval(tick)
+    tick = null
+    elapsed.value = 0
+  }
+}
+const stopRecordWatch = onOutputRecordingChange(syncRecording)
+syncRecording()
+onUnmounted(() => {
+  stopRecordWatch()
+  if (tick) clearInterval(tick)
+})
+const elapsedText = computed(() => {
+  const s = Math.floor(elapsed.value)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+})
+function toggleRecord(): void {
+  recordError.value = null
+  if (recording.value) {
+    void stopOutputRecording(props.id)
+    return
+  }
+  try {
+    startOutputRecording(props.id)
+  } catch (err) {
+    recordError.value = err instanceof Error ? err.message : String(err)
+  }
 }
 const nodesStore = useNodesStore()
 const flowsStore = useFlowsStore()
@@ -238,6 +282,35 @@ function getTypeColor(type: string): string {
       >
         <Sun :size="12" />
       </button>
+      <button
+        v-if="canRecord"
+        type="button"
+        class="record-btn nodrag"
+        :class="{ recording }"
+        :aria-pressed="recording"
+        :aria-label="recording ? 'Stop recording and save' : 'Record the output'"
+        :title="recordError ?? (recording ? 'Recording the output and its sound. Click (or Stop the flow) to save it.' : 'Record this output and the sound to a video file')"
+        @click.stop="toggleRecord"
+      >
+        <Square
+          v-if="recording"
+          :size="10"
+        />
+        <Circle
+          v-else
+          :size="11"
+        />
+        <span
+          v-if="recording"
+          class="record-time"
+          aria-live="off"
+        >{{ elapsedText }}</span>
+      </button>
+      <span
+        v-if="recordError"
+        class="sr-only"
+        role="alert"
+      >{{ recordError }}</span>
       <span class="resolution-text">
         {{ inputResolution.w > 0 ? `${inputResolution.w}×${inputResolution.h}` : '—' }}
         · {{ size.w }}×{{ size.h }}
@@ -392,6 +465,42 @@ function getTypeColor(type: string): string {
 
 .awake-btn.granted {
   color: var(--color-success);
+}
+
+.record-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  color: var(--color-neutral-500);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.record-btn:hover {
+  color: var(--color-neutral-300);
+}
+
+.record-btn.recording {
+  color: var(--color-error-500);
+  border-color: var(--color-neutral-600);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.record-btn:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 1px;
 }
 
 .awake-btn:focus-visible {
