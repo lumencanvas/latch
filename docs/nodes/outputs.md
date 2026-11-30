@@ -89,6 +89,58 @@ The Main Output node is typically the terminus of visual processing chains. Only
 
 ---
 
+## Record Audio
+
+Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV.
+
+### Info
+
+Records sound to a file: everything LATCH plays, or whatever is wired into Audio. Compressed is small and plays anywhere; WAV is lossless for editing. Audio must be running (press Play on a flow that makes sound, or any audio node). A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then.
+
+**Tips:**
+- Wire a single instrument into Audio to record it on its own, without the rest of the mix.
+- Use WAV when you'll edit or master the take; Compressed to share it.
+- Record Video records sound too; use this when you only want the audio.
+
+**Works well with:** [Audio Output](./audio.md#audio-output), [Bellows Instrument](./audio.md#bellows-instrument), [Record Video](#record-video), [Cue List](./timing.md#cue-list)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `record-audio` |
+| **Icon** | `mic` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [audio](./audio.md) |
+| **Tags** | record, recording, audio, sound, wav, bounce, export, capture, sfrecord, writesf, audio file out |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio: Sound to record; everything LATCH plays when not wired |
+| `record` | `trigger` | Record |
+| `stop` | `trigger` | Stop |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `recording` | `boolean` | Recording |
+| `seconds` | `number` | Seconds |
+| `file` | `string` | File: The last saved file's name |
+| `done` | `trigger` | Done: Fires when a take has been saved |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `format` | `select` | `compressed` | `compressed`, `wav` | Format: Compressed: small (Opus in WebM or Ogg, AAC in Safari). WAV: lossless 16-bit, about 10 MB a minute. |
+| `filename` | `text` | `latch-audio-{date}-{time}` |  | File name: {date} and {time} are filled in; the extension is added |
+| `autoDownload` | `toggle` | `true` |  | Auto-download: Save each take when it ends; off keeps it until you press Save |
+
+---
+
 ## Record Video
 
 Records the output (or a wired texture) and the sound to a video file or a PNG sequence.
@@ -102,7 +154,7 @@ Records what LATCH shows to a file. With nothing wired it records the output tha
 - Wire a Cue List's Cue fired or a Counter's At Max into Record and Stop to film a scripted piece hands-free.
 - PNG sequence into a folder keeps every frame for editing; turn the FPS down to keep up at high resolutions.
 
-**Works well with:** [Main Output](#main-output), [Cue List](./timing.md#cue-list), [Audio Output](./audio.md#audio-output), `record-audio`
+**Works well with:** [Main Output](#main-output), [Cue List](./timing.md#cue-list), [Audio Output](./audio.md#audio-output), [Record Audio](#record-audio)
 
 | Property | Value |
 |----------|-------|

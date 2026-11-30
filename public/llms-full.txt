@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 316 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 317 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1146,7 +1146,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `textbox`, `trigger`, `webcam`, `xy-pad`
-- **Outputs** (`outputs`): `main-output`, `record-video`
+- **Outputs** (`outputs`): `main-output`, `record-audio`, `record-video`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
@@ -1614,6 +1614,31 @@ Displays the final texture output as a large preview. Use this as the terminal n
   - Connect a blend node before this to layer multiple texture sources together.
   - Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy's format. Move the node by its header.
   - For an installation, turn on Keep screen awake (the sun button under the preview) so the display doesn't sleep while the flow plays.
+
+### `record-audio` (Record Audio)
+
+Records sound to a file: everything LATCH plays, or whatever is wired into Audio. Compressed is small and plays anywhere; WAV is lossless for editing. Audio must be running (press Play on a flow that makes sound, or any audio node). A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then.
+
+Also listed under `audio` in the palette.
+
+- Inputs:
+  - `audio` audio: Sound to record; everything LATCH plays when not wired
+  - `record` trigger
+  - `stop` trigger
+- Outputs:
+  - `recording` boolean
+  - `seconds` number
+  - `file` string: The last saved file's name
+  - `done` trigger: Fires when a take has been saved
+  - `status` string
+- Controls:
+  - `format` (select; default `compressed`; one of `compressed` (Compressed), `wav` (WAV)): Compressed: small (Opus in WebM or Ogg, AAC in Safari). WAV: lossless 16-bit, about 10 MB a minute.
+  - `filename` (text; default `latch-audio-{date}-{time}`): {date} and {time} are filled in; the extension is added
+  - `autoDownload` (toggle; default `true`): Save each take when it ends; off keeps it until you press Save
+- Tips:
+  - Wire a single instrument into Audio to record it on its own, without the rest of the mix.
+  - Use WAV when you'll edit or master the take; Compressed to share it.
+  - Record Video records sound too; use this when you only want the audio.
 
 ### `record-video` (Record Video)
 
