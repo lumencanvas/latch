@@ -76,6 +76,25 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
 - **Phase 1.2 done.** Next: 1.3 inputs (pointer, device-motion, screen-capture, clock, location,
   keep-awake). They build on E3 capabilities, E5 actions (`button` + `NodeSpec.actions`) and the
   E7 pointer service. `clock` sunrise/sunset needs `suncalc` (BSD-2, picked up by E14 notices).
+- **Phase 1.3 in progress: Clock, Mouse & Touch, Phone Motion done** (6456c39, df8f585, c10b7b6).
+  - Clock: `services/time/sun.ts` is the only `suncalc` import (pinned 2.1.4); times are local
+    decimal hours, so tests compare day length, not clock hours (they pass in any time zone).
+  - Mouse & Touch: `services/input/pointer.ts` now has two trackers, output surfaces and the whole
+    window (`acquirePagePointer`, listeners only while held). Click compares a press counter, so
+    presses made before the node existed aren't counted.
+  - Phone Motion: `services/input/motion.ts` (`acquireMotion`, `requestMotionPermission`). Shake
+    fires only on a *new* reading and starts from the current event count (a stale reading
+    re-fired it twice in the Chrome check). Checked with synthetic events only: **needs a real
+    phone**, especially the iOS permission prompt.
+  - Maintainer report: "Allow motion did nothing". On desktop Chrome (and Android) there is no
+    permission to ask, so the action finished silently and Status only updates while playing.
+    Fix: a node action may now return a message (`NodeAction` returns `string | void`); the button
+    widget shows it under itself (`role="status"`, wraps without widening the node via
+    `contain: inline-size`). Phone Motion says granted, denied, or "nothing to allow here".
+  - Browser-check note: `flowsStore.addNode(type, pos, data)` without `data.label` shows the type
+    id in the header (the palette passes the name). It's the test script, not a bug.
+  - Next: screen-capture (Electron uses the app's own picker, E3), location, keep-awake toggle,
+    then a 1.3 example, then 1.4.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

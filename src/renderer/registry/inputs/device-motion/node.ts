@@ -92,7 +92,10 @@ export default defineNode({
   actions: {
     // Runs inside the tap: iOS only shows its motion prompt then.
     allow: async () => {
-      await requestMotionPermission()
+      const result = await requestMotionPermission()
+      if (result === 'granted') return 'Motion allowed'
+      if (result === 'denied') return 'Not allowed: turn on Motion & Orientation access in the browser settings'
+      return 'Nothing to allow here: this browser sends motion without asking. Desktops and laptops have no motion sensors; open LATCH on a phone.'
     },
   },
 })

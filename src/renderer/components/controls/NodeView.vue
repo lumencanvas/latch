@@ -40,14 +40,18 @@ const PRIMITIVES = new Set(['slider', 'number', 'toggle', 'select', 'text', 'col
 
 // ── button: runs a node action (E5) inside the click, so permission prompts, pickers, fullscreen
 // and windows get the user gesture they require. Works while the flow is stopped.
-const actionState = reactive({ pending: new Set<string>(), errors: {} as Record<string, string> })
+const actionState = reactive({ pending: new Set<string>(), errors: {} as Record<string, string>, messages: {} as Record<string, string> })
 
 function onAction(w: UIWidget): void {
   const id = w.bind
   delete actionState.errors[id]
+  delete actionState.messages[id]
   actionState.pending.add(id)
   // Called synchronously here, not after an await: the gesture only lasts for this task.
   runNodeAction(props.definition.id, id, props.nodeId)
+    .then((message) => {
+      if (typeof message === 'string' && message) actionState.messages[id] = message
+    })
     .catch((err: unknown) => {
       actionState.errors[id] = err instanceof Error ? err.message : String(err)
     })
@@ -358,6 +362,11 @@ function onXy(w: UIWidget, data: XYValue): void {
                 class="nv-action-error"
                 role="alert"
               >{{ actionState.errors[w.bind] }}</span>
+              <span
+                v-else-if="actionState.messages[w.bind]"
+                class="nv-action-message"
+                role="status"
+              >{{ actionState.messages[w.bind] }}</span>
             </template>
 
             <!-- Image: a texture output, or an image URL from a control -->
@@ -402,6 +411,11 @@ function onXy(w: UIWidget, data: XYValue): void {
   gap: var(--space-1);
 }
 
+/* A button's message or error goes on the line below it. */
+.nv-widget:has(> .nv-button) {
+  flex-wrap: wrap;
+}
+
 .nv-row-label,
 .nv-label {
   font-size: var(--font-size-xs);
@@ -440,9 +454,22 @@ function onXy(w: UIWidget, data: XYValue): void {
   outline-offset: 2px;
 }
 
+.nv-action-error,
+.nv-action-message {
+  /* Its own line under the button, wrapping inside the node instead of widening it. */
+  flex-basis: 100%;
+  contain: inline-size;
+  overflow-wrap: anywhere;
+}
+
 .nv-action-error {
   font-size: var(--font-size-xs);
   color: var(--color-error-700);
+}
+
+.nv-action-message {
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-600);
 }
 
 .nv-image {

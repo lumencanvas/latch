@@ -80,6 +80,21 @@ describe('button widget', () => {
   })
 })
 
+describe('button message', () => {
+  it('shows the message an action returns, and clears it on the next click', async () => {
+    let msg = 'Motion allowed'
+    registerNodeActions('msg-node', { go: async () => msg })
+    const w = mountView({ rows: [{ widgets: [{ type: 'button', bind: 'go', label: 'Go' }] }] }, {}, 'msg-node')
+    await w.get('button.nv-button').trigger('click')
+    await flushPromises()
+    expect(w.get('[role="status"]').text()).toBe('Motion allowed')
+    msg = ''
+    await w.get('button.nv-button').trigger('click')
+    await flushPromises()
+    expect(w.find('[role="status"]').exists()).toBe(false)
+  })
+})
+
 describe('gradient and curve widgets', () => {
   it('edit their controls through the shared editors', async () => {
     const w = mountView({ rows: [{ widgets: [{ type: 'gradient', bind: 'colors' }, { type: 'curve', bind: 'shape' }] }] }, { colors: ['#ff0000', '#0000ff'] })

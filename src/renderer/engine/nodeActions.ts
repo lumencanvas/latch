@@ -5,9 +5,10 @@
  * only be read on the next frame, outside the gesture, and never while the flow is stopped).
  * Actions come from `NodeSpec.actions` and are registered when the registry assembles; they work
  * whether or not the flow is playing. An action should make its gesture-gated call before its
- * first `await`.
+ * first `await`. It may return a short message, which the button shows next to itself ("Motion
+ * allowed"), so a click always visibly does something.
  */
-export type NodeAction = (nodeId: string) => Promise<void> | void
+export type NodeAction = (nodeId: string) => Promise<string | void> | string | void
 
 const actionsByType = new Map<string, Readonly<Record<string, NodeAction>>>()
 
@@ -23,7 +24,7 @@ export function getNodeActionIds(nodeType: string): string[] {
  * Run an action now, synchronously up to its first await, and return a promise that settles
  * when it finishes. Rejects for an unknown action, or with the action's own error.
  */
-export function runNodeAction(nodeType: string, actionId: string, nodeId: string): Promise<void> {
+export function runNodeAction(nodeType: string, actionId: string, nodeId: string): Promise<string | void> {
   const action = actionsByType.get(nodeType)?.[actionId]
   if (!action) return Promise.reject(new Error(`No action "${actionId}" on ${nodeType}`))
   try {

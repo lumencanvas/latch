@@ -61,9 +61,13 @@ describe('device-motion (Phone Motion)', () => {
     expect(before.get('status')).toBe('tap Allow motion')
     const done = spec.actions!.allow('m4')
     expect(requestPermission).toHaveBeenCalledTimes(2) // both prompts start synchronously
-    await done
+    expect(await done).toBe('Motion allowed')
     const [after] = await runFrames(spec, [{}], 'm4')
     expect(after.get('status')).toMatch(/waiting for motion/)
+  })
+
+  it('says when there is nothing to allow (desktop browsers, Android)', async () => {
+    expect(await spec.actions!.allow('m6')).toMatch(/Nothing to allow here/)
   })
 
   it('declares the motion requirement and binds its button to an action', () => {
