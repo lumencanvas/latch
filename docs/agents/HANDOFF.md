@@ -11,8 +11,8 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §11 tracks each item.
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
-**Resume here (state after the 2026-11-30 audit):** Phases 0–3 done, Phase 4 started (4.1 done). Next: 4.2
-message flow (`split`, `join`, `batch`), then 4.3 files. 333 nodes. Per item: verify the plan
+**Resume here (2026-11-30, at b85a49d):** Phases 0–3 done and audited; Phase 4: 4.1–4.3 done. Next:
+4.4 onward (see §11 row 4.x). 338 nodes. Per item: verify the plan
 against the code, co-located tests, `npm run typecheck` + lint + `npm run test:unit` (commit only
 when all three are clean), `npm run docs:nodes` + `docs:llm`, bump the README/CLAUDE.md count, a
 Chrome-tab check (drop, wire, play, stop, delete; clean up the test flow from the store, then
@@ -249,6 +249,16 @@ the maintainer's hands/ears: listed under each phase below.
     message counter to new ports, then Stop and count (a MessagePort prototype hook misses them).
     Two edges into one Audio Output `audio` input: only one is connected, so test one source.
   - No `timeout` command on macOS: a probe run wrapped in it silently does nothing (exit 127).
+- **Phase 4.2 done** (cacfa74 Split, Join, Batch). An item "arrives" on a wired Add trigger, else on
+  each change of the value (`registry/data/sequenceHelpers.ts`); `ctx.inputs.has(id)` = wired.
+- **Phase 4.3 done** (b85a49d Open File, Save File). browser-fs-access, lazily; pickers only from
+  node buttons (a click); files/handles per node for the session (module maps cleaned by a
+  `defineLifecycle` gc, not on Stop). Desktop: `fileSystem` granted to our origin for files only
+  (`fileSystemAllowed`, security.ts). Browser checks stand in `window.showOpenFilePicker` /
+  `showSaveFilePicker`; the save fake must return a real `WritableStream` and the handle needs
+  `getFile()` (browser-fs-access checks it before writing in place). Swap `setSaveFile` BEFORE any
+  Save trigger fires or it downloads for real. Hand test: both nodes in the desktop app's native
+  dialogs. Desktop dev renderer URL is `http://localhost:5174/#/` when 5173 is taken.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
