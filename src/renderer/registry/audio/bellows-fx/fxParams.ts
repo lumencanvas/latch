@@ -278,7 +278,9 @@ function fxStep(spec: FxParamSpec): number {
   const span = spec.max - spec.min
   if (!(span > 0)) return 0.01
   const target = span / (spec.curve === 'exp' ? 10000 : 1000)
-  return Math.min(1, 10 ** Math.floor(Math.log10(target)))
+  // From its decimal text, so it is exact on every engine (`10 ** -4` is 0.00009999999999999999
+  // in some Node/V8 versions and 0.0001 in others, which made generated docs differ between machines).
+  return Math.min(1, Number(`1e${Math.floor(Math.log10(target))}`))
 }
 
 /** One control per param of each effect, shown only while that effect is selected. */

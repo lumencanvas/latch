@@ -500,13 +500,13 @@ Echoes. Stereo Delay has separate left and right times with cross feedback for p
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `effect` | `select` | `delay` | `delay`, `tapeDelay`, `multitap` | Effect |
-| `fx_delay_timeL` | `number` | `0.35` | 0.001 – 4, step 0.00009999999999999999 | Time Left (s) Shown when `effect` is `delay`. |
-| `fx_delay_timeR` | `number` | `0.5` | 0.001 – 4, step 0.00009999999999999999 | Time Right (s) Shown when `effect` is `delay`. |
-| `fx_delay_feedback` | `number` | `0.4` | 0 – 0.99, step 0.00009999999999999999 | Feedback Shown when `effect` is `delay`. |
+| `fx_delay_timeL` | `number` | `0.35` | 0.001 – 4, step 0.0001 | Time Left (s) Shown when `effect` is `delay`. |
+| `fx_delay_timeR` | `number` | `0.5` | 0.001 – 4, step 0.0001 | Time Right (s) Shown when `effect` is `delay`. |
+| `fx_delay_feedback` | `number` | `0.4` | 0 – 0.99, step 0.0001 | Feedback Shown when `effect` is `delay`. |
 | `fx_delay_crossFeedback` | `number` | `0` | 0 – 1, step 0.001 | Cross Feedback Shown when `effect` is `delay`. |
 | `fx_delay_damping` | `number` | `8000` | 200 – 20000, step 1 | Damping (Hz) Shown when `effect` is `delay`. |
 | `fx_delay_mix` | `number` | `0.35` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `delay`. |
-| `fx_tapeDelay_time` | `number` | `0.35` | 0.005 – 2, step 0.00009999999999999999 | Time (s) Shown when `effect` is `tapeDelay`. |
+| `fx_tapeDelay_time` | `number` | `0.35` | 0.005 – 2, step 0.0001 | Time (s) Shown when `effect` is `tapeDelay`. |
 | `fx_tapeDelay_feedback` | `number` | `0.45` | 0 – 1.1, step 0.001 | Feedback Shown when `effect` is `tapeDelay`. |
 | `fx_tapeDelay_wow` | `number` | `0.3` | 0 – 1, step 0.001 | Wow Shown when `effect` is `tapeDelay`. |
 | `fx_tapeDelay_flutter` | `number` | `0.15` | 0 – 1, step 0.001 | Flutter Shown when `effect` is `tapeDelay`. |
@@ -514,10 +514,10 @@ Echoes. Stereo Delay has separate left and right times with cross feedback for p
 | `fx_tapeDelay_tone` | `number` | `4500` | 500 – 15000, step 1 | Tone (Hz) Shown when `effect` is `tapeDelay`. |
 | `fx_tapeDelay_hiss` | `number` | `0` | 0 – 1, step 0.001 | Hiss Shown when `effect` is `tapeDelay`. |
 | `fx_tapeDelay_mix` | `number` | `0.35` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `tapeDelay`. |
-| `fx_multitap_time1` | `number` | `0.125` | 0.001 – 2, step 0.00009999999999999999 | time1 (s) Shown when `effect` is `multitap`. |
-| `fx_multitap_time2` | `number` | `0.25` | 0.001 – 2, step 0.00009999999999999999 | time2 (s) Shown when `effect` is `multitap`. |
-| `fx_multitap_time3` | `number` | `0.375` | 0.001 – 2, step 0.00009999999999999999 | time3 (s) Shown when `effect` is `multitap`. |
-| `fx_multitap_time4` | `number` | `0.5` | 0.001 – 2, step 0.00009999999999999999 | time4 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time1` | `number` | `0.125` | 0.001 – 2, step 0.0001 | time1 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time2` | `number` | `0.25` | 0.001 – 2, step 0.0001 | time2 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time3` | `number` | `0.375` | 0.001 – 2, step 0.0001 | time3 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time4` | `number` | `0.5` | 0.001 – 2, step 0.0001 | time4 (s) Shown when `effect` is `multitap`. |
 | `fx_multitap_level1` | `number` | `1` | 0 – 1, step 0.001 | level1 Shown when `effect` is `multitap`. |
 | `fx_multitap_level2` | `number` | `0.8` | 0 – 1, step 0.001 | level2 Shown when `effect` is `multitap`. |
 | `fx_multitap_level3` | `number` | `0.6` | 0 – 1, step 0.001 | level3 Shown when `effect` is `multitap`. |
@@ -570,18 +570,18 @@ Controls loudness over time. The Compressor evens out levels (Threshold, Ratio, 
 | `fx_compressor_threshold` | `number` | `-18` | -60 – 0, step 0.01 | Threshold (dB) Shown when `effect` is `compressor`. |
 | `fx_compressor_ratio` | `number` | `4` | 1 – 20, step 0.01 | Ratio Shown when `effect` is `compressor`. |
 | `fx_compressor_knee` | `number` | `6` | 0 – 24, step 0.01 | Knee (dB) Shown when `effect` is `compressor`. |
-| `fx_compressor_attack` | `number` | `0.01` | 0.0001 – 0.5, step 0.000009999999999999999 | Attack (s) Shown when `effect` is `compressor`. |
-| `fx_compressor_release` | `number` | `0.2` | 0.01 – 2, step 0.00009999999999999999 | Release (s) Shown when `effect` is `compressor`. |
+| `fx_compressor_attack` | `number` | `0.01` | 0.0001 – 0.5, step 0.00001 | Attack (s) Shown when `effect` is `compressor`. |
+| `fx_compressor_release` | `number` | `0.2` | 0.01 – 2, step 0.0001 | Release (s) Shown when `effect` is `compressor`. |
 | `fx_compressor_makeup` | `number` | `0` | -1 – 24, step 0.01 | Makeup Gain (dB) Shown when `effect` is `compressor`. |
-| `fx_compressor_lookahead` | `number` | `0` | 0 – 0.01, step 0.000009999999999999999 | Lookahead (s) Shown when `effect` is `compressor`. |
+| `fx_compressor_lookahead` | `number` | `0` | 0 – 0.01, step 0.00001 | Lookahead (s) Shown when `effect` is `compressor`. |
 | `fx_compressor_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `compressor`. |
 | `fx_limiter_ceiling` | `number` | `-0.3` | -24 – 0, step 0.01 | Ceiling (dB) Shown when `effect` is `limiter`. |
-| `fx_limiter_release` | `number` | `0.05` | 0.001 – 1, step 0.000009999999999999999 | Release (s) Shown when `effect` is `limiter`. |
+| `fx_limiter_release` | `number` | `0.05` | 0.001 – 1, step 0.00001 | Release (s) Shown when `effect` is `limiter`. |
 | `fx_limiter_truePeak` | `toggle` | `false` |  | True Peak Shown when `effect` is `limiter`. |
 | `fx_gate_threshold` | `number` | `-40` | -80 – 0, step 0.01 | Threshold (dB) Shown when `effect` is `gate`. |
 | `fx_gate_attack` | `number` | `0.001` | 0.0001 – 0.1, step 0.000001 | Attack (s) Shown when `effect` is `gate`. |
 | `fx_gate_hold` | `number` | `0.05` | 0 – 1, step 0.001 | Hold (s) Shown when `effect` is `gate`. |
-| `fx_gate_release` | `number` | `0.1` | 0.001 – 2, step 0.00009999999999999999 | Release (s) Shown when `effect` is `gate`. |
+| `fx_gate_release` | `number` | `0.1` | 0.001 – 2, step 0.0001 | Release (s) Shown when `effect` is `gate`. |
 | `fx_gate_range` | `number` | `-60` | -80 – 0, step 0.01 | Range (dB) Shown when `effect` is `gate`. |
 | `fx_transient_attack` | `number` | `0` | -1 – 1, step 0.001 | Attack Shown when `effect` is `transient`. |
 | `fx_transient_sustain` | `number` | `0` | -1 – 1, step 0.001 | Sustain Shown when `effect` is `transient`. |
@@ -700,7 +700,7 @@ Shapes the tone of any audio: cut the highs with a low-pass, thin out the lows w
 | `fx_filter_resonance` | `number` | `0.1` | 0 – 1, step 0.001 | Resonance |
 | `fx_filter_gain` | `number` | `0` | -24 – 24, step 0.01 | Gain (dB) |
 | `fx_filter_slope` | `select` | `0` | `0`, `1` | Slope |
-| `fx_filter_drive` | `number` | `1` | 1 – 10, step 0.00009999999999999999 | Drive |
+| `fx_filter_drive` | `number` | `1` | 1 – 10, step 0.0001 | Drive |
 | `fx_filter_mix` | `number` | `1` | 0 – 1, step 0.001 | Mix (dry → wet) |
 | `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
 
@@ -1011,20 +1011,20 @@ Movement and color. Chorus thickens, Flanger and Phaser sweep a comb or notches 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `effect` | `select` | `chorus` | `chorus`, `flanger`, `phaser`, `tremolo`, `autopan`, `ringmod`, `freqshift` | Effect |
-| `fx_chorus_rate` | `number` | `0.5` | 0.01 – 10, step 0.00009999999999999999 | Rate (Hz) Shown when `effect` is `chorus`. |
+| `fx_chorus_rate` | `number` | `0.5` | 0.01 – 10, step 0.0001 | Rate (Hz) Shown when `effect` is `chorus`. |
 | `fx_chorus_depth` | `number` | `0.5` | 0 – 1, step 0.001 | Depth Shown when `effect` is `chorus`. |
 | `fx_chorus_mix` | `number` | `0.5` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `chorus`. |
-| `fx_chorus_feedback` | `number` | `0` | 0 – 0.5, step 0.00009999999999999999 | Feedback Shown when `effect` is `chorus`. |
-| `fx_flanger_rate` | `number` | `0.25` | 0.01 – 10, step 0.00009999999999999999 | Rate (Hz) Shown when `effect` is `flanger`. |
+| `fx_chorus_feedback` | `number` | `0` | 0 – 0.5, step 0.0001 | Feedback Shown when `effect` is `chorus`. |
+| `fx_flanger_rate` | `number` | `0.25` | 0.01 – 10, step 0.0001 | Rate (Hz) Shown when `effect` is `flanger`. |
 | `fx_flanger_depth` | `number` | `0.7` | 0 – 1, step 0.001 | Depth Shown when `effect` is `flanger`. |
 | `fx_flanger_manual` | `number` | `0.25` | 0 – 1, step 0.001 | Manual Shown when `effect` is `flanger`. |
-| `fx_flanger_feedback` | `number` | `0.4` | 0 – 0.9, step 0.00009999999999999999 | Feedback Shown when `effect` is `flanger`. |
+| `fx_flanger_feedback` | `number` | `0.4` | 0 – 0.9, step 0.0001 | Feedback Shown when `effect` is `flanger`. |
 | `fx_flanger_mix` | `number` | `0.5` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `flanger`. |
 | `fx_flanger_invert` | `toggle` | `false` |  | Invert Shown when `effect` is `flanger`. |
-| `fx_phaser_rate` | `number` | `0.3` | 0.01 – 10, step 0.00009999999999999999 | Rate (Hz) Shown when `effect` is `phaser`. |
+| `fx_phaser_rate` | `number` | `0.3` | 0.01 – 10, step 0.0001 | Rate (Hz) Shown when `effect` is `phaser`. |
 | `fx_phaser_freqlo` | `number` | `300` | 40 – 2000, step 0.1 | Sweep Low (Hz) Shown when `effect` is `phaser`. |
 | `fx_phaser_freqhi` | `number` | `3000` | 200 – 12000, step 1 | Sweep High (Hz) Shown when `effect` is `phaser`. |
-| `fx_phaser_feedback` | `number` | `0.3` | 0 – 0.9, step 0.00009999999999999999 | Feedback Shown when `effect` is `phaser`. |
+| `fx_phaser_feedback` | `number` | `0.3` | 0 – 0.9, step 0.0001 | Feedback Shown when `effect` is `phaser`. |
 | `fx_phaser_stages` | `number` | `6` | 4 – 8, step 1 | Stages Shown when `effect` is `phaser`. |
 | `fx_phaser_spread` | `number` | `0.25` | 0 – 1, step 0.001 | Stereo Spread Shown when `effect` is `phaser`. |
 | `fx_phaser_mix` | `number` | `0.5` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `phaser`. |
@@ -1087,12 +1087,12 @@ Puts audio in a space. Hall is a modulated eight-line feedback delay network: Si
 | `fx_fdn_decay` | `number` | `2` | 0.1 – 20, step 0.001 | Decay (s) Shown when `effect` is `fdn`. |
 | `fx_fdn_damp` | `number` | `6000` | 500 – 20000, step 1 | Damping (Hz) Shown when `effect` is `fdn`. |
 | `fx_fdn_chorus` | `number` | `0.3` | 0 – 1, step 0.001 | Modulation Shown when `effect` is `fdn`. |
-| `fx_fdn_predelay` | `number` | `0.01` | 0 – 0.25, step 0.00009999999999999999 | Pre-Delay (s) Shown when `effect` is `fdn`. |
+| `fx_fdn_predelay` | `number` | `0.01` | 0 – 0.25, step 0.0001 | Pre-Delay (s) Shown when `effect` is `fdn`. |
 | `fx_fdn_mix` | `number` | `0.35` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `fdn`. |
-| `fx_plate_decay` | `number` | `0.5` | 0 – 0.98, step 0.00009999999999999999 | Decay Shown when `effect` is `plate`. |
-| `fx_plate_damping` | `number` | `0.3` | 0 – 0.99, step 0.00009999999999999999 | Damping Shown when `effect` is `plate`. |
+| `fx_plate_decay` | `number` | `0.5` | 0 – 0.98, step 0.0001 | Decay Shown when `effect` is `plate`. |
+| `fx_plate_damping` | `number` | `0.3` | 0 – 0.99, step 0.0001 | Damping Shown when `effect` is `plate`. |
 | `fx_plate_bandwidth` | `number` | `0.9995` | 0 – 1, step 0.001 | Bandwidth Shown when `effect` is `plate`. |
-| `fx_plate_predelay` | `number` | `0` | 0 – 0.25, step 0.00009999999999999999 | Pre-Delay (s) Shown when `effect` is `plate`. |
+| `fx_plate_predelay` | `number` | `0` | 0 – 0.25, step 0.0001 | Pre-Delay (s) Shown when `effect` is `plate`. |
 | `fx_plate_modDepth` | `number` | `1` | 0 – 2, step 0.001 | Modulation Depth Shown when `effect` is `plate`. |
 | `fx_plate_mix` | `number` | `0.35` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `plate`. |
 | `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
