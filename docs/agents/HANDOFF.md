@@ -174,6 +174,18 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   the page (canvas + oscillator → MediaRecorder → blob URL). The README node count is pinned by
   a test: bump it with each new node. Next: 2.2 output windows, fullscreen, perform mode (Electron
   popup handler is security-relevant: only what the plan states).
+- **Phase 2.2 done** (812ab89 output windows, 17f6fe5 desktop policy, + fullscreen/perform).
+  - Desktop CDP helpers in the scratchpad: `cdpt.mjs editor|output '<expr>'` picks a target by URL
+    (the output page is its own target). Electron's CDP lacks `Browser.getWindowForTarget`, and
+    `Page.bringToFront` can't surface a window while another app is active, so "editor covered"
+    was simulated by overriding `document.hidden` + dispatching `visibilitychange` (the engine's
+    real pause path). A hidden editor's timers throttle hard: long polling loops stall there.
+  - Shutting the dev app down: `pkill -f "lumencanvas/latch/node_modules/electron/dist"` (not a
+    bare `Electron.app` pattern).
+  - Extension-driven clicks don't get `requestFullscreen` granted; the overlay/perform fallbacks fill
+    the window instead. Real fullscreen wants a hand test, like the Window Management placement on
+    a second screen (needs two displays).
+  - Next: 2.3 presets and scenes (needs E4 + E12; E12 = fileFormat additive keys, no version bump).
 - **Maintainer request (2026-11-29), added to the plan as 1.5:** after the control pack, update all
   docs, move agent-only notes (handoffs, audits, plans, logs) to their own folder, and write a
   generated public LLM reference so an agent can build flows knowing every node.

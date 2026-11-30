@@ -190,6 +190,8 @@ interface UIState {
 
   // View mode
   viewMode: ViewMode
+  /** Perform mode (2.2): the Main Output shown large beside the Control Panel, fullscreen. Not saved. */
+  performOutputId: string | null
 
   // Control panel
   exposedControls: ExposedControl[]
@@ -267,6 +269,7 @@ export const useUIStore = defineStore('ui', {
 
     // View mode
     viewMode: 'editor',
+    performOutputId: null,
 
     // Control panel - load from localStorage for persistence
     // The working set across all flows; each flow saves its own share (persistControlPanel).
@@ -534,6 +537,15 @@ export const useUIStore = defineStore('ui', {
 
     setViewMode(mode: ViewMode) {
       this.viewMode = mode
+    },
+
+    /** Enter perform mode for output `id` (the caller also goes fullscreen and shows the Control Panel). */
+    startPerform(id: string) {
+      this.performOutputId = id
+    },
+
+    endPerform() {
+      this.performOutputId = null
     },
 
     toggleViewMode() {

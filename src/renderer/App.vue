@@ -156,7 +156,8 @@ onUnmounted(() => {
     </div>
 
     <template v-else>
-      <AppHeader />
+      <!-- Perform mode (2.2) hides the app's chrome: just the output and the Control Panel. -->
+      <AppHeader v-if="!uiStore.performOutputId" />
       <FlowTabs v-if="isEditorView" />
       <div class="app-body">
         <AppSidebar v-if="isEditorView" />

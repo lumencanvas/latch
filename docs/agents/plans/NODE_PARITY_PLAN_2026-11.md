@@ -401,6 +401,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - Windows belong to `services/output`, survive Stop, and close when their node is deleted.
 - **Main Output gets Fullscreen and Perform.** Perform shows the surface plus the Control Panel; `Esc` returns.
 - Effort: **M–L**.
+- **Done (2026-11-29).** `services/output/windows.ts`: the window is `public/output.html`, a script-free page the editor draws into on the window's own animation frames (letterboxed; the canvas is the output's shape so pointer positions map onto it), each frame also calling `engine.tick()`; an `output window` keep-awake hold; per-window wake lock; closes on node delete, on its own close, or when the editor unloads, never on Stop. Output Window node: Open/Close actions, This screen / Another screen via `getScreenDetails` (cached once allowed). Desktop: `src/main/outputWindows.ts` allows only `output.html?id=<node id>[&fullscreen=1]` on our origin, opened by the editor (not by an output window); sandboxed, no Node, no webview, and the preload isn't inherited (checked: no `electronAPI`). Code disagreed with the plan once: `backgroundThrottling: false` in the open handler's options didn't take (a covered window's timers ran ~3/s), so `did-create-window` calls `setBackgroundThrottling(false)` on output windows (then 85/s timers, 61/s frames). Fullscreen: an overlay in the editor (`services/output/fullscreen.ts`); Perform: the Control Panel view's perform layout with the app header hidden. Escape is caught in the capture phase (the editor's own Escape handling swallowed it). Found on the way: Control Panel's Back to Editor only set a store value; it now navigates. Checked in Chrome and the desktop app over CDP; fullscreen itself wasn't granted to extension-driven clicks, so the overlay's fallback (filling the window) was what got checked there.
 
 **2.3 Presets and scenes.** Needs E4 (a) and E12.
 
@@ -903,7 +904,7 @@ The order follows the dependencies:
 | 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | **done** |
 | 1.5 | Docs | update all docs, move agent-only notes to their own folder, generated public LLM reference | 1 | **done** |
 | 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | **done** |
-| 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | in progress: output windows (web + desktop) done |
+| 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | **done** |
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | todo |
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |

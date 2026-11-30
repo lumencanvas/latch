@@ -2,7 +2,7 @@
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { Circle, RotateCcw, Square, Sun } from 'lucide-vue-next'
+import { Circle, Maximize, Presentation, RotateCcw, Square, Sun } from 'lucide-vue-next'
 import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
@@ -10,6 +10,9 @@ import { attachPointerSurface } from '@/services/input/pointer'
 import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/services/output/surface'
 import { getScreenAwakeState, onScreenAwakeChange, type ScreenAwakeState } from '@/services/output/wakeLock'
 import { getPlatformCapabilities } from '@/utils/platform'
+import { showOutputFullscreen } from '@/services/output/fullscreen'
+import { useUIStore } from '@/stores/ui'
+import { useRouter } from 'vue-router'
 import { isRecordingOutput, onOutputRecordingChange, outputRecordingStartedAt, startOutputRecording, stopOutputRecording } from '@/services/capture/outputRecording'
 
 const props = defineProps<NodeProps>()
@@ -63,6 +66,18 @@ const elapsedText = computed(() => {
   const s = Math.floor(elapsed.value)
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 })
+// Fullscreen and Perform (2.2). Both go fullscreen inside the click, as browsers require.
+const uiStore = useUIStore()
+const router = useRouter()
+function goFullscreen(): void {
+  showOutputFullscreen(props.id)
+}
+function startPerform(): void {
+  uiStore.startPerform(props.id)
+  void document.documentElement.requestFullscreen?.().catch(() => {})
+  void router.push({ name: 'controls' })
+}
+
 function toggleRecord(): void {
   recordError.value = null
   if (recording.value) {
@@ -311,6 +326,24 @@ function getTypeColor(type: string): string {
         class="sr-only"
         role="alert"
       >{{ recordError }}</span>
+      <button
+        type="button"
+        class="footer-btn nodrag"
+        aria-label="Show the output fullscreen"
+        title="Fullscreen: the output fills the screen (Esc to leave)"
+        @click.stop="goFullscreen"
+      >
+        <Maximize :size="12" />
+      </button>
+      <button
+        type="button"
+        class="footer-btn nodrag"
+        aria-label="Perform: the output beside the Control Panel, fullscreen"
+        title="Perform: the output beside the Control Panel, fullscreen (Esc to return)"
+        @click.stop="startPerform"
+      >
+        <Presentation :size="12" />
+      </button>
       <span class="resolution-text">
         {{ inputResolution.w > 0 ? `${inputResolution.w}×${inputResolution.h}` : '—' }}
         · {{ size.w }}×{{ size.h }}
@@ -465,6 +498,25 @@ function getTypeColor(type: string): string {
 
 .awake-btn.granted {
   color: var(--color-success);
+}
+
+.footer-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  color: var(--color-neutral-500);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.footer-btn:hover {
+  color: var(--color-neutral-300);
+}
+
+.footer-btn:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 1px;
 }
 
 .record-btn {

@@ -35,7 +35,7 @@ const definition: NodeDefinition = {
       'Only one Main Output is needed per flow since additional instances will overwrite each other.',
       'Connect a blend node before this to layer multiple texture sources together.',
       'Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy\'s format. Move the node by its header.',
-      'For an installation, turn on Keep screen awake (the sun button under the preview) so the display doesn\'t sleep while the flow plays.',
+      'Under the preview: record, keep the screen awake, Fullscreen (the output alone, Esc to leave) and Perform (the output beside the Control Panel, fullscreen, Esc to return).',
     ],
     pairsWith: ['shader', 'blend', 'webcam', 'texture-display', 'render-3d'],
   },
