@@ -117,8 +117,19 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
     verified on, then off on Stop and delete. Personas are a fixed list (`SNIPPET_PERSONAS`).
 - **Phase 1.3 done.** Example Light Painter (Mouse & Touch → Shape Texture → Feedback, Clock's
   minute tick wipes it, Keep screen awake on).
-  - **Open question for the maintainer:** a desktop keep-awake needs `powerSaveBlocker` in the
-    main process and a new IPC call: not in the plan, so not built.
+  - Desktop keep-awake (maintainer approved, 2026-11-29): `src/main/power.ts`, one
+    `prevent-display-sleep` blocker per window behind `power:keepAwake` (boolean only, trusted
+    sender via `handleTrusted`), released by main on reload, navigation, crash or close.
+    `electronAPI.power.keepAwake`; `wakeLock` capability is true in the desktop app when present.
+    Verified in the real app with `pmset -g assertions` (PreventUserIdleDisplaySleep 1 while
+    playing, 0 after Stop, delete and reload). Tests: `tests/unit/main/power.test.ts`.
+- **Desktop top bar fix (maintainer report).** At 1400px the right end (Help, GitHub) ran off:
+  the macOS app pads the header 80px for the window buttons but the breakpoints measured the
+  window. `AppHeader.vue` now uses container queries on the header's own content width
+  (breakpoints = old window widths minus the web padding, so the browser layout is the same);
+  the label breakpoint moved up to 1360 (labels overflowed 6px at 1344); a long flow name
+  ellipsizes instead of pushing. Measured in the app from 800 to 1600px: no overflow.
+  Scratchpad helpers `fit.mjs` / `shot.mjs` measure and screenshot the desktop app over CDP.
   - Hand tests owed: Phone Motion on an iPhone and an Android phone, Screen Capture's real picker
     (browser and desktop app), Location's real prompt.
   - Next: 1.4 control pack (random kinds + index, counter step input, changed deadband, chance,
