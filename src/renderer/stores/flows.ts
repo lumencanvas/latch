@@ -885,6 +885,7 @@ export const useFlowsStore = defineStore('flows', {
         const { flow } = docToFlowState(doc, getDef)
         if ((options.codePolicy ?? 'disable') === 'disable') disableCodeNodes([flow])
         flow.id = nanoid() // single-flow import always gets a fresh id
+        flow.dirty = true
         this.flows.push(flow)
         this.activeFlowId = flow.id
         return flow
@@ -1388,7 +1389,8 @@ export const useFlowsStore = defineStore('flows', {
         const disabledCode =
           (options.codePolicy ?? 'disable') === 'disable' ? disableCodeNodes(importedFlows) : 0
 
-        for (const f of importedFlows) f.open = true
+        // Dirty until written: Save and autosave write only flows with unsaved changes.
+        for (const f of importedFlows) { f.open = true; f.dirty = true }
         if (options.replace) {
           this.flows = importedFlows
         } else {

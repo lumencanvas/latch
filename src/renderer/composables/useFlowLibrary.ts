@@ -21,13 +21,14 @@ export function looksLikeFlowText(text: string): boolean {
 export function useFlowLibrary() {
   const flows = useFlowsStore()
   const ui = useUIStore()
-  const { saveFlow, saveAllFlows, deleteFlow: deleteFromDb } = usePersistence()
+  const { saveFlow, saveChangedFlows, deleteFlow: deleteFromDb } = usePersistence()
 
   /** After an import: persist, switch to the first new flow, report the outcome. */
   async function finishImport(result: ImportReport): Promise<void> {
     if (result.success) {
-      // Imported flows live only in the store until written (autosave covers just the active flow).
-      await saveAllFlows()
+      // Imported flows live only in the store until written (autosave covers just the active flow);
+      // the import marks them dirty, so this writes them (and nothing this tab hasn't changed).
+      await saveChangedFlows()
       const first = result.flowIds?.[0]
       if (first) flows.setActiveFlow(first)
       const hadIssues = !!(result.unknownNodes || result.droppedEdges || result.warnings?.length)

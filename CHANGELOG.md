@@ -6,6 +6,9 @@
   disabled could still carry JavaScript for an Expression node in a scene or preset, and recalling it
   (by hand or from a Scene Morph) replaced the expression and turned the node back on. Scenes and
   presets now never hold or write any code node's source.
+- **Fix: with LATCH open in two tabs, Save no longer brings back flows deleted in the other tab** or
+  overwrites its newer edits. Save (and saving after an import) now writes only the flows you changed
+  in that tab.
 - **Essentials first in the palette:** Inputs starts with Trigger, Audio Input, Knob and Webcam, and
   Outputs with Audio Output and Main Output, tinted in the section's colour and starred. A category
   lists its essentials with `essentials` in its metadata (drop-in categories too).

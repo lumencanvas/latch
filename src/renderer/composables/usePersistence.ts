@@ -197,35 +197,19 @@ export function usePersistence() {
   }
 
   /**
-   * Persist EVERY flow to the database. The autosave watcher only covers the
-   * active flow's dirty transitions, so imported flows and inactive edits never
-   * reach IndexedDB on their own — this is what the explicit Save and post-import
-   * persist call. Connections are stored per-flow, so only the active flow writes
-   * the live connections; other flows keep their previously-stored connections to
-   * avoid clobbering them with the active flow's.
+   * Save, from the header and after an import: write every flow with unsaved changes. Flows this
+   * tab hasn't changed are never written, because a second LATCH tab on the same origin holds its
+   * own copy of every flow: writing them all brought back flows deleted in the other tab and could
+   * overwrite its newer edits. Imports mark their flows dirty, so they are written here.
    */
-  async function saveAllFlows(): Promise<void> {
-    const activeId = flowsStore.activeFlowId
+  async function saveChangedFlows(): Promise<void> {
     isSaving.value = true
     saveError.value = null
-    // Per-flow try/catch: one flow failing to persist must not skip the others
-    // (especially the active flow the user is working on).
-    for (const flow of flowsStore.flows) {
-      try {
-        const persisted = toPersistedFlow(flow)
-        if (flow.id !== activeId) {
-          const existing = await flowStorage.getById(flow.id)
-          persisted.connections = existing?.connections ?? []
-        }
-        await flowStorage.save(persisted)
-        flowsStore.markFlowSaved(flow.id)
-      } catch (error) {
-        saveError.value = error instanceof Error ? error.message : 'Failed to save flow'
-        console.error('Failed to save flow:', flow.id, error)
-      }
+    try {
+      await saveDirtyFlows()
+    } finally {
+      isSaving.value = false
     }
-    lastSaveTime.value = new Date()
-    isSaving.value = false
   }
 
   /**
@@ -394,7 +378,8 @@ export function usePersistence() {
     loadFlows,
     saveFlow,
     saveActiveFlow,
-    saveAllFlows,
+    saveChangedFlows,
+    saveDirtyFlows,
     deleteFlow,
     saveSettings,
     loadSettings,
