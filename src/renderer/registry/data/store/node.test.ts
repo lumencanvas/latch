@@ -1,0 +1,76 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({ rows: new Map<string, { id: string; value: unknown }>(), puts: 0 }))
+vi.mock('@/services/database', () => ({
+  db: {
+    store: {
+      get: async (id: string) => h.rows.get(id),
+      put: async (row: { id: string; value: unknown }) => { h.puts++; h.rows.set(row.id, row) },
+      delete: async (id: string) => { h.rows.delete(id) },
+    },
+  },
+}))
+vi.mock('@/stores/flows', () => ({ useFlowsStore: () => ({ flows: [{ id: 'flowA', nodes: [{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }, { id: 'n4' }] }] }) }))
+
+import spec from './node'
+import { __resetStoreForTest, flushStore, storable } from '@/services/data/store'
+import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
+
+beforeEach(() => {
+  resetNodeState()
+  __resetStoreForTest()
+  h.rows.clear()
+  h.puts = 0
+})
+
+/** Run frames until the flows store and the value have loaded. */
+async function settle(id: string, frame: Parameters<typeof runFrames>[1][number] = {}) {
+  for (let i = 0; i < 3; i++) {
+    await runFrames(spec, [frame], id)
+    await flush()
+  }
+}
+
+describe('store (Store)', () => {
+  it('remembers on Set, persists it, and shares it with Stores of the same name', async () => {
+    await settle('n1', { controls: { key: 'score' } })
+    await runFrames(spec, [{ inputs: { value: 42, set: 1 }, controls: { key: 'score' } }], 'n1')
+    const [other] = await runFrames(spec, [{ controls: { key: 'score' } }], 'n2')
+    expect([other.get('value'), other.get('exists')]).toEqual([42, true])
+    await flushStore()
+    expect(h.rows.get('flowA:score')?.value).toBe(42)
+  })
+
+  it('reads what was remembered before a reload, and the first value seen is only a baseline', async () => {
+    h.rows.set('flowA:count', { id: 'flowA:count', value: 7 })
+    await settle('n3', { inputs: { value: 0 }, controls: { key: 'count' } }) // upstream restarted at 0
+    const [o] = await runFrames(spec, [{ inputs: { value: 0 }, controls: { key: 'count' } }], 'n3')
+    expect(o.get('value')).toBe(7)
+    const [changed] = await runFrames(spec, [{ inputs: { value: 1 }, controls: { key: 'count' } }], 'n3')
+    expect(changed.get('value')).toBe(1)
+    expect(changed.get('changed')).toBe(1)
+  })
+
+  it('shares across flows with All flows, clears, and refuses what it cannot keep', async () => {
+    await settle('n4', { controls: { key: 'k', scope: 'all' } })
+    await runFrames(spec, [{ inputs: { value: { a: [1, 2] }, set: 1 }, controls: { key: 'k', scope: 'all' } }], 'n4')
+    await flushStore()
+    expect(h.rows.has('*:k')).toBe(true)
+    const [cleared] = await runFrames(spec, [{ inputs: { clear: 1, set: 0 }, controls: { key: 'k', scope: 'all' } }], 'n4')
+    expect(cleared.get('exists')).toBe(false)
+    const [bad] = await runFrames(spec, [{ inputs: { value: new Map(), set: 1 }, controls: { key: 'k', scope: 'all' } }], 'n4')
+    expect(bad.get('error')).toMatch(/can't store/)
+    expect([storable({ a: [1, 'x', null] }), storable(new Uint8Array(2)), storable(() => 1), storable(new Date())]).toEqual([true, true, false, false])
+  })
+
+  it('writes a value changing every frame once, after it settles', async () => {
+    await settle('n1', { controls: { key: 'slider' } })
+    // A Set pulse every other frame (triggers fire on the rising edge).
+    for (let v = 1; v <= 10; v++) await runFrames(spec, [{ inputs: { value: v / 10, set: 1 }, controls: { key: 'slider' } }, { inputs: { value: v / 10, set: 0 }, controls: { key: 'slider' } }], 'n1')
+    await new Promise((r) => setTimeout(r, 260))
+    expect(h.puts).toBe(1)
+    expect(h.rows.get('flowA:slider')?.value).toBe(1)
+  })
+})

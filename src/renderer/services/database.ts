@@ -68,6 +68,16 @@ export interface Asset {
   tags: string[]
 }
 
+/** A value kept by a Store node (node parity plan, 4.4). `scope` is a flow id, or '*' for all flows. */
+export interface StoredValue {
+  /** `${scope}:${key}` */
+  id: string
+  scope: string
+  key: string
+  value: unknown
+  updatedAt: Date
+}
+
 /**
  * Dexie database class for Latch
  */
@@ -75,6 +85,7 @@ class LatchDatabase extends Dexie {
   flows!: Table<PersistedFlow, string>
   settings!: Table<AppSettings, string>
   assets!: Table<Asset, string>
+  store!: Table<StoredValue, string>
 
   constructor() {
     super('latch')
@@ -90,6 +101,14 @@ class LatchDatabase extends Dexie {
       flows: 'id, name, createdAt, updatedAt',
       settings: 'id',
       assets: 'id, name, type, mimeType, createdAt, updatedAt, *tags',
+    })
+
+    // Version 3 - add the Store node's table (additive: existing tables are untouched)
+    this.version(3).stores({
+      flows: 'id, name, createdAt, updatedAt',
+      settings: 'id',
+      assets: 'id, name, type, mimeType, createdAt, updatedAt, *tags',
+      store: 'id, scope, updatedAt',
     })
   }
 }

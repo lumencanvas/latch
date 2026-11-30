@@ -541,6 +541,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - Scope: this flow (default) or all flows.
 - Needs a Dexie `version(2)` migration adding the table (`database.ts:68-76`).
 - Effort: **S–M**.
+- **Done (2026-11-30):** `services/data/store.ts`, `data/store`, and a Dexie **`version(3)`** migration adding `store: 'id, scope, updatedAt'` (code differs from plan: version 2 was already taken by the assets table; additive, existing tables untouched). Synchronous reads from a cache filled on first use; writes update the cache at once (Store nodes with the same name see it next frame) and reach IndexedDB 200 ms after the last change, latest wins. Scope: this flow (the node's flow is found through a lazily imported flows store; node files can't import stores) or all flows (`*`). Inputs: Value, Set (unwired: remember on change; the value present at load is only a baseline, so an upstream node restarting doesn't overwrite what was kept), Read again, Clear, Name; outputs Value, Has value, Changed, Error. Only plain data, byte arrays and Blobs are kept. Values aren't in the flow file. Known: deleting a flow leaves its stored values behind (harmless, not yet cleaned). Checked in Chrome: the real upgrade kept all 27 flows; 4242 stored, a full reload later (with Set not fired and Value changed to 7) read 4242 back.
 
 **4.5 Catch errors.** Needs E13.
 
@@ -921,7 +922,7 @@ The order follows the dependencies:
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11); audited 2026-11-30, 14 fixes (`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`) |
-| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1–4.3 done |
+| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1–4.4 done |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |
 | 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |

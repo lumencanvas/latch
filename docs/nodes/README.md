@@ -29,7 +29,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
-| [Data](./data.md) | 41 | JSON parsing, serialization, and data conversion nodes in LATCH. |
+| [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 19 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 338 nodes in 19 categories.**
+**Total: 339 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -335,6 +335,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Router](./data.md#router) | Route value to one of multiple outputs based on index |
 | [Scene Morph](./data.md#scene-morph) | Glides the Control Panel between two saved scenes, driven by a wire. |
 | [Split](./data.md#split) | Hands out a list one item at a time: one per frame, or one per Next trigger. |
+| [Store](./data.md#store) | Remembers a value under a name, even after the page is reloaded. |
 | [Texture to Data](./data.md#texture-to-data) | Convert texture to image data for AI processing |
 | [Throttle](./data.md#throttle) | Limit how often value is output |
 | [To Array](./data.md#to-array) | Wrap value in array, or split string to array |

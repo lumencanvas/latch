@@ -1488,6 +1488,58 @@ Turns a list into a stream of items. Unwired, it hands out one item per frame un
 
 ---
 
+## Store
+
+Remembers a value under a name, even after the page is reloaded.
+
+### Info
+
+Remembers a value under a name and keeps it when the page is reloaded or the app restarts: a high score, a calibration, the last scene. Store nodes with the same name share one value, in this flow or across all flows. Wire Set to choose when to remember Value; with Set unwired it remembers Value each time it changes. Values stay on this computer, in this browser: they are not saved in the flow file.
+
+**Tips:**
+- A high score: Max of the score and this Value, into Value, with Set fired at game over.
+- A button into Set remembers a calibration (a sensor's resting value) for next time.
+- Two Stores with the same name pass a value between parts of a flow, or between flows with "All flows".
+- Clear starts a remembered value over.
+
+**Works well with:** [Counter](./code.md#counter), [Latch](./logic.md#latch), [Object Merge](#object-merge), [JSON Stringify](#json-stringify)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `store` |
+| **Icon** | `database` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | store, save, remember, persist, variable, storage, localstorage, database, global, state, high score |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `any` | Value: What to remember |
+| `set` | `trigger` | Set: Remember Value now; unwired, Value is remembered whenever it changes |
+| `get` | `trigger` | Read again: Read the value from storage again (another window may have changed it) |
+| `clear` | `trigger` | Clear: Forget the value |
+| `key` | `string` | Name |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `any` | Value: The remembered value |
+| `exists` | `boolean` | Has value |
+| `changed` | `trigger` | Changed: Fires when the remembered value changes (from any Store with this name) |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `key` | `text` | `my-value` |  | Name: Store nodes with the same name share a value |
+| `scope` | `select` | `flow` | `flow`, `all` | Shared by |
+
+---
+
 ## Texture to Data
 
 Convert texture to image data for AI processing
