@@ -33,14 +33,14 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 19 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
-| [Connectivity](./connectivity.md) | 7 | Network and device communication protocols in LATCH. |
+| [Connectivity](./connectivity.md) | 8 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
 | [Subflows](./subflows.md) | 2 | Create reusable node groups with custom inputs and outputs in LATCH. |
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 340 nodes in 19 categories.**
+**Total: 341 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -415,6 +415,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Node | Description |
 |------|-------------|
 | [Bluetooth LE](./connectivity.md#bluetooth-le) | Bluetooth Low Energy communication (Web Bluetooth API) |
+| [CONDUYT Board](./connectivity.md#conduyt-board) | Drives a microcontroller running CONDUYT firmware over USB: pins, sensors, a servo and NeoPixels. |
 | [HTTP Request](./connectivity.md#http-request) | Make HTTP/REST API requests with optional template support |
 | [MIDI Output](./connectivity.md#midi-output) | Send MIDI messages to devices |
 | [MQTT](./connectivity.md#mqtt) | MQTT pub/sub messaging using ConnectionManager |

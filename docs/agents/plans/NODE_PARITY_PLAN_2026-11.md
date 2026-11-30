@@ -568,6 +568,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - `conduyt-board` — **CONDUYT Board**: `conduyt-js` over WebSerial; pins, analog, servo, NeoPixel. `requires: ['serial']`.
 - `stream-deck` — **Stream Deck**: `@elgato-stream-deck/webhid`; keys → triggers, textures → key images. `requires: ['webHid']`, with the E3 HID chooser in Electron.
 - Effort: **M** each.
+- **`conduyt-board` done (2026-11-30):** `services/hardware/conduyt.ts` (conduyt-js 1.0.0, MIT, loaded lazily) + `connectivity/conduyt-board` (also under Outputs and Inputs). Choose board… picks the port (requestPort needs a click); it stays for the session and Play reconnects without asking; the connection closes on Stop/delete (reads stopped, 50 ms settle, then disconnect, per the CONDUYT notes). One output pin (on/off or PWM), one input pin subscribed (analog polled at 50 Hz or digital on change; raw and 0–1), a servo (ConduytServo) and a NeoPixel strip (ConduytNeoPixel, one colour or one per pixel; at most one update running and one waiting). Commands go one at a time; writes only on change. NAKs read as plain reasons ("that pin does not exist on this board"). Tested against a fake device; checked in Chrome that the SDK loads and a failing port shows its error. **Needs a board:** connect, LED, pot on A0, servo, strip. Found on the way, not changed: the old `serial` node calls `requestPort()` from its executor, not a click, which Chrome may refuse outside the desktop app.
 
 **4.8 FFmpeg nodes (investigate first; maintainer request, 2026-11-29).** A new `ffmpeg` category running ffmpeg compiled to WebAssembly (`@ffmpeg/ffmpeg`), in a worker, in the browser and the desktop app alike.
 
@@ -923,7 +924,7 @@ The order follows the dependencies:
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11); audited 2026-11-30, 14 fixes (`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`) |
-| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1–4.5 done |
+| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1–4.5, conduyt-board done |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |
 | 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |

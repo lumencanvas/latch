@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 340 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 341 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
-- **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
+- **Connectivity** (`connectivity`): `ble`, `conduyt-board`, `http-request`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
 - **Subflows** (`subflows`): `subflow-input`, `subflow-output`
@@ -7749,6 +7749,38 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge).
 - Tips:
   - Enter both the service UUID and characteristic UUID before toggling Connect.
   - Use the dedicated BLE Scanner and BLE Characteristic nodes for multi-characteristic workflows.
+
+### `conduyt-board` (CONDUYT Board)
+
+Talks to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB. Press Choose board… once; after that Play connects by itself. Drive an output pin (on/off or PWM brightness), read an input pin (a button, or a sensor on an analog pin), turn a servo, and colour a NeoPixel strip. Board and Modules say what the firmware supports. Needs Chrome, Edge or the desktop app.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial. Also listed under `outputs`, `inputs` in the palette.
+
+- Inputs:
+  - `out` number: Value for the output pin: on/off (digital) or 0–255 (PWM)
+  - `angle` number: 0–180 degrees
+  - `colors` any: One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values
+- Outputs:
+  - `in` number: The input pin: 0/1 digital, 0–1023 analog
+  - `inNorm` number: Analog input scaled to 0–1
+  - `connected` boolean
+  - `board` string: Firmware name and version
+  - `modules` array: What the firmware can drive (servo, neopixel …)
+  - `error` string
+- Controls:
+  - `baudRate` (select; default `115200`; one of `undefined`, `undefined`, `undefined`, `undefined`, `undefined`)
+  - `outPin` (number; default `13`; -1 to …): -1: none
+  - `outMode` (select; default `digital`; one of `digital` (On / off), `pwm` (PWM 0–255))
+  - `inPin` (text; default `A0`): A number, or A0–A15 (empty: none)
+  - `inMode` (select; default `analog`; one of `analog` (Analog), `digital` (Digital), `pullup` (Digital, pull-up))
+  - `servoPin` (number; default `-1`; -1 to …): -1: none
+  - `pixelPin` (number; default `-1`; -1 to …): -1: none
+  - `pixelCount` (number; default `8`; 1 to 512)
+- Tips:
+  - A potentiometer on A0: Input 0–1 into a Map Range drives anything in the flow.
+  - Output as PWM with a Slider or LFO into Output fades an LED.
+  - Pixel colors takes a list from a gradient or audio spectrum, one colour per pixel.
+  - Flash the firmware first: see the CONDUYT project for one-click flashing.
 
 ### `http-request` (HTTP Request)
 

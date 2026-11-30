@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 340 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 341 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -361,6 +361,7 @@ the full reference.
 ### Connectivity
 
 - `ble`: Bluetooth Low Energy communication (Web Bluetooth API)
+- `conduyt-board`: Drives a microcontroller running CONDUYT firmware over USB: pins, sensors, a servo and NeoPixels.
 - `http-request`: Make HTTP/REST API requests with optional template support
 - `midi-output`: Send MIDI messages to devices
 - `mqtt`: MQTT pub/sub messaging using ConnectionManager

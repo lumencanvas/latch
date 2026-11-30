@@ -34,6 +34,7 @@
 - **Open File and Save File:** open a file from your computer as text, JSON, bytes or a URL, and save data back to a file you choose (in place in Chrome, Edge and the desktop app; as a download elsewhere).
 - **Store:** remember a value by name across reloads and restarts, per flow or shared by all flows.
 - **Catch Errors:** fires once when a node reports an error (and when it clears), with the message and which node, for every node or chosen ones.
+- **CONDUYT Board:** drive a microcontroller running CONDUYT firmware over USB: an output pin (on/off or PWM), an input pin or sensor, a servo and a NeoPixel strip.
 - **Palette:** nodes appear in every section they belong to (Audio Output under Outputs and Audio, and so on); the CV nodes that sat under Visual are now under OpenCV.
 - **Desktop app top bar** no longer runs off the right edge on macOS: it now narrows by its own width, which leaves room for the window buttons.
 - **Webcam** now turns the camera off when the flow stops or the last Webcam node is deleted or turned off (it used to stay on, camera light included).
