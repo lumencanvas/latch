@@ -81,6 +81,7 @@ const executor = (ctx: ExecutionContext) => {
         s.starting = false
         s.error = "audio hasn't started: play something first"
         s.retryAt = performance.now() + 2000 // not every frame
+        s.queued = [] // presses that couldn't take effect shouldn't fire seconds later on a retry
       },
     )
   }

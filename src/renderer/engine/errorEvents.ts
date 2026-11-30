@@ -29,8 +29,18 @@ const recent: NodeErrorEvent[] = []
 const MAX_RECENT = 200
 let seq = 0
 
-/** Called by the engine after each node runs: its error now (null = none). */
-export function reportNodeError(nodeId: string, message: string | null, info: { node?: string; type?: string } = {}): void {
+type ErrorInfo = { node?: string; type?: string }
+
+/**
+ * Would reporting `message` for this node be a change? The engine asks this for every node on
+ * every frame, so it allocates nothing; only a change goes on to `reportNodeError`.
+ */
+export function errorChanged(nodeId: string, message: string | null): boolean {
+  return (current.get(nodeId)?.message ?? null) !== message
+}
+
+/** A node's error now (null = none); only a change becomes an event. */
+export function reportNodeError(nodeId: string, message: string | null, info: ErrorInfo = {}): void {
   const previous = current.get(nodeId)?.message ?? null
   if (previous === message) return
   const node = info.node || info.type || nodeId
@@ -60,6 +70,13 @@ export function latestErrorSeq(): number {
   return seq
 }
 
+/** The last event before this run began (Play): readers start here, so a node that errors in the
+ *  first frame, before a Catch Errors has run, is still caught. */
+let runStart = 0
+export function errorRunStartSeq(): number {
+  return runStart
+}
+
 /** Nodes with an error right now. */
 export function currentNodeErrors(): ReadonlyMap<string, CurrentError> {
   return current
@@ -69,5 +86,5 @@ defineLifecycle({
   label: 'error-events',
   // A deleted node's error is gone (no event: nothing is there to clear).
   gc: (valid) => { for (const id of [...current.keys()]) if (!valid.has(id)) current.delete(id) },
-  disposeAll: () => { current.clear(); recent.length = 0 },
+  disposeAll: () => { current.clear(); recent.length = 0; runStart = seq },
 })

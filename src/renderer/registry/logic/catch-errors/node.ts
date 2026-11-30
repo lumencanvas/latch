@@ -3,7 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
-import { currentNodeErrors, errorEventsSince, latestErrorSeq } from '@/engine/errorEvents'
+import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/errorEvents'
 import { errorFilter } from './logic'
 
 interface CatchState {
@@ -51,8 +51,8 @@ const definition: NodeDefinition = {
 
 const executor = (ctx: ExecutionContext) => {
   const s = catchState.getOrCreate(ctx.nodeId, () => {
-    // Start from errors already present, without firing for them.
-    return { seq: latestErrorSeq(), message: '', node: '', nodeId: '' }
+    // From the start of this run: an error raised in the first frame, before this node ran, counts.
+    return { seq: errorRunStartSeq(), message: '', node: '', nodeId: '' }
   })
   const watch = errorFilter(ctx.str('nodes', ''))
   let caught = false

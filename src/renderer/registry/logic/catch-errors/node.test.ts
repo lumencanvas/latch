@@ -21,11 +21,12 @@ describe('error events + catch-errors (Catch Errors)', () => {
     expect([d.get('cleared'), d.get('active'), d.get('trigger')]).toEqual([1, 0, 0])
   })
 
-  it('watches chosen nodes by name, type or id, and counts errors that were already there', async () => {
+  it('watches chosen nodes by name, type or id, and catches errors raised before it first ran', async () => {
+    // Same run, earlier in the first frame (another node ran first): still caught.
     reportNodeError('s1', 'bad shader', { node: 'Shader', type: 'shader' })
     reportNodeError('h1', 'offline', { node: 'Fetch', type: 'http-request' })
     const [o] = await runFrames(spec, [{ controls: { nodes: 'http-request' } }], 'c2')
-    expect([o.get('active'), o.get('trigger')]).toEqual([1, 0]) // present before: counted, not fired
+    expect([o.get('active'), o.get('trigger'), o.get('node')]).toEqual([1, 1, 'Fetch'])
     reportNodeError('s1', 'still bad', { node: 'Shader', type: 'shader' })
     const [p] = await runFrames(spec, [{ controls: { nodes: 'http-request' } }], 'c2')
     expect(p.get('trigger')).toBe(0)
