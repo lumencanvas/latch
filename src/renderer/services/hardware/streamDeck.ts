@@ -6,7 +6,7 @@
  * and images are sent only when they change, at most one panel update at a time.
  */
 import { defineLifecycle } from '@/engine/nodeState'
-import { resourceAlive, resourceKey } from '@/services/flowOfNode'
+import { resourceAlive, resourceKey, resourceKeyAsync } from '@/services/flowOfNode'
 
 type Lib = typeof import('@elgato-stream-deck/webhid')
 type Deck = Awaited<ReturnType<Lib['requestStreamDecks']>>[number]
@@ -71,8 +71,8 @@ async function adopt(key: string, deck: Deck): Promise<DeckHandle> {
 
 /** Ask for a deck (call inside a click). Null when cancelled. */
 export async function chooseDeck(nodeId: string): Promise<DeckHandle | null> {
-  const key = resourceKey(nodeId)
-  if (!key) throw new Error('the flow is still loading: try again')
+  const key = await resourceKeyAsync(nodeId)
+  if (!key) throw new Error("this node isn't in a flow")
   const { requestStreamDecks } = await load()
   const found = await requestStreamDecks()
   if (!found.length) return null

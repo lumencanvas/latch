@@ -104,6 +104,7 @@ const definition: NodeDefinition = {
     { id: 'recording', type: 'boolean', label: 'Recording' },
     { id: 'seconds', type: 'number', label: 'Seconds', description: 'Length of the take so far' },
     { id: 'file', type: 'string', label: 'File', description: 'The last saved file\'s name' },
+    { id: 'take', type: 'data', label: 'Last take', description: 'The recording itself (a Blob): into FFmpeg Convert for MP4 or GIF, or Save File' },
     { id: 'done', type: 'trigger', label: 'Done', description: 'Fires when a take has been saved' },
     { id: 'status', type: 'string', label: 'Status' },
   ],
@@ -218,6 +219,7 @@ const executor = (ctx: ExecutionContext) => {
     ['recording', !!s.take],
     ['seconds', s.take ? (performance.now() - s.take.startedAt) / 1000 : 0],
     ['file', s.lastName],
+    ['take', s.last?.blob ?? null],
     ['done', done ? TRIGGER : 0],
     ['status', s.status],
   ])

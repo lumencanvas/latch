@@ -37,6 +37,7 @@
 - **CONDUYT Board:** drive a microcontroller running CONDUYT firmware over USB: an output pin (on/off or PWM), an input pin or sensor, a servo and a NeoPixel strip.
 - **Stream Deck:** Elgato Stream Deck keys as triggers, with colours or a live image shown across the keys.
 - **Four new examples:** Pattern Garden (a text melody with visuals that follow the sound and Key Detect naming its key), A Year of Weather (a table of temperatures played as a melody), Crushed Strings (a bitcrusher written in Audio Code) and Loop Station (an arpeggio that records itself into the Looper).
+- **FFmpeg nodes (new category):** Convert (MP4, WebM, GIF, MP3, WAV), Trim and Probe, running ffmpeg.wasm in the browser and desktop app; FFmpeg downloads once on first use. Record Video gains a Last take output, and a GIF Maker example records your visuals into a GIF.
 - **Palette:** nodes appear in every section they belong to (Audio Output under Outputs and Audio, and so on); the CV nodes that sat under Visual are now under OpenCV.
 - **Desktop app top bar** no longer runs off the right edge on macOS: it now narrows by its own width, which leaves room for the window buttons.
 - **Webcam** now turns the camera off when the flow stops or the last Webcam node is deleted or turned off (it used to stay on, camera light included).

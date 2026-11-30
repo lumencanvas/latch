@@ -12,7 +12,7 @@ Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
 **Resume here (2026-11-30, at b85a49d):** Phases 0–3 done and audited; Phase 4: 4.1–4.3 done. Next:
-Maintainer decisions 2026-11-30: 4.6 DMX skipped for now; 4.8 FFmpeg uses the GPL core ("just include it"). Next: 4.8, then Phase 5. 342 nodes. Per item: verify the plan
+Maintainer decisions 2026-11-30: 4.6 DMX skipped for now; 4.8 FFmpeg uses the GPL core ("just include it"). 4.8 first nodes done; next Phase 5. 345 nodes. Per item: verify the plan
 against the code, co-located tests, `npm run typecheck` + lint + `npm run test:unit` (commit only
 when all three are clean), `npm run docs:nodes` + `docs:llm`, bump the README/CLAUDE.md count, a
 Chrome-tab check (drop, wire, play, stop, delete; clean up the test flow from the store, then
@@ -288,6 +288,10 @@ the maintainer's hands/ears: listed under each phase below.
   - A library's connect() may open a port before its handshake: close on failure.
   - Someone else may be using LATCH in another window of the same Chrome profile (flows appear in
     IndexedDB mid-session): only ever delete flows by the exact names the checks created.
+- **4.8 FFmpeg first nodes done** (Convert, Trim, Probe; GIF Maker example). The GPL core loads from
+  jsdelivr into Cache Storage on first use (~31 MB). Pickers now await the flows store
+  (`resourceKeyAsync`), so the first button click after a reload works (found by the example).
+  Next: Phase 5 (3D), or the rest of 4.8 (frames-to-video, command) if wanted.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

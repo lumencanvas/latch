@@ -1,0 +1,15 @@
+FFmpeg (ffmpeg.wasm core, @ffmpeg/core 0.12.10)
+
+LATCH's FFmpeg nodes run FFmpeg compiled to WebAssembly. That core is NOT part of LATCH's own
+files: the browser or desktop app downloads it from
+https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/ the first time an FFmpeg node runs, and keeps
+it in the browser's cache. It is licensed GPL-2.0-or-later (it includes x264), separately from
+LATCH, which is MIT.
+
+Licence: GNU General Public License, version 2 or (at your option) any later version.
+Full text: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+Source code of the build: https://github.com/ffmpegwasm/ffmpeg.wasm (and https://ffmpeg.org,
+https://www.videolan.org/developers/x264.html for the libraries it includes).
+
+The JavaScript wrapper LATCH bundles, @ffmpeg/ffmpeg and @ffmpeg/util, is MIT-licensed and listed
+with the other npm packages.

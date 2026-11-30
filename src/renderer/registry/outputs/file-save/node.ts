@@ -112,9 +112,11 @@ export default defineNode({
       const name = String(controls?.fileName ?? 'latch-data.json').trim() || 'latch-data.json'
       const f = String(controls?.format ?? 'auto')
       const cur = latestSave(nodeId)
-      if (cur?.data === undefined) return 'Nothing to save yet: play the flow so Data arrives, then choose the file'
-      const t = await chooseAndSave(nodeId, toBlob(cur.data, f === 'text' || f === 'json' ? f : 'auto'), name)
+      // No Data yet (chosen before Play): pick the file now, write it on the first Save.
+      const empty = cur?.data === undefined
+      const t = await chooseAndSave(nodeId, empty ? new Blob([]) : toBlob(cur.data, f === 'text' || f === 'json' ? f : 'auto'), name)
       if (!t) return 'No file chosen'
+      if (empty && t.handle) return `Will save to ${t.name}`
       return t.handle ? `Saving to ${t.name}` : `Downloaded ${t.name} (this browser can't save in place)`
     },
   },

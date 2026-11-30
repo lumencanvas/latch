@@ -63,8 +63,9 @@ describe('file-save (Save File)', () => {
     expect(await h.saves.at(-1)!.text).toBe('d')
   })
 
-  it('Choose file… while stopped saves the last Data, and says so when there is none yet', async () => {
-    expect(await spec.actions!.choose('s5', { fileName: 'x.txt' })).toMatch(/Nothing to save yet/)
+  it('Choose file… before any Data picks the file (empty, never "null"), and while stopped saves the last Data', async () => {
+    expect(await spec.actions!.choose('s5', { fileName: 'x.txt' })).toBe('Will save to x.txt')
+    expect(await h.saves.at(-1)!.text).toBe('')
     await runFrames(spec, [{ inputs: { data: 'kept' } }], 's5')
     resetNodeState() // Stop
     expect(await spec.actions!.choose('s5', { fileName: 'x.txt' })).toBe('Saving to x.txt')

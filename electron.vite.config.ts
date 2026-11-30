@@ -36,7 +36,7 @@ export default defineConfig({
     },
   },
   renderer: {
-    optimizeDeps: { exclude: ['bellows-voice'] }, // see vite.config.ts
+    optimizeDeps: { exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util'] }, // see vite.config.ts
     root: resolve(__dirname, 'src/renderer'),
     publicDir: resolve(__dirname, 'public'),
     plugins: [vue(), ...licenses.plugins], // + THIRD_PARTY_LICENSES.txt, see vite.config.ts

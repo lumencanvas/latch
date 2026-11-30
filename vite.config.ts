@@ -41,7 +41,8 @@ export default defineConfig({
   // bellows-voice must not be pre-bundled: Vite would fold its own copy of
   // bellowsjs into it, and that copy can't see the kernel/plugin LATCH booted.
   optimizeDeps: {
-    exclude: ['bellows-voice'],
+    // @ffmpeg/ffmpeg builds its worker with new URL('./worker.js', import.meta.url): it must not be pre-bundled.
+    exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util'],
   },
   build: {
     outDir: 'dist/web',

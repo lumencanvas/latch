@@ -44,6 +44,15 @@ export const EXTRA_NOTICES: readonly ExtraNotice[] = [
     homepage: 'https://www.npmjs.com/package/bellows-voice',
     file: 'public/THIRD_PARTY_NOTICES.md',
   },
+  {
+    // Fetched at runtime by the FFmpeg nodes, not bundled (node parity plan 4.8; the maintainer chose
+    // the standard GPL build). Listed so the app says what it downloads and under which licence.
+    name: 'FFmpeg (ffmpeg.wasm core, downloaded on first use)',
+    version: '0.12.10',
+    license: 'GPL-2.0-or-later',
+    homepage: 'https://github.com/ffmpegwasm/ffmpeg.wasm',
+    file: 'scripts/licenses/ffmpeg-core-notice.txt',
+  },
 ]
 
 /**

@@ -9,7 +9,7 @@
  */
 import { defineLifecycle } from '@/engine/nodeState'
 import { saveFile } from '@/services/capture/recorder'
-import { resourceAlive, resourceKey } from '@/services/flowOfNode'
+import { resourceAlive, resourceKey, resourceKeyAsync } from '@/services/flowOfNode'
 
 type Fsa = typeof import('browser-fs-access')
 let fsa: Promise<Fsa> | null = null
@@ -26,10 +26,10 @@ export function preloadFileAccess(): void {
 /** Where in-place saving exists (Chrome, Edge, the desktop app); elsewhere Save downloads. */
 export const canSaveInPlace = () => typeof window !== 'undefined' && 'showSaveFilePicker' in window
 
-/** A node's key (flow + node; see flowOfNode.ts), or an error when its flow isn't known yet. */
-function keyOf(nodeId: string): string {
-  const key = resourceKey(nodeId)
-  if (!key) throw new Error('the flow is still loading: try again')
+/** A node's key (flow + node; see flowOfNode.ts), for the pickers. */
+async function keyOf(nodeId: string): Promise<string> {
+  const key = await resourceKeyAsync(nodeId)
+  if (!key) throw new Error("this node isn't in a flow")
   return key
 }
 
@@ -96,7 +96,7 @@ function keep(key: string, request: number, f: OpenedFile): void {
 
 /** Ask for a file (call inside a click) and read it. Null when the person cancels. */
 export async function openFile(nodeId: string, accept: string): Promise<OpenedFile | null> {
-  const key = keyOf(nodeId)
+  const key = await keyOf(nodeId)
   const request = ++requestSeq
   requests.set(key, request)
   const { fileOpen } = await lib()
@@ -175,7 +175,7 @@ export function latestSave(nodeId: string): { data: unknown; fileName: string; f
 
 /** Ask where to save (call inside a click) and write `blob` there. Null when cancelled. */
 export async function chooseAndSave(nodeId: string, blob: Blob, fileName: string): Promise<SaveTarget | null> {
-  keyOf(nodeId)
+  const key = await keyOf(nodeId)
   const { fileSave } = await lib()
   const ext = fileName.includes('.') ? fileName.slice(fileName.lastIndexOf('.')) : ''
   let handle: FileSystemFileHandle | null
@@ -186,7 +186,7 @@ export async function chooseAndSave(nodeId: string, blob: Blob, fileName: string
     throw e
   }
   const t = { handle, name: handle?.name ?? fileName }
-  targets.set(keyOf(nodeId), t)
+  targets.set(key, t)
   return t
 }
 

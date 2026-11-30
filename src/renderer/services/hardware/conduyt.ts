@@ -8,7 +8,7 @@
  * winning, so a slider moving every frame doesn't flood the link.
  */
 import { defineLifecycle } from '@/engine/nodeState'
-import { resourceAlive, resourceKey } from '@/services/flowOfNode'
+import { resourceAlive, resourceKey, resourceKeyAsync } from '@/services/flowOfNode'
 
 type Sdk = typeof import('conduyt-js')
 /** Web Serial isn't in this project's DOM types: the little we use of it. */
@@ -27,8 +27,8 @@ const closing = new Map<string, Promise<void>>()
 export async function chooseBoardPort(nodeId: string): Promise<boolean> {
   const serial = (navigator as Navigator & { serial?: Serial }).serial
   if (!serial) throw new Error('Web Serial needs Chrome, Edge or the desktop app')
-  const key = resourceKey(nodeId)
-  if (!key) throw new Error('the flow is still loading: try again')
+  const key = await resourceKeyAsync(nodeId)
+  if (!key) throw new Error("this node isn't in a flow")
   try {
     ports.set(key, await serial.requestPort())
     return true

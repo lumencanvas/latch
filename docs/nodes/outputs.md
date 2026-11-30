@@ -226,6 +226,7 @@ Records what LATCH shows to a file. With nothing wired it records the output tha
 | `recording` | `boolean` | Recording |
 | `seconds` | `number` | Seconds: Length of the take so far |
 | `file` | `string` | File: The last saved file's name |
+| `take` | `data` | Last take: The recording itself (a Blob): into FFmpeg Convert for MP4 or GIF, or Save File |
 | `done` | `trigger` | Done: Fires when a take has been saved |
 | `status` | `string` | Status |
 

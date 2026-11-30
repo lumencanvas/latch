@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 342 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 345 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1163,6 +1163,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
+- **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
 ## Debug nodes (`debug`)
 
@@ -1739,6 +1740,7 @@ Also listed under `visual` in the palette.
   - `recording` boolean
   - `seconds` number: Length of the take so far
   - `file` string: The last saved file's name
+  - `take` data: The recording itself (a Blob): into FFmpeg Convert for MP4 or GIF, or Save File
   - `done` trigger: Fires when a take has been saved
   - `status` string
 - Controls:
@@ -8620,4 +8622,78 @@ Publishes a value to a named channel that any Receive node can pick up. Use it t
 - Tips:
   - Disable "Send on Change" and use the trigger input when you need precise control over timing.
   - Pair with multiple Receive nodes to broadcast one value to many places at once.
+
+## FFmpeg nodes (`ffmpeg`)
+
+### `ffmpeg-convert` (FFmpeg Convert)
+
+Converts a video or sound file with FFmpeg, right in the browser or desktop app: Record Video's WebM into an MP4 that plays everywhere, any clip into an animated GIF (with a proper palette), or just the sound as MP3 or WAV. The first FFmpeg node to run downloads FFmpeg (about 31 MB, once; it is kept for next time). Long or large videos take a while: Progress shows how far it is.
+
+- Inputs:
+  - `source` any: A file (Open File, Record Video's Last take) or a URL
+  - `run` trigger: Run now (with Auto on it also runs when Source changes)
+- Outputs:
+  - `file` data: The result (a Blob): into Save File, or another FFmpeg node
+  - `url` string: The result for Video Player, Audio Player or image nodes
+  - `progress` number: 0–1
+  - `busy` boolean
+  - `done` trigger
+  - `status` string
+  - `error` string
+- Controls:
+  - `preset` (select; default `mp4`; one of `mp4` (MP4 video (H.264)), `webm` (WebM video (VP8)), `gif` (Animated GIF), `mp3` (MP3 audio), `wav` (WAV audio))
+  - `width` (number; default `0`; 0 to 3840): 0 keeps the size (GIF: 480)
+  - `fps` (number; default `0`; 0 to 60): 0 keeps it (GIF: 12)
+  - `auto` (toggle; default `true`)
+- Tips:
+  - Record Video's Last take into Source and File into Save File gives you an MP4 of your piece.
+  - Width 480 and Frame rate 12 make a GIF small enough to share.
+  - MP3 pulls the soundtrack out of a video.
+
+### `ffmpeg-probe` (FFmpeg Probe)
+
+Reads a video or sound file's description with FFmpeg: how long it is, its size and frame rate, and which codecs it uses. Handy before trimming (Duration sets the end) or to check what a recording produced.
+
+- Inputs:
+  - `source` any: A file (Open File, Record Video's Last take) or a URL
+  - `run` trigger: Run now (with Auto on it also runs when Source changes)
+- Outputs:
+  - `duration` number
+  - `width` number
+  - `height` number
+  - `fps` number
+  - `video` string
+  - `audio` string
+  - `done` trigger
+  - `status` string
+  - `error` string
+- Controls:
+  - `auto` (toggle; default `true`)
+- Tips:
+  - Duration into FFmpeg Trim's End (minus a few seconds) cuts the tail off.
+  - Check Video codec before converting: an MP4 that is already H.264 may not need it.
+
+### `ffmpeg-trim` (FFmpeg Trim)
+
+Cuts a clip down to the part between Start and End. By default it copies the video and sound without re-encoding, which is instant but starts at the nearest keyframe; turn on Exact cut for a frame-exact start (re-encoded, slower). The result keeps the source's format.
+
+- Inputs:
+  - `source` any: A file (Open File, Record Video's Last take) or a URL
+  - `run` trigger: Run now (with Auto on it also runs when Source changes)
+- Outputs:
+  - `file` data: The result (a Blob): into Save File, or another FFmpeg node
+  - `url` string: The result for Video Player, Audio Player or image nodes
+  - `progress` number: 0–1
+  - `busy` boolean
+  - `done` trigger
+  - `status` string
+  - `error` string
+- Controls:
+  - `start` (number; default `0`; 0 to …)
+  - `end` (number; default `0`; 0 to …): 0 = to the end
+  - `exact` (toggle; default `false`): Re-encode for a frame-exact start (slower); off cuts instantly at the nearest keyframe
+  - `auto` (toggle; default `true`)
+- Tips:
+  - Trim a long recording, then Convert it to a GIF.
+  - Exact cut matters for short clips: keyframes can be a few seconds apart.
 

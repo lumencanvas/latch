@@ -39,8 +39,9 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Subflows](./subflows.md) | 2 | Create reusable node groups with custom inputs and outputs in LATCH. |
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
+| [FFmpeg](./ffmpeg.md) | 3 | FFmpeg nodes in LATCH. |
 
-**Total: 342 nodes in 19 categories.**
+**Total: 345 nodes in 20 categories.**
 
 ## Node Categories
 
@@ -480,6 +481,14 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |------|-------------|
 | [Receive](./messaging.md#receive) | Receive values from a named channel |
 | [Send](./messaging.md#send) | Send values to a named channel |
+
+### [FFmpeg](./ffmpeg.md)
+
+| Node | Description |
+|------|-------------|
+| [FFmpeg Convert](./ffmpeg.md#ffmpeg-convert) | Converts video and audio: WebM to MP4, any video to GIF, or the sound out as MP3 or WAV. |
+| [FFmpeg Probe](./ffmpeg.md#ffmpeg-probe) | Tells you what a video or sound file is: length, size, frame rate and codecs. |
+| [FFmpeg Trim](./ffmpeg.md#ffmpeg-trim) | Cuts a video or sound file down to a start and end time. |
 
 <!-- END GENERATED CATALOG -->
 

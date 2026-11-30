@@ -53,6 +53,19 @@ export function resourceAlive(key: string): boolean {
   return !!flow?.nodes.some((n) => n.id === key.slice(i + 1))
 }
 
+/**
+ * resourceKey for code that can wait (the pickers behind node buttons): loads the flows store if
+ * nothing has asked for it yet, so the first click after a reload works. The app has already loaded
+ * the module, so this settles at once and the click's user activation survives.
+ */
+export async function resourceKeyAsync(nodeId: string): Promise<string | null> {
+  if (!flows) {
+    const m = await import('@/stores/flows')
+    flows ??= m.useFlowsStore() as unknown as FlowsLike
+  }
+  return resourceKey(nodeId)
+}
+
 /** Test seam: use a plain object as the flows store. */
 export function __setFlowsForTest(fake: FlowsLike | null): void {
   flows = fake
