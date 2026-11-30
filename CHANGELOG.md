@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.7.1: security and data fixes, CONDUYT fixes, palette essentials
+
 - **Security fix: scenes and presets can no longer change code.** A flow file opened with code
   disabled could still carry JavaScript for an Expression node in a scene or preset, and recalling it
   (by hand or from a Scene Morph) replaced the expression and turned the node back on. Scenes and

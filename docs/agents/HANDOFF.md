@@ -6,9 +6,38 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-11-30 (latest): 1.7.1 built on `post-1.7`, waiting for the go (local, not pushed)
+
+**Resume here.** The maintainer approved `plans/ROADMAP_2026-12.md` ("do whatever you think is
+best"); decisions taken are in its §6. **1.7.1 is ready**: version 1.7.1, CHANGELOG titled, gates
+green (typecheck, lint 0 errors, 3980 tests). To ship, on the maintainer's word only: push
+`post-1.7`, PR "Release 1.7.1", squash-merge (deploys latch.design), tag `v1.7.1` (desktop build).
+- 515578f **security:** scenes/presets could carry Expression code past the import trust prompt and
+  clear `_codeDisabled` (Expression's source is a `text` control). `isPresettable(c, nodeType)` now
+  drops every `CODE_NODE_TYPES` source; `tests/unit/registry/code-node-sources.test.ts` pins each
+  code node's source key. Mutation-checked.
+- 0624396 **two tabs:** Save and the post-import save write only dirty flows (`saveChangedFlows`);
+  imports mark their flows dirty. Cross-tab sync (BroadcastChannel + tombstones) is 1.8.0.
+- 91b3387 **FFmpeg:** core pinned by SHA-256 + size (npm tarball = jsdelivr metadata; live download
+  checked in Chrome); loads carry a generation so a reset mid-download stops that FFmpeg.
+  `__setCoreFetchForTest` seam.
+- 97628d0 **CONDUYT** (from firmware source; needs a board): module replies decoded from the trailing
+  bytes (`moduleReplyData`), stepper arrivals from raw `MOD_EVENT`s (`stepperArrival`, board's
+  `stepperDone` counter), pushed datastream values kept (`datastreamValue`), read/mode errors
+  surfaced with the board's analog pins (`explainReadError`), `close()` drains the queue up to
+  `CLOSE_DRAIN_MS`, NeoPixel resends after brightness, legacy watch ends with Built-in pins off.
+  A0 is deliberately NOT remapped (HELLO can't say which pin it is). Board-level tests drive
+  `openBoard` with a scripted SDK: `tests/unit/services/hardware/conduyt-board.test.ts`.
+- 6352c82 Render 3D effect key without near/far (GTAO/Bokeh read them per render).
+- R4 (tab switch while playing) verified as design, not a bug: the engine runs only the active flow.
+- Drafts for the maintainer: `handoff/DRAFTS_2026-11-30.md` (issue #1 reply, CONDUYT upstream note).
+- Gate script used this session: typecheck + `lint:check` + `vitest run`, commit only when all pass.
+
+**Next:** after shipping, 1.8.0 item 1: wire per-node migration (roadmap §4).
+
 ## 2026-11-30 (later): Review and one roadmap (branch `post-1.7`, local, not pushed)
 
-**Resume here: read `docs/agents/plans/ROADMAP_2026-12.md` first.** It is the plan of record: status
+**(Superseded by the entry above.)** `docs/agents/plans/ROADMAP_2026-12.md` is the plan of record. It is the plan of record: status
 of every older roadmap item checked against the code, a ranked bug list, releases 1.7.1 → 1.12.0, what
 is cut or deferred, and 15 decisions waiting on the maintainer. No feature work until the plan is
 approved. Gates on `post-1.7`: typecheck clean, 3961 tests pass, lint 0 errors. Chrome: essentials,

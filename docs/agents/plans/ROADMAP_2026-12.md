@@ -14,6 +14,12 @@ what is left, in what order, and what the maintainer has to decide.
 
 Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
 
+> **Status (2026-11-30, later):** the maintainer approved the plan ("do whatever you think is
+> best"); the decisions taken on that are in §6. **1.7.1 is built on `post-1.7`** (version bumped,
+> CHANGELOG titled, all gates green) and waits only for the maintainer's word to push, merge (which
+> deploys latch.design) and tag. Drafts for the issue #1 reply and the CONDUYT upstream note are in
+> `docs/agents/handoff/DRAFTS_2026-11-30.md`. Next: 1.8.0, starting with per-node migration.
+
 ---
 
 ## 1. Review: what is done, verified
@@ -60,7 +66,7 @@ check:
 | R1 | **High (security)** | **Scenes and presets can carry Expression code past the import trust prompt and re-enable it.** `isPresettable` (`utils/presets.ts:27-29`) drops only `type: 'code'` controls, but Expression's source is `type: 'text'` (`registry/code/expression/node.ts:24`). A scene recall writes it through `flows.updateNodeData` (`stores/presets.ts:159-160`), which deletes `_codeDisabled` whenever a code node's code key changes (`stores/flows.ts:613-621`). A file with a harmless Expression, a scene holding other JS, and a Scene Morph whose `recall` fires on Play runs that JS even when the person chose "open with code disabled". The trust prompt previews only the stored source (`flowTrust.ts:101`). | **confirmed** by reading the full path |
 | R2 | Medium | Stop during FFmpeg's first download leaks an ffmpeg instance (worker + WASM) and still runs the cancelled job (`services/media/ffmpeg.ts:88-93,183,217-221`). | plausible, not re-traced |
 | R3 | Medium | FFmpeg core loads from jsdelivr pinned by version but with no hash check (`ffmpeg.ts:14,44-48,109-112`); it runs in a worker on LATCH's origin. Fix: pin SHA-256 of both files. | confirmed no integrity check |
-| R4 | Medium-low | Switching flow tabs while playing GCs the previous flow's nodes: output windows close, recordings stop, FFmpeg jobs cancel (`ExecutionEngine.updateGraph:349-365`, `output/windows.ts:331-335`, `capture/outputRecording.ts:69-71`). | plausible, not re-traced |
+| R4 | (design) | Switching flow tabs while playing GCs the previous flow's nodes: output windows close, recordings stop (and save), FFmpeg jobs cancel (`ExecutionEngine.updateGraph:349-365`). | **verified, not a bug as such:** the engine runs only the active flow (`useExecutionEngine.ts` syncs `activeFlow` on every change), so a tab switch while playing swaps the running graph and releases the old flow like a Stop. Keeping its resources without running it would hang notes and leave cameras on. Whether several flows should play at once is a design question (§5). |
 | R5 | Low | PNG-sequence zip can peak near 3 GB at the 1 GB frame cap (`capture/pngSequence.ts:48-53,82`). | estimate |
 | R6 | Low | Stream Deck keys can stay lit after Stop/delete; presses queued while stopped fire on next Play (`services/hardware/streamDeck.ts:141-161`). | needs hardware |
 | R7 | Low | Store's per-flow scope keys on the flow id, not the per-session token, so values outlive a deleted flow and pass to a re-import with that id (`services/data/store.ts:37-39`). | plausible |
@@ -150,28 +156,38 @@ work; then what the audience uses most; then breadth.
 
 | # | Item | Kind | Size | Where |
 |---|---|---|---|---|
-| 0 | **Scenes/presets smuggle Expression code past the import trust prompt** (R1). Fix: `isPresettable` / `safeSceneRow` drop the code key of every type in `CODE_NODE_TYPES`, plus a test that a scene can't change an Expression's source or clear `_codeDisabled`. | security | S | `utils/presets.ts:27` |
-| 1 | **Two tabs lose deletes and can overwrite edits.** No cross-tab coordination; `saveAllFlows` (`composables/usePersistence.ts:207`, called on Save and after every import via `useFlowLibrary.ts:30`) writes every in-memory flow, so a stale tab resurrects deleted flows and can overwrite newer edits. | data loss | M | persistence |
+| 0 | ✅ 1.7.1 (515578f). **Scenes/presets smuggle Expression code past the import trust prompt** (R1). Fix: `isPresettable` / `safeSceneRow` drop the code key of every type in `CODE_NODE_TYPES`, plus a test that a scene can't change an Expression's source or clear `_codeDisabled`. | security | S | `utils/presets.ts:27` |
+| 1 | ½ ✅ 1.7.1 (0624396: Save writes only changed flows; sync between tabs is 1.8.0). **Two tabs lose deletes and can overwrite edits.** No cross-tab coordination; `saveAllFlows` (`composables/usePersistence.ts:207`, called on Save and after every import via `useFlowLibrary.ts:30`) writes every in-memory flow, so a stale tab resurrects deleted flows and can overwrite newer edits. | data loss | M | persistence |
 | 2 | **Per-node migration unwired.** Saves stamp `version: 1` (`stores/flows.ts:115`), the load resolver returns `{ version: 1 }` for every type (`:185`), IndexedDB restore never migrates. Any node whose data shape changes silently breaks old flows (bit 1.7.0). Blocks 5.3, 5.5 and any control rename. | latent data loss, blocker | M | `stores/flows.ts`, `usePersistence.ts`, `fileFormat.ts` |
 | 3 | **CONDUYT Board legacy pins (1.7.0 regression).** Fixed on `post-1.7` (e8b57dd), unreleased. | broken shipped | done | `utils/legacyNodeData.ts` |
-| 4 | **CONDUYT DHT and Encoder decode from the wrong offset** (SDK vs firmware). Encoder 256× too large, DHT garbage; stepper Arrived only fires for module 0. | broken shipped | S | `services/hardware/conduyt.ts`, audit item 3 |
-| 5 | **CONDUYT Analog/Digital In swallow errors; `A0` maps to pin 0** (Analog In's default reads 0 forever on an Uno). | broken shipped | S | `conduyt.ts:242,295` |
-| 6 | **CONDUYT Stop can drop hardware cleanup** (fixed 50 ms wait then close). Motors can keep running. | broken shipped, safety | S | `conduyt.ts` close path |
+| 4 | ✅ 1.7.1 (97628d0). **CONDUYT DHT and Encoder decode from the wrong offset** (SDK vs firmware). Encoder 256× too large, DHT garbage; stepper Arrived only fires for module 0. | broken shipped | S | `services/hardware/conduyt.ts`, audit item 3 |
+| 5 | ✅ 1.7.1 (97628d0). **CONDUYT Analog/Digital In swallow errors; `A0` maps to pin 0** (Analog In's default reads 0 forever on an Uno). Errors now reach the node and name the board's analog pins; **A0 is not remapped** (HELLO can't tell which pin it is; every rule tried reads the wrong pin on some board, see the CONDUYT note). Analog In's default stays `A0` because defaults aren't saved in flows: changing it waits for #2. | broken shipped | S | `conduyt.ts` |
+| 6 | ✅ 1.7.1 (97628d0). **CONDUYT Stop can drop hardware cleanup** (fixed 50 ms wait then close). Motors can keep running. | broken shipped, safety | S | `conduyt.ts` close path |
 | 7 | **Subflows are creatable but never run**, and instances have no ports. | broken shipped | L | `SUBFLOW_RUNTIME_2026-11.md` |
-| 8 | CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
-| 9 | Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
+| 8 | ✅ 1.7.1 (97628d0; Datastream now also keeps the values the firmware pushes). CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
+| 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
 | 10 | Desktop app stuck at 1.5.0 (no tags since). | distribution | XS (tags) | `release.yml` |
 | 11 | Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
 | 12 | Toolchain drift; ESLint 8 is EOL. | maintenance, blocker later | M–L | `package.json` |
-| 13 | FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
-| 14 | Tab switch while playing closes output windows and ends recordings (R4). Fix: GC only the flow being changed, or key these resources by `resourceKey` (flow+node). | broken shipped | S–M | `ExecutionEngine.ts:349-365` |
+| 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
+| 14 | Tab switch while playing releases the previous flow (R4): by design today; see §5 "several flows playing". | design | — | `ExecutionEngine.ts:349-365` |
 | 15 | Stream Deck keys lit after Stop (R6), Store scope key (R7), PNG zip memory (R5). | minor | XS–S each | see §1.4 |
 
 ---
 
 ## 4. The plan: releases
 
-### 1.7.1: hotfix and safety (~3 days)
+### 1.7.1: hotfix and safety (~3 days) — **built, waiting for the go to ship**
+
+Built on `post-1.7`: 515578f (scenes/presets), 0624396 (Save writes only changed flows), 91b3387
+(FFmpeg), 6352c82 (Render 3D key), 97628d0 (CONDUYT), plus the earlier Board legacy pins and palette
+essentials. Shipping = push `post-1.7`, PR "Release 1.7.1", squash-merge (deploys latch.design),
+then tag `v1.7.1` so the desktop app builds. **Hand tests owed** (no board here): Encoder count,
+DHT reading, Stepper Arrived, Analog In on an Uno with `A0` (expect the pin message) and `14`, Stop
+with a moving stepper and a lit strip, NeoPixel brightness 0 → up, Datastream on firmware that
+publishes a value.
+
+The original scope, for reference:
 
 Already on `post-1.7`: Board legacy pins (#3), palette essentials. Add, all LATCH-side (no CONDUYT
 repo change):
@@ -261,35 +277,33 @@ param diffing, later FFmpeg nodes, timeline (8.2) and record motion (8.3) after 
 | 4.6 | stays skipped | maintainer's earlier call |
 | Jul-23 D1 `pure` flags | hold | perf gain, but a semantics change across 45 nodes (decision 11) |
 | SFC → declarative `ui` migration | defer | no user-facing gain |
+| Several flows playing at once | design question, after 1.9 | Today the engine runs only the active flow; a tab switch while playing swaps the graph and releases the old flow (output windows close, takes are saved). Performers switching flows mid-show would want the old one to keep running or to crossfade. Needs an engine-per-flow or multi-graph design; scenes and Cue List cover much of the need meanwhile. |
+| Analog In default `A0` → a pin number | after #2 | Defaults aren't saved in flows, so changing one silently changes old flows; do it with a `migrate()` once migration is wired. |
 
 ---
 
-## 6. Decisions needed from the maintainer
+## 6. Decisions
 
-1. **1.7.1 scope:** ship the committed fixes plus the scene/preset code fix (#0), FFmpeg (#13),
-   tab-switch GC (#14), CONDUYT #4–#9 and the dirty-only save, as above? Or ship #0 with what's
-   committed now (fastest path for the security fix) and do the rest as 1.7.2?
-2. **Desktop releases:** tag `v1.7.1` (and back-tag `v1.6.0`/`v1.7.0`?) so the desktop app catches up
-   from 1.5.0; and tag every release from now on?
-3. **Issue #1 (Termux):** post a reply saying it's fixed since 1.3.0 (unverified on a device)? I can
-   draft it; posting is yours.
-4. **CONDUYT SDK vs firmware disagreement** (module-reply offset, stepper module id): workaround in
-   LATCH only (planned), and/or a fix in the CONDUYT repo? I won't touch that repo without your word.
-5. **Two-tab approach:** dirty-only writes + BroadcastChannel with tombstones (planned), or simpler:
-   one editing tab at a time via Web Locks, others read-only?
-6. **Subflows until 1.9.0:** leave creatable-but-dead (README says so), or hide "Create subflow"
-   until the runtime lands?
-7. **MIDI scope for 1.8.0:** messages + clock + learn first, files after (planned), or all of 2.4?
-8. **Standalone player:** single exported HTML file, a hosted `latch.design/play` link, or both? And
-   should a player ever run code nodes (Function, Audio Code) from someone else's flow?
-9. **Kiosk mode** (desktop autostart / restart on crash): wanted? It needs Electron changes no plan
-   covers yet.
-10. **Order after 1.9.0:** 3D (1.10) → characters (1.11) → AI (1.12) as planned, or AI or characters
-    first?
-11. **`pure` flags on ~45 data/string nodes** (Jul-23 D1): approve the semantics change?
-12. **Electron auto-update:** wanted, and from GitHub releases (update.electronjs.org)?
-13. **Leftover flows in the dev browser** (Env check, leak-check-2/3, Test Pattern, several Untitled):
-    delete them, or are some yours?
-14. **Tutorial system:** drop it, or the cheap "examples with step notes" form?
-15. Carried from the parity plan: host Kenney kits for Environment presets (5.2 note), the
-    "Characters" category (decision 6 there).
+The maintainer delegated these ("do whatever you think is best", 2026-11-30). Taken as below;
+anything outward-facing still waits for an explicit word (standing rule).
+
+| # | Decision | Taken |
+|---|---|---|
+| 1 | 1.7.1 scope | The full list (§4), built. |
+| 2 | Desktop releases | Tag every release from 1.7.1 on (`v1.7.1` right after the merge). No back-tags for 1.6.0/1.7.0: 1.7.1 supersedes them. **Pushing tags waits for the go.** |
+| 3 | Issue #1 | Reply drafted (`handoff/DRAFTS_2026-11-30.md`); **posting is the maintainer's.** |
+| 4 | CONDUYT SDK/firmware | LATCH-side workarounds only (built, tolerant of a future fix); upstream note drafted. **The CONDUYT repo is untouched.** |
+| 5 | Two tabs | Dirty-only writes (1.7.1) + BroadcastChannel with tombstones (1.8.0), as planned. |
+| 6 | Subflows until 1.9 | Leave as they are (README and CHANGELOG say they don't run yet); the runtime is 1.9.0's first item. |
+| 7 | MIDI scope | Messages + clock + learn in 1.8.0; MIDI files after. |
+| 8 | Standalone player | Default when it's built: both an exported HTML file and a `latch.design/play` route; code nodes from someone else's flow stay disabled unless the viewer trusts it (same rules as import). Revisit before building (security). |
+| 9 | Kiosk mode | Deferred: Electron changes beyond any plan need the maintainer's sign-off first. |
+| 10 | Order after 1.9 | 3D → characters → AI, as planned. |
+| 11 | `pure` flags on data/string nodes | Held: only with the dirty-equivalence golden extended to those nodes first. |
+| 12 | Electron auto-update | Yes, from GitHub releases, in the maintenance track once releases are tagged regularly. |
+| 13 | Leftover dev-browser flows | Left alone: some may be the maintainer's. |
+| 14 | Tutorial system | The cheap form later (step notes on "Start here" examples); no guided tour. |
+| 15 | Kenney kits / Characters category | No hosting of kits for now; a "Characters" drop-in category when Phase 6 starts (parity plan default). |
+
+**Still needs the maintainer:** the go to push, merge and tag 1.7.1; posting the issue #1 reply;
+whether to send the CONDUYT note upstream (or fix it there); kiosk mode; the hand tests above.
