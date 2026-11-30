@@ -550,6 +550,8 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - Effort: **S**.
 - **Done (2026-11-30), with E13:** `engine/errorEvents.ts` (`reportNodeError`, called by the engine after every node with its soft or thrown error; only changes become events, so a per-frame error is one event; `onNodeErrorChange`, `errorEventsSince`, `currentNodeErrors`; cleared on Stop, a deleted node's entry dropped by GC) and `logic/catch-errors`: Message, Node (label, else type), Node ID, Caught, Cleared, Errors now; Watch takes names, types or IDs (empty = all). Errors present before the node started count in Errors now but don't fire Caught; it ignores its own. Checked in Chrome: an HTML Select with selector `[` fired Caught once over a second with the message and "Scraper", Errors now 1, then Cleared on fixing it.
 
+**4.6: skipped for now (maintainer, 2026-11-30).** Not built; the CLASP change stays unrequested.
+
 **4.6 Show control through the CLASP bridge:**
 
 - **Upstream first,** in CLASP:
@@ -570,6 +572,10 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - Effort: **M** each.
 - **`conduyt-board` done (2026-11-30):** `services/hardware/conduyt.ts` (conduyt-js 1.0.0, MIT, loaded lazily) + `connectivity/conduyt-board` (also under Outputs and Inputs). Choose board… picks the port (requestPort needs a click); it stays for the session and Play reconnects without asking; the connection closes on Stop/delete (reads stopped, 50 ms settle, then disconnect, per the CONDUYT notes). One output pin (on/off or PWM), one input pin subscribed (analog polled at 50 Hz or digital on change; raw and 0–1), a servo (ConduytServo) and a NeoPixel strip (ConduytNeoPixel, one colour or one per pixel; at most one update running and one waiting). Commands go one at a time; writes only on change. NAKs read as plain reasons ("that pin does not exist on this board"). Tested against a fake device; checked in Chrome that the SDK loads and a failing port shows its error. **Needs a board:** connect, LED, pot on A0, servo, strip. Found on the way, not changed: the old `serial` node calls `requestPort()` from its executor, not a click, which Chrome may refuse outside the desktop app.
 - **`stream-deck` done (2026-11-30):** `services/hardware/streamDeck.ts` (@elgato-stream-deck/webhid 7.9.0, MIT, lazily) + `inputs/stream-deck` (also under Connectivity and Outputs). Choose Stream Deck… (WebHID needs a click; the desktop app's E3 HID chooser) keeps the deck open for the session; after a reload Play reopens the one deck the site may already use (checked every 3 s, not every frame: the first version polled per frame, 102 lookups in 2 s, caught in the browser check). Outputs Key down/up, Key, Held keys, Key count, Model; Key colors (one or per key, sent on change) or an Image texture spread across the panel (`probeTexture` at the panel's size, rows flipped, ≤15 fps); Stop blanks the keys, delete closes the deck. Rotary encoders and the Plus's touch strip are not mapped yet. Tested with a fake deck. **Needs a deck:** presses, colours, an image.
+
+**Examples for Phases 3–4 (maintainer request, 2026-11-30): done.** Pattern Garden (Note Pattern, Mixer, Noise, Audio Features, Audio Analyzer attack/release, Key Detect), A Year of Weather (CSV, Split, Batch), Crushed Strings (Audio Code, LFOs, Loudness), Loop Station (Looper with bar snapping, Note Pattern, Gate, Loudness). Each played in Chrome.
+
+**4.8 decision (maintainer, 2026-11-30): "just include it": use the standard GPL `@ffmpeg/core` (x264 included).** It is fetched at runtime (not bundled), and its GPL notice is added to THIRD_PARTY_LICENSES by hand.
 
 **4.8 FFmpeg nodes (investigate first; maintainer request, 2026-11-29).** A new `ffmpeg` category running ffmpeg compiled to WebAssembly (`@ffmpeg/ffmpeg`), in a worker, in the browser and the desktop app alike.
 

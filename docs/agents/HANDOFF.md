@@ -12,7 +12,7 @@ Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
 **Resume here (2026-11-30, at b85a49d):** Phases 0–3 done and audited; Phase 4: 4.1–4.3 done. Next:
-Phase 4 is done except 4.6 DMX (needs the maintainer's CLASP decision) and 4.8 FFmpeg (licence decision); next Phase 5. 342 nodes. Per item: verify the plan
+Maintainer decisions 2026-11-30: 4.6 DMX skipped for now; 4.8 FFmpeg uses the GPL core ("just include it"). Next: 4.8, then Phase 5. 342 nodes. Per item: verify the plan
 against the code, co-located tests, `npm run typecheck` + lint + `npm run test:unit` (commit only
 when all three are clean), `npm run docs:nodes` + `docs:llm`, bump the README/CLAUDE.md count, a
 Chrome-tab check (drop, wire, play, stop, delete; clean up the test flow from the store, then
@@ -273,6 +273,12 @@ the maintainer's hands/ears: listed under each phase below.
   before pressing Play (one Play ran the maintainer's own "Untitled Flow"; it was stopped at once,
   nothing changed). Anything that looks for devices from an executor must back off, not poll per
   frame.
+- **Examples (maintainer asked for genuinely interesting ones):** Pattern Garden, A Year of Weather,
+  Crushed Strings, Loop Station in `data/flow-snippets-gallery.ts`, each played in Chrome. Building
+  them found two real bugs (828beab): Tone's `addAudioWorkletModule` loads only the FIRST module per
+  context (now `services/audio/worklets.ts`), and the Looper dropped triggers while starting.
+  Lesson: check a new audio node in a page where another worklet node already ran. Snippet checks
+  (`starter-flows.test.ts`) catch bad ports, but a boolean can't feed a trigger input (use Gate).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
