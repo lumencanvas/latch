@@ -15,7 +15,16 @@ const def = {
 describe('presets', () => {
   it('keeps only values that differ from the defaults, never code or internal keys', () => {
     expect(presetValues(def, { gain: 0.5, wave: 'saw', code: 'evil()', _x: 1, nodeType: 'synth' })).toEqual({ wave: 'saw' })
-    expect(isPresettable({ id: 'code', type: 'code' })).toBe(false)
+    expect(isPresettable({ id: 'code', type: 'code' }, 'synth')).toBe(false)
+  })
+
+  it("never holds a code node's source, whatever its control type (Expression keeps JS in a text control)", () => {
+    expect(isPresettable({ id: 'expression', type: 'text' }, 'expression')).toBe(false)
+    expect(isPresettable({ id: 'expression', type: 'text' }, 'string-format')).toBe(true)
+    const expr = { ...def, id: 'expression', controls: [{ id: 'expression', type: 'text', label: 'Expression', default: 'a + b' }] } as unknown as NodeDefinition
+    expect(presetValues(expr, { expression: 'evil()' })).toEqual({})
+    expect(presetPatch(expr, { name: 'p', values: { expression: 'evil()' } })).toEqual({})
+    expect(safeSceneRow(expr, { expression: 'evil()' })).toEqual({})
   })
 
   it('recalls every other control to its default, and ignores code and unknown keys', () => {
@@ -42,7 +51,7 @@ describe('scenes', () => {
   it('captures exposed controls but not code, and filters imported rows', () => {
     const values = captureScene(
       [{ nodeId: 'n1', controlId: 'gain' }, { nodeId: 'n1', controlId: 'code' }, { nodeId: 'gone', controlId: 'gain' }],
-      (nodeId, controlId) => (nodeId === 'gone' ? undefined : { value: controlId === 'gain' ? 0.7 : 'x', control: def.controls.find((c) => c.id === controlId)! }),
+      (nodeId, controlId) => (nodeId === 'gone' ? undefined : { value: controlId === 'gain' ? 0.7 : 'x', control: def.controls.find((c) => c.id === controlId)!, nodeType: 'synth' }),
     )
     expect(values).toEqual({ n1: { gain: 0.7 } })
     expect(safeSceneRow(def, { gain: 1, code: 'evil()', _hidden: 1 })).toEqual({ gain: 1 })

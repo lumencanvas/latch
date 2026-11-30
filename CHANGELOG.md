@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Security fix: scenes and presets can no longer change code.** A flow file opened with code
+  disabled could still carry JavaScript for an Expression node in a scene or preset, and recalling it
+  (by hand or from a Scene Morph) replaced the expression and turned the node back on. Scenes and
+  presets now never hold or write any code node's source.
 - **Essentials first in the palette:** Inputs starts with Trigger, Audio Input, Knob and Webcam, and
   Outputs with Audio Output and Main Output, tinted in the section's colour and starred. A category
   lists its essentials with `essentials` in its metadata (drop-in categories too).

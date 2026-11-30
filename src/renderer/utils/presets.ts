@@ -10,6 +10,7 @@
  * imported file must not be a way to slip code past the import trust check.
  */
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
+import { CODE_NODE_TYPES, isCodeNodeType } from '@/services/security/flowTrust'
 
 export interface NodePreset {
   name: string
@@ -23,9 +24,14 @@ export interface Scene {
   values: Record<string, Record<string, unknown>>
 }
 
-/** Controls a preset or scene may hold: not code, not internal. */
-export function isPresettable(c: Pick<ControlDefinition, 'id' | 'type'>): boolean {
-  return c.type !== 'code' && !c.id.startsWith('_')
+/**
+ * Controls a preset or scene may hold: not code, not internal, and not the source of a code node
+ * (`CODE_NODE_TYPES`), whatever its control type: Expression keeps its JavaScript in a `text`
+ * control, and writing a code node's source clears its `_codeDisabled` flag (`updateNodeData`).
+ */
+export function isPresettable(c: Pick<ControlDefinition, 'id' | 'type'>, nodeType: string | undefined): boolean {
+  if (c.type === 'code' || c.id.startsWith('_')) return false
+  return !(nodeType && isCodeNodeType(nodeType) && CODE_NODE_TYPES[nodeType].codeKey === c.id)
 }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -35,7 +41,7 @@ const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v
 export function presetValues(def: NodeDefinition, data: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const c of def.controls) {
-    if (!isPresettable(c) || !(c.id in data)) continue
+    if (!isPresettable(c, def.id) || !(c.id in data)) continue
     if (!same(data[c.id], c.default)) out[c.id] = clone(data[c.id])
   }
   return out
@@ -46,7 +52,7 @@ export function presetPatch(def: NodeDefinition, preset: NodePreset): Record<str
   const patch: Record<string, unknown> = {}
   const known = new Set<string>()
   for (const c of def.controls) {
-    if (!isPresettable(c)) continue
+    if (!isPresettable(c, def.id)) continue
     known.add(c.id)
     if (c.default !== undefined) patch[c.id] = clone(c.default)
   }
@@ -96,12 +102,12 @@ export function morphScenes(a: Scene, b: Scene, t: number): Record<string, Recor
  */
 export function captureScene(
   exposed: ReadonlyArray<{ nodeId: string; controlId: string }>,
-  read: (nodeId: string, controlId: string) => { value: unknown; control: Pick<ControlDefinition, 'id' | 'type'> } | undefined,
+  read: (nodeId: string, controlId: string) => { value: unknown; control: Pick<ControlDefinition, 'id' | 'type'>; nodeType: string } | undefined,
 ): Scene['values'] {
   const values: Scene['values'] = {}
   for (const e of exposed) {
     const r = read(e.nodeId, e.controlId)
-    if (!r || !isPresettable(r.control) || r.value === undefined) continue
+    if (!r || !isPresettable(r.control, r.nodeType) || r.value === undefined) continue
     const row = (values[e.nodeId] ??= {})
     row[e.controlId] = clone(r.value)
   }
@@ -111,6 +117,6 @@ export function captureScene(
 /** Keep only presettable keys of a scene's values for a node (guards imported files). */
 export function safeSceneRow(def: NodeDefinition | undefined, row: Record<string, unknown>): Record<string, unknown> {
   if (!def) return {}
-  const ok = new Set(def.controls.filter(isPresettable).map((c) => c.id))
+  const ok = new Set(def.controls.filter((c) => isPresettable(c, def.id)).map((c) => c.id))
   return Object.fromEntries(Object.entries(row).filter(([k]) => ok.has(k)))
 }
