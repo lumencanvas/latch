@@ -11,7 +11,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §11 tracks each item.
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
-**Resume here (state at b53fd6a):** Phases 0–3 done, Phase 4 started (4.1 done). Next: 4.2
+**Resume here (state after the 2026-11-30 audit):** Phases 0–3 done, Phase 4 started (4.1 done). Next: 4.2
 message flow (`split`, `join`, `batch`), then 4.3 files. 333 nodes. Per item: verify the plan
 against the code, co-located tests, `npm run typecheck` + lint + `npm run test:unit` (commit only
 when all three are clean), `npm run docs:nodes` + `docs:llm`, bump the README/CLAUDE.md count, a
@@ -233,6 +233,22 @@ the maintainer's hands/ears: listed under each phase below.
     some selectors browsers reject.
   - `pairsWith` of the format nodes omits `split`/`file-open`/`file-save`: add them when 4.2/4.3
     land (pairsWith must name existing nodes).
+- **Audit of Phase 3 + 4.1 (2026-11-30; 29de6cf, the next commit):** 14 fixes, record in
+  `docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`. The ones to remember when writing new code:
+  - An AudioWorkletProcessor that returns true from `process()` stays alive after disconnect
+    (proven in Chrome). Every worklet needs a dispose message that makes it return false (pcm tap,
+    audio tap, looper and audio code all do now).
+  - Tone: a playing source keeps the buffer it started with (swap + `restart` at the playhead);
+    `seek()` keeps the old end time (use `restart`); a looping `start()` begins at loopStart;
+    Reverse flips the buffer, so loop points/offsets are in flipped time.
+  - Write Tone params with `setParam` from `registry/audio/shared.ts`, never `x.value !== v`
+    (dB read-backs rarely match exactly, so that writes every frame).
+  - Anything parsed from flow text that can multiply work (patterns) needs a size bound: imported
+    flows only prompt for code nodes.
+  - Browser check of a worklet's life: wrap `Tone.getContext().createAudioWorkletNode` to add a
+    message counter to new ports, then Stop and count (a MessagePort prototype hook misses them).
+    Two edges into one Audio Output `audio` input: only one is connected, so test one source.
+  - No `timeout` command on macOS: a probe run wrapped in it silently does nothing (exit 127).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
