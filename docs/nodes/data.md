@@ -484,6 +484,55 @@ None.
 
 ---
 
+## Batch
+
+Groups a stream of items into lists of N, or whatever arrived every so many milliseconds.
+
+### Info
+
+Collects a stream into lists and sends them as it goes: every Items per batch items, and/or every so many milliseconds (whatever has arrived by then). Overlap repeats the last few items in the next batch, for a sliding window over sensor readings or recent notes. Send now forces a batch out.
+
+**Tips:**
+- Sensor readings with Items per batch 30 and Overlap 29 give a 30-reading window every reading, for averages and gestures.
+- Every (ms) 1000 sends a second's worth of events at a time, to an HTTP request or MQTT.
+- Wire Split's New item into Add to batch a long list into chunks.
+
+**Works well with:** [Split](#split), [Join](#join), [HTTP Request](./connectivity.md#http-request), [MQTT](./connectivity.md#mqtt), [Array Length](#array-length)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `batch` |
+| **Icon** | `layers` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | batch, chunk, group, buffer, window, sliding window, rate, throttle, collect, array |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `item` | `any` | Item |
+| `add` | `trigger` | Add: When wired, each trigger adds the current Item; unwired, each change of Item is added |
+| `flush` | `trigger` | Send now: Send what is pending as a batch |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `batch` | `array` | Batch: The latest batch (held until the next) |
+| `done` | `trigger` | Sent: Fires with each batch |
+| `pending` | `number` | Pending: Items waiting for the next batch |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `size` | `number` | `10` | 0 – …, step 1 | Items per batch: 0: no size limit (use the time limit or Send now) |
+| `interval` | `number` | `0` | 0 – …, step 10 | Every (ms): Also send whatever has arrived this often (0 = off) |
+| `overlap` | `number` | `0` | 0 – …, step 1 | Overlap: Items each batch repeats from the one before: a sliding window |
+
+---
+
 ## CSV
 
 Reads spreadsheet text (CSV) into rows, or writes rows out as CSV.
@@ -493,11 +542,11 @@ Reads spreadsheet text (CSV) into rows, or writes rows out as CSV.
 Reads CSV (spreadsheet text) into rows you can index, filter and map, and writes rows back out as CSV. With a header row, each row is an object keyed by column name (row.score); without, an array. Feed it text from HTTP Request, or paste it into the control. Wire an array of objects into Rows to write to get CSV out.
 
 **Tips:**
-- Array Get with a row number picks one row; Object Get then picks a column.
+- Rows into Split steps through a table, one row per frame or per Next trigger.
 - Exported from Excel or Sheets as CSV, a table drops straight in.
 - A tab-separated file guesses the separator by itself; set it if a file confuses it.
 
-**Works well with:** [HTTP Request](./connectivity.md#http-request), [Array Get](#array-get), [Array Length](#array-length), [JSON Stringify](#json-stringify)
+**Works well with:** [HTTP Request](./connectivity.md#http-request), [Split](#split), [Array Get](#array-get), [JSON Stringify](#json-stringify)
 
 | Property | Value |
 |----------|-------|
@@ -681,9 +730,9 @@ Finds elements in a web page's HTML with a CSS selector (the same ones styleshee
 **Tips:**
 - HTTP Request (as text) into HTML; "h2 a" with attribute href lists the headline links.
 - Many sites block requests from other origins; a site's RSS feed through XML is often easier.
-- Array Get with an index picks one match out of All matches.
+- All matches into Split steps through them one at a time.
 
-**Works well with:** [HTTP Request](./connectivity.md#http-request), [Array Get](#array-get), [XML](#xml), [Monitor](./debug.md#monitor)
+**Works well with:** [HTTP Request](./connectivity.md#http-request), [Split](#split), [XML](#xml), [Monitor](./debug.md#monitor)
 
 | Property | Value |
 |----------|-------|
@@ -715,6 +764,54 @@ Finds elements in a web page's HTML with a CSS selector (the same ones styleshee
 |---------|------|---------|-----------------|-------------|
 | `selector` | `text` | `h1` |  | Selector: Any CSS selector: h2, .price, a[href], #news li |
 | `attribute` | `text` | `""` |  | Attribute: Take this attribute (href, src) instead of the text |
+
+---
+
+## Join
+
+Collects items into a list: a set number of them, or until Finish fires.
+
+### Info
+
+The other half of Split: gathers items back into a list. It finishes a list after Items per list items, or whenever Finish fires (with Items per list at 0, only then), outputs it, and starts gathering the next. Wire a trigger into Add to say exactly when an item arrives, which also counts the same value twice; unwired, it adds the value each time it changes.
+
+**Tips:**
+- Split's New item into Add and Done into Finish rebuilds a list after processing each item.
+- Items per list 4 with a sensor in Item and a Metronome in Add samples four readings at a time.
+- Reset throws away a half-gathered list.
+
+**Works well with:** [Split](#split), [Batch](#batch), [Array Length](#array-length), [JSON Stringify](#json-stringify)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `join` |
+| **Icon** | `list-end` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | join, collect, gather, accumulate, list, array, pack, sequence |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `item` | `any` | Item |
+| `add` | `trigger` | Add: When wired, each trigger adds the current Item (counts repeats); unwired, each change of Item is added |
+| `flush` | `trigger` | Finish: Output what has been collected now |
+| `reset` | `trigger` | Reset: Throw away what has been collected |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `array` | `array` | List: The last finished list (held until the next) |
+| `done` | `trigger` | Done: Fires when a list is finished |
+| `collected` | `number` | Collected: Items gathered towards the next list |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `count` | `number` | `0` | 0 – …, step 1 | Items per list: 0 collects until Finish fires |
 
 ---
 
@@ -1342,6 +1439,55 @@ Moves every control in two saved scenes (Control Panel → Save scene) between t
 
 ---
 
+## Split
+
+Hands out a list one item at a time: one per frame, or one per Next trigger.
+
+### Info
+
+Turns a list into a stream of items. Unwired, it hands out one item per frame until the end; wire a Metronome or a button into Next to step through on demand. A new list starts over from the first item. Index and Count say where it is, New item fires with each one and Done with the last. Loop goes round again.
+
+**Tips:**
+- CSV rows into List and a Metronome into Next plays through a table, one row per beat.
+- New item into Join's Add collects the processed items back into a list.
+- Done into another node's trigger starts the next step when the list is finished.
+
+**Works well with:** [CSV](#csv), [Join](#join), [Batch](#batch), [Metronome](./timing.md#metronome), [Object Get](#object-get)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `split` |
+| **Icon** | `list-start` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | split, iterate, each, for each, sequence, step, list, array, queue, unpack |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `array` | `array` | List |
+| `next` | `trigger` | Next: When wired, each trigger gives the next item; unwired, it gives one per frame |
+| `reset` | `trigger` | Reset: Back to the first item |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `item` | `any` | Item |
+| `index` | `number` | Index: 0-based position of Item in the list |
+| `count` | `number` | Count: How many items the list has |
+| `trigger` | `trigger` | New item: Fires with each item (wire it into Join or Batch's Add) |
+| `done` | `trigger` | Done: Fires with the last item |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `loop` | `toggle` | `false` |  | Loop: Start again from the first item after the last |
+
+---
+
 ## Texture to Data
 
 Convert texture to image data for AI processing
@@ -1626,7 +1772,7 @@ Turns XML into nested data and back. Each element becomes a key; repeated elemen
 - Object Get with a path like rss.channel.item.0.title picks one value out.
 - Numbers in attributes come out as numbers.
 
-**Works well with:** [HTTP Request](./connectivity.md#http-request), [Object Get](#object-get), [Array Get](#array-get)
+**Works well with:** [HTTP Request](./connectivity.md#http-request), [Object Get](#object-get), [Split](#split)
 
 | Property | Value |
 |----------|-------|

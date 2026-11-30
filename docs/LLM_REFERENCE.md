@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 333 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 336 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1153,7 +1153,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
-- **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `csv`, `debounce`, `format-number`, `html-select`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
+- **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
@@ -5941,6 +5941,27 @@ Removes duplicate values from an array, keeping only the first occurrence of eac
   - Apply this after Array Push when accumulating values that may repeat.
   - Combine with Array Length to compare the count before and after deduplication.
 
+### `batch` (Batch)
+
+Collects a stream into lists and sends them as it goes: every Items per batch items, and/or every so many milliseconds (whatever has arrived by then). Overlap repeats the last few items in the next batch, for a sliding window over sensor readings or recent notes. Send now forces a batch out.
+
+- Inputs:
+  - `item` any
+  - `add` trigger: When wired, each trigger adds the current Item; unwired, each change of Item is added
+  - `flush` trigger: Send what is pending as a batch
+- Outputs:
+  - `batch` array: The latest batch (held until the next)
+  - `done` trigger: Fires with each batch
+  - `pending` number: Items waiting for the next batch
+- Controls:
+  - `size` (number; default `10`; 0 to …): 0: no size limit (use the time limit or Send now)
+  - `interval` (number; default `0`; 0 to …): Also send whatever has arrived this often (0 = off)
+  - `overlap` (number; default `0`; 0 to …): Items each batch repeats from the one before: a sliding window
+- Tips:
+  - Sensor readings with Items per batch 30 and Overlap 29 give a 30-reading window every reading, for averages and gestures.
+  - Every (ms) 1000 sends a second's worth of events at a time, to an HTTP request or MQTT.
+  - Wire Split's New item into Add to batch a long list into chunks.
+
 ### `csv` (CSV)
 
 Reads CSV (spreadsheet text) into rows you can index, filter and map, and writes rows back out as CSV. With a header row, each row is an object keyed by column name (row.score); without, an array. Feed it text from HTTP Request, or paste it into the control. Wire an array of objects into Rows to write to get CSV out.
@@ -5960,7 +5981,7 @@ Reads CSV (spreadsheet text) into rows you can index, filter and map, and writes
   - `typed` (toggle; default `true`): Turn 42 and true into values instead of text
   - `delimiter` (text; default `""`): Empty guesses (comma, tab, semicolon…)
 - Tips:
-  - Array Get with a row number picks one row; Object Get then picks a column.
+  - Rows into Split steps through a table, one row per frame or per Next trigger.
   - Exported from Excel or Sheets as CSV, a table drops straight in.
   - A tab-separated file guesses the separator by itself; set it if a file confuses it.
 
@@ -6017,7 +6038,27 @@ Finds elements in a web page's HTML with a CSS selector (the same ones styleshee
 - Tips:
   - HTTP Request (as text) into HTML; "h2 a" with attribute href lists the headline links.
   - Many sites block requests from other origins; a site's RSS feed through XML is often easier.
-  - Array Get with an index picks one match out of All matches.
+  - All matches into Split steps through them one at a time.
+
+### `join` (Join)
+
+The other half of Split: gathers items back into a list. It finishes a list after Items per list items, or whenever Finish fires (with Items per list at 0, only then), outputs it, and starts gathering the next. Wire a trigger into Add to say exactly when an item arrives, which also counts the same value twice; unwired, it adds the value each time it changes.
+
+- Inputs:
+  - `item` any
+  - `add` trigger: When wired, each trigger adds the current Item (counts repeats); unwired, each change of Item is added
+  - `flush` trigger: Output what has been collected now
+  - `reset` trigger: Throw away what has been collected
+- Outputs:
+  - `array` array: The last finished list (held until the next)
+  - `done` trigger: Fires when a list is finished
+  - `collected` number: Items gathered towards the next list
+- Controls:
+  - `count` (number; default `0`; 0 to …): 0 collects until Finish fires
+- Tips:
+  - Split's New item into Add and Done into Finish rebuilds a list after processing each item.
+  - Items per list 4 with a sensor in Item and a Metronome in Add samples four readings at a time.
+  - Reset throws away a half-gathered list.
 
 ### `json-parse` (JSON Parse)
 
@@ -6242,6 +6283,27 @@ Moves every control in two saved scenes (Control Panel → Save scene) between t
   - An LFO into Amount breathes between two looks.
   - A Cue List's Value into Amount scripts the morph over a show.
   - Wire scene names into A and B to step through several scenes.
+
+### `split` (Split)
+
+Turns a list into a stream of items. Unwired, it hands out one item per frame until the end; wire a Metronome or a button into Next to step through on demand. A new list starts over from the first item. Index and Count say where it is, New item fires with each one and Done with the last. Loop goes round again.
+
+- Inputs:
+  - `array` array
+  - `next` trigger: When wired, each trigger gives the next item; unwired, it gives one per frame
+  - `reset` trigger: Back to the first item
+- Outputs:
+  - `item` any
+  - `index` number: 0-based position of Item in the list
+  - `count` number: How many items the list has
+  - `trigger` trigger: Fires with each item (wire it into Join or Batch's Add)
+  - `done` trigger: Fires with the last item
+- Controls:
+  - `loop` (toggle; default `false`): Start again from the first item after the last
+- Tips:
+  - CSV rows into List and a Metronome into Next plays through a table, one row per beat.
+  - New item into Join's Add collects the processed items back into a list.
+  - Done into another node's trigger starts the next step when the list is finished.
 
 ### `texture-to-data` (Texture to Data)
 

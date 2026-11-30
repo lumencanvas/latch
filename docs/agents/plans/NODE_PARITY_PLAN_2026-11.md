@@ -524,6 +524,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - `join` — **Join**: N items or until a trigger → array.
 - `batch` — **Batch**: every N items or T ms.
 - Effort: **S** each.
+- **Done (2026-11-30):** `data/{split,join,batch}` + `data/sequenceHelpers.ts` (`itemArrived`, `sameList`). Code differs from plan in the details a frame-based engine needs: an item "arrives" on an Add trigger when Add is wired (exact; counts repeats), else on each change of the value (`sameValue`); Split steps one per frame unless Next is wired, starts over on a different list (equal rebuilt lists count as the same), has Loop, and outputs New item / Done triggers; Join takes Items per list (0 = until Finish) plus Finish and Reset; Batch adds an Overlap for sliding windows and a Send now trigger, with its time limit on the engine clock. Format nodes' `pairsWith` now include `split`. Checked in Chrome: CSV rows → Split (Metronome Next) → Join rebuilt all five rows; Batch of 2 sent `ab`, `cd`.
 
 **4.3 Files:**
 
@@ -919,7 +920,7 @@ The order follows the dependencies:
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11); audited 2026-11-30, 14 fixes (`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`) |
-| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1 done |
+| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1, 4.2 done |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |
 | 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |

@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 333 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 336 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -266,10 +266,12 @@ the full reference.
 - `array-slice`: Get subset of array
 - `array-sort`: Sort array values
 - `array-unique`: Remove duplicate values
+- `batch`: Groups a stream of items into lists of N, or whatever arrived every so many milliseconds.
 - `csv`: Reads spreadsheet text (CSV) into rows, or writes rows out as CSV.
 - `debounce`: Only output value after it stops changing for a period
 - `format-number`: Format number with locale and options
 - `html-select`: Picks text or links out of a web page with a CSS selector.
+- `join`: Collects items into a list: a set number of them, or until Finish fires.
 - `json-parse`: Parse JSON string to object
 - `json-stringify`: Convert object to JSON string
 - `object-create`: Create object from key/value pairs
@@ -284,6 +286,7 @@ the full reference.
 - `parse-int`: Parse string to integer with radix support
 - `router`: Route value to one of multiple outputs based on index
 - `scene-morph`: Glides the Control Panel between two saved scenes, driven by a wire.
+- `split`: Hands out a list one item at a time: one per frame, or one per Next trigger.
 - `texture-to-data`: Convert texture to image data for AI processing
 - `throttle`: Limit how often value is output
 - `to-array`: Wrap value in array, or split string to array

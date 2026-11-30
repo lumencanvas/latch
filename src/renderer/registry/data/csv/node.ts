@@ -37,11 +37,11 @@ const definition: NodeDefinition = {
     overview:
       'Reads CSV (spreadsheet text) into rows you can index, filter and map, and writes rows back out as CSV. With a header row, each row is an object keyed by column name (row.score); without, an array. Feed it text from HTTP Request, or paste it into the control. Wire an array of objects into Rows to write to get CSV out.',
     tips: [
-      'Array Get with a row number picks one row; Object Get then picks a column.',
+      'Rows into Split steps through a table, one row per frame or per Next trigger.',
       'Exported from Excel or Sheets as CSV, a table drops straight in.',
       'A tab-separated file guesses the separator by itself; set it if a file confuses it.',
     ],
-    pairsWith: ['http-request', 'array-get', 'array-length', 'json-stringify'],
+    pairsWith: ['http-request', 'split', 'array-get', 'json-stringify'],
   },
 }
 

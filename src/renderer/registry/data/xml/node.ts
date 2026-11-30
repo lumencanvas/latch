@@ -37,7 +37,7 @@ const definition: NodeDefinition = {
       'Object Get with a path like rss.channel.item.0.title picks one value out.',
       'Numbers in attributes come out as numbers.',
     ],
-    pairsWith: ['http-request', 'object-get', 'array-get'],
+    pairsWith: ['http-request', 'object-get', 'split'],
   },
 }
 

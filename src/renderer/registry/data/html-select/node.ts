@@ -36,9 +36,9 @@ const definition: NodeDefinition = {
     tips: [
       'HTTP Request (as text) into HTML; "h2 a" with attribute href lists the headline links.',
       'Many sites block requests from other origins; a site\'s RSS feed through XML is often easier.',
-      'Array Get with an index picks one match out of All matches.',
+      'All matches into Split steps through them one at a time.',
     ],
-    pairsWith: ['http-request', 'array-get', 'xml', 'monitor'],
+    pairsWith: ['http-request', 'split', 'xml', 'monitor'],
   },
 }
 
