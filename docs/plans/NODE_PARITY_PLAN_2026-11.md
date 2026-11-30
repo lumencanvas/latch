@@ -1,6 +1,6 @@
 # Node and feature parity plan: what TouchDesigner, Max, Pd and Node-RED have that LATCH doesn't (2026-11-29, rev. 2)
 
-Status: **rev. 2, audited. In progress on branch `node-parity`: Phase 0 done (2026-11-29) except E11–E13, moved to Phases 2–4 as allowed; Phase 1: 1.1 done. See §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
+Status: **rev. 2, audited. In progress on branch `node-parity`: Phase 0 done (2026-11-29) except E11–E13, moved to Phases 2–4 as allowed; Phase 1: 1.1, 1.2 done. See §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
 
 Goal: close the useful gaps between LATCH and TouchDesigner, Max/MSP, Pure Data and Node-RED,
 using our own libraries first (bellows, `@hackbuild/*`, CLASP, CONDUYT) and proven open-source
@@ -315,6 +315,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - Tests: each effect's uniforms are valid; ids unique; a dev-only page compiles every effect during the phase's Chrome check (CI has no WebGL).
 - Budget: under about 1 ms per one-pass effect at 1080p, measured.
 - Effort: **M** overall.
+- **Done (2026-11-29).** 17 effects + Pixel Sort, 8 blend modes, 4 generators, Analyze Image and Pixel At, example Neon Static. Each effect is `services/visual/fx/<name>.ts` + a thin node + a 3-line co-located test (`tests/helpers/fxNodeTest.ts`); `src/renderer/dev/fxCheck.ts` compiles and times every effect in the browser. Measured at 1080p: every one-pass effect under 0.9 ms after fixes (Painterly 3.9 → 0.8 ms via bilinear sampling at half size, Tile reads a half-size copy, Tilt-Shift skips the sharp band); Glow 1.4 ms over 4 passes; Pixel Sort 0.6 ms per step, half resolution by default. Noise and Gradient Texture reuse the shader presets' GLSL through `asGenerator`. `services/visual/readback.ts` reads tiny probe targets through a PBO and fence. Found and fixed on the way: shader colour controls holding `[r, g, b]` showed black; a uniform first set after compile is never uploaded by three (presets can now mark node-driven uniforms `hidden`).
 
 **1.3 Input pack.** Needs E3, E5 and E7.
 
@@ -861,7 +862,7 @@ The order follows the dependencies:
 | E11–E13 | Audio tap, override layer, error events | moved to the phases that first need them: E12 with Phase 2 (presets, MIDI learn), E11 with Phase 3 (audio analysis), E13 with Phase 4 (Catch Errors) | 2–4 | moved |
 | E1 | three 0.187 | visual smoke of 3D and shader examples | 0 | **done** |
 | 1.1 | Feedback and delay | `feedback`, `frame-delay`; example Echo Tunnel | 1 | **done** |
-| 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | in progress: all 17 effects done; 1080p timing under 0.9 ms per one-pass effect (glow 1.4 ms over 4 passes); blend modes, the four generators and pixel-sort done; analyze-image, pixel-at next |
+| 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | **done** |
 | 1.3 | Inputs | `pointer`, `device-motion`, `screen-capture`, `clock`, `location`, keep-awake | 1 | todo |
 | 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | todo |
 | 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | todo |

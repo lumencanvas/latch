@@ -9,6 +9,49 @@
 
 <!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
+## Analyze Image
+
+Measures an image: its average colour, brightness and brightest point.
+
+### Info
+
+Shrinks its source to a 64 × 64 summary on the GPU and reads it back without holding up the frame, giving the average colour, average brightness and where the brightest spot is. Values lag the image by a frame or two.
+
+**Tips:**
+- Wire Brightness into an audio gain or a light, so the room reacts to the picture.
+- Brightest X/Y follow a torch or phone light in a webcam: feed them to Shape Texture position.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Shape Texture](#shape-texture), [Map Range](./math.md#map-range), [Smooth](./math.md#smooth)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `analyze-image` |
+| **Icon** | `scan-search` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | analyze, average color, brightness, luminance, brightest point, analyze top, jit.3m, measure, tracking |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `color` | `array` | Average colour: [r, g, b], each 0–1 |
+| `brightness` | `number` | Brightness: Average brightness, 0–1 |
+| `brightestX` | `number` | Brightest X: 0–1 from the left |
+| `brightestY` | `number` | Brightest Y: 0–1 from the bottom, like shader positions |
+
+### Controls
+
+None.
+
+---
+
 ## Blend
 
 Blend two textures together
@@ -1607,6 +1650,55 @@ A Kuwahara filter: around each pixel it averages four small squares and keeps th
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `u_radius` | `slider` | `3` | 1 – 5, step 1 | Brush size |
+
+---
+
+## Pixel At
+
+Reads the colour of one point of an image.
+
+### Info
+
+Samples one point of its source and outputs its colour and brightness, read back from the GPU without holding up the frame (a frame or two late). Move the point with the X and Y sliders or wire them.
+
+**Tips:**
+- Point it at a spot in a webcam image and wire Brightness to trigger something when a light turns on.
+- Wire Pointer X/Y in to read whatever is under the mouse on the output.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [Analyze Image](#analyze-image), [Compare](./logic.md#compare), [Color Ramp](#color-ramp)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `pixel-at` |
+| **Icon** | `pipette` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | pixel, color picker, eyedropper, sample, pick, pixel at, jit.spill, probe, read |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `x` | `number` | X |
+| `y` | `number` | Y |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `color` | `array` | Colour: [r, g, b, a], each 0–1 |
+| `r` | `number` | Red |
+| `g` | `number` | Green |
+| `b` | `number` | Blue |
+| `brightness` | `number` | Brightness |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `x` | `slider` | `0.5` | 0 – 1, step 0.001 | X: 0–1 from the left |
+| `y` | `slider` | `0.5` | 0 – 1, step 0.001 | Y: 0–1 from the bottom, like shader positions |
 
 ---
 

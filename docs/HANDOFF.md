@@ -73,6 +73,9 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   compile-time uniform defs (first set on a later draw) is never uploaded. three builds the
   program's uniform list at compile. Node-driven uniforms go in the preset with `hidden: true`.
   (Back-to-back draws of one material do upload changed values; checked in r187.)
+- **Phase 1.2 done.** Next: 1.3 inputs (pointer, device-motion, screen-capture, clock, location,
+  keep-awake). They build on E3 capabilities, E5 actions (`button` + `NodeSpec.actions`) and the
+  E7 pointer service. `clock` sunrise/sunset needs `suncalc` (BSD-2, picked up by E14 notices).
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

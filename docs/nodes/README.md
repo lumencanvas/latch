@@ -27,7 +27,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 20 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 39 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
-| [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
+| [Visual](./visual.md) | 54 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 6 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 33 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 304 nodes in 19 categories.**
+**Total: 306 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -208,6 +208,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 | Node | Description |
 |------|-------------|
+| [Analyze Image](./visual.md#analyze-image) | Measures an image: its average colour, brightness and brightest point. |
 | [Blend](./visual.md#blend) | Blend two textures together |
 | [Blob Tracker](./visual.md#blob-tracker) | Boxes, labels and connecting lines on everything that moves (the blob-tracking look) |
 | [Blur](./visual.md#blur) | Apply Gaussian blur to texture |
@@ -241,6 +242,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Noise Texture](./visual.md#noise-texture) | Animated smooth noise, for organic movement, masks and displacement. |
 | [Normal Map FX](./visual.md#normal-map-fx) | Turns brightness into a normal map for lighting 3D materials. |
 | [Painterly FX](./visual.md#painterly-fx) | Turns the image into flat, brush-like patches while keeping edges sharp. |
+| [Pixel At](./visual.md#pixel-at) | Reads the colour of one point of an image. |
 | [Pixel Sort FX](./visual.md#pixel-sort-fx) | Sorts runs of pixels by brightness into glitchy streaks. |
 | [Pixelate FX](./visual.md#pixelate-fx) | Mosaic / pixelation effect by quantizing UV coordinates. |
 | [Posterize FX](./visual.md#posterize-fx) | Quantize colors into a small number of discrete bands. |

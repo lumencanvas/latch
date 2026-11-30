@@ -1104,6 +1104,11 @@ export class ThreeShaderRenderer {
     }
   }
 
+  /** The underlying three renderer, for services that need GL access (async read-back). */
+  getWebGLRenderer(): THREE.WebGLRenderer {
+    return this.renderer
+  }
+
   /**
    * Get the render target for a specific node (if it exists)
    * Useful for texture bridge operations

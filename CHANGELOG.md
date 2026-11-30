@@ -14,6 +14,7 @@
 - New node widgets for upcoming nodes: buttons that can ask for permissions or open pickers, a gradient editor, a curve editor and image previews. Effect colour lists now show a gradient editor.
 - **The Control Panel belongs to the flow:** exposed controls and tile positions are now saved with each flow, so they survive exporting, importing and sharing a flow, and a flow opened on another machine keeps its panel. Existing panels move into their flows automatically on first start.
 - **New: Feedback FX** — trails, echoes and tunnels: the last frame zoomed, turned, hue-shifted and faded under the source. **New: Frame Delay** — show the source as it was some frames ago (memory-capped, with the delay it used as an output). New example: **Echo Tunnel**.
+- **Texture pack:** 17 new effects (Crop, Tile, Mirror, Lens, Levels, Threshold, Luma Key, Color Map, Emboss, Normal Map, Edges, Glow, Zoom Blur, Tilt-Shift, Painterly, CRT, Film Grain) plus **Pixel Sort**; Blend gains difference, subtract, lighten, darken, soft and hard light, colour dodge and burn; new generators **Noise**, **Gradient** and **Shape Texture** and **Test Pattern**; **Analyze Image** (average colour, brightness, brightest point) and **Pixel At** read images without slowing the frame. New example: **Neon Static**.
 - Updated three.js to r187 (needed by the coming avatar and camera features).
 
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room
