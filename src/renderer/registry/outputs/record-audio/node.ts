@@ -109,7 +109,7 @@ const definition: NodeDefinition = {
   tags: ['record', 'recording', 'audio', 'sound', 'wav', 'bounce', 'export', 'capture', 'sfrecord', 'writesf', 'audio file out'],
   info: {
     overview:
-      'Records sound to a file: everything LATCH plays, or whatever is wired into Audio. Compressed is small and plays anywhere; WAV is lossless for editing. Audio must be running (press Play on a flow that makes sound, or any audio node). A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then.',
+      'Records sound to a file: everything LATCH plays, or whatever is wired into Audio. Compressed is small and plays anywhere; WAV is lossless for editing. Audio must be running (press Play on a flow that makes sound, or any audio node). A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can\'t be recorded: the browser\'s built-in speech (Text to Speech; Bellows Speak can) and the emulator\'s.',
     tips: [
       'Wire a single instrument into Audio to record it on its own, without the rest of the mix.',
       'Use WAV when you\'ll edit or master the take; Compressed to share it.',

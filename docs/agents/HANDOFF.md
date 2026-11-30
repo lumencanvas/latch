@@ -166,8 +166,14 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
 - **2.1 in progress:** recorder service + Main Output Record done (9ac5988). A MediaStream
   destination fed only silence gives Chrome's MediaRecorder no audio frames → empty file; the
   stream carries a ConstantSource(0). Browser checks swap `setSaveFile` so nothing downloads.
-  Next: Record Video node (incl. PNG sequence), Record Audio (compressed / WAV via worklet +
-  bellows `encodeWav`), video-player audio routed into the master.
+- **Phase 2.1 done** (9ac5988, 2ce751e, 01f8c67 + video-player routing). Node actions get
+  `(nodeId, controls)`; NodeView passes its `values` (node.ts can't import stores: the eager glob
+  cycle, `node-import-hygiene.test.ts`). Button-only rows render side by side with one message
+  line. `createMediaElementSource` once per element: cached in a WeakMap. Browser checks: swap
+  `setSaveFile` (import recorder.ts by the URL in the node's served source), make test media in
+  the page (canvas + oscillator → MediaRecorder → blob URL). The README node count is pinned by
+  a test: bump it with each new node. Next: 2.2 output windows, fullscreen, perform mode (Electron
+  popup handler is security-relevant: only what the plan states).
 - **Maintainer request (2026-11-29), added to the plan as 1.5:** after the control pack, update all
   docs, move agent-only notes (handoffs, audits, plans, logs) to their own folder, and write a
   generated public LLM reference so an agent can build flows knowing every node.

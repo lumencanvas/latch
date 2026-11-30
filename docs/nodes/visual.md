@@ -2416,6 +2416,7 @@ Plays a video file from a URL and outputs its frames as a texture. Provides play
 | `time` | `number` | Current Time |
 | `duration` | `number` | Duration |
 | `progress` | `number` | Progress (0-1) |
+| `audio` | `audio` | Audio: The clip's sound (also plays through LATCH's output, so recordings include it) |
 
 ### Controls
 

@@ -388,6 +388,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
   - The emulator (its own audio context). Excluded, and documented.
 - Recorders finalise on Stop and on dispose.
 - Effort: **M**.
+- **Done (2026-11-29).** `services/capture/recorder.ts` (captureStream + `@hackbuild/media` `record`, `audioStreamOf`, `fileNameFor`, swappable `saveFile`), `outputRecording.ts` (Main Output's Record, keyed by output id so it survives the preview unmounting), `pngSequence.ts` (folder via File System Access or an fflate zip capped at 1 GB), `pcmCapture.ts` (WAV: a blob-loaded AudioWorklet tap + bellows `encodeWav`, 30-minute cap). Record Video and Record Audio live in `outputs` (also listed under Visual and Audio). Video Player's sound goes through the master via `createMediaElementSource` (source cached per element; gain sets the volume) and is a new Audio output. Found on the way: a MediaStream destination fed only silence gives Chrome's MediaRecorder no audio frames, so the file was empty; the stream now carries a ConstantSource(0). Node actions now receive the node's control values (node.ts may not import stores). Checked in Chrome with real clicks: webm 1280×720 with audio, a 22-frame PNG zip, WAV and Opus takes of a test tone, and a clip's sound recorded off the master.
 
 **2.2 Output windows, fullscreen and perform mode.** Needs E3, E5, E9 and E10.
 
@@ -901,7 +902,7 @@ The order follows the dependencies:
 | 1.3 | Inputs | `pointer`, `device-motion`, `screen-capture`, `clock`, `location`, keep-awake | 1 | **done** |
 | 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | **done** |
 | 1.5 | Docs | update all docs, move agent-only notes to their own folder, generated public LLM reference | 1 | **done** |
-| 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | in progress: recorder, Main Output Record, record-video, record-audio done |
+| 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | **done** |
 | 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | todo |
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | todo |
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |

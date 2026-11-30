@@ -1617,7 +1617,7 @@ Displays the final texture output as a large preview. Use this as the terminal n
 
 ### `record-audio` (Record Audio)
 
-Records sound to a file: everything LATCH plays, or whatever is wired into Audio. Compressed is small and plays anywhere; WAV is lossless for editing. Audio must be running (press Play on a flow that makes sound, or any audio node). A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then.
+Records sound to a file: everything LATCH plays, or whatever is wired into Audio. Compressed is small and plays anywhere; WAV is lossless for editing. Audio must be running (press Play on a flow that makes sound, or any audio node). A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech; Bellows Speak can) and the emulator's.
 
 Also listed under `audio` in the palette.
 
@@ -1642,7 +1642,7 @@ Also listed under `audio` in the palette.
 
 ### `record-video` (Record Video)
 
-Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then.
+Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech; Bellows Speak can) and the emulator's.
 
 Also listed under `visual` in the palette.
 
@@ -5279,6 +5279,7 @@ Also listed under `inputs` in the palette.
   - `time` number
   - `duration` number
   - `progress` number
+  - `audio` audio: The clip's sound (also plays through LATCH's output, so recordings include it)
 - Controls:
   - `url` (text; default `""`)
   - `autoplay` (toggle; default `false`)

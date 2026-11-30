@@ -4,6 +4,9 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { videoPlayerState } from '../shared'
 import { risingEdge } from '@/engine/trigger'
+import * as Tone from 'tone'
+import { defineNodeState } from '@/engine/nodeState'
+import { audioManager } from '@/services/audio/AudioManager'
 
 const definition: NodeDefinition = {
   id: 'video-player',
@@ -27,6 +30,7 @@ const definition: NodeDefinition = {
     { id: 'time', type: 'number', label: 'Current Time' },
     { id: 'duration', type: 'number', label: 'Duration' },
     { id: 'progress', type: 'number', label: 'Progress (0-1)' },
+    { id: 'audio', type: 'audio', label: 'Audio', description: 'The clip\'s sound (also plays through LATCH\'s output, so recordings include it)' },
   ],
   controls: [
     { id: 'url', type: 'text', label: 'Video URL', default: '' },
@@ -57,6 +61,61 @@ const definition: NodeDefinition = {
     ],
     pairsWith: ['blend', 'shader', 'color-correction', 'metronome', 'texture-display'],
   },
+}
+
+/**
+ * The clip's sound routed through LATCH's master bus (node parity plan, 2.1), so Record Video and
+ * Record Audio include it and the master volume applies. Set up once audio is running.
+ */
+interface AudioRoute {
+  video: HTMLVideoElement
+  source: MediaElementAudioSourceNode
+  gain: Tone.Gain
+}
+/** An element can be given to `createMediaElementSource` only once, so its source is reused. */
+const elementSources = new WeakMap<HTMLVideoElement, MediaElementAudioSourceNode>()
+export const videoAudioState = defineNodeState<AudioRoute>({
+  label: 'video-player-audio',
+  dispose: (r) => {
+    try {
+      r.source.disconnect()
+    } catch {
+      /* already disconnected */
+    }
+    r.gain.dispose()
+  },
+})
+
+function routeAudio(nodeId: string, video: HTMLVideoElement, volume: number): AudioRoute | null {
+  let route = videoAudioState.get(nodeId)
+  if (route && route.video !== video) {
+    videoAudioState.delete(nodeId)
+    route = undefined
+  }
+  if (!route) {
+    let master: Tone.Gain
+    try {
+      master = audioManager.getMasterOutput()
+    } catch {
+      return null // audio hasn't started: the element plays directly until it does
+    }
+    try {
+      const raw = Tone.getContext().rawContext as unknown as AudioContext
+      let source = elementSources.get(video)
+      if (!source) {
+        source = raw.createMediaElementSource(video)
+        elementSources.set(video, source)
+      }
+      const gain = new Tone.Gain(volume)
+      Tone.connect(source, gain)
+      gain.connect(master)
+      route = { video, source, gain }
+      videoAudioState.set(nodeId, route)
+    } catch {
+      return null
+    }
+  }
+  return route
 }
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
@@ -128,8 +187,16 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   // Update video properties
   if (video.loop !== loop) video.loop = loop
   if (Math.abs(video.playbackRate - playbackRate) > 0.01) video.playbackRate = playbackRate
-  if (Math.abs(video.volume - volume) > 0.01) video.volume = volume
-  video.muted = volume === 0
+  // Routed: the element plays at full level into the graph and the gain sets the volume.
+  const route = routeAudio(ctx.nodeId, video, volume)
+  if (route) {
+    if (video.volume !== 1) video.volume = 1
+    video.muted = false
+    if (Math.abs(route.gain.gain.value - volume) > 0.001) route.gain.gain.value = volume
+  } else {
+    if (Math.abs(video.volume - volume) > 0.01) video.volume = volume
+    video.muted = volume === 0
+  }
 
   // Handle play/pause triggers
   // Rising edges: a held Play re-started playback right after every Pause (and vice versa),
@@ -169,6 +236,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   outputs.set('time', video.currentTime || 0)
   outputs.set('duration', video.duration || 0)
   outputs.set('progress', video.duration ? video.currentTime / video.duration : 0)
+  outputs.set('audio', route?.gain ?? null)
 
   return outputs
 }
