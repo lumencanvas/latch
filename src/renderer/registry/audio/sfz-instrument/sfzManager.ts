@@ -274,6 +274,9 @@ defineLifecycle({
   gc: (valid) => {
     let removed = false
     for (const id of [...picked.keys()]) if (!valid.has(id)) picked.delete(id)
+    // Forget the files of folders no node uses any more.
+    const inUse = new Set([...picked.values()].map((f) => f.source))
+    for (const source of [...folders.keys()]) if (!inUse.has(source)) folders.delete(source)
     for (const [id, rec] of [...recs]) {
       if (valid.has(id)) continue
       retire(rec)

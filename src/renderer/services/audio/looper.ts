@@ -29,6 +29,7 @@ class LatchLooper extends AudioWorkletProcessor {
     this.pos = 0
     this.mode = 'empty'
     this.tick = 0
+    this.dead = false
     this.port.onmessage = (e) => this.command(e.data)
   }
   report() { this.port.postMessage({ mode: this.mode, len: this.len, pos: this.pos }) }
@@ -40,6 +41,9 @@ class LatchLooper extends AudioWorkletProcessor {
     this.mode = 'playing'
   }
   command(m) {
+    // Returning true from process() keeps a processor alive even when disconnected: on dispose,
+    // free the buffer and return false so the audio thread lets it go.
+    if (m.cmd === 'dispose') { this.dead = true; this.l = null; this.r = null; return }
     if (m.cmd === 'record') { this.l.fill(0); this.r.fill(0); this.len = 0; this.pos = 0; this.mode = 'recording' }
     else if (m.cmd === 'close') { if (this.mode === 'recording') this.close(m.barFrames || 0) }
     else if (m.cmd === 'overdub') { if (this.len) this.mode = 'overdubbing' }
@@ -49,6 +53,7 @@ class LatchLooper extends AudioWorkletProcessor {
     this.report()
   }
   process(inputs, outputs) {
+    if (this.dead) return false
     const input = inputs[0] || []
     const il = input[0], ir = input[1] || input[0]
     const ol = outputs[0][0], or = outputs[0][1] || outputs[0][0]
@@ -145,6 +150,7 @@ export async function createLooper(maxSeconds: number): Promise<Looper> {
     clear: () => send('clear'),
     dispose() {
       setInput(null)
+      send('dispose')
       node.port.onmessage = null
       node.disconnect()
       output.dispose()

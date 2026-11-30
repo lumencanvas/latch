@@ -113,6 +113,15 @@ async function buildInstruments(rec: Rec, b: Bellows, styleId: string): Promise<
   rec.sounds = styleId
 }
 
+/** The tempo last given to the shared transport (one per kernel), so an export can put it back. */
+let tempo: { gen: number; bpm: number; swing: number } | null = null
+
+function setTempo(b: Bellows, bpm: number, swing: number): void {
+  b.bpm(bpm)
+  b.swing(swing, '8n')
+  tempo = { gen: kernelGeneration(), bpm, swing }
+}
+
 /** Seconds in one 16th at the piece's tempo. */
 const sixteenth = (bpm: number) => 60 / bpm / 4
 
@@ -120,7 +129,7 @@ function tick(rec: Rec, t: number): void {
   // An offline render replays every clock callback: only the exporting node plays into it, from
   // its own cursor, so the live song's position and its pending hits are left alone.
   const rendering = !!rec.b?.rendering
-  const cur: Cursor | null = rendering ? rec.render : rec.unsub ? rec : null
+  const cur: Cursor | null = rendering ? rec.render : rec
   const piece = cur?.piece
   const cfg = rec.cfg
   if (!cur || !piece || !cfg) return
@@ -170,29 +179,39 @@ export async function exportWorkstation(nodeId: string, bitDepth: 16 | 24 = 24):
   const b = rec?.b
   if (!rec || !b || !rec.cfg || !Object.keys(rec.inst).length) throw new Error('Press Play first: the band loads when it starts')
   if (rec.render) throw new Error('Already exporting')
-  const piece = compose(rec.cfg.seed, rec.cfg, 0)
+  const cfg = rec.cfg
+  const piece = compose(cfg.seed, cfg, 0)
   const seconds = Math.min(MAX_EXPORT_SECONDS, pieceSeconds(piece) + EXPORT_TAIL)
   rec.render = { piece, bar: 0, step: 0, cycle: 0 }
-  // A stopped band has no clock callback for the render to replay: add one for the render only
-  // (tick plays nothing live without the live clock).
-  const temp = rec.unsub ? null : b.clock.at('16n', (t) => tick(rec, t))
-  if (!rec.unsub) {
-    b.bpm(piece.bpm)
-    b.swing(piece.swing, '8n')
-  }
+  const playing = !!rec.unsub
+  const before = tempo?.gen === kernelGeneration() ? tempo : null
+  let temp: (() => void) | null = null
   try {
+    // The style changed while stopped: its instruments load on the next Play, so load them now.
+    const style = cfg.style ?? 'lofi'
+    if (rec.sounds !== style) {
+      await buildInstruments(rec, b, style)
+      for (const inst of Object.values(rec.inst)) routeChannel(nodeId, inst ?? null, rec.wired)
+    }
+    if (!playing) {
+      // A stopped band has no clock callback for the render to replay: add one that plays only
+      // into renders (live, it does nothing), and give the transport this song's tempo.
+      temp = b.clock.at('16n', (t) => { if (b.rendering) tick(rec, t) })
+      setTempo(b, piece.bpm, piece.swing)
+    }
     const out = await b.render({ seconds })
     return { wav: new Blob([out.wav(bitDepth)], { type: 'audio/wav' }), seconds, song: `${piece.key} ${piece.scale}, ${piece.bpm} BPM` }
   } finally {
     temp?.()
+    // Put back the tempo another playing band set, if exporting this stopped one changed it.
+    if (!playing && before && !b.disposed) setTempo(b, before.bpm, before.swing)
     rec.render = null
   }
 }
 
 function startClock(rec: Rec, b: Bellows): void {
   if (rec.unsub || !rec.piece) return
-  b.bpm(rec.piece.bpm)
-  b.swing(rec.piece.swing, '8n')
+  setTempo(b, rec.piece.bpm, rec.piece.swing)
   rec.step = 0
   rec.unsub = b.clock.at('16n', (t) => tick(rec, t))
   try { b.start() } catch { /* already running */ }
@@ -212,7 +231,7 @@ export function configureWorkstation(nodeId: string, cfg: WorkstationConfig): vo
     rec.cycle = 0
     rec.bar = 0
     rec.piece = compose(cfg.seed, cfg, 0)
-    if (rec.b && rec.unsub) { rec.b.bpm(rec.piece.bpm); rec.b.swing(rec.piece.swing, '8n') }
+    if (rec.b && rec.unsub) setTempo(rec.b, rec.piece.bpm, rec.piece.swing)
   }
 
   if (!cfg.playing) { if (rec.unsub) stopClock(rec); return }

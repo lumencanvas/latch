@@ -13,7 +13,7 @@ vi.mock('@/services/audio/looper', () => ({
 }))
 
 import spec from './node'
-import { barSecondsFrom, nextAction } from './logic'
+import { barLength, barSecondsFrom, countBar, newBarClock, nextAction } from './logic'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -31,6 +31,16 @@ describe('looper logic', () => {
     expect([nextAction('playing', 'overdub'), nextAction('overdubbing', 'overdub'), nextAction('empty', 'clear')]).toEqual(['overdub', 'play', null])
     expect([barSecondsFrom(2000), barSecondsFrom(50), barSecondsFrom(20000)]).toEqual([2, 0, 0])
   })
+
+  it('averages bar intervals, restarts on a tempo change, and forgets an unplugged metronome', () => {
+    let c = newBarClock()
+    for (const t of [10, 12.016, 13.999, 16.017, 18]) c = countBar(c, t)
+    expect(c.seconds).toBe(2)
+    c = countBar(c, 19) // 1 s: the tempo doubled
+    expect([c.seconds, c.bars]).toEqual([1, 1])
+    expect(barLength(c, 20)).toBe(1)
+    expect(barLength(c, 23.5)).toBe(0) // no bar for over four bars
+  })
 })
 
 describe('looper (Looper)', () => {
@@ -47,21 +57,14 @@ describe('looper (Looper)', () => {
     expect([out.get('audio'), out.get('state'), out.get('length')]).toEqual([{ id: 'out' }, 'recording', 2])
   })
 
-  it('snaps the first take to bars when a metronome is wired', async () => {
-    let now = 1000
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
-    try {
-      await runFrames(spec, [{}], 'l2')
-      await flush()
-      h.mode = 'recording'
-      await runFrames(spec, [{ inputs: { bar: 1 } }], 'l2')
-      now += 2000 // bars two seconds apart
-      await runFrames(spec, [{ inputs: { bar: 0 } }, { inputs: { bar: 1 } }], 'l2')
-      await runFrames(spec, [{ inputs: { record: 1 } }], 'l2')
-      expect(h.calls.at(-1)).toBe('close:2')
-    } finally {
-      clock.mockRestore()
-    }
+  it('snaps the first take to bars measured on the engine clock', async () => {
+    await runFrames(spec, [{ totalTime: 0 }], 'l2')
+    await flush()
+    h.mode = 'recording'
+    // Bar triggers land on frames: 2 s bars seen as 2.000, 4.017, 5.999, 8.016 (±1 frame).
+    for (const t of [0.0, 2.017, 3.999, 6.016, 8.0]) await runFrames(spec, [{ inputs: { bar: 1 }, totalTime: t }, { inputs: { bar: 0 }, totalTime: t + 0.016 }], 'l2')
+    await runFrames(spec, [{ inputs: { record: 1 }, totalTime: 8.5 }], 'l2')
+    expect(h.calls.at(-1)).toBe('close:2') // the average of four bars, not the last interval (1.984)
   })
 
   it('frees the worklet on Stop', async () => {

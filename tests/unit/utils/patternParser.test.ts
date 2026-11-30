@@ -67,5 +67,9 @@ describe('errors', () => {
     expect(errorOf('')).toEqual([1, 'column 1: expected a note, ~, [ or <'])
     expect(errorOf('c4*')).toEqual([4, 'column 4: expected a number after *'])
     expect(errorOf('[]')).toEqual([2, 'column 2: expected a note, ~, [ or <'])
+    // A pattern that would explode (16.7 million notes a cycle) is refused before it's built.
+    expect(errorOf('c4*64*64*64*64')).toEqual([1, 'column 1: too many notes in one cycle (the most is 4096)'])
+    expect(errorOf('c4*64*64')).toBeNull()
+    expect(errorOf('<c4*64*64 e4>*2')).toEqual([1, 'column 1: too many notes in one cycle (the most is 4096)'])
   })
 })

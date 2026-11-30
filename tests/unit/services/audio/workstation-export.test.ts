@@ -3,11 +3,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 const h = vi.hoisted(() => {
   const cbs = new Set<(t: number) => void>()
   const notes: Array<{ midi: number; at: number; rendering: boolean }> = []
+  const voices: string[] = []
   const b = {
     rendering: false,
     clock: { at: (_: string, cb: (t: number) => void) => { cbs.add(cb); return () => cbs.delete(cb) } },
     bpm: vi.fn(), swing: vi.fn(), start: vi.fn(), stop: vi.fn(),
-    voice: () => ({ note: (midi: number, o: { at: number }) => notes.push({ midi, at: o.at, rendering: b.rendering }), dispose: vi.fn(), send: vi.fn(), fx: vi.fn(), gain: vi.fn(), route: vi.fn() }),
+    voice: (id: string) => (voices.push(id), { note: (midi: number, o: { at: number }) => notes.push({ midi, at: o.at, rendering: b.rendering }), dispose: vi.fn(), send: vi.fn(), fx: vi.fn(), gain: vi.fn(), route: vi.fn() }),
     renderSeconds: 0,
     async render({ seconds }: { seconds: number }) {
       b.renderSeconds = seconds
@@ -17,7 +18,7 @@ const h = vi.hoisted(() => {
       return { left: new Float32Array(4), right: new Float32Array(4), sampleRate: 48000, wav: () => new ArrayBuffer(44) }
     },
   }
-  return { cbs, notes, b }
+  return { cbs, notes, voices, b }
 })
 vi.mock('bellowsjs', () => ({ getPreset: () => { throw new Error('no preset') } }))
 vi.mock('@/registry/audio/bellows-instrument/bellowsManager', () => ({
@@ -29,14 +30,16 @@ import { configureWorkstation, exportWorkstation, readWorkstation, pieceSeconds,
 import { compose } from '@/services/audio/workstation/composer'
 
 const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)) }
-const cfg = (playing: boolean): WorkstationConfig => ({ seed: 'export', style: 'lofi', key: 'auto', scale: 'auto', bpm: 0, playing, energy: 1, mutes: {}, level: 0.8, reverb: 0.3 })
+const cfg = (playing: boolean, extra: Partial<WorkstationConfig> = {}): WorkstationConfig => ({ seed: 'export', style: 'lofi', key: 'auto', scale: 'auto', bpm: 0, playing, energy: 1, mutes: {}, level: 0.8, reverb: 0.3, ...extra })
 const liveTicks = (n: number) => { for (let i = 0; i < n; i++) for (const cb of [...h.cbs]) cb(100 + i) }
 
 beforeEach(() => {
   __resetWorkstationsForTest()
   h.cbs.clear()
   h.notes.length = 0
+  h.voices.length = 0
   h.b.rendering = false
+  h.b.bpm.mockClear()
 })
 
 describe('workstation export', () => {
@@ -73,6 +76,25 @@ describe('workstation export', () => {
     expect(h.cbs.size).toBe(0)
     liveTicks(4)
     expect(h.notes.some((n) => !n.rendering)).toBe(false)
+  })
+
+  it('puts back the tempo of a band that is playing after exporting a stopped one', async () => {
+    configureWorkstation('stopped', cfg(true, { seed: 'b', bpm: 140 }))
+    await flush()
+    configureWorkstation('stopped', cfg(false, { seed: 'b', bpm: 140 }))
+    configureWorkstation('playing', cfg(true, { seed: 'a', bpm: 100 })) // the live tempo is now 100
+    await flush()
+    await exportWorkstation('stopped')
+    expect(h.b.bpm.mock.calls.map((c) => c[0]).slice(-2)).toEqual([140, 100])
+  })
+
+  it('loads the new style\'s instruments when the style changed while stopped', async () => {
+    configureWorkstation('w', cfg(true))
+    await flush()
+    configureWorkstation('w', cfg(false, { style: 'techno' }))
+    const before = h.voices.length
+    await exportWorkstation('w')
+    expect(h.voices.length).toBeGreaterThan(before)
   })
 
   it('asks for Play before the band has loaded', async () => {

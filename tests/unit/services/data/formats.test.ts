@@ -47,6 +47,24 @@ describe('yaml', () => {
   })
 })
 
+describe('hostile input (pinned: these come from untrusted files and pages)', () => {
+  it('XML refuses __proto__ names and never expands nested entities (billion laughs)', () => {
+    const lib = formatLib('xml')!
+    expect(parseXml(lib, '<r><__proto__><polluted>1</polluted></__proto__></r>').error).toMatch(/__proto__/)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    const lol = '<!DOCTYPE l [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">]><r>&c;</r>'
+    expect(String((parseXml(lib, lol).value as { r: unknown }).r).length).toBeLessThan(100)
+  })
+
+  it('YAML keeps __proto__ as a plain key and CSV drops it', () => {
+    const y = parseYaml(formatLib('yaml')!, '__proto__:\n  polluted: 1').value as object
+    expect(Object.getPrototypeOf(y)).toBe(Object.prototype)
+    const c = parseCsv(formatLib('csv')!, '__proto__,b\n1,2', { header: true, typed: true, delimiter: '' }).value.rows[0] as object
+    expect([Object.getPrototypeOf(c), Object.keys(c)]).toEqual([Object.prototype, ['b']])
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
+})
+
 describe('html select', () => {
   // That the page never runs (DOMParser documents have scripting off) is checked in a real browser:
   // happy-dom, unlike browsers, executes <script> in parsed documents.

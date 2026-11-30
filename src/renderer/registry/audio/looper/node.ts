@@ -4,14 +4,14 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { createLooper, type Looper } from '@/services/audio/looper'
-import { barSecondsFrom, nextAction, type LooperTrigger } from './logic'
+import { barLength, countBar, newBarClock, nextAction, type BarClock, type LooperTrigger } from './logic'
 
 interface LooperState {
   looper: Looper | null
   starting: boolean
   error: string | null
-  lastBarAt: number
-  barSeconds: number
+  retryAt: number
+  bars: BarClock
   maxSeconds: number
 }
 
@@ -65,8 +65,8 @@ const definition: NodeDefinition = {
 const TRIGGERS: LooperTrigger[] = ['clear', 'record', 'overdub', 'play']
 
 const executor = (ctx: ExecutionContext) => {
-  const s = looperState.getOrCreate(ctx.nodeId, () => ({ looper: null, starting: false, error: null, lastBarAt: 0, barSeconds: 0, maxSeconds: 60 }))
-  if (!s.looper && !s.starting) {
+  const s = looperState.getOrCreate(ctx.nodeId, () => ({ looper: null, starting: false, error: null, retryAt: 0, bars: newBarClock(), maxSeconds: 60 }))
+  if (!s.looper && !s.starting && performance.now() >= s.retryAt) {
     s.starting = true
     s.maxSeconds = Math.max(1, Math.min(300, ctx.num('maxSeconds', 60)))
     createLooper(s.maxSeconds).then(
@@ -78,17 +78,14 @@ const executor = (ctx: ExecutionContext) => {
       () => {
         s.starting = false
         s.error = "audio hasn't started: play something first"
+        s.retryAt = performance.now() + 2000 // not every frame
       },
     )
   }
 
-  if (ctx.trig('bar')) {
-    const now = performance.now()
-    if (s.lastBarAt) s.barSeconds = barSecondsFrom(now - s.lastBarAt) || s.barSeconds
-    s.lastBarAt = now
-  }
-  // A bar length older than a few bars means the metronome went away.
-  const barSeconds = s.barSeconds && performance.now() - s.lastBarAt < s.barSeconds * 4000 ? s.barSeconds : 0
+  // Bars are measured on the engine's clock, the one the Metronome counts with.
+  if (ctx.trig('bar')) s.bars = countBar(s.bars, ctx.totalTime)
+  const barSeconds = barLength(s.bars, ctx.totalTime)
 
   const l = s.looper
   if (l) {

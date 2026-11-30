@@ -64,6 +64,29 @@ export function noteNumber(word: string): number | null {
 
 const MAX_LENGTH = 2000
 const MAX_FACTOR = 64
+/** Most notes one cycle may hold: `c*64*64*64*64` would be 16.7 million and hang the app. */
+export const MAX_EVENTS_PER_CYCLE = 4096
+
+/** The most events any one cycle of `node` can produce (an upper bound, without building them). */
+export function maxEventsPerCycle(node: PatternNode): number {
+  switch (node.kind) {
+    case 'note':
+      return 1
+    case 'rest':
+      return 0
+    case 'seq':
+      return node.items.reduce((n, i) => n + maxEventsPerCycle(i), 0)
+    case 'stack':
+      return node.layers.reduce((n, l) => n + maxEventsPerCycle(l), 0)
+    case 'alt':
+      return Math.max(0, ...node.items.map(maxEventsPerCycle))
+    case 'fast':
+      return node.n * maxEventsPerCycle(node.node)
+    case 'slow':
+    case 'maybe':
+      return maxEventsPerCycle(node.node)
+  }
+}
 
 /** Parse pattern text. Throws PatternError with the column of the first problem. */
 export function parsePattern(text: string): PatternNode {
@@ -147,6 +170,7 @@ export function parsePattern(text: string): PatternNode {
   const root = sequence('')
   skip()
   if (i < text.length) throw new PatternError(`unexpected ${text[i]}`, col())
+  if (maxEventsPerCycle(root) > MAX_EVENTS_PER_CYCLE) throw new PatternError(`too many notes in one cycle (the most is ${MAX_EVENTS_PER_CYCLE})`, 1)
   return root
 }
 
@@ -202,7 +226,7 @@ export function cycleEvents(node: PatternNode, cycle: number): PatternEvent[] {
  * How many steps a cycle needs so every event starts on a step: the smallest grid (up to 64)
  * that fits the onsets of the first `cycles` cycles. 64 when nothing fits exactly.
  */
-export function stepsPerCycle(node: PatternNode, cycles = 8): number {
+export function stepsPerCycle(node: PatternNode, cycles = 16): number {
   const starts = new Set<number>()
   for (let c = 0; c < cycles; c++) for (const e of cycleEvents(node, c)) starts.add(e.start)
   for (let k = 1; k <= 64; k++) {
@@ -211,11 +235,14 @@ export function stepsPerCycle(node: PatternNode, cycles = 8): number {
   return 64
 }
 
-/** The events starting in step `step` (0-based, counting across cycles) of a `steps`-step cycle. */
-export function stepEvents(node: PatternNode, step: number, steps: number): PatternEvent[] {
+/**
+ * The events starting in step `step` (0-based, counting across cycles) of a `steps`-step cycle.
+ * Pass `cycleOf` to reuse a cycle's events across its steps instead of rebuilding them each step.
+ */
+export function stepEvents(node: PatternNode, step: number, steps: number, cycleOf: (cycle: number) => PatternEvent[] = (c) => cycleEvents(node, c)): PatternEvent[] {
   const cycle = Math.floor(step / steps)
   const from = (step - cycle * steps) / steps
   const to = from + 1 / steps
   const eps = 1e-9
-  return cycleEvents(node, cycle).filter((e) => e.start >= from - eps && e.start < to - eps)
+  return cycleOf(cycle).filter((e) => e.start >= from - eps && e.start < to - eps)
 }
