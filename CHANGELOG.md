@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Tabs stay in step:** with LATCH open in several tabs or windows, a flow saved, renamed, added or
+  deleted in one shows up in the others straight away. A tab with unsaved changes to that flow keeps
+  them and says so.
 - **Fix: a subflow made from nodes with no wires leaving the selection was never saved**, so after a
   reload its instance pointed at nothing (1.7.1 saves only changed flows, and the new subflow wasn't
   marked as changed).

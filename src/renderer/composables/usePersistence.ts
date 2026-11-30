@@ -7,6 +7,7 @@ import { flowStorage, settingsStorage, initializeDatabase, type PersistedFlow } 
 import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
 import type { Node, Edge } from '@vue-flow/core'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
+import { announceFlowChange, onFlowChangeElsewhere, type FlowChange } from '@/services/crossTab'
 
 /**
  * Node types with their own bespoke Vue component, used by `toFlowState` to keep the Vue Flow `type`
@@ -200,6 +201,7 @@ export function usePersistence() {
     flowsStore.markFlowSaved(flowId)
     try {
       await flowStorage.save(persisted)
+      announceFlowChange({ kind: 'saved', flowId })
       lastSaveTime.value = new Date()
     } catch (error) {
       flow.dirty = true // not saved: keep it for the next save
@@ -240,6 +242,40 @@ export function usePersistence() {
    */
   async function deleteFlow(flowId: string): Promise<void> {
     await flowStorage.delete(flowId)
+    announceFlowChange({ kind: 'deleted', flowId })
+  }
+
+  /**
+   * Another tab saved or deleted a flow: bring this tab's copy in line. A copy with unsaved edits
+   * here is kept as it is (with a note), so nothing typed in this tab is thrown away.
+   */
+  async function applyFlowChangeElsewhere(change: FlowChange): Promise<void> {
+    const local = flowsStore.getFlowById(change.flowId)
+    if (change.kind === 'deleted') {
+      if (!local) return
+      if (local.dirty) {
+        uiStore.notify(`"${local.name}" was deleted in another tab. It stays here because it has unsaved changes; saving keeps it.`, 'warning')
+        return
+      }
+      const wasActive = flowsStore.activeFlowId === local.id
+      flowsStore.deleteFlow(local.id)
+      if (wasActive && flowsStore.openFlows.length) flowsStore.setActiveFlow(flowsStore.openFlows[0].id)
+      return
+    }
+    const persisted = await flowStorage.getById(change.flowId)
+    if (!persisted) return
+    if (local?.dirty) {
+      uiStore.notify(`"${local.name}" was changed in another tab too. Saving here replaces that version.`, 'warning')
+      return
+    }
+    const next = toFlowState(persisted)
+    const i = flowsStore.flows.findIndex((f) => f.id === change.flowId)
+    if (i === -1) flowsStore.flows.push(next)
+    else {
+      // Keep this tab's choice of open tabs; take everything else from the saved copy.
+      next.open = flowsStore.flows[i].open
+      flowsStore.flows.splice(i, 1, next)
+    }
   }
 
   /**
@@ -289,6 +325,7 @@ export function usePersistence() {
           persisted.connections = existing?.connections ?? []
         }
         await flowStorage.save(persisted)
+        announceFlowChange({ kind: 'saved', flowId: flow.id })
         lastSaveTime.value = new Date()
       } catch (error) {
         flow.dirty = true // not saved: keep it for the next save
@@ -368,6 +405,8 @@ export function usePersistence() {
     await initializeDatabase()
     await loadSettings()
     await loadFlows()
+    // Other tabs' saves and deletes (services/crossTab.ts).
+    onFlowChangeElsewhere((change) => { void applyFlowChangeElsewhere(change) })
     // Control Panel state lives in the flows (E4). The first run also merges the old localStorage
     // copy into them; it can touch any flow, and autosave only fires on the active flow's edits,
     // so save every dirty flow now and only then mark the import done.
