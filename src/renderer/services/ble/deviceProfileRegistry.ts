@@ -12,7 +12,7 @@
  *
  * `recognizeDevice()` scores the whole list against a device observation and returns
  * ranked matches (empty → the caller falls back to the generic BLE nodes). Pure logic
- * (B1) — no Web Bluetooth calls. See `docs/plans/BLE_DEVICE_MANAGER_2026-07-13.md`.
+ * (B1) — no Web Bluetooth calls. See `docs/agents/plans/BLE_DEVICE_MANAGER_2026-07-13.md`.
  */
 
 import type { BleDeviceProfile, RankedMatch, RecognitionInput } from './defineDeviceProfile'

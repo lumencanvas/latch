@@ -96,4 +96,4 @@ Edit: `latch_add_node`, `latch_build_graph`, `latch_insert_snippet`, `latch_remo
 `latch_open_flow`, `latch_rename_flow`, `latch_duplicate_flow`, `latch_close_flow`.
 
 The code lives in `src/renderer/services/agentTools/`, and the design in
-`docs/plans/WEBMCP_PLAN.md`.
+`docs/agents/plans/WEBMCP_PLAN.md`.

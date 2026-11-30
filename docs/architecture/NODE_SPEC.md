@@ -15,7 +15,7 @@ data on a per-frame execution graph. Since **Phase 6 (co-location)**, every buil
 **single self-contained module** at `src/renderer/registry/<category>/<id>/node.ts` that pairs the
 node's *definition* (ports/controls/metadata) with its *executor* (runtime behavior) via
 `defineNode(...)`, and is **auto-discovered by a glob** — there is no central registration file to
-edit. All 241 built-in nodes follow this shape.
+edit. Every built-in node (315 as of 2026-11-29) follows this shape.
 
 ---
 
@@ -350,6 +350,6 @@ opaque); hand-edit a central registry list (there isn't one — the glob discove
 ## Related documents
 
 - [Architecture](./ARCHITECTURE.md)
-- [Extensibility Architecture](../plans/EXTENSIBILITY_ARCHITECTURE_2026-06-28.md) — the design + risk register
-- [Declarative UI / NodeView design](../plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md)
-- [File Format Spec](../plans/FILE_FORMAT_SPEC_2026-06-28.md) · [Security Model](../plans/SECURITY_MODEL_2026-06-28.md) · [Policies](../plans/POLICIES_2026-06-28.md)
+- [Extensibility Architecture](../agents/plans/EXTENSIBILITY_ARCHITECTURE_2026-06-28.md) — the design + risk register
+- [Declarative UI / NodeView design](../agents/plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md)
+- [File Format Spec](../agents/plans/FILE_FORMAT_SPEC_2026-06-28.md) · [Security Model](../agents/plans/SECURITY_MODEL_2026-06-28.md) · [Policies](../agents/plans/POLICIES_2026-06-28.md)

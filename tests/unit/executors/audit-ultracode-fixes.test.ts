@@ -1,5 +1,5 @@
 /**
- * Regression pins for the 2026-07-23 ultracode-audit fixes (see docs/AUDIT_2026-07-23.md
+ * Regression pins for the 2026-07-23 ultracode-audit fixes (see docs/agents/AUDIT_2026-07-23.md
  * addendum). Each test would FAIL against the pre-fix code.
  */
 import { describe, it, expect } from 'vitest'

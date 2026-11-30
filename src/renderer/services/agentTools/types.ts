@@ -2,7 +2,7 @@
  * Agent tools: LATCH's graph, catalog and transport exposed as MCP-style tools, so an AI agent
  * in (or beside) the browser can read and build flows. One registry, several transports:
  * native WebMCP (`document.modelContext`), the W3C polyfill, and the WebMCP local relay that
- * hands the same tools to desktop MCP clients such as Claude Code. See docs/plans/WEBMCP_PLAN.md.
+ * hands the same tools to desktop MCP clients such as Claude Code. See docs/agents/plans/WEBMCP_PLAN.md.
  */
 
 /** How much a tool can do, which decides whether it runs freely, asks first, or is refused. */

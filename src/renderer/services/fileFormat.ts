@@ -9,7 +9,7 @@
  *
  * The format separates LOGIC (the only part that affects execution; diff-reviewed
  * in PRs) from LAYOUT (editor-only positions/sizes/colors), so moving a node
- * never churns a logic diff. See `docs/plans/FILE_FORMAT_SPEC_2026-06-28.md`.
+ * never churns a logic diff. See `docs/agents/plans/FILE_FORMAT_SPEC_2026-06-28.md`.
  *
  * Wiring into the flows store (export/import) is a separate, later step — this
  * module ships alongside the existing v1.0 path without changing any behavior.

@@ -6,7 +6,7 @@ import { DEFAULT_YOLO_URL } from '@/registry/ai/shared'
 import yoloSpec from '@/registry/ai/object-detection-yolo/node'
 
 /**
- * AI models plan, Phase 0 (docs/plans/AI_MODELS_PLAN_2026-11.md): the fixes to what was broken.
+ * AI models plan, Phase 0 (docs/agents/plans/AI_MODELS_PLAN_2026-11.md): the fixes to what was broken.
  */
 describe('AI models: Phase 0 fixes', () => {
   afterEach(() => {

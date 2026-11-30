@@ -52,7 +52,7 @@ export type ExecutionMode = 'full' | 'dirty'
  *
  * Verified by direct reading of `engine/executors/index.ts` (2026-06-14). Notable
  * exclusions: `gate` (module state), `smooth` (deltaTime), `random` (Math.random),
- * and all timing/stateful nodes. See docs/AUDIT_2026-06-14.md. Grow this set only
+ * and all timing/stateful nodes. See docs/agents/AUDIT_2026-06-14.md. Grow this set only
  * after reading the executor.
  */
 export const PURE_NODE_TYPES: ReadonlySet<string> = new Set([

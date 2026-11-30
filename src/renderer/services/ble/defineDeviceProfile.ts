@@ -15,7 +15,7 @@
  *
  * This is Thread-B "recognition core" (B1): pure logic, no UI and no Web Bluetooth calls.
  * The scan/select UI (B2) and the vendor adapters/nodes (C1/C2) consume this.
- * See `docs/plans/BLE_DEVICE_MANAGER_2026-07-13.md`.
+ * See `docs/agents/plans/BLE_DEVICE_MANAGER_2026-07-13.md`.
  */
 
 /** A single `requestDevice()` filter clause (kept DOM-lib-agnostic for pure testability). */

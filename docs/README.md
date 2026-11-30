@@ -1,68 +1,35 @@
-# LATCH Documentation Index
+# LATCH documentation
 
-A map of the `docs/` tree — what's **current and governing** vs. **historical/dated reference**.
-Most dated files are kept in place because they're cross-referenced from the running log and each
-other; this index tells you which to actually read.
+LATCH is an open-source, node-based environment for live visuals, sound, interaction and devices.
+These are the docs for people using it, writing nodes for it, and building on it.
 
-> Naming note: the product is **LATCH**. "CLASP" is only the first-party realtime-connectivity
-> protocol/service (`@clasp-to/core`), surfaced as the `clasp` node category — not the app.
+## Using LATCH
 
----
+- [Node reference](nodes/README.md): every built-in node by category, with its ports, controls and
+  tips. Generated from the code, so it matches what's in the app.
+- [Subflows](nodes/subflows.md) and [port types](nodes/node-types.md).
+- [Driving LATCH from an AI agent (WebMCP)](AGENT_ACCESS.md): let an agent read and build flows in
+  your open tab, with the access you choose.
 
-## Start here
+## Writing flows with a language model
 
-| Doc | What it's for |
-|-----|---------------|
-| [architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md) | How the engine, registry, stores, and services fit together (v2.0). |
-| [architecture/NODE_SPEC.md](architecture/NODE_SPEC.md) | The `defineNode` contract, ports/controls/`ui` schema, executor + lifecycle (v2.0). |
-| [nodes/contributing.md](nodes/contributing.md) | **Author a node** — the practical guide (60-second quickstart, nodesets, drop-in categories, testing). |
-| [nodes/README.md](nodes/README.md) | The node **reference catalog** (every built-in node, by category). |
-| [HANDOFF.md](HANDOFF.md) | The running session log, newest first — the source of continuity. |
+- [LLM reference](LLM_REFERENCE.md): the flow file format, how values and wires behave, every node,
+  and complete example flows, in one file. Give it to a model and it can write flows you paste into
+  LATCH. Also served at [latch.design/llms.txt](https://latch.design/llms.txt) (a short index and
+  node catalog) and [latch.design/llms-full.txt](https://latch.design/llms-full.txt) (the whole
+  reference). Generated from the code (`npm run docs:llm`).
 
-## Node authoring & reference
+## Writing nodes and contributing
 
-- [nodes/contributing.md](nodes/contributing.md) — the authoring guide.
-- [nodes/README.md](nodes/README.md) — the catalog; per-category files (`nodes/math.md`, `nodes/audio.md`, …).
-- Behavior is **co-located**: each node is `registry/<cat>/<id>/node.ts` (Workstream B moved executor
-  bodies inline for 3d/audio/visual/ai/connectivity; `clasp` is the documented store-coupled exception).
+- [Author a node](nodes/contributing.md): the practical guide, from a 60-second quickstart to
+  stateful nodes, custom UI and tests.
+- [Architecture](architecture/ARCHITECTURE.md): how the engine, registry, stores and services fit.
+- [Node specification](architecture/NODE_SPEC.md): the `defineNode` contract, ports, controls,
+  the `ui` schema and lifecycle.
+- [Contributing guide](../CONTRIBUTING.md) and [changelog](../CHANGELOG.md).
+- [Design system](design-system.html): colours, type and components.
 
-## Governing specs & plans (current)
+## For maintainers and coding agents
 
-- [plans/ROADMAP_2026-06-28.md](plans/ROADMAP_2026-06-28.md) — the canonical roadmap.
-- [plans/EXTENSIBILITY_ARCHITECTURE_2026-06-28.md](plans/EXTENSIBILITY_ARCHITECTURE_2026-06-28.md) — the extensibility design + risk register.
-- [plans/POLICIES_2026-06-28.md](plans/POLICIES_2026-06-28.md) — the frozen-contract / versioning policies.
-- [plans/FILE_FORMAT_SPEC_2026-06-28.md](plans/FILE_FORMAT_SPEC_2026-06-28.md) — the `.latch` file format.
-- [plans/SECURITY_MODEL_2026-06-28.md](plans/SECURITY_MODEL_2026-06-28.md) + [SECURITY_MODEL_IMPL_2026-07-01.md](plans/SECURITY_MODEL_IMPL_2026-07-01.md) — the custom-node trust model.
-- [plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md](plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md) — the `ui` schema / NodeView design.
-- [plans/MODEL_REGISTRY_IMPL_2026-06-30.md](plans/MODEL_REGISTRY_IMPL_2026-06-30.md) · [CONNECTION_HANDLE_IMPL_2026-06-29.md](plans/CONNECTION_HANDLE_IMPL_2026-06-29.md) — the model/connection subsystems.
-- [plans/BLE_DEVICE_MANAGER_2026-07-13.md](plans/BLE_DEVICE_MANAGER_2026-07-13.md) — **design (in progress)**: BLE device-recognition manager + Muse 2 / thermal-printer device nodes (Threads B/C; B1 green-lit).
-- [plans/BELLOWSJS_EVALUATION_2026-07-13.md](plans/BELLOWSJS_EVALUATION_2026-07-13.md) — **design (in progress)**: first-party bellowsjs integration (add alongside Tone.js, layered/flexible surface; Thread D).
-- [plans/SUBFLOW_REBUILD_SPEC_2026-06-28.md](plans/SUBFLOW_REBUILD_SPEC_2026-06-28.md) — the subflow runtime rebuild (subflows' authoring UI exists; runtime is being rebuilt).
-- [plans/MODERNIZATION_PLAN_2026.md](plans/MODERNIZATION_PLAN_2026.md) — the phased modernization effort.
-- [plans/NODE_PARITY_PLAN_2026-11.md](plans/NODE_PARITY_PLAN_2026-11.md) — **draft**: nodes and features to match TouchDesigner, Max, Pd and Node-RED, built on bellows, `@hackbuild/*`, CLASP and CONDUYT.
-- [NODE_LIBRARY_REVIEW_2026-06-18.md](NODE_LIBRARY_REVIEW_2026-06-18.md) — the active node backlog.
-
-## Strategy & positioning
-
-- [strategy/README.md](strategy/README.md) — index; `00`–`06` cover repo orientation, competitor landscape,
-  developer experience, visual-programming limits, personas, differentiation/roadmap, and an adversarial
-  self-audit. Positioning is **open / durable / accessible** — not performance (see `05`/`06`).
-
-## Handoff
-
-- [HANDOFF.md](HANDOFF.md) — the running log.
-- [handoff/NEXT_SESSION_KICKOFF.md](handoff/NEXT_SESSION_KICKOFF.md) — current session kickoff.
-
-## Historical & dated reference
-
-Kept in place (cross-referenced from HANDOFF / other docs), but **dated snapshots** — read for provenance,
-not current truth:
-
-- Audits: `AUDIT_2026-06-14/16/19/28.md`, `A11Y_APP_AUDIT_2026-07-03.md`, `VISUAL_SYSTEM_AUDIT.md`,
-  `MODERNIZATION_ASSESSMENT_2026-06.md`.
-- Older plans under `plans/`: `MASTER_PLAN.md`, `PHASE_0_FOUNDATION.md`, `UI_REDESIGN_PLAN.md`,
-  `UX_ANALYSIS.md`, `NODE_CONSOLIDATION_PLAN.md`, `POLISH_*_PLAN.md`, `EDITOR_COMPONENTIZATION_PLAN.md`,
-  `AI_WEB_WORKERS_PLAN.md`, `OPENCV_WORKER_MIGRATION_2026-06-26.md`, `VISION_NODES_PLAN_2026-06-22.md`,
-  `POLISH_AND_ARCHITECTURE_PLAN_2026-06-28.md`.
-- [archive/](archive/) — superseded docs with no inbound references (`CLASP_HANDOFF.md`,
-  `connection-manager-plan.md`).
+Plans, audits, strategy and the running session log live in [agents/](agents/README.md). They're
+working notes, not user documentation.

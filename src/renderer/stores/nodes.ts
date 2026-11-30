@@ -100,7 +100,7 @@ export type WhenSchema = Record<string, WhenCondition>
 
 /**
  * Declarative custom-UI schema (Phase 3 bullet 2) — rendered by one `<NodeView>` interpreter on
- * both surfaces. See `docs/plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md`. The widget `type`
+ * both surfaces. See `docs/agents/plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md`. The widget `type`
  * is a CLOSED enum (never a component path or code); primitives delegate to `<ControlRenderer>`,
  * rich widgets dispatch through a registry private to the interpreter.
  */

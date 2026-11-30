@@ -111,7 +111,7 @@ onMounted(async () => {
   // Picker-first first-run: land new users on the empty canvas's template picker
   // rather than auto-loading the full demo. The demo stays one click away via the
   // empty state's "Open the full Starter Flow" CTA (openStarterFlow). This is the
-  // UX-audit recommendation — see docs/UX_EXPERIENCE_AUDIT_2026-07-13.md.
+  // UX-audit recommendation — see docs/agents/UX_EXPERIENCE_AUDIT_2026-07-13.md.
   if (!flowsStore.activeFlow) {
     flowsStore.createFlow('My First Flow')
   }

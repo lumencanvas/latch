@@ -14,7 +14,7 @@
  * the shareable `.latch` file already carries NO connection configs (only local IndexedDB
  * does), so sharing a flow never leaks a secret. The remaining residual is that a
  * Worker-isolated executor is the only true boundary against ambient access by a malicious
- * community node. See `docs/plans/SECURITY_MODEL_IMPL_2026-07-01.md`.
+ * community node. See `docs/agents/plans/SECURITY_MODEL_IMPL_2026-07-01.md`.
  */
 
 import type { BaseConnectionConfig, ConnectionTypeDefinition } from './types'

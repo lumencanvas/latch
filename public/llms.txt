@@ -1,0 +1,391 @@
+# LATCH
+
+> Open-source, node-based environment for live visuals, sound, interaction and devices, in the
+> browser and as a desktop app. Flows are JSON graphs of 315 built-in nodes that
+> people paste or import and then play.
+
+## Docs
+
+- [Full reference for language models](https://latch.design/llms-full.txt): the flow file format, how
+  values and wires behave, every node with its ports and controls, and example flows. Read this
+  to write flows.
+- [Driving LATCH from an agent (WebMCP)](https://github.com/lumencanvas/latch/blob/main/docs/AGENT_ACCESS.md):
+  build flows live in someone's open tab with tools, once they turn agent access on.
+- [Source and docs](https://github.com/lumencanvas/latch)
+
+## Node catalog
+
+One line per node: its id (the `type` in a flow file) and what it does. Ports and controls are in
+the full reference.
+
+### Debug
+
+- `console`: Log value to console
+- `equalizer`: Visualize audio frequency spectrum as bars
+- `graph`: Plot X/Y values with dynamic point inputs
+- `monitor`: Display input values
+- `oscilloscope`: Visualize signal waveform over time
+
+### Inputs
+
+- `audio-input`: Capture audio from microphone
+- `clock`: The current time and date, sunrise and sunset, and a tick every second, minute and hour.
+- `constant`: Output a constant value
+- `device-motion`: How a phone or tablet is tilted, turned and shaken.
+- `gamepad`: Read a physical game controller via the Web Gamepad API as a unified ControllerState
+- `gamepad-visual`: A controller you can see and play — visualizes an incoming ControllerState and outputs your touches
+- `key-input`: Arrow keys / WASD as X and Y axes, plus Space, Shift and a custom key: game controls from the keyboard
+- `keyboard`: Virtual piano keyboard for MIDI note input
+- `knob`: Rotary knob control (0-1)
+- `location`: Where this device is: latitude, longitude and how accurate that is.
+- `midi-input`: Receive MIDI messages from devices
+- `pointer`: The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches.
+- `screen-capture`: A screen, window or browser tab as live video, with its sound where the browser shares it.
+- `slider`: Slider control (0-1)
+- `textbox`: Resizable text input that outputs a string
+- `trigger`: Manual trigger button with various output types
+- `webcam`: Capture video from camera
+- `xy-pad`: 2D position controller with X/Y outputs
+
+### Outputs
+
+- `main-output`: Final output viewer with large preview
+
+### Timing
+
+- `arpeggiator`: Clock-driven arpeggiator — emits a note stream over a chord/scale (bellowsjs)
+- `cellular-rhythm`: Rhythms that evolve by themselves: an elementary cellular automaton (Rule 30, 90, 110…) read as a step sequence (bellowsjs)
+- `chord`: Harmony source — emits a chord as a MIDI note array (bellowsjs theory)
+- `chord-detect`: Names the chord in a set of notes (C, Dm7, F#m7b5…) and its Roman numeral in a key (bellowsjs theory)
+- `cue-list`: A timed list of cues for a show: each line gives a time, a name and a value.
+- `delay`: Delays a value by specified time
+- `euclidean`: Distribute N pulses evenly across M steps (Euclidean / Bjorklund pattern)
+- `interval`: Fires at regular intervals
+- `lfo`: Low frequency oscillator
+- `lsystem-melody`: Grows a melody from rewriting rules (a Lindenmayer system), the way plants grow: self-similar phrases in key (bellowsjs)
+- `melody-walk`: Clock-driven random walk over scale degrees — a tonal, stepwise melody generator (bellowsjs)
+- `metronome`: Musical tempo source with beats and bars
+- `progression`: Clock-driven, voice-led diatonic chord progression (bellowsjs)
+- `repeat`: Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each.
+- `scale-quantize`: Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory)
+- `start`: Fires once when flow starts running
+- `step-sequencer`: Step-based pattern sequencer for rhythm and automation
+- `tap-tempo`: Derive BPM by tapping a trigger in time with the beat.
+- `time`: Current time and frame info
+- `timer`: Stopwatch timer with start/stop/reset
+
+### Math
+
+- `abs`: Get absolute value
+- `add`: Add two numbers
+- `atan2`: Quadrant-aware angle (radians) from Y and X components
+- `clamp`: Clamp a value between min and max
+- `derivative`: Rate of change of the input signal per second (velocity).
+- `divide`: Divide two numbers
+- `easing`: Shape a 0–1 value through an easing curve (ease in/out, back, elastic, bounce)
+- `histogram`: Counts how often values fall in each range: the shape of a signal, and its most common value.
+- `integral`: Time-accumulated sum of the input (with optional clamping).
+- `lerp`: Linear interpolation between two values
+- `map-range`: Remap a value from one range to another
+- `max`: Output the larger of two numbers
+- `min`: Output the smaller of two numbers
+- `modulo`: Modulo (remainder) operation
+- `multiply`: Multiply two numbers
+- `noise`: Coherent simplex noise — smooth pseudo-random values for organic motion
+- `power`: Power, root, and logarithm functions
+- `quantize`: Round value to nearest step
+- `random`: Random numbers: any value, a wandering walk, a shuffled deck, or weighted choices.
+- `remap`: Remap value with clamping and easing
+- `slew-limiter`: Limit how fast a value can change — separate rise/fall rates (units per second).
+- `smooth`: Smooth value changes over time
+- `smoothstep`: Hermite interpolation between 0 and 1
+- `spring`: Physics spring toward a target (mass / tension / friction) — natural overshoot and settle
+- `step`: Returns 0 if value < edge, otherwise 1
+- `subtract`: Subtract two numbers
+- `trig`: Trigonometric functions
+- `tween-to-target`: Smoothly ease toward a moving target value (frame-rate independent).
+- `vector-math`: 3D vector operations
+- `wrap`: Wrap value to stay within range
+
+### Logic
+
+- `and`: Logical AND
+- `chance`: On each trigger, roll the dice: fires Yes with the given probability, otherwise No.
+- `changed`: Only output when value changes from previous
+- `coalesce`: Return first non-null/undefined value
+- `compare`: Compare two values
+- `default-value`: Return input value, or default if null/undefined/empty
+- `dispatch`: Route to outputs based on multiple conditions
+- `equals`: Type-agnostic equality comparison
+- `gate`: Pass or block value
+- `in-range`: Check if number is within a range
+- `is-empty`: Check if value is null, undefined, empty string, or empty array
+- `is-null`: Check if value is null or undefined
+- `latch`: Flip-flop style latch with set and reset inputs
+- `match-value`: Check if input equals a specific value
+- `not`: Logical NOT
+- `or`: Logical OR
+- `pass-if`: Pass value through only if condition is met
+- `sample-hold`: Sample value when triggered, hold until next trigger
+- `select`: Select one of multiple inputs by index
+- `switch`: Select between two values
+- `type-of`: Get the type of a value
+
+### Audio
+
+- `audio-analyzer`: Analyze audio levels and frequencies
+- `audio-bitcrusher`: Bit-depth reduction for lo-fi, crunchy digital distortion.
+- `audio-compressor`: Dynamic-range compressor / limiter — tames peaks and evens out levels.
+- `audio-delay`: Add delay/echo effect
+- `audio-distortion`: Waveshaping distortion / overdrive.
+- `audio-output`: Output audio to speakers
+- `audio-player`: Play audio files from URL
+- `beat-detect`: Detect beats and estimate BPM
+- `bellows-beatbox`: A human beatboxer from a physical model of the mouth: kicks, snares, hats, clicks and hummed bass from a step pattern
+- `bellows-delay`: Stereo, tape (wow, flutter, saturation, hiss) and four-tap delays from bellowsjs
+- `bellows-dynamics`: Compressor, limiter, noise gate and transient shaper from bellowsjs
+- `bellows-eq`: Six-band parametric EQ (low shelf, four bells, high shelf) from bellowsjs
+- `bellows-filter`: Studio filter from bellowsjs: low/high/band-pass, notch, shelves and a Moog-style ladder, 12 or 24 dB
+- `bellows-granular`: Granular synthesis from any audio file: freeze, stretch, scatter and re-pitch a sound into clouds of tiny grains
+- `bellows-instrument`: bellowsjs synth voice — 50 presets or a hand-built engine, played by note / gate / trigger
+- `bellows-modulation`: Chorus, flanger, phaser, tremolo, auto-pan, ring modulator and frequency shifter from bellowsjs
+- `bellows-mouth-voice`: Your mouth shape becomes a voice: face tracking picks the vowel you are making and the articulatory voice sings it
+- `bellows-reverb`: Hall (8-line FDN) and Plate (Dattorro) reverbs from bellowsjs
+- `bellows-saturator`: 4x oversampled saturation and wavefolding from bellowsjs
+- `bellows-singer`: Sings lyrics on a melody with a physical model of a human voice, in 31 English accents (bellows-voice)
+- `bellows-soundfont`: Plays any SoundFont (.sf2) instrument: pianos, orchestras, General MIDI sets, drum kits
+- `bellows-speak`: Speaks text in 31 English accents with a physical model of a human voice — fully offline, no TTS service (bellows-voice)
+- `bellows-spectral`: Pitch shift, spectral freeze, blur, robotize, whisper and denoise from bellowsjs
+- `bellows-tuning`: Retunes every bellows instrument: any equal division of the octave (19-EDO, 24-EDO quarter tones…), just intonation, or a Scala .scl tuning
+- `bellows-vocal-keys`: Play the singing voice like an instrument: hold a vowel on each key, or step through lyrics one syllable per key
+- `bellows-workstation`: A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, several instruments
+- `envelope`: ADSR amplitude envelope
+- `envelope-visual`: Visual ADSR envelope with draggable curve control points
+- `filter`: Filter audio frequencies
+- `gain`: Adjust audio volume
+- `mouth-calibrate`: Records your mouth on a few vowels so Mouth Voice reads your face, not an average one
+- `oscillator`: Generate audio waveform
+- `parametric-eq`: 3-band parametric equalizer with visual frequency response and draggable bands
+- `pitch-detect`: Detect pitch from audio input
+- `poly-voice`: Plays a chord — a MIDI-note array — as simultaneous bellowsjs voices
+- `reverb`: Add reverb effect
+- `svf-filter`: State Variable Filter with multiple outputs
+- `synth`: Easy synthesizer: pick an instrument and play it with notes (bellows engine)
+- `wavetable`: Wavetable oscillator with drawable/editable waveform
+
+### Visual
+
+- `analyze-image`: Measures an image: its average colour, brightness and brightest point.
+- `blend`: Blend two textures together
+- `blob-track`: Boxes, labels and connecting lines on everything that moves (the blob-tracking look)
+- `blur`: Apply Gaussian blur to texture
+- `color`: Create RGBA color value
+- `color-correction`: Adjust brightness, contrast, saturation, hue, and gamma
+- `color-ramp`: Map a 0–1 value to a colour via a gradient palette (colormap)
+- `cv-background-subtraction`: Isolate moving foreground from a static background (OpenCV.js MOG2)
+- `cv-blur`: Gaussian or median blur with OpenCV.js
+- `cv-optical-flow`: Dense Farneback optical flow visualized as a motion field
+- `displacement`: Displace texture using displacement map
+- `emulator`: Run a retro game ROM with EmulatorJS — outputs video + audio and takes controller inlets
+- `feedback`: Trails and echoes: the last frame, zoomed, turned and faded, under the source.
+- `frame-delay`: Shows the source as it was a number of frames ago.
+- `gradient-texture`: A smooth two-colour gradient at any angle.
+- `image-fx-chroma-key`: Green-screen keying — makes a key color transparent for compositing.
+- `image-fx-color-map`: Recolours by brightness through a palette or gradient: heat maps, false colour, duotones.
+- `image-fx-crop`: Keeps a rectangle of the image, cut in from each edge.
+- `image-fx-crt`: Makes the image look like an old tube TV: curved glass, scanlines, an RGB mask.
+- `image-fx-dither`: Ordered (Bayer) dithering with color quantization.
+- `image-fx-edges`: Finds edges and draws them white on black (GPU Sobel).
+- `image-fx-emboss`: Turns the image into a raised relief lit from one side.
+- `image-fx-film-grain`: Adds moving film grain and a little flicker.
+- `image-fx-glitch`: Digital glitch / datamosh effect — block displacement and RGB tearing.
+- `image-fx-glow`: Makes bright areas bloom with a soft halo.
+- `image-fx-kaleidoscope`: Mirror-segment kaleidoscope symmetry.
+- `image-fx-lens`: Bends the image like a lens: barrel (fisheye) or pincushion.
+- `image-fx-levels`: Sets black and white points and gamma, like Levels in a photo editor.
+- `image-fx-luma-key`: Makes dark (or bright) areas transparent so layers show through.
+- `image-fx-mirror`: Reflects one half of the image onto the other half, or one quarter onto all four.
+- `image-fx-normal-map`: Turns brightness into a normal map for lighting 3D materials.
+- `image-fx-painterly`: Turns the image into flat, brush-like patches while keeping edges sharp.
+- `image-fx-pixel-sort`: Sorts runs of pixels by brightness into glitchy streaks.
+- `image-fx-pixelate`: Mosaic / pixelation effect by quantizing UV coordinates.
+- `image-fx-posterize`: Quantize colors into a small number of discrete bands.
+- `image-fx-rgb-shift`: Chromatic aberration — separates the red/green/blue channels.
+- `image-fx-scanlines`: CRT-style horizontal scanlines with optional roll.
+- `image-fx-threshold`: Splits the image into bright and dark on the GPU, with an adjustable soft edge.
+- `image-fx-tile`: Repeats the image in a grid, optionally mirroring every other tile.
+- `image-fx-tilt-shift`: Keeps a horizontal band sharp and blurs above and below, so scenes look like miniatures.
+- `image-fx-zoom-blur`: Streaks the image outward from a point, like zooming during a long exposure.
+- `image-loader`: Load images from URL, file, or asset library
+- `noise-texture`: Animated smooth noise, for organic movement, masks and displacement.
+- `pixel-at`: Reads the colour of one point of an image.
+- `shader`: Custom GLSL shader with dynamic uniform inputs. Uniforms in your code automatically become input ports.
+- `shape-texture`: A circle, rectangle, polygon or ring on a background, with soft edges.
+- `snapshot`: Latch and hold a still frame from any texture feed on trigger
+- `test-pattern`: A grid, colour bars or circles with a centre cross, for lining up projectors and checking a chain.
+- `text-overlay`: Draw text and live numbers over a texture: scores, captions, titles
+- `texture-display`: Display texture on canvas
+- `tracking-overlay`: Draws hand, body or face tracking over the video as a styled overlay (tech HUD, neon, dots)
+- `transform-2d`: Apply 2D transforms (scale, rotate, translate)
+- `video-player`: Play video from URL or file
+- `webcam-snapshot`: Capture snapshots from webcam on trigger
+
+### OpenCV
+
+- `cv-canny`: Detect edges with the OpenCV.js Canny detector
+- `cv-contours`: Find and draw contours, with bounding-box data output
+- `cv-corners`: Detect and mark Shi-Tomasi corner features with OpenCV.js
+- `cv-grayscale`: Convert a feed to grayscale with OpenCV.js
+- `cv-morphology`: Erode, dilate, open, or close with OpenCV.js
+- `cv-threshold`: Binarize a feed with fixed, Otsu, or adaptive thresholding
+
+### Data
+
+- `array-contains`: Check if array contains a value
+- `array-filter-nulls`: Remove null/undefined/empty values from array
+- `array-first-last`: Get first and last elements
+- `array-get`: Get element at index
+- `array-join`: Join array elements into string
+- `array-length`: Get length of array
+- `array-push`: Add element(s) to array
+- `array-range`: Generate an array of sequential numbers
+- `array-reverse`: Reverse array order
+- `array-slice`: Get subset of array
+- `array-sort`: Sort array values
+- `array-unique`: Remove duplicate values
+- `debounce`: Only output value after it stops changing for a period
+- `format-number`: Format number with locale and options
+- `json-parse`: Parse JSON string to object
+- `json-stringify`: Convert object to JSON string
+- `object-create`: Create object from key/value pairs
+- `object-entries`: Get array of [key, value] pairs
+- `object-get`: Get property from object by path
+- `object-has`: Check if object has property
+- `object-keys`: Get array of object keys
+- `object-merge`: Merge two objects (shallow merge)
+- `object-set`: Set property on object (returns new object)
+- `object-values`: Get array of object values
+- `parse-float`: Parse string to floating point number
+- `parse-int`: Parse string to integer with radix support
+- `router`: Route value to one of multiple outputs based on index
+- `texture-to-data`: Convert texture to image data for AI processing
+- `throttle`: Limit how often value is output
+- `to-array`: Wrap value in array, or split string to array
+- `to-boolean`: Convert value to boolean (truthy/falsy)
+- `to-number`: Convert value to number
+- `to-string`: Convert any value to string
+
+### AI (Local)
+
+- `depth-estimation`: Estimate a per-pixel depth map from any image/video feed (Depth-Anything).
+- `feature-extraction`: Convert text to embedding vectors
+- `image-captioning`: Generate captions for images
+- `image-classification`: Classify images using Vision Transformer
+- `llm`: Stream text from a local WebGPU LLM (WebLLM / MLC)
+- `mediapipe-audio`: Classify audio using MediaPipe YamNet model
+- `mediapipe-face`: Detect face landmarks and blendshapes using MediaPipe
+- `mediapipe-gesture`: Recognize hand gestures using MediaPipe
+- `mediapipe-hand`: Detect and track hand landmarks using MediaPipe
+- `mediapipe-object`: Detect objects in video using MediaPipe EfficientDet
+- `mediapipe-pose`: Detect body pose landmarks using MediaPipe
+- `mediapipe-segmentation`: Segment person from background using MediaPipe
+- `object-detection`: Detect and locate objects in images
+- `object-detection-live`: Continuously detect objects on a live feed with an annotated texture output
+- `object-detection-yolo`: Live object detection with a raw YOLOv8/v9/v10 ONNX model via onnxruntime-web
+- `retrieve`: Rank pre-embedded documents by similarity to a query embedding (RAG)
+- `segment-anything`: Cut out whatever is under a point: outputs its mask and the cut-out (SlimSAM, on-device).
+- `sentiment-analysis`: Analyze text sentiment (positive/negative)
+- `speech-recognition`: Transcribe audio to text using Whisper with manual, continuous, or VAD modes
+- `text-generation`: Generate text using local language models
+- `text-to-speech`: Speak text aloud with the browser speech synthesizer — offline, no model download.
+- `text-transformation`: Transform text - summarize, translate, or rewrite using T5/Flan models
+- `vector-memory`: Build a RAG corpus incrementally — store embeddings + text over time
+- `vla`: Image + instruction → an action/answer, in-browser (SmolVLM)
+
+### Code
+
+- `counter`: Increment/decrement counter with min/max
+- `expression`: Inline math expression evaluator
+- `function`: Run custom JavaScript (restricted — no DOM/network/storage globals)
+- `template`: String template with variable interpolation
+- `toggle`: Flip-flop toggle with set/reset
+- `value-delay`: Delay value by N frames
+
+### 3D
+
+- `ambient-light-3d`: Uniform lighting from all directions
+- `box-3d`: Create a box/cube mesh
+- `camera-3d`: Perspective or orthographic camera
+- `collide-3d`: Detects when a point (a player) touches any of a list of positions: hit trigger, contact, nearest distance
+- `cylinder-3d`: Create a cylinder mesh
+- `directional-light-3d`: Light from a specific direction (like sun)
+- `gltf-loader`: Load 3D models in GLTF/GLB format
+- `group-3d`: Combine multiple objects into a group
+- `instances-3d`: Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data
+- `material-3d`: Create a PBR material
+- `plane-3d`: Create a plane mesh
+- `point-light-3d`: Light that radiates in all directions from a point
+- `point-stream-3d`: Endless stream of points flowing past the camera (asteroids, stars, rain): positions for Instances 3D
+- `render-3d`: Render 3D scene to texture
+- `scene-3d`: Container for 3D objects
+- `sphere-3d`: Create a sphere mesh
+- `spot-light-3d`: Cone-shaped light like a spotlight
+- `torus-3d`: Create a torus (donut) mesh
+- `transform-3d`: Apply position, rotation, and scale
+
+### Connectivity
+
+- `ble`: Bluetooth Low Energy communication (Web Bluetooth API)
+- `http-request`: Make HTTP/REST API requests with optional template support
+- `midi-output`: Send MIDI messages to devices
+- `mqtt`: MQTT pub/sub messaging using ConnectionManager
+- `osc`: Open Sound Control over WebSocket
+- `serial`: Serial port communication (Web Serial API)
+- `websocket`: Real-time WebSocket connection using ConnectionManager
+
+### Devices
+
+- `ble-characteristic`: Read, write, and subscribe to BLE characteristic values — pick a device, then a service & characteristic
+- `ble-device`: Connect to a Bluetooth LE device and enumerate its services
+- `ble-scanner`: Scan for Bluetooth LE devices and select one to connect
+- `muse-eeg`: Muse 2 EEG headband: raw channels, δ/θ/α/β/γ band powers, blink & jaw-clench, focus/calm, contact & battery
+- `neosensory-buzz`: Drive a Neosensory Buzz haptic wristband — 4 vibration motors, battery, buttons, LED
+- `thermal-printer`: Print images, textures, or text to a BLE ESC/POS thermal printer, with a live dithered preview
+
+### CLASP
+
+- `clasp-bundle`: Send atomic bundles of operations
+- `clasp-connection`: Manage a named CLASP connection (can be shared across nodes)
+- `clasp-emit`: Emit a CLASP event (one-time trigger)
+- `clasp-gesture`: Receive gesture signals (touch/pen/motion) from CLASP
+- `clasp-get`: Get current value of a CLASP parameter
+- `clasp-set`: Set a CLASP parameter value (persistent state)
+- `clasp-stream`: Stream high-rate data (continuous updates)
+- `clasp-subscribe`: Subscribe to CLASP address patterns and receive values
+- `clasp-video-receive`: Receive video stream from a CLASP relay room or direct address
+- `clasp-video-send`: Send video stream to a CLASP relay room
+
+### Subflows
+
+- `subflow-input`: Input port for a subflow
+- `subflow-output`: Output port for a subflow
+
+### String
+
+- `string-case`: Convert string case
+- `string-concat`: Concatenate multiple strings
+- `string-contains`: Check if string contains a substring
+- `string-length`: Get length of a string
+- `string-match`: Match string against regex pattern
+- `string-pad`: Pad string to target length
+- `string-replace`: Replace text in a string
+- `string-slice`: Extract a portion of a string
+- `string-split`: Split string into parts
+- `string-starts-ends`: Check if string starts or ends with substring
+- `string-template`: String interpolation with placeholders
+- `string-trim`: Remove whitespace from string
+
+### Messaging
+
+- `receive`: Receive values from a named channel
+- `send`: Send values to a named channel
