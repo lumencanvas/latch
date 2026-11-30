@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 328 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 329 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -138,6 +138,7 @@ the full reference.
 
 - `audio-analyzer`: Analyze audio levels and frequencies
 - `audio-bitcrusher`: Bit-depth reduction for lo-fi, crunchy digital distortion.
+- `audio-code`: Write your own audio effect or sound generator in JavaScript, running sample by sample.
 - `audio-compressor`: Dynamic-range compressor / limiter — tames peaks and evens out levels.
 - `audio-delay`: Add delay/echo effect
 - `audio-distortion`: Waveshaping distortion / overdrive.

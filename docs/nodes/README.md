@@ -26,7 +26,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 21 | Boolean and conditional logic operations in LATCH. |
-| [Audio](./audio.md) | 48 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
+| [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 34 | JSON parsing, serialization, and data conversion nodes in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 328 nodes in 19 categories.**
+**Total: 329 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -178,6 +178,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |------|-------------|
 | [3D Panner](./audio.md#3d-panner) | Places a sound in 3D space around the listener, quieter with distance. |
 | [Audio Analyzer](./audio.md#audio-analyzer) | Analyze audio levels and frequencies |
+| [Audio Code](./audio.md#audio-code) | Write your own audio effect or sound generator in JavaScript, running sample by sample. |
 | [Audio Features](./audio.md#audio-features) | Measures how a sound sounds: bright or dark, tone or noise, and when each new hit lands. |
 | [Audio Output](./audio.md#audio-output) | Output audio to speakers |
 | [Audio Player / Sampler](./audio.md#audio-player--sampler) | Plays a sound file, or records from an input, with loop points, reverse, scrubbing and pitch. |

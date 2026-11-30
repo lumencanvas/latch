@@ -3,7 +3,7 @@ import { computed, ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { Code2 } from 'lucide-vue-next'
-import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
+import { categoryMeta, dataTypeMeta, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import '@/services/monaco/monacoEnv' // set MonacoEnvironment.getWorker before this node creates its editor
@@ -13,10 +13,17 @@ import { CODE_DISABLED_KEY } from '@/services/security/flowTrust'
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()
 const runtimeStore = useRuntimeStore()
+const nodesStore = useNodesStore()
+
+// The shared code-editing node: Function, and Audio Code (3.7). Title, ports and starter code come
+// from the node's definition, with Function's as the fallback.
+const definition = computed(() => nodesStore.getDefinition(((props.data?.nodeType as string | undefined) ?? props.type) as string))
 
 const categoryColor = computed(() => {
-  return categoryMeta['code']?.color ?? 'var(--color-neutral-400)'
+  return categoryMeta[definition.value?.category ?? 'code']?.color ?? 'var(--color-neutral-400)'
 })
+
+const title = computed(() => definition.value?.name ?? 'Function')
 
 // Editor state
 const editorContainer = ref<HTMLElement | null>(null)
@@ -25,7 +32,8 @@ const isCollapsed = ref(false)
 
 // Get current code from node data
 const code = computed(() => {
-  return (props.data?.code as string) ?? `// Access inputs via: inputs.a, inputs.b, etc.
+  const starter = definition.value?.controls.find((c) => c.id === 'code')?.default
+  return (props.data?.code as string) ?? (typeof starter === 'string' ? starter : undefined) ?? `// Access inputs via: inputs.a, inputs.b, etc.
 // Access time via: time, deltaTime, frame
 // Return a value or object
 
@@ -34,7 +42,7 @@ return inputs.a + inputs.b;`
 
 // Get node inputs/outputs from definition
 const inputs = computed(() => {
-  return props.data?.inputs as Array<{ id: string; type: string; label: string }> ?? [
+  return props.data?.inputs as Array<{ id: string; type: string; label: string }> ?? definition.value?.inputs ?? [
     { id: 'a', type: 'any', label: 'A' },
     { id: 'b', type: 'any', label: 'B' },
     { id: 'c', type: 'any', label: 'C' },
@@ -43,7 +51,7 @@ const inputs = computed(() => {
 })
 
 const outputs = computed(() => {
-  return props.data?.outputs as Array<{ id: string; type: string; label: string }> ?? [
+  return props.data?.outputs as Array<{ id: string; type: string; label: string }> ?? definition.value?.outputs ?? [
     { id: 'result', type: 'any', label: 'Result' },
     { id: 'error', type: 'string', label: 'Error' },
   ]
@@ -196,11 +204,11 @@ function toggleCollapse() {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">Function</span>
+        <span class="node-title">{{ title }}</span>
         <span
           v-if="error"
           class="error-indicator"
-          title="Error in function"
+          :title="`Error in ${title}`"
         >!</span>
       </div>
 

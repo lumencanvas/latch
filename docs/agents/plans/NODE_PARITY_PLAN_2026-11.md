@@ -505,6 +505,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - A `code` control with `process(input, output, params)` per block, in an AudioWorklet.
 - Registered in `CODE_NODE_TYPES` (`services/security/flowTrust.ts:29-32`) and honouring `_codeDisabled`, so imported flows ask first. The import trust prompt shipped in 1.3.0.
 - Effort: **L**.
+- **Done (2026-11-29):** `services/audio/audioCode.ts` + `audio/audio-code` (also listed under Code). One generic processor module per audio context; each node's code goes over the port and is compiled in the worklet with `new Function` (CSP already allows `unsafe-eval` + `blob:` for Function/bellows), so edits never register new processors. `params` carries p1–p4 (k-rate AudioParams), `sampleRate`, `time`, `frame` and a persistent `state`. An exception stops the code until it changes; output is clamped to ±1 and NaN zeroed. Registered in `CODE_NODE_TYPES` (`'audio-code'`, codeKey `code`): the import prompt stamps `_codeDisabled`, a disabled node sends empty code to its worklet, editing re-enables, and agent-created ones start disabled (existing helper). The node's `AudioCodeNode.vue` wraps the Function node's component (Monaco, disabled banner, Enable code; a wrapper keeps the one-component-per-custom-node test meaningful), which now reads its title, ports and starter code from the definition, with Function's values as the fallback (Function unchanged; checked in Chrome). Checked in Chrome: drive 0.06 → 0.67 with P1, runtime and compile errors reported, a disabled node silent with the review message until Enable code (then 0.5 as coded), 5.0 clamped to 1.0. Not beyond the plan: no new permission, IPC or CSP change; the worklet scope has no DOM, storage or network.
 
 ### Phase 4: data, files and show control (~2 weeks)
 
@@ -916,7 +917,7 @@ The order follows the dependencies:
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | **done** |
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
-| 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | in progress: 3.1–3.6 (+E11) done; 3.7 left |
+| 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11) |
 | 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | todo |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |

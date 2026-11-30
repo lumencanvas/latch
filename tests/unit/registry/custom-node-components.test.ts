@@ -16,7 +16,7 @@ import { allNodes } from '@/registry/allNodes'
 
 // The frozen historical set (was the hand-maintained `nodeTypes` map keys, minus default/custom).
 const EXPECTED_CUSTOM_TYPES = [
-  'ble-characteristic',
+  'audio-code', 'ble-characteristic',
   'dispatch', 'emulator', 'equalizer', 'function', 'gamepad-visual', 'graph',
   'keyboard', 'knob', 'main-output', 'mediapipe-audio', 'mediapipe-face',
   'mediapipe-gesture', 'mediapipe-hand', 'mediapipe-object', 'mediapipe-pose',
@@ -33,6 +33,7 @@ const EXPECTED_COMPONENT_NAME: Record<string, string> = {
   'gamepad-visual': 'GamepadVisualNode', monitor: 'MonitorNode', oscilloscope: 'OscilloscopeNode',
   graph: 'GraphNode', equalizer: 'EqualizerNode', 'main-output': 'MainOutputNode',
   'step-sequencer': 'StepSequencerNode', synth: 'SynthNode', function: 'FunctionNode',
+  'audio-code': 'AudioCodeNode',
   dispatch: 'DispatchNode', emulator: 'EmulatorNode', 'mediapipe-hand': 'MediaPipeHandNode',
   'mediapipe-face': 'MediaPipeFaceNode', 'mediapipe-pose': 'MediaPipePoseNode',
   'mediapipe-object': 'MediaPipeObjectNode', 'mediapipe-segmentation': 'MediaPipeSegmentationNode',
