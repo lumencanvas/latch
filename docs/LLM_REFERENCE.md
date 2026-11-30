@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 315 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 316 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1146,7 +1146,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `textbox`, `trigger`, `webcam`, `xy-pad`
-- **Outputs** (`outputs`): `main-output`
+- **Outputs** (`outputs`): `main-output`, `record-video`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
@@ -1614,6 +1614,35 @@ Displays the final texture output as a large preview. Use this as the terminal n
   - Connect a blend node before this to layer multiple texture sources together.
   - Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy's format. Move the node by its header.
   - For an installation, turn on Keep screen awake (the sun button under the preview) so the display doesn't sleep while the flow plays.
+
+### `record-video` (Record Video)
+
+Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then.
+
+Also listed under `visual` in the palette.
+
+- Inputs:
+  - `texture` texture: What to record; the output shown last when not wired
+  - `audio` audio: Sound to record; all of LATCH's sound when not wired and Record sound is on
+  - `record` trigger
+  - `stop` trigger
+- Outputs:
+  - `recording` boolean
+  - `seconds` number: Length of the take so far
+  - `file` string: The last saved file's name
+  - `done` trigger: Fires when a take has been saved
+  - `status` string
+- Controls:
+  - `format` (select; default `auto`; one of `auto` (Video), `png` (PNG sequence)): Video: the best the browser records (WebM, or MP4 in Safari). PNG sequence: one lossless image per frame, into a folder or a zip.
+  - `fps` (number; default `30`; 1 to 60)
+  - `quality` (number; default `8`; 1 to 50; used when format = auto): Video bit rate: higher is sharper and larger
+  - `sound` (toggle; default `true`; used when format = auto): Video: include the sound (the Audio input, or everything LATCH plays)
+  - `filename` (text; default `latch-{date}-{time}`): {date} and {time} are filled in; the extension is added
+  - `autoDownload` (toggle; default `true`): Save each take when it ends; off keeps it until you press Save
+- Tips:
+  - For one-click recording without wiring, use the Record button under Main Output instead.
+  - Wire a Cue List's Cue fired or a Counter's At Max into Record and Stop to film a scripted piece hands-free.
+  - PNG sequence into a folder keeps every frame for editing; turn the FPS down to keep up at high resolutions.
 
 ## Timing nodes (`timing`)
 

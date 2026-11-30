@@ -22,6 +22,8 @@ export interface OutputSurface {
 type Listener = (surface: OutputSurface) => void
 
 const surfaces = new Map<string, OutputSurface>()
+/** The output that drew most recently (what Record Video records when nothing is wired). */
+let latestId: string | null = null
 const listeners = new Map<string, Set<Listener>>()
 
 export function getOutputSurface(id: string): OutputSurface {
@@ -38,6 +40,12 @@ export function getOutputSurface(id: string): OutputSurface {
 
 export function peekOutputSurface(id: string): OutputSurface | undefined {
   return surfaces.get(id)
+}
+
+/** The surface that most recently received a frame, if it still has one. */
+export function latestOutputSurface(): OutputSurface | undefined {
+  const s = latestId ? surfaces.get(latestId) : undefined
+  return s?.hasFrame ? s : undefined
 }
 
 function notify(surface: OutputSurface): void {
@@ -62,6 +70,7 @@ export function updateOutputSurface(id: string, texture: THREE.Texture | null): 
   } else {
     if (!getThreeShaderRenderer().blitToCanvas(texture, surface.canvas)) return
     surface.hasFrame = true
+    latestId = id
   }
   surface.version++
   notify(surface)
@@ -107,6 +116,7 @@ export function disposeOutputSurface(id: string): void {
   const surface = surfaces.get(id)
   if (!surface) return
   surfaces.delete(id)
+  if (latestId === id) latestId = null
   // Release the backing store now rather than at GC.
   surface.canvas.width = 0
   surface.canvas.height = 0

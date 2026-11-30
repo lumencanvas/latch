@@ -40,15 +40,16 @@ const PRIMITIVES = new Set(['slider', 'number', 'toggle', 'select', 'text', 'col
 
 // ── button: runs a node action (E5) inside the click, so permission prompts, pickers, fullscreen
 // and windows get the user gesture they require. Works while the flow is stopped.
-const actionState = reactive({ pending: new Set<string>(), errors: {} as Record<string, string>, messages: {} as Record<string, string> })
+const actionState = reactive({ pending: new Set<string>(), errors: {} as Record<string, string>, messages: {} as Record<string, string>, lastClicked: '' })
 
 function onAction(w: UIWidget): void {
   const id = w.bind
   delete actionState.errors[id]
   delete actionState.messages[id]
+  actionState.lastClicked = id
   actionState.pending.add(id)
   // Called synchronously here, not after an await: the gesture only lasts for this task.
-  runNodeAction(props.definition.id, id, props.nodeId)
+  runNodeAction(props.definition.id, id, props.nodeId, props.values)
     .then((message) => {
       if (typeof message === 'string' && message) actionState.messages[id] = message
     })
@@ -56,6 +57,19 @@ function onAction(w: UIWidget): void {
       actionState.errors[id] = err instanceof Error ? err.message : String(err)
     })
     .finally(() => actionState.pending.delete(id))
+}
+
+// A row of only buttons sits side by side, with the last-clicked button's message once below it,
+// so a message never pushes the other buttons out from under the pointer.
+function isButtonRow(row: { widgets: UIWidget[] }): boolean {
+  return row.widgets.length > 1 && row.widgets.every((w) => w.type === 'button')
+}
+function rowFeedback(row: { widgets: UIWidget[] }): { text: string; error: boolean } | null {
+  const id = actionState.lastClicked
+  if (!id || !row.widgets.some((w) => w.bind === id)) return null
+  if (actionState.errors[id]) return { text: actionState.errors[id], error: true }
+  if (actionState.messages[id]) return { text: actionState.messages[id], error: false }
+  return null
 }
 
 // ── image: a texture output (`source: 'output'`), or an image URL held in a control.
@@ -249,6 +263,7 @@ function onXy(w: UIWidget, data: XYValue): void {
       <div
         v-if="isVisible(row.when)"
         class="nv-row"
+        :class="{ 'nv-button-row': isButtonRow(row) }"
       >
         <span
           v-if="row.label"
@@ -357,16 +372,18 @@ function onXy(w: UIWidget, data: XYValue): void {
               >
                 {{ w.label ?? w.bind }}
               </button>
-              <span
-                v-if="actionState.errors[w.bind]"
-                class="nv-action-error"
-                role="alert"
-              >{{ actionState.errors[w.bind] }}</span>
-              <span
-                v-else-if="actionState.messages[w.bind]"
-                class="nv-action-message"
-                role="status"
-              >{{ actionState.messages[w.bind] }}</span>
+              <template v-if="!isButtonRow(row)">
+                <span
+                  v-if="actionState.errors[w.bind]"
+                  class="nv-action-error"
+                  role="alert"
+                >{{ actionState.errors[w.bind] }}</span>
+                <span
+                  v-else-if="actionState.messages[w.bind]"
+                  class="nv-action-message"
+                  role="status"
+                >{{ actionState.messages[w.bind] }}</span>
+              </template>
             </template>
 
             <!-- Image: a texture output, or an image URL from a control -->
@@ -387,6 +404,11 @@ function onXy(w: UIWidget, data: XYValue): void {
             >
           </div>
         </template>
+        <span
+          v-if="isButtonRow(row) && rowFeedback(row)"
+          :class="rowFeedback(row)!.error ? 'nv-action-error' : 'nv-action-message'"
+          :role="rowFeedback(row)!.error ? 'alert' : 'status'"
+        >{{ rowFeedback(row)!.text }}</span>
       </div>
     </template>
   </div>
@@ -452,6 +474,12 @@ function onXy(w: UIWidget, data: XYValue): void {
 .nv-button:focus-visible {
   outline: 2px solid var(--color-primary-400);
   outline-offset: 2px;
+}
+
+.nv-button-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 .nv-action-error,

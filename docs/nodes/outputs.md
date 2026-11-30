@@ -88,6 +88,62 @@ The Main Output node is typically the terminus of visual processing chains. Only
 <!-- /notes -->
 
 ---
+
+## Record Video
+
+Records the output (or a wired texture) and the sound to a video file or a PNG sequence.
+
+### Info
+
+Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then.
+
+**Tips:**
+- For one-click recording without wiring, use the Record button under Main Output instead.
+- Wire a Cue List's Cue fired or a Counter's At Max into Record and Stop to film a scripted piece hands-free.
+- PNG sequence into a folder keeps every frame for editing; turn the FPS down to keep up at high resolutions.
+
+**Works well with:** [Main Output](#main-output), [Cue List](./timing.md#cue-list), [Audio Output](./audio.md#audio-output), `record-audio`
+
+| Property | Value |
+|----------|-------|
+| **ID** | `record-video` |
+| **Icon** | `video` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [visual](./visual.md) |
+| **Tags** | record, recording, video, capture, export, render, movie, webm, mp4, png sequence, moviefileout, jit.record, screen record |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture: What to record; the output shown last when not wired |
+| `audio` | `audio` | Audio: Sound to record; all of LATCH's sound when not wired and Record sound is on |
+| `record` | `trigger` | Record |
+| `stop` | `trigger` | Stop |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `recording` | `boolean` | Recording |
+| `seconds` | `number` | Seconds: Length of the take so far |
+| `file` | `string` | File: The last saved file's name |
+| `done` | `trigger` | Done: Fires when a take has been saved |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `format` | `select` | `auto` | `auto`, `png` | Format: Video: the best the browser records (WebM, or MP4 in Safari). PNG sequence: one lossless image per frame, into a folder or a zip. |
+| `fps` | `number` | `30` | 1 – 60, step 1 | Frames per second |
+| `quality` | `number` | `8` | 1 – 50, step 1 | Quality (Mbit/s): Video bit rate: higher is sharper and larger Shown when `format` is `auto`. |
+| `sound` | `toggle` | `true` |  | Record sound: Video: include the sound (the Audio input, or everything LATCH plays) Shown when `format` is `auto`. |
+| `filename` | `text` | `latch-{date}-{time}` |  | File name: {date} and {time} are filled in; the extension is added |
+| `autoDownload` | `toggle` | `true` |  | Auto-download: Save each take when it ends; off keeps it until you press Save |
+
+---
 <!-- END GENERATED NODES -->
 
 ## Related Nodes

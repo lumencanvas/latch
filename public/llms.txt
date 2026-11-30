@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 315 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 316 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -50,6 +50,7 @@ the full reference.
 ### Outputs
 
 - `main-output`: Final output viewer with large preview
+- `record-video`: Records the output (or a wired texture) and the sound to a video file or a PNG sequence.
 
 ### Timing
 

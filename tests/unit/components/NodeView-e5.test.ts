@@ -55,18 +55,18 @@ describe('button widget', () => {
   it('calls the node action inside the click, shows busy, then an error if it fails', async () => {
     let resolve!: () => void
     let rejectNext = false
-    const pick = vi.fn((_id: string) => {
+    const pick = vi.fn((_id: string, _controls?: Readonly<Record<string, unknown>>) => {
       if (rejectNext) return Promise.reject(new Error('Permission denied'))
       return new Promise<void>((r) => { resolve = r })
     })
     registerNodeActions('btn-node', { pick })
-    const w = mountView({ rows: [{ widgets: [{ type: 'button', bind: 'pick', label: 'Pick screen' }] }] }, {}, 'btn-node')
+    const w = mountView({ rows: [{ widgets: [{ type: 'button', bind: 'pick', label: 'Pick screen' }] }] }, { url: 'x' }, 'btn-node')
     const btn = w.get('button.nv-button')
     expect(btn.text()).toBe('Pick screen')
     expect(w.find('label.nv-label').exists()).toBe(false) // the label is the button's text
 
     btn.element.dispatchEvent(new MouseEvent('click'))
-    expect(pick).toHaveBeenCalledWith('n1') // synchronously, within the click
+    expect(pick).toHaveBeenCalledWith('n1', { url: 'x' }) // synchronously, within the click, with the node's values
     await w.vm.$nextTick()
     expect(btn.attributes('disabled')).toBeDefined()
     resolve()
@@ -92,6 +92,22 @@ describe('button message', () => {
     await w.get('button.nv-button').trigger('click')
     await flushPromises()
     expect(w.find('[role="status"]').exists()).toBe(false)
+  })
+})
+
+describe('button rows', () => {
+  it('lay several buttons side by side with one message line for the last one clicked', async () => {
+    registerNodeActions('row-node', { a: async () => 'A done', b: async () => { throw new Error('B failed') } })
+    const w = mountView({ rows: [{ widgets: [{ type: 'button', bind: 'a', label: 'A' }, { type: 'button', bind: 'b', label: 'B' }] }] }, {}, 'row-node')
+    expect(w.get('.nv-row').classes()).toContain('nv-button-row')
+    const [a, b] = w.findAll('button.nv-button')
+    await a.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[role="status"]').map((x) => x.text())).toEqual(['A done'])
+    await b.trigger('click')
+    await flushPromises()
+    expect(w.find('[role="status"]').exists()).toBe(false)
+    expect(w.get('[role="alert"]').text()).toBe('B failed')
   })
 })
 
