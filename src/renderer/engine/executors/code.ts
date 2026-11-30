@@ -312,11 +312,19 @@ export const counterExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   // Normalise bad controls: inverted bounds, NaN, and a NaN step (which poisoned the count).
   const min = Number.isFinite(Math.min(a, b)) ? Math.min(a, b) : 0
   const max = Number.isFinite(Math.max(a, b)) ? Math.max(a, b) : 100
-  const rawStep = (ctx.controls.get('step') as number) ?? 1
+  // A wired Step overrides the control (1.4): adding a changing value each trigger is Max's accum.
+  // (Read by hand rather than ctx.num: callers may pass a bare context.)
+  const stepIn = ctx.inputs.get('step')
+  const rawStep =
+    typeof stepIn === 'number' ? stepIn
+      : typeof stepIn === 'string' ? parseFloat(stepIn)
+        : ((ctx.controls.get('step') as number) ?? 1)
   const step = Number.isFinite(rawStep) ? rawStep : 1
   const wrap = (ctx.controls.get('wrap') as boolean) ?? false
 
   const outputs = new Map<string, unknown>()
+  // Past either end: wrap to the other, or stop there. Either end, since a wired Step can be negative.
+  const bound = (c: number) => (c > max ? (wrap ? min : max) : c < min ? (wrap ? max : min) : c)
 
   // Get current count
   let count = getCached<number>(`${ctx.nodeId}:count`, min)
@@ -340,18 +348,12 @@ export const counterExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   // Handle increment (edge trigger)
   if (increment && !lastIncrement) {
-    count += step
-    if (count > max) {
-      count = wrap ? min : max
-    }
+    count = bound(count + step)
   }
 
   // Handle decrement (edge trigger)
   if (decrement && !lastDecrement) {
-    count -= step
-    if (count < min) {
-      count = wrap ? max : min
-    }
+    count = bound(count - step)
   }
 
   // Store state

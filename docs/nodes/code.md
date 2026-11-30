@@ -21,6 +21,7 @@ Maintains a count that responds to increment, decrement, and reset triggers (ris
 - Connect a trigger node to increment for a manual step sequencer.
 - Enable wrap mode and use normalized output to drive cyclic animations.
 - Wire atMin and atMax to toggle or gate nodes to build conditional logic around boundaries.
+- Wire a value into Step and a trigger into Increment to add up amounts (an accumulator); widen Min and Max to fit.
 
 **Works well with:** [Trigger](./inputs.md#trigger), [Gate](./logic.md#gate), [Switch](./logic.md#switch), [Interval](./timing.md#interval)
 
@@ -30,7 +31,7 @@ Maintains a count that responds to increment, decrement, and reset triggers (ris
 | **Icon** | `list-ordered` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | counter, count, increment, decrement |
+| **Tags** | counter, count, increment, decrement, accum, accumulate, sum, total |
 
 ### Inputs
 
@@ -40,6 +41,7 @@ Maintains a count that responds to increment, decrement, and reset triggers (ris
 | `decrement` | `trigger` | Decrement |
 | `reset` | `trigger` | Reset |
 | `set` | `number` | Set Value |
+| `step` | `number` | Step: Overrides the Step control: wire a changing value to add it on each Increment (an accumulator) |
 
 ### Outputs
 

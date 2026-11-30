@@ -340,6 +340,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
   - Walk adds a step size.
   - Shuffle draws without repeating until every value has been used.
   - Weighted takes a `weights` array, with a Learn option that trains the existing `Markov` on an input sequence.
+    - **Code check (2026-11-29):** there is no Markov node. Learning is compositional instead: wire a Histogram's `counts` into Weighted's `weights` input. No Learn option.
   - New additive output: `index`.
 - **Extend `counter`:** make `step` wireable as an input. That covers Max's `accum`, so there's no separate `accumulate` node.
 - **New nodes:**
@@ -865,7 +866,7 @@ The order follows the dependencies:
 | 1.1 | Feedback and delay | `feedback`, `frame-delay`; example Echo Tunnel | 1 | **done** |
 | 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | **done** |
 | 1.3 | Inputs | `pointer`, `device-motion`, `screen-capture`, `clock`, `location`, keep-awake | 1 | **done** |
-| 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | todo |
+| 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | in progress: random, counter, changed done |
 | 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | todo |
 | 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | todo |
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | todo |

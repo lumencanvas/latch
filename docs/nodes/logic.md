@@ -69,6 +69,7 @@ Passes the input value through only when it differs from the previous value. Als
 **Tips:**
 - Use the Changed boolean output to trigger other nodes selectively.
 - Place before expensive operations to avoid redundant processing.
+- Set By at least to ignore sensor jitter: a noisy 0–1 reading with 0.05 only passes real moves.
 
 **Works well with:** [Gate](#gate), [Sample & Hold](#sample--hold), [Pass If](#pass-if), [Trigger](./inputs.md#trigger)
 
@@ -78,7 +79,7 @@ Passes the input value through only when it differs from the previous value. Als
 | **Icon** | `diff` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | detect, change, state, difference |
+| **Tags** | detect, change, state, difference, deadband, threshold, jitter, hysteresis, change chop |
 
 ### Inputs
 
@@ -95,7 +96,9 @@ Passes the input value through only when it differs from the previous value. Als
 
 ### Controls
 
-None.
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `threshold` | `number` | `0` | 0 – …, step 0.01 | By at least: Numbers only: count a change only once the value has moved this far from the last one passed on (ignores jitter). 0 = any change. |
 
 ---
 

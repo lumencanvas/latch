@@ -127,7 +127,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Noise](./math.md#noise) | Coherent simplex noise — smooth pseudo-random values for organic motion |
 | [Power/Root](./math.md#powerroot) | Power, root, and logarithm functions |
 | [Quantize](./math.md#quantize) | Round value to nearest step |
-| [Random](./math.md#random) | Generate random number |
+| [Random](./math.md#random) | Random numbers: any value, a wandering walk, a shuffled deck, or weighted choices. |
 | [Remap](./math.md#remap) | Remap value with clamping and easing |
 | [Slew Limiter](./math.md#slew-limiter) | Limit how fast a value can change — separate rise/fall rates (units per second). |
 | [Smooth](./math.md#smooth) | Smooth value changes over time |

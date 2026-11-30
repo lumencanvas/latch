@@ -28,7 +28,6 @@ export { gcEmulationState, disposeAllEmulationNodes }
 // Re-export the extracted node-group modules so the public barrel
 // (@/engine/executors) keeps exposing their executors + state stores.
 export * from './input'
-export * from './math'
 // `smooth` (def + executor + its `smoothState` store) is co-located; re-export the
 // store + executor so the governed public-export contract still resolves them here.
 export { smoothState, smoothExecutor } from '@/registry/math/smooth/node'

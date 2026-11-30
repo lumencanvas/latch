@@ -793,18 +793,18 @@ Rounds a value to the nearest multiple of the specified step size. For example, 
 
 ## Random
 
-Generate random number
+Random numbers: any value, a wandering walk, a shuffled deck, or weighted choices.
 
 ### Info
 
-Generates a random number between Min and Max. In every-frame mode a new value is drawn each frame (noise); in on-trigger mode one value is held until the Trigger input fires. A connected Seed makes the output a deterministic function of the seed (the same seed always gives the same value). Enable Integers for whole numbers from Min to Max inclusive.
+Draws random numbers, every frame or on each Trigger. Kind picks how: Uniform gives any value between Min and Max; Walk wanders up and down by at most Step size, bouncing off Min and Max; Shuffle deals every whole number from Min to Max once, in random order, before any repeats; Weighted picks index 0, 1, 2… with the odds in Weights and gives Min + index. A wired Seed makes Uniform a fixed value per seed and the other kinds a repeatable sequence.
 
 **Tips:**
-- Use on-trigger mode with a Metronome beat to pick a new random value on every beat.
-- Drive Seed with a Counter for a reproducible sequence: each count maps to a fixed value.
-- Enable Integers to roll dice or pick a random index (e.g. Min 0, Max 3 for Select).
+- Walk with a small Step size on a filter cutoff or a colour drifts organically instead of jumping.
+- Shuffle on a Metronome plays every clip or note once before repeating any, like a DJ's shuffle.
+- Wire a Histogram's counts into Weights: Random then picks values as often as they turned up in the input.
 
-**Works well with:** [Clamp](#clamp), [Quantize](#quantize), [Map Range](#map-range), [Trigger](./inputs.md#trigger)
+**Works well with:** [Metronome](./timing.md#metronome), `histogram`, `chance`, [Quantize](#quantize)
 
 | Property | Value |
 |----------|-------|
@@ -812,7 +812,7 @@ Generates a random number between Min and Max. In every-frame mode a new value i
 | **Icon** | `shuffle` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | random, noise, rng, probabilistic, chance, generator, jitter, dice |
+| **Tags** | random, noise, rng, probabilistic, chance, generator, jitter, dice, drunk, urn, walk, shuffle, weighted, brownian |
 
 ### Inputs
 
@@ -820,21 +820,26 @@ Generates a random number between Min and Max. In every-frame mode a new value i
 |------|------|-------------|
 | `seed` | `number` | Seed |
 | `trigger` | `trigger` | Trigger |
+| `weights` | `array` | Weights: Weighted: how likely each index is, e.g. a Histogram's counts |
 
 ### Outputs
 
 | Port | Type | Description |
 |------|------|-------------|
 | `result` | `number` | Result |
+| `index` | `number` | Index: Which value was picked: its position from Min (Shuffle, Weighted, whole-number Uniform and Walk) |
 
 ### Controls
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
+| `kind` | `select` | `uniform` | `uniform`, `walk`, `shuffle`, `weighted` | Kind: Uniform: any value. Walk: wanders from the last value. Shuffle: every whole number from Min to Max once before any repeats. Weighted: picks indexes by weight. |
 | `min` | `number` | `0` |  | Min |
 | `max` | `number` | `1` |  | Max |
+| `step` | `number` | `0.1` | 0 – …, step 0.01 | Step size: Walk: the most it moves per draw Shown when `kind` is `walk`. |
+| `weights` | `text` | `1, 1, 1` |  | Weights: Weighted: one weight per index, e.g. "4, 2, 1" makes index 0 four times as likely as index 2. A wired Weights input replaces it. Shown when `kind` is `weighted`. |
 | `mode` | `select` | `every-frame` | `every-frame`, `on-trigger` | Mode |
-| `integer` | `toggle` | `false` |  | Integers |
+| `integer` | `toggle` | `false` |  | Integers: Whole numbers (Shuffle and Weighted always are) |
 
 <!-- notes: random -->
 ### Implementation
