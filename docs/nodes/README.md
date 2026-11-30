@@ -21,7 +21,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Category | Nodes | Description |
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
-| [Inputs](./inputs.md) | 13 | User-interactive input controls for creating values in LATCH flows. |
+| [Inputs](./inputs.md) | 14 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 1 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 18 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 306 nodes in 19 categories.**
+**Total: 307 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -59,6 +59,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Node | Description |
 |------|-------------|
 | [Audio Input](./inputs.md#audio-input) | Capture audio from microphone |
+| [Clock](./inputs.md#clock) | The current time and date, sunrise and sunset, and a tick every second, minute and hour. |
 | [Constant](./inputs.md#constant) | Output a constant value |
 | [Gamepad](./inputs.md#gamepad) | Read a physical game controller via the Web Gamepad API as a unified ControllerState |
 | [Key Input](./inputs.md#key-input) | Arrow keys / WASD as X and Y axes, plus Space, Shift and a custom key: game controls from the keyboard |

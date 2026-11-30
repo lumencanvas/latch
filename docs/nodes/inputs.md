@@ -63,6 +63,61 @@ The device selector is dynamically populated with available audio input devices 
 
 ---
 
+## Clock
+
+The current time and date, sunrise and sunset, and a tick every second, minute and hour.
+
+### Info
+
+Reads the computer's clock every frame: hour, minute, second, date, and Day phase (0 at midnight to 1). Turn on Sunrise & sunset and enter a latitude and longitude to get the local sunrise and sunset. The ticks fire once each time the second, minute or hour changes.
+
+**Tips:**
+- Day phase into a Color Ramp tints an installation through the day.
+- Compare the hour with Sunset to switch a piece into night mode.
+- Minute tick into a Counter counts minutes; to fire at a set time, use Schedule.
+
+**Works well with:** [Color Ramp](./visual.md#color-ramp), [Compare](./logic.md#compare), [Counter](./code.md#counter), [Map Range](./math.md#map-range)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `clock` |
+| **Icon** | `clock` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | clock, time, date, hour, sunrise, sunset, clock chop, date max, schedule, day |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `hour` | `number` | Hour: 0–23 |
+| `minute` | `number` | Minute: 0–59 |
+| `second` | `number` | Second: 0–59 |
+| `weekday` | `number` | Weekday: 0 = Sunday … 6 = Saturday |
+| `day` | `number` | Day: Day of the month, 1–31 |
+| `month` | `number` | Month: 1–12 |
+| `year` | `number` | Year |
+| `dayPhase` | `number` | Day phase: How far through the day: 0 at midnight, 0.5 at noon, 1 at midnight |
+| `sunrise` | `number` | Sunrise: Local time in hours (6.5 = 06:30); −1 when sun times are off or the sun doesn't rise |
+| `sunset` | `number` | Sunset: Local time in hours (18.25 = 18:15); −1 when off or the sun doesn't set |
+| `secondTick` | `trigger` | Second tick: Fires when the second changes |
+| `minuteTick` | `trigger` | Minute tick: Fires when the minute changes |
+| `hourTick` | `trigger` | Hour tick: Fires when the hour changes |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `sun` | `toggle` | `false` |  | Sunrise & sunset: Work out sunrise and sunset for the place below |
+| `latitude` | `number` | `0` | -90 – 90, step 0.0001 | Latitude (°): North positive Shown when `sun` is `true`. |
+| `longitude` | `number` | `0` | -180 – 180, step 0.0001 | Longitude (°): East positive Shown when `sun` is `true`. |
+
+---
+
 ## Constant
 
 Output a constant value
