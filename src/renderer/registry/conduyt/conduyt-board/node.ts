@@ -3,6 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { boardPort, chooseBoardPort, openBoard, toColors, type Board } from '@/services/hardware/conduyt'
+import { BOARD_EXPLICIT_VERSION } from '@/utils/legacyNodeData'
 
 /** Per node: the open connection (closed on Stop and delete; the chosen port stays for the session). */
 export const conduytState = defineNodeState<{ board: Board | null; baud: number; erroredAt: number }>({
@@ -122,6 +123,8 @@ const executor = (ctx: ExecutionContext) => {
 export default defineNode({
   definition,
   executor,
+  // 2: saved with an explicit `legacyPins` (utils/legacyNodeData.ts decides it only below 2).
+  version: BOARD_EXPLICIT_VERSION,
   // Saved flows from before the CONDUYT category get `legacyPins` from their wires when they load
   // (utils/legacyNodeData.ts): saved data has no version, so a migrate() here could never tell.
   actions: {

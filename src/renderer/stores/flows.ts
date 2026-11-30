@@ -207,6 +207,8 @@ interface DocImportResult {
 function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImportResult {
   const isKnownType = (t: string) => !!getDef(t)
   const validation = fileFormat.validateDocument(doc, { isKnownType })
+  // The versions as saved (migration re-stamps them), for load-time fixes that depend on them.
+  const savedVersionById = new Map(doc.flow.nodes.map((nr) => [nr.id, savedVersion(nr.version)]))
   const resolver: fileFormat.NodeMigrationResolver = (t) => (getDef(t) ? { version: currentNodeVersion(t), migrate: nodeMigrate(t) } : undefined)
   const { doc: migrated, migratedCount } = fileFormat.migrateDocumentNodes(doc, resolver)
 
@@ -269,7 +271,7 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     id: doc.flow.id || nanoid(),
     name: doc.flow.name,
     description: doc.flow.description ?? '',
-    nodes: fixLegacyNodeData(nodes, edges),
+    nodes: fixLegacyNodeData(nodes, edges, (n) => savedVersionById.get(n.id) ?? 1),
     edges,
     createdAt: now,
     updatedAt: now,

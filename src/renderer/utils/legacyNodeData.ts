@@ -7,6 +7,9 @@
  * (defaults aren't stored), so the version alone can't tell them apart. A board that relied on its
  * built-in pins has either changed one of their settings or has wires on their ports; turn legacy
  * on for those, and write `false` for the rest so the choice is explicit from then on.
+ *
+ * Only for boards saved before data version 2 (1.8): from then on a board is saved with its version
+ * and its explicit choice, so wires on the (always visible) legacy ports never turn it on.
  */
 import type { Node, Edge } from '@vue-flow/core'
 
@@ -21,10 +24,13 @@ function nodeTypeOf(n: Node): string | undefined {
 }
 
 /** Returns the nodes with fixes applied (the same array when nothing changed). */
-export function fixLegacyNodeData(nodes: Node[], edges: Edge[]): Node[] {
+export const BOARD_EXPLICIT_VERSION = 2
+
+/** `savedVersion` gives the data version each node was saved at (1 when it has none). */
+export function fixLegacyNodeData(nodes: Node[], edges: Edge[], savedVersion: (n: Node) => number = () => 1): Node[] {
   let changed = false
   const out = nodes.map((n) => {
-    if (nodeTypeOf(n) !== BOARD) return n
+    if (nodeTypeOf(n) !== BOARD || savedVersion(n) >= BOARD_EXPLICIT_VERSION) return n
     const data = (n.data ?? {}) as Record<string, unknown>
     if (typeof data.legacyPins === 'boolean') return n
     const wired = edges.some((e) =>

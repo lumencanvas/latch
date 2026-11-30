@@ -84,6 +84,7 @@ export function usePersistence() {
     const specialNodeTypes = PERSISTENCE_SPECIAL_NODE_TYPES
 
     // Migrate nodes - ensure special nodes have correct Vue Flow type
+    const savedVersionById = new Map(persisted.nodes.map((n) => [n.id, savedVersion((n as { nodeVersion?: unknown }).nodeVersion)]))
     const migratedNodes = persisted.nodes.map(migrateStoredNode).map(node => {
       const nodeType = node.data?.nodeType as string | undefined
 
@@ -118,7 +119,7 @@ export function usePersistence() {
       id: persisted.id,
       name: persisted.name,
       description: persisted.description,
-      nodes: fixLegacyNodeData(migratedNodes as Node[], persisted.edges as Edge[]),
+      nodes: fixLegacyNodeData(migratedNodes as Node[], persisted.edges as Edge[], (n) => savedVersionById.get(n.id) ?? 1),
       edges: persisted.edges,
       createdAt: persisted.createdAt,
       updatedAt: persisted.updatedAt,
