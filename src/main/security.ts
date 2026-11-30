@@ -4,6 +4,7 @@
  */
 import { app, ipcMain, session, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { isAppSchemeUrl } from './protocol'
+import { onWindowCreated, outputWindowDecision } from './outputWindows'
 
 let devOrigin: string | null = null
 
@@ -69,7 +70,11 @@ export function installNavigationGuards(): void {
       if (!isTrustedRendererUrl(url)) event.preventDefault()
     })
     contents.on('will-attach-webview', (event) => event.preventDefault())
-    contents.setWindowOpenHandler(({ url }) => {
+    contents.on('did-create-window', (child, details) => onWindowCreated(child, details.url))
+    contents.setWindowOpenHandler(({ url, features }) => {
+      // The one popup the app opens itself: the editor's output window (2.2).
+      const decision = outputWindowDecision(contents.getURL(), url, features)
+      if (decision.action === 'allow') return decision
       if (isHttpUrl(url)) void shell.openExternal(url)
       return { action: 'deny' }
     })
