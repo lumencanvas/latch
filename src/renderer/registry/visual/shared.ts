@@ -660,6 +660,20 @@ void main() {
       a.a
     );
     result = mix(a, overlay, u_mix);
+  } else if (u_mode >= 5 && u_mode <= 12) {
+    // Per-channel modes (parity plan 1.2); Mix fades from A to the blended result.
+    vec3 x = a.rgb, y = b.rgb, c;
+    if (u_mode == 5) c = abs(x - y);                                   // difference
+    else if (u_mode == 6) c = max(x - y, 0.0);                         // subtract
+    else if (u_mode == 7) c = max(x, y);                               // lighten
+    else if (u_mode == 8) c = min(x, y);                               // darken
+    else if (u_mode == 9) c = mix(2.0 * x * y + x * x * (1.0 - 2.0 * y),
+                                  sqrt(x) * (2.0 * y - 1.0) + 2.0 * x * (1.0 - y),
+                                  step(0.5, y));                       // soft light
+    else if (u_mode == 10) c = mix(2.0 * x * y, 1.0 - 2.0 * (1.0 - x) * (1.0 - y), step(0.5, y)); // hard light
+    else if (u_mode == 11) c = min(x / max(1.0 - y, 0.0001), 1.0);     // colour dodge
+    else c = 1.0 - min((1.0 - x) / max(y, 0.0001), 1.0);               // colour burn
+    result = vec4(mix(x, c, u_mix), a.a);
   } else {
     result = mix(a, b, u_mix);
   }

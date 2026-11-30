@@ -15,12 +15,12 @@ Blend two textures together
 
 ### Info
 
-Combines two texture inputs into a single output using a selectable blend mode and a mix slider. Supports normal, add, multiply, screen, and overlay modes. This is the standard way to layer visuals together.
+Combines two texture inputs into a single output using a selectable blend mode and a mix slider: normal (a crossfade), add, multiply, screen, overlay, difference, subtract, lighten, darken, soft and hard light, colour dodge and burn. This is the standard way to layer visuals together; to switch between sources instead, use Select.
 
 **Tips:**
 - Animate the mix value with an LFO to crossfade between two sources rhythmically.
 - Add mode is useful for combining bright elements on dark backgrounds without washing out the image.
-- Chain multiple blend nodes to composite more than two layers together.
+- Difference of a live feed and a Frame Delay of it lights up only what moved.
 
 **Works well with:** [Shader](#shader), [Webcam](./inputs.md#webcam), [Color Correction](#color-correction), [LFO](./timing.md#lfo), [Image Loader](#image-loader)
 
@@ -30,7 +30,7 @@ Combines two texture inputs into a single output using a selectable blend mode a
 | **Icon** | `layers` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | blend, mix, composite, layer, crossfade, merge, add, multiply, screen, overlay |
+| **Tags** | blend, mix, composite, layer, crossfade, merge, add, multiply, screen, overlay, difference, subtract, lighten, darken, soft light, hard light, dodge, burn, composite top, jit.op |
 
 ### Inputs
 
@@ -51,7 +51,7 @@ Combines two texture inputs into a single output using a selectable blend mode a
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `mix` | `slider` | `0.5` | 0 – 1, step 0.01 | Mix |
-| `mode` | `select` | `normal` | `normal`, `add`, `multiply`, `screen`, `overlay` | Mode |
+| `mode` | `select` | `normal` | `normal`, `add`, `multiply`, `screen`, `overlay`, `difference`, `subtract`, `lighten`, … (13) | Mode |
 
 <!-- notes: blend -->
 ### Implementation
