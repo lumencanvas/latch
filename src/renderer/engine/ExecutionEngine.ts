@@ -3,6 +3,7 @@ import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { risingEdge, isHigh } from './trigger'
+import { getOverrides } from './overrides'
 import { resolveConnectionHandle, type ConnectionCapabilityContext } from './connection'
 import { nodeTrust } from '@/services/security/trust'
 import type { ConnectionHandle } from '@/services/connections/ConnectionHandle'
@@ -91,6 +92,11 @@ export interface ExecutionContext {
    * wired. Absent in contexts built outside the engine (tests) → treat as "nothing wired".
    */
   connectedOutputs?: ReadonlySet<string>
+  /**
+   * Runtime overrides for this node's controls (E12: scene morphs, MIDI CC). Already merged into
+   * `controls`; the typed accessors also rank them above a wired input.
+   */
+  overrides?: ReadonlyMap<string, unknown>
   /** input ?? control ?? fallback, coerced to a finite number (NaN/±Infinity → fallback). */
   num(id: string, fallback?: number): number
   /** input ?? control ?? fallback, coerced to a boolean. */
@@ -134,7 +140,9 @@ export function createExecutionContext(
   // `input ?? control`: a connected input falls through to the control not only when
   // absent (undefined) but also when it emits `null`, matching the documented accessor
   // semantics (EXTENSIBILITY §5.2) so a null-emitting upstream can't mask the control.
-  const read = (id: string): unknown => data.inputs.get(id) ?? data.controls.get(id)
+  // E12: an override (scene morph, MIDI CC) wins over a wired input as well as the control.
+  const read = (id: string): unknown =>
+    data.overrides?.has(id) ? data.overrides.get(id) : (data.inputs.get(id) ?? data.controls.get(id))
   return {
     ...data,
     num(id, fallback = 0) {
@@ -521,6 +529,9 @@ export class ExecutionEngine {
         }
       }
     }
+    // Runtime overrides (E12) on top: a morph or MIDI CC moving a control without touching the store.
+    const overrides = getOverrides(node.id)
+    if (overrides) for (const [key, value] of overrides) controlMap.set(key, value)
 
     // Capability context (SECURITY_MODEL step 2) resolved from the AUTHORITATIVE registry
     // definition — never the node's embedded copy — so a community node can't spoof its
@@ -545,6 +556,7 @@ export class ExecutionEngine {
         totalTime: (performance.now() - this.startTime) / 1000,
         frameCount: this.frameCount,
         connectedOutputs: this.wiredOutputs.get(node.id) ?? NO_WIRED_OUTPUTS,
+        overrides,
       },
       capabilityContext
     )
@@ -778,6 +790,9 @@ export class ExecutionEngine {
         }
       }
     }
+    // A pure node must re-run when an override (E12) changes, even though node.data didn't.
+    const overrides = getOverrides(node.id)
+    if (overrides) for (const [key, value] of overrides) snap.set(key, value)
     return snap
   }
 
