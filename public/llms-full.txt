@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 323 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 324 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1150,7 +1150,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
-- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `looper`, `mixer`, `mouth-calibrate`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `svf-filter`, `synth`, `wavetable`
+- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `looper`, `mixer`, `mouth-calibrate`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `debounce`, `format-number`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`
@@ -4313,6 +4313,31 @@ Simulates the reflections of a physical space by applying a reverb tail to the a
   - Keep wet below 0.3 for subtle room ambience, or push above 0.7 for atmospheric wash effects.
   - Increase pre-delay slightly to preserve transient clarity before the reverb tail begins.
   - Place reverb after delay in the signal chain for a cleaner echo-into-space effect.
+
+### `sfz-instrument` (SFZ Instrument)
+
+Plays a sample instrument in the open SFZ format: a text file mapping recordings to keys and velocities, with its sample files beside it. Choose its folder (it stays loaded for this session; pick it again after reopening the flow) or give a URL to the .sfz, then play it from Note + Trigger, hold notes with Gate, or send a chord to Notes. Free SFZ instruments include the Salamander piano and VCSL orchestra.
+
+- Inputs:
+  - `note` number
+  - `notes` array
+  - `velocity` number
+  - `gate` boolean
+  - `trigger` trigger
+- Outputs:
+  - `audio` audio
+  - `regions` number: Sample regions loaded
+  - `loading` boolean
+  - `error` string
+- Controls:
+  - `url` (text; default `""`): Its samples load from next to it. Leave empty to use a picked folder.
+  - `file` (text; default `""`): Which .sfz in the picked folder (the first when empty)
+  - `gain` (slider; default `0.8`; 0 to 2)
+  - `pan` (slider; default `0`; -1 to 1)
+- Tips:
+  - A folder with several .sfz files: type which one into ".sfz in folder".
+  - Wire Audio into an Audio Output, or through Reverb and the Mixer first.
+  - Big instruments take a moment to decode; Loading is high meanwhile.
 
 ### `svf-filter` (SVF Filter)
 

@@ -2581,6 +2581,59 @@ Generates impulse response programmatically or uses `ConvolverNode` with a synth
 
 ---
 
+## SFZ Instrument
+
+Plays an SFZ sample instrument from a folder or a URL.
+
+### Info
+
+Plays a sample instrument in the open SFZ format: a text file mapping recordings to keys and velocities, with its sample files beside it. Choose its folder (it stays loaded for this session; pick it again after reopening the flow) or give a URL to the .sfz, then play it from Note + Trigger, hold notes with Gate, or send a chord to Notes. Free SFZ instruments include the Salamander piano and VCSL orchestra.
+
+**Tips:**
+- A folder with several .sfz files: type which one into ".sfz in folder".
+- Wire Audio into an Audio Output, or through Reverb and the Mixer first.
+- Big instruments take a moment to decode; Loading is high meanwhile.
+
+**Works well with:** [Keyboard](./inputs.md#keyboard), [MIDI Input](./inputs.md#midi-input), `note-pattern`, [Bellows Reverb](#bellows-reverb)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `sfz-instrument` |
+| **Icon** | `piano` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | sfz, sampler, instrument, samples, piano, multisample, sforzando, sample library, bellows |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `notes` | `array` | Notes (chord) |
+| `velocity` | `number` | Velocity |
+| `gate` | `boolean` | Gate |
+| `trigger` | `trigger` | Trigger |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `regions` | `number` | Regions: Sample regions loaded |
+| `loading` | `boolean` | Loading |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `url` | `text` | `""` |  | .sfz URL: Its samples load from next to it. Leave empty to use a picked folder. |
+| `file` | `text` | `""` |  | .sfz in folder: Which .sfz in the picked folder (the first when empty) |
+| `gain` | `slider` | `0.8` | 0 – 2, step 0.01 | Level |
+| `pan` | `slider` | `0` | -1 – 1, step 0.01 | Pan |
+
+---
+
 ## SVF Filter
 
 State Variable Filter with multiple outputs

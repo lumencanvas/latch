@@ -468,6 +468,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - `sfz-instrument` — **SFZ Instrument**: `note`, `velocity`, `trigger` → `audio`.
 - Load a dropped folder or a URL.
 - bellows `samplerBankFromSfz` + sampler engine on the shared kernel, the way `bellows-soundfont` works.
+- **Done (2026-11-29):** `registry/audio/sfz-instrument/{node,sfzManager}.ts`. Also has `notes` (chord) and `gate` like Bellows SoundFont. Code differs from plan: a folder is *picked* with the node's "Choose folder" button (a webkitdirectory input) rather than dropped, and held in memory for the session only: a saved flow keeps URLs, not folders (a folder can't be re-read without a new pick). Stereo samples are averaged to mono (the sampler takes one channel). Checked in Chrome: a one-region .sfz with a generated WAV in a folder loaded (1 region) and a note reached the output (peak 0.022 from silence).
 - Effort: **M**.
 
 **3.4 Analysis.** Needs E11.
@@ -911,7 +912,7 @@ The order follows the dependencies:
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | **done** |
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
-| 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | todo |
+| 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | in progress: 3.1–3.3 done |
 | 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | todo |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |

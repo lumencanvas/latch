@@ -26,7 +26,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 21 | Boolean and conditional logic operations in LATCH. |
-| [Audio](./audio.md) | 43 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
+| [Audio](./audio.md) | 44 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 34 | JSON parsing, serialization, and data conversion nodes in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 323 nodes in 19 categories.**
+**Total: 324 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -216,6 +216,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Pitch Detect](./audio.md#pitch-detect) | Detect pitch from audio input |
 | [Poly Voice](./audio.md#poly-voice) | Plays a chord — a MIDI-note array — as simultaneous bellowsjs voices |
 | [Reverb](./audio.md#reverb) | Add reverb effect |
+| [SFZ Instrument](./audio.md#sfz-instrument) | Plays an SFZ sample instrument from a folder or a URL. |
 | [SVF Filter](./audio.md#svf-filter) | State Variable Filter with multiple outputs |
 | [Synth](./audio.md#synth) | Easy synthesizer: pick an instrument and play it with notes (bellows engine) |
 | [Wavetable](./audio.md#wavetable) | Wavetable oscillator with drawable/editable waveform |
