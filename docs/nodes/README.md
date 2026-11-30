@@ -22,7 +22,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
 | [Inputs](./inputs.md) | 18 | User-interactive input controls for creating values in LATCH flows. |
-| [Outputs](./outputs.md) | 3 | Final output and display nodes in LATCH. |
+| [Outputs](./outputs.md) | 4 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 21 | Boolean and conditional logic operations in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 317 nodes in 19 categories.**
+**Total: 318 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -82,6 +82,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Node | Description |
 |------|-------------|
 | [Main Output](./outputs.md#main-output) | Final output viewer with large preview |
+| [Output Window](./outputs.md#output-window) | Shows a texture in its own window: on another screen, a projector or a second monitor. |
 | [Record Audio](./outputs.md#record-audio) | Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV. |
 | [Record Video](./outputs.md#record-video) | Records the output (or a wired texture) and the sound to a video file or a PNG sequence. |
 

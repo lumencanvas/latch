@@ -89,6 +89,51 @@ The Main Output node is typically the terminus of visual processing chains. Only
 
 ---
 
+## Output Window
+
+Shows a texture in its own window: on another screen, a projector or a second monitor.
+
+### Info
+
+Opens a window showing whatever is wired into Texture, for a projector, a second monitor or a big screen. Click Open window; choose Another screen to place it on a different display (the browser asks once to see your screens). With Fullscreen on it fills the screen: in the desktop app straight away, in a browser double-click the window or press F to hide the browser frame. The window keeps going when the editor is covered or minimised, survives Stop, and closes when you close it, delete the node, or close LATCH. Use several Output Window nodes for several screens.
+
+**Tips:**
+- Wire the same texture into Main Output and an Output Window to watch a preview while the audience sees the window.
+- Touches and the mouse over the window steer shaders, like the Main Output preview does.
+- On a projector, turn on Keep screen awake so the display never sleeps mid-show.
+
+**Works well with:** [Main Output](#main-output), [Record Video](#record-video), [Feedback FX](./visual.md#feedback-fx), [Shader](./visual.md#shader)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `output-window` |
+| **Icon** | `app-window` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | output, window, projector, second screen, monitor, fullscreen, display, window top, perform, installation, multi-screen |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `open` | `boolean` | Open: The window is open |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `display` | `select` | `same` | `same`, `other` | Display: Where the window opens. Another screen asks the browser for permission to see your screens the first time. |
+| `fullscreen` | `toggle` | `true` |  | Fullscreen: Fill the screen. In a browser, double-click the window (or press F) to hide the browser frame too. |
+| `keepAwake` | `toggle` | `true` |  | Keep screen awake: Stop the display sleeping while the window is open |
+
+---
+
 ## Record Audio
 
 Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV.

@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 317 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 318 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1146,7 +1146,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `textbox`, `trigger`, `webcam`, `xy-pad`
-- **Outputs** (`outputs`): `main-output`, `record-audio`, `record-video`
+- **Outputs** (`outputs`): `main-output`, `output-window`, `record-audio`, `record-video`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
@@ -1614,6 +1614,23 @@ Displays the final texture output as a large preview. Use this as the terminal n
   - Connect a blend node before this to layer multiple texture sources together.
   - Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy's format. Move the node by its header.
   - For an installation, turn on Keep screen awake (the sun button under the preview) so the display doesn't sleep while the flow plays.
+
+### `output-window` (Output Window)
+
+Opens a window showing whatever is wired into Texture, for a projector, a second monitor or a big screen. Click Open window; choose Another screen to place it on a different display (the browser asks once to see your screens). With Fullscreen on it fills the screen: in the desktop app straight away, in a browser double-click the window or press F to hide the browser frame. The window keeps going when the editor is covered or minimised, survives Stop, and closes when you close it, delete the node, or close LATCH. Use several Output Window nodes for several screens.
+
+- Inputs:
+  - `texture` texture
+- Outputs:
+  - `open` boolean: The window is open
+- Controls:
+  - `display` (select; default `same`; one of `same` (This screen), `other` (Another screen)): Where the window opens. Another screen asks the browser for permission to see your screens the first time.
+  - `fullscreen` (toggle; default `true`): Fill the screen. In a browser, double-click the window (or press F) to hide the browser frame too.
+  - `keepAwake` (toggle; default `true`): Stop the display sleeping while the window is open
+- Tips:
+  - Wire the same texture into Main Output and an Output Window to watch a preview while the audience sees the window.
+  - Touches and the mouse over the window steer shaders, like the Main Output preview does.
+  - On a projector, turn on Keep screen awake so the display never sleeps mid-show.
 
 ### `record-audio` (Record Audio)
 

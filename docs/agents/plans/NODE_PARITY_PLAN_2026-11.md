@@ -903,7 +903,7 @@ The order follows the dependencies:
 | 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | **done** |
 | 1.5 | Docs | update all docs, move agent-only notes to their own folder, generated public LLM reference | 1 | **done** |
 | 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | **done** |
-| 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | todo |
+| 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | in progress: output windows (web) done |
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | todo |
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
