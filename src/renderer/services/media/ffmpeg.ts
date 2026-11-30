@@ -62,7 +62,10 @@ async function cachedBlobUrl(url: string, type: string, progress?: (f: number) =
   }
   const net = await fetch(url)
   if (!net.ok || !net.body) throw new Error(`couldn't download FFmpeg (${net.status})`)
+  // Content-Length is the size on the wire: a compressed response (jsdelivr compresses) arrives
+  // larger once decoded, so it can only check the size of an uncompressed one.
   const total = Number(net.headers.get('content-length')) || 0
+  const compressed = !!net.headers.get('content-encoding')
   const reader = net.body.getReader()
   const chunks: Uint8Array[] = []
   let got = 0
@@ -71,12 +74,12 @@ async function cachedBlobUrl(url: string, type: string, progress?: (f: number) =
     if (done) break
     chunks.push(value)
     got += value.length
-    if (total) progress?.(got / total)
+    if (total) progress?.(Math.min(1, got / total))
   }
   const bytes = new Uint8Array(got)
   let at = 0
   for (const c of chunks) { bytes.set(c, at); at += c.length }
-  if (!looksRight(bytes, wasm, total)) throw new Error("FFmpeg's download was incomplete or not what was expected: check the connection and try again")
+  if (!looksRight(bytes, wasm, compressed ? 0 : total)) throw new Error("FFmpeg's download was incomplete or not what was expected: check the connection and try again")
   await cache?.put(url, new Response(bytes, { headers: { 'content-type': type } })).catch(() => {})
   return URL.createObjectURL(new Blob([bytes], { type }))
 }

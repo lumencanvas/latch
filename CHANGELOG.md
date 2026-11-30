@@ -2,10 +2,18 @@
 
 ## Unreleased
 
+## 1.6.0: Sampler, looper and live-coded patterns, data and files, FFmpeg, hardware; 345 nodes
+
+The node parity release: 94 new nodes since 1.5.1 (251 → 345), across sound (mixer, 3D panner,
+sampler, looper, SFZ instruments, analysis, Note Pattern, Audio Code, WAV export), output
+(recording, output windows, fullscreen and perform mode, presets and scenes), data and files
+(CSV, XML, YAML, HTML, Split/Join/Batch, Open and Save File, Store, Catch Errors), media
+(FFmpeg Convert, Trim, Probe) and hardware (CONDUYT boards, Stream Deck), plus 15 new examples.
+
 - **Deleted shader and effect nodes now free their GPU memory.** Each one used to keep its full-resolution render target until the page reloaded.
 - Updated the AI model records, weight store and device probe libraries (`@hackbuild/models` 0.2.3, `weights` 0.1.3, `ai-env` 0.1.2) and removed the unused `meyda` dependency.
 - **Open-source licences are listed in the app:** Help → Open-source licences shows the licence and notice text of every library LATCH bundles, written by each build. The build now fails if a dependency's licence can't ship inside MIT-licensed LATCH.
-- **The node reference covers every node:** `docs/nodes` is now generated from the node definitions (`npm run docs:nodes`), with ports, controls, defaults and ranges for all 280 nodes, and a test keeps it current.
+- **The node reference covers every node:** `docs/nodes` is now generated from the node definitions (`npm run docs:nodes`), with ports, controls, defaults and ranges for every node, and a test keeps it current.
 - **Shaders follow the mouse:** drag or touch Main Output's preview (or the Control Panel's output) and shaders get `iMouse` exactly as on Shadertoy, so pasted Shadertoy code that uses the mouse now works. New example: **Touch the Light**. The preview no longer drags the node; move it by its header.
 - Groundwork for the coming texture effects: effect presets can have mode switches, on/off toggles, colour lists, several passes, or no source at all.
 - **Desktop app:** screen capture works through a picker of your screens and windows (nothing is shared unless you pick one), WebHID devices such as a Stream Deck get a device chooser, and output windows can ask which display to open on. Nodes can now say when a browser feature they need (motion, screen capture, WebHID, WebXR, file access, recording, wake lock, location) is missing, and why.
