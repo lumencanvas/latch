@@ -597,7 +597,18 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 
 ### Phase 5: 3D (~3 weeks; needs E1)
 
-**5.1 render-3d effects:**
+**5.1 render-3d effects:** ✅ **done (2026-11-30).** Tone Mapping (None / ACES Filmic / AgX / Neutral)
+and Exposure; an Effects toggle reveals Bloom, Depth of Field, Ambient Occlusion (GTAO) and Vignette,
+each with its own settings. `services/visual/postfx.ts`: one `EffectComposer` per node in
+ThreeRenderer's context (`getRenderer()`, services only; `renderToCanvas` takes a draw callback),
+rebuilt only when the scene, camera (near/far) or enabled set changes. Followed the code where the plan
+was loose: tone mapping alone needs no composer (the renderer applies it to the canvas render and it is
+put back afterwards, since the renderer is shared); Vignette runs after the output pass (in HDR it
+can't darken a bright corner, found in Chrome); with Include Depth and tone mapping or effects on,
+depth still comes from the target render and the texture is the canvas. Example: **Firefly Bokeh**.
+Chrome: each effect changes the output as expected (vignette corner 15 → 0, AO and DOF render), all
+four together at 60 fps, no errors.
+
 
 - Tone Mapping (ACES / AgX / none) and Exposure.
 - An Effects section, off by default: Bloom, Depth of Field, Ambient Occlusion, Vignette.
@@ -933,8 +944,8 @@ The order follows the dependencies:
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11); audited 2026-11-30, 14 fixes (`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`) |
 | 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | 4.1–4.5, 4.7 done; 4.8 first nodes done; 4.6 skipped (maintainer) |
-| 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
-| 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |
+| 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | convert, trim, probe, gif **done** (GPL core, maintainer 2026-11-30); extract/frames-to-video/command later |
+| 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | 5.1 render-3d effects **done**; rest todo |
 | 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |
 | 7.x | AI | `text-to-image`, `stem-split`, `audio-to-midi`, `segment-everything`, voices, `llm-json`, `character-chat`, `agent`, chat backends, `eeg-classify` | 7 | todo |
 | 8.x | Platform | subflows + `replicator`, `timeline`, record motion, projection mapping, control over CLASP, desktop bridge, Syphon | 8 | todo |

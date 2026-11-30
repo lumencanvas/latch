@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Render 3D gets a camera look:** Tone Mapping (ACES Filmic, AgX, Neutral) with Exposure, and an
+  Effects section with Bloom, Depth of Field, Ambient Occlusion and Vignette, all off by default. They
+  run on the GPU next to the scene, so depth of field and occlusion read its real depth. New example:
+  **Firefly Bokeh**.
+
 ## 1.6.0: Sampler, looper and live-coded patterns, data and files, FFmpeg, hardware; 345 nodes
 
 The node parity release: 94 new nodes since 1.5.1 (251 → 345), across sound (mixer, 3D panner,

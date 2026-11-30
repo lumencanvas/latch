@@ -7619,10 +7619,28 @@ Takes a scene and a camera and produces a rendered texture output. This is the f
   - `width` (number; default `512`; 64 to 2048)
   - `height` (number; default `512`; 64 to 2048)
   - `includeDepth` (toggle; default `false`)
+  - `toneMapping` (select; default `none`; one of `none` (None), `aces` (ACES Filmic), `agx` (AgX), `neutral` (Neutral))
+  - `exposure` (slider; default `1`; 0 to 4; used when toneMapping is not none)
+  - `effects` (toggle; default `false`)
+  - `bloom` (toggle; default `false`; used when effects = true)
+  - `bloomStrength` (slider; default `0.8`; 0 to 3; used when effects = true and bloom = true)
+  - `bloomRadius` (slider; default `0.4`; 0 to 1; used when effects = true and bloom = true)
+  - `bloomThreshold` (slider; default `0.8`; 0 to 1; used when effects = true and bloom = true)
+  - `dof` (toggle; default `false`; used when effects = true)
+  - `focus` (number; default `5`; 0.01 to 1000; used when effects = true and dof = true)
+  - `aperture` (slider; default `0.5`; 0 to 10; used when effects = true and dof = true)
+  - `maxBlur` (slider; default `0.01`; 0 to 0.05; used when effects = true and dof = true)
+  - `ao` (toggle; default `false`; used when effects = true)
+  - `aoRadius` (slider; default `0.5`; 0.01 to 4; used when effects = true and ao = true)
+  - `aoIntensity` (slider; default `1`; 0 to 1; used when effects = true and ao = true)
+  - `vignette` (toggle; default `false`; used when effects = true)
+  - `vignetteAmount` (slider; default `1`; 0 to 2; used when effects = true and vignette = true)
 - Tips:
   - Increase width and height for sharper output, but watch performance on complex scenes.
   - Enable Include Depth to get a depth texture for fog, DOF, or edge-detection effects.
   - Connect the texture output to an image display or further processing nodes.
+  - Tone Mapping (ACES, AgX, Neutral) squeezes bright lights into range; Exposure brightens or darkens before it.
+  - Turn on Effects for Bloom, Depth of Field, Ambient Occlusion and Vignette. They run on the GPU next to the scene, so they can read its depth; each costs frame time, so turn on only what you use.
 
 ### `scene-3d` (Scene 3D)
 

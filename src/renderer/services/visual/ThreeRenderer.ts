@@ -306,7 +306,9 @@ export class ThreeRenderer {
     scene: THREE.Scene,
     camera: THREE.Camera,
     width: number = this.defaultSize.width,
-    height: number = this.defaultSize.height
+    height: number = this.defaultSize.height,
+    /** Draw it some other way (Render 3D's post effects) once the canvas is sized and aimed. */
+    draw?: (renderer: THREE.WebGLRenderer) => void
   ): void {
     // Resize canvas and renderer if needed
     if (this.canvas.width !== width || this.canvas.height !== height) {
@@ -319,7 +321,13 @@ export class ThreeRenderer {
 
     // Render directly to canvas (no render target)
     this.renderer.setRenderTarget(null)
-    this.renderer.render(scene, camera)
+    if (draw) draw(this.renderer)
+    else this.renderer.render(scene, camera)
+  }
+
+  /** The shared WebGLRenderer, for services that draw in this context (post effects). Not for nodes. */
+  getRenderer(): THREE.WebGLRenderer {
+    return this.renderer
   }
 
   /**
