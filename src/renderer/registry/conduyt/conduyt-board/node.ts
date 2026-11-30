@@ -102,6 +102,8 @@ const executor = (ctx: ExecutionContext) => {
     if (servoPin >= 0 || ctx.inputs.has('angle')) b.setServo(servoPin, ctx.num('angle', 90))
     const colors = ctx.inputs.get('colors')
     if (colors !== undefined) b.setPixels({ pin: Math.round(ctx.num('pixelPin', -1)), count: Math.round(ctx.num('pixelCount', 8)) }, toColors(colors))
+  } else if (b?.status === 'connected') {
+    b.unwatch('legacy') // Built-in pins turned off: stop reading the pin
   }
   const raw = b?.input ?? null
   const analog = ctx.str('inMode', 'analog') === 'analog'

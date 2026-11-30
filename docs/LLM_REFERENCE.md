@@ -8661,10 +8661,11 @@ Needs a serial device (USB) and the desktop app or a browser with Web Serial.
   - `raw` number: As the board reads it (0–1023 or 0–4095)
   - `error` string
 - Controls:
-  - `pin` (text; default `A0`): A0–A15, or a pin number
+  - `pin` (text; default `A0`): The pin's number (an Uno's A0 is 14), or A0–A15 on boards that number analog pins from 0
   - `resolution` (select; default `1023`; one of `1023` (10-bit (Arduino, 0–1023)), `4095` (12-bit (ESP32, Pico, 0–4095)))
   - `smoothing` (slider; default `0.5`; 0 to 0.98): Steadies a jittery sensor; higher is smoother but slower
 - Tips:
+  - Type the pin's number: on an Uno, Nano or Uno R4, A0 is 14 (on a Mega, 54). If the pin can't read analog, the node lists the board's pins that can.
   - Value into a Map Range drives any control in the flow.
   - Set Board ADC to 12-bit on an ESP32 or Pico, or the value only reaches a quarter.
   - Turn Smoothing down for fast gestures, up for slow sensors.
@@ -8720,7 +8721,7 @@ Needs a serial device (USB) and the desktop app or a browser with Web Serial.
   - `error` string
 - Controls:
   - `name` (text; default `""`): As the firmware names it: the Board node's Datastreams output lists them
-  - `read` (toggle; default `true`): Read the value 10 times a second
+  - `read` (toggle; default `true`): Also ask the board for the value 10 times a second. Values the firmware sends by itself arrive either way.
 - Tips:
   - Check the Board node's Datastreams output for the names your firmware has.
   - A writable setpoint plus a read-back makes a thermostat or motor speed loop.

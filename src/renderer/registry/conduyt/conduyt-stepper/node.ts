@@ -7,10 +7,10 @@ type Stepper = {
   config(step: number, dir: number, en: number, stepsPerRev?: number): Promise<void>
   moveTo(position: number, speedHz: number): Promise<void>
   stop(): Promise<void>
-  onDone(h: (position: number) => void): void
 }
 
-interface StepperState { stepper: Stepper | null; target: number | null; position: number; moving: boolean; doneAt: number; stopHigh: boolean }
+/** `seen`: the board's arrival count this node has handled (-1: not looked yet). */
+interface StepperState { stepper: Stepper | null; target: number | null; position: number; moving: boolean; seen: number; stopHigh: boolean }
 
 const state = conduytNodeState<StepperState>('conduyt-stepper', (st, board) => {
   const s = st.extra.stepper
@@ -53,7 +53,7 @@ const definition: NodeDefinition = {
 }
 
 const executor = (ctx: ExecutionContext) => {
-  const { st, board } = attach(ctx, state, () => ({ stepper: null, target: null, position: 0, moving: false, doneAt: 0, stopHigh: false }))
+  const { st, board } = attach(ctx, state, () => ({ stepper: null, target: null, position: 0, moving: false, seen: -1, stopHigh: false }))
   let done = false
   if (board) {
     const step = Math.round(ctx.num('stepPin', 2))
@@ -64,13 +64,6 @@ const executor = (ctx: ExecutionContext) => {
       const { ConduytStepper } = await import('conduyt-js/modules/stepper')
       const s = new ConduytStepper(d) as Stepper
       await s.config(step, dir, en, perRev)
-      // One listener per stepper object, which lives as long as this board connection.
-      s.onDone((p) => {
-        if (st.extra.stepper !== s) return
-        st.extra.position = p
-        st.extra.moving = false
-        st.extra.doneAt = performance.now()
-      })
       st.extra.stepper = s
     })
     const s = st.extra.stepper
@@ -91,7 +84,15 @@ const executor = (ctx: ExecutionContext) => {
         sendFor(st, board, 'target', () => s.moveTo(target, speed))
       }
     }
-    if (st.extra.doneAt) { done = true; st.extra.doneAt = 0 }
+    // Arrivals are counted by the board (not the SDK's onDone, which misses firmware 1.0's events).
+    const arrived = board.stepperDone
+    if (st.extra.seen < 0) st.extra.seen = arrived.count
+    else if (arrived.count !== st.extra.seen) {
+      st.extra.seen = arrived.count
+      st.extra.position = arrived.position
+      st.extra.moving = false
+      done = true
+    }
   }
   return new Map<string, unknown>([
     ['position', st.extra.position],

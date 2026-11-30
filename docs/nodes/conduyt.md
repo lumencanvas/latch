@@ -19,6 +19,7 @@ Reads a knob, slider, light or other analog sensor on the board, as 0–1.
 Reads an analog pin of a CONDUYT board about 40 times a second and gives it as 0–1, smoothed. Potentiometers, light sensors (LDR), flex and force sensors, joysticks: anything that turns into a voltage.
 
 **Tips:**
+- Type the pin's number: on an Uno, Nano or Uno R4, A0 is 14 (on a Mega, 54). If the pin can't read analog, the node lists the board's pins that can.
 - Value into a Map Range drives any control in the flow.
 - Set Board ADC to 12-bit on an ESP32 or Pico, or the value only reaches a quarter.
 - Turn Smoothing down for fast gestures, up for slow sensors.
@@ -52,7 +53,7 @@ Reads an analog pin of a CONDUYT board about 40 times a second and gives it as 0
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `pin` | `text` | `A0` |  | Pin: A0–A15, or a pin number |
+| `pin` | `text` | `A0` |  | Pin: The pin's number (an Uno's A0 is 14), or A0–A15 on boards that number analog pins from 0 |
 | `resolution` | `select` | `1023` | `1023`, `4095` | Board ADC |
 | `smoothing` | `slider` | `0.5` | 0 – 0.98, step 0.01 | Smoothing: Steadies a jittery sensor; higher is smoother but slower |
 
@@ -165,7 +166,7 @@ CONDUYT firmware can declare named values (datastreams) with a type and unit: a 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `name` | `text` | `""` |  | Name: As the firmware names it: the Board node's Datastreams output lists them |
-| `read` | `toggle` | `true` |  | Read: Read the value 10 times a second |
+| `read` | `toggle` | `true` |  | Read: Also ask the board for the value 10 times a second. Values the firmware sends by itself arrive either way. |
 
 ---
 

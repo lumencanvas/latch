@@ -3,13 +3,20 @@
  * tests: the same queue semantics (one command at a time, latest wins per channel), the same
  * change tracking and module claims, and a scripted device that logs every command.
  */
-import type { Board, DatastreamInfo, PinReadMode } from '@/services/hardware/conduyt'
+import type { Board, DatastreamInfo, DatastreamValue, PinReadMode } from '@/services/hardware/conduyt'
 
 export interface FakeBoard extends Board {
   log: string[]
   pinValues: Map<string, number>
   dsValues: Map<string, Uint8Array>
   fail: Map<string, string>
+  /** Replies to module commands, by "module:cmd" (as the firmware sends them, module id first). */
+  moduleReplies: Map<string, Uint8Array>
+  /** Read errors per watching node (what the real board reports after a failed read). */
+  readErrors: Map<string, string>
+  /** Values the firmware pushed, by datastream name. */
+  pushed: Map<string, { value: DatastreamValue; seq: number }>
+  stepperDone: { count: number; position: number }
   /** Let queued commands run. */
   flush(): Promise<void>
   status: Board['status']
@@ -20,6 +27,9 @@ export function fakeBoard(opts: { datastreams?: DatastreamInfo[]; modules?: stri
   const pinValues = new Map<string, number>()
   const dsValues = new Map<string, Uint8Array>()
   const fail = new Map<string, string>()
+  const moduleReplies = new Map<string, Uint8Array>()
+  const readErrors = new Map<string, string>()
+  const pushed = new Map<string, { value: DatastreamValue; seq: number }>()
   const sent = new Map<string, string>()
   const waiting = new Map<string, { fn: (d: never) => Promise<unknown>; onError?: (m: string) => void }>()
   const watches = new Map<string, { pin: string; mode: PinReadMode }>()
@@ -34,8 +44,15 @@ export function fakeBoard(opts: { datastreams?: DatastreamInfo[]; modules?: stri
       analogRead: async () => pinValues.get(String(p)) ?? 0,
       digitalRead: async () => pinValues.get(String(p)) ?? 0,
     }),
+    module: (name: string) => ({
+      cmd: async (cmd: number) => {
+        check(`module:${name}:${cmd}`)
+        log.push(`module ${name} ${cmd}`)
+        return moduleReplies.get(`${name}:${cmd}`) ?? new Uint8Array()
+      },
+    }),
     datastream: (name: string) => ({
-      read: async () => dsValues.get(name) ?? new Uint8Array(),
+      read: async () => { check(`ds-read:${name}`); return dsValues.get(name) ?? new Uint8Array() },
       write: async (v: unknown) => { log.push(`ds ${name} ${JSON.stringify(v)}`) },
     }),
   }
@@ -53,7 +70,9 @@ export function fakeBoard(opts: { datastreams?: DatastreamInfo[]; modules?: stri
     modules: opts.modules ?? ['servo', 'neopixel', 'oled1306', 'dht', 'encoder', 'stepper'],
     datastreams: opts.datastreams ?? [],
     input: null,
-    log, pinValues, dsValues, fail,
+    analogPins: [14, 15, 16, 17, 18, 19],
+    stepperDone: { count: 0, position: 0 },
+    log, pinValues, dsValues, fail, moduleReplies, readErrors, pushed,
     run: run as Board['run'],
     send(channel, fn, onError) {
       const queued = waiting.has(channel)
@@ -78,6 +97,8 @@ export function fakeBoard(opts: { datastreams?: DatastreamInfo[]; modules?: stri
       const w = watches.get(owner)
       return w ? (pinValues.get(w.pin) ?? null) : null
     },
+    readError(owner) { return readErrors.get(owner) ?? '' },
+    datastreamValue(name) { return pushed.get(name) },
     claim(module, owner) {
       const by = claims.get(module)
       if (by && by !== owner) return `another node already drives this board's ${module} (the firmware has one)`

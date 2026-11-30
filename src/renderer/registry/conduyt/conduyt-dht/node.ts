@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { BOARD_INPUT, ERROR_OUTPUT, COMMON, COMMON_TAGS, attach, conduytNodeState, ensureSetup, sendFor, shownError } from '../shared'
+import { readDht } from '@/services/hardware/conduyt'
 
 type Dht = { begin(pin: number, type?: 11 | 22): Promise<void>; read(): Promise<{ temperature: number; humidity: number }> }
 
@@ -51,8 +52,10 @@ const executor = (ctx: ExecutionContext) => {
     const now = performance.now()
     if (ready && s && now - st.extra.lastRead >= READ_EVERY_MS) {
       st.extra.lastRead = now
-      sendFor(st, board, 'read', async () => {
-        const r = await s.read()
+      // Not s.read(): the SDK decodes the firmware's reply from the wrong byte (see readDht).
+      sendFor(st, board, 'read', async (d) => {
+        const r = await readDht(d)
+        if (!r) throw new Error('the board sent no reading')
         st.extra.temperature = r.temperature
         st.extra.humidity = r.humidity
       })

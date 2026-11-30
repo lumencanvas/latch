@@ -17,6 +17,13 @@ describe('conduyt-analog-in', () => {
     expect(out.at(-1)?.get('raw')).toBe(0)
   })
 
+  it("shows why its pin can't be read", async () => {
+    const board = fakeBoard()
+    board.readErrors.set('n2', "A0 is read as pin 0, which can't read analog on this board: type the pin's number instead (analog pins: 14–19)")
+    const out = await runFrames(spec, [{ inputs: { board } }], 'n2')
+    expect(out.at(-1)?.get('error')).toMatch(/^A0 is read as pin 0/)
+  })
+
   it('reads a 12-bit board right', async () => {
     const board = fakeBoard()
     board.pinValues.set('A0', 4095)

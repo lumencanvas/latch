@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { BOARD_INPUT, ERROR_OUTPUT, COMMON, COMMON_TAGS, attach, conduytNodeState, ensureSetup, sendFor, shownError } from '../shared'
+import { readEncoderCount } from '@/services/hardware/conduyt'
 
 type Encoder = { attach(a: number, b: number): Promise<void>; read(): Promise<number>; reset(): Promise<void> }
 
@@ -55,7 +56,8 @@ const executor = (ctx: ExecutionContext) => {
       const now = performance.now()
       if (now - st.extra.lastPoll >= POLL_MS) {
         st.extra.lastPoll = now
-        sendFor(st, board, 'read', async () => { st.extra.count = await e.read() })
+        // Not e.read(): the SDK decodes the firmware's reply from the wrong byte (see readEncoderCount).
+        sendFor(st, board, 'read', async (d) => { st.extra.count = await readEncoderCount(d) })
       }
     }
   }

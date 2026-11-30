@@ -64,7 +64,12 @@ const executor = (ctx: ExecutionContext) => {
     const s = st.extra.strip
     if (ready && s) {
       const level = Math.round(Math.max(0, Math.min(1, ctx.num('brightness', 0.3))) * 255)
-      if (changedFor(st, board, 'bright', level)) sendFor(st, board, 'bright', async () => { await s.setBrightness(level); await s.show() })
+      // The firmware's setBrightness rescales the stored pixels (from 0 they stay black), so a
+      // brightness change resends the colours after it, and their show() applies both.
+      if (changedFor(st, board, 'bright', level)) {
+        sendFor(st, board, 'bright', async () => { await s.setBrightness(level) })
+        board.forget(`${st.owner}:px`)
+      }
       const colors = stripColors(ctx.inputs.get('colors') ?? ctx.controls.get('colors'), count)
       if (changedFor(st, board, 'px', colors)) {
         sendFor(st, board, 'px', async () => {
