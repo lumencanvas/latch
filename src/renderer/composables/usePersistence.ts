@@ -4,6 +4,8 @@ import { useUIStore } from '@/stores/ui'
 import { useConnectionsStore } from '@/stores/connections'
 import { flowStorage, settingsStorage, initializeDatabase, type PersistedFlow } from '@/services/database'
 import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
+import type { Node, Edge } from '@vue-flow/core'
+import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 
 /**
  * Node types with their own bespoke Vue component, used by `toFlowState` to keep the Vue Flow `type`
@@ -106,7 +108,7 @@ export function usePersistence() {
       id: persisted.id,
       name: persisted.name,
       description: persisted.description,
-      nodes: migratedNodes,
+      nodes: fixLegacyNodeData(migratedNodes as Node[], persisted.edges as Edge[]),
       edges: persisted.edges,
       createdAt: persisted.createdAt,
       updatedAt: persisted.updatedAt,

@@ -149,11 +149,12 @@ describe('conduyt-board (CONDUYT Board)', () => {
   })
 })
 
-describe('conduyt-board migration', () => {
-  it('keeps the built-in pins for flows saved before the CONDUYT category, not for new nodes', () => {
-    expect(spec.version).toBe(2)
-    expect(spec.migrate?.({ outPin: 9, outMode: 'pwm' }, 1)).toEqual({ outPin: 9, outMode: 'pwm', legacyPins: true })
-    expect(spec.migrate?.({ legacyPins: false }, 2)).toEqual({ legacyPins: false })
-    expect(spec.definition.controls.find((c) => c.id === 'legacyPins')?.default).toBe(false)
+describe('conduyt-board built-in pins', () => {
+  it('are off by default, and their settings only show while on', () => {
+    const c = (id: string) => spec.definition.controls.find((x) => x.id === id)
+    expect(c('legacyPins')?.default).toBe(false)
+    for (const id of ['outPin', 'outMode', 'inPin', 'inMode', 'servoPin', 'pixelPin', 'pixelCount']) {
+      expect(c(id)?.when, id).toEqual({ legacyPins: true })
+    }
   })
 })

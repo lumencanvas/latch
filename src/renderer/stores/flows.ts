@@ -6,6 +6,7 @@ import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
 import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
+import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
 import type { NodePreset, Scene } from '@/utils/presets'
@@ -242,7 +243,7 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     id: doc.flow.id || nanoid(),
     name: doc.flow.name,
     description: doc.flow.description ?? '',
-    nodes,
+    nodes: fixLegacyNodeData(nodes, edges),
     edges,
     createdAt: now,
     updatedAt: now,

@@ -112,9 +112,9 @@ Connects to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT 
 | `baudRate` | `select` | `115200` | `9600`, `57600`, `115200`, `230400`, `460800` | Baud rate |
 | `legacyPins` | `toggle` | `false` |  | Built-in pins: The pins this node drove itself before the CONDUYT category (1.6 flows). New flows: use the pin and module nodes. |
 | `outPin` | `number` | `13` | -1 – …, step 1 | Output pin: -1: none Shown when `legacyPins` is `true`. |
-| `outMode` | `select` | `digital` | `digital`, `pwm` | Output as |
+| `outMode` | `select` | `digital` | `digital`, `pwm` | Output as Shown when `legacyPins` is `true`. |
 | `inPin` | `text` | `A0` |  | Input pin: A number, or A0–A15 (empty: none) Shown when `legacyPins` is `true`. |
-| `inMode` | `select` | `analog` | `analog`, `digital`, `pullup` | Input as |
+| `inMode` | `select` | `analog` | `analog`, `digital`, `pullup` | Input as Shown when `legacyPins` is `true`. |
 | `servoPin` | `number` | `-1` | -1 – …, step 1 | Servo pin: -1: none Shown when `legacyPins` is `true`. |
 | `pixelPin` | `number` | `-1` | -1 – …, step 1 | NeoPixel pin: -1: none Shown when `legacyPins` is `true`. |
 | `pixelCount` | `number` | `8` | 1 – 512, step 1 | Pixels Shown when `legacyPins` is `true`. |

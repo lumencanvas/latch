@@ -41,9 +41,9 @@ const definition: NodeDefinition = {
     { id: 'baudRate', type: 'select', label: 'Baud rate', default: 115200, props: { options: [9600, 57600, 115200, 230400, 460800] } },
     { id: 'legacyPins', type: 'toggle', label: 'Built-in pins', default: false, description: "The pins this node drove itself before the CONDUYT category (1.6 flows). New flows: use the pin and module nodes." },
     { id: 'outPin', type: 'number', label: 'Output pin', default: 13, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
-    { id: 'outMode', type: 'select', label: 'Output as', default: 'digital', props: { options: [{ value: 'digital', label: 'On / off', when: LEGACY }, { value: 'pwm', label: 'PWM 0–255' }] } },
+    { id: 'outMode', type: 'select', label: 'Output as', default: 'digital', props: { options: [{ value: 'digital', label: 'On / off' }, { value: 'pwm', label: 'PWM 0–255' }] }, when: LEGACY },
     { id: 'inPin', type: 'text', label: 'Input pin', default: 'A0', description: 'A number, or A0–A15 (empty: none)', when: LEGACY },
-    { id: 'inMode', type: 'select', label: 'Input as', default: 'analog', props: { options: [{ value: 'analog', label: 'Analog', when: LEGACY }, { value: 'digital', label: 'Digital' }, { value: 'pullup', label: 'Digital, pull-up' }] } },
+    { id: 'inMode', type: 'select', label: 'Input as', default: 'analog', props: { options: [{ value: 'analog', label: 'Analog' }, { value: 'digital', label: 'Digital' }, { value: 'pullup', label: 'Digital, pull-up' }] }, when: LEGACY },
     { id: 'servoPin', type: 'number', label: 'Servo pin', default: -1, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
     { id: 'pixelPin', type: 'number', label: 'NeoPixel pin', default: -1, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
     { id: 'pixelCount', type: 'number', label: 'Pixels', default: 8, props: { min: 1, max: 512, step: 1 }, when: LEGACY },
@@ -120,9 +120,8 @@ const executor = (ctx: ExecutionContext) => {
 export default defineNode({
   definition,
   executor,
-  version: 2,
-  // Before the CONDUYT category this node drove the pins itself: flows saved then keep that.
-  migrate: (data, from) => (from < 2 ? { ...data, legacyPins: true } : data),
+  // Saved flows from before the CONDUYT category get `legacyPins` from their wires when they load
+  // (utils/legacyNodeData.ts): saved data has no version, so a migrate() here could never tell.
   actions: {
     choose: async (nodeId) => {
       if (!(await chooseBoardPort(nodeId))) return 'No board chosen'
