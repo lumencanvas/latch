@@ -2,15 +2,35 @@
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { RotateCcw } from 'lucide-vue-next'
+import { RotateCcw, Sun } from 'lucide-vue-next'
 import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { attachPointerSurface } from '@/services/input/pointer'
 import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/services/output/surface'
+import { getScreenAwakeState, onScreenAwakeChange, type ScreenAwakeState } from '@/services/output/wakeLock'
+import { getPlatformCapabilities } from '@/utils/platform'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
+
+// Keep screen awake (1.3): the `keepAwake` control, toggled from the footer. The executor holds the
+// lock while the flow plays; the footer shows whether the browser granted it.
+const canKeepAwake = getPlatformCapabilities().wakeLock
+const keepAwake = computed(() => props.data?.keepAwake === true)
+const awakeState = ref<ScreenAwakeState>(getScreenAwakeState())
+const stopAwakeWatch = onScreenAwakeChange((s) => (awakeState.value = s))
+onUnmounted(stopAwakeWatch)
+const awakeTitle = computed(() => {
+  if (!keepAwake.value) return 'Keep the screen awake while the flow plays'
+  if (!runtimeStore.isRunning) return 'Keeps the screen awake once the flow plays (click to turn off)'
+  return awakeState.value === 'on' ? 'Keeping the screen awake (click to turn off)'
+    : awakeState.value === 'refused' ? 'The browser refused to keep the screen awake (battery saver?)'
+      : 'Will keep the screen awake when this tab is visible'
+})
+function toggleKeepAwake(): void {
+  flowsStore.updateNodeData(props.id, { keepAwake: !keepAwake.value })
+}
 const nodesStore = useNodesStore()
 const flowsStore = useFlowsStore()
 const { getViewport } = useVueFlow()
@@ -206,6 +226,18 @@ function getTypeColor(type: string): string {
     <!-- Footer with status -->
     <div class="node-footer">
       <span class="status-text">{{ runtimeStore.isRunning ? 'Live' : 'Stopped' }}</span>
+      <button
+        v-if="canKeepAwake"
+        type="button"
+        class="awake-btn nodrag"
+        :class="{ on: keepAwake, granted: keepAwake && runtimeStore.isRunning && awakeState === 'on' }"
+        :aria-pressed="keepAwake"
+        aria-label="Keep screen awake"
+        :title="awakeTitle"
+        @click.stop="toggleKeepAwake"
+      >
+        <Sun :size="12" />
+      </button>
       <span class="resolution-text">
         {{ inputResolution.w > 0 ? `${inputResolution.w}×${inputResolution.h}` : '—' }}
         · {{ size.w }}×{{ size.h }}
@@ -336,6 +368,35 @@ function getTypeColor(type: string): string {
   font-weight: var(--font-weight-medium);
   text-transform: uppercase;
   color: var(--color-success);
+}
+
+.awake-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  margin-right: auto;
+  color: var(--color-neutral-500);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.awake-btn:hover {
+  color: var(--color-neutral-300);
+}
+
+.awake-btn.on {
+  color: var(--color-primary-300);
+  border-color: var(--color-neutral-600);
+}
+
+.awake-btn.granted {
+  color: var(--color-success);
+}
+
+.awake-btn:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 1px;
 }
 
 .resolution-text {

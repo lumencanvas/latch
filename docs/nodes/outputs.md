@@ -21,6 +21,7 @@ Displays the final texture output as a large preview. Use this as the terminal n
 - Only one Main Output is needed per flow since additional instances will overwrite each other.
 - Connect a blend node before this to layer multiple texture sources together.
 - Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy's format. Move the node by its header.
+- For an installation, turn on Keep screen awake (the sun button under the preview) so the display doesn't sleep while the flow plays.
 
 **Works well with:** [Shader](./visual.md#shader), [Blend](./visual.md#blend), [Webcam](./inputs.md#webcam), [Texture Display](./visual.md#texture-display), [Render 3D](./3d.md#render-3d)
 
@@ -44,7 +45,9 @@ None.
 
 ### Controls
 
-None.
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `keepAwake` | `toggle` | `false` |  | Keep screen awake: Stop the display sleeping while the flow plays (installations, kiosks). Not in the desktop app. |
 
 <!-- notes: main-output -->
 ### Custom UI

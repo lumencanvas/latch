@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { gcOutputSurfaces, updateOutputSurface } from '@/services/output/surface'
-import { defineLifecycle } from '@/engine/nodeState'
+import { defineLifecycle, defineNodeState } from '@/engine/nodeState'
+import { holdScreenAwake } from '@/services/output/wakeLock'
 import { canvasTextureCache } from '../../visual/shared'
 
 import { markRaw } from 'vue'
@@ -21,7 +22,12 @@ const definition: NodeDefinition = {
   platforms: ['web', 'electron'],
   inputs: [{ id: 'texture', type: 'texture', label: 'Texture' }],
   outputs: [],
-  controls: [],
+  controls: [
+    {
+      id: 'keepAwake', type: 'toggle', label: 'Keep screen awake', default: false,
+      description: 'Stop the display sleeping while the flow plays (installations, kiosks). Not in the desktop app.',
+    },
+  ],
   tags: ['main output', 'output', 'screen', 'projector', 'display', 'render', 'final', 'master', 'preview'],
   info: {
     overview: 'Displays the final texture output as a large preview. Use this as the terminal node in any visual pipeline to see what your flow produces. Every flow that generates visuals should end with one of these.',
@@ -29,12 +35,22 @@ const definition: NodeDefinition = {
       'Only one Main Output is needed per flow since additional instances will overwrite each other.',
       'Connect a blend node before this to layer multiple texture sources together.',
       'Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy\'s format. Move the node by its header.',
+      'For an installation, turn on Keep screen awake (the sun button under the preview) so the display doesn\'t sleep while the flow plays.',
     ],
     pairsWith: ['shader', 'blend', 'webcam', 'texture-display', 'render-3d'],
   },
 }
 
+/** A node's hold on the screen wake lock while Keep screen awake is on; released on Stop and delete. */
+export const keepAwakeState = defineNodeState<() => void>({ label: 'main-output-awake', dispose: (release) => release() })
+
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
+  if (ctx.bool('keepAwake', false)) {
+    if (!keepAwakeState.has(ctx.nodeId)) keepAwakeState.set(ctx.nodeId, holdScreenAwake())
+  } else {
+    keepAwakeState.delete(ctx.nodeId)
+  }
+
   const textureInput = ctx.inputs.get('texture') as THREE.Texture | HTMLCanvasElement | null
 
   const outputs = new Map<string, unknown>()
