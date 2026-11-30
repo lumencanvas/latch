@@ -73,7 +73,7 @@ Splits an incoming audio signal into level, bass, mid, and high frequency bands 
 - Map the bass output to scale or brightness for kick-driven visual effects.
 - Place this after a gain node to control the analysis input level independently of the output volume.
 
-**Works well with:** [Audio Player](#audio-player), [Gain](#gain), [Oscillator](#oscillator), [Beat Detect](#beat-detect)
+**Works well with:** [Audio Player / Sampler](#audio-player--sampler), [Gain](#gain), [Oscillator](#oscillator), [Beat Detect](#beat-detect)
 
 | Property | Value |
 |----------|-------|
@@ -128,7 +128,7 @@ Routes audio to the system speakers or headphones. This is the final destination
 - Use the mute toggle for quick A/B testing without tearing down connections.
 - Only one audio output node is needed per patch; connect a gain node before it for master volume control.
 
-**Works well with:** [Gain](#gain), [Reverb](#reverb), [Filter](#filter), [Audio Player](#audio-player)
+**Works well with:** [Gain](#gain), [Reverb](#reverb), [Filter](#filter), [Audio Player / Sampler](#audio-player--sampler)
 
 | Property | Value |
 |----------|-------|
@@ -162,16 +162,18 @@ Connects input audio node to the Web Audio `AudioContext.destination` through a 
 
 ---
 
-## Audio Player
+## Audio Player / Sampler
 
-Play audio files from URL
+Plays a sound file, or records from an input, with loop points, reverse, scrubbing and pitch.
 
 ### Info
 
-Loads and plays audio files from a URL. Supports looping, autoplay, volume, and playback speed controls. Outputs the audio signal along with playback state information like duration and loading status.
+Plays a sound file from a URL, or a sound recorded into it from the Record from input. Loop a section between Loop start and Loop end, play it backwards, jump with Position, change Speed, and change Pitch without changing speed. Position outputs where playback is, for visuals that follow the sound.
 
 **Tips:**
 - Enable loop for continuous background music or ambient sound beds.
+- Wire a microphone into Record from and fire Record twice to sample a phrase, then loop and pitch it.
+- An LFO into Position scratches through the clip.
 - Use the playing and duration outputs to synchronize other nodes with the audio timeline.
 - Check the error output to detect broken URLs or unsupported formats.
 
@@ -192,6 +194,9 @@ Loads and plays audio files from a URL. Supports looping, autoplay, volume, and 
 | `url` | `string` | URL |
 | `play` | `trigger` | Play |
 | `stop` | `trigger` | Stop |
+| `position` | `number` | Position: Jump to this point, 0 = start, 1 = end (when it changes) |
+| `audio` | `audio` | Record from: Sound to record into the player |
+| `record` | `trigger` | Record: Starts recording from Record from; fire again (or Stop) to finish |
 
 ### Outputs
 
@@ -202,6 +207,8 @@ Loads and plays audio files from a URL. Supports looping, autoplay, volume, and 
 | `duration` | `number` | Duration |
 | `loading` | `boolean` | Loading |
 | `error` | `string` | Error |
+| `position` | `number` | Position: Where playback is, 0–1 |
+| `recording` | `boolean` | Recording |
 
 ### Controls
 
@@ -212,6 +219,10 @@ Loads and plays audio files from a URL. Supports looping, autoplay, volume, and 
 | `autoplay` | `toggle` | `false` |  | Autoplay |
 | `volume` | `slider` | `0` | -40 – 6, step 1 | Volume (dB) |
 | `playbackRate` | `slider` | `1` | 0.5 – 2, step 0.1 | Speed |
+| `pitch` | `slider` | `0` | -12 – 12, step 1 | Pitch (semitones): Changes pitch without changing speed (worked out once per setting; clips up to a minute) |
+| `reverse` | `toggle` | `false` |  | Reverse |
+| `loopStart` | `number` | `0` | 0 – …, step 0.01 | Loop start (s) Shown when `loop` is `true`. |
+| `loopEnd` | `number` | `0` | 0 – …, step 0.01 | Loop end (s): 0 = the end of the clip Shown when `loop` is `true`. |
 
 <!-- notes: audio-player -->
 ### Implementation
@@ -233,7 +244,7 @@ Analyzes an audio signal to detect rhythmic beats and estimate the tempo in BPM.
 - Increase min interval to reject double-triggers on fast transients.
 - Connect the beat trigger to an envelope or visual parameter for beat-synced animations.
 
-**Works well with:** [Audio Player](#audio-player), [Audio Analyzer](#audio-analyzer), [Envelope (ADSR)](#envelope-adsr), [Gain](#gain)
+**Works well with:** [Audio Player / Sampler](#audio-player--sampler), [Audio Analyzer](#audio-analyzer), [Envelope (ADSR)](#envelope-adsr), [Gain](#gain)
 
 | Property | Value |
 |----------|-------|
@@ -1843,7 +1854,7 @@ Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audi
 - Place a gain node right before audio output as a master volume control.
 - Use a gain of 0 as a quick mute, or connect an LFO for tremolo effects.
 
-**Works well with:** [Audio Output](#audio-output), [Oscillator](#oscillator), [Filter](#filter), [Envelope (ADSR)](#envelope-adsr), [Audio Player](#audio-player)
+**Works well with:** [Audio Output](#audio-output), [Oscillator](#oscillator), [Filter](#filter), [Envelope (ADSR)](#envelope-adsr), [Audio Player / Sampler](#audio-player--sampler)
 
 | Property | Value |
 |----------|-------|
@@ -2178,7 +2189,7 @@ A 3-band parametric equalizer with a visual frequency response display and dragg
 - Cut narrow bands (high Q, negative gain) to remove problem frequencies rather than boosting others.
 - Use gentle broad boosts (low Q, small positive gain) for overall tonal warmth or brightness.
 
-**Works well with:** [Audio Player](#audio-player), [Gain](#gain), [Audio Output](#audio-output), [Reverb](#reverb), [Filter](#filter)
+**Works well with:** [Audio Player / Sampler](#audio-player--sampler), [Gain](#gain), [Audio Output](#audio-output), [Reverb](#reverb), [Filter](#filter)
 
 | Property | Value |
 |----------|-------|
@@ -2240,7 +2251,7 @@ Analyzes an audio signal to estimate its fundamental pitch. Outputs the detected
 - Use the confidence output to gate downstream processing so only strong detections pass through.
 - Feed the MIDI output into a synth node to create a pitch-following harmonizer.
 
-**Works well with:** [Audio Player](#audio-player), [Audio Analyzer](#audio-analyzer), [Synth](#synth), [Oscillator](#oscillator)
+**Works well with:** [Audio Player / Sampler](#audio-player--sampler), [Audio Analyzer](#audio-analyzer), [Synth](#synth), [Oscillator](#oscillator)
 
 | Property | Value |
 |----------|-------|

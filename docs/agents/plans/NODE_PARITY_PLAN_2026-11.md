@@ -461,6 +461,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
   - Loop length is set by the first take, or snapped to bars when a metronome is wired.
   - Overdub runs in an AudioWorklet (`services/audio/looper.worklet.ts`).
 - Effort: audio-player **M**, looper **M–L**.
+- **audio-player done (2026-11-29).** Loop start/end, reverse, Position in (scrub) and out (playhead), Pitch in semitones via bellows `pitchShiftOffline` (clips up to 60 s, worked out once per setting), recording from a wired input through the PCM capture (`stopRaw`). Code disagreed with the plan once: the `wave` widget is an editor that stores a single-cycle wavetable in a control, not a clip overview, so there's no waveform view. Found on the way: `player.buffer = x` shares `x`'s samples, and Reverse flips samples in place, so the kept original and anything handed back are copies (`snapshot`). Checked in Chrome: 440 → 878 Hz at +12 with length unchanged, reverse + 7 → 659 Hz, a 2 s recording of a 660 Hz tone.
 
 **3.3 SFZ instruments:**
 

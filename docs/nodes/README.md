@@ -179,7 +179,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [3D Panner](./audio.md#3d-panner) | Places a sound in 3D space around the listener, quieter with distance. |
 | [Audio Analyzer](./audio.md#audio-analyzer) | Analyze audio levels and frequencies |
 | [Audio Output](./audio.md#audio-output) | Output audio to speakers |
-| [Audio Player](./audio.md#audio-player) | Play audio files from URL |
+| [Audio Player / Sampler](./audio.md#audio-player--sampler) | Plays a sound file, or records from an input, with loop points, reverse, scrubbing and pitch. |
 | [Beat Detect](./audio.md#beat-detect) | Detect beats and estimate BPM |
 | [Bellows Beatbox](./audio.md#bellows-beatbox) | A human beatboxer from a physical model of the mouth: kicks, snares, hats, clicks and hummed bass from a step pattern |
 | [Bellows Delay](./audio.md#bellows-delay) | Stereo, tape (wow, flutter, saturation, hiss) and four-tap delays from bellowsjs |

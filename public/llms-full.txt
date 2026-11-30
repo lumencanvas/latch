@@ -3050,9 +3050,9 @@ Also listed under `outputs` in the palette.
   - Use the mute toggle for quick A/B testing without tearing down connections.
   - Only one audio output node is needed per patch; connect a gain node before it for master volume control.
 
-### `audio-player` (Audio Player)
+### `audio-player` (Audio Player / Sampler)
 
-Loads and plays audio files from a URL. Supports looping, autoplay, volume, and playback speed controls. Outputs the audio signal along with playback state information like duration and loading status.
+Plays a sound file from a URL, or a sound recorded into it from the Record from input. Loop a section between Loop start and Loop end, play it backwards, jump with Position, change Speed, and change Pitch without changing speed. Position outputs where playback is, for visuals that follow the sound.
 
 Also listed under `inputs` in the palette.
 
@@ -3060,20 +3060,31 @@ Also listed under `inputs` in the palette.
   - `url` string
   - `play` trigger
   - `stop` trigger
+  - `position` number: Jump to this point, 0 = start, 1 = end (when it changes)
+  - `audio` audio: Sound to record into the player
+  - `record` trigger: Starts recording from Record from; fire again (or Stop) to finish
 - Outputs:
   - `audio` audio
   - `playing` boolean
   - `duration` number
   - `loading` boolean
   - `error` string
+  - `position` number: Where playback is, 0–1
+  - `recording` boolean
 - Controls:
   - `url` (text; default `""`)
   - `loop` (toggle; default `false`)
   - `autoplay` (toggle; default `false`)
   - `volume` (slider; default `0`; -40 to 6)
   - `playbackRate` (slider; default `1`; 0.5 to 2)
+  - `pitch` (slider; default `0`; -12 to 12): Changes pitch without changing speed (worked out once per setting; clips up to a minute)
+  - `reverse` (toggle; default `false`)
+  - `loopStart` (number; default `0`; 0 to …; used when loop = true)
+  - `loopEnd` (number; default `0`; 0 to …; used when loop = true): 0 = the end of the clip
 - Tips:
   - Enable loop for continuous background music or ambient sound beds.
+  - Wire a microphone into Record from and fire Record twice to sample a phrase, then loop and pitch it.
+  - An LFO into Position scratches through the clip.
   - Use the playing and duration outputs to synchronize other nodes with the audio timeline.
   - Check the error output to detect broken URLs or unsupported formats.
 

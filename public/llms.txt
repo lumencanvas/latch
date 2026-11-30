@@ -143,7 +143,7 @@ the full reference.
 - `audio-distortion`: Waveshaping distortion / overdrive.
 - `audio-noise`: White, pink or brown noise: a sound source for wind, surf, hi-hats and risers.
 - `audio-output`: Output audio to speakers
-- `audio-player`: Play audio files from URL
+- `audio-player`: Plays a sound file, or records from an input, with loop points, reverse, scrubbing and pitch.
 - `beat-detect`: Detect beats and estimate BPM
 - `bellows-beatbox`: A human beatboxer from a physical model of the mouth: kicks, snares, hats, clicks and hummed bass from a step pattern
 - `bellows-delay`: Stereo, tape (wow, flutter, saturation, hiss) and four-tap delays from bellowsjs

@@ -56,6 +56,8 @@ export interface PcmCapture {
   readonly error: string | null
   /** Stop and encode a 16-bit WAV. */
   stop(): Promise<Blob>
+  /** Stop and hand back the raw samples (left, right) instead, e.g. to load into a player. */
+  stopRaw(): Promise<{ channels: [Float32Array, Float32Array]; sampleRate: number }>
 }
 
 /** Start capturing `node` (the master bus when omitted). Rejects when audio hasn't started. */
@@ -75,7 +77,7 @@ export async function startPcmCapture(node?: Tone.ToneAudioNode | null): Promise
   let error: string | null = null
   const sampleRate = ctx.sampleRate
   const maxFrames = MAX_WAV_SECONDS * sampleRate
-  let finished: Promise<Blob> | null = null
+  let finishedRaw: Promise<{ channels: [Float32Array, Float32Array]; sampleRate: number }> | null = null
   const lastBlock = { resolve: null as null | (() => void) }
 
   tap.port.onmessage = (e: MessageEvent<Float32Array[]>) => {
@@ -99,6 +101,31 @@ export async function startPcmCapture(node?: Tone.ToneAudioNode | null): Promise
     sink.dispose()
   }
 
+  const stopRaw = () => {
+    if (finishedRaw) return finishedRaw
+    finishedRaw = (async () => {
+      // Ask the worklet for its partial block, then give it a moment to arrive.
+      await new Promise<void>((resolve) => {
+        lastBlock.resolve = resolve
+        tap.port.postMessage('stop')
+        setTimeout(resolve, 200)
+      })
+      teardown()
+      const join = (parts: Float32Array[]) => {
+        const out = new Float32Array(frames)
+        let at = 0
+        for (const p of parts) {
+          out.set(p.subarray(0, Math.min(p.length, frames - at)), at)
+          at += p.length
+          if (at >= frames) break
+        }
+        return out
+      }
+      return { channels: [join(left), join(right)] as [Float32Array, Float32Array], sampleRate }
+    })()
+    return finishedRaw
+  }
+
   return {
     sampleRate,
     get seconds() {
@@ -107,30 +134,11 @@ export async function startPcmCapture(node?: Tone.ToneAudioNode | null): Promise
     get error() {
       return error
     },
-    stop() {
-      if (finished) return finished
-      finished = (async () => {
-        // Ask the worklet for its partial block, then give it a moment to arrive.
-        await new Promise<void>((resolve) => {
-          lastBlock.resolve = resolve
-          tap.port.postMessage('stop')
-          setTimeout(resolve, 200)
-        })
-        teardown()
-        const join = (parts: Float32Array[]) => {
-          const out = new Float32Array(frames)
-          let at = 0
-          for (const p of parts) {
-            out.set(p.subarray(0, Math.min(p.length, frames - at)), at)
-            at += p.length
-            if (at >= frames) break
-          }
-          return out
-        }
-        const { encodeWav } = await import('bellowsjs')
-        return new Blob([encodeWav([join(left), join(right)], sampleRate, { bitDepth: 16 })], { type: 'audio/wav' })
-      })()
-      return finished
+    stopRaw,
+    async stop() {
+      const { channels } = await stopRaw()
+      const { encodeWav } = await import('bellowsjs')
+      return new Blob([encodeWav(channels, sampleRate, { bitDepth: 16 })], { type: 'audio/wav' })
     },
   }
 }
