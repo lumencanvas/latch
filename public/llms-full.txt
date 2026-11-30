@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 318 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 319 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1153,7 +1153,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `mouth-calibrate`, `oscillator`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
-- **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `debounce`, `format-number`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`
+- **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `debounce`, `format-number`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
@@ -5931,6 +5931,27 @@ Routes an input value to one of four outputs based on a numeric route index (the
 - Tips:
   - Connect a Counter node to the route input to cycle through outputs sequentially.
   - Use an Expression node to compute the route index dynamically from input data.
+
+### `scene-morph` (Scene Morph)
+
+Moves every control in two saved scenes (Control Panel → Save scene) between their values: numbers and colours glide, everything else switches halfway. Amount 0 is scene A, 1 is scene B; wire an LFO, a MIDI fader or a Cue List into it to automate a whole piece. The flow's saved values don't change while it morphs; Recall A writes scene A in. On Stop the controls return to their saved values.
+
+- Inputs:
+  - `a` any: A scene's name, or its number (0 = the first)
+  - `b` any
+  - `amount` number: 0 = scene A, 1 = scene B
+  - `recall` trigger: Writes scene A into the flow (like clicking it in the Control Panel)
+- Outputs:
+  - `scene` string: The name of the scene the morph is closer to
+  - `status` string
+- Controls:
+  - `a` (text; default `0`): Name or number; a wired Scene A replaces it
+  - `b` (text; default `1`)
+  - `amount` (slider; default `0`; 0 to 1)
+- Tips:
+  - An LFO into Amount breathes between two looks.
+  - A Cue List's Value into Amount scripts the morph over a show.
+  - Wire scene names into A and B to step through several scenes.
 
 ### `texture-to-data` (Texture to Data)
 

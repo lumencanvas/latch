@@ -1194,6 +1194,55 @@ Routes an input value to one of four outputs based on a numeric route index (the
 
 ---
 
+## Scene Morph
+
+Glides the Control Panel between two saved scenes, driven by a wire.
+
+### Info
+
+Moves every control in two saved scenes (Control Panel → Save scene) between their values: numbers and colours glide, everything else switches halfway. Amount 0 is scene A, 1 is scene B; wire an LFO, a MIDI fader or a Cue List into it to automate a whole piece. The flow's saved values don't change while it morphs; Recall A writes scene A in. On Stop the controls return to their saved values.
+
+**Tips:**
+- An LFO into Amount breathes between two looks.
+- A Cue List's Value into Amount scripts the morph over a show.
+- Wire scene names into A and B to step through several scenes.
+
+**Works well with:** [LFO](./timing.md#lfo), [Cue List](./timing.md#cue-list), [MIDI Input](./inputs.md#midi-input), [Smooth](./math.md#smooth)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `scene-morph` |
+| **Icon** | `blend` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | scene, morph, preset, crossfade, interpolate, snapshot, pattrstorage, preset morph, blend |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `a` | `any` | Scene A: A scene's name, or its number (0 = the first) |
+| `b` | `any` | Scene B |
+| `amount` | `number` | Amount: 0 = scene A, 1 = scene B |
+| `recall` | `trigger` | Recall A: Writes scene A into the flow (like clicking it in the Control Panel) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `scene` | `string` | Nearest scene: The name of the scene the morph is closer to |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `a` | `text` | `0` |  | Scene A: Name or number; a wired Scene A replaces it |
+| `b` | `text` | `1` |  | Scene B |
+| `amount` | `slider` | `0` | 0 – 1, step 0.001 | Amount |
+
+---
+
 ## Texture to Data
 
 Convert texture to image data for AI processing

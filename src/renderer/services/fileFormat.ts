@@ -62,6 +62,10 @@ export interface FlowSection {
   runInBackground?: boolean
   /** Control Panel: exposed controls and tile layouts, keyed by node ids (E4). */
   controlPanel?: { exposed: Record<string, unknown>[]; layout: Record<string, unknown>[] }
+  /** Node presets by node type (2.3): `{ name, values }` lists; values hold only non-default controls. */
+  presets?: Record<string, Array<{ name: string; values: Record<string, unknown> }>>
+  /** Scenes (2.3): `{ id, name, values: nodeId → controlId → value }`. */
+  scenes?: Array<{ id: string; name: string; values: Record<string, Record<string, unknown>> }>
   nodes: NodeRecord[]
   edges: EdgeRecord[]
   /** Present only for subflows. */
@@ -171,6 +175,28 @@ function sanitizeControlPanel(raw: unknown): FlowSection['controlPanel'] | undef
   return exposed.length || layout.length ? { exposed, layout } : undefined
 }
 
+const plainObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** A file's node presets (2.3), kept only where well formed: `{ [nodeType]: [{ name, values }] }`. */
+function sanitizePresets(raw: unknown): FlowSection['presets'] | undefined {
+  if (!plainObj(raw)) return undefined
+  const out: NonNullable<FlowSection['presets']> = {}
+  for (const [type, list] of Object.entries(raw)) {
+    if (!Array.isArray(list)) continue
+    const ok = list.filter((p): p is { name: string; values: Record<string, unknown> } => plainObj(p) && typeof p.name === 'string' && plainObj(p.values))
+    if (ok.length) out[type] = ok.map((p) => ({ name: p.name, values: p.values }))
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** A file's scenes (2.3), kept only where well formed: `[{ id, name, values: { nodeId: { controlId: value } } }]`. */
+function sanitizeScenes(raw: unknown): FlowSection['scenes'] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const ok = raw.filter((s): s is { id: string; name: string; values: Record<string, Record<string, unknown>> } =>
+    plainObj(s) && typeof s.id === 'string' && typeof s.name === 'string' && plainObj(s.values) && Object.values(s.values).every(plainObj))
+  return ok.length ? ok.map((s) => ({ id: s.id, name: s.name, values: s.values })) : undefined
+}
+
 function canonicalEdge(e: EdgeRecord): Record<string, unknown> {
   return { id: e.id, from: e.from, to: e.to }
 }
@@ -186,6 +212,8 @@ function canonicalFlow(flow: FlowSection): Record<string, unknown> {
   if (flow.category !== undefined) out.category = flow.category
   if (flow.runInBackground) out.runInBackground = true
   if (flow.controlPanel) out.controlPanel = sortDeep(flow.controlPanel)
+  if (flow.presets) out.presets = sortDeep(flow.presets)
+  if (flow.scenes) out.scenes = flow.scenes.map((sc) => sortDeep(sc)) // scene order is the panel's order
   out.nodes = byId(flow.nodes).map(canonicalNode)
   out.edges = byId(flow.edges).map(canonicalEdge)
   if (flow.ports) {
@@ -407,6 +435,10 @@ function normalizeV2Doc(raw: AnyObj): LatchFlowDoc {
   if (flowRaw.runInBackground === true) section.runInBackground = true
   const panel = sanitizeControlPanel(flowRaw.controlPanel)
   if (panel) section.controlPanel = panel
+  const presets = sanitizePresets(flowRaw.presets)
+  if (presets) section.presets = presets
+  const scenes = sanitizeScenes(flowRaw.scenes)
+  if (scenes) section.scenes = scenes
   if (isObj(flowRaw.ports)) {
     const p = flowRaw.ports as AnyObj
     section.ports = {

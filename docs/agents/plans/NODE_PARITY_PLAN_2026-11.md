@@ -412,6 +412,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - **File:** additive `presets` / `scenes` keys at `formatVersion` 2. Unknown keys already round-trip (`fileFormat.ts:88-96`). **No version bump:** bumping would make older builds skip validation (`fileFormat.ts:531-536`).
 - Morphs apply through E12. The store is written when the morph is released.
 - Effort: **M**.
+- **Done (2026-11-29).** `utils/presets.ts` (diff-from-defaults presets, recall patches, interpolation: numbers, `#rrggbb`, number lists; others switch at 0.5), `stores/presets.ts` (per-flow, per-node-type presets; scenes of the exposed controls; panel morph through E12, committed on release or snapped back), `services/scenes` (store-free source, writer and safety filter for the Scene Morph node). UI: Presets section in the Properties panel; scenes bar in the Control Panel (recall on click, rename on double-click, delete, morph between two pickers). File: `flow.presets` / `flow.scenes` at formatVersion 2, sanitised on import, written canonically. Security: presets and scenes never hold or write code-type controls or `_` keys (a file's scene could otherwise slip code past the import trust check; `updateNodeData` re-enables a code node whose code changes), and the node's filter denies everything until the store connects. Found on the way: the morph's "to" picker defaulted to the same scene as "from" after the second save. No example flow: snippets can't carry exposed controls or scenes.
 
 **2.4 MIDI.** Needs E4 (a), E5 and E12.
 
@@ -905,7 +906,7 @@ The order follows the dependencies:
 | 1.5 | Docs | update all docs, move agent-only notes to their own folder, generated public LLM reference | 1 | **done** |
 | 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | **done** |
 | 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | **done** |
-| 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | todo |
+| 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | **done** |
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | todo |

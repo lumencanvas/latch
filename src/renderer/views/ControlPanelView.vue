@@ -5,6 +5,7 @@ import { needsReflow, reflow, exposedControlSize, type LayoutItem } from '@/util
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
 import NodeView from '@/components/controls/NodeView.vue'
+import ScenesBar from '@/components/presets/ScenesBar.vue'
 import type { Node } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
@@ -869,6 +870,8 @@ onUnmounted(() => {
 
     <!-- Body: the grid and its status strip (the right column in perform mode) -->
     <div class="cp-body">
+      <!-- Scenes (2.3): save, recall and morph the exposed controls -->
+      <ScenesBar />
       <!-- Grid Area -->
       <main
         ref="containerRef"

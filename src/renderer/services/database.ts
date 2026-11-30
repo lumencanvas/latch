@@ -20,6 +20,9 @@ export interface PersistedFlow {
   runInBackground?: boolean
   /** Control Panel: exposed controls + tile layouts (E4). Missing = none. */
   controlPanel?: { exposed: unknown[]; layout: unknown[] }
+  /** Node presets and scenes (2.3). Missing = none. */
+  presets?: Record<string, unknown[]>
+  scenes?: unknown[]
 }
 
 export interface AppSettings {

@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 318 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 319 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -271,6 +271,7 @@ the full reference.
 - `parse-float`: Parse string to floating point number
 - `parse-int`: Parse string to integer with radix support
 - `router`: Route value to one of multiple outputs based on index
+- `scene-morph`: Glides the Control Panel between two saved scenes, driven by a wire.
 - `texture-to-data`: Convert texture to image data for AI processing
 - `throttle`: Limit how often value is output
 - `to-array`: Wrap value in array, or split string to array

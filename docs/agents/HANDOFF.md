@@ -186,6 +186,11 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
     the window instead. Real fullscreen wants a hand test, like the Window Management placement on
     a second screen (needs two displays).
   - Next: 2.3 presets and scenes (needs E4 + E12; E12 = fileFormat additive keys, no version bump).
+- **E12 + Phase 2.3 done** (b118b54 override layer, + presets/scenes). Overrides apply in both
+  execution modes; the default mode is `full`, so pure-skip tests must `setExecutionMode('dirty')`.
+  `canonicalFlow` and `normalizeV2Doc` build the flow section from known keys: a new flow key must
+  be added to both (plus `flowStateToDoc`, `docToFlowState`, usePersistence, PersistedFlow) or it
+  silently vanishes on export. Phase 2 is complete; next is Phase 3 (audio), which starts with E11.
 - **Maintainer request (2026-11-29), added to the plan as 1.5:** after the control pack, update all
   docs, move agent-only notes (handoffs, audits, plans, logs) to their own folder, and write a
   generated public LLM reference so an agent can build flows knowing every node.

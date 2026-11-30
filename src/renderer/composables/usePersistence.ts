@@ -60,6 +60,8 @@ export function usePersistence() {
       open: flow.open !== false,
       ...(flow.runInBackground ? { runInBackground: true } : {}),
       ...(flow.controlPanel ? { controlPanel: JSON.parse(JSON.stringify(flow.controlPanel)) } : {}),
+      ...(flow.presets && Object.keys(flow.presets).length ? { presets: JSON.parse(JSON.stringify(flow.presets)) } : {}),
+      ...(flow.scenes?.length ? { scenes: JSON.parse(JSON.stringify(flow.scenes)) } : {}),
     } as PersistedFlow
   }
 
@@ -118,6 +120,8 @@ export function usePersistence() {
       open: persisted.open !== false,
       ...(persisted.runInBackground ? { runInBackground: true } : {}),
       ...(persisted.controlPanel ? { controlPanel: persisted.controlPanel as FlowState['controlPanel'] } : {}),
+      ...(persisted.presets ? { presets: persisted.presets as FlowState['presets'] } : {}),
+      ...(persisted.scenes ? { scenes: persisted.scenes as FlowState['scenes'] } : {}),
     }
   }
 

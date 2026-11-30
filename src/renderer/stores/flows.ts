@@ -8,6 +8,7 @@ import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
+import type { NodePreset, Scene } from '@/utils/presets'
 import {
   CODE_DISABLED_KEY,
   CODE_NODE_TYPES,
@@ -142,11 +143,24 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
   if (flow.category) section.category = flow.category
   if (flow.runInBackground) section.runInBackground = true
   if (flow.controlPanel) section.controlPanel = JSON.parse(JSON.stringify(flow.controlPanel))
+  if (flow.presets && Object.keys(flow.presets).length) section.presets = JSON.parse(JSON.stringify(flow.presets))
+  if (flow.scenes?.length) section.scenes = JSON.parse(JSON.stringify(flow.scenes))
   if (flow.isSubflow) {
     section.ports = { inputs: flow.subflowInputs, outputs: flow.subflowOutputs }
   }
 
   return { format: fileFormat.FORMAT, formatVersion: fileFormat.FORMAT_VERSION, flow: section, layout: { nodes: layoutNodes } }
+}
+
+/** A file's presets, if shaped right (values are only applied through the presettable filter). */
+function isPresetMap(v: unknown): v is Record<string, NodePreset[]> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false
+  return Object.values(v).every((list) => Array.isArray(list) && list.every((p) => p && typeof p.name === 'string' && p.values && typeof p.values === 'object'))
+}
+
+/** A file's scenes, if shaped right. */
+function isSceneList(v: unknown): v is Scene[] {
+  return Array.isArray(v) && v.every((s) => s && typeof s.id === 'string' && typeof s.name === 'string' && s.values && typeof s.values === 'object')
 }
 
 interface DocImportResult {
@@ -240,6 +254,8 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     category: doc.flow.category,
     ...(doc.flow.runInBackground ? { runInBackground: true } : {}),
     ...(doc.flow.controlPanel ? { controlPanel: doc.flow.controlPanel as unknown as FlowControlPanel } : {}),
+    ...(isPresetMap(doc.flow.presets) ? { presets: doc.flow.presets } : {}),
+    ...(isSceneList(doc.flow.scenes) ? { scenes: doc.flow.scenes } : {}),
   }
   return { flow, migrated: migratedCount, unknownNodes: validation.unknownNodeIds.length, droppedEdges: validation.droppedEdgeIds.length, errors: validation.errors }
 }
@@ -285,6 +301,10 @@ export interface FlowState {
    * Written by the ui store (persistControlPanel); omitted when empty.
    */
   controlPanel?: FlowControlPanel
+  /** Node presets (2.3), by node type. Omitted when none. */
+  presets?: Record<string, NodePreset[]>
+  /** Scenes (2.3): snapshots of the exposed controls. Omitted when none. */
+  scenes?: Scene[]
 }
 
 export interface FlowControlPanel {
