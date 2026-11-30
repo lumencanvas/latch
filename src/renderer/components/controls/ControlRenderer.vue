@@ -33,6 +33,18 @@ const { getSelectOptions } = useControlSelectOptions()
  */
 const ctxClass = computed(() => `ctx-${props.context ?? 'canvas'}`)
 
+/**
+ * A colour control's value as `#rrggbb` for the colour input. Shader colour uniforms store
+ * `[r, g, b]` in 0–1, which the input can't show (it fell back to black).
+ */
+function colorHex(v: unknown): string {
+  if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) return v
+  if (Array.isArray(v) && v.length >= 3) {
+    return '#' + v.slice(0, 3).map((c) => Math.round(Math.min(1, Math.max(0, Number(c) || 0)) * 255).toString(16).padStart(2, '0')).join('')
+  }
+  return '#808080'
+}
+
 /** A gradient control's colours: the saved list, else its default (as a string array). */
 const gradientValue = computed<string[]>(() => {
   const v = Array.isArray(props.modelValue) ? props.modelValue : props.control.default
@@ -229,10 +241,10 @@ onUnmounted(() => {
     <input
       type="color"
       :aria-label="control.label"
-      :value="(modelValue as string) ?? '#808080'"
+      :value="colorHex(modelValue)"
       @input="emit('update', ($event.target as HTMLInputElement).value)"
     >
-    <span class="color-value">{{ modelValue }}</span>
+    <span class="color-value">{{ colorHex(modelValue) }}</span>
   </div>
 
   <!-- Gradient: a list of colours (E5; `color[]` effect uniforms) -->

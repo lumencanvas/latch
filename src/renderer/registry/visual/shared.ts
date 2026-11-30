@@ -13,6 +13,7 @@
 
 import * as THREE from 'three'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
+import type { ControlDefinition } from '@/stores/nodes'
 import { defineLifecycle } from '@/engine/nodeState'
 import { getPresetById, injectUniformDeclarations, type ShaderPreset, type UniformDefinition } from '@/services/visual/ShaderPresets'
 import { fxUniformValues, glslUniformDefs } from '@/services/visual/fxUniforms'
@@ -622,6 +623,17 @@ export function runImageFx(ctx: ExecutionContext, presetOrId: string | ShaderPre
 }
 
 export const makeImageFxExecutor = (presetId: string): NodeExecutorFn => (ctx) => runImageFx(ctx, presetId)
+
+/** Width × Height of a texture generator's output (a generator preset renders at these). */
+export const GENERATOR_SIZE_CONTROLS: ControlDefinition[] = [
+  { id: 'width', type: 'number', label: 'Width (px)', default: 1280, description: 'Output width in pixels', props: { min: 16, max: 4096, step: 1 } },
+  { id: 'height', type: 'number', label: 'Height (px)', default: 720, description: 'Output height in pixels', props: { min: 16, max: 4096, step: 1 } },
+]
+
+/** A shader preset run as a generator node: no source, rendered at Width × Height. */
+export function asGenerator(preset: ShaderPreset, id: string): ShaderPreset {
+  return { ...preset, id, generator: true }
+}
 
 // ============================================================================
 // Blend Node (Three.js version)

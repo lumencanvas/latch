@@ -27,7 +27,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 20 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 39 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
-| [Visual](./visual.md) | 47 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
+| [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 6 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 33 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 299 nodes in 19 categories.**
+**Total: 303 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -231,12 +231,14 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Frame Delay](./visual.md#frame-delay) | Shows the source as it was a number of frames ago. |
 | [Glitch FX](./visual.md#glitch-fx) | Digital glitch / datamosh effect — block displacement and RGB tearing. |
 | [Glow FX](./visual.md#glow-fx) | Makes bright areas bloom with a soft halo. |
+| [Gradient Texture](./visual.md#gradient-texture) | A smooth two-colour gradient at any angle. |
 | [Image Loader](./visual.md#image-loader) | Load images from URL, file, or asset library |
 | [Kaleidoscope FX](./visual.md#kaleidoscope-fx) | Mirror-segment kaleidoscope symmetry. |
 | [Lens FX](./visual.md#lens-fx) | Bends the image like a lens: barrel (fisheye) or pincushion. |
 | [Levels FX](./visual.md#levels-fx) | Sets black and white points and gamma, like Levels in a photo editor. |
 | [Luma Key FX](./visual.md#luma-key-fx) | Makes dark (or bright) areas transparent so layers show through. |
 | [Mirror FX](./visual.md#mirror-fx) | Reflects one half of the image onto the other half, or one quarter onto all four. |
+| [Noise Texture](./visual.md#noise-texture) | Animated smooth noise, for organic movement, masks and displacement. |
 | [Normal Map FX](./visual.md#normal-map-fx) | Turns brightness into a normal map for lighting 3D materials. |
 | [Painterly FX](./visual.md#painterly-fx) | Turns the image into flat, brush-like patches while keeping edges sharp. |
 | [Pixelate FX](./visual.md#pixelate-fx) | Mosaic / pixelation effect by quantizing UV coordinates. |
@@ -244,7 +246,9 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [RGB Shift FX](./visual.md#rgb-shift-fx) | Chromatic aberration — separates the red/green/blue channels. |
 | [Scanlines FX](./visual.md#scanlines-fx) | CRT-style horizontal scanlines with optional roll. |
 | [Shader](./visual.md#shader) | Custom GLSL shader with dynamic uniform inputs. Uniforms in your code automatically become input ports. |
+| [Shape Texture](./visual.md#shape-texture) | A circle, rectangle, polygon or ring on a background, with soft edges. |
 | [Snapshot](./visual.md#snapshot) | Latch and hold a still frame from any texture feed on trigger |
+| [Test Pattern](./visual.md#test-pattern) | A grid, colour bars or circles with a centre cross, for lining up projectors and checking a chain. |
 | [Text Overlay](./visual.md#text-overlay) | Draw text and live numbers over a texture: scores, captions, titles |
 | [Texture Display](./visual.md#texture-display) | Display texture on canvas |
 | [Threshold FX](./visual.md#threshold-fx) | Splits the image into bright and dark on the GPU, with an adjustable soft edge. |

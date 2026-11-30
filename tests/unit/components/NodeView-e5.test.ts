@@ -130,3 +130,12 @@ describe('curve helper', () => {
     expect(evaluateCurve(pts, 2)).toBe(0)
   })
 })
+
+describe('colour control', () => {
+  it('shows an [r, g, b] shader colour as hex instead of black', async () => {
+    const { default: ControlRenderer } = await import('@/components/controls/ControlRenderer.vue')
+    const w = mount(ControlRenderer, { props: { control: { id: 'c', type: 'color', label: 'C', default: [1, 0, 0.5] }, modelValue: [1, 0, 0.5] } })
+    expect((w.get('input[type="color"]').element as HTMLInputElement).value).toBe('#ff0080')
+    expect(w.get('.color-value').text()).toBe('#ff0080')
+  })
+})

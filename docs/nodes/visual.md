@@ -1151,6 +1151,52 @@ Takes the parts brighter than Threshold, blurs them at half resolution, and adds
 
 ---
 
+## Gradient Texture
+
+A smooth two-colour gradient at any angle.
+
+### Info
+
+Fills the frame with a linear gradient from Color 1 to Color 2, turned by Angle. A quick background, or a mask to fade between two images with Blend.
+
+**Tips:**
+- Wire a Time node through Wrap into Angle for a slowly turning gradient.
+- Use it as the B input of Blend in Multiply mode to darken one side of an image.
+
+**Works well with:** [Blend](#blend), [Color Map FX](#color-map-fx), [Shader](#shader), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `gradient-texture` |
+| **Icon** | `blend` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | gradient, ramp, ramp top, linear gradient, background, fade, texture, generator |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `u_angle` | `number` | Angle |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_color1` | `color` | `[1,0,0.5]` |  | Color 1 |
+| `u_color2` | `color` | `[0,0.5,1]` |  | Color 2 |
+| `u_angle` | `slider` | `0` | 0 – 6.28, step 0.01 | Angle |
+| `width` | `number` | `1280` | 16 – 4096, step 1 | Width (px): Output width in pixels |
+| `height` | `number` | `720` | 16 – 4096, step 1 | Height (px): Output height in pixels |
+
+---
+
 ## Image Loader
 
 Load images from URL, file, or asset library
@@ -1426,6 +1472,54 @@ Keeps one half (left, right, top or bottom) and mirrors it onto the other, for i
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `u_mode` | `select` | `left` | `left`, `right`, `top`, `bottom`, `quad` | Keep |
+
+---
+
+## Noise Texture
+
+Animated smooth noise, for organic movement, masks and displacement.
+
+### Info
+
+Draws animated fractal noise: Scale sets the size of the blobs, Octaves adds finer detail, Speed sets how fast it drifts. Use it as a mask, a displacement map, or a living background.
+
+**Tips:**
+- Feed it into Displacement or Normal Map FX for organic surfaces.
+- Color Map FX turns the grey noise into fire, ice or any palette.
+
+**Works well with:** [Displacement](#displacement), [Color Map FX](#color-map-fx), [Normal Map FX](#normal-map-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `noise-texture` |
+| **Icon** | `waves` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | noise, noise top, perlin, fbm, procedural, texture, clouds, jit.noise, generator |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `u_scale` | `number` | Scale |
+| `u_speed` | `number` | Speed |
+| `u_octaves` | `number` | Octaves |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_scale` | `slider` | `5` | 0.1 – 20, step 0.1 | Scale |
+| `u_speed` | `slider` | `1` | 0 – 5, step 0.1 | Speed |
+| `u_octaves` | `slider` | `4` | 1 – 8, step 1 | Octaves |
+| `width` | `number` | `1280` | 16 – 4096, step 1 | Width (px): Output width in pixels |
+| `height` | `number` | `720` | 16 – 4096, step 1 | Height (px): Output height in pixels |
 
 ---
 
@@ -1769,6 +1863,65 @@ uniform sampler2D u_image;   // -> creates texture input
 
 ---
 
+## Shape Texture
+
+A circle, rectangle, polygon or ring on a background, with soft edges.
+
+### Info
+
+Draws one shape: a circle, rectangle, regular polygon or ring, sized, rotated and placed anywhere, with a soft edge. Handy as a mask, a spotlight, or a beat-reactive graphic.
+
+**Tips:**
+- Wire a kick envelope into Size for a shape that pulses with the beat.
+- Use it as a mask: Blend two images in Multiply mode with the shape.
+
+**Works well with:** [Blend](#blend), [Envelope Editor](./audio.md#envelope-editor), [Feedback FX](#feedback-fx), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `shape-texture` |
+| **Icon** | `shapes` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | shape, circle, rectangle, polygon, ring, mask, rectangle top, circle top, generator |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `u_size` | `number` | Size |
+| `u_sides` | `number` | Sides |
+| `u_thickness` | `number` | Ring width |
+| `u_softness` | `number` | Softness |
+| `u_rotation` | `number` | Rotation (°) |
+| `u_pos_x` | `number` | Position X |
+| `u_pos_y` | `number` | Position Y |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_shape` | `select` | `circle` | `circle`, `rectangle`, `polygon`, `ring` | Shape |
+| `u_size` | `slider` | `0.3` | 0 – 1, step 0.005 | Size |
+| `u_sides` | `slider` | `6` | 3 – 12, step 1 | Sides Shown when `u_shape` is `polygon`. |
+| `u_thickness` | `slider` | `0.05` | 0.005 – 0.5, step 0.005 | Ring width Shown when `u_shape` is `ring`. |
+| `u_softness` | `slider` | `0.005` | 0 – 0.2, step 0.001 | Softness |
+| `u_rotation` | `slider` | `0` | 0 – 360, step 1 | Rotation (°) |
+| `u_pos_x` | `slider` | `0.5` | 0 – 1, step 0.005 | Position X |
+| `u_pos_y` | `slider` | `0.5` | 0 – 1, step 0.005 | Position Y |
+| `u_fill_color` | `color` | `[1,1,1]` |  | Colour |
+| `u_bg_color` | `color` | `[0,0,0]` |  | Background colour |
+| `width` | `number` | `1280` | 16 – 4096, step 1 | Width (px): Output width in pixels |
+| `height` | `number` | `720` | 16 – 4096, step 1 | Height (px): Output height in pixels |
+
+---
+
 ## Snapshot
 
 Latch and hold a still frame from any texture feed on trigger
@@ -1815,6 +1968,52 @@ Captures and holds a still frame from any texture input. On each trigger pulse i
 |---------|------|---------|-----------------|-------------|
 | `continuous` | `toggle` | `false` |  | Continuous: Capture every frame instead of only on trigger |
 | `mirror` | `toggle` | `false` |  | Mirror |
+
+---
+
+## Test Pattern
+
+A grid, colour bars or circles with a centre cross, for lining up projectors and checking a chain.
+
+### Info
+
+Draws an alignment pattern: a pixel grid, colour bars or concentric circles, always with a centre cross and a border. The moving line shows the chain is updating every frame.
+
+**Tips:**
+- Send it to an output window to line up a projector before the show.
+- Put it through an effect to see exactly what the effect does to straight lines.
+
+**Works well with:** [Main Output](./outputs.md#main-output), [Lens FX](#lens-fx), [Transform 2D](#transform-2d), [Crop FX](#crop-fx)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `test-pattern` |
+| **Icon** | `grid-2x2-check` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | test pattern, test top, calibration, grid, color bars, alignment, projector, smpte, generator |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `u_cell` | `number` | Cell size (px) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `u_pattern` | `select` | `grid` | `grid`, `bars`, `circles` | Pattern |
+| `u_cell` | `slider` | `64` | 8 – 512, step 1 | Cell size (px) |
+| `u_moving` | `toggle` | `true` |  | Moving line |
+| `width` | `number` | `1280` | 16 – 4096, step 1 | Width (px): Output width in pixels |
+| `height` | `number` | `720` | 16 – 4096, step 1 | Height (px): Output height in pixels |
 
 ---
 
