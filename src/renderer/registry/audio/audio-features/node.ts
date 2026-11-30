@@ -3,6 +3,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
+import { TRIGGER } from '@/engine/trigger'
 import { disposeTapSlot, ensureTapped, newTapSlot, type TapSlot } from '@/services/audio/tap'
 import type { FeatureExtractor } from '@/services/audio/analysis'
 
@@ -56,7 +57,7 @@ const executor = (ctx: ExecutionContext) => {
     ['noisiness', v?.noisiness ?? 0],
     ['rolloff', v?.rolloff ?? 0],
     ['zcr', v?.zcr ?? 0],
-    ['onset', onset ? 1 : 0],
+    ['onset', onset ? TRIGGER : 0],
     ['onsetStrength', v?.onsetStrength ?? 0],
     ['mfcc', v?.mfcc ?? []],
     ['_error', slot.error],

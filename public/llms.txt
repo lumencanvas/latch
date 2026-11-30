@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 327 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 328 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -173,6 +173,7 @@ the full reference.
 - `loudness`: Measures loudness the way broadcast and streaming do (LUFS), not just signal level.
 - `mixer`: Mixes up to four sounds, each with its own level, pan, mute and solo.
 - `mouth-calibrate`: Records your mouth on a few vowels so Mouth Voice reads your face, not an average one
+- `note-pattern`: Plays a melody or rhythm written as text, one step at a time (Tidal-style mini-notation).
 - `oscillator`: Generate audio waveform
 - `panner-3d`: Places a sound in 3D space around the listener, quieter with distance.
 - `parametric-eq`: 3-band parametric equalizer with visual frequency response and draggable bands

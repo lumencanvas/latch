@@ -490,6 +490,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - A text control in the mini-notation subset (§4), parsed by `utils/patternParser.ts` (pure, fully unit-tested) into bellows combinators. Optional built-in voice.
 - Parse errors show inline with the column.
 - Effort: **M**.
+- **Done (2026-11-29):** `utils/patternParser.ts` (parse → `PatternNode`, `cycleEvents`, `stepsPerCycle`, `stepEvents`; 7 test groups) and `audio/note-pattern`. Also: `[a,b]` chords (comma layers), a `reset` input, a `pattern` input, `notes`/`duration`/`position`/`cycle` outputs, `steps` (0 = auto grid) and `chance` (for `?`) controls. Code differs from plan: it does **not** compile to bellows combinators: bellows' `StepPattern` is whole-step (its `fast` decimates and nothing subdivides a step for `[a b]`), so the parser evaluates Tidal-style cycles with fractional onsets itself and the node maps a cycle onto its Step triggers. `?` is drawn per step (varies each loop), not bellows' `sometimes` mask (fixed per position). No built-in voice: wire Note/Trigger into a synth (optional in the plan). A note name without an octave is octave 4. Checked in Chrome: Metronome 300 BPM → `c4 <e4 g4> [g4,c5] ~` → Synth played 60, 64/67 alternating, the chord, a rest; synth peak 0.084; a bad pattern shows `column 12: "x" isn't a note …` on the node.
 
 **3.6 Offline audio render:**
 
@@ -914,7 +915,7 @@ The order follows the dependencies:
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | **done** |
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
-| 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | in progress: 3.1–3.4 (+E11) done |
+| 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | in progress: 3.1–3.5 (+E11) done |
 | 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | todo |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |

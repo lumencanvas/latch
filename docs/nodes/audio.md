@@ -2316,6 +2316,62 @@ Plays continuous noise. White noise is bright, pink noise sounds even from low t
 
 ---
 
+## Note Pattern
+
+Plays a melody or rhythm written as text, one step at a time (Tidal-style mini-notation).
+
+### Info
+
+Write a melody as text and it plays one step each time Step fires. Items in a line share a cycle: "c4 e4 g4" is three steps, "[c4 e4] g4" squeezes two notes into the first half, "[c4,e4,g4]" is a chord, "~" a rest, "c4*2" repeats, "c4/2" stretches over two cycles, "<c4 e4>" takes turns each cycle, and "c4?" plays only sometimes. Steps per cycle works itself out so every note lands on a step; wire a Metronome's Beat into Step and Note + Trigger into a synth.
+
+**Tips:**
+- A Metronome's Beat into Step, Notes and Trigger into Bellows SoundFont, Synth or SFZ Instrument.
+- Set Steps per cycle to 16 to lock a pattern to sixteenth notes whatever it contains.
+- <> is the easy way to vary a riff: "c4 e4 <g4 a4 b4>" changes its last note each time round.
+- A mistake shows on the node with the column where it is.
+
+**Works well with:** [Metronome](./timing.md#metronome), [Bellows SoundFont](#bellows-soundfont), [SFZ Instrument](#sfz-instrument), [Synth](#synth), [Scale Quantize](./timing.md#scale-quantize)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `note-pattern` |
+| **Icon** | `list-music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | pattern, mini-notation, tidal, strudel, melody, sequence, live coding, notes, rhythm, step |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `step` | `trigger` | Step: Advance one step (a Metronome's Beat, or a Clock) |
+| `reset` | `trigger` | Reset: Back to the start of the pattern |
+| `pattern` | `string` | Pattern: Replaces the Pattern text when wired |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note: MIDI note of the step (the lowest, for a chord) |
+| `notes` | `array` | Notes (chord): Every note starting on this step |
+| `velocity` | `number` | Velocity |
+| `trigger` | `trigger` | Trigger: Fires on steps that play a note |
+| `duration` | `number` | Duration (steps): How many steps the note lasts |
+| `position` | `number` | Step in cycle: 0-based step within the current cycle |
+| `cycle` | `number` | Cycle |
+| `error` | `string` | Error: What is wrong with the pattern text, with the column (empty when fine) |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `pattern` | `text` | `c4 e4 g4 [c5 b4]` |  | Pattern: Notes (c4, eb3, f#5 or 60), ~ rest, [ ] group, [a,b] chord, a*2 repeat, a/2 stretch, <a b> alternate, a? sometimes |
+| `steps` | `number` | `0` | 0 – 64, step 1 | Steps per cycle: 0 works it out from the pattern so every note lands on a step |
+| `velocity` | `number` | `100` | 0 – 127, step 1 | Velocity |
+| `chance` | `number` | `0.5` | 0 – 1, step 0.01 | Chance for ?: How often a note marked ? plays |
+
+---
+
 ## Oscillator
 
 Generate audio waveform
@@ -2736,7 +2792,7 @@ Plays a sample instrument in the open SFZ format: a text file mapping recordings
 - Wire Audio into an Audio Output, or through Reverb and the Mixer first.
 - Big instruments take a moment to decode; Loading is high meanwhile.
 
-**Works well with:** [Keyboard](./inputs.md#keyboard), [MIDI Input](./inputs.md#midi-input), `note-pattern`, [Bellows Reverb](#bellows-reverb)
+**Works well with:** [Keyboard](./inputs.md#keyboard), [MIDI Input](./inputs.md#midi-input), [Note Pattern](#note-pattern), [Bellows Reverb](#bellows-reverb)
 
 | Property | Value |
 |----------|-------|
