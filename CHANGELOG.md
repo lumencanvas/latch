@@ -1,5 +1,57 @@
 # Changelog
 
+## Unreleased
+
+## 1.6.0: Sampler, looper and live-coded patterns, data and files, FFmpeg, hardware; 345 nodes
+
+The node parity release: 94 new nodes since 1.5.1 (251 → 345), across sound (mixer, 3D panner,
+sampler, looper, SFZ instruments, analysis, Note Pattern, Audio Code, WAV export), output
+(recording, output windows, fullscreen and perform mode, presets and scenes), data and files
+(CSV, XML, YAML, HTML, Split/Join/Batch, Open and Save File, Store, Catch Errors), media
+(FFmpeg Convert, Trim, Probe) and hardware (CONDUYT boards, Stream Deck), plus 15 new examples.
+
+- **Deleted shader and effect nodes now free their GPU memory.** Each one used to keep its full-resolution render target until the page reloaded.
+- Updated the AI model records, weight store and device probe libraries (`@hackbuild/models` 0.2.3, `weights` 0.1.3, `ai-env` 0.1.2) and removed the unused `meyda` dependency.
+- **Open-source licences are listed in the app:** Help → Open-source licences shows the licence and notice text of every library LATCH bundles, written by each build. The build now fails if a dependency's licence can't ship inside MIT-licensed LATCH.
+- **The node reference covers every node:** `docs/nodes` is now generated from the node definitions (`npm run docs:nodes`), with ports, controls, defaults and ranges for every node, and a test keeps it current.
+- **Shaders follow the mouse:** drag or touch Main Output's preview (or the Control Panel's output) and shaders get `iMouse` exactly as on Shadertoy, so pasted Shadertoy code that uses the mouse now works. New example: **Touch the Light**. The preview no longer drags the node; move it by its header.
+- Groundwork for the coming texture effects: effect presets can have mode switches, on/off toggles, colour lists, several passes, or no source at all.
+- **Desktop app:** screen capture works through a picker of your screens and windows (nothing is shared unless you pick one), WebHID devices such as a Stream Deck get a device chooser, and output windows can ask which display to open on. Nodes can now say when a browser feature they need (motion, screen capture, WebHID, WebXR, file access, recording, wake lock, location) is missing, and why.
+- **Smoother output preview:** Main Output and the Control Panel now show every frame at full resolution, copied on the GPU, instead of reading pixels back at up to 30 fps. Scrolling the Output node off the canvas and back keeps its last frame.
+- **Keep running when hidden:** a new status-bar switch keeps a flow running while the window is hidden or minimized, for installations whose output isn't on screen (MIDI, DMX, CLASP). Off by default, so hidden flows still pause to save power; saved with the flow.
+- New node widgets for upcoming nodes: buttons that can ask for permissions or open pickers, a gradient editor, a curve editor and image previews. Effect colour lists now show a gradient editor.
+- **The Control Panel belongs to the flow:** exposed controls and tile positions are now saved with each flow, so they survive exporting, importing and sharing a flow, and a flow opened on another machine keeps its panel. Existing panels move into their flows automatically on first start.
+- **New: Feedback FX** — trails, echoes and tunnels: the last frame zoomed, turned, hue-shifted and faded under the source. **New: Frame Delay** — show the source as it was some frames ago (memory-capped, with the delay it used as an output). New example: **Echo Tunnel**.
+- **Texture pack:** 17 new effects (Crop, Tile, Mirror, Lens, Levels, Threshold, Luma Key, Color Map, Emboss, Normal Map, Edges, Glow, Zoom Blur, Tilt-Shift, Painterly, CRT, Film Grain) plus **Pixel Sort**; Blend gains difference, subtract, lighten, darken, soft and hard light, colour dodge and burn; new generators **Noise**, **Gradient** and **Shape Texture** and **Test Pattern**; **Analyze Image** (average colour, brightness, brightest point) and **Pixel At** read images without slowing the frame. New example: **Neon Static**.
+- **Input pack:** **Clock** (time, date, day phase, sunrise and sunset, second/minute/hour ticks), **Mouse & Touch** (position, buttons, wheel, pen pressure and tilt, every touch, over the output or the whole window), **Phone Motion** (tilt, heading, acceleration, shake; Allow motion for iPhone), **Screen Capture** (a screen, window or tab, with its sound), **Location** (web), and **Keep screen awake** on Main Output (desktop app too). Node buttons now say what they did. New example: **Light Painter**.
+- **Control pack:** **Random** gains Walk, Shuffle and Weighted kinds and an Index output; **Counter**'s Step can be wired (an accumulator); **Changed** gains By at least; new **Chance**, **Repeat**, **Histogram** and **Cue List**. Text controls can be multi-line. New example: **Restless Shapes**.
+- **Reference for language models:** `docs/LLM_REFERENCE.md`, served at latch.design/llms.txt and /llms-full.txt: the flow format and every node in one file, generated from the code, so an LLM can write flows people paste into LATCH. Docs reorganised: public docs in `docs/`, maintainer and agent notes in `docs/agents/`.
+- **Recording:** a **Record** button under Main Output records the output and its sound in one click; new **Record Video** (video or PNG sequence, to a folder or a zip) and **Record Audio** (compressed or lossless WAV) nodes; Video Player's sound now plays through LATCH's output, so recordings include it, and it has an Audio output.
+- **Output windows:** new **Output Window** node puts a texture on another screen or a projector, fullscreen, kept awake, and steerable by touch; it keeps running when the editor is covered. Main Output gains **Fullscreen** and **Perform** (the output beside the Control Panel, fullscreen; Esc returns). The Control Panel's Back to Editor button works again.
+- **Presets and scenes:** save a node's settings as a named preset (Properties panel) and recall, rename or delete it; save the Control Panel's controls as scenes, recall them with a click, and morph between two with a slider; new **Scene Morph** node automates the morph. Both are saved in the flow and its file.
+- **Mixing and space:** new **Mixer** (four channels with level, pan, mute, solo and meters), **3D Panner** (HRTF, heard from a 3D Camera with Audio listener on) and **Noise (audio)** (white, pink, brown).
+- **Audio Player / Sampler:** loop points, reverse, scrubbing with Position (and a Position output), pitch without changing speed, and recording from a wired sound.
+- **Looper:** record a loop from any sound, then play, overdub layers on top, stop or clear; a Metronome's Bar keeps loops to whole bars.
+- **SFZ Instrument:** play SFZ sample instruments from a chosen folder or a URL, on the shared bellows engine.
+- **Audio Features, Loudness (LUFS) and Key Detect:** sample-accurate analysis (brightness, noisiness, onsets, timbre; broadcast loudness and true peak; musical key) through a new gap-free audio tap. Audio Analyzer gained Attack and Release on its level.
+- **Note Pattern:** write melodies as text in a subset of Tidal's mini-notation (groups, chords, rests, repeats, alternation, chance) and step through them from a Metronome.
+- **Workstation WAV export:** Bellows Workstation renders a whole song to a 24-bit WAV offline, faster than real time, without interrupting what's playing.
+- **Audio Code:** write your own effect or sound generator in JavaScript, run per sample block in an AudioWorklet, with P1–P4 inputs. Like Function, an imported flow asks before its code runs; output is limited to ±1.
+- **CSV, XML, YAML and HTML Select:** read and write the common data formats (spreadsheets, feeds, config files) and pick text or links out of web pages with CSS selectors.
+- **Split, Join and Batch:** step through a list one item at a time, gather items back into lists, or group a stream into batches and sliding windows.
+- **Open File and Save File:** open a file from your computer as text, JSON, bytes or a URL, and save data back to a file you choose (in place in Chrome, Edge and the desktop app; as a download elsewhere).
+- **Store:** remember a value by name across reloads and restarts, per flow or shared by all flows.
+- **Catch Errors:** fires once when a node reports an error (and when it clears), with the message and which node, for every node or chosen ones.
+- **CONDUYT Board:** drive a microcontroller running CONDUYT firmware over USB: an output pin (on/off or PWM), an input pin or sensor, a servo and a NeoPixel strip.
+- **Stream Deck:** Elgato Stream Deck keys as triggers, with colours or a live image shown across the keys.
+- **Four new examples:** Pattern Garden (a text melody with visuals that follow the sound and Key Detect naming its key), A Year of Weather (a table of temperatures played as a melody), Crushed Strings (a bitcrusher written in Audio Code) and Loop Station (an arpeggio that records itself into the Looper).
+- **FFmpeg nodes (new category):** Convert (MP4, WebM, GIF, MP3, WAV), Trim and Probe, running ffmpeg.wasm in the browser and desktop app; FFmpeg downloads once on first use. Record Video gains a Last take output, and a GIF Maker example records your visuals into a GIF.
+- **Five more examples:** Orbiting Sound (noise circling your head through the 3D Panner), Show Guardian (an installation that falls back to generated visuals when the camera fails and remembers when), Show Settings in YAML, Hardware Sketch (a CONDUYT board both ways) and Stream Deck Synth.
+- **Palette:** nodes appear in every section they belong to (Audio Output under Outputs and Audio, and so on); the CV nodes that sat under Visual are now under OpenCV.
+- **Desktop app top bar** no longer runs off the right edge on macOS: it now narrows by its own width, which leaves room for the window buttons.
+- **Webcam** now turns the camera off when the flow stops or the last Webcam node is deleted or turned off (it used to stay on, camera light included).
+- Updated three.js to r187 (needed by the coming avatar and camera features).
+
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room
 
 - **YOLO runs on WebGPU** where the browser has it: YOLOv9-C went from 6.5 s to 0.5 s a frame.

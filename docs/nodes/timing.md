@@ -7,85 +7,516 @@
 
 ---
 
-## Time
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
-Provides current time, delta time, and frame count.
+## Arpeggiator
+
+Clock-driven arpeggiator — emits a note stream over a chord/scale (bellowsjs)
 
 ### Info
 
-Outputs the current elapsed time in seconds, the delta time between frames, and the current frame number. These values update every frame and are the primary way to drive continuous animations.
+Advances through a note pool on every clock trigger and emits one note at a time — the classic arpeggiator note stream. Wire a metronome or step-sequencer into Clock, then Note/Trigger/Velocity into the Bellows Instrument or any synth. Feed a chord array into Notes to arpeggiate it; leave it unconnected to arpeggiate the root triad of the chosen key. Random mode is deterministic per Seed, so a flow replays identically.
 
 **Tips:**
-- Use the delta output to make animations frame-rate independent by multiplying movement values by it.
-- The time output grows without bound, so use modulo via an expression node if you need a repeating cycle.
-- Feed the frame output into a modulo expression to trigger something every Nth frame.
+- Clock it from a metronome beat; up/down/updown/random set the pattern shape.
+- Wire a Chord node into Notes to arpeggiate real harmony; otherwise it uses the root triad.
+- Reset returns to the start of the cycle (and re-seeds random mode) for tight loops.
 
-**Works well with:** Expression, Shader, LFO, Smooth, Map Range
+**Works well with:** [Metronome](#metronome), [Step Sequencer](#step-sequencer), [Chord](#chord), [Bellows Instrument](./audio.md#bellows-instrument), [Synth](./audio.md#synth)
 
 | Property | Value |
 |----------|-------|
-| **ID** | `time` |
-| **Icon** | `clock` |
+| **ID** | `arpeggiator` |
+| **Icon** | `music` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | arpeggiator, arp, sequencer, generative, note, stream, melody |
 
 ### Inputs
-*None*
 
-### Outputs
 | Port | Type | Description |
 |------|------|-------------|
-| `time` | `number` | Time in seconds since flow started |
-| `delta` | `number` | Time since last frame (seconds) |
-| `frame` | `number` | Current frame number |
+| `clock` | `trigger` | Clock |
+| `reset` | `trigger` | Reset |
+| `notes` | `data` | Notes |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `trigger` | `trigger` | Trigger |
+| `velocity` | `number` | Velocity |
+| `notes` | `data` | Pool |
 
 ### Controls
-*None*
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `up` | `up`, `down`, `updown`, `downup`, `random`, `order` | Mode |
+| `octaves` | `number` | `1` | 1 – 4, step 1 | Octaves |
+| `velocity` | `number` | `100` | 0 – 127, step 1 | Velocity |
+| `root` | `select` | `C` | `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, … (12) | Root |
+| `scaleName` | `select` | `major` | `major`, `minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `locrian`, `harmonic minor`, … (14) | Scale |
+| `seed` | `number` | `0` | 0 – 9999, step 1 | Seed |
+
+---
+
+## Cellular Rhythm
+
+Rhythms that evolve by themselves: an elementary cellular automaton (Rule 30, 90, 110…) read as a step sequence (bellowsjs)
+
+### Info
+
+A one-dimensional cellular automaton is a row of cells that are on or off; a Rule number (0–255) decides each cell’s next state from itself and its two neighbours. Read as a drum pattern, the row plays across one bar per clock steps, then evolves into the next generation, so the rhythm keeps changing in a structured way. Rule 110 and Rule 30 give complex, never-quite-repeating grooves; Rule 90 draws fractal Sierpinski patterns.
+
+**Tips:**
+- Clock it at sixteenths from a Metronome and wire Hit into a Bellows Instrument on a drum preset or engine.
+- Use two of these with different rules (or seeds) for kick and hat lines that interlock.
+- Row outputs the whole current pattern, ready for a Step Sequencer or visuals.
+
+**Works well with:** [Metronome](#metronome), [Bellows Instrument](./audio.md#bellows-instrument), [Step Sequencer](#step-sequencer), [Euclidean Rhythm](#euclidean-rhythm)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `cellular-rhythm` |
+| **Icon** | `grid` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | cellular automaton, rule 110, rule 30, generative, rhythm, drums, sequencer, bellows |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `clock` | `trigger` | Clock |
+| `reset` | `trigger` | Reset |
+| `rule` | `number` | Rule |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Hit |
+| `gate` | `boolean` | Cell On |
+| `step` | `number` | Step |
+| `generation` | `number` | Generation |
+| `row` | `array` | Row (0/1) |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `rule` | `number` | `110` | 0 – 255, step 1 | Rule (0–255) |
+| `width` | `number` | `16` | 4 – 64, step 1 | Steps |
+| `start` | `select` | `single` | `single`, `random` | Start From |
+| `seed` | `number` | `0` | 0 – 9999, step 1 | Seed |
+
+---
+
+## Chord
+
+Harmony source — emits a chord as a MIDI note array (bellowsjs theory)
+
+### Info
+
+A harmony source: pick a root and chord quality and it emits the chord as a MIDI note ARRAY (plus its root, bass note, and symbol like "Cmaj7"). Stateless — it recomputes every frame and passes any incoming trigger edge straight through, so it changes WHICH notes, never WHEN. Because Notes is an array, wire it into an Arpeggiator (or a poly voice) rather than straight into a mono instrument, which plays a single note per trigger. Feed a MIDI number into Root to transpose the chord live from a sequencer or LFO.
+
+**Tips:**
+- Notes is an ARRAY — route it into an Arpeggiator to play the chord one note at a time.
+- Inversion rotates the voicing up (+) or down (−) without changing the chord.
+- Connect a MIDI number to Root to drive chord changes from a sequencer or random source.
+
+**Works well with:** [Arpeggiator](#arpeggiator), [Scale Quantize](#scale-quantize), [Step Sequencer](#step-sequencer), [Bellows Instrument](./audio.md#bellows-instrument), [Random](./math.md#random)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `chord` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | chord, harmony, theory, notes, generative, midi, voicing |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `root` | `number` | Root |
+| `trigger` | `trigger` | Trigger |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `notes` | `data` | Notes |
+| `root` | `number` | Root |
+| `bass` | `number` | Bass |
+| `name` | `string` | Symbol |
+| `trigger` | `trigger` | Trigger |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `rootPc` | `select` | `C` | `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, … (12) | Root |
+| `type` | `select` | `maj` | `maj`, `min`, `maj7`, `m7`, `7`, `dim`, `aug`, `sus2`, … (17) | Type |
+| `octave` | `number` | `4` | 1 – 7, step 1 | Octave |
+| `inversion` | `number` | `0` | -3 – 3, step 1 | Inversion |
+
+---
+
+## Chord Detect
+
+Names the chord in a set of notes (C, Dm7, F#m7b5…) and its Roman numeral in a key (bellowsjs theory)
+
+### Info
+
+Listens to a set of notes (MIDI numbers, e.g. the held keys of a MIDI keyboard or a Chord node’s output) and names the chord: C, Am, G7, Dm7, F#m7b5, Csus4 and so on, with inversions and slash bass. It also gives the chord’s Roman numeral in the key you choose (ii7, V, IVmaj7…), handy for teaching, visuals that react to harmony, or routing logic by chord.
+
+**Tips:**
+- The lowest note counts as the bass, so an inversion reads as e.g. C/E.
+- Wire the Chord output into a Monitor or Text node to display what is being played.
+
+**Works well with:** [MIDI Input](./inputs.md#midi-input), [Chord](#chord), [Progression](#progression), [Monitor](./debug.md#monitor)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `chord-detect` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | chord, detect, harmony, theory, roman numeral, analysis, bellows |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `notes` | `array` | Notes |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `chord` | `string` | Chord |
+| `roman` | `string` | Roman Numeral |
+| `root` | `string` | Root |
+| `found` | `boolean` | Recognized |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `key` | `select` | `C` | `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, … (12) | Key |
+| `scaleName` | `select` | `major` | `major`, `minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `locrian`, `harmonic minor`, … (9) | Scale |
+| `flats` | `toggle` | `false` |  | Spell with Flats |
+
+---
+
+## Cue List
+
+A timed list of cues for a show: each line gives a time, a name and a value.
+
+### Info
+
+Runs a show from a written list. Each line is a time, a name and a value, e.g. "0:08.0  drop  1"; when the playhead passes a cue, Value, Cue and Index switch to it and Cue fired fires. Play starts or resumes, Stop pauses, Go to jumps to a cue by number or name. Loop starts over at Length, or at the last cue.
+
+**Tips:**
+- Value into a Map Range or a crossfade to script the intensity of a piece.
+- Cue into a Switch or a Compare to change scenes by name.
+- Turn on Play on start for an installation that runs its script by itself.
+
+**Works well with:** [Switch](./logic.md#switch), [Compare](./logic.md#compare), [Map Range](./math.md#map-range), [Trigger](./inputs.md#trigger)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `cue-list` |
+| **Icon** | `list-video` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | cue, cues, qlist, timeline, show, sequence, script, score, schedule, automation, setlist |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `play` | `trigger` | Play: Starts from the beginning, or resumes after Stop |
+| `stop` | `trigger` | Stop: Pauses where it is |
+| `goto` | `any` | Go to: Jumps to a cue by its number (0 = first) or its name |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `any` | Value: The current cue's value: a number, or text |
+| `cue` | `string` | Cue: The current cue's name |
+| `index` | `number` | Index: The current cue's number, 0 for the first (-1 before it) |
+| `fired` | `trigger` | Cue fired: Fires as each cue starts |
+| `time` | `number` | Time: Seconds since the start |
+| `playing` | `boolean` | Playing |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `cues` | `text` | *(text, 5 lines)* |  | Cues: One cue per line: time (0:04.5 or 4.5), name, value. # starts a comment. |
+| `loop` | `toggle` | `false` |  | Loop |
+| `length` | `number` | `0` | 0 – …, step 0.1 | Length (s): Loop: start over after this many seconds (0 = at the last cue) Shown when `loop` is `true`. |
+| `autoplay` | `toggle` | `false` |  | Play on start: Start playing when the flow does |
+
+---
+
+## Delay
+
+Delays a value by specified time
+
+### Info
+
+Replays its input after a configurable delay in milliseconds — exactly as it arrived, including gaps, so a delayed trigger is still a single pulse and a continuous value stays continuous. Useful for staggering events, creating echo-like timing patterns, or offsetting signals in a chain.
+
+**Tips:**
+- Chain multiple delay nodes with different times to create a spread of staggered triggers from a single source.
+- Set delay to 0 to use it as a simple pass-through for debugging signal flow.
+- Feeding a trigger through delay and back into the same chain can create repeating loops, but watch for runaway feedback.
+
+**Works well with:** [Trigger](./inputs.md#trigger), [Interval](#interval), [LFO](#lfo), [Smooth](./math.md#smooth), [Counter](./code.md#counter)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `delay` |
+| **Icon** | `clock` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `any` | Value |
+| `delay` | `number` | Delay (ms) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `any` | Delayed |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `delay` | `number` | `500` | 0 – 10000 | Delay (ms) |
+
+<!-- notes: delay -->
 ### Implementation
-Uses the execution engine's timing system:
-- `time`: `performance.now() / 1000` relative to flow start
-- `delta`: Difference between current and previous frame time
-- `frame`: Incrementing frame counter
+Maintains a queue of timestamped values. On each frame, outputs values whose delay time has elapsed.
+<!-- /notes -->
+
+---
+
+## Euclidean Rhythm
+
+Distribute N pulses evenly across M steps (Euclidean / Bjorklund pattern)
+
+### Info
+
+Generates a Euclidean rhythm — `pulses` onsets spread as evenly as possible across `steps` positions, the pattern behind countless world rhythms (E(3,8) is the tresillo, E(5,8) the cinquillo). Feed the Step input from a Counter (or Metronome → Counter) to walk the pattern; Gate/Value report whether the current step is a pulse, and Pattern outputs the full 0/1 array.
+
+**Tips:**
+- Drive Step with a Counter clocked by a Metronome to play the rhythm in time.
+- Try E(3,8), E(5,8), E(7,16) — small pulse counts over larger step counts give classic grooves.
+- Use Rotation to shift where the pattern starts without changing its shape.
+- Wire Onset into a trigger-driven node (sampler, flash, envelope) to sound or light each onset — it pulses once per step that lands on a pulse, even when pulses are adjacent (Gate stays high across them).
+
+**Works well with:** [Metronome](#metronome), [Counter](./code.md#counter), [Trigger](./inputs.md#trigger), [Envelope (ADSR)](./audio.md#envelope-adsr), [Step Sequencer](#step-sequencer)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `euclidean` |
+| **Icon** | `circle-dot` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | euclidean, rhythm, bjorklund, sequencer, pattern, pulses, beat, polyrhythm, gate, trigger |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `step` | `number` | Step |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `gate` | `boolean` | Gate |
+| `trigger` | `trigger` | Onset |
+| `value` | `number` | Value |
+| `pattern` | `array` | Pattern |
+| `pulses` | `number` | Pulses |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `steps` | `number` | `8` | 1 – 64, step 1 | Steps |
+| `pulses` | `number` | `3` | 0 – 64, step 1 | Pulses |
+| `rotation` | `number` | `0` | -64 – 64, step 1 | Rotation |
+
+---
+
+## Interval
+
+Fires at regular intervals
+
+### Info
+
+Emits a trigger output repeatedly at a fixed time interval (first tick one interval after it is enabled). The interval is adjustable in milliseconds (wire it to modulate) and can be toggled on and off; re-enabling restarts the period. Ticks stay on schedule without drifting. This is the go-to node for polling, periodic updates, or any repeating action.
+
+**Tips:**
+- Very short intervals (under 50ms) can cause performance issues if the downstream chain is expensive.
+- Use the enabled input to gate the interval from another node rather than removing connections.
+- Pair with counter to build a simple clock that tracks how many ticks have elapsed.
+
+**Works well with:** [Counter](./code.md#counter), [Delay](#delay), [Trigger](./inputs.md#trigger), [Toggle](./code.md#toggle), [Expression](./code.md#expression)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `interval` |
+| **Icon** | `timer` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `enabled` | `boolean` | Enabled |
+| `interval` | `number` | Interval (ms) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `interval` | `number` | `1000` | 10 – 60000 | Interval (ms) |
+| `enabled` | `toggle` | `true` |  | Enabled |
+
+<!-- notes: interval -->
+### Implementation
+Uses `setInterval()` internally or frame-based timing to fire triggers at the specified interval when enabled.
+<!-- /notes -->
+
+---
+
+## L-System Melody
+
+Grows a melody from rewriting rules (a Lindenmayer system), the way plants grow: self-similar phrases in key (bellowsjs)
+
+### Info
+
+An L-system starts from a short string (the axiom) and rewrites every letter with its rule each generation, growing a long, self-similar string, the same mathematics used to model plants and fractals. Here each letter maps to a scale degree, and the grown string plays one symbol per clock step, so you get melodies whose phrases echo and nest inside each other while staying in key.
+
+**Tips:**
+- Small changes to a rule change the whole piece; more Generations make longer, more nested melodies.
+- Map a letter to rest (e.g. -=rest) to put breathing space in the line; Gate drops on rests.
+- The Grown String output shows the full sequence it is playing.
+
+**Works well with:** [Metronome](#metronome), [Bellows Instrument](./audio.md#bellows-instrument), [Bellows SoundFont](./audio.md#bellows-soundfont), [Melody Walk](#melody-walk)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `lsystem-melody` |
+| **Icon** | `git-branch` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | l-system, lindenmayer, fractal, generative, melody, sequencer, bellows |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `clock` | `trigger` | Clock |
+| `reset` | `trigger` | Reset |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `trigger` | `trigger` | Trigger |
+| `gate` | `boolean` | Note On (off on rests) |
+| `symbol` | `string` | Symbol |
+| `step` | `number` | Step |
+| `length` | `number` | Sequence Length |
+| `sequence` | `string` | Grown String |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `axiom` | `text` | `A` |  | Start (axiom) |
+| `rules` | `text` | `A=AB, B=CA, C=B-` |  | Rules: Each letter is replaced by its right-hand side every generation. Separate rules with commas. |
+| `generations` | `number` | `4` | 0 – 8, step 1 | Generations |
+| `mapping` | `text` | `A=0, B=2, C=4, -=rest` |  | Letter → Scale Degree: Scale degree per letter (0 = root, 7 = an octave up); rest for silence. Letters with no mapping are skipped. |
+| `root` | `select` | `C` | `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, … (12) | Root |
+| `scaleName` | `select` | `minor pentatonic` | `major`, `minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `locrian`, `harmonic minor`, … (14) | Scale |
+| `octave` | `number` | `4` | 1 – 7, step 1 | Octave |
 
 ---
 
 ## LFO
 
-Low Frequency Oscillator - generates periodic waveforms.
+Low frequency oscillator
 
 ### Info
 
-Generates a continuous oscillating value at a given frequency, amplitude, and offset. Supports sine, square, triangle, and sawtooth waveforms. Commonly used to animate parameters like color, position, or shader uniforms over time.
+Generates a continuous oscillating value (offset ± amplitude) at a given frequency in Hz. Supports sine, square, triangle, and sawtooth waveforms. Frequency, amplitude and offset can be wired for modulation; the phase accumulates smoothly, so changing the frequency never makes the output jump. Reset restarts the cycle (plus the Phase offset). Commonly used to animate parameters like color, position, or shader uniforms over time.
 
 **Tips:**
 - Use the offset control to shift the output range so it stays positive when feeding into parameters that do not accept negative values.
 - Square waveform at low frequency works well as an on/off toggle signal.
 - Connect the output to a map-range node to rescale the LFO to any arbitrary range.
 
-**Works well with:** Map Range, Shader, Smooth, Blend, Color Correction
+**Works well with:** [Map Range](./math.md#map-range), [Shader](./visual.md#shader), [Smooth](./math.md#smooth), [Blend](./visual.md#blend), [Color Correction](./visual.md#color-correction)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `lfo` |
 | **Icon** | `waves` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | lfo, oscillator, modulation, wobble, wave, sine, automation, cycle, low frequency |
 
 ### Inputs
-*None*
 
-### Outputs
 | Port | Type | Description |
 |------|------|-------------|
-| `value` | `number` | Current oscillator value |
+| `frequency` | `number` | Frequency |
+| `amplitude` | `number` | Amplitude |
+| `offset` | `number` | Offset |
+| `reset` | `trigger` | Reset |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `number` | Value |
 
 ### Controls
-| Control | Type | Default | Description |
-|---------|------|---------|-------------|
-| `frequency` | `number` | `1` | Oscillation frequency in Hz |
-| `amplitude` | `number` | `1` | Output amplitude multiplier |
-| `offset` | `number` | `0` | DC offset added to output |
-| `waveform` | `select` | `sine` | Waveform type (sine, square, triangle, sawtooth) |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `frequency` | `number` | `1` |  | Frequency (Hz) |
+| `amplitude` | `number` | `1` |  | Amplitude |
+| `offset` | `number` | `0` |  | Offset |
+| `phase` | `slider` | `0` | 0 – 1, step 0.01 | Phase |
+| `waveform` | `select` | `sine` | `sine`, `square`, `triangle`, `sawtooth` | Waveform |
+
+<!-- notes: lfo -->
 ### Implementation
 ```javascript
 const phase = (time * frequency) % 1
@@ -100,12 +531,287 @@ result = value * amplitude + offset
 ```
 
 Output range: `[-amplitude + offset, amplitude + offset]`
+<!-- /notes -->
+
+---
+
+## Melody Walk
+
+Clock-driven random walk over scale degrees — a tonal, stepwise melody generator (bellowsjs)
+
+### Info
+
+Generates a melody by taking one stepwise step per clock trigger — a random walk that stays in key and favours small moves, so the line sounds musical rather than jittery. Unlike a plain Random node, motion is tonal and gravitational: Gravity pulls the walk toward the chord tones (root/3rd/5th) so phrases keep resolving home, while Leap Chance lets it occasionally jump. Wire a metronome or step-sequencer into Clock, then Note/Trigger/Velocity into the Bellows Instrument or any synth. The walk is deterministic per Seed, so a flow replays the same melody every time.
+
+**Tips:**
+- Clock it from a metronome; each edge takes one step of the walk.
+- Raise Gravity for melodies that keep resolving to chord tones; lower it for wandering lines.
+- Leap Chance adds occasional jumps; Repeat Penalty discourages sitting on one note.
+- Reset restarts the exact same walk (per Seed) — great for looped phrases.
+
+**Works well with:** [Metronome](#metronome), [Step Sequencer](#step-sequencer), [Scale Quantize](#scale-quantize), [Bellows Instrument](./audio.md#bellows-instrument), [Synth](./audio.md#synth)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `melody-walk` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | melody, walk, random walk, generative, sequencer, note, stream, tonal, markov |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `clock` | `trigger` | Clock |
+| `reset` | `trigger` | Reset |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `trigger` | `trigger` | Trigger |
+| `velocity` | `number` | Velocity |
+| `degree` | `number` | Degree |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `root` | `select` | `C` | `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, … (12) | Root |
+| `scaleName` | `select` | `major` | `major`, `minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `locrian`, `harmonic minor`, … (14) | Scale |
+| `octaveRange` | `number` | `2` | 1 – 3, step 1 | Octave Range |
+| `leapChance` | `number` | `0.25` | 0 – 1, step 0.01 | Leap Chance |
+| `repeatPenalty` | `number` | `0.5` | 0 – 1, step 0.01 | Repeat Penalty |
+| `gravity` | `number` | `0.3` | 0 – 1, step 0.01 | Gravity |
+| `velocity` | `number` | `100` | 0 – 127, step 1 | Velocity |
+| `seed` | `number` | `0` | 0 – 9999, step 1 | Seed |
+
+---
+
+## Metronome
+
+Musical tempo source with beats and bars
+
+### Info
+
+A musical clock that emits beat and bar triggers at a given BPM. Beat fires on every tick of the chosen Subdivision (1/4 = four ticks per beat), while Beat # counts musical beats within the bar (1…Beats/Bar) and Bar # counts bars. Phase runs 0→1 between ticks. Tempo changes are smooth (no jumps), and Swing delays every second tick.
+
+**Tips:**
+- Use the phase output with a map-range node to create smooth animations that lock to the beat.
+- Swing delays every second tick (the off-beat); with subdivision 1/2 or 1/4 that gives classic swung eighths / sixteenths.
+- Feed the bar trigger into a step-sequencer reset input to keep patterns aligned across changes.
+
+**Works well with:** [Step Sequencer](#step-sequencer), [Beat Detect](./audio.md#beat-detect), [Envelope (ADSR)](./audio.md#envelope-adsr), [Counter](./code.md#counter), [LFO](#lfo)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `metronome` |
+| **Icon** | `timer` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | metronome, tempo, bpm, clock, beat, pulse, timing |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `start` | `trigger` | Start |
+| `stop` | `trigger` | Stop |
+| `bpm` | `number` | BPM |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `beat` | `trigger` | Beat |
+| `bar` | `trigger` | Bar |
+| `beatNum` | `number` | Beat # |
+| `barNum` | `number` | Bar # |
+| `phase` | `number` | Phase (0-1) |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `bpm` | `number` | `120` | 20 – 300, step 1 | BPM |
+| `beatsPerBar` | `number` | `4` | 1 – 16, step 1 | Beats/Bar |
+| `subdivision` | `select` | `1` | `1`, `1/2`, `1/4`, `1/8`, `1/16` | Subdivision |
+| `swing` | `slider` | `0` | 0 – 100, step 1 | Swing |
+| `running` | `toggle` | `true` |  | Running |
+
+<!-- notes: metronome -->
+### Implementation
+High-precision timing using Web Audio API's clock or `performance.now()`:
+- Calculates beat duration from BPM
+- Applies subdivision for faster triggers
+- Swing affects alternate beats' timing
+- Phase output enables smooth inter-beat animation
+<!-- /notes -->
+
+---
+
+## Progression
+
+Clock-driven, voice-led diatonic chord progression (bellowsjs)
+
+### Info
+
+Generates a full harmonic progression and walks it one bar per clock trigger, emitting a smoothly voice-led chord each step. The bellowsjs planner builds a diatonic degree sequence (starting and, with Cadence on, ending on the tonic) for the chosen key; each bar is realized as a triad and voice-led from the previous chord so voices move by the smallest interval. Wire a metronome or bar clock into Advance, then Voicing into the Bellows Instrument (or fan Root/Bass into a synth). Everything is deterministic per Seed, so a flow replays note-for-note.
+
+**Tips:**
+- Clock Advance from a bar-length metronome pulse; each edge moves to the next chord.
+- Voicing is a polyphonic MIDI array — feed it straight into a poly synth or the Bellows Instrument; Bass gives you the lowest voice for a separate bassline.
+- The first Advance after Play or Reset sounds the tonic (bar 0); each later edge moves one bar.
+- Reset returns to the tonic (bar 0) without regenerating; change Seed to compose a new progression.
+- With 2 bars and Cadence on, the plan is a half cadence (tonic → dominant-function chord).
+
+**Works well with:** [Metronome](#metronome), [Step Sequencer](#step-sequencer), [Bellows Instrument](./audio.md#bellows-instrument), [Scale Quantize](#scale-quantize), [Arpeggiator](#arpeggiator)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `progression` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | progression, chords, harmony, voice-leading, generative, theory, roman |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `clock` | `trigger` | Advance |
+| `reset` | `trigger` | Reset |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `notes` | `data` | Voicing |
+| `root` | `number` | Root |
+| `bass` | `number` | Bass |
+| `roman` | `string` | Roman |
+| `degree` | `number` | Degree |
+| `trigger` | `trigger` | Trigger |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `root` | `select` | `C` | `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, … (12) | Root |
+| `scaleName` | `select` | `major` | `major`, `minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `locrian`, `harmonic minor`, … (9) | Scale |
+| `bars` | `number` | `4` | 2 – 16, step 1 | Bars |
+| `cadence` | `toggle` | `true` |  | End on a Cadence |
+| `octave` | `number` | `4` | 2 – 6, step 1 | Octave |
+| `voiceLow` | `number` | `48` | 36 – 72, step 1 | Voice Low |
+| `voiceHigh` | `number` | `84` | 60 – 96, step 1 | Voice High |
+| `seed` | `number` | `0` | 0 – 9999, step 1 | Seed |
+
+---
+
+## Repeat
+
+Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each.
+
+### Info
+
+Each Trigger starts a burst: Repeat fires Count times, Spacing apart, sending 0, 1, 2… out of Index with each, then fires Done. A new Trigger mid-burst starts over; Stop ends it. Fires are at least two frames apart so each registers as its own trigger.
+
+**Tips:**
+- A drum hit through Repeat (Count 3, Spacing 60 ms) makes a ratchet or a flam.
+- Index into a Map Range or an array lookup steps through values during the burst.
+- Done into another node chains an action after the burst.
+
+**Works well with:** [Metronome](#metronome), [Chance](./logic.md#chance), [Counter](./code.md#counter), [Envelope (ADSR)](./audio.md#envelope-adsr)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `repeat` |
+| **Icon** | `repeat` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | repeat, burst, uzi, ratchet, roll, times, loop, stutter, flam |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger: Starts a burst (restarts one in progress) |
+| `stop` | `trigger` | Stop: Ends a burst early |
+| `count` | `number` | Count |
+| `spacing` | `number` | Spacing |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger: Fires Count times per burst |
+| `index` | `number` | Index: 0, 1, 2… for each fire in the burst |
+| `done` | `trigger` | Done: Fires once after the last |
+| `active` | `boolean` | Active: A burst is running |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `count` | `number` | `4` | 1 – 10000, step 1 | Count |
+| `spacing` | `number` | `100` | 0 – …, step 1 | Spacing: Time between fires, in the unit below |
+| `unit` | `select` | `ms` | `ms`, `frames` | Unit: Milliseconds, or frames. Fires are always at least 2 frames apart, so each one registers as its own trigger. |
+
+---
+
+## Scale Quantize
+
+Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory)
+
+### Info
+
+Forces incoming MIDI notes into a musical key. Pick a root and scale; every note fed in is snapped to the nearest scale tone (ties resolve down), transposed, and clamped to the 0–127 MIDI range. It only changes WHICH note plays, never WHEN — the trigger passes straight through, so wire a random/LFO/sequencer into Note and a clock into Trigger, then out to any synth or the Bellows Instrument.
+
+**Tips:**
+- Feed a Random or LFO node into Note to get melodic, always-in-key results.
+- The Trigger input is passed through unchanged — drive it from a metronome or step sequencer.
+- Degree reports the scale-degree index of the output; In Scale is true when the raw input already fit the key.
+
+**Works well with:** [Random](./math.md#random), [LFO](#lfo), [Metronome](#metronome), [Step Sequencer](#step-sequencer), [Bellows Instrument](./audio.md#bellows-instrument), [Synth](./audio.md#synth)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `scale-quantize` |
+| **Icon** | `music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `trigger` | `trigger` | Trigger |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note |
+| `trigger` | `trigger` | Trigger |
+| `degree` | `number` | Degree |
+| `inScale` | `boolean` | In Scale |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `root` | `select` | `C` | `C`, `C#`, `D`, `D#`, `E`, `F`, `F#`, `G`, … (12) | Root |
+| `scaleName` | `select` | `major` | `major`, `minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `locrian`, `harmonic minor`, … (14) | Scale |
+| `transpose` | `number` | `0` | -24 – 24, step 1 | Transpose |
 
 ---
 
 ## Start
 
-Fires a trigger once when the flow starts running.
+Fires once when flow starts running
 
 ### Info
 
@@ -116,257 +822,83 @@ Fires a single trigger when the flow begins running. This is useful for initiali
 - Use it to trigger an image-loader or video-player so media is ready as soon as the flow starts.
 - Only fires once per flow start; stopping and restarting the flow will fire it again.
 
-**Works well with:** Delay, Image Loader, Video Player, Toggle, Counter
+**Works well with:** [Delay](#delay), [Image Loader](./visual.md#image-loader), [Video Player](./visual.md#video-player), [Toggle](./code.md#toggle), [Counter](./code.md#counter)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `start` |
 | **Icon** | `play` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
 
 ### Inputs
-*None*
+
+None.
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `trigger` | `trigger` | Fires once on flow start |
+| `trigger` | `trigger` | Trigger |
 
 ### Controls
-*None*
 
+None.
+
+<!-- notes: start -->
 ### Implementation
 On the first execution frame, outputs a trigger signal. Subsequent frames output nothing.
-
----
-
-## Interval
-
-Fires triggers at regular time intervals.
-
-### Info
-
-Emits a trigger output repeatedly at a fixed time interval. The interval is adjustable in milliseconds and can be toggled on and off. This is the go-to node for polling, periodic updates, or any repeating action.
-
-**Tips:**
-- Very short intervals (under 50ms) can cause performance issues if the downstream chain is expensive.
-- Use the enabled input to gate the interval from another node rather than removing connections.
-- Pair with counter to build a simple clock that tracks how many ticks have elapsed.
-
-**Works well with:** Counter, Delay, Trigger, Toggle, Expression
-
-| Property | Value |
-|----------|-------|
-| **ID** | `interval` |
-| **Icon** | `timer` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `enabled` | `boolean` | Enable/disable the interval |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `trigger` | `trigger` | Fires at each interval |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `interval` | `number` | `1000` | min: 10, max: 60000 | Interval in milliseconds |
-| `enabled` | `toggle` | `true` | - | Default enabled state |
-
-### Implementation
-Uses `setInterval()` internally or frame-based timing to fire triggers at the specified interval when enabled.
-
----
-
-## Delay
-
-Delay a value by a specified time.
-
-### Info
-
-Passes any incoming value through to its output after a configurable delay in milliseconds. Useful for staggering events, creating echo-like timing patterns, or offsetting signals in a chain.
-
-**Tips:**
-- Chain multiple delay nodes with different times to create a spread of staggered triggers from a single source.
-- Set delay to 0 to use it as a simple pass-through for debugging signal flow.
-- Feeding a trigger through delay and back into the same chain can create repeating loops, but watch for runaway feedback.
-
-**Works well with:** Trigger, Interval, LFO, Smooth, Counter
-
-| Property | Value |
-|----------|-------|
-| **ID** | `delay` |
-| **Icon** | `clock` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `value` | `any` | Value to delay |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `value` | `any` | Delayed value |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `delay` | `number` | `500` | min: 0, max: 10000 | Delay in milliseconds |
-
-### Implementation
-Maintains a queue of timestamped values. On each frame, outputs values whose delay time has elapsed.
-
----
-
-## Timer
-
-Stopwatch timer with start, stop, and reset controls.
-
-### Info
-
-A stopwatch-style timer that counts elapsed seconds when running. It can be started, stopped, and reset via trigger inputs. The running output indicates whether the timer is currently active.
-
-**Tips:**
-- Use the elapsed output with a clamp node to create a one-shot animation that plays for a fixed duration.
-- Send a reset trigger followed by a start trigger to cleanly restart the timer from zero.
-- Combine with an expression node to convert elapsed seconds into a countdown by subtracting from a target duration.
-
-**Works well with:** Clamp, Expression, Start, Trigger, Map Range
-
-| Property | Value |
-|----------|-------|
-| **ID** | `timer` |
-| **Icon** | `timer` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `start` | `trigger` | Start the timer |
-| `stop` | `trigger` | Stop/pause the timer |
-| `reset` | `trigger` | Reset timer to zero |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `elapsed` | `number` | Elapsed time in seconds |
-| `running` | `boolean` | Whether timer is currently running |
-
-### Controls
-*None*
-
-### Implementation
-Maintains internal state for:
-- Start timestamp
-- Accumulated time (for pause/resume)
-- Running state
-
-Responds to input triggers to control state.
-
----
-
-## Metronome
-
-Musical tempo source with beat and bar triggers.
-
-### Info
-
-A musical clock that emits beat and bar triggers at a given BPM. It outputs the current beat number, bar number, and a phase value from 0 to 1 within each beat. Subdivision and swing controls let you dial in rhythmic feel.
-
-**Tips:**
-- Use the phase output with a map-range node to create smooth animations that lock to the beat.
-- Swing only affects subdivided beats, so set subdivision to 1/8 or 1/16 to hear its effect.
-- Feed the bar trigger into a step-sequencer reset input to keep patterns aligned across changes.
-
-**Works well with:** Step Sequencer, Beat Detect, Envelope, Counter, LFO
-
-| Property | Value |
-|----------|-------|
-| **ID** | `metronome` |
-| **Icon** | `timer` |
-| **Version** | 1.0.0 |
-
-### Inputs
-| Port | Type | Description |
-|------|------|-------------|
-| `start` | `trigger` | Start the metronome |
-| `stop` | `trigger` | Stop the metronome |
-| `bpm` | `number` | BPM override |
-
-### Outputs
-| Port | Type | Description |
-|------|------|-------------|
-| `beat` | `trigger` | Fires on each beat |
-| `bar` | `trigger` | Fires on each bar (first beat of measure) |
-| `beatNum` | `number` | Current beat number (1-based, resets at bar) |
-| `barNum` | `number` | Current bar number (1-based) |
-| `phase` | `number` | Beat phase (0-1, for smooth animation) |
-
-### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `bpm` | `number` | `120` | min: 20, max: 300 | Beats per minute |
-| `beatsPerBar` | `number` | `4` | min: 1, max: 16 | Time signature numerator |
-| `subdivision` | `select` | `1` | options: 1, 1/2, 1/4, 1/8, 1/16 | Beat subdivision |
-| `swing` | `slider` | `0` | min: 0, max: 100 | Swing amount (%) |
-| `running` | `toggle` | `true` | - | Default running state |
-
-### Implementation
-High-precision timing using Web Audio API's clock or `performance.now()`:
-- Calculates beat duration from BPM
-- Applies subdivision for faster triggers
-- Swing affects alternate beats' timing
-- Phase output enables smooth inter-beat animation
+<!-- /notes -->
 
 ---
 
 ## Step Sequencer
 
-Step-based pattern sequencer for rhythm and automation.
+Step-based pattern sequencer for rhythm and automation
 
 ### Info
 
-A pattern sequencer that advances through a configurable number of steps on each incoming clock trigger. Each step holds a value and a gate state. Supports forward, backward, ping-pong, and random playback modes.
+A pattern sequencer that advances through a configurable number of steps on each incoming clock trigger; the first clock after start or Reset plays step 1. Each step holds a value (above 0.5 opens the gate). Supports forward, backward, ping-pong, and random playback modes.
 
 **Tips:**
 - Feed the clock input from a metronome beat output to keep the sequence locked to tempo.
 - Use the value output to drive shader uniforms or color parameters for rhythmic visual changes.
 - Ping-pong mode doubles the effective pattern length without needing twice as many steps.
 
-**Works well with:** Metronome, Shader, Envelope, Counter, LFO
+**Works well with:** [Metronome](#metronome), [Shader](./visual.md#shader), [Envelope (ADSR)](./audio.md#envelope-adsr), [Counter](./code.md#counter), [LFO](#lfo)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `step-sequencer` |
 | **Icon** | `grid-3x3` |
 | **Version** | 1.0.0 |
-| **Custom UI** | Yes (`StepSequencerNode.vue`) |
+| **Platforms** | web, electron |
+| **Tags** | sequencer, step sequencer, pattern, steps, gate, rhythm, trigger |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `clock` | `trigger` | Advance to next step |
-| `reset` | `trigger` | Reset to first step |
+| `clock` | `trigger` | Clock |
+| `reset` | `trigger` | Reset |
 
 ### Outputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `gate` | `trigger` | Fires when active step is triggered |
-| `value` | `number` | Value of current step (0-1) |
-| `step` | `number` | Current step number |
+| `gate` | `trigger` | Gate |
+| `value` | `number` | Value |
+| `step` | `number` | Step # |
 
 ### Controls
-| Control | Type | Default | Props | Description |
-|---------|------|---------|-------|-------------|
-| `steps` | `number` | `8` | min: 1, max: 64 | Number of steps |
-| `mode` | `select` | `Forward` | options: Forward, Backward, Ping-Pong, Random | Playback mode |
-| `stepValues` | `data` | `[]` | - | Step values array (edited via UI) |
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `steps` | `number` | `8` | 1 – 64, step 1 | Steps |
+| `mode` | `select` | `Forward` | `Forward`, `Backward`, `Ping-Pong`, `Random` | Mode |
+| `stepValues` | `data` | `[]` |  | Step Values |
+
+<!-- notes: step-sequencer -->
 ### Implementation
 Custom UI component with:
 - Visual grid of steps
@@ -379,8 +911,155 @@ Playback modes:
 - **Backward**: n, n-1, ... 1, 0, n, ...
 - **Ping-Pong**: 0, 1, ... n, n-1, ... 1, 0, ...
 - **Random**: Random step each trigger
+<!-- /notes -->
 
 ---
+
+## Tap Tempo
+
+Derive BPM by tapping a trigger in time with the beat.
+
+### Info
+
+Pulse the Tap input in time with a beat and it reports the tempo in BPM (and the beat period in seconds), averaged over your last few taps. Pause for more than ~2 seconds and the next tap starts a fresh count.
+
+**Tips:**
+- Wire a Trigger button, MIDI note, or keyboard key into Tap to set tempo by hand.
+- Feed BPM into a Metronome or LFO so the rest of the patch follows your tapped tempo.
+- Pulse Reset to clear and start over.
+
+**Works well with:** [Trigger](./inputs.md#trigger), [Metronome](#metronome), [LFO](#lfo), [Beat Detect](./audio.md#beat-detect)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `tap-tempo` |
+| **Icon** | `hand` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | tap tempo, bpm, tempo, beat, timing, sync, metronome |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `tap` | `trigger` | Tap |
+| `reset` | `trigger` | Reset |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `bpm` | `number` | BPM |
+| `period` | `number` | Period (s) |
+| `taps` | `number` | Taps |
+
+### Controls
+
+None.
+
+---
+
+## Time
+
+Current time and frame info
+
+### Info
+
+Outputs the current elapsed time in seconds, the delta time between frames, and the current frame number. These values update every frame and are the primary way to drive continuous animations.
+
+**Tips:**
+- Use the delta output to make animations frame-rate independent by multiplying movement values by it.
+- The time output grows without bound, so use modulo via an expression node if you need a repeating cycle.
+- Feed the frame output into a modulo expression to trigger something every Nth frame.
+
+**Works well with:** [Expression](./code.md#expression), [Shader](./visual.md#shader), [LFO](#lfo), [Smooth](./math.md#smooth), [Map Range](./math.md#map-range)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `time` |
+| **Icon** | `clock` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `time` | `number` | Time |
+| `delta` | `number` | Delta |
+| `frame` | `number` | Frame |
+
+### Controls
+
+None.
+
+<!-- notes: time -->
+### Implementation
+Uses the execution engine's timing system:
+- `time`: `performance.now() / 1000` relative to flow start
+- `delta`: Difference between current and previous frame time
+- `frame`: Incrementing frame counter
+<!-- /notes -->
+
+---
+
+## Timer
+
+Stopwatch timer with start/stop/reset
+
+### Info
+
+A stopwatch-style timer that counts elapsed seconds when running. It is started, stopped (paused) and reset by the rising edge of each trigger input; reset also stops it. The running output indicates whether the timer is currently active.
+
+**Tips:**
+- Use the elapsed output with a clamp node to create a one-shot animation that plays for a fixed duration.
+- Send a reset trigger followed by a start trigger to cleanly restart the timer from zero.
+- Combine with an expression node to convert elapsed seconds into a countdown by subtracting from a target duration.
+
+**Works well with:** [Clamp](./math.md#clamp), [Expression](./code.md#expression), [Start](#start), [Trigger](./inputs.md#trigger), [Map Range](./math.md#map-range)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `timer` |
+| **Icon** | `timer` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `start` | `trigger` | Start |
+| `stop` | `trigger` | Stop |
+| `reset` | `trigger` | Reset |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `elapsed` | `number` | Elapsed (s) |
+| `running` | `boolean` | Running |
+
+### Controls
+
+None.
+
+<!-- notes: timer -->
+### Implementation
+Maintains internal state for:
+- Start timestamp
+- Accumulated time (for pause/resume)
+- Running state
+
+Responds to input triggers to control state.
+<!-- /notes -->
+
+---
+<!-- END GENERATED NODES -->
 
 ## Usage Examples
 

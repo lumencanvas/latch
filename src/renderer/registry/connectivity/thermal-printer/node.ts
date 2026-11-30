@@ -119,6 +119,7 @@ const definition: NodeDefinition = {
   name: 'Thermal Printer',
   version: '1.0.0',
   category: 'devices',
+  alsoIn: ['outputs'],
   description: 'Print images, textures, or text to a BLE ESC/POS thermal printer, with a live dithered preview',
   icon: 'printer',
   platforms: ['web', 'electron'],

@@ -100,7 +100,7 @@ export type WhenSchema = Record<string, WhenCondition>
 
 /**
  * Declarative custom-UI schema (Phase 3 bullet 2) — rendered by one `<NodeView>` interpreter on
- * both surfaces. See `docs/plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md`. The widget `type`
+ * both surfaces. See `docs/agents/plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md`. The widget `type`
  * is a CLOSED enum (never a component path or code); primitives delegate to `<ControlRenderer>`,
  * rich widgets dispatch through a registry private to the interpreter.
  */
@@ -116,7 +116,8 @@ export type WidgetType =
   // tier C — event / dual-state. RESERVED enum slots with NO NodeView render branch yet — a node
   // needing one uses the `component?` escape hatch instead (see the later-86 ui-migration audit).
   | 'piano' | 'gamepad'
-  // deferred / future slots — RESERVED, NO NodeView render branch (use `component?`).
+  // E5: `curve` / `gradient` edit a control of that type; `image` shows a texture output or an
+  // image URL; `button` runs a node action (`NodeSpec.actions`) inside its click.
   | 'curve' | 'gradient' | 'image' | 'button'
 
 export interface UIWidget {
@@ -134,6 +135,8 @@ export interface UIRow {
   label?: string
   when?: WhenSchema
   widgets: UIWidget[]
+  /** Lay the widgets side by side (wrapping when narrow), e.g. a mixer channel strip. */
+  inline?: boolean
 }
 
 export interface UISchema {
@@ -174,6 +177,11 @@ export interface NodeDefinition {
   // (`registry/<cat>/category.ts`) may use any string, validated at registry
   // assembly (DEV-warns on an unregistered id — see `allNodes.ts`).
   category: LiteralUnion<KnownNodeCategory>
+  /**
+   * More palette sections to list this node under, besides its home `category` (e.g. Audio Output
+   * also under Outputs). It still has one home: docs, ids and search use `category`.
+   */
+  alsoIn?: string[]
   description: string
   icon: string
   color?: string
@@ -216,6 +224,17 @@ export interface NodeDefinition {
   trust?: TrustTier
   /** Additional info displayed in the Info tab of the properties panel. */
   info?: NodeInfo
+  /**
+   * How the node appears in the Control Panel (E4). Declaring this puts the node there
+   * automatically: `ui` lays out its tile with the `ui` schema (rendered by NodeView), otherwise
+   * each control renders generically. `size` is the tile's default size in grid cells.
+   */
+  performance?: NodePerformance
+}
+
+export interface NodePerformance {
+  ui?: UISchema
+  size?: { w: number; h: number }
 }
 
 interface NodesStoreState {
@@ -247,7 +266,7 @@ export const useNodesStore = defineStore('nodes', {
       // scoping it to categoryFilter hides matching nodes elsewhere (e.g. searching
       // "eeg" while the audio category is selected hid the connectivity "Muse EEG").
       if (this.categoryFilter && !this.searchQuery.trim()) {
-        results = results.filter((d) => d.category === this.categoryFilter)
+        results = results.filter((d) => paletteCategoriesOf(d).includes(this.categoryFilter!))
       }
 
       // Filter by search with fuzzy matching
@@ -268,9 +287,11 @@ export const useNodesStore = defineStore('nodes', {
     byCategory(): Map<string, NodeDefinition[]> {
       const map = new Map<string, NodeDefinition[]>()
       for (const def of this.allDefinitions) {
-        const list = map.get(def.category) ?? []
-        list.push(def)
-        map.set(def.category, list)
+        for (const cat of paletteCategoriesOf(def)) {
+          const list = map.get(cat) ?? []
+          list.push(def)
+          map.set(cat, list)
+        }
       }
       return map
     },
@@ -395,4 +416,9 @@ export const dataTypeMeta: Record<DataType, { label: string; color: string; line
   camera3d: { label: 'Camera 3D', color: '#0284C7', lineStyle: 'solid', glyph: 'C' },
   light3d: { label: 'Light 3D', color: '#FCD34D', lineStyle: 'solid', glyph: 'L' },
   transform3d: { label: 'Transform 3D', color: '#A5F3FC', lineStyle: 'solid', glyph: 'T' },
+}
+
+/** Every palette section a node is listed under: its home category, then `alsoIn`. */
+export function paletteCategoriesOf(def: Pick<NodeDefinition, 'category' | 'alsoIn'>): string[] {
+  return [def.category, ...(def.alsoIn ?? []).filter((c) => c !== def.category)]
 }

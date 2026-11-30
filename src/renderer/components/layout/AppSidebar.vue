@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useUIStore } from '@/stores/ui'
-import { useNodesStore, categoryMeta, type NodeDefinition } from '@/stores/nodes'
+import { useNodesStore, categoryMeta, paletteCategoriesOf, type NodeDefinition } from '@/stores/nodes'
 import { Search, PanelLeftClose, PanelLeft, ChevronDown, ChevronRight, Brain, Download, Blocks, FolderOpen, Plug, Workflow } from 'lucide-vue-next'
 import { getCategoryIcon } from '@/utils/categoryIcons'
 import { aiInference } from '@/services/ai/AIInference'
@@ -86,7 +86,7 @@ const categories = computed(() => {
 const categoryCounts = computed(() => {
   const counts: Record<string, number> = {}
   for (const def of nodesStore.definitions.values()) {
-    counts[def.category] = (counts[def.category] ?? 0) + 1
+    for (const cat of paletteCategoriesOf(def)) counts[cat] = (counts[cat] ?? 0) + 1
   }
   return counts
 })
@@ -103,11 +103,15 @@ const nodesByCategory = computed(() => {
   // Get filtered definitions (respects search and category filter)
   const filtered = nodesStore.filteredDefinitions
 
-  // Group by category
+  // Group by category. Browsing lists a node in every section it belongs to (`alsoIn`); a search
+  // shows each match once, in its home section.
+  const searching = !!nodesStore.searchQuery.trim()
   for (const def of filtered) {
-    const categoryNodes = groups.get(def.category) ?? []
-    categoryNodes.push(def)
-    groups.set(def.category, categoryNodes)
+    for (const cat of searching ? [def.category] : paletteCategoriesOf(def)) {
+      const categoryNodes = groups.get(cat) ?? []
+      categoryNodes.push(def)
+      groups.set(cat, categoryNodes)
+    }
   }
 
   return groups
@@ -488,17 +492,17 @@ function onSelectConnection(connectionId: string) {
       <PanelLeft :size="18" />
     </button>
   </aside>
-    <Teleport to="body">
-      <div
-        v-if="nodeDrag?.started"
-        class="node-drag-ghost"
-        :class="{ 'is-over-canvas': nodeDrag.overCanvas }"
-        :style="{ transform: `translate(${nodeDrag.x + 12}px, ${nodeDrag.y + 8}px)`, borderLeftColor: nodeDrag.color }"
-        aria-hidden="true"
-      >
-        {{ nodeDrag.name }}
-      </div>
-    </Teleport>
+  <Teleport to="body">
+    <div
+      v-if="nodeDrag?.started"
+      class="node-drag-ghost"
+      :class="{ 'is-over-canvas': nodeDrag.overCanvas }"
+      :style="{ transform: `translate(${nodeDrag.x + 12}px, ${nodeDrag.y + 8}px)`, borderLeftColor: nodeDrag.color }"
+      aria-hidden="true"
+    >
+      {{ nodeDrag.name }}
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>

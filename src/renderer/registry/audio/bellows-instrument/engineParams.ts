@@ -309,7 +309,8 @@ export function paramStep(spec: EngineParamSpec): number {
   const span = spec.max - spec.min
   if (!(span > 0)) return 0.01
   const target = span / (spec.curve === 'exp' ? 10000 : 1000)
-  return Math.min(1, 10 ** Math.floor(Math.log10(target)))
+  // Parsed from its decimal text: exact on every engine (`10 ** -4` differs between V8 versions).
+  return Math.min(1, Number(`1e${Math.floor(Math.log10(target))}`))
 }
 
 /** Default (catalog) value of an engine param, or undefined when the name isn't a macro param. */

@@ -16,7 +16,7 @@
  * `WEBLLM_MODELS` and `AI_MODELS` (the per-task rollup) are derived from them
  * (each family's `models/<family>/derive.ts`), so the count + prompt-format gates are real for both. Only the
  * MediaPipe URLs are still hand-authored, pending their own derive — see
- * `docs/plans/MODEL_REGISTRY_IMPL_2026-06-30.md`.
+ * `docs/agents/plans/MODEL_REGISTRY_IMPL_2026-06-30.md`.
  */
 
 /** Which in-browser runtime loads + runs the model. */

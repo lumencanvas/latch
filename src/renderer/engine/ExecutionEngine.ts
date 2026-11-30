@@ -3,10 +3,20 @@ import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { risingEdge, isHigh } from './trigger'
+import { getOverrides } from './overrides'
 import { resolveConnectionHandle, type ConnectionCapabilityContext } from './connection'
 import { nodeTrust } from '@/services/security/trust'
 import type { ConnectionHandle } from '@/services/connections/ConnectionHandle'
 import type { LifecycleHooks } from './nodeState'
+import { startHiddenTicker, type TickerFactory } from './hiddenTicker'
+import { errorChanged, reportNodeError } from './errorEvents'
+
+/** A node's name for error events: its label, else its type. */
+function errorInfo(node: Node): { node: string; type: string } {
+  const data = (node.data ?? {}) as { label?: unknown; nodeType?: unknown }
+  const type = typeof data.nodeType === 'string' ? data.nodeType : String(node.type ?? '')
+  return { node: typeof data.label === 'string' && data.label ? data.label : type, type }
+}
 // Every stateful executor category now self-registers its cleanup with the engine's
 // generic lifecycle loop — via defineNodeState (auto gc/dispose) or defineLifecycle
 // (audio, visual, 3d, connectivity, clasp, ai, opencv, emulation, webllm: ordering-
@@ -51,7 +61,7 @@ export type ExecutionMode = 'full' | 'dirty'
  *
  * Verified by direct reading of `engine/executors/index.ts` (2026-06-14). Notable
  * exclusions: `gate` (module state), `smooth` (deltaTime), `random` (Math.random),
- * and all timing/stateful nodes. See docs/AUDIT_2026-06-14.md. Grow this set only
+ * and all timing/stateful nodes. See docs/agents/AUDIT_2026-06-14.md. Grow this set only
  * after reading the executor.
  */
 export const PURE_NODE_TYPES: ReadonlySet<string> = new Set([
@@ -90,6 +100,11 @@ export interface ExecutionContext {
    * wired. Absent in contexts built outside the engine (tests) → treat as "nothing wired".
    */
   connectedOutputs?: ReadonlySet<string>
+  /**
+   * Runtime overrides for this node's controls (E12: scene morphs, MIDI CC). Already merged into
+   * `controls`; the typed accessors also rank them above a wired input.
+   */
+  overrides?: ReadonlyMap<string, unknown>
   /** input ?? control ?? fallback, coerced to a finite number (NaN/±Infinity → fallback). */
   num(id: string, fallback?: number): number
   /** input ?? control ?? fallback, coerced to a boolean. */
@@ -133,7 +148,9 @@ export function createExecutionContext(
   // `input ?? control`: a connected input falls through to the control not only when
   // absent (undefined) but also when it emits `null`, matching the documented accessor
   // semantics (EXTENSIBILITY §5.2) so a null-emitting upstream can't mask the control.
-  const read = (id: string): unknown => data.inputs.get(id) ?? data.controls.get(id)
+  // E12: an override (scene morph, MIDI CC) wins over a wired input as well as the control.
+  const read = (id: string): unknown =>
+    data.overrides?.has(id) ? data.overrides.get(id) : (data.inputs.get(id) ?? data.controls.get(id))
   return {
     ...data,
     num(id, fallback = 0) {
@@ -277,6 +294,21 @@ export class ExecutionEngine {
    * `await executeFrame()` gap and then resumed.
    */
   private loopToken: number = 0
+
+  // --- Frame driver (node parity plan, E10) ---
+  /**
+   * Holds that keep the engine running while the page is hidden (an output window, a
+   * recorder, a schedule). Without one, a hidden page pauses as before.
+   */
+  private keepAwakeHolds = new Map<number, string>()
+  private keepAwakeSeq = 0
+  /** Stops the hidden-page ticker; null when it isn't running. */
+  private stopHiddenTicker: (() => void) | null = null
+  private tickerFactory: TickerFactory = startHiddenTicker
+  /** A frame is executing; the rAF loop, tick() and the hidden ticker never overlap. */
+  private frameInFlight = false
+  /** When an output window last drove a frame; the worker clock stands down meanwhile. */
+  private lastExternalTickAt = -Infinity
 
   /**
    * Register a node executor. `opts.pure`/`opts.deferred` let a DYNAMICALLY-registered node type
@@ -505,6 +537,9 @@ export class ExecutionEngine {
         }
       }
     }
+    // Runtime overrides (E12) on top: a morph or MIDI CC moving a control without touching the store.
+    const overrides = getOverrides(node.id)
+    if (overrides) for (const [key, value] of overrides) controlMap.set(key, value)
 
     // Capability context (SECURITY_MODEL step 2) resolved from the AUTHORITATIVE registry
     // definition — never the node's embedded copy — so a community node can't spoof its
@@ -529,6 +564,7 @@ export class ExecutionEngine {
         totalTime: (performance.now() - this.startTime) / 1000,
         frameCount: this.frameCount,
         connectedOutputs: this.wiredOutputs.get(node.id) ?? NO_WIRED_OUTPUTS,
+        overrides,
       },
       capabilityContext
     )
@@ -587,6 +623,7 @@ export class ExecutionEngine {
         outputValues: Object.fromEntries(outputs),
         softError,
       })
+      if (errorChanged(node.id, softError)) reportNodeError(node.id, softError, errorInfo(node))
 
       return {
         nodeId: node.id,
@@ -601,6 +638,8 @@ export class ExecutionEngine {
         message: err.message,
         timestamp: Date.now(),
       })
+      const thrown = err.message || 'error'
+      if (errorChanged(node.id, thrown)) reportNodeError(node.id, thrown, errorInfo(node))
 
       return {
         nodeId: node.id,
@@ -762,6 +801,9 @@ export class ExecutionEngine {
         }
       }
     }
+    // A pure node must re-run when an override (E12) changes, even though node.data didn't.
+    const overrides = getOverrides(node.id)
+    if (overrides) for (const [key, value] of overrides) snap.set(key, value)
     return snap
   }
 
@@ -883,6 +925,8 @@ export class ExecutionEngine {
 
     this.addVisibilityListener()
     this.scheduleLoop()
+    // Started in a hidden page (e.g. by a schedule): take the hidden path straight away.
+    if (typeof document !== 'undefined' && document.hidden) this.onVisibilityChange()
   }
 
   /**
@@ -896,12 +940,8 @@ export class ExecutionEngine {
     const loop = async (timestamp?: number) => {
       if (!this.runtimeStore.isRunning || token !== this.loopToken) return
 
-      const now = timestamp ?? performance.now()
       // FPS cap: only execute when enough time has elapsed (uncapped by default).
-      if (shouldRenderFrame(now, this.lastRenderTime, this.targetFps)) {
-        this.lastRenderTime = now
-        await this.executeFrame()
-      }
+      await this.runFrame(timestamp ?? performance.now(), this.targetFps)
 
       // Re-arm only if this loop is still the active one (it may have been
       // stopped/paused/hidden during the await above).
@@ -911,6 +951,82 @@ export class ExecutionEngine {
     }
 
     this.animationFrameId = requestAnimationFrame(loop)
+  }
+
+  /**
+   * One frame through the FPS cap, never overlapping another: the rAF loop, `tick()` and the
+   * hidden-page ticker all come through here and share `lastRenderTime`.
+   */
+  private async runFrame(now: number, fpsCap: number): Promise<void> {
+    if (this.frameInFlight || !this.runtimeStore.isRunning) return
+    if (!shouldRenderFrame(now, this.lastRenderTime, fpsCap)) return
+    this.lastRenderTime = now
+    this.frameInFlight = true
+    try {
+      await this.executeFrame()
+    } finally {
+      this.frameInFlight = false
+    }
+  }
+
+  /** The cap for frames driven from outside the rAF loop (ticker, output windows). */
+  private get drivenFpsCap(): number {
+    return this.targetFps || 60
+  }
+
+  /**
+   * Keep the engine running while the page is hidden, until the returned release is called.
+   * Output windows, recorders and schedules hold this; the reason is for diagnostics.
+   */
+  keepAwake(reason: string): () => void {
+    const id = ++this.keepAwakeSeq
+    this.keepAwakeHolds.set(id, reason)
+    if (this.autoPausedByVisibility && this.runtimeStore.isRunning) this.startHiddenDriving()
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this.keepAwakeHolds.delete(id)
+      if (this.keepAwakeHolds.size === 0) this.stopHiddenDriving()
+    }
+  }
+
+  /** What is keeping the engine awake while hidden (empty = it pauses when hidden). */
+  getKeepAwakeReasons(): string[] {
+    return [...this.keepAwakeHolds.values()]
+  }
+
+  /**
+   * Run one frame now, for a visible output window's animation frame while the editor is
+   * hidden. A no-op while the editor's own loop is running (or stopped/paused), so a window
+   * can call it on every frame.
+   */
+  async tick(now: number = performance.now()): Promise<void> {
+    if (!this.autoPausedByVisibility) return
+    this.lastExternalTickAt = now
+    await this.runFrame(now, this.drivenFpsCap)
+  }
+
+  /** Test seam: replace the hidden-page clock. */
+  setHiddenTickerFactory(factory: TickerFactory): void {
+    this.tickerFactory = factory
+  }
+
+  private startHiddenDriving(): void {
+    if (this.stopHiddenTicker) return
+    this.stopHiddenTicker = this.tickerFactory(this.drivenFpsCap, () => {
+      const now = performance.now()
+      // A visible output window is driving frames: let it.
+      if (now - this.lastExternalTickAt < 100) return
+      // The ticker is the clock: only skip a near-duplicate frame. Holding it to the fps cap
+      // would drop ticks whose message arrived a hair early (measured ~38 of 60 per second).
+      void this.runFrame(now, this.drivenFpsCap * 2)
+    })
+  }
+
+  private stopHiddenDriving(): void {
+    this.stopHiddenTicker?.()
+    this.stopHiddenTicker = null
   }
 
   /** Invalidate the active loop so a pending re-arm is suppressed. */
@@ -942,9 +1058,12 @@ export class ExecutionEngine {
         // Suppress re-arm if a frame is mid-await right now.
         this.invalidateLoop()
         this.autoPausedByVisibility = true
+        // Something needs frames while hidden: a worker clock drives them (rAF won't).
+        if (this.keepAwakeHolds.size > 0) this.startHiddenDriving()
       }
     } else if (this.autoPausedByVisibility) {
       this.autoPausedByVisibility = false
+      this.stopHiddenDriving()
       if (this.runtimeStore.isRunning) {
         this.resetFrameTiming()
         this.scheduleLoop()
@@ -964,6 +1083,7 @@ export class ExecutionEngine {
     }
     this.visibilityHandler = null
     this.autoPausedByVisibility = false
+    this.stopHiddenDriving()
   }
 
   /**
@@ -1033,6 +1153,7 @@ export class ExecutionEngine {
     this.resetFrameTiming()
     this.addVisibilityListener()
     this.scheduleLoop()
+    if (typeof document !== 'undefined' && document.hidden) this.onVisibilityChange()
   }
 
   /**

@@ -29,6 +29,7 @@ import { formatCapabilityConsent, type CapabilityManifestLike } from './capabili
 export const CODE_NODE_TYPES: Readonly<Record<string, { codeKey: string; what: string }>> = Object.freeze({
   function: { codeKey: 'code', what: 'runs custom JavaScript' },
   expression: { codeKey: 'expression', what: 'evaluates a JavaScript expression' },
+  'audio-code': { codeKey: 'code', what: 'runs custom JavaScript on the audio' },
 })
 
 /** Node data flag that blocks a code node's executor from compiling/running its source. */

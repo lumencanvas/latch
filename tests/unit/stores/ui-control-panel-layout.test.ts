@@ -4,9 +4,9 @@ import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 
 /**
- * Control Panel layout persistence. The layout list is GLOBAL (localStorage,
- * keyed by tile id), so every operation must stay scoped to the panel's own
- * tiles and never clobber another flow's arrangement.
+ * Control Panel layout. The working list spans every flow (keyed by tile id; each flow saves its
+ * own share, E4), so every operation must stay scoped to the panel's own tiles and never clobber
+ * another flow's arrangement.
  */
 describe('ui store — control panel layout', () => {
   beforeEach(() => {
@@ -14,15 +14,12 @@ describe('ui store — control panel layout', () => {
     setActivePinia(createPinia())
   })
 
-  const stored = () => JSON.parse(localStorage.getItem('latch-control-layout') ?? '[]') as Array<{ nodeId: string }>
-
   it('autoLayoutAll replaces only the given tiles (other flows keep their layout)', () => {
     const ui = useUIStore()
     ui.updateControlLayout('other-flow-node', { x: 7, y: 9, w: 3, h: 3 })
     ui.autoLayoutAll([{ id: 'a', nodeType: 'knob' }, { id: 'b', nodeType: 'slider' }], 12)
     expect(ui.controlPanelLayout.find(l => l.nodeId === 'other-flow-node')).toMatchObject({ x: 7, y: 9 })
     expect(ui.controlPanelLayout.map(l => l.nodeId).sort()).toEqual(['a', 'b', 'other-flow-node'])
-    expect(stored()).toHaveLength(3)
   })
 
   it('ensureControlLayouts packs new tiles around this panel only, writes once, is idempotent', () => {
@@ -56,12 +53,15 @@ describe('ui store — control panel layout', () => {
     expect(ui.controlPanelLayout.find(l => l.nodeId === 'b')).toMatchObject({ w: 9, h: 4 })
   })
 
-  it('exposeControl persists (it used to be lost on reload)', () => {
+  it('exposeControl is saved in the flow holding the node (it used to be lost on reload)', () => {
+    const flows = useFlowsStore()
     const ui = useUIStore()
-    ui.exposeControl('n1', 'gain', 'Gain')
-    const saved = JSON.parse(localStorage.getItem('clasp-exposed-controls') ?? '[]')
-    expect(saved).toHaveLength(1)
-    expect(saved[0]).toMatchObject({ id: 'n1:gain', nodeId: 'n1', controlId: 'gain' })
+    const f = flows.createFlow('A')
+    const n = flows.addNode('constant', { x: 0, y: 0 })!
+    ui.exposeControl(n.id, 'value', 'Value')
+    expect(f.controlPanel?.exposed).toHaveLength(1)
+    expect(f.controlPanel?.exposed[0]).toMatchObject({ id: `${n.id}:value`, nodeId: n.id, controlId: 'value' })
+    expect(f.dirty).toBe(true)
   })
 
   it('cleanupExposedControls keeps controls whose node lives in another flow, and prunes stale tiles', () => {

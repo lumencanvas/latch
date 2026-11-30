@@ -18,7 +18,7 @@
 
 Node-based creative flow programming environment ("Live Art Tool for Creative
 Humans"). Vue 3 + TypeScript + Vite, packaged for web and desktop (Electron
-Forge). 208 nodes across 18 categories. Targets creative coders, VJs,
+Forge). 345 nodes across 20 categories (2026-11-30; `docs/nodes/README.md` has the live list). Targets creative coders, VJs,
 installation artists, hardware hackers, IoT makers.
 
 Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders),
@@ -28,13 +28,19 @@ LumenCanvas protocol).
 
 ## Architecture map
 
-- `src/renderer/registry/<category>/` — node **definitions** (ports, controls, metadata)
-- `src/renderer/engine/executors/<category>.ts` — node **runtime behavior**
+- `src/renderer/registry/<category>/<id>/node.ts` — one node: **definition + executor** together
+  (Phase 6 co-location), with `node.test.ts` beside it. Scaffold: `npm run new-node -- <cat> <id>`.
+- `src/renderer/engine/executors/` — what's left of the shared executors (barrel, subflow, a few
+  shared helpers)
 - `src/renderer/engine/ExecutionEngine.ts` — graph execution (topo sort, per-frame rAF loop)
 - `src/renderer/components/nodes/BaseNode.vue` — generic node UI shell
 - `src/renderer/services/` — audio / visual / ai / connections / clasp services
 - `src/renderer/stores/` — `flows` (graph), `runtime` (execution), `ui`, `assets`, `connections`, `nodes`
-- `docs/` — architecture, node specs, plans, handoffs. `HANDOFF.md` — running session log.
+- `docs/` — public docs: `nodes/` (generated node reference), `architecture/`, `AGENT_ACCESS.md`
+  (WebMCP), `LLM_REFERENCE.md` (generated; everything an LLM needs to write flows).
+- `docs/agents/` — material for coding agents and the maintainer, not users: `HANDOFF.md` (the
+  running session log, newest first), `plans/` (incl. the current `NODE_PARITY_PLAN_2026-11.md`),
+  audits, `handoff/`, `strategy/`, `archive/`. Put new plans, audits and session notes here.
 
 ## Dev commands
 
@@ -46,13 +52,14 @@ npm test             # vitest (watch)
 npm run test:unit    # vitest run
 npm run typecheck    # vue-tsc --noEmit
 npm run lint         # eslint --fix
+npm run docs:nodes   # regenerate docs/nodes from the definitions
+npm run docs:llm     # regenerate docs/LLM_REFERENCE.md + public/llms*.txt
 ```
 
 ## Working conventions
 
-- Match surrounding code style. Executors keep per-node state in module-level
-  Maps and MUST register a `dispose*`/`gc*` cleanup path (see existing
-  executors) — resource leaks have been a recurring bug class here.
+- Match surrounding code style. Per-node state goes in `defineNodeState` (its `dispose` runs on
+  Stop and on delete) — resource leaks have been a recurring bug class here.
 - Run `npm run typecheck` before declaring work done. Pre-existing `.vue` module
   resolution warnings are expected; don't chase them.
 - Never assume — read the actual implementation or verify with research before

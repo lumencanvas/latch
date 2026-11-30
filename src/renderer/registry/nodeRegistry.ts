@@ -16,6 +16,7 @@
  */
 
 import { defineNode, type NodeSpec } from '@/engine/defineNode'
+import { registerNodeActions } from '@/engine/nodeActions'
 // Side-effect: wires `defineNode`'s global model-select resolver (AIInference calls
 // `setModelSelectResolver` at module scope). AIInference imports no store/registry, so this is
 // acyclic. NOTE: Vite PREPENDS the eager glob's node imports above this one, so this does NOT run
@@ -88,6 +89,11 @@ if (duplicateIds.length > 0) {
 // populated from glob-time self-wiring, so `deriveModelDefinition` leaves it untouched).
 for (const id of Object.keys(specsById)) {
   if (specsById[id].models?.length) specsById[id] = defineNode(specsById[id])
+}
+
+// Node actions (E5): what a `button` widget calls from its click.
+for (const [id, spec] of Object.entries(specsById)) {
+  if (spec.actions) registerNodeActions(id, spec.actions)
 }
 
 /** Every co-located spec, keyed by its definition id. */

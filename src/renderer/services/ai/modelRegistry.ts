@@ -11,7 +11,7 @@
  * `models/webllm/*.model.ts` + `models/transformers/*.model.ts` specs are collected here,
  * and both `WEBLLM_MODELS` and `AI_MODELS` are derived from them (see
  * `models/webllm/derive.ts` + `models/transformers/derive.ts`;
- * `docs/plans/MODEL_REGISTRY_IMPL_2026-06-30.md`). Only the MediaPipe URLs remain
+ * `docs/agents/plans/MODEL_REGISTRY_IMPL_2026-06-30.md`). Only the MediaPipe URLs remain
  * hand-authored pending their own derive.
  *
  * This collector stays SHAPE-AGNOSTIC — it just gathers `ModelSpec`s by id. Each

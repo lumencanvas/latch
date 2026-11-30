@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <em>Status: Active development · 251 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
+  <em>Status: Active development · 345 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
 </p>
 
 <p align="center">
@@ -146,7 +146,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 - Effects processing (gain, filter, delay with feedback)
 - Generative music: metronome-clocked arpeggiator, chord, progression, melody-walk, and scale-quantize nodes
 - Bellows instrument + polyphonic voice (synthesis powered by bellowsjs, routed through the master bus)
-- Powered by Tone.js and Meyda.js
+- Powered by Tone.js and bellowsjs
 
 ### Video & Shaders
 - Webcam capture with device selection
@@ -259,42 +259,34 @@ npx vue-tsc --noEmit
 
 ## Documentation
 
-- [Master Plan](docs/plans/MASTER_PLAN.md) - Project roadmap and phases
-- [Architecture](docs/architecture/ARCHITECTURE.md) - Technical architecture
-- [Node Specification](docs/architecture/NODE_SPEC.md) - Creating custom nodes
-- [Session Handoff](docs/handoff/SESSION_HANDOFF.md) - Development continuity
+- [Node reference](docs/nodes/README.md): every built-in node, its ports, controls and tips (generated from the code)
+- [Author a node](docs/nodes/contributing.md): the practical guide to writing your own
+- [Architecture](docs/architecture/ARCHITECTURE.md) and [Node specification](docs/architecture/NODE_SPEC.md)
+- [Driving LATCH from an AI agent (WebMCP)](docs/AGENT_ACCESS.md)
+- [Reference for language models](docs/LLM_REFERENCE.md): the flow format and every node in one file, so an LLM can write flows; also served at [latch.design/llms.txt](https://latch.design/llms.txt) and [/llms-full.txt](https://latch.design/llms-full.txt)
+- [Changelog](CHANGELOG.md)
+
+Plans, audits and session notes for maintainers and coding agents are in [docs/agents/](docs/agents/README.md).
 
 ---
 
 ## Node Categories
 
-| Category | Implemented Nodes |
-|----------|-------------------|
-| **Debug** | Monitor, Console, Oscilloscope, Graph, Equalizer |
-| **Inputs** | Constant, Slider, Trigger, Time, LFO, XY Pad, Textbox |
-| **Math** | Add, Subtract, Multiply, Divide, MapRange, Clamp, Abs, Smooth, Random |
-| **Logic** | Compare, And, Or, Not, Gate, Select, Switch |
-| **Audio** | Oscillator, Audio Input, Audio Output, Analyzer, Gain, Filter, Delay |
-| **Visual** | Shader, Webcam, Color, Texture Display, Blend, Main Output |
-| **3D** | Scene 3D, Camera 3D, Render 3D, Transform 3D, Box, Sphere, Plane, Cylinder, Torus, Material, Ambient Light, Directional Light, Point Light, Spot Light, GLTF Loader, Group 3D |
-| **AI** | Text Generation, Image Classification, Sentiment, Captioning, Embedding, Object Detection |
-| **Connectivity** | CLASP Connection, CLASP Subscribe, CLASP Set, CLASP Get, CLASP Emit, CLASP Stream, CLASP Bundle, HTTP Request, WebSocket, MIDI Input, MIDI Output, JSON Parse, JSON Stringify |
-| **Code** | Function, Expression, Template, Counter, Toggle, Sample & Hold, Value Delay |
-| **Subflows** | Subflow Input, Subflow Output, Subflow Instance |
+345 built-in nodes in 19 categories: Debug, Inputs, Outputs, Timing, Math, Logic, Audio, Visual,
+OpenCV, Data, AI (Local), Code, 3D, Connectivity, Devices, CLASP, Subflows, String and Messaging.
+Browse them all, with ports, controls and tips, in the [node reference](docs/nodes/README.md).
 
 ---
 
 ## Custom Nodes
 
-Drop custom nodes into the `custom-nodes/` folder (Electron) or configure a custom nodes directory in settings.
+Drop custom nodes into the `custom-nodes/` folder (desktop app) or configure a custom nodes directory in settings.
 
 ```
 custom-nodes/
 └── my-node/
-    ├── definition.json    # Node specification
-    ├── executor.ts        # Execution logic
-    ├── ui.vue            # Optional custom UI
-    └── icon.svg          # Optional custom icon
+    ├── definition.json    # Node definition: ports, controls, metadata
+    └── executor.js        # Execution logic
 ```
 
 See [Node Specification](docs/architecture/NODE_SPEC.md) for details.
@@ -309,11 +301,11 @@ See [Node Specification](docs/architecture/NODE_SPEC.md) for details.
 | Node Editor | Vue Flow |
 | State | Pinia |
 | Build | Vite |
-| Desktop | Electron Forge |
-| Audio | Tone.js, Meyda.js, Web Audio API |
-| Video | ffmpeg.wasm, WebGL2 |
+| Desktop | Electron (electron-vite, Electron Forge) |
+| Audio | Tone.js, bellowsjs, Web Audio API |
+| Video | WebGL2, MediaStream |
 | 3D | Three.js |
-| AI | Transformers.js (ONNX Runtime) |
+| AI | Transformers.js (ONNX Runtime), MediaPipe, `@hackbuild/models` |
 | Storage | IndexedDB (Dexie.js) |
 
 ---
@@ -335,39 +327,32 @@ Connections are color-coded by data type:
 
 | Type | Color | Description |
 |------|-------|-------------|
-| `trigger` | Orange | Event signals |
+| `trigger` | Orange | Event signals (one frame) |
 | `number` | Teal | Numeric values |
 | `string` | Purple | Text data |
 | `boolean` | Red | True/false |
-| `audio` | Green | Audio buffers |
+| `audio` | Green | Live audio |
 | `video` | Blue | Video frames |
-| `texture` | Pink | WebGL textures |
+| `texture` | Pink | GPU images |
 | `data` | Gray | JSON objects |
-| `scene3d` | Cyan | Three.js scenes |
-| `object3d` | Sky Blue | 3D objects/meshes |
+| `array` | Sky Blue | Lists |
+| `any` | Light Gray | Accepts anything |
+| `scene3d` | Sky Blue | Three.js scenes |
+| `object3d` | Light Sky Blue | 3D objects/meshes |
+| `geometry3d` | Pale Blue | 3D geometry |
+| `material3d` | Pale Blue | 3D materials |
 | `camera3d` | Deep Blue | 3D cameras |
 | `light3d` | Amber | 3D lights |
-| `material3d` | Light Blue | 3D materials |
+| `transform3d` | Pale Cyan | Position, rotation, scale |
 
 ---
 
 ## Roadmap
 
-- [x] **Phase 0: Foundation** - Project setup, Vue Flow, Pinia stores, design system
-- [x] **Phase 1: Core Editor** - Selection, undo/redo, persistence, keyboard shortcuts, fuzzy search
-- [x] **Phase 2: Data Flow Engine** - Execution engine, node executors, playback controls, value inspection
-- [x] **Phase 3: Audio System** - Tone.js integration, oscillator, filters, delay, analysis
-- [x] **Phase 4: Visual System** - WebGL2 shaders (Shadertoy compatible), webcam input, blend modes
-- [x] **Phase 4.5: UI Enhancement** - Properties panel, inline controls, shader editor modal
-- [x] **Phase 5: Connectivity** - HTTP, WebSocket, MIDI, JSON utilities
-- [x] **Phase 6: AI Integration** - Transformers.js, text/image/speech models
-- [x] **Phase 7: Advanced Features** - Function nodes, control panel, multi-flow tabs (subflows: authoring UI done, runtime under rebuild)
-- [x] **Phase 8: Custom Nodes** - Drop-in custom node system
-- [x] **Phase 9: 3D System** - Three.js integration, primitives, materials, lighting, GLTF
-- [ ] Phase 10: Polish & Export - Flow export, standalone apps
-- [ ] Phase 11: Public Release
-
-See [Master Plan](docs/plans/MASTER_PLAN.md) for detailed phase breakdown.
+Shipped so far is in the [Changelog](CHANGELOG.md). The current plan, matching TouchDesigner, Max,
+Pd and Node-RED node for node, is [docs/agents/plans/NODE_PARITY_PLAN_2026-11.md](docs/agents/plans/NODE_PARITY_PLAN_2026-11.md):
+foundations and the first wave of nodes (feedback, textures, inputs, control) are done; recording,
+output windows and presets come next.
 
 ---
 
@@ -407,8 +392,8 @@ Built with:
 - [Tone.js](https://tonejs.github.io/) - Web Audio framework
 - [Three.js](https://threejs.org/) - 3D graphics library
 - [Transformers.js](https://huggingface.co/docs/transformers.js/) - Browser ML
-- [ffmpeg.wasm](https://ffmpegwasm.netlify.app/) - Video processing
-- [Meyda.js](https://meyda.js.org/) - Audio feature extraction
+- [bellowsjs](https://www.npmjs.com/package/bellowsjs) - Synthesis and voices
+- [MediaPipe](https://ai.google.dev/edge/mediapipe) - Tracking
 
 ---
 

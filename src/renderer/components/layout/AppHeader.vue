@@ -605,6 +605,8 @@ const isMacElectron = computed(() => {
 
 .header-left {
   flex: 1;
+  /* Let a long flow name shrink (it ellipsizes) rather than push the right side off-screen. */
+  min-width: 0;
 }
 
 .header-right {
@@ -653,6 +655,7 @@ const isMacElectron = computed(() => {
 }
 
 .header-flow-name {
+  min-width: 0;
   max-width: 220px;
   overflow: hidden;
   font-size: var(--font-size-sm);
@@ -804,54 +807,76 @@ const isMacElectron = computed(() => {
 }
 
 /* Responsive header: drop the version and text labels first, then the brand text and flow name;
-   only on phone widths do the icon actions fold into More, then history goes. Play/Stop, the view switch and Examples always stay. */
-@media (max-width: 1440px) {
+   only on phone widths do the icon actions fold into More, then history goes. Play/Stop, the view
+   switch and Examples always stay.
+   Measured on the header's own content width (a container query), not the window: the macOS
+   desktop app pads the left 80px for the window buttons, so at the same window width it has less
+   room, and window-width breakpoints let its right end run off-screen. Each breakpoint is the old
+   window width minus the web header's padding there (32px; 16px from 640px down, 8px from 400px),
+   so the browser layout is unchanged. */
+.app-header {
+  container: app-header / inline-size;
+}
+
+@container app-header (max-width: 1408px) {
   .header-version,
   .header-secondary .header-divider { display: none; }
   .header-secondary { gap: var(--space-1); }
 }
 
-@media (max-width: 1360px) {
+/* Labels need about 1350px of content; measured in the desktop app, which overflowed by 6px at 1344. */
+@container app-header (max-width: 1360px) {
   .view-btn span,
   .ai-load-label { display: none; }
   .header-flow-name { max-width: 140px; }
 }
 
-@media (max-width: 1140px) {
+@container app-header (max-width: 1108px) {
   .brand-title,
   .header-flow-name,
   .header-left .header-divider,
   .header-examples-label { display: none; }
 }
 
-@media (max-width: 900px) {
-  .app-header { gap: var(--space-2); }
+@container app-header (max-width: 868px) {
   .history-controls,
   .header-center .header-divider,
   .header-right .header-divider { display: none; }
 }
 
-@media (max-width: 768px) {
+@container app-header (max-width: 736px) {
   .header-secondary { display: none; }
   .header-more { display: block; }
 }
 
-@media (max-width: 640px) {
-  .app-header { padding: 0 var(--space-2); }
+@container app-header (max-width: 624px) {
   .header-left,
   .header-right { flex: 0 1 auto; }
 }
 
-@media (max-width: 480px) {
+@container app-header (max-width: 464px) {
   .header-ai,
   .header-flows { display: none; } /* both stay reachable from the More menu */
   .more-ai { display: flex; }
 }
 
-@media (max-width: 400px) {
-  .app-header { gap: var(--space-1); padding: 0 var(--space-1); }
+@container app-header (max-width: 392px) {
   .header-left,
   .header-center,
   .header-right { gap: 2px; }
+}
+
+/* The header's own spacing can't be set by a query on itself: these stay on the window width
+   (phone sizes the desktop app never reaches). */
+@media (max-width: 900px) {
+  .app-header { gap: var(--space-2); }
+}
+
+@media (max-width: 640px) {
+  .app-header { padding: 0 var(--space-2); }
+}
+
+@media (max-width: 400px) {
+  .app-header { gap: var(--space-1); padding: 0 var(--space-1); }
 }
 </style>

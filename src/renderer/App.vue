@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PanelLeft, PanelRight } from 'lucide-vue-next'
 import { useUIStore } from './stores/ui'
+import { usePresetsStore } from '@/stores/presets'
 import { useFlowsStore } from './stores/flows'
 import { isElectron } from './utils/platform'
 import AppHeader from './components/layout/AppHeader.vue'
@@ -32,6 +33,8 @@ import { aiInference } from './services/ai/AIInference'
 const route = useRoute()
 const router = useRouter()
 const uiStore = useUIStore()
+// Scenes for the Scene Morph node, which can't reach the stores itself (2.3).
+usePresetsStore().connect()
 const flowsStore = useFlowsStore()
 const { initialize, isLoading, saveActiveFlow } = usePersistence()
 
@@ -156,7 +159,8 @@ onUnmounted(() => {
     </div>
 
     <template v-else>
-      <AppHeader />
+      <!-- Perform mode (2.2) hides the app's chrome: just the output and the Control Panel. -->
+      <AppHeader v-if="!uiStore.performOutputId" />
       <FlowTabs v-if="isEditorView" />
       <div class="app-body">
         <AppSidebar v-if="isEditorView" />

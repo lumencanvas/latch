@@ -31,7 +31,7 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   return { ...actual, getThreeShaderRenderer: () => r }
 })
 
-import { resolveEffectSource, disposeEffectVideoState, effectCanvasTextures, effectWebGLTextures, disposeAllVisualNodes } from '@/registry/visual/shared'
+import { resolveEffectSource, disposeEffectVideoState, effectCanvasTextures, effectWebGLTextures, disposeAllVisualNodes, shaderCacheKeyOwned, gcVisualState } from '@/registry/visual/shared'
 import colorCorrection from '@/registry/visual/color-correction/node'
 import blur from '@/registry/visual/blur/node'
 import displacement from '@/registry/visual/displacement/node'
@@ -218,5 +218,34 @@ describe('ThreeShaderRenderer.renderToCanvas render-target fast path', () => {
     expect(readRenderTargetPixels).toHaveBeenCalledTimes(1)
     expect(putImageData).toHaveBeenCalledTimes(1)
     expect(render).not.toHaveBeenCalled() // did not fall through to the MeshBasicMaterial path
+  })
+})
+
+describe('render targets of deleted nodes are freed', () => {
+  const idU = 'V1_tZ8kqaB3xQ' // node ids can contain '_'
+  const make = () => {
+    const self = { renderTargets: new Map(), renderTargetKeyByNode: new Map() }
+    const proto = ThreeShaderRenderer.prototype as unknown as Record<string, (...a: unknown[]) => unknown>
+    const get = (id: string) => proto.getOrCreateRenderTarget.call(self, id, 64, 64) as THREE.WebGLRenderTarget
+    const gc = (valid: Set<string>) =>
+      proto.gcRenderTargets.call(self, (rid: string) => shaderCacheKeyOwned(rid, valid)) as number
+    return { self, get, gc }
+  }
+
+  it('frees a deleted node’s target and its own passes, keeps live nodes (underscore ids too)', () => {
+    const { self, get, gc } = make()
+    const dead = get('gone')
+    const deadH = get('gone_h')
+    get(idU)
+    get(`${idU}_h`)
+    const spies = [vi.spyOn(dead, 'dispose'), vi.spyOn(deadH, 'dispose')]
+    expect(gc(new Set([idU]))).toBe(2)
+    for (const s of spies) expect(s).toHaveBeenCalled()
+    expect([...self.renderTargetKeyByNode.keys()].sort()).toEqual([idU, `${idU}_h`].sort())
+    expect(self.renderTargets.size).toBe(2)
+  })
+
+  it('gcVisualState does not create a renderer when none exists', () => {
+    expect(() => gcVisualState(new Set())).not.toThrow()
   })
 })

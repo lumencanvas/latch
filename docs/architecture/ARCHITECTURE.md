@@ -13,7 +13,7 @@
 LATCH is a node-based creative-coding environment — Vue 3 + TypeScript + Vite, packaged for web and
 desktop (Electron Forge). This document describes the *current* module structure, the execution
 model, and the extensibility architecture as it stands after **Phase 6 (per-node co-location)**:
-241 built-in nodes across ~19 categories, each a self-contained `registry/<cat>/<id>/node.ts`.
+315 built-in nodes (2026-11-29) across 19 categories, each a self-contained `registry/<cat>/<id>/node.ts`.
 
 Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders), Tone.js + Meyda
 (audio), Transformers.js + ONNX Runtime + MediaPipe (in-browser ML), Dexie (IndexedDB, DB name
@@ -241,8 +241,8 @@ per-node code. `webFallback` names an alternate id when a node can't run on web.
 ## Related documents
 
 - [Node Specification](./NODE_SPEC.md)
-- [Extensibility Architecture](../plans/EXTENSIBILITY_ARCHITECTURE_2026-06-28.md) — design + foolproofing risk register
-- [Roadmap](../plans/ROADMAP_2026-06-28.md) · [Policies](../plans/POLICIES_2026-06-28.md)
-- [File Format Spec](../plans/FILE_FORMAT_SPEC_2026-06-28.md) · [Security Model](../plans/SECURITY_MODEL_2026-06-28.md)
-- [Declarative UI / NodeView design](../plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md)
+- [Extensibility Architecture](../agents/plans/EXTENSIBILITY_ARCHITECTURE_2026-06-28.md) — design + foolproofing risk register
+- [Roadmap](../agents/plans/ROADMAP_2026-06-28.md) · [Policies](../agents/plans/POLICIES_2026-06-28.md)
+- [File Format Spec](../agents/plans/FILE_FORMAT_SPEC_2026-06-28.md) · [Security Model](../agents/plans/SECURITY_MODEL_2026-06-28.md)
+- [Declarative UI / NodeView design](../agents/plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md)
 - `../HANDOFF.md` — running session log (Phase 6 co-location: later-71 → later-85)

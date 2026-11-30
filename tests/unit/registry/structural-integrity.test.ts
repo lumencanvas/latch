@@ -6,7 +6,7 @@ import { allNodes } from '@/registry'
 
 /**
  * Whole-library structural invariants (added in the 2026-07-23 audit — see
- * docs/AUDIT_2026-07-23.md). Every built-in node definition must be internally consistent;
+ * docs/agents/AUDIT_2026-07-23.md). Every built-in node definition must be internally consistent;
  * these catch a class of authoring mistakes the count/dup-id glob guards don't:
  *
  *  - duplicate control / port ids inside one node (a later one silently shadows the earlier),

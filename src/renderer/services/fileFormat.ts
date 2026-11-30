@@ -9,7 +9,7 @@
  *
  * The format separates LOGIC (the only part that affects execution; diff-reviewed
  * in PRs) from LAYOUT (editor-only positions/sizes/colors), so moving a node
- * never churns a logic diff. See `docs/plans/FILE_FORMAT_SPEC_2026-06-28.md`.
+ * never churns a logic diff. See `docs/agents/plans/FILE_FORMAT_SPEC_2026-06-28.md`.
  *
  * Wiring into the flows store (export/import) is a separate, later step — this
  * module ships alongside the existing v1.0 path without changing any behavior.
@@ -58,6 +58,14 @@ export interface FlowSection {
   /** Palette icon/category — meaningful when a subflow is reused as a node. */
   icon?: string
   category?: string
+  /** Keep running while the window is hidden (E10). Written only when on. */
+  runInBackground?: boolean
+  /** Control Panel: exposed controls and tile layouts, keyed by node ids (E4). */
+  controlPanel?: { exposed: Record<string, unknown>[]; layout: Record<string, unknown>[] }
+  /** Node presets by node type (2.3): `{ name, values }` lists; values hold only non-default controls. */
+  presets?: Record<string, Array<{ name: string; values: Record<string, unknown> }>>
+  /** Scenes (2.3): `{ id, name, values: nodeId → controlId → value }`. */
+  scenes?: Array<{ id: string; name: string; values: Record<string, Record<string, unknown>> }>
   nodes: NodeRecord[]
   edges: EdgeRecord[]
   /** Present only for subflows. */
@@ -154,6 +162,41 @@ function canonicalNode(n: NodeRecord): Record<string, unknown> {
   return { id: n.id, type: n.type, version: n.version, controls: sortDeep(n.controls ?? {}) }
 }
 
+/**
+ * A file's Control Panel section, kept only if it is well formed: entries are plain objects keyed
+ * by a string node id (exposed controls also by a control id). Anything else is dropped.
+ */
+function sanitizeControlPanel(raw: unknown): FlowSection['controlPanel'] | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const r = raw as Record<string, unknown>
+  const objs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)) : [])
+  const exposed = objs(r.exposed).filter((c) => typeof c.id === 'string' && typeof c.nodeId === 'string' && typeof c.controlId === 'string')
+  const layout = objs(r.layout).filter((l) => typeof l.nodeId === 'string' && ['x', 'y', 'w', 'h'].every((k) => typeof l[k] === 'number'))
+  return exposed.length || layout.length ? { exposed, layout } : undefined
+}
+
+const plainObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** A file's node presets (2.3), kept only where well formed: `{ [nodeType]: [{ name, values }] }`. */
+function sanitizePresets(raw: unknown): FlowSection['presets'] | undefined {
+  if (!plainObj(raw)) return undefined
+  const out: NonNullable<FlowSection['presets']> = {}
+  for (const [type, list] of Object.entries(raw)) {
+    if (!Array.isArray(list)) continue
+    const ok = list.filter((p): p is { name: string; values: Record<string, unknown> } => plainObj(p) && typeof p.name === 'string' && plainObj(p.values))
+    if (ok.length) out[type] = ok.map((p) => ({ name: p.name, values: p.values }))
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** A file's scenes (2.3), kept only where well formed: `[{ id, name, values: { nodeId: { controlId: value } } }]`. */
+function sanitizeScenes(raw: unknown): FlowSection['scenes'] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const ok = raw.filter((s): s is { id: string; name: string; values: Record<string, Record<string, unknown>> } =>
+    plainObj(s) && typeof s.id === 'string' && typeof s.name === 'string' && plainObj(s.values) && Object.values(s.values).every(plainObj))
+  return ok.length ? ok.map((s) => ({ id: s.id, name: s.name, values: s.values })) : undefined
+}
+
 function canonicalEdge(e: EdgeRecord): Record<string, unknown> {
   return { id: e.id, from: e.from, to: e.to }
 }
@@ -167,6 +210,10 @@ function canonicalFlow(flow: FlowSection): Record<string, unknown> {
   if (flow.description !== undefined) out.description = flow.description
   if (flow.icon !== undefined) out.icon = flow.icon
   if (flow.category !== undefined) out.category = flow.category
+  if (flow.runInBackground) out.runInBackground = true
+  if (flow.controlPanel) out.controlPanel = sortDeep(flow.controlPanel)
+  if (flow.presets) out.presets = sortDeep(flow.presets)
+  if (flow.scenes) out.scenes = flow.scenes.map((sc) => sortDeep(sc)) // scene order is the panel's order
   out.nodes = byId(flow.nodes).map(canonicalNode)
   out.edges = byId(flow.edges).map(canonicalEdge)
   if (flow.ports) {
@@ -345,6 +392,9 @@ function migrateLegacyFlow(flow: AnyObj, app?: AppInfo): LatchFlowDoc {
   if (typeof flow.description === 'string') section.description = flow.description
   if (typeof flow.icon === 'string') section.icon = flow.icon
   if (typeof flow.category === 'string') section.category = flow.category
+  if (flow.runInBackground === true) section.runInBackground = true
+  const legacyPanel = sanitizeControlPanel(flow.controlPanel)
+  if (legacyPanel) section.controlPanel = legacyPanel
   if (isSubflow) {
     section.ports = {
       inputs: Array.isArray(flow.subflowInputs) ? (flow.subflowInputs as PortRecord[]) : [],
@@ -382,6 +432,13 @@ function normalizeV2Doc(raw: AnyObj): LatchFlowDoc {
   if (typeof flowRaw.description === 'string') section.description = flowRaw.description
   if (typeof flowRaw.icon === 'string') section.icon = flowRaw.icon
   if (typeof flowRaw.category === 'string') section.category = flowRaw.category
+  if (flowRaw.runInBackground === true) section.runInBackground = true
+  const panel = sanitizeControlPanel(flowRaw.controlPanel)
+  if (panel) section.controlPanel = panel
+  const presets = sanitizePresets(flowRaw.presets)
+  if (presets) section.presets = presets
+  const scenes = sanitizeScenes(flowRaw.scenes)
+  if (scenes) section.scenes = scenes
   if (isObj(flowRaw.ports)) {
     const p = flowRaw.ports as AnyObj
     section.ports = {

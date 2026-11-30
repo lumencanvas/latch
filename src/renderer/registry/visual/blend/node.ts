@@ -20,15 +20,18 @@ const definition: NodeDefinition = {
   outputs: [{ id: 'texture', type: 'texture', label: 'Texture' }],
   controls: [
     { id: 'mix', type: 'slider', label: 'Mix', default: 0.5, props: { min: 0, max: 1, step: 0.01 } },
-    { id: 'mode', type: 'select', label: 'Mode', default: 'normal', props: { options: ['normal', 'add', 'multiply', 'screen', 'overlay'] } },
+    {
+      id: 'mode', type: 'select', label: 'Mode', default: 'normal',
+      props: { options: ['normal', 'add', 'multiply', 'screen', 'overlay', 'difference', 'subtract', 'lighten', 'darken', 'soft-light', 'hard-light', 'color-dodge', 'color-burn'] },
+    },
   ],
-  tags: ['blend', 'mix', 'composite', 'layer', 'crossfade', 'merge', 'add', 'multiply', 'screen', 'overlay'],
+  tags: ['blend', 'mix', 'composite', 'layer', 'crossfade', 'merge', 'add', 'multiply', 'screen', 'overlay', 'difference', 'subtract', 'lighten', 'darken', 'soft light', 'hard light', 'dodge', 'burn', 'composite top', 'jit.op'],
   info: {
-    overview: 'Combines two texture inputs into a single output using a selectable blend mode and a mix slider. Supports normal, add, multiply, screen, and overlay modes. This is the standard way to layer visuals together.',
+    overview: 'Combines two texture inputs into a single output using a selectable blend mode and a mix slider: normal (a crossfade), add, multiply, screen, overlay, difference, subtract, lighten, darken, soft and hard light, colour dodge and burn. This is the standard way to layer visuals together; to switch between sources instead, use Select.',
     tips: [
       'Animate the mix value with an LFO to crossfade between two sources rhythmically.',
       'Add mode is useful for combining bright elements on dark backgrounds without washing out the image.',
-      'Chain multiple blend nodes to composite more than two layers together.',
+      'Difference of a live feed and a Frame Delay of it lights up only what moved.',
     ],
     pairsWith: ['shader', 'webcam', 'color-correction', 'lfo', 'image-loader'],
   },
@@ -51,6 +54,14 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     multiply: 2,
     screen: 3,
     overlay: 4,
+    difference: 5,
+    subtract: 6,
+    lighten: 7,
+    darken: 8,
+    'soft-light': 9,
+    'hard-light': 10,
+    'color-dodge': 11,
+    'color-burn': 12,
   }
   const mode = modeMap[modeStr] ?? 0
 

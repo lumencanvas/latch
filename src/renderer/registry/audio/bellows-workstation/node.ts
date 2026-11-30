@@ -3,7 +3,8 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { Tone } from '@/services/audio/AudioManager'
 import { KEYS, SCALES, STYLES, type Part } from '@/services/audio/workstation/composer'
-import { bumpSeed, configureWorkstation, readWorkstation, routeWorkstation, seedBumpOf } from '@/services/audio/workstation/workstationManager'
+import { bumpSeed, configureWorkstation, exportWorkstation, readWorkstation, routeWorkstation, seedBumpOf } from '@/services/audio/workstation/workstationManager'
+import { saveFile } from '@/services/capture/recorder'
 
 const definition: NodeDefinition = {
   id: 'bellows-workstation',
@@ -50,6 +51,28 @@ const definition: NodeDefinition = {
     { id: 'leadOn', type: 'toggle', label: 'Lead', default: true },
     { id: 'arpOn', type: 'toggle', label: 'Arpeggio', default: true },
   ],
+  ui: {
+    rows: [
+      { widgets: [{ type: 'text', bind: 'seed', label: 'Seed' }] },
+      { widgets: [{ type: 'select', bind: 'style', label: 'Style' }] },
+      { inline: true, widgets: [{ type: 'select', bind: 'key', label: 'Key' }, { type: 'select', bind: 'scale', label: 'Mode' }] },
+      { inline: true, widgets: [{ type: 'number', bind: 'bpm', label: 'BPM' }, { type: 'toggle', bind: 'playing', label: 'Play' }] },
+      { widgets: [{ type: 'slider', bind: 'energy', label: 'Energy' }] },
+      { widgets: [{ type: 'slider', bind: 'level', label: 'Level' }] },
+      {
+        inline: true,
+        widgets: [
+          { type: 'toggle', bind: 'drums', label: 'Drums' },
+          { type: 'toggle', bind: 'bassOn', label: 'Bass' },
+          { type: 'toggle', bind: 'chordsOn', label: 'Chords' },
+          { type: 'toggle', bind: 'leadOn', label: 'Lead' },
+          { type: 'toggle', bind: 'arpOn', label: 'Arp' },
+        ],
+      },
+      { widgets: [{ type: 'readout', bind: 'song', source: 'output', label: 'Song' }] },
+      { widgets: [{ type: 'button', bind: 'exportWav', label: 'Export WAV' }] },
+    ],
+  },
   info: {
     overview:
       'A whole piece of music from one seed. The seed picks a key, mode, tempo and song form (intro, verses, choruses, a break, an outro). Each section gets a chord progression from a Markov chain of functional harmony, a melody built from short motifs that repeat, vary and answer (a Markov chain over melodic steps, landing on chord tones), and Euclidean grooves for drums and bass. Several bellows instruments play it, chosen by the style. It keeps going: each pass through the form keeps the song and varies the details. The outputs follow the music, so visuals can move with the kick, the chords and the sections.',
@@ -58,6 +81,7 @@ const definition: NodeDefinition = {
       'Energy shapes the arrangement live. Wire an Audio Analyzer, a slider or a hand tracker into it.',
       'New Seed moves to a fresh song (seed, seed+1, seed+2 …); the Seed output shows the one playing.',
       'Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.',
+      'Export WAV renders one pass of the song from the top, offline and faster than real time (bellows\' own sound; effects after the Audio output aren\'t in it: use Record Audio for those).',
     ],
     pairsWith: ['audio-output', 'bellows-reverb', 'audio-analyzer', 'shader', 'xy-pad'],
   },
@@ -109,4 +133,15 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return out
 }
 
-export default defineNode({ definition, executor })
+export default defineNode({
+  definition,
+  executor,
+  actions: {
+    exportWav: async (nodeId) => {
+      const { wav, seconds, song } = await exportWorkstation(nodeId)
+      const name = `workstation-${song.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}.wav`
+      saveFile(wav, name)
+      return `Saved ${name} (${Math.round(seconds)} s)`
+    },
+  },
+})

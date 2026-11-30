@@ -7,8 +7,10 @@
  * Presentational: it reads `values` + runtime outputs and emits `update(controlId, value)` (aggregates
  * fan out one per changed field); the host owns the write/undo path. See the DECLARATIVE_UI design doc.
  */
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import type { NodeDefinition, ControlDefinition, UIWidget, Surface } from '@/stores/nodes'
+import { runNodeAction } from '@/engine/nodeActions'
+import TexturePreview from '@/components/preview/TexturePreview.vue'
 import { evaluateWhen } from '@/composables/useControlHelpers'
 import { useRuntimeStore } from '@/stores/runtime'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
@@ -34,7 +36,47 @@ const emit = defineEmits<{
 const runtimeStore = useRuntimeStore()
 
 /** Primitive widget types delegate to <ControlRenderer>; the rest dispatch below. */
-const PRIMITIVES = new Set(['slider', 'number', 'toggle', 'select', 'text', 'color'])
+const PRIMITIVES = new Set(['slider', 'number', 'toggle', 'select', 'text', 'color', 'gradient', 'curve'])
+
+// ── button: runs a node action (E5) inside the click, so permission prompts, pickers, fullscreen
+// and windows get the user gesture they require. Works while the flow is stopped.
+const actionState = reactive({ pending: new Set<string>(), errors: {} as Record<string, string>, messages: {} as Record<string, string>, lastClicked: '' })
+
+function onAction(w: UIWidget): void {
+  const id = w.bind
+  delete actionState.errors[id]
+  delete actionState.messages[id]
+  actionState.lastClicked = id
+  actionState.pending.add(id)
+  // Called synchronously here, not after an await: the gesture only lasts for this task.
+  runNodeAction(props.definition.id, id, props.nodeId, props.values)
+    .then((message) => {
+      if (typeof message === 'string' && message) actionState.messages[id] = message
+    })
+    .catch((err: unknown) => {
+      actionState.errors[id] = err instanceof Error ? err.message : String(err)
+    })
+    .finally(() => actionState.pending.delete(id))
+}
+
+// A row of only buttons sits side by side, with the last-clicked button's message once below it,
+// so a message never pushes the other buttons out from under the pointer.
+function isButtonRow(row: { widgets: UIWidget[] }): boolean {
+  return row.widgets.length > 1 && row.widgets.every((w) => w.type === 'button')
+}
+function rowFeedback(row: { widgets: UIWidget[] }): { text: string; error: boolean } | null {
+  const id = actionState.lastClicked
+  if (!id || !row.widgets.some((w) => w.bind === id)) return null
+  if (actionState.errors[id]) return { text: actionState.errors[id], error: true }
+  if (actionState.messages[id]) return { text: actionState.messages[id], error: false }
+  return null
+}
+
+// ── image: a texture output (`source: 'output'`), or an image URL held in a control.
+function imageSrc(w: UIWidget): string | null {
+  const v = props.values[w.bind]
+  return typeof v === 'string' && /^(https:|data:image\/|blob:)/.test(v) ? v : null
+}
 
 const controlContext = computed(() => (props.surface === 'node' ? 'canvas' : 'panel'))
 
@@ -221,6 +263,7 @@ function onXy(w: UIWidget, data: XYValue): void {
       <div
         v-if="isVisible(row.when)"
         class="nv-row"
+        :class="{ 'nv-button-row': isButtonRow(row), 'nv-inline-row': row.inline }"
       >
         <span
           v-if="row.label"
@@ -239,7 +282,7 @@ function onXy(w: UIWidget, data: XYValue): void {
             @mousedown.stop
           >
             <label
-              v-if="w.label"
+              v-if="w.label && w.type !== 'button'"
               class="nv-label"
             >{{ w.label }}</label>
 
@@ -317,8 +360,55 @@ function onXy(w: UIWidget, data: XYValue): void {
               :model-value="xyValue(w)"
               @update:model-value="(v: XYValue) => onXy(w, v)"
             />
+
+            <!-- Button: a node action, run inside the click (E5) -->
+            <template v-else-if="w.type === 'button'">
+              <button
+                type="button"
+                class="nv-button nodrag"
+                :disabled="actionState.pending.has(w.bind)"
+                :aria-busy="actionState.pending.has(w.bind)"
+                @click="onAction(w)"
+              >
+                {{ w.label ?? w.bind }}
+              </button>
+              <template v-if="!isButtonRow(row)">
+                <span
+                  v-if="actionState.errors[w.bind]"
+                  class="nv-action-error"
+                  role="alert"
+                >{{ actionState.errors[w.bind] }}</span>
+                <span
+                  v-else-if="actionState.messages[w.bind]"
+                  class="nv-action-message"
+                  role="status"
+                >{{ actionState.messages[w.bind] }}</span>
+              </template>
+            </template>
+
+            <!-- Image: a texture output, or an image URL from a control -->
+            <TexturePreview
+              v-else-if="w.type === 'image' && w.source === 'output'"
+              :node-id="nodeId"
+              :port-id="w.bind"
+              :width="num(w, 'width', 120)"
+              :height="num(w, 'height', 80)"
+              :show-placeholder="true"
+            />
+            <img
+              v-else-if="w.type === 'image' && imageSrc(w)"
+              class="nv-image"
+              :src="imageSrc(w) ?? undefined"
+              :alt="w.label ?? ''"
+              :style="{ maxWidth: `${num(w, 'width', 120)}px`, maxHeight: `${num(w, 'height', 80)}px` }"
+            >
           </div>
         </template>
+        <span
+          v-if="isButtonRow(row) && rowFeedback(row)"
+          :class="rowFeedback(row)!.error ? 'nv-action-error' : 'nv-action-message'"
+          :role="rowFeedback(row)!.error ? 'alert' : 'status'"
+        >{{ rowFeedback(row)!.text }}</span>
       </div>
     </template>
   </div>
@@ -343,6 +433,11 @@ function onXy(w: UIWidget, data: XYValue): void {
   gap: var(--space-1);
 }
 
+/* A button's message or error goes on the line below it. */
+.nv-widget:has(> .nv-button) {
+  flex-wrap: wrap;
+}
+
 .nv-row-label,
 .nv-label {
   font-size: var(--font-size-xs);
@@ -355,5 +450,65 @@ function onXy(w: UIWidget, data: XYValue): void {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   color: var(--color-primary-500);
+}
+
+.nv-button {
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-800);
+  background: var(--color-neutral-50);
+  border: 1px solid var(--color-neutral-400);
+  cursor: pointer;
+}
+
+.nv-button:hover:not(:disabled) {
+  border-color: var(--color-neutral-600);
+}
+
+.nv-button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.nv-button:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 2px;
+}
+
+.nv-inline-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.nv-button-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.nv-action-error,
+.nv-action-message {
+  /* Its own line under the button, wrapping inside the node instead of widening it. */
+  flex-basis: 100%;
+  contain: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.nv-action-error {
+  font-size: var(--font-size-xs);
+  color: var(--color-error-700);
+}
+
+.nv-action-message {
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-600);
+}
+
+.nv-image {
+  display: block;
+  object-fit: contain;
 }
 </style>

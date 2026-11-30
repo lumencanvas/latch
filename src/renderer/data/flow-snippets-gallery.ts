@@ -264,6 +264,38 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = vec4(col, 1.0);
 }`
 
+const ORBIT_DOTS_GLSL = `// Echo Tunnel: two coloured dots tracing Lissajous orbits on black, for trails to follow.
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = (fragCoord - 0.5 * iResolution.xy) / iResolution.y;
+  float t = iTime;
+  vec2 a = 0.32 * vec2(sin(t * 1.3), sin(t * 1.7 + 1.0));
+  vec2 b = 0.28 * vec2(cos(t * 0.9 + 2.0), sin(t * 2.1));
+  vec3 col = vec3(1.0, 0.35, 0.6) * smoothstep(0.045, 0.0, length(p - a))
+           + vec3(0.3, 0.8, 1.0) * smoothstep(0.035, 0.0, length(p - b));
+  fragColor = vec4(col, 1.0);
+}
+`
+
+const TOUCH_LIGHT_GLSL = `// Touch the Light: iMouse from a drag on the Output preview, in Shadertoy's format.
+// xy = where you are dragging, |zw| = where you pressed, z > 0 while held.
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  float aspect = iResolution.x / iResolution.y;
+  vec2 p = vec2(fragCoord.x / iResolution.y, fragCoord.y / iResolution.y);
+  // iMouse is all zero until the first press: rest in the middle.
+  vec2 m = iMouse.xy == vec2(0.0) ? vec2(0.5 * aspect, 0.5) : iMouse.xy / iResolution.y;
+  vec2 press = abs(iMouse.zw) / iResolution.y;
+  float held = step(0.0, iMouse.z) * step(0.001, abs(iMouse.z));
+
+  float d = length(p - m);
+  vec3 col = vec3(0.02, 0.03, 0.07) + vec3(1.0, 0.72, 0.38) * (0.035 / (d + 0.02));
+  // While held, rings travel out from where the press began.
+  float r = length(p - press);
+  float ring = sin(r * 40.0 - iTime * 8.0) * 0.5 + 0.5;
+  col += held * vec3(0.25, 0.55, 1.0) * pow(ring, 12.0) * smoothstep(0.6, 0.0, r);
+  fragColor = vec4(col, 1.0);
+}
+`
+
 const SEED_BAND_GLSL = `// Seed Band: a synthwave horizon that plays along. Kick pumps the sun and grid, snare flashes
 // the scanlines, the lead note sets the hue and the section's intensity opens the sky.
 uniform float u_kick;
@@ -301,6 +333,22 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 }`
 
 const YOLO_ONNX = 'https://huggingface.co/onnx-community/yolov10s/resolve/main/onnx/model.onnx'
+
+const CRUSH = `// A bitcrusher and ring modulator. P1: crush (0 clean, 1 = two bits). P2: ring-mod speed.
+function process(input, output, params) {
+  const step = Math.pow(2, 12 - params.p1 * 10)
+  const hz = params.p2 * 400
+  const st = params.state
+  st.phase = st.phase ?? 0
+  for (let i = 0; i < output[0].length; i++) {
+    const ring = hz > 1 ? Math.sin(st.phase) : 1
+    st.phase += (2 * Math.PI * hz) / params.sampleRate
+    for (let ch = 0; ch < output.length; ch++) {
+      output[ch][i] = Math.round(input[ch][i] * ring * step) / step
+    }
+  }
+  if (st.phase > 1e6) st.phase %= 2 * Math.PI
+}`
 
 export const gallerySnippets: FlowSnippet[] = [
   {
@@ -603,6 +651,461 @@ export const gallerySnippets: FlowSnippet[] = [
       'sn-9.time > sn-10.value',
       'sn-10.result > sn-3.u_rotation',
     ),
+  },
+  {
+    id: 'restless-shapes',
+    name: 'Restless Shapes',
+    description: 'A shape that wanders in fits and starts: Chance thins a pulse, Repeat ratchets it, a random walk moves the shape, and a looping Cue List scripts its size; Histogram shows where it has been',
+    category: 'logic',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['chance', 'repeat', 'random', 'cue-list', 'histogram', 'shape-texture', 'feedback'],
+    nodes: [
+      node('rs-1', 'interval', 0, 0, { interval: 250 }),
+      node('rs-2', 'chance', 340, 0, { probability: 0.6 }),
+      node('rs-3', 'repeat', 680, 0, { count: 3, spacing: 70 }),
+      node('rs-4', 'random', 1020, 0, { kind: 'walk', min: 0.1, max: 0.9, step: 0.08, mode: 'on-trigger' }),
+      node('rs-5', 'cue-list', 680, 420, { autoplay: true, loop: true, length: 12, cues: '# time  name  size\n0:00  calm   0.05\n0:04  busy   0.12\n0:08  burst  0.25' }),
+      node('rs-6', 'shape-texture', 1360, 0, { u_shape: 'polygon', u_sides: 5, u_fill_color: [0.3, 0.8, 1] }),
+      node('rs-7', 'feedback', 1700, 0, { u_amount: 0.94, u_zoom: 1.004, u_hue: 1.5 }),
+      node('rs-8', 'main-output', 2040, 0),
+      node('rs-9', 'histogram', 1360, 420, { bins: 8, min: 0.1, max: 0.9, window: 200, sample: 'on-trigger' }),
+      node('rs-10', 'monitor', 1700, 420, { label: 'Where it has been' }),
+    ],
+    edges: wires(
+      'rs-1.trigger > rs-2.trigger',
+      'rs-2.yes > rs-3.trigger',
+      'rs-3.trigger > rs-4.trigger',
+      'rs-4.result > rs-6.u_pos_x',
+      'rs-5.value > rs-6.u_size',
+      'rs-6.texture > rs-7.source',
+      'rs-7.texture > rs-8.texture',
+      'rs-4.result > rs-9.value',
+      'rs-3.trigger > rs-9.trigger',
+      'rs-9.counts > rs-10.value',
+    ),
+  },
+  {
+    id: 'pattern-garden',
+    name: 'Pattern Garden',
+    description: 'A melody written as text plays over a bed of pink noise; each note moves a glowing shape across the screen, it swells with every note and fades (Audio Analyzer\'s new Attack and Release), each detected onset jumps it to a new height, and Key Detect names the key it hears. Edit the pattern while it plays',
+    category: 'audio',
+    persona: 'Music & sound',
+    relatedNodes: ['note-pattern', 'mixer', 'audio-noise', 'audio-features', 'audio-analyzer', 'key-detect', 'synth', 'shape-texture', 'feedback'],
+    nodes: [
+      node('pg-1', 'metronome', 0, 0, { bpm: 112 }),
+      node('pg-2', 'note-pattern', 340, 0, { pattern: 'c4 [e4 g4] c5 <a4 f4> g4 [e4 c4] <d4 b3> c4' }),
+      node('pg-3', 'synth', 680, 0, { volume: -14, release: 0.6 }),
+      node('pg-4', 'audio-noise', 680, 420, { color: 'pink', level: 0.06 }),
+      node('pg-5', 'mixer', 1020, 0, { level_b: 0.5 }),
+      node('pg-6', 'audio-output', 1360, 0),
+      node('pg-7', 'audio-features', 1360, 420),
+      node('pg-8', 'map-range', 1700, 0, { inMin: -60, inMax: -18, outMin: 0.03, outMax: 0.28 }),
+      node('pg-17', 'clamp', 2040, 0, { min: 0.03, max: 0.28 }),
+      node('pg-15', 'audio-analyzer', 1360, 1260, { attack: 0.01, release: 0.5 }),
+      node('pg-16', 'random', 1700, 420, { min: 0.2, max: 0.8, mode: 'on-trigger' }),
+      node('pg-9', 'map-range', 1020, 840, { inMin: 58, inMax: 73, outMin: 0.15, outMax: 0.85 }),
+      node('pg-10', 'shape-texture', 2040, 420, { u_shape: 'circle', u_softness: 0.08, u_fill_color: [0.4, 1, 0.7] }),
+      node('pg-11', 'feedback', 2380, 420, { u_amount: 0.95, u_zoom: 1.006, u_hue: 1 }),
+      node('pg-12', 'main-output', 2720, 420),
+      node('pg-13', 'key-detect', 1360, 840, { window: 8 }),
+      node('pg-14', 'monitor', 1700, 840, { label: 'Key it hears' }),
+    ],
+    edges: wires(
+      'pg-1.beat > pg-2.step',
+      'pg-2.note > pg-3.note',
+      'pg-2.trigger > pg-3.trigger',
+      'pg-3.audio > pg-5.a',
+      'pg-4.audio > pg-5.b',
+      'pg-5.audio > pg-6.audio',
+      'pg-3.audio > pg-7.audio',
+      'pg-3.audio > pg-15.audio',
+      'pg-15.level > pg-8.value',
+      'pg-8.result > pg-17.value',
+      'pg-17.result > pg-10.u_size',
+      'pg-7.onset > pg-16.trigger',
+      'pg-16.result > pg-10.u_pos_y',
+      'pg-2.note > pg-9.value',
+      'pg-9.result > pg-10.u_pos_x',
+      'pg-10.texture > pg-11.source',
+      'pg-11.texture > pg-12.texture',
+      'pg-3.audio > pg-13.audio',
+      'pg-13.key > pg-14.value',
+    ),
+  },
+  {
+    id: 'year-of-weather',
+    name: 'A Year of Weather',
+    description: 'Hear a year of temperatures: a table of monthly averages (sample data for a temperate city) plays as a melody, one month per beat, higher when warmer; a sliding window shows the last three months',
+    category: 'data',
+    persona: 'Data & network',
+    relatedNodes: ['csv', 'split', 'batch', 'object-get', 'map-range', 'synth', 'metronome'],
+    nodes: [
+      node('yw-1', 'csv', 0, 0, { text: 'month,temp\nJan,3\nFeb,4\nMar,8\nApr,12\nMay,16\nJun,20\nJul,23\nAug,22\nSep,18\nOct,13\nNov,7\nDec,4' }),
+      node('yw-2', 'metronome', 0, 420, { bpm: 90 }),
+      node('yw-3', 'split', 340, 0, { loop: true }),
+      node('yw-4', 'object-get', 680, 0, { defaultPath: 'temp' }),
+      node('yw-5', 'map-range', 1020, 0, { inMin: 0, inMax: 25, outMin: 48, outMax: 79 }),
+      node('yw-6', 'synth', 1360, 0, { volume: -12, release: 0.5 }),
+      node('yw-7', 'audio-output', 1700, 0),
+      node('yw-8', 'object-get', 680, 420, { defaultPath: 'month' }),
+      node('yw-9', 'monitor', 1020, 420, { label: 'Month' }),
+      node('yw-10', 'batch', 1020, 840, { size: 3, overlap: 2 }),
+      node('yw-11', 'monitor', 1360, 840, { label: 'Last three months' }),
+    ],
+    edges: wires(
+      'yw-1.rows > yw-3.array',
+      'yw-2.beat > yw-3.next',
+      'yw-3.item > yw-4.object',
+      'yw-4.value > yw-5.value',
+      'yw-5.result > yw-6.note',
+      'yw-3.trigger > yw-6.trigger',
+      'yw-6.audio > yw-7.audio',
+      'yw-3.item > yw-8.object',
+      'yw-8.value > yw-9.value',
+      'yw-4.value > yw-10.item',
+      'yw-3.trigger > yw-10.add',
+      'yw-10.batch > yw-11.value',
+    ),
+  },
+  {
+    id: 'crushed-strings',
+    name: 'Crushed Strings',
+    description: 'A synth riff through your own DSP: an Audio Code bitcrusher and ring modulator, written in a dozen lines of JavaScript, swept by two slow LFOs; Loudness reads the result in LUFS',
+    category: 'audio',
+    persona: 'Music & sound',
+    relatedNodes: ['audio-code', 'note-pattern', 'lfo', 'loudness', 'synth'],
+    nodes: [
+      node('cs-1', 'metronome', 0, 0, { bpm: 128 }),
+      node('cs-2', 'note-pattern', 340, 0, { pattern: 'c3 c3 [eb3 g3] c4 ~ bb2 <f3 g3> ~' }),
+      node('cs-3', 'synth', 680, 0, { volume: -10, release: 0.2 }),
+      node('cs-4', 'audio-code', 1020, 0, { code: CRUSH }),
+      node('cs-5', 'lfo', 680, 420, { frequency: 0.1, amplitude: 0.5, offset: 0.5 }),
+      node('cs-6', 'lfo', 680, 840, { frequency: 0.03, amplitude: 0.5, offset: 0.5 }),
+      node('cs-7', 'audio-output', 1700, 0),
+      node('cs-8', 'loudness', 1700, 420),
+      node('cs-9', 'monitor', 2040, 420, { label: 'Short-term LUFS' }),
+    ],
+    edges: wires(
+      'cs-1.beat > cs-2.step',
+      'cs-2.note > cs-3.note',
+      'cs-2.trigger > cs-3.trigger',
+      'cs-3.audio > cs-4.audio',
+      'cs-5.value > cs-4.p1',
+      'cs-6.value > cs-4.p2',
+      'cs-4.audio > cs-7.audio',
+      'cs-4.audio > cs-8.audio',
+      'cs-8.shortTerm > cs-9.value',
+    ),
+  },
+  {
+    id: 'loop-station',
+    name: 'Loop Station',
+    description: 'An arpeggio that records itself: the Looper captures four bars of the chord progression, snapped to the Metronome, and plays them back under the live part. Change the pattern text and play a new line over your own loop',
+    category: 'audio',
+    persona: 'Music & sound',
+    relatedNodes: ['looper', 'note-pattern', 'metronome', 'counter', 'compare', 'gate', 'mixer', 'loudness'],
+    nodes: [
+      node('ls-1', 'metronome', 0, 0, { bpm: 100, beatsPerBar: 4 }),
+      node('ls-2', 'note-pattern', 340, 0, { pattern: '<[c4 e4 g4 e4] [a3 c4 e4 c4] [f3 a3 c4 a3] [g3 b3 d4 b3]>' }),
+      node('ls-3', 'synth', 680, 0, { volume: -14, release: 0.3 }),
+      node('ls-4', 'looper', 1020, 0),
+      node('ls-5', 'counter', 340, 420, { min: 0, max: 1000 }),
+      node('ls-6', 'compare', 680, 420, { operator: '==', b: 1 }),
+      node('ls-7', 'compare', 680, 840, { operator: '==', b: 5 }),
+      node('ls-8', 'or', 1020, 840),
+      node('ls-14', 'gate', 1020, 420, { whenClosed: 'block' }),
+      node('ls-9', 'mixer', 1360, 0, { level_b: 0.9 }),
+      node('ls-10', 'audio-output', 1700, 0),
+      node('ls-11', 'monitor', 1360, 420, { label: 'Looper' }),
+      node('ls-12', 'loudness', 1700, 420),
+      node('ls-13', 'monitor', 2040, 420, { label: 'Integrated LUFS' }),
+    ],
+    edges: wires(
+      'ls-1.beat > ls-2.step',
+      'ls-2.note > ls-3.note',
+      'ls-2.trigger > ls-3.trigger',
+      'ls-3.audio > ls-4.audio',
+      'ls-1.bar > ls-4.bar',
+      'ls-1.bar > ls-5.increment',
+      'ls-5.count > ls-6.a',
+      'ls-5.count > ls-7.a',
+      'ls-6.result > ls-8.a',
+      'ls-7.result > ls-8.b',
+      'ls-1.bar > ls-14.value',
+      'ls-8.result > ls-14.gate',
+      'ls-14.result > ls-4.record',
+      'ls-3.audio > ls-9.a',
+      'ls-4.audio > ls-9.b',
+      'ls-9.audio > ls-10.audio',
+      'ls-4.state > ls-11.value',
+      'ls-9.audio > ls-12.audio',
+      'ls-12.integrated > ls-13.value',
+    ),
+  },
+  {
+    id: 'gif-maker',
+    name: 'GIF Maker',
+    description: 'Press Play and it records three seconds of swirling visuals, turns them into a GIF with FFmpeg (a proper two-pass palette), and saves it to a file you choose: press Choose file… on Save File once first',
+    category: 'ffmpeg',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['record-video', 'ffmpeg-convert', 'ffmpeg-probe', 'file-save', 'start', 'delay', 'noise-texture', 'feedback'],
+    nodes: [
+      node('gm-1', 'noise-texture', 0, 0, { u_scale: 2.5, u_speed: 0.8 }),
+      node('gm-2', 'image-fx-color-map', 340, 0, { palette: 'fire', u_repeat: 1.5 }),
+      node('gm-3', 'feedback', 680, 0, { u_amount: 0.9, u_zoom: 1.01, u_hue: 1 }),
+      node('gm-4', 'main-output', 1020, 0),
+      node('gm-5', 'start', 0, 420),
+      node('gm-6', 'delay', 340, 420, { delay: 3000 }),
+      node('gm-7', 'record-video', 1020, 420, { autoDownload: false, sound: false }),
+      node('gm-8', 'ffmpeg-convert', 1360, 420, { preset: 'gif', width: 320, fps: 12 }),
+      node('gm-9', 'file-save', 1700, 420, { fileName: 'latch.gif' }),
+      node('gm-10', 'ffmpeg-probe', 1700, 840),
+      node('gm-11', 'monitor', 2040, 840, { label: 'GIF length (s)' }),
+    ],
+    edges: wires(
+      'gm-1.texture > gm-2.source',
+      'gm-2.texture > gm-3.source',
+      'gm-3.texture > gm-4.texture',
+      'gm-3.texture > gm-7.texture',
+      'gm-5.trigger > gm-7.record',
+      'gm-5.trigger > gm-6.value',
+      'gm-6.value > gm-7.stop',
+      'gm-7.take > gm-8.source',
+      'gm-8.file > gm-9.data',
+      'gm-8.done > gm-9.save',
+      'gm-8.file > gm-10.source',
+      'gm-10.duration > gm-11.value',
+    ),
+  },
+  {
+    id: 'orbiting-sound',
+    name: 'Orbiting Sound',
+    description: 'Put on headphones: a wash of pink noise circles your head, in front, to the side, behind, through the 3D Panner driven by two slow LFOs a quarter-turn apart, while a dot on screen shows where it is',
+    category: 'audio',
+    persona: 'Music & sound',
+    relatedNodes: ['panner-3d', 'audio-noise', 'lfo', 'map-range', 'shape-texture'],
+    nodes: [
+      node('os-1', 'audio-noise', 0, 0, { color: 'pink', level: 0.25 }),
+      node('os-2', 'lfo', 0, 420, { frequency: 0.12, amplitude: 3, offset: 0 }),
+      node('os-3', 'lfo', 0, 840, { frequency: 0.12, amplitude: 3, offset: 0, phase: 0.25 }),
+      node('os-4', 'panner-3d', 340, 0, { model: 'HRTF', refDistance: 3 }),
+      node('os-5', 'audio-output', 680, 0, { volume: -10 }),
+      node('os-6', 'map-range', 340, 420, { inMin: -3, inMax: 3, outMin: 0.15, outMax: 0.85 }),
+      node('os-7', 'map-range', 340, 840, { inMin: -3, inMax: 3, outMin: 0.85, outMax: 0.15 }),
+      node('os-8', 'shape-texture', 680, 420, { u_shape: 'circle', u_size: 0.06, u_softness: 0.05, u_fill_color: [0.6, 0.9, 1] }),
+      node('os-9', 'feedback', 1020, 420, { u_amount: 0.93, u_zoom: 1, u_hue: 0.5 }),
+      node('os-10', 'main-output', 1360, 420),
+    ],
+    edges: wires(
+      'os-1.audio > os-4.audio',
+      'os-2.value > os-4.x',
+      'os-3.value > os-4.z',
+      'os-4.audio > os-5.audio',
+      'os-2.value > os-6.value',
+      'os-3.value > os-7.value',
+      'os-6.result > os-8.u_pos_x',
+      'os-7.result > os-8.u_pos_y',
+      'os-8.texture > os-9.source',
+      'os-9.texture > os-10.texture',
+    ),
+  },
+  {
+    id: 'show-guardian',
+    name: 'Show Guardian',
+    description: 'An installation that survives a dead camera: Catch Errors notices when the Webcam fails, a Switch cuts to a generated fallback visual so the screen never goes black, and Store remembers the last failure across restarts for whoever checks on it',
+    category: 'logic',
+    persona: 'Showcase',
+    requires: ['camera'],
+    relatedNodes: ['catch-errors', 'store', 'switch', 'webcam', 'noise-texture', 'compare'],
+    nodes: [
+      node('sg-1', 'webcam', 0, 0),
+      node('sg-2', 'noise-texture', 0, 420, { u_scale: 3, u_speed: 0.5 }),
+      node('sg-3', 'catch-errors', 0, 840, { nodes: 'webcam' }),
+      node('sg-4', 'compare', 340, 840, { operator: '>', b: 0 }),
+      node('sg-5', 'switch', 680, 0),
+      node('sg-6', 'feedback', 1020, 0, { u_amount: 0.8, u_zoom: 1, u_hue: 0.2 }),
+      node('sg-7', 'main-output', 1360, 0, { keepAwake: true }),
+      node('sg-8', 'store', 680, 840, { key: 'last-camera-failure', scope: 'flow' }),
+      node('sg-9', 'monitor', 1020, 840, { label: 'Last camera failure' }),
+    ],
+    edges: wires(
+      'sg-3.active > sg-4.a',
+      'sg-4.result > sg-5.condition',
+      'sg-2.texture > sg-5.true',
+      'sg-1.texture > sg-5.false',
+      'sg-5.result > sg-6.source',
+      'sg-6.texture > sg-7.texture',
+      'sg-3.message > sg-8.value',
+      'sg-3.trigger > sg-8.set',
+      'sg-8.value > sg-9.value',
+    ),
+  },
+  {
+    id: 'show-settings-yaml',
+    name: 'Show Settings in YAML',
+    description: 'A show configured from a readable block of YAML: the tempo, the size of the glow and a list of words to cycle through. Edit the text and the show follows; keep a copy as your show file',
+    category: 'data',
+    persona: 'Data & network',
+    relatedNodes: ['yaml', 'object-get', 'split', 'metronome', 'shape-texture', 'feedback'],
+    nodes: [
+      node('sy-1', 'yaml', 0, 0, { text: '# Show settings\nbpm: 72\nglow: 0.22\nwords:\n  - drift\n  - glow\n  - bloom\n  - fade' }),
+      node('sy-2', 'object-get', 340, 0, { defaultPath: 'bpm' }),
+      node('sy-3', 'object-get', 340, 420, { defaultPath: 'glow' }),
+      node('sy-4', 'object-get', 340, 840, { defaultPath: 'words' }),
+      node('sy-5', 'metronome', 680, 0),
+      node('sy-6', 'split', 1020, 840, { loop: true }),
+      node('sy-7', 'monitor', 1360, 840, { label: 'Word' }),
+      node('sy-8', 'shape-texture', 680, 420, { u_shape: 'circle', u_softness: 0.2, u_fill_color: [1, 0.7, 0.3] }),
+      node('sy-9', 'feedback', 1020, 420, { u_amount: 0.92, u_zoom: 1.01, u_hue: 1 }),
+      node('sy-10', 'main-output', 1360, 420),
+    ],
+    edges: wires(
+      'sy-1.data > sy-2.object',
+      'sy-1.data > sy-3.object',
+      'sy-1.data > sy-4.object',
+      'sy-2.value > sy-5.bpm',
+      'sy-3.value > sy-8.u_size',
+      'sy-4.value > sy-6.array',
+      'sy-5.beat > sy-6.next',
+      'sy-6.item > sy-7.value',
+      'sy-8.texture > sy-9.source',
+      'sy-9.texture > sy-10.texture',
+    ),
+  },
+  {
+    id: 'hardware-sketch',
+    name: 'Hardware Sketch',
+    description: 'A microcontroller running CONDUYT firmware in both directions: a potentiometer on A0 grows and shrinks a shape on screen while an LFO breathes an LED on pin 9. Press Choose board… once',
+    category: 'connectivity',
+    persona: 'Hardware',
+    requires: ['hardware'],
+    relatedNodes: ['conduyt-board', 'lfo', 'map-range', 'shape-texture', 'feedback'],
+    nodes: [
+      node('hs-1', 'lfo', 0, 0, { frequency: 0.25, amplitude: 127, offset: 128 }),
+      node('hs-2', 'conduyt-board', 340, 0, { outPin: 9, outMode: 'pwm', inPin: 'A0', inMode: 'analog' }),
+      node('hs-3', 'map-range', 680, 0, { inMin: 0, inMax: 1, outMin: 0.03, outMax: 0.4 }),
+      node('hs-4', 'shape-texture', 1020, 0, { u_shape: 'polygon', u_sides: 6, u_fill_color: [0.4, 1, 0.8] }),
+      node('hs-5', 'feedback', 1360, 0, { u_amount: 0.9, u_zoom: 1.005, u_hue: 0.8 }),
+      node('hs-6', 'main-output', 1700, 0),
+      node('hs-7', 'monitor', 680, 420, { label: 'Board' }),
+    ],
+    edges: wires(
+      'hs-1.value > hs-2.out',
+      'hs-2.inNorm > hs-3.value',
+      'hs-3.result > hs-4.u_size',
+      'hs-4.texture > hs-5.source',
+      'hs-5.texture > hs-6.texture',
+      'hs-2.board > hs-7.value',
+    ),
+  },
+  {
+    id: 'stream-deck-synth',
+    name: 'Stream Deck Synth',
+    description: 'An Elgato Stream Deck as a glowing keyboard: each key plays a note of a scale (top left is the lowest) and the keys light up in a rainbow listed in YAML. Press Choose Stream Deck… once',
+    category: 'inputs',
+    persona: 'Hardware',
+    requires: ['hardware'],
+    relatedNodes: ['stream-deck', 'yaml', 'scale-quantize', 'synth', 'map-range'],
+    nodes: [
+      node('sd-1', 'stream-deck', 0, 0),
+      node('sd-2', 'yaml', 0, 840, { text: '# One colour per key, top left first\n- "#ff3b30"\n- "#ff9500"\n- "#ffcc00"\n- "#34c759"\n- "#00c7be"\n- "#30b0c7"\n- "#007aff"\n- "#5856d6"\n- "#af52de"\n- "#ff2d55"\n- "#a2845e"\n- "#8e8e93"\n- "#ff6482"\n- "#64d2ff"\n- "#ffd60a"' }),
+      node('sd-3', 'map-range', 340, 0, { inMin: 0, inMax: 14, outMin: 48, outMax: 72 }),
+      node('sd-4', 'scale-quantize', 680, 0),
+      node('sd-5', 'synth', 1020, 0, { volume: -12, release: 0.8 }),
+      node('sd-6', 'audio-output', 1360, 0),
+    ],
+    edges: wires(
+      'sd-2.data > sd-1.colors',
+      'sd-1.key > sd-3.value',
+      'sd-3.result > sd-4.note',
+      'sd-4.note > sd-5.note',
+      'sd-1.down > sd-5.trigger',
+      'sd-5.audio > sd-6.audio',
+    ),
+  },
+  {
+    id: 'light-painter',
+    name: 'Light Painter',
+    description: 'Drag on the output to paint glowing, colour-shifting trails; the canvas wipes itself every minute and the screen stays awake for an installation',
+    category: 'visual',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['pointer', 'shape-texture', 'feedback', 'clock', 'main-output'],
+    nodes: [
+      node('lp-1', 'pointer', 0, 0),
+      node('lp-2', 'shape-texture', 340, 0, { u_size: 0.06, u_softness: 0.04, u_fill_color: [1, 0.55, 0.15] }),
+      node('lp-3', 'feedback', 680, 0, { u_amount: 0.97, u_zoom: 1.003, u_hue: 2 }),
+      node('lp-4', 'main-output', 1020, 0, { keepAwake: true }),
+      node('lp-5', 'clock', 340, 420),
+    ],
+    edges: wires(
+      'lp-1.x > lp-2.u_pos_x',
+      'lp-1.y > lp-2.u_pos_y',
+      'lp-2.texture > lp-3.source',
+      'lp-3.texture > lp-4.texture',
+      'lp-5.minuteTick > lp-3.reset',
+    ),
+  },
+  {
+    id: 'neon-static',
+    name: 'Neon Static',
+    description: 'Drifting noise recoloured through an ice palette, blooming with glow on a curved CRT with film grain; Analyze Image reports how bright the screen is',
+    category: 'visual',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['noise-texture', 'image-fx-color-map', 'image-fx-glow', 'image-fx-crt', 'image-fx-film-grain', 'analyze-image', 'monitor', 'main-output'],
+    nodes: [
+      node('ns-1', 'noise-texture', 0, 0, { u_scale: 3, u_speed: 0.6 }),
+      node('ns-2', 'image-fx-color-map', 340, 0, { palette: 'ice', u_repeat: 2 }),
+      node('ns-3', 'image-fx-glow', 680, 0, { u_threshold: 0.55, u_intensity: 1.5 }),
+      node('ns-4', 'image-fx-crt', 1020, 0),
+      node('ns-5', 'image-fx-film-grain', 1360, 0, { u_amount: 0.08 }),
+      node('ns-6', 'main-output', 1700, 0),
+      node('ns-7', 'analyze-image', 1700, 320),
+      node('ns-8', 'monitor', 2040, 320, { label: 'Screen brightness' }),
+    ],
+    edges: wires(
+      'ns-1.texture > ns-2.source',
+      'ns-2.texture > ns-3.source',
+      'ns-3.texture > ns-4.source',
+      'ns-4.texture > ns-5.source',
+      'ns-5.texture > ns-6.texture',
+      'ns-5.texture > ns-7.source',
+      'ns-7.brightness > ns-8.value',
+    ),
+  },
+  {
+    id: 'echo-tunnel',
+    name: 'Echo Tunnel',
+    description: 'Two dots orbit; a Frame Delay echoes them half a second late, and Feedback spins the trails into a tunnel that drifts through the colours',
+    category: 'visual',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['shader', 'frame-delay', 'blend', 'feedback', 'main-output'],
+    nodes: [
+      node('et-1', 'shader', 0, 0, { preset: 'custom', code: ORBIT_DOTS_GLSL }),
+      node('et-2', 'frame-delay', 340, 160, { frames: 30 }),
+      node('et-3', 'blend', 680, 0, { mode: 'screen', mix: 0.7 }),
+      node('et-4', 'feedback', 1020, 0, { u_amount: 0.93, u_zoom: 1.02, u_rotate: 1.5, u_hue: 4 }),
+      node('et-5', 'main-output', 1360, 0),
+    ],
+    edges: wires(
+      'et-1.texture > et-2.source',
+      'et-1.texture > et-3.a',
+      'et-2.texture > et-3.b',
+      'et-3.texture > et-4.source',
+      'et-4.texture > et-5.texture',
+    ),
+  },
+  {
+    id: 'touch-the-light',
+    name: 'Touch the Light',
+    description: 'Drag on the Output to move a light; hold to send rings out from where you pressed. A shader reading iMouse, the same as on Shadertoy, from the mouse, a pen or a finger',
+    category: 'visual',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['shader', 'main-output'],
+    nodes: [
+      node('tl-1', 'shader', 0, 0, { preset: 'custom', code: TOUCH_LIGHT_GLSL }),
+      node('tl-2', 'main-output', 340, 0),
+    ],
+    edges: wires('tl-1.texture > tl-2.texture'),
   },
   {
     id: 'signal-decay',

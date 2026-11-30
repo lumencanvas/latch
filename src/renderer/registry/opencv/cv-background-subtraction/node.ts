@@ -6,7 +6,7 @@ const definition: NodeDefinition = {
   id: 'cv-background-subtraction',
   name: 'CV Background Subtraction',
   version: '1.0.0',
-  category: 'visual',
+  category: 'opencv',
   description: 'Isolate moving foreground from a static background (OpenCV.js MOG2)',
   icon: 'layers',
   platforms: ['web', 'electron'],

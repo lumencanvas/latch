@@ -18,6 +18,7 @@ const definition: NodeDefinition = {
     { id: 'decrement', type: 'trigger', label: 'Decrement' },
     { id: 'reset', type: 'trigger', label: 'Reset' },
     { id: 'set', type: 'number', label: 'Set Value' },
+    { id: 'step', type: 'number', label: 'Step', description: 'Overrides the Step control: wire a changing value to add it on each Increment (an accumulator)' },
   ],
   outputs: [
     { id: 'count', type: 'number', label: 'Count' },
@@ -31,13 +32,14 @@ const definition: NodeDefinition = {
     { id: 'step', type: 'number', label: 'Step', default: 1 },
     { id: 'wrap', type: 'toggle', label: 'Wrap Around', default: false },
   ],
-  tags: ['counter', 'count', 'increment', 'decrement'],
+  tags: ['counter', 'count', 'increment', 'decrement', 'accum', 'accumulate', 'sum', 'total'],
   info: {
     overview: 'Maintains a count that responds to increment, decrement, and reset triggers (rising edges), stepping by Step within Min…Max. Set Value jumps the count whenever the wired value changes (clamped to the range), so increments keep working afterwards. The normalized output gives a 0-1 value based on the min/max range. Wrap mode makes the counter loop back to the opposite bound when it exceeds a limit.',
     tips: [
       'Connect a trigger node to increment for a manual step sequencer.',
       'Enable wrap mode and use normalized output to drive cyclic animations.',
       'Wire atMin and atMax to toggle or gate nodes to build conditional logic around boundaries.',
+      'Wire a value into Step and a trigger into Increment to add up amounts (an accumulator); widen Min and Max to fit.',
     ],
     pairsWith: ['trigger', 'gate', 'switch', 'interval'],
   },

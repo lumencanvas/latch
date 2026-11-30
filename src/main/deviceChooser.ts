@@ -1,27 +1,29 @@
 /**
- * Device chooser bridge (Web Bluetooth + Web Serial).
+ * Device chooser bridge (Web Bluetooth, Web Serial, WebHID, and screen capture).
  *
- * Electron has no built-in chooser UI: `navigator.bluetooth.requestDevice()` and
- * `navigator.serial.requestPort()` are cancelled unless the app handles
- * 'select-bluetooth-device' / 'select-serial-port' and calls the callback with a
- * device id. Silently picking the first match is wrong (it connects to whichever
+ * Electron has no built-in chooser UI: `navigator.bluetooth.requestDevice()`,
+ * `navigator.serial.requestPort()` and `navigator.hid.requestDevice()` are cancelled
+ * unless the app handles 'select-bluetooth-device' / 'select-serial-port' /
+ * 'select-hid-device' and calls the callback with a device id. Silently picking the first match is wrong (it connects to whichever
  * device advertised first), so we forward the live device list to a renderer
  * chooser (ElectronDeviceChooser.vue) and wait for the user's pick or cancel.
  *
  * Protocol (main → renderer, channel 'deviceChooser:update'):
- *   { requestId, kind: 'bluetooth' | 'serial', devices: [{ id, name, detail? }] }
+ *   { requestId, kind: 'bluetooth' | 'serial' | 'hid' | 'screen', devices: [{ id, name, detail?, thumbnail? }] }
  *   or { requestId, kind, closed: true } when the request ended on the main side.
  * Renderer → main (invoke 'deviceChooser:respond'): (requestId, deviceId | null).
  */
-import { type WebContents } from 'electron'
-import { handleTrusted } from './security'
+import { desktopCapturer, session, webContents as webContentsModule, type WebContents, type WebFrameMain } from 'electron'
+import { handleTrusted, isTrustedRendererUrl } from './security'
 
-type Kind = 'bluetooth' | 'serial'
+type Kind = 'bluetooth' | 'serial' | 'hid' | 'screen'
 
 interface ChooserDevice {
   id: string
   name: string
   detail?: string
+  /** Screens and windows: a small PNG data URL of what would be shared. */
+  thumbnail?: string
 }
 
 interface Pending {
@@ -29,7 +31,8 @@ interface Pending {
   kind: Kind
   webContents: WebContents
   devices: Map<string, ChooserDevice>
-  callback: (deviceId: string) => void
+  /** `null` cancels; each kind maps that to its own cancel value. */
+  callback: (deviceId: string | null) => void
 }
 
 let nextRequestId = 1
@@ -51,7 +54,7 @@ function settle(deviceId: string | null): void {
   if (!p) return
   pending = null
   try {
-    p.callback(deviceId ?? '')
+    p.callback(deviceId)
   } catch {
     // The underlying Chromium request may already be gone (timeout / page unload).
   }
@@ -63,7 +66,7 @@ function settle(deviceId: string | null): void {
  * 'select-bluetooth-device' as discovery finds devices (same request, new
  * callback), so an update for the same kind + WebContents keeps the request id.
  */
-function upsert(kind: Kind, webContents: WebContents, devices: ChooserDevice[], callback: (id: string) => void): void {
+function upsert(kind: Kind, webContents: WebContents, devices: ChooserDevice[], callback: (id: string | null) => void): void {
   if (pending && (pending.kind !== kind || pending.webContents !== webContents)) settle(null)
   if (!pending) {
     pending = { requestId: nextRequestId++, kind, webContents, devices: new Map(), callback }
@@ -72,6 +75,9 @@ function upsert(kind: Kind, webContents: WebContents, devices: ChooserDevice[], 
   for (const d of devices) pending.devices.set(d.id, d)
   send(pending)
 }
+
+/** Bluetooth and serial cancel with an empty id. */
+const emptyCancels = (callback: (id: string) => void) => (id: string | null) => callback(id ?? '')
 
 function hex4(n: string | number | undefined): string {
   if (n === undefined || n === '') return '????'
@@ -93,6 +99,9 @@ export function attachDeviceChooser(webContents: WebContents): void {
     ses.removeListener('select-serial-port', onSelectSerial)
     ses.removeListener('serial-port-added', onSerialAdded)
     ses.removeListener('serial-port-removed', onSerialRemoved)
+    ses.removeListener('select-hid-device', onSelectHid)
+    ses.removeListener('hid-device-added', onHidAdded)
+    ses.removeListener('hid-device-removed', onHidRemoved)
   })
 
   webContents.on('select-bluetooth-device', (event, deviceList, callback) => {
@@ -101,7 +110,7 @@ export function attachDeviceChooser(webContents: WebContents): void {
       'bluetooth',
       webContents,
       deviceList.map((d) => ({ id: d.deviceId, name: d.deviceName || 'Unnamed device', detail: d.deviceId })),
-      callback
+      emptyCancels(callback)
     )
   })
 
@@ -123,7 +132,7 @@ export function attachDeviceChooser(webContents: WebContents): void {
           .filter(Boolean)
           .join(' · '),
       })),
-      callback
+      emptyCancels(callback)
     )
   }
   const onSerialAdded = (_event: Electron.Event, port: Electron.SerialPort, wc: WebContents): void => {
@@ -139,6 +148,80 @@ export function attachDeviceChooser(webContents: WebContents): void {
   ses.on('select-serial-port', onSelectSerial)
   ses.on('serial-port-added', onSerialAdded)
   ses.on('serial-port-removed', onSerialRemoved)
+
+  // WebHID (Stream Deck and other HID devices). The session events name the asking frame.
+  const ownFrame = (frame: WebFrameMain | null): boolean =>
+    !!frame && webContentsModule.fromFrame(frame) === webContents
+  const onSelectHid = (
+    event: Electron.Event,
+    details: Electron.SelectHidDeviceDetails,
+    callback: (deviceId?: string | null) => void
+  ): void => {
+    if (!ownFrame(details.frame)) return
+    event.preventDefault()
+    // HID cancels with no argument (an empty string would be read as a device id).
+    upsert('hid', webContents, details.deviceList.map(hidDevice), (id) => (id === null ? callback() : callback(id)))
+  }
+  const onHidAdded = (_event: Electron.Event, details: Electron.HidDeviceAddedDetails): void => {
+    if (!ownFrame(details.frame) || pending?.kind !== 'hid') return
+    pending.devices.set(details.device.deviceId, hidDevice(details.device))
+    send(pending)
+  }
+  const onHidRemoved = (_event: Electron.Event, details: Electron.HidDeviceRemovedDetails): void => {
+    if (!ownFrame(details.frame) || pending?.kind !== 'hid') return
+    pending.devices.delete(details.device.deviceId)
+    send(pending)
+  }
+  ses.on('select-hid-device', onSelectHid)
+  ses.on('hid-device-added', onHidAdded)
+  ses.on('hid-device-removed', onHidRemoved)
+}
+
+function hidDevice(d: Electron.HIDDevice): ChooserDevice {
+  return {
+    id: d.deviceId,
+    name: d.name || 'HID device',
+    detail: [`USB ${hex4(d.vendorId)}:${hex4(d.productId)}`, d.serialNumber].filter(Boolean).join(' · '),
+  }
+}
+
+/**
+ * Screen capture (`getDisplayMedia`): Electron grants nothing unless the session's handler
+ * names a source, so list screens and windows in the renderer chooser and share only the
+ * one picked. Only our own top-level frame, during a click, may ask; anything else, or a
+ * cancel, shares nothing. System audio is offered only where Electron supports it (Windows).
+ */
+export function installDisplayMediaPicker(): void {
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    const deny = () => callback({})
+    const frame = request.frame
+    if (!frame || frame.parent !== null || !isTrustedRendererUrl(frame.url) || !request.userGesture) return deny()
+    const owner = webContentsModule.fromFrame(frame)
+    if (!owner || owner.isDestroyed()) return deny()
+
+    desktopCapturer
+      .getSources({ types: ['screen', 'window'], thumbnailSize: { width: 240, height: 135 }, fetchWindowIcons: false })
+      .then((sources) => {
+        const byId = new Map(sources.map((src) => [src.id, src]))
+        const audio = request.audioRequested && process.platform === 'win32' ? ('loopback' as const) : undefined
+        upsert(
+          'screen',
+          owner,
+          sources.map((src) => ({
+            id: src.id,
+            name: src.name || (src.display_id ? 'Screen' : 'Window'),
+            detail: src.display_id ? 'Screen' : 'Window',
+            thumbnail: src.thumbnail.isEmpty() ? undefined : src.thumbnail.toDataURL(),
+          })),
+          (id) => {
+            const src = id === null ? undefined : byId.get(id)
+            if (!src) return deny()
+            callback(audio ? { video: src, audio } : { video: src })
+          }
+        )
+      })
+      .catch(deny)
+  })
 }
 
 let ipcRegistered = false

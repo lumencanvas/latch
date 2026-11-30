@@ -7,9 +7,11 @@
 
 ---
 
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
+
 ## Main Output
 
-Final output viewer with large preview.
+Final output viewer with large preview
 
 ### Info
 
@@ -18,26 +20,36 @@ Displays the final texture output as a large preview. Use this as the terminal n
 **Tips:**
 - Only one Main Output is needed per flow since additional instances will overwrite each other.
 - Connect a blend node before this to layer multiple texture sources together.
+- Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy's format. Move the node by its header.
+- Under the preview: record, keep the screen awake, Fullscreen (the output alone, Esc to leave) and Perform (the output beside the Control Panel, fullscreen, Esc to return).
 
-**Works well with:** Shader, Blend, Webcam, Texture Display, Render 3D
+**Works well with:** [Shader](./visual.md#shader), [Blend](./visual.md#blend), [Webcam](./inputs.md#webcam), [Texture Display](./visual.md#texture-display), [Render 3D](./3d.md#render-3d)
 
 | Property | Value |
 |----------|-------|
 | **ID** | `main-output` |
 | **Icon** | `monitor-play` |
 | **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | main output, output, screen, projector, display, render, final, master, preview |
 
 ### Inputs
+
 | Port | Type | Description |
 |------|------|-------------|
-| `texture` | `texture` | Texture to display |
+| `texture` | `texture` | Texture |
 
 ### Outputs
-*None*
+
+None.
 
 ### Controls
-*None*
 
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `keepAwake` | `toggle` | `false` |  | Keep screen awake: Stop the display sleeping while the flow plays (installations, kiosks). Not in the desktop app. |
+
+<!-- notes: main-output -->
 ### Custom UI
 This node has a custom Vue component (`MainOutputNode.vue`) that provides:
 - Large preview canvas
@@ -73,8 +85,212 @@ Connect any texture-producing node to the Main Output to see the final result:
 ```
 
 The Main Output node is typically the terminus of visual processing chains. Only one Main Output should generally be active in a flow, though multiple can exist for A/B comparison during development.
+<!-- /notes -->
 
 ---
+
+## Output Window
+
+Shows a texture in its own window: on another screen, a projector or a second monitor.
+
+### Info
+
+Opens a window showing whatever is wired into Texture, for a projector, a second monitor or a big screen. Click Open window; choose Another screen to place it on a different display (the browser asks once to see your screens). With Fullscreen on it fills the screen: in the desktop app straight away, in a browser double-click the window or press F to hide the browser frame. The window keeps going when the editor is covered or minimised, survives Stop, and closes when you close it, delete the node, or close LATCH. Use several Output Window nodes for several screens.
+
+**Tips:**
+- Wire the same texture into Main Output and an Output Window to watch a preview while the audience sees the window.
+- Touches and the mouse over the window steer shaders, like the Main Output preview does.
+- On a projector, turn on Keep screen awake so the display never sleeps mid-show.
+
+**Works well with:** [Main Output](#main-output), [Record Video](#record-video), [Feedback FX](./visual.md#feedback-fx), [Shader](./visual.md#shader)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `output-window` |
+| **Icon** | `app-window` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | output, window, projector, second screen, monitor, fullscreen, display, window top, perform, installation, multi-screen |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `open` | `boolean` | Open: The window is open |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `display` | `select` | `same` | `same`, `other` | Display: Where the window opens. Another screen asks the browser for permission to see your screens the first time. |
+| `fullscreen` | `toggle` | `true` |  | Fullscreen: Fill the screen. In a browser, double-click the window (or press F) to hide the browser frame too. |
+| `keepAwake` | `toggle` | `true` |  | Keep screen awake: Stop the display sleeping while the window is open |
+
+---
+
+## Record Audio
+
+Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV.
+
+### Info
+
+Records sound to a file: everything LATCH plays, or whatever is wired into Audio. Compressed is small and plays anywhere; WAV is lossless for editing. Audio must be running (press Play on a flow that makes sound, or any audio node). A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech; Bellows Speak can) and the emulator's.
+
+**Tips:**
+- Wire a single instrument into Audio to record it on its own, without the rest of the mix.
+- Use WAV when you'll edit or master the take; Compressed to share it.
+- Record Video records sound too; use this when you only want the audio.
+
+**Works well with:** [Audio Output](./audio.md#audio-output), [Bellows Instrument](./audio.md#bellows-instrument), [Record Video](#record-video), [Cue List](./timing.md#cue-list)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `record-audio` |
+| **Icon** | `mic` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [audio](./audio.md) |
+| **Tags** | record, recording, audio, sound, wav, bounce, export, capture, sfrecord, writesf, audio file out |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio: Sound to record; everything LATCH plays when not wired |
+| `record` | `trigger` | Record |
+| `stop` | `trigger` | Stop |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `recording` | `boolean` | Recording |
+| `seconds` | `number` | Seconds |
+| `file` | `string` | File: The last saved file's name |
+| `done` | `trigger` | Done: Fires when a take has been saved |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `format` | `select` | `compressed` | `compressed`, `wav` | Format: Compressed: small (Opus in WebM or Ogg, AAC in Safari). WAV: lossless 16-bit, about 10 MB a minute. |
+| `filename` | `text` | `latch-audio-{date}-{time}` |  | File name: {date} and {time} are filled in; the extension is added |
+| `autoDownload` | `toggle` | `true` |  | Auto-download: Save each take when it ends; off keeps it until you press Save |
+
+---
+
+## Record Video
+
+Records the output (or a wired texture) and the sound to a video file or a PNG sequence.
+
+### Info
+
+Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech; Bellows Speak can) and the emulator's.
+
+**Tips:**
+- For one-click recording without wiring, use the Record button under Main Output instead.
+- Wire a Cue List's Cue fired or a Counter's At Max into Record and Stop to film a scripted piece hands-free.
+- PNG sequence into a folder keeps every frame for editing; turn the FPS down to keep up at high resolutions.
+
+**Works well with:** [Main Output](#main-output), [Cue List](./timing.md#cue-list), [Audio Output](./audio.md#audio-output), [Record Audio](#record-audio)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `record-video` |
+| **Icon** | `video` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [visual](./visual.md) |
+| **Tags** | record, recording, video, capture, export, render, movie, webm, mp4, png sequence, moviefileout, jit.record, screen record |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture: What to record; the output shown last when not wired |
+| `audio` | `audio` | Audio: Sound to record; all of LATCH's sound when not wired and Record sound is on |
+| `record` | `trigger` | Record |
+| `stop` | `trigger` | Stop |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `recording` | `boolean` | Recording |
+| `seconds` | `number` | Seconds: Length of the take so far |
+| `file` | `string` | File: The last saved file's name |
+| `take` | `data` | Last take: The recording itself (a Blob): into FFmpeg Convert for MP4 or GIF, or Save File |
+| `done` | `trigger` | Done: Fires when a take has been saved |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `format` | `select` | `auto` | `auto`, `png` | Format: Video: the best the browser records (WebM, or MP4 in Safari). PNG sequence: one lossless image per frame, into a folder or a zip. |
+| `fps` | `number` | `30` | 1 – 60, step 1 | Frames per second |
+| `quality` | `number` | `8` | 1 – 50, step 1 | Quality (Mbit/s): Video bit rate: higher is sharper and larger Shown when `format` is `auto`. |
+| `sound` | `toggle` | `true` |  | Record sound: Video: include the sound (the Audio input, or everything LATCH plays) Shown when `format` is `auto`. |
+| `filename` | `text` | `latch-{date}-{time}` |  | File name: {date} and {time} are filled in; the extension is added |
+| `autoDownload` | `toggle` | `true` |  | Auto-download: Save each take when it ends; off keeps it until you press Save |
+
+---
+
+## Save File
+
+Saves data to a file: in place, to a file you chose, or as a download.
+
+### Info
+
+Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app; there, Save does nothing until a file is chosen. In browsers that can't write files (Firefox, Safari), each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.
+
+**Tips:**
+- CSV's CSV out into Data and a button into Save exports a table.
+- A Metronome into Save keeps a file up to date while the flow runs.
+- Only the file you chose is ever written: a flow can't pick a location by itself.
+
+**Works well with:** [Open File](./inputs.md#open-file), [CSV](./data.md#csv), [JSON Stringify](./data.md#json-stringify), [Join](./data.md#join)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `file-save` |
+| **Icon** | `file-down` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [data](./data.md) |
+| **Tags** | file, save, write, export, download, disk, json, csv, log |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `data` | `any` | Data: Text, bytes, or any data (written as JSON) |
+| `save` | `trigger` | Save: Write Data now |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `done` | `trigger` | Saved: Fires when a save has been written |
+| `file` | `string` | File: Where it saves |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `fileName` | `text` | `latch-data.json` |  | File name |
+| `format` | `select` | `auto` | `auto`, `text`, `json` | Write as |
+
+---
+<!-- END GENERATED NODES -->
 
 ## Related Nodes
 

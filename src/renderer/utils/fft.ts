@@ -3,7 +3,7 @@
  * band-power integration. Added because LATCH has NO reusable FFT: `Tone.FFT`/Meyda
  * both run on the live Web-Audio graph at the AudioContext sample rate, so they can't
  * analyse an arbitrary `Float32Array` (e.g. 256 Hz Muse EEG) off the audio clock
- * (see docs/plans/BLE_DEVICE_MANAGER_2026-07-13.md §0.8). Pure + dependency-free.
+ * (see docs/agents/plans/BLE_DEVICE_MANAGER_2026-07-13.md §0.8). Pure + dependency-free.
  */
 
 /**

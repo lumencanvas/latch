@@ -118,6 +118,7 @@ interface NodeSpec {
   readonly requires?: NodeRequirement[]         // hardware/runtime capabilities (serial/webgpu/mic…)
   readonly connections?: NodeConnectionRequirement[]  // connection protocols the node needs
   readonly models?: ModelRequirement[]          // AI model/task needs → derives a model select + std outputs
+  readonly actions?: Record<string, (nodeId: string) => Promise<void> | void>  // what `button` widgets run
 }
 ```
 
@@ -266,12 +267,31 @@ ui: {
 A widget binds to a control id (2-way) or, with `source: 'output'`, an output-port
 id (read-only readout). **Widget types `NodeView` currently dispatches:**
 
-- primitives: `slider` · `number` · `toggle` · `select` · `text` · `color`
-- rich: `knob` · `xy` · `eq` · `env` · `wave` · `readout` · `asset` · `connection`
+- primitives: `slider` · `number` · `toggle` · `select` · `text` · `color` · `gradient` · `curve`
+- rich: `knob` · `xy` · `eq` · `env` · `wave` · `readout` · `asset` · `connection` · `image` · `button`
 
-> `piano`, `gamepad`, `curve`, `gradient`, `image`, and `button` are reserved enum
-> slots with **no renderer yet** — a node needing one must use the `component`
-> escape hatch below (adding the widget is a separate framework task).
+`gradient` edits a list of colours (a `gradient` control, e.g. a `color[]` effect uniform) and
+`curve` a list of `[x, y]` points in 0–1 (a `curve` control; read it with `evaluateCurve` from
+`@/utils/curve`). `image` shows a texture output (`source: 'output'`) or an `https:`/`data:` image
+URL held in a control. `button` runs a **node action**:
+
+```ts
+export default defineNode({
+  definition: { /* … */ ui: { rows: [{ widgets: [{ type: 'button', bind: 'pick', label: 'Pick screen' }] }] } },
+  executor,
+  actions: {
+    // Runs inside the click, so permission prompts, pickers, fullscreen and new windows are
+    // allowed. Make the gesture-gated call before the first await. Works while stopped.
+    pick: async (nodeId) => { const stream = await navigator.mediaDevices.getDisplayMedia({ video: true }); /* … */ },
+  },
+})
+```
+
+Don't use a trigger port for these: the executor reads it on the next frame, outside the click,
+and never while the flow is stopped. A guard test checks every `button` binds to an action.
+
+> `piano` and `gamepad` are reserved enum slots with **no renderer yet** — a node needing one
+> must use the `component` escape hatch below.
 
 The **`component` escape hatch** (`component: markRaw(MyNode)` on the definition,
 or `--component` from the scaffold) is for nodes that capture raw input
@@ -324,6 +344,41 @@ Helper API:
 
 Vitest discovers co-located tests via the `src/renderer/registry/**` include, so
 `npm run test:unit` runs them alongside the guard suite.
+
+### Docs
+
+`docs/nodes/<category>.md` is generated from the definitions: name, description, `info`, ports,
+controls (default, range, `when`), `requires`, tags. After adding or changing a node run
+`npm run docs:nodes` and commit the result; `tests/unit/docs/nodeDocs.test.ts` fails while the
+docs are stale. Run `npm run docs:llm` too: it regenerates the LLM reference
+(`docs/LLM_REFERENCE.md`, `public/llms.txt`, `public/llms-full.txt`) from the same definitions,
+and `tests/unit/docs/llmReference.test.ts` fails while that is stale. To add notes a definition can't express (how it works, patterns), put a block
+anywhere in the node's section and it is kept on every regeneration:
+
+```md
+<!-- notes: my-node -->
+### Implementation
+How it works, in a few lines.
+<!-- /notes -->
+```
+
+### Effect nodes
+
+An `image-fx-*` node is a thin folder around an effect preset. Put the GLSL in
+`src/renderer/services/visual/fx/<name>.ts`, which default-exports a `ShaderPreset` (import only
+types from `../ShaderPresets`); `getPresetById` finds it. Uniform types beyond GLSL's:
+
+| Type | Control | The shader gets |
+|------|---------|-----------------|
+| `select` (with `options`) | select; stores the option `value` | `int`: the option's index |
+| `bool` | toggle | `bool` |
+| `color[]` (with `count`, default 8) | gradient | `vec3 name[count]` and `int name_count` |
+
+`generator: true` renders with no source, at the node's `width`/`height` controls if it has them.
+`passes` run before `fragmentCode`; each reads the previous pass (the source, first) as
+`iChannel0` and the source as `iChannel1`, and `scale` sets its resolution. The node's executor is
+`makeImageFxExecutor('<preset id>')`; its controls and ports come from
+`generateControlsFromUniforms` / `generateModulationInputs`.
 
 ---
 

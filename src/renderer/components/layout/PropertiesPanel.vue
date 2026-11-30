@@ -12,6 +12,8 @@ import TemplateSelect from '@/components/connections/TemplateSelect.vue'
 import HttpTemplateEditor from '@/components/connections/HttpTemplateEditor.vue'
 import AssetPickerControl from '@/components/controls/AssetPickerControl.vue'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
+import NodePresetsMenu from '@/components/presets/NodePresetsMenu.vue'
+import { isPresettable } from '@/utils/presets'
 import PairDeviceButton from '@/registry/connectivity/PairDeviceButton.vue'
 import NodeView from '@/components/controls/NodeView.vue'
 import type { HttpConnectionConfig, HttpEndpointTemplate } from '@/services/connections/types'
@@ -690,6 +692,20 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
                 />
               </div>
             </div>
+          </div>
+
+          <!-- Presets (2.3): this node type's saved control values in this flow -->
+          <div
+            v-if="inspectedNode && nodeDefinition && nodeDefinition.controls.some(isPresettable)"
+            class="presets-section"
+          >
+            <div class="section-header">
+              <span>Presets</span>
+            </div>
+            <NodePresetsMenu
+              :node-id="inspectedNode.id"
+              :definition="nodeDefinition"
+            />
           </div>
 
           <!-- Outputs Section -->

@@ -2,6 +2,8 @@
 import { guardedStep, snapClamp } from '@/utils/controlValue'
 import { computed, ref, onUnmounted } from 'vue'
 import type { ControlDefinition } from '@/stores/nodes'
+import GradientEditor from '@/components/controls/GradientEditor.vue'
+import CurveEditor from '@/components/controls/CurveEditor.vue'
 import {
   useControlSelectOptions,
   isDeviceOptions,
@@ -30,6 +32,24 @@ const { getSelectOptions } = useControlSelectOptions()
  * unrecognised context falls back to canvas behavior.
  */
 const ctxClass = computed(() => `ctx-${props.context ?? 'canvas'}`)
+
+/**
+ * A colour control's value as `#rrggbb` for the colour input. Shader colour uniforms store
+ * `[r, g, b]` in 0–1, which the input can't show (it fell back to black).
+ */
+function colorHex(v: unknown): string {
+  if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) return v
+  if (Array.isArray(v) && v.length >= 3) {
+    return '#' + v.slice(0, 3).map((c) => Math.round(Math.min(1, Math.max(0, Number(c) || 0)) * 255).toString(16).padStart(2, '0')).join('')
+  }
+  return '#808080'
+}
+
+/** A gradient control's colours: the saved list, else its default (as a string array). */
+const gradientValue = computed<string[]>(() => {
+  const v = Array.isArray(props.modelValue) ? props.modelValue : props.control.default
+  return Array.isArray(v) ? v.map(String) : []
+})
 const showToggleLabel = computed(() => props.context !== 'panel')
 
 /**
@@ -198,6 +218,20 @@ onUnmounted(() => {
     @mousedown="onNumberMousedown($event, control)"
   >
 
+  <!-- Multi-line text (`props.multiline`), e.g. Cue List's cues: one entry per line -->
+  <textarea
+    v-else-if="control.type === 'text' && control.props?.multiline"
+    class="control-text control-textarea nowheel"
+    :class="ctxClass"
+    :aria-label="control.label"
+    :rows="(control.props?.rows as number) ?? 4"
+    spellcheck="false"
+    :value="(modelValue as string) ?? ''"
+    :placeholder="(control.props?.placeholder as string) ?? ''"
+    @input="emit('update', ($event.target as HTMLTextAreaElement).value)"
+    @mousedown="onControlMousedown"
+  />
+
   <!-- Text -->
   <input
     v-else-if="control.type === 'text'"
@@ -221,11 +255,31 @@ onUnmounted(() => {
     <input
       type="color"
       :aria-label="control.label"
-      :value="(modelValue as string) ?? '#808080'"
+      :value="colorHex(modelValue)"
       @input="emit('update', ($event.target as HTMLInputElement).value)"
     >
-    <span class="color-value">{{ modelValue }}</span>
+    <span class="color-value">{{ colorHex(modelValue) }}</span>
   </div>
+
+  <!-- Gradient: a list of colours (E5; `color[]` effect uniforms) -->
+  <GradientEditor
+    v-else-if="control.type === 'gradient'"
+    :class="ctxClass"
+    :model-value="gradientValue"
+    :label="control.label"
+    @update:model-value="(v: string[]) => emit('update', v)"
+    @mousedown="onControlMousedown"
+  />
+
+  <!-- Curve: points in 0–1 (E5) -->
+  <CurveEditor
+    v-else-if="control.type === 'curve'"
+    :class="ctxClass"
+    :model-value="modelValue ?? control.default"
+    :label="control.label"
+    @update:model-value="(v: unknown) => emit('update', v)"
+    @mousedown="onControlMousedown"
+  />
 </template>
 
 <style scoped>
@@ -366,6 +420,14 @@ onUnmounted(() => {
   border: 1px solid var(--color-neutral-200);
   border-radius: 2px;
   background: var(--color-neutral-50);
+}
+
+.control-textarea {
+  width: 100%;
+  min-height: 3em;
+  line-height: 1.4;
+  white-space: pre;
+  resize: vertical;
 }
 
 .control-text.ctx-canvas:focus {

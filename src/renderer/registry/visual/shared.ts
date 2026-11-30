@@ -13,10 +13,12 @@
 
 import * as THREE from 'three'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
+import type { ControlDefinition } from '@/stores/nodes'
 import { defineLifecycle } from '@/engine/nodeState'
-import { getPresetById, injectUniformDeclarations, type UniformDefinition } from '@/services/visual/ShaderPresets'
+import { getPresetById, injectUniformDeclarations, type ShaderPreset, type UniformDefinition } from '@/services/visual/ShaderPresets'
+import { fxUniformValues, glslUniformDefs } from '@/services/visual/fxUniforms'
 import { getShaderRenderer, hasShaderRenderer } from '@/services/visual/ShaderRenderer'
-import { getThreeShaderRenderer, type CompiledShaderMaterial, type ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
+import { getThreeShaderRenderer, peekThreeShaderRenderer, type CompiledShaderMaterial } from '@/services/visual/ThreeShaderRenderer'
 
 
 // Keep old renderer for legacy framebuffer cleanup during dispose (only if it was used)
@@ -322,6 +324,10 @@ export function gcVisualState(validNodeIds: Set<string>): void {
     }
   }
 
+  // Free render targets of deleted nodes (ownership by prefix: `${id}` and `${id}_…` passes;
+  // node ids can contain '_', so never split). peek: GC must not create a WebGL context.
+  peekThreeShaderRenderer()?.gcRenderTargets((renderId) => shaderCacheKeyOwned(renderId, validNodeIds))
+
   // Clean lastPreset
   for (const nodeId of lastPreset.keys()) {
     if (!validNodeIds.has(nodeId)) {
@@ -530,66 +536,84 @@ export function resolveEffectSource(
   return coerceInputToTexture(renderer, input)
 }
 
-/** Run a fixed effect preset on the node's `source` texture. */
-export function runImageFx(ctx: ExecutionContext, presetId: string): Map<string, unknown> {
+/**
+ * The compiled material for one shader stage, cached under `key` (a node id or `${id}_<pass>`;
+ * the visual GC frees it with the node). Compiles on first use.
+ */
+export function compileFxMaterial(
+  key: string,
+  fragmentCode: string,
+  uniforms: UniformDefinition[],
+): CompiledShaderMaterial | { error: string } {
+  const cached = compiledShaderMaterials.get(key)
+  if (cached) return cached
+  const code = injectUniformDeclarations(fragmentCode, uniforms)
+  const result = getThreeShaderRenderer().compileShader(code, undefined, true, glslUniformDefs(uniforms))
+  if ('error' in result) return result
+  compiledShaderMaterials.set(key, result)
+  return result
+}
+
+/**
+ * Run an effect preset: on the node's `source` texture, or with none for a generator preset.
+ * Multi-pass presets render each pass into its own target (`${nodeId}_p<n>`, freed with the node
+ * by the E0 prefix rule) and the final pass under the node id. Takes a preset id or the preset.
+ */
+export function runImageFx(ctx: ExecutionContext, presetOrId: string | ShaderPreset): Map<string, unknown> {
   const outputs = new Map<string, unknown>()
   const renderer = getThreeShaderRenderer()
-  const preset = getPresetById(presetId)
+  const preset = typeof presetOrId === 'string' ? getPresetById(presetOrId) : presetOrId
   if (!preset) {
     outputs.set('texture', null)
-    outputs.set('_error', `Unknown effect: ${presetId}`)
+    outputs.set('_error', `Unknown effect: ${String(presetOrId)}`)
     return outputs
   }
 
-  const coerced = resolveEffectSource(ctx.nodeId, renderer, ctx.inputs.get('source'))
-  if (!coerced) {
-    outputs.set('texture', null)
-    if (ctx.inputs.get('source')) {
-      outputs.set('_error', 'Unsupported source. Connect a texture or video feed.')
-    }
-    return outputs
-  }
-
-  // Effect GLSL is constant per node, so compile once and cache under the nodeId
-  // (visual gc/dispose frees this map entry + the render target on teardown).
-  let material = compiledShaderMaterials.get(ctx.nodeId)
-  if (!material) {
-    const code = injectUniformDeclarations(preset.fragmentCode, preset.uniforms)
-    const result = renderer.compileShader(code, undefined, true, preset.uniforms)
-    if ('error' in result) {
+  let source: { tex: THREE.Texture; w: number; h: number } | null = null
+  if (!preset.generator) {
+    source = resolveEffectSource(ctx.nodeId, renderer, ctx.inputs.get('source'))
+    if (!source) {
       outputs.set('texture', null)
-      outputs.set('_error', result.error)
+      if (ctx.inputs.get('source')) {
+        outputs.set('_error', 'Unsupported source. Connect a texture or video feed.')
+      }
       return outputs
     }
-    material = result
-    compiledShaderMaterials.set(ctx.nodeId, material)
   }
+
+  // A generator renders at the node's width/height controls when it has them, else the
+  // renderer's default size.
+  const width = source?.w ?? (ctx.num('width', 0) || undefined)
+  const height = source?.h ?? (ctx.num('height', 0) || undefined)
 
   renderer.setTime(ctx.totalTime)
+  // Control/port id === uniform name; a wired input overrides the control, then the default.
+  const values = fxUniformValues(preset.uniforms, (name) => ctx.inputs.get(name) ?? ctx.controls.get(name))
 
-  // Build uniforms (control/port id === uniform name). Presets here use only float and a
-  // single vec3 color, so the marshaling stays small.
-  const uniforms: ThreeShaderUniform[] = []
-  for (const def of preset.uniforms) {
-    // A wired input port modulates the param; otherwise fall back to the control, then the
-    // preset default. Mirrors the color-correction executor idiom. Numeric ports only —
-    // vec3 uniforms have no input port, so they always resolve from the control.
-    const raw = ctx.inputs.get(def.name) ?? ctx.controls.get(def.name) ?? def.default
-    if (def.type === 'vec3') {
-      let value: number[]
-      if (typeof raw === 'string' && raw.startsWith('#')) value = hexToVec3(raw)
-      else if (Array.isArray(raw)) value = [Number(raw[0]) || 0, Number(raw[1]) || 0, Number(raw[2]) || 0]
-      else value = def.default as number[]
-      uniforms.push({ name: def.name, type: 'vec3', value })
-    } else {
-      uniforms.push({ name: def.name, type: 'float', value: Number(raw) || 0 })
-    }
-  }
-  uniforms.push({ name: 'iChannel0', type: 'sampler2D', value: coerced.tex })
-
+  const stages = [...(preset.passes ?? []), { fragmentCode: preset.fragmentCode, scale: 1 }]
+  let previous: THREE.Texture | null = source?.tex ?? null
   try {
-    const texture = renderer.render(material, uniforms, ctx.nodeId, coerced.w, coerced.h)
-    outputs.set('texture', texture)
+    for (let i = 0; i < stages.length; i++) {
+      const last = i === stages.length - 1
+      const key = last ? ctx.nodeId : `${ctx.nodeId}_p${i}`
+      // Effect GLSL is constant per node, so compile once and cache under the render id
+      // (visual gc/dispose frees these entries + their render targets on teardown).
+      const material = compileFxMaterial(key, stages[i].fragmentCode, preset.uniforms)
+      if ('error' in material) {
+        outputs.set('texture', null)
+        outputs.set('_error', preset.passes ? `Pass ${i + 1}: ${material.error}` : material.error)
+        return outputs
+      }
+      const scale = stages[i].scale ?? 1
+      const w = width === undefined ? undefined : Math.max(1, Math.round(width * scale))
+      const h = height === undefined ? undefined : Math.max(1, Math.round(height * scale))
+      previous = renderer.render(material, [
+        ...values,
+        { name: 'iChannel0', type: 'sampler2D', value: previous },
+        { name: 'iChannel1', type: 'sampler2D', value: source?.tex ?? null },
+      ], key, w, h)
+    }
+    outputs.set('texture', previous)
     outputs.set('_error', null)
   } catch (error) {
     outputs.set('texture', null)
@@ -599,6 +623,17 @@ export function runImageFx(ctx: ExecutionContext, presetId: string): Map<string,
 }
 
 export const makeImageFxExecutor = (presetId: string): NodeExecutorFn => (ctx) => runImageFx(ctx, presetId)
+
+/** Width × Height of a texture generator's output (a generator preset renders at these). */
+export const GENERATOR_SIZE_CONTROLS: ControlDefinition[] = [
+  { id: 'width', type: 'number', label: 'Width (px)', default: 1280, description: 'Output width in pixels', props: { min: 16, max: 4096, step: 1 } },
+  { id: 'height', type: 'number', label: 'Height (px)', default: 720, description: 'Output height in pixels', props: { min: 16, max: 4096, step: 1 } },
+]
+
+/** A shader preset run as a generator node: no source, rendered at Width × Height. */
+export function asGenerator(preset: ShaderPreset, id: string): ShaderPreset {
+  return { ...preset, id, generator: true }
+}
 
 // ============================================================================
 // Blend Node (Three.js version)
@@ -637,6 +672,20 @@ void main() {
       a.a
     );
     result = mix(a, overlay, u_mix);
+  } else if (u_mode >= 5 && u_mode <= 12) {
+    // Per-channel modes (parity plan 1.2); Mix fades from A to the blended result.
+    vec3 x = a.rgb, y = b.rgb, c;
+    if (u_mode == 5) c = abs(x - y);                                   // difference
+    else if (u_mode == 6) c = max(x - y, 0.0);                         // subtract
+    else if (u_mode == 7) c = max(x, y);                               // lighten
+    else if (u_mode == 8) c = min(x, y);                               // darken
+    else if (u_mode == 9) c = mix(2.0 * x * y + x * x * (1.0 - 2.0 * y),
+                                  sqrt(x) * (2.0 * y - 1.0) + 2.0 * x * (1.0 - y),
+                                  step(0.5, y));                       // soft light
+    else if (u_mode == 10) c = mix(2.0 * x * y, 1.0 - 2.0 * (1.0 - x) * (1.0 - y), step(0.5, y)); // hard light
+    else if (u_mode == 11) c = min(x / max(1.0 - y, 0.0001), 1.0);     // colour dodge
+    else c = 1.0 - min((1.0 - x) / max(y, 0.0001), 1.0);               // colour burn
+    result = vec4(mix(x, c, u_mix), a.a);
   } else {
     result = mix(a, b, u_mix);
   }

@@ -12,11 +12,13 @@ export interface DeviceChooserDevice {
   id: string
   name: string
   detail?: string
+  /** Screen capture: a small PNG data URL of the screen or window. */
+  thumbnail?: string
 }
 
 export type DeviceChooserUpdate =
-  | { requestId: number; kind: 'bluetooth' | 'serial'; devices: DeviceChooserDevice[]; closed?: undefined }
-  | { requestId: number; kind: 'bluetooth' | 'serial'; closed: true; devices?: undefined }
+  | { requestId: number; kind: 'bluetooth' | 'serial' | 'hid' | 'screen'; devices: DeviceChooserDevice[]; closed?: undefined }
+  | { requestId: number; kind: 'bluetooth' | 'serial' | 'hid' | 'screen'; closed: true; devices?: undefined }
 
 type FileChange = { eventType: string; packageName: string; filename: string }
 
@@ -67,7 +69,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     listFiles: () => ipcRenderer.invoke('assets:listFiles'),
   },
 
-  // Web Bluetooth / Web Serial device chooser (see src/main/deviceChooser.ts)
+  // Web Bluetooth / Web Serial / WebHID / screen-capture chooser (see src/main/deviceChooser.ts)
   deviceChooser: {
     onUpdate: (callback: (update: DeviceChooserUpdate) => void) => {
       const subscription = (_event: Electron.IpcRendererEvent, update: DeviceChooserUpdate) => callback(update)
@@ -78,6 +80,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     respond: (requestId: number, deviceId: string | null) =>
       ipcRenderer.invoke('deviceChooser:respond', requestId, deviceId),
+  },
+
+  // Keep the display awake: on/off only, released by the main process if this page goes away.
+  power: {
+    keepAwake: (on: boolean) => ipcRenderer.invoke('power:keepAwake', on === true),
   },
 })
 
@@ -116,6 +123,9 @@ declare global {
       deviceChooser: {
         onUpdate: (callback: (update: DeviceChooserUpdate) => void) => () => void
         respond: (requestId: number, deviceId: string | null) => Promise<boolean>
+      }
+      power?: {
+        keepAwake: (on: boolean) => Promise<boolean>
       }
     }
   }

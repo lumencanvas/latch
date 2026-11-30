@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Bluetooth, Usb, Loader2 } from 'lucide-vue-next'
+import { Bluetooth, Usb, Loader2, MonitorUp } from 'lucide-vue-next'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 
 /**
- * Desktop (Electron) device chooser for Web Bluetooth `requestDevice()` and Web
- * Serial `requestPort()`. Electron has no native picker, so the main process
+ * Desktop (Electron) chooser for Web Bluetooth `requestDevice()`, Web Serial
+ * `requestPort()`, WebHID `requestDevice()` and screen capture (`getDisplayMedia()`). Electron has no native picker, so the main process
  * (src/main/deviceChooser.ts) streams the live device list here and waits for the
  * user's pick. Renders nothing in the web build (no `electronAPI.deviceChooser`).
  */
@@ -13,14 +13,27 @@ interface ChooserDevice {
   id: string
   name: string
   detail?: string
+  thumbnail?: string
 }
 
 const requestId = ref<number | null>(null)
-const kind = ref<'bluetooth' | 'serial'>('bluetooth')
+const kind = ref<'bluetooth' | 'serial' | 'hid' | 'screen'>('bluetooth')
 const devices = ref<ChooserDevice[]>([])
 
 const isOpen = computed(() => requestId.value !== null)
-const title = computed(() => (kind.value === 'bluetooth' ? 'Pair Bluetooth device' : 'Select serial port'))
+const TITLES = {
+  bluetooth: 'Pair Bluetooth device',
+  serial: 'Select serial port',
+  hid: 'Select HID device',
+  screen: 'Choose a screen or window to share',
+} as const
+const SEARCHING = {
+  bluetooth: 'Scanning for nearby devices…',
+  serial: 'Looking for serial ports…',
+  hid: 'Looking for HID devices… Plug one in if none appear.',
+  screen: 'Listing screens and windows…',
+} as const
+const title = computed(() => TITLES[kind.value])
 
 const dialogRef = ref<HTMLElement | null>(null)
 const { onKeydown } = useDialogA11y({
@@ -82,6 +95,10 @@ onUnmounted(() => {
             v-if="kind === 'bluetooth'"
             :size="18"
           />
+          <MonitorUp
+            v-else-if="kind === 'screen'"
+            :size="18"
+          />
           <Usb
             v-else
             :size="18"
@@ -106,11 +123,12 @@ onUnmounted(() => {
               :size="14"
               class="spin"
             />
-            {{ kind === 'bluetooth' ? 'Scanning for nearby devices…' : 'Looking for serial ports…' }}
+            {{ SEARCHING[kind] }}
           </p>
           <ul
             v-else
             class="device-list"
+            :class="{ 'screen-list': kind === 'screen' }"
           >
             <li
               v-for="d in devices"
@@ -120,6 +138,12 @@ onUnmounted(() => {
                 class="device-item"
                 @click="respond(d.id)"
               >
+                <img
+                  v-if="d.thumbnail"
+                  class="screen-thumb"
+                  :src="d.thumbnail"
+                  alt=""
+                >
                 <span class="device-name">{{ d.name }}</span>
                 <span
                   v-if="d.detail && d.detail !== d.name"
@@ -249,6 +273,22 @@ onUnmounted(() => {
 .device-detail {
   color: var(--color-neutral-600);
   overflow-wrap: anywhere;
+}
+
+/* Screens and windows: a two-column grid of thumbnails. */
+.screen-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.screen-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: var(--color-neutral-900);
+  margin-bottom: var(--space-1);
 }
 
 .modal-actions {

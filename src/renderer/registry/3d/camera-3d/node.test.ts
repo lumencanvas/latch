@@ -1,0 +1,31 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({ poses: [] as unknown[], resets: 0 }))
+vi.mock('@/services/audio/listener', () => ({
+  setListenerPose: (p: unknown, t: unknown) => h.poses.push([p, t]),
+  resetListener: () => { h.resets++ },
+}))
+vi.mock('@/services/visual/ThreeRenderer', () => ({ getThreeRenderer: () => ({ getOrCreateCamera: () => ({}) }) }))
+
+import spec from './node'
+import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+beforeEach(() => {
+  resetNodeState()
+  h.poses = []
+  h.resets = 0
+})
+
+describe('camera-3d audio listener', () => {
+  it('moves the listener while on, and lets it go when turned off or on Stop', async () => {
+    await runFrames(spec, [{ controls: { audioListener: true, posZ: 5 } }], 'c1')
+    expect(h.poses).toHaveLength(1)
+    await runFrames(spec, [{ controls: { audioListener: false } }], 'c1')
+    expect(h.resets).toBe(1)
+    await runFrames(spec, [{ controls: { audioListener: false } }], 'c1')
+    expect(h.resets).toBe(1) // only once
+    await runFrames(spec, [{ controls: { audioListener: true } }], 'c1')
+    resetNodeState()
+    expect(h.resets).toBe(2)
+  })
+})

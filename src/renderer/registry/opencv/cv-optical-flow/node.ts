@@ -6,7 +6,7 @@ const definition: NodeDefinition = {
   id: 'cv-optical-flow',
   name: 'CV Optical Flow',
   version: '1.0.0',
-  category: 'visual',
+  category: 'opencv',
   description: 'Dense Farneback optical flow visualized as a motion field',
   icon: 'wind',
   platforms: ['web', 'electron'],

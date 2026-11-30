@@ -2,8 +2,10 @@
  * Main-process security guards: IPC sender validation, navigation / window-open
  * lockdown, and the session permission policy.
  */
+import { statSync } from 'node:fs'
 import { app, ipcMain, session, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { isAppSchemeUrl } from './protocol'
+import { onWindowCreated, outputWindowDecision } from './outputWindows'
 
 let devOrigin: string | null = null
 
@@ -69,7 +71,11 @@ export function installNavigationGuards(): void {
       if (!isTrustedRendererUrl(url)) event.preventDefault()
     })
     contents.on('will-attach-webview', (event) => event.preventDefault())
-    contents.setWindowOpenHandler(({ url }) => {
+    contents.on('did-create-window', (child, details) => onWindowCreated(child, details.url))
+    contents.setWindowOpenHandler(({ url, features }) => {
+      // The one popup the app opens itself: the editor's output window (2.2).
+      const decision = outputWindowDecision(contents.getURL(), url, features)
+      if (decision.action === 'allow') return decision
       if (isHttpUrl(url)) void shell.openExternal(url)
       return { action: 'deny' }
     })
@@ -78,9 +84,15 @@ export function installNavigationGuards(): void {
 
 /**
  * Permission requests the creative-coding nodes legitimately need: camera/mic
- * (`media` — screen capture is `display-capture` since Electron 45 and is not
- * granted), Web MIDI incl. sysex, fullscreen/pointer lock for output windows,
- * clipboard, audio output selection, notifications.
+ * (`media`), Web MIDI incl. sysex, fullscreen/pointer lock for output windows,
+ * clipboard, audio output selection, notifications, `window-management`
+ * (which display an output window opens on; it reveals the screen layout only) and
+ * `display-capture` (only what the person picks in the screen chooser is shared).
+ * `fileSystem` (Open File / Save File, node parity plan 4.3) is granted for files only, never
+ * folders: the File System Access API only reaches files the person picks in the native dialog,
+ * and Save File writes back to the one they chose.
+ * Not granted, so the renderer reports these capabilities false in the desktop app
+ * (utils/platform.ts): geolocation, wake lock.
  */
 const ALLOWED_REQUESTS = new Set([
   'media',
@@ -92,10 +104,30 @@ const ALLOWED_REQUESTS = new Set([
   'clipboard-sanitized-write',
   'speaker-selection',
   'notifications',
+  'window-management',
+  // Screen capture: the display-media handler (deviceChooser.ts) still decides what is shared.
+  'display-capture',
 ])
 
 /** Permission checks (synchronous queries) — the above plus the device APIs. */
 const ALLOWED_CHECKS = new Set([...ALLOWED_REQUESTS, 'serial', 'hid', 'usb', 'bluetooth'])
+
+/**
+ * File System Access for picked files (read, and write back to a chosen file); never a folder.
+ * Electron doesn't always say whether a request is for a folder, so a path that is a folder on
+ * disk is refused too; a path that doesn't exist yet (a new file being saved) is allowed.
+ */
+export function fileSystemAllowed(details: { isDirectory?: boolean; filePath?: string } | undefined): boolean {
+  if (details?.isDirectory === true) return false
+  if (details?.filePath) {
+    try {
+      if (statSync(details.filePath).isDirectory()) return false
+    } catch {
+      /* not there yet: a new file */
+    }
+  }
+  return true
+}
 
 /**
  * Grant the allow-listed permissions to our own origin only; deny everything for
@@ -106,11 +138,16 @@ export function installPermissionPolicy(): void {
 
   ses.setPermissionRequestHandler((_webContents, permission, callback, details) => {
     const origin = details.requestingUrl
+    if (permission === 'fileSystem') {
+      callback(isTrustedRendererUrl(origin) && fileSystemAllowed(details as { isDirectory?: boolean }))
+      return
+    }
     callback(isTrustedRendererUrl(origin) && ALLOWED_REQUESTS.has(permission))
   })
 
   ses.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) => {
     const origin = details?.requestingUrl || requestingOrigin
+    if (permission === 'fileSystem') return isTrustedRendererUrl(origin) && fileSystemAllowed(details)
     return isTrustedRendererUrl(origin) && ALLOWED_CHECKS.has(permission)
   })
 

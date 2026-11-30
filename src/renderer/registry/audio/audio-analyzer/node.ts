@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import * as Tone from 'tone'
+import { defineNodeState } from '@/engine/nodeState'
 import { audioNodes, getOrCreateNode } from '../shared'
 
 const definition: NodeDefinition = {
@@ -22,6 +23,8 @@ const definition: NodeDefinition = {
   ],
   controls: [
     { id: 'smoothing', type: 'number', label: 'Smoothing', default: 0.8, props: { min: 0, max: 0.99, step: 0.01 } },
+    { id: 'attack', type: 'number', label: 'Attack (s)', default: 0, description: 'How fast Level rises (an envelope follower; 0 = instantly)', props: { min: 0, max: 5, step: 0.005 } },
+    { id: 'release', type: 'number', label: 'Release (s)', default: 0, description: 'How slowly Level falls back (0 = instantly)', props: { min: 0, max: 10, step: 0.01 } },
   ],
   info: {
     overview: 'Splits an incoming audio signal into level, bass, mid, and high frequency bands as numeric outputs. Use it to drive visuals, animations, or any parameter that should react to sound.',
@@ -29,6 +32,7 @@ const definition: NodeDefinition = {
       'Increase smoothing (up to 0.99) for slower, more stable readings; decrease it for snappier response. At 1 the readings would never change, so 0.99 is the limit.',
       'Map the bass output to scale or brightness for kick-driven visual effects.',
       'Place this after a gain node to control the analysis input level independently of the output volume.',
+      'Attack and Release turn Level into an envelope follower: a short attack with a long release gives a level that jumps on hits and decays smoothly.',
     ],
     pairsWith: ['audio-player', 'gain', 'oscillator', 'beat-detect'],
   },
@@ -49,6 +53,23 @@ export function spectrumBands(fft: ArrayLike<number>, n: number): number[] {
   }
   return out
 }
+
+/** The quietest level the follower tracks, dB (the meter reads −Infinity in silence). */
+const FLOOR_DB = -100
+
+/**
+ * One step of an attack/release envelope follower on a dB level: rises with time constant
+ * `attack`, falls with `release` (seconds; 0 jumps straight there). Pure (tested).
+ */
+export function followLevel(prev: number, target: number, dt: number, attack: number, release: number): number {
+  const t = Number.isFinite(target) ? Math.max(FLOOR_DB, target) : FLOOR_DB
+  const tau = t > prev ? attack : release
+  if (!(tau > 0) || !Number.isFinite(prev)) return t
+  return prev + (t - prev) * (1 - Math.exp(-Math.max(0, dt) / tau))
+}
+
+/** Per node: the follower's last level and when it was taken. */
+const envelopeState = defineNodeState<{ level: number; at: number }>({ label: 'audio-analyzer-envelope' })
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const audio = ctx.inputs.get('audio') as Tone.ToneAudioNode | null
@@ -120,7 +141,16 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   high = Math.max(0, high / Math.max(1, fftData.length - highStart) / 100)
 
   const level = meter.getValue()
-  const normalizedLevel = typeof level === 'number' ? level : level[0]
+  let normalizedLevel = typeof level === 'number' ? level : level[0]
+  const attack = Math.max(0, ctx.num('attack', 0))
+  const release = Math.max(0, ctx.num('release', 0))
+  if (attack > 0 || release > 0) {
+    const now = performance.now()
+    const env = envelopeState.getOrCreate(ctx.nodeId, () => ({ level: NaN, at: now }))
+    env.level = followLevel(env.level, normalizedLevel, (now - env.at) / 1000, attack, release)
+    env.at = now
+    normalizedLevel = env.level
+  }
 
   const outputs = new Map<string, unknown>()
   outputs.set('level', normalizedLevel)

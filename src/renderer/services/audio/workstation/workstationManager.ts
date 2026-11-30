@@ -24,6 +24,9 @@ export interface WorkstationConfig extends ComposeOptions {
 
 export interface Hit { part: Part; midi: number; vel: number; t: number }
 
+/** Where a performance is in its piece: the live one, or an offline render's own copy. */
+interface Cursor { piece: Piece | null; bar: number; step: number; cycle: number }
+
 interface Rec {
   gen: number
   b: Bellows | null
@@ -44,6 +47,8 @@ interface Rec {
   /** Last bass and lead notes heard, held between notes. */
   lastBass: number
   lastLead: number
+  /** Set while this node is exporting: bellows' render replays the clock into it, not the live song. */
+  render: Cursor | null
 }
 
 const recs = new Map<string, Rec>()
@@ -60,7 +65,7 @@ registerKernelClient('bellows-workstation', () => [...recs.values()].filter((r) 
 
 const newRec = (): Rec => ({
   gen: -1, b: null, booting: false, error: null, sounds: '', inst: {}, unsub: null, pieceKey: '', piece: null,
-  cfg: null, cycle: 0, bar: 0, step: 0, pending: [], wired: false, lastBass: 0, lastLead: 0,
+  cfg: null, cycle: 0, bar: 0, step: 0, pending: [], wired: false, lastBass: 0, lastLead: 0, render: null,
 })
 
 function errText(e: unknown): string {
@@ -108,15 +113,29 @@ async function buildInstruments(rec: Rec, b: Bellows, styleId: string): Promise<
   rec.sounds = styleId
 }
 
+/** The tempo last given to the shared transport (one per kernel), so an export can put it back. */
+let tempo: { gen: number; bpm: number; swing: number } | null = null
+
+function setTempo(b: Bellows, bpm: number, swing: number): void {
+  b.bpm(bpm)
+  b.swing(swing, '8n')
+  tempo = { gen: kernelGeneration(), bpm, swing }
+}
+
 /** Seconds in one 16th at the piece's tempo. */
 const sixteenth = (bpm: number) => 60 / bpm / 4
 
 function tick(rec: Rec, t: number): void {
-  const piece = rec.piece
+  // An offline render replays every clock callback: only the exporting node plays into it, from
+  // its own cursor, so the live song's position and its pending hits are left alone.
+  const rendering = !!rec.b?.rendering
+  const cur: Cursor | null = rendering ? rec.render : rec
+  const piece = cur?.piece
   const cfg = rec.cfg
-  if (!piece || !cfg) return
-  const bar = piece.bars[rec.bar]
-  const s = rec.step
+  if (!cur || !piece || !cfg) return
+  if (rendering && cur.bar >= piece.bars.length) return // one pass of the form, then the tail
+  const bar = piece.bars[cur.bar]
+  const s = cur.step
   const style = styleOf(piece.style)
   const energy = Math.max(0, Math.min(1.2, bar.energy + cfg.energy * 0.5))
   const len = sixteenth(piece.bpm)
@@ -126,24 +145,73 @@ function tick(rec: Rec, t: number): void {
     if (!inst) continue
     const vel = Math.min(1, e.vel * (0.75 + energy * 0.3) * cfg.level)
     try { inst.note(e.midi, { at: t, dur: { seconds: e.len * len * 0.95 }, vel }) } catch { /* a dead kernel; the next config rebuilds */ }
-    rec.pending.push({ part: e.part, midi: e.midi, vel, t })
+    if (!rendering) rec.pending.push({ part: e.part, midi: e.midi, vel, t })
   }
   if (rec.pending.length > 256) rec.pending.splice(0, rec.pending.length - 256)
   // Advance: 16 steps a bar, then the next bar of the form; a new cycle varies the details.
-  if (++rec.step >= 16) {
-    rec.step = 0
-    if (++rec.bar >= piece.bars.length) {
-      rec.bar = 0
-      rec.cycle++
-      rec.piece = compose(cfg.seed, cfg, rec.cycle)
+  if (++cur.step >= 16) {
+    cur.step = 0
+    if (++cur.bar >= piece.bars.length && !rendering) {
+      cur.bar = 0
+      cur.cycle++
+      cur.piece = compose(cfg.seed, cfg, cur.cycle)
     }
+  }
+}
+
+/** The longest export, seconds. */
+export const MAX_EXPORT_SECONDS = 15 * 60
+/** Seconds after the last bar so reverb and releases ring out. */
+const EXPORT_TAIL = 3
+
+/** Seconds one pass of `piece`'s form lasts. */
+export function pieceSeconds(piece: Pick<Piece, 'bars' | 'bpm'>): number {
+  return piece.bars.length * 16 * sixteenth(piece.bpm)
+}
+
+/**
+ * Render one pass of the node's song, from the top, offline through a fresh bellows kernel
+ * (bellows `render`: the same setup and clock, so it is what the live band plays), as a WAV.
+ * Only bellows' own sound is in it: effects the Audio output feeds in LATCH are not.
+ */
+export async function exportWorkstation(nodeId: string, bitDepth: 16 | 24 = 24): Promise<{ wav: Blob; seconds: number; song: string }> {
+  const rec = recs.get(nodeId)
+  const b = rec?.b
+  if (!rec || !b || !rec.cfg || !Object.keys(rec.inst).length) throw new Error('Press Play first: the band loads when it starts')
+  if (rec.render) throw new Error('Already exporting')
+  const cfg = rec.cfg
+  const piece = compose(cfg.seed, cfg, 0)
+  const seconds = Math.min(MAX_EXPORT_SECONDS, pieceSeconds(piece) + EXPORT_TAIL)
+  rec.render = { piece, bar: 0, step: 0, cycle: 0 }
+  const playing = !!rec.unsub
+  const before = tempo?.gen === kernelGeneration() ? tempo : null
+  let temp: (() => void) | null = null
+  try {
+    // The style changed while stopped: its instruments load on the next Play, so load them now.
+    const style = cfg.style ?? 'lofi'
+    if (rec.sounds !== style) {
+      await buildInstruments(rec, b, style)
+      for (const inst of Object.values(rec.inst)) routeChannel(nodeId, inst ?? null, rec.wired)
+    }
+    if (!playing) {
+      // A stopped band has no clock callback for the render to replay: add one that plays only
+      // into renders (live, it does nothing), and give the transport this song's tempo.
+      temp = b.clock.at('16n', (t) => { if (b.rendering) tick(rec, t) })
+      setTempo(b, piece.bpm, piece.swing)
+    }
+    const out = await b.render({ seconds })
+    return { wav: new Blob([out.wav(bitDepth)], { type: 'audio/wav' }), seconds, song: `${piece.key} ${piece.scale}, ${piece.bpm} BPM` }
+  } finally {
+    temp?.()
+    // Put back the tempo another playing band set, if exporting this stopped one changed it.
+    if (!playing && before && !b.disposed) setTempo(b, before.bpm, before.swing)
+    rec.render = null
   }
 }
 
 function startClock(rec: Rec, b: Bellows): void {
   if (rec.unsub || !rec.piece) return
-  b.bpm(rec.piece.bpm)
-  b.swing(rec.piece.swing, '8n')
+  setTempo(b, rec.piece.bpm, rec.piece.swing)
   rec.step = 0
   rec.unsub = b.clock.at('16n', (t) => tick(rec, t))
   try { b.start() } catch { /* already running */ }
@@ -163,7 +231,7 @@ export function configureWorkstation(nodeId: string, cfg: WorkstationConfig): vo
     rec.cycle = 0
     rec.bar = 0
     rec.piece = compose(cfg.seed, cfg, 0)
-    if (rec.b && rec.unsub) { rec.b.bpm(rec.piece.bpm); rec.b.swing(rec.piece.swing, '8n') }
+    if (rec.b && rec.unsub) setTempo(rec.b, rec.piece.bpm, rec.piece.swing)
   }
 
   if (!cfg.playing) { if (rec.unsub) stopClock(rec); return }

@@ -3,7 +3,9 @@ import { computed, ref, onMounted, onUnmounted, watch, nextTick, inject } from '
 import { useUIStore, type ControlLayout } from '@/stores/ui'
 import { needsReflow, reflow, exposedControlSize, type LayoutItem } from '@/utils/controlPanelLayout'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
-import type { ControlDefinition } from '@/stores/nodes'
+import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
+import NodeView from '@/components/controls/NodeView.vue'
+import ScenesBar from '@/components/presets/ScenesBar.vue'
 import type { Node } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
@@ -16,9 +18,10 @@ import WaveformEditor from '@/components/controls/WaveformEditor.vue'
 import PianoKeyboard from '@/components/controls/PianoKeyboard.vue'
 import GamepadDisplay from '@/components/controls/GamepadDisplay.vue'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
-import * as THREE from 'three'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
-import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { attachPointerSurface } from '@/services/input/pointer'
+import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/services/output/surface'
+import { fitRect } from '@/services/output/windows'
+import { useRouter } from 'vue-router'
 
 const uiStore = useUIStore()
 const flowsStore = useFlowsStore()
@@ -46,7 +49,9 @@ const containerWidth = ref(1200)
 const GRID_COLS = computed(() => Math.max(4, Math.floor(containerWidth.value / CELL_SIZE)))
 
 // Control node types that should auto-appear
-const controlNodeTypes = ['slider', 'knob', 'trigger', 'xy-pad', 'constant', 'lfo', 'envelope-visual', 'parametric-eq', 'wavetable', 'keyboard', 'synth', 'gamepad-visual']
+// Hand-built tiles below. A node can instead declare `performance` on its definition (E4): it then
+// appears automatically and renders with NodeView or generically, and leaves this list.
+const controlNodeTypes = ['slider', 'knob', 'trigger', 'xy-pad', 'lfo', 'envelope-visual', 'parametric-eq', 'wavetable', 'keyboard', 'synth', 'gamepad-visual']
 const monitorNodeTypes = ['monitor', 'oscilloscope', 'main-output']
 
 // Edit mode
@@ -112,6 +117,20 @@ interface TileSource {
   accentColor: string
   /** Set for a single control exposed from the Properties panel. */
   control?: ControlDefinition
+  /** Set when the node declares `performance` (E4): its tile renders from the definition. */
+  definition?: NodeDefinition
+}
+
+/** A declared tile's definition with its performance layout as the `ui` schema NodeView renders. */
+function performanceDefinition(def: NodeDefinition): NodeDefinition {
+  return { ...def, ui: def.performance?.ui }
+}
+
+/** Saved control values over the definition's defaults, for the declared tiles. */
+function performanceValues(def: NodeDefinition, node: Node): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const c of def.controls) out[c.id] = node.data?.[c.id] ?? c.default
+  return out
 }
 
 // Tile sources: whole control/monitor nodes, plus individual controls exposed
@@ -123,8 +142,9 @@ const tileSources = computed<TileSource[]>(() => {
   const out: TileSource[] = []
   for (const node of flow.nodes) {
     const nodeType = node.data?.nodeType as string
-    if (!controlNodeTypes.includes(nodeType) && !monitorNodeTypes.includes(nodeType)) continue
     const definition = nodesStore.getDefinition(nodeType)
+    const performance = definition?.performance
+    if (!performance && !controlNodeTypes.includes(nodeType) && !monitorNodeTypes.includes(nodeType)) continue
     out.push({
       key: node.id,
       node,
@@ -132,6 +152,7 @@ const tileSources = computed<TileSource[]>(() => {
       label: (node.data?.label as string) || definition?.name || nodeType,
       isMonitor: monitorNodeTypes.includes(nodeType),
       accentColor: accentColors[nodeType] || '#00d4aa',
+      definition: performance ? definition : undefined,
     })
   }
   for (const exposed of uiStore.exposedControls) {
@@ -159,7 +180,7 @@ const tileSources = computed<TileSource[]>(() => {
 const layoutItems = computed<LayoutItem[]>(() => tileSources.value.map(t => ({
   key: t.key,
   nodeType: t.nodeType,
-  size: t.control ? exposedControlSize(t.control.type) : undefined,
+  size: t.control ? exposedControlSize(t.control.type) : t.definition?.performance?.size,
 })))
 
 const tileKeys = computed(() => new Set(tileSources.value.map(t => t.key)))
@@ -440,10 +461,83 @@ function getControlSize(nodeId: string, layout: ControlLayout) {
   return { w: layout.w, h: layout.h }
 }
 
-// View switching
+// View switching. (Setting the view mode alone didn't navigate: the views are routes.)
+const router = useRouter()
 function goToEditor() {
   uiStore.setViewMode('editor')
+  void router.push({ name: 'editor' })
 }
+
+// ── Perform mode (2.2): Main Output's Perform button shows the output large beside the panel,
+// fullscreen; Esc, or leaving fullscreen, returns to the editor.
+const performId = computed(() => uiStore.performOutputId)
+const performPaneRef = ref<HTMLElement | null>(null)
+const performCanvasRef = ref<HTMLCanvasElement | null>(null)
+const performHintHidden = ref(false)
+let performTeardown: (() => void) | null = null
+
+function drawPerform(): void {
+  const id = performId.value
+  const pane = performPaneRef.value
+  const canvas = performCanvasRef.value
+  if (!id || !pane || !canvas) return
+  const surface = peekOutputSurface(id)
+  const fit = fitRect(surface?.hasFrame ? surface.canvas.width / surface.canvas.height : 16 / 9, pane.clientWidth, pane.clientHeight)
+  const dpr = window.devicePixelRatio || 1
+  const w = Math.max(1, Math.round(fit.width * dpr))
+  const h = Math.max(1, Math.round(fit.height * dpr))
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w
+    canvas.height = h
+    canvas.style.width = `${fit.width}px`
+    canvas.style.height = `${fit.height}px`
+  }
+  drawOutputSurface(id, canvas, dpr)
+}
+
+function setUpPerform(): void {
+  performTeardown?.()
+  performTeardown = null
+  const id = performId.value
+  const pane = performPaneRef.value
+  const canvas = performCanvasRef.value
+  if (!id || !pane || !canvas) return
+  const unsubscribe = subscribeOutputSurface(id, drawPerform)
+  const observer = new ResizeObserver(drawPerform)
+  observer.observe(pane)
+  const detachPointer = attachPointerSurface(canvas, 'control-panel')
+  // Capture phase, so tile shortcuts that use Escape don't swallow it first.
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.stopPropagation()
+    exitPerform()
+  }
+  const onFullscreenChange = () => {
+    if (!document.fullscreenElement) exitPerform()
+  }
+  window.addEventListener('keydown', onKey, true)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  performHintHidden.value = false
+  const hintTimer = setTimeout(() => (performHintHidden.value = true), 3000)
+  drawPerform()
+  performTeardown = () => {
+    unsubscribe()
+    observer.disconnect()
+    detachPointer()
+    window.removeEventListener('keydown', onKey, true)
+    document.removeEventListener('fullscreenchange', onFullscreenChange)
+    clearTimeout(hintTimer)
+  }
+}
+
+function exitPerform(): void {
+  if (!uiStore.performOutputId) return
+  uiStore.endPerform()
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+  goToEditor()
+}
+
+watch(performId, () => nextTick(setUpPerform))
 
 const isRunning = computed(() => runtimeStore.isRunning)
 
@@ -593,81 +687,43 @@ function stopScopeLoop() {
   }
 }
 
-// Main-output canvas handling
+// Main-output canvas handling: each tile draws the output surface (E9) whenever it changes,
+// so there is no second render loop or GPU read-back here.
 const outputCanvases = ref<Map<string, HTMLCanvasElement>>(new Map())
-let outputAnimationFrame: number | null = null
+const outputSurfaceUnsub = new Map<string, () => void>()
+
+// Output tiles are pointer surfaces too, so shaders' iMouse follows touches here (E7).
+const outputPointerDetach = new Map<string, () => void>()
 
 function registerOutputCanvas(nodeId: string, canvas: HTMLCanvasElement | null) {
   if (canvas) {
+    const known = outputCanvases.value.get(nodeId) === canvas
     outputCanvases.value.set(nodeId, canvas)
+    if (!outputPointerDetach.has(nodeId)) outputPointerDetach.set(nodeId, attachPointerSurface(canvas, 'control-panel'))
+    if (!known) {
+      outputSurfaceUnsub.get(nodeId)?.()
+      outputSurfaceUnsub.set(nodeId, subscribeOutputSurface(nodeId, () => drawOutputSurface(nodeId, canvas)))
+      drawOutputSurface(nodeId, canvas)
+    }
   } else {
     outputCanvases.value.delete(nodeId)
+    outputPointerDetach.get(nodeId)?.()
+    outputPointerDetach.delete(nodeId)
+    outputSurfaceUnsub.get(nodeId)?.()
+    outputSurfaceUnsub.delete(nodeId)
   }
 }
 
-function updateOutputPreviews() {
-  if (outputCanvases.value.size === 0) {
-    outputAnimationFrame = null
-    return
-  }
-
-  for (const [nodeId, canvas] of outputCanvases.value) {
-    const ctx = canvas.getContext('2d')
-    if (!ctx) continue
-
-    try {
-      // Get texture directly from execution engine
-      const engine = getExecutionEngine()
-      const texture = engine.getNodeTexture(nodeId) as THREE.Texture | null
-
-      if (!texture || !(texture instanceof THREE.Texture)) {
-        // No input - draw placeholder
-        ctx.fillStyle = '#1a1a1a'
-        ctx.fillRect(0, 0, canvas.width, canvas.height)
-        ctx.fillStyle = '#666'
-        ctx.font = '12px monospace'
-        ctx.textAlign = 'center'
-        ctx.fillText('No Input', canvas.width / 2, canvas.height / 2)
-        continue
-      }
-
-      // Use ThreeShaderRenderer's renderToCanvas
-      const threeRenderer = getThreeShaderRenderer()
-      threeRenderer.renderToCanvas(texture, canvas)
-    } catch {
-      // Draw error placeholder
-      ctx.fillStyle = '#1a1a1a'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-    }
-  }
-
-  if (runtimeStore.isRunning) {
-    outputAnimationFrame = requestAnimationFrame(updateOutputPreviews)
-  } else {
-    outputAnimationFrame = null
-  }
-}
-
-function startOutputLoop() {
-  if (outputAnimationFrame === null && runtimeStore.isRunning && outputCanvases.value.size > 0) {
-    outputAnimationFrame = requestAnimationFrame(updateOutputPreviews)
-  }
-}
-
-function stopOutputLoop() {
-  if (outputAnimationFrame !== null) {
-    cancelAnimationFrame(outputAnimationFrame)
-    outputAnimationFrame = null
-  }
+function disposeOutputTiles() {
+  for (const unsub of outputSurfaceUnsub.values()) unsub()
+  outputSurfaceUnsub.clear()
 }
 
 watch(() => runtimeStore.isRunning, (running) => {
   if (running) {
     startScopeLoop()
-    startOutputLoop()
   } else {
     stopScopeLoop()
-    stopOutputLoop()
   }
 })
 
@@ -711,7 +767,6 @@ onMounted(() => {
   if (runtimeStore.isRunning) {
     nextTick(() => {
       startScopeLoop()
-      startOutputLoop()
     })
   }
 
@@ -729,22 +784,54 @@ onMounted(() => {
     resizeObserver.observe(containerRef.value)
   }
   measured.value = true
+  if (performId.value) nextTick(setUpPerform)
 })
 
 onUnmounted(() => {
+  performTeardown?.()
+  // Leaving the panel any other way also ends perform mode.
+  if (uiStore.performOutputId) uiStore.endPerform()
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', onPointerUp)
   window.removeEventListener('pointercancel', onPointerUp)
   stopScopeLoop()
-  stopOutputLoop()
+  disposeOutputTiles()
+  for (const detach of outputPointerDetach.values()) detach()
+  outputPointerDetach.clear()
   resizeObserver?.disconnect()
 })
 </script>
 
 <template>
-  <div class="control-panel-view">
+  <div
+    class="control-panel-view"
+    :class="{ perform: !!performId }"
+  >
+    <!-- Perform mode: the output, large, beside the panel -->
+    <div
+      v-if="performId"
+      ref="performPaneRef"
+      class="perform-output"
+    >
+      <canvas
+        ref="performCanvasRef"
+        class="perform-canvas"
+        aria-label="Output"
+      />
+      <p
+        class="perform-hint"
+        :class="{ hidden: performHintHidden }"
+        role="status"
+      >
+        Perform mode. Press Escape to return to the editor.
+      </p>
+    </div>
+
     <!-- Header -->
-    <header class="control-panel-header">
+    <header
+      v-if="!performId"
+      class="control-panel-header"
+    >
       <div class="header-left">
         <h1>{{ flowsStore.activeFlow?.name ?? 'Control Panel' }}</h1>
         <span
@@ -781,517 +868,539 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <!-- Grid Area -->
-    <main
-      ref="containerRef"
-      class="control-panel-content"
-      :class="{ 'edit-mode': editMode }"
-    >
-      <div
-        class="control-grid"
-        :style="{
-          '--grid-cols': GRID_COLS,
-          '--cell-size': CELL_SIZE + 'px',
-          minHeight: gridHeight + 'px'
-        }"
+    <!-- Body: the grid and its status strip (the right column in perform mode) -->
+    <div class="cp-body">
+      <!-- Scenes (2.3): save, recall and morph the exposed controls -->
+      <ScenesBar />
+      <!-- Grid Area -->
+      <main
+        ref="containerRef"
+        class="control-panel-content"
+        :class="{ 'edit-mode': editMode }"
       >
-        <!-- Grid dots (subtle alignment reference) -->
-        <div class="grid-dots" />
-
-        <span
-          class="sr-only"
-          aria-live="polite"
-        >{{ liveAnnounce }}</span>
-
-        <!-- Control Items - Cardless floating controls -->
         <div
-          v-for="{ key, node, nodeType, label, layout, isMonitor, accentColor, control } in controlNodes"
-          :key="key"
-          class="control-item"
-          :class="[nodeType, {
-            dragging: dragging?.nodeId === key,
-            resizing: resizing?.nodeId === key,
-            'edit-mode-item': editMode
-          }]"
+          class="control-grid"
           :style="{
-            left: (getControlPosition(key, layout).x * CELL_SIZE) + 'px',
-            top: (getControlPosition(key, layout).y * CELL_SIZE) + 'px',
-            width: (getControlSize(key, layout).w * CELL_SIZE - 16) + 'px',
-            height: (getControlSize(key, layout).h * CELL_SIZE - 16) + 'px',
-            '--accent-color': accentColor,
+            '--grid-cols': GRID_COLS,
+            '--cell-size': CELL_SIZE + 'px',
+            minHeight: gridHeight + 'px'
           }"
-          role="group"
-          :aria-label="editMode ? `${label} tile, column ${layout.x + 1}, row ${layout.y + 1}, ${layout.w} by ${layout.h}. Arrows move, Shift+arrows resize.` : label"
-          :tabindex="editMode ? 0 : undefined"
-          @pointerdown="editMode ? startDrag($event, key, layout) : undefined"
-          @keydown="onTileKeydown($event, key, label, layout)"
         >
-          <!-- Edit mode overlay for dragging -->
-          <div
-            v-if="editMode"
-            class="edit-overlay"
-            aria-hidden="true"
-          >
-            <GripVertical :size="20" />
-            <span class="edit-hint">Drag to move</span>
-          </div>
+          <!-- Grid dots (subtle alignment reference) -->
+          <div class="grid-dots" />
 
-          <!-- Label -->
+          <span
+            class="sr-only"
+            aria-live="polite"
+          >{{ liveAnnounce }}</span>
+
+          <!-- Control Items - Cardless floating controls -->
           <div
-            class="control-label"
-            @pointerdown.stop
+            v-for="{ key, node, nodeType, label, layout, isMonitor, accentColor, control, definition } in controlNodes"
+            :key="key"
+            class="control-item"
+            :class="[nodeType, {
+              dragging: dragging?.nodeId === key,
+              resizing: resizing?.nodeId === key,
+              'edit-mode-item': editMode
+            }]"
+            :style="{
+              left: (getControlPosition(key, layout).x * CELL_SIZE) + 'px',
+              top: (getControlPosition(key, layout).y * CELL_SIZE) + 'px',
+              width: (getControlSize(key, layout).w * CELL_SIZE - 16) + 'px',
+              height: (getControlSize(key, layout).h * CELL_SIZE - 16) + 'px',
+              '--accent-color': accentColor,
+            }"
+            role="group"
+            :aria-label="editMode ? `${label} tile, column ${layout.x + 1}, row ${layout.y + 1}, ${layout.w} by ${layout.h}. Arrows move, Shift+arrows resize.` : label"
+            :tabindex="editMode ? 0 : undefined"
+            @pointerdown="editMode ? startDrag($event, key, layout) : undefined"
+            @keydown="onTileKeydown($event, key, label, layout)"
           >
-            <input
-              v-if="editMode && !control"
-              type="text"
-              class="label-input"
-              :value="label"
-              :aria-label="`Rename ${label}`"
-              @change="updateNodeLabel(node.id, ($event.target as HTMLInputElement).value)"
+            <!-- Edit mode overlay for dragging -->
+            <div
+              v-if="editMode"
+              class="edit-overlay"
+              aria-hidden="true"
+            >
+              <GripVertical :size="20" />
+              <span class="edit-hint">Drag to move</span>
+            </div>
+
+            <!-- Label -->
+            <div
+              class="control-label"
               @pointerdown.stop
             >
-            <span
-              v-else
-              :title="label"
-            >{{ label }}</span>
-          </div>
-
-          <!-- Control Widget -->
-          <div
-            class="control-widget"
-            @pointerdown.stop
-          >
-            <!-- A single control exposed from the Properties panel -->
-            <template v-if="control">
-              <div
-                class="exposed-control"
-                data-theme="dark"
-              >
-                <ControlRenderer
-                  :control="control"
-                  :model-value="getControlValue(node.id, control.id, control.default)"
-                  context="panel"
-                  @update="(v: unknown) => updateControlValue(node.id, control.id, v)"
-                />
-              </div>
-            </template>
-
-            <!-- Slider as Fader -->
-            <template v-else-if="nodeType === 'slider'">
-              <div class="fader-container">
-                <div
-                  class="fader-track"
-                  role="slider"
-                  tabindex="0"
-                  :aria-label="label"
-                  aria-valuemin="0"
-                  aria-valuemax="1"
-                  :aria-valuenow="(getControlValue(node.id, 'value', 0.5) as number)"
-                  :aria-valuetext="(getControlValue(node.id, 'value', 0.5) as number).toFixed(2)"
-                  @pointerdown="startFaderDrag($event, node.id)"
-                  @keydown="onFaderKeydown($event, node.id)"
-                >
-                  <div
-                    class="fader-fill"
-                    :style="{ height: `${(getControlValue(node.id, 'value', 0.5) as number) * 100}%` }"
-                  />
-                  <div
-                    class="fader-thumb"
-                    :style="{ bottom: `${(getControlValue(node.id, 'value', 0.5) as number) * 100}%` }"
-                  />
-                </div>
-                <div class="fader-value">
-                  {{ (getControlValue(node.id, 'value', 0.5) as number).toFixed(2) }}
-                </div>
-              </div>
-            </template>
-
-            <!-- Knob node - uses RotaryKnob -->
-            <template v-else-if="nodeType === 'knob'">
-              <RotaryKnob
-                :model-value="(getControlValue(node.id, 'value', 0.5) as number)"
-                :min="(getControlValue(node.id, 'min', 0) as number)"
-                :max="(getControlValue(node.id, 'max', 1) as number)"
-                :step="0.01"
-                :accent-color="accentColor"
-                size="large"
-                @update:model-value="updateControlValue(node.id, 'value', $event)"
-              />
-            </template>
-
-            <!-- Trigger -->
-            <template v-else-if="nodeType === 'trigger'">
-              <button
-                class="trigger-btn"
-                :class="{ active: getControlValue(node.id, 'value', false) }"
-                :aria-label="`${label} (hold)`"
-                :aria-pressed="!!getControlValue(node.id, 'value', false)"
-                @pointerdown="setTrigger(node.id, true)"
-                @pointerup="setTrigger(node.id, false)"
-                @pointerleave="setTrigger(node.id, false)"
-                @pointercancel="setTrigger(node.id, false)"
-                @keydown="onTriggerKey($event, node.id, true)"
-                @keyup="onTriggerKey($event, node.id, false)"
-                @blur="setTrigger(node.id, false)"
-              >
-                <Zap :size="24" />
-              </button>
-            </template>
-
-            <!-- XY Pad -->
-            <template v-else-if="nodeType === 'xy-pad'">
-              <div
-                class="xy-pad"
-                tabindex="0"
-                role="application"
-                :aria-label="`${label} XY pad: X ${(getControlValue(node.id, 'x', 0.5) as number).toFixed(2)}, Y ${(getControlValue(node.id, 'y', 0.5) as number).toFixed(2)}. Arrow keys move.`"
-                @pointerdown="startXYDrag($event, node.id)"
-                @keydown="onXYKeydown($event, node.id)"
-              >
-                <div
-                  class="xy-cursor"
-                  :style="{
-                    left: `${(getControlValue(node.id, 'x', 0.5) as number) * 100}%`,
-                    bottom: `${(getControlValue(node.id, 'y', 0.5) as number) * 100}%`
-                  }"
-                />
-              </div>
-              <div class="xy-values">
-                <span>X: {{ (getControlValue(node.id, 'x', 0.5) as number).toFixed(2) }}</span>
-                <span>Y: {{ (getControlValue(node.id, 'y', 0.5) as number).toFixed(2) }}</span>
-              </div>
-            </template>
-
-            <!-- Visual Gamepad -->
-            <template v-else-if="nodeType === 'gamepad-visual'">
-              <GamepadDisplay
-                :display-state="(runtimeStore.nodeMetrics.get(node.id)?.outputValues?.state as ControllerState) ?? (getControlValue(node.id, 'interactive', emptyControllerState()) as ControllerState)"
-                :interactive-state="(getControlValue(node.id, 'interactive', emptyControllerState()) as ControllerState)"
-                @update:interactive-state="(v) => updateControlValue(node.id, 'interactive', v)"
-              />
-            </template>
-
-            <!-- Constant -->
-            <template v-else-if="nodeType === 'constant'">
               <input
-                type="number"
-                class="constant-input"
-                :value="getControlValue(node.id, 'value', 0)"
-                step="0.1"
-                @input="updateControlValue(node.id, 'value', parseFloat(($event.target as HTMLInputElement).value) || 0)"
+                v-if="editMode && !control"
+                type="text"
+                class="label-input"
+                :value="label"
+                :aria-label="`Rename ${label}`"
+                @change="updateNodeLabel(node.id, ($event.target as HTMLInputElement).value)"
+                @pointerdown.stop
               >
-            </template>
+              <span
+                v-else
+                :title="label"
+              >{{ label }}</span>
+            </div>
 
-            <!-- LFO -->
-            <template v-else-if="nodeType === 'lfo'">
-              <div class="lfo-controls">
-                <RotaryKnob
-                  :model-value="(getControlValue(node.id, 'frequency', 1) as number)"
-                  :min="0.01"
-                  :max="10"
-                  :step="0.01"
-                  label="FREQ"
-                  :accent-color="accentColor"
-                  size="small"
-                  :value-format="(v: number) => v.toFixed(1) + 'Hz'"
-                  @update:model-value="updateControlValue(node.id, 'frequency', $event)"
-                />
-                <RotaryKnob
-                  :model-value="(getControlValue(node.id, 'amplitude', 1) as number)"
-                  :min="0"
-                  :max="2"
-                  :step="0.01"
-                  label="AMP"
-                  :accent-color="accentColor"
-                  size="small"
-                  @update:model-value="updateControlValue(node.id, 'amplitude', $event)"
-                />
-              </div>
-            </template>
-
-            <!-- Envelope Visual -->
-            <template v-else-if="nodeType === 'envelope-visual'">
-              <EnvelopeEditor
-                :model-value="{
-                  attack: (getControlValue(node.id, 'attack', 0.01) as number),
-                  decay: (getControlValue(node.id, 'decay', 0.1) as number),
-                  sustain: (getControlValue(node.id, 'sustain', 0.5) as number),
-                  release: (getControlValue(node.id, 'release', 0.3) as number),
-                }"
-                :accent-color="accentColor"
-                :width="Math.max(120, layout.w * CELL_SIZE - 32)"
-                :height="Math.max(60, layout.h * CELL_SIZE - 64)"
-                @update:model-value="(val) => {
-                  updateControlValue(node.id, 'attack', val.attack)
-                  updateControlValue(node.id, 'decay', val.decay)
-                  updateControlValue(node.id, 'sustain', val.sustain)
-                  updateControlValue(node.id, 'release', val.release)
-                }"
-              />
-            </template>
-
-            <!-- Parametric EQ -->
-            <template v-else-if="nodeType === 'parametric-eq'">
-              <EQEditor
-                :model-value="{
-                  bands: [
-                    { frequency: (getControlValue(node.id, 'freq1', 200) as number), gain: (getControlValue(node.id, 'gain1', 0) as number), q: (getControlValue(node.id, 'q1', 1) as number) },
-                    { frequency: (getControlValue(node.id, 'freq2', 1000) as number), gain: (getControlValue(node.id, 'gain2', 0) as number), q: (getControlValue(node.id, 'q2', 1) as number) },
-                    { frequency: (getControlValue(node.id, 'freq3', 5000) as number), gain: (getControlValue(node.id, 'gain3', 0) as number), q: (getControlValue(node.id, 'q3', 1) as number) },
-                  ]
-                }"
-                :accent-color="accentColor"
-                :width="Math.max(160, layout.w * CELL_SIZE - 32)"
-                :height="Math.max(80, layout.h * CELL_SIZE - 48)"
-                @update:model-value="(val) => {
-                  updateControlValue(node.id, 'freq1', val.bands[0].frequency)
-                  updateControlValue(node.id, 'gain1', val.bands[0].gain)
-                  updateControlValue(node.id, 'q1', val.bands[0].q)
-                  updateControlValue(node.id, 'freq2', val.bands[1].frequency)
-                  updateControlValue(node.id, 'gain2', val.bands[1].gain)
-                  updateControlValue(node.id, 'q2', val.bands[1].q)
-                  updateControlValue(node.id, 'freq3', val.bands[2].frequency)
-                  updateControlValue(node.id, 'gain3', val.bands[2].gain)
-                  updateControlValue(node.id, 'q3', val.bands[2].q)
-                }"
-              />
-            </template>
-
-            <!-- Wavetable -->
-            <template v-else-if="nodeType === 'wavetable'">
-              <WaveformEditor
-                :model-value="{
-                  samples: (getControlValue(node.id, 'waveform', []) as number[]).length > 0
-                    ? (getControlValue(node.id, 'waveform', []) as number[])
-                    : Array.from({ length: 64 }, (_, i) => Math.sin((i / 64) * Math.PI * 2)),
-                  preset: (getControlValue(node.id, 'preset', 'sine') as 'sine' | 'square' | 'sawtooth' | 'triangle' | 'custom'),
-                }"
-                :accent-color="accentColor"
-                :width="Math.max(120, layout.w * CELL_SIZE - 32)"
-                :height="Math.max(60, layout.h * CELL_SIZE - 48)"
-                @update:model-value="(val) => {
-                  updateControlValue(node.id, 'waveform', val.samples)
-                  updateControlValue(node.id, 'preset', val.preset)
-                }"
-              />
-            </template>
-
-            <!-- Monitor -->
-            <template v-else-if="nodeType === 'monitor'">
-              <div class="monitor-display">
-                {{ getMonitorValue(node.id) }}
-              </div>
-            </template>
-
-            <!-- Oscilloscope -->
-            <template v-else-if="nodeType === 'oscilloscope'">
-              <canvas
-                :ref="(el) => registerScopeCanvas(node.id, el as HTMLCanvasElement)"
-                class="scope-canvas"
-                :width="Math.max(100, layout.w * CELL_SIZE - 32)"
-                :height="Math.max(60, layout.h * CELL_SIZE - 48)"
-              />
-            </template>
-
-            <!-- Main Output -->
-            <template v-else-if="nodeType === 'main-output'">
-              <canvas
-                :ref="(el) => registerOutputCanvas(node.id, el as HTMLCanvasElement)"
-                class="output-canvas"
-                :width="Math.max(160, layout.w * CELL_SIZE - 32)"
-                :height="Math.max(100, layout.h * CELL_SIZE - 48)"
-              />
-            </template>
-
-            <!-- Keyboard -->
-            <template v-else-if="nodeType === 'keyboard'">
-              <PianoKeyboard
-                :num-keys="parseInt(getControlValue(node.id, 'numKeys', '25') as string)"
-                :start-octave="getControlValue(node.id, 'startOctave', 3) as number"
-                :octave-shift="getControlValue(node.id, 'octaveShift', 0) as number"
-                :include-black-keys="getControlValue(node.id, 'includeBlackKeys', true) as boolean"
-                :velocity-sensitive="getControlValue(node.id, 'velocitySensitive', true) as boolean"
-                :width="Math.max(200, layout.w * CELL_SIZE - 32)"
-                :height="Math.max(80, layout.h * CELL_SIZE - 48)"
-                dark-mode
-                @note-on="(note, vel) => handleKeyboardNoteOn(node.id, note, vel)"
-                @note-off="(note) => handleKeyboardNoteOff(node.id, note)"
-              />
-            </template>
-
-            <!-- Synth -->
-            <template v-else-if="nodeType === 'synth'">
-              <div class="synth-control">
-                <!-- Instrument selector -->
-                <div class="synth-instrument">
-                  <select
-                    :value="getControlValue(node.id, 'instrument', 'sine')"
-                    @change="updateControlValue(node.id, 'instrument', ($event.target as HTMLSelectElement).value)"
-                  >
-                    <option value="sine">
-                      Sine
-                    </option>
-                    <option value="moog">
-                      Moog Bass
-                    </option>
-                    <option value="piano">
-                      Piano
-                    </option>
-                    <option value="organ">
-                      Organ
-                    </option>
-                    <option value="pluck">
-                      Pluck
-                    </option>
-                    <option value="pad">
-                      Pad
-                    </option>
-                  </select>
+            <!-- Control Widget -->
+            <div
+              class="control-widget"
+              @pointerdown.stop
+            >
+              <!-- A single control exposed from the Properties panel -->
+              <template v-if="control">
+                <div
+                  class="exposed-control"
+                  data-theme="dark"
+                >
+                  <ControlRenderer
+                    :control="control"
+                    :model-value="getControlValue(node.id, control.id, control.default)"
+                    context="panel"
+                    @update="(v: unknown) => updateControlValue(node.id, control.id, v)"
+                  />
                 </div>
-                <!-- Knobs grid -->
-                <div class="synth-knobs">
-                  <RotaryKnob
-                    :model-value="getControlValue(node.id, 'volume', -6) as number"
-                    :min="-60"
-                    :max="0"
-                    label="VOL"
-                    size="small"
-                    accent-color="#f59e0b"
-                    @update:model-value="v => updateControlValue(node.id, 'volume', v)"
+              </template>
+
+              <!-- A node that declares its tile (E4): its performance ui, or each control generically -->
+              <template v-else-if="definition">
+                <div
+                  class="performance-tile"
+                  data-theme="dark"
+                >
+                  <NodeView
+                    v-if="definition.performance?.ui"
+                    :node-id="node.id"
+                    :definition="performanceDefinition(definition)"
+                    :values="performanceValues(definition, node)"
+                    surface="panel"
+                    @update="(id: string, v: unknown) => updateControlValue(node.id, id, v)"
                   />
-                  <RotaryKnob
-                    :model-value="getControlValue(node.id, 'attack', 0.01) as number"
-                    :min="0.001"
-                    :max="2"
-                    label="ATK"
-                    size="small"
-                    accent-color="#f59e0b"
-                    @update:model-value="v => updateControlValue(node.id, 'attack', v)"
-                  />
-                  <RotaryKnob
-                    :model-value="getControlValue(node.id, 'decay', 0.1) as number"
-                    :min="0.001"
-                    :max="2"
-                    label="DEC"
-                    size="small"
-                    accent-color="#f59e0b"
-                    @update:model-value="v => updateControlValue(node.id, 'decay', v)"
-                  />
-                  <RotaryKnob
-                    :model-value="getControlValue(node.id, 'sustain', 0.7) as number"
-                    :min="0"
-                    :max="1"
-                    label="SUS"
-                    size="small"
-                    accent-color="#f59e0b"
-                    @update:model-value="v => updateControlValue(node.id, 'sustain', v)"
-                  />
-                  <RotaryKnob
-                    :model-value="getControlValue(node.id, 'release', 0.3) as number"
-                    :min="0.001"
-                    :max="5"
-                    label="REL"
-                    size="small"
-                    accent-color="#f59e0b"
-                    @update:model-value="v => updateControlValue(node.id, 'release', v)"
-                  />
-                  <!-- Moog filter controls -->
-                  <template v-if="getControlValue(node.id, 'instrument', 'sine') === 'moog'">
-                    <RotaryKnob
-                      :model-value="getControlValue(node.id, 'filterCutoff', 2000) as number"
-                      :min="20"
-                      :max="20000"
-                      label="CUT"
-                      size="small"
-                      accent-color="#ec4899"
-                      @update:model-value="v => updateControlValue(node.id, 'filterCutoff', v)"
-                    />
-                    <RotaryKnob
-                      :model-value="getControlValue(node.id, 'filterResonance', 1) as number"
-                      :min="0.1"
-                      :max="20"
-                      label="RES"
-                      size="small"
-                      accent-color="#ec4899"
-                      @update:model-value="v => updateControlValue(node.id, 'filterResonance', v)"
+                  <template v-else>
+                    <ControlRenderer
+                      v-for="c in definition.controls"
+                      :key="c.id"
+                      :control="c"
+                      :model-value="getControlValue(node.id, c.id, c.default)"
+                      context="panel"
+                      @update="(v: unknown) => updateControlValue(node.id, c.id, v)"
                     />
                   </template>
                 </div>
-              </div>
-            </template>
-          </div>
+              </template>
 
-          <!-- Live value indicator -->
-          <div
-            v-if="isRunning && !isMonitor && nodeType !== 'slider'"
-            class="live-value"
-          >
-            {{ getLiveValue(node.id) }}
-          </div>
+              <!-- Slider as Fader -->
+              <template v-else-if="nodeType === 'slider'">
+                <div class="fader-container">
+                  <div
+                    class="fader-track"
+                    role="slider"
+                    tabindex="0"
+                    :aria-label="label"
+                    aria-valuemin="0"
+                    aria-valuemax="1"
+                    :aria-valuenow="(getControlValue(node.id, 'value', 0.5) as number)"
+                    :aria-valuetext="(getControlValue(node.id, 'value', 0.5) as number).toFixed(2)"
+                    @pointerdown="startFaderDrag($event, node.id)"
+                    @keydown="onFaderKeydown($event, node.id)"
+                  >
+                    <div
+                      class="fader-fill"
+                      :style="{ height: `${(getControlValue(node.id, 'value', 0.5) as number) * 100}%` }"
+                    />
+                    <div
+                      class="fader-thumb"
+                      :style="{ bottom: `${(getControlValue(node.id, 'value', 0.5) as number) * 100}%` }"
+                    />
+                  </div>
+                  <div class="fader-value">
+                    {{ (getControlValue(node.id, 'value', 0.5) as number).toFixed(2) }}
+                  </div>
+                </div>
+              </template>
 
-          <!-- Resize Handle (edit mode) -->
-          <div
-            v-if="editMode"
-            class="resize-handle"
-            aria-hidden="true"
-            @pointerdown.stop="startResize($event, key, layout)"
-          />
+              <!-- Knob node - uses RotaryKnob -->
+              <template v-else-if="nodeType === 'knob'">
+                <RotaryKnob
+                  :model-value="(getControlValue(node.id, 'value', 0.5) as number)"
+                  :min="(getControlValue(node.id, 'min', 0) as number)"
+                  :max="(getControlValue(node.id, 'max', 1) as number)"
+                  :step="0.01"
+                  :accent-color="accentColor"
+                  size="large"
+                  @update:model-value="updateControlValue(node.id, 'value', $event)"
+                />
+              </template>
+
+              <!-- Trigger -->
+              <template v-else-if="nodeType === 'trigger'">
+                <button
+                  class="trigger-btn"
+                  :class="{ active: getControlValue(node.id, 'value', false) }"
+                  :aria-label="`${label} (hold)`"
+                  :aria-pressed="!!getControlValue(node.id, 'value', false)"
+                  @pointerdown="setTrigger(node.id, true)"
+                  @pointerup="setTrigger(node.id, false)"
+                  @pointerleave="setTrigger(node.id, false)"
+                  @pointercancel="setTrigger(node.id, false)"
+                  @keydown="onTriggerKey($event, node.id, true)"
+                  @keyup="onTriggerKey($event, node.id, false)"
+                  @blur="setTrigger(node.id, false)"
+                >
+                  <Zap :size="24" />
+                </button>
+              </template>
+
+              <!-- XY Pad -->
+              <template v-else-if="nodeType === 'xy-pad'">
+                <div
+                  class="xy-pad"
+                  tabindex="0"
+                  role="application"
+                  :aria-label="`${label} XY pad: X ${(getControlValue(node.id, 'x', 0.5) as number).toFixed(2)}, Y ${(getControlValue(node.id, 'y', 0.5) as number).toFixed(2)}. Arrow keys move.`"
+                  @pointerdown="startXYDrag($event, node.id)"
+                  @keydown="onXYKeydown($event, node.id)"
+                >
+                  <div
+                    class="xy-cursor"
+                    :style="{
+                      left: `${(getControlValue(node.id, 'x', 0.5) as number) * 100}%`,
+                      bottom: `${(getControlValue(node.id, 'y', 0.5) as number) * 100}%`
+                    }"
+                  />
+                </div>
+                <div class="xy-values">
+                  <span>X: {{ (getControlValue(node.id, 'x', 0.5) as number).toFixed(2) }}</span>
+                  <span>Y: {{ (getControlValue(node.id, 'y', 0.5) as number).toFixed(2) }}</span>
+                </div>
+              </template>
+
+              <!-- Visual Gamepad -->
+              <template v-else-if="nodeType === 'gamepad-visual'">
+                <GamepadDisplay
+                  :display-state="(runtimeStore.nodeMetrics.get(node.id)?.outputValues?.state as ControllerState) ?? (getControlValue(node.id, 'interactive', emptyControllerState()) as ControllerState)"
+                  :interactive-state="(getControlValue(node.id, 'interactive', emptyControllerState()) as ControllerState)"
+                  @update:interactive-state="(v) => updateControlValue(node.id, 'interactive', v)"
+                />
+              </template>
+
+              <!-- Constant -->
+              <!-- LFO -->
+              <template v-else-if="nodeType === 'lfo'">
+                <div class="lfo-controls">
+                  <RotaryKnob
+                    :model-value="(getControlValue(node.id, 'frequency', 1) as number)"
+                    :min="0.01"
+                    :max="10"
+                    :step="0.01"
+                    label="FREQ"
+                    :accent-color="accentColor"
+                    size="small"
+                    :value-format="(v: number) => v.toFixed(1) + 'Hz'"
+                    @update:model-value="updateControlValue(node.id, 'frequency', $event)"
+                  />
+                  <RotaryKnob
+                    :model-value="(getControlValue(node.id, 'amplitude', 1) as number)"
+                    :min="0"
+                    :max="2"
+                    :step="0.01"
+                    label="AMP"
+                    :accent-color="accentColor"
+                    size="small"
+                    @update:model-value="updateControlValue(node.id, 'amplitude', $event)"
+                  />
+                </div>
+              </template>
+
+              <!-- Envelope Visual -->
+              <template v-else-if="nodeType === 'envelope-visual'">
+                <EnvelopeEditor
+                  :model-value="{
+                    attack: (getControlValue(node.id, 'attack', 0.01) as number),
+                    decay: (getControlValue(node.id, 'decay', 0.1) as number),
+                    sustain: (getControlValue(node.id, 'sustain', 0.5) as number),
+                    release: (getControlValue(node.id, 'release', 0.3) as number),
+                  }"
+                  :accent-color="accentColor"
+                  :width="Math.max(120, layout.w * CELL_SIZE - 32)"
+                  :height="Math.max(60, layout.h * CELL_SIZE - 64)"
+                  @update:model-value="(val) => {
+                    updateControlValue(node.id, 'attack', val.attack)
+                    updateControlValue(node.id, 'decay', val.decay)
+                    updateControlValue(node.id, 'sustain', val.sustain)
+                    updateControlValue(node.id, 'release', val.release)
+                  }"
+                />
+              </template>
+
+              <!-- Parametric EQ -->
+              <template v-else-if="nodeType === 'parametric-eq'">
+                <EQEditor
+                  :model-value="{
+                    bands: [
+                      { frequency: (getControlValue(node.id, 'freq1', 200) as number), gain: (getControlValue(node.id, 'gain1', 0) as number), q: (getControlValue(node.id, 'q1', 1) as number) },
+                      { frequency: (getControlValue(node.id, 'freq2', 1000) as number), gain: (getControlValue(node.id, 'gain2', 0) as number), q: (getControlValue(node.id, 'q2', 1) as number) },
+                      { frequency: (getControlValue(node.id, 'freq3', 5000) as number), gain: (getControlValue(node.id, 'gain3', 0) as number), q: (getControlValue(node.id, 'q3', 1) as number) },
+                    ]
+                  }"
+                  :accent-color="accentColor"
+                  :width="Math.max(160, layout.w * CELL_SIZE - 32)"
+                  :height="Math.max(80, layout.h * CELL_SIZE - 48)"
+                  @update:model-value="(val) => {
+                    updateControlValue(node.id, 'freq1', val.bands[0].frequency)
+                    updateControlValue(node.id, 'gain1', val.bands[0].gain)
+                    updateControlValue(node.id, 'q1', val.bands[0].q)
+                    updateControlValue(node.id, 'freq2', val.bands[1].frequency)
+                    updateControlValue(node.id, 'gain2', val.bands[1].gain)
+                    updateControlValue(node.id, 'q2', val.bands[1].q)
+                    updateControlValue(node.id, 'freq3', val.bands[2].frequency)
+                    updateControlValue(node.id, 'gain3', val.bands[2].gain)
+                    updateControlValue(node.id, 'q3', val.bands[2].q)
+                  }"
+                />
+              </template>
+
+              <!-- Wavetable -->
+              <template v-else-if="nodeType === 'wavetable'">
+                <WaveformEditor
+                  :model-value="{
+                    samples: (getControlValue(node.id, 'waveform', []) as number[]).length > 0
+                      ? (getControlValue(node.id, 'waveform', []) as number[])
+                      : Array.from({ length: 64 }, (_, i) => Math.sin((i / 64) * Math.PI * 2)),
+                    preset: (getControlValue(node.id, 'preset', 'sine') as 'sine' | 'square' | 'sawtooth' | 'triangle' | 'custom'),
+                  }"
+                  :accent-color="accentColor"
+                  :width="Math.max(120, layout.w * CELL_SIZE - 32)"
+                  :height="Math.max(60, layout.h * CELL_SIZE - 48)"
+                  @update:model-value="(val) => {
+                    updateControlValue(node.id, 'waveform', val.samples)
+                    updateControlValue(node.id, 'preset', val.preset)
+                  }"
+                />
+              </template>
+
+              <!-- Monitor -->
+              <template v-else-if="nodeType === 'monitor'">
+                <div class="monitor-display">
+                  {{ getMonitorValue(node.id) }}
+                </div>
+              </template>
+
+              <!-- Oscilloscope -->
+              <template v-else-if="nodeType === 'oscilloscope'">
+                <canvas
+                  :ref="(el) => registerScopeCanvas(node.id, el as HTMLCanvasElement)"
+                  class="scope-canvas"
+                  :width="Math.max(100, layout.w * CELL_SIZE - 32)"
+                  :height="Math.max(60, layout.h * CELL_SIZE - 48)"
+                />
+              </template>
+
+              <!-- Main Output -->
+              <template v-else-if="nodeType === 'main-output'">
+                <canvas
+                  :ref="(el) => registerOutputCanvas(node.id, el as HTMLCanvasElement)"
+                  class="output-canvas"
+                  :width="Math.max(160, layout.w * CELL_SIZE - 32)"
+                  :height="Math.max(100, layout.h * CELL_SIZE - 48)"
+                />
+              </template>
+
+              <!-- Keyboard -->
+              <template v-else-if="nodeType === 'keyboard'">
+                <PianoKeyboard
+                  :num-keys="parseInt(getControlValue(node.id, 'numKeys', '25') as string)"
+                  :start-octave="getControlValue(node.id, 'startOctave', 3) as number"
+                  :octave-shift="getControlValue(node.id, 'octaveShift', 0) as number"
+                  :include-black-keys="getControlValue(node.id, 'includeBlackKeys', true) as boolean"
+                  :velocity-sensitive="getControlValue(node.id, 'velocitySensitive', true) as boolean"
+                  :width="Math.max(200, layout.w * CELL_SIZE - 32)"
+                  :height="Math.max(80, layout.h * CELL_SIZE - 48)"
+                  dark-mode
+                  @note-on="(note, vel) => handleKeyboardNoteOn(node.id, note, vel)"
+                  @note-off="(note) => handleKeyboardNoteOff(node.id, note)"
+                />
+              </template>
+
+              <!-- Synth -->
+              <template v-else-if="nodeType === 'synth'">
+                <div class="synth-control">
+                  <!-- Instrument selector -->
+                  <div class="synth-instrument">
+                    <select
+                      :value="getControlValue(node.id, 'instrument', 'sine')"
+                      @change="updateControlValue(node.id, 'instrument', ($event.target as HTMLSelectElement).value)"
+                    >
+                      <option value="sine">
+                        Sine
+                      </option>
+                      <option value="moog">
+                        Moog Bass
+                      </option>
+                      <option value="piano">
+                        Piano
+                      </option>
+                      <option value="organ">
+                        Organ
+                      </option>
+                      <option value="pluck">
+                        Pluck
+                      </option>
+                      <option value="pad">
+                        Pad
+                      </option>
+                    </select>
+                  </div>
+                  <!-- Knobs grid -->
+                  <div class="synth-knobs">
+                    <RotaryKnob
+                      :model-value="getControlValue(node.id, 'volume', -6) as number"
+                      :min="-60"
+                      :max="0"
+                      label="VOL"
+                      size="small"
+                      accent-color="#f59e0b"
+                      @update:model-value="v => updateControlValue(node.id, 'volume', v)"
+                    />
+                    <RotaryKnob
+                      :model-value="getControlValue(node.id, 'attack', 0.01) as number"
+                      :min="0.001"
+                      :max="2"
+                      label="ATK"
+                      size="small"
+                      accent-color="#f59e0b"
+                      @update:model-value="v => updateControlValue(node.id, 'attack', v)"
+                    />
+                    <RotaryKnob
+                      :model-value="getControlValue(node.id, 'decay', 0.1) as number"
+                      :min="0.001"
+                      :max="2"
+                      label="DEC"
+                      size="small"
+                      accent-color="#f59e0b"
+                      @update:model-value="v => updateControlValue(node.id, 'decay', v)"
+                    />
+                    <RotaryKnob
+                      :model-value="getControlValue(node.id, 'sustain', 0.7) as number"
+                      :min="0"
+                      :max="1"
+                      label="SUS"
+                      size="small"
+                      accent-color="#f59e0b"
+                      @update:model-value="v => updateControlValue(node.id, 'sustain', v)"
+                    />
+                    <RotaryKnob
+                      :model-value="getControlValue(node.id, 'release', 0.3) as number"
+                      :min="0.001"
+                      :max="5"
+                      label="REL"
+                      size="small"
+                      accent-color="#f59e0b"
+                      @update:model-value="v => updateControlValue(node.id, 'release', v)"
+                    />
+                    <!-- Moog filter controls -->
+                    <template v-if="getControlValue(node.id, 'instrument', 'sine') === 'moog'">
+                      <RotaryKnob
+                        :model-value="getControlValue(node.id, 'filterCutoff', 2000) as number"
+                        :min="20"
+                        :max="20000"
+                        label="CUT"
+                        size="small"
+                        accent-color="#ec4899"
+                        @update:model-value="v => updateControlValue(node.id, 'filterCutoff', v)"
+                      />
+                      <RotaryKnob
+                        :model-value="getControlValue(node.id, 'filterResonance', 1) as number"
+                        :min="0.1"
+                        :max="20"
+                        label="RES"
+                        size="small"
+                        accent-color="#ec4899"
+                        @update:model-value="v => updateControlValue(node.id, 'filterResonance', v)"
+                      />
+                    </template>
+                  </div>
+                </div>
+              </template>
+            </div>
+
+            <!-- Live value indicator -->
+            <div
+              v-if="isRunning && !isMonitor && nodeType !== 'slider'"
+              class="live-value"
+            >
+              {{ getLiveValue(node.id) }}
+            </div>
+
+            <!-- Resize Handle (edit mode) -->
+            <div
+              v-if="editMode"
+              class="resize-handle"
+              aria-hidden="true"
+              @pointerdown.stop="startResize($event, key, layout)"
+            />
+          </div>
         </div>
-      </div>
 
-      <!-- Empty State -->
-      <div
-        v-if="controlNodes.length === 0"
-        class="empty-state"
-      >
-        <Sliders
-          :size="48"
-          class="empty-icon"
-        />
-        <h2>No Controls in Flow</h2>
-        <p>Control and monitor nodes appear here automatically. Add any of these in the editor:</p>
-        <ul>
-          <li>Slider, Knob, Trigger, XY Pad, LFO</li>
-          <li>Keyboard, Synth, Wavetable, Envelope</li>
-          <li>Monitor, Oscilloscope, Main Output</li>
-        </ul>
-        <p>Or expose any single control from a node's Properties panel (the crosshair button).</p>
-        <button
-          class="back-btn"
-          @click="goToEditor"
+        <!-- Empty State -->
+        <div
+          v-if="controlNodes.length === 0"
+          class="empty-state"
         >
-          Go to Editor
-        </button>
-      </div>
-    </main>
+          <Sliders
+            :size="48"
+            class="empty-icon"
+          />
+          <h2>No Controls in Flow</h2>
+          <p>Control and monitor nodes appear here automatically. Add any of these in the editor:</p>
+          <ul>
+            <li>Slider, Knob, Trigger, XY Pad, LFO</li>
+            <li>Keyboard, Synth, Wavetable, Envelope</li>
+            <li>Monitor, Oscilloscope, Main Output</li>
+          </ul>
+          <p>Or expose any single control from a node's Properties panel (the crosshair button).</p>
+          <button
+            class="back-btn"
+            @click="goToEditor"
+          >
+            Go to Editor
+          </button>
+        </div>
+      </main>
 
-    <!-- Footer -->
-    <footer class="control-panel-footer">
-      <div class="playback-controls">
-        <button
-          v-if="!isRunning"
-          class="play-btn"
-          @click="play"
-        >
-          PLAY
-        </button>
-        <button
-          v-else
-          class="stop-btn"
-          @click="stopPlayback"
-        >
-          STOP
-        </button>
-        <span class="fps-display">{{ runtimeStore.fps }} FPS</span>
-      </div>
-      <div class="flow-info">
-        <span>{{ controlNodes.length }} controls</span>
-        <span
-          v-if="isReflowed"
-          class="reflow-note"
-        > · re-packed for this screen</span>
-      </div>
-    </footer>
+      <!-- Footer -->
+      <footer class="control-panel-footer">
+        <div class="playback-controls">
+          <button
+            v-if="!isRunning"
+            class="play-btn"
+            @click="play"
+          >
+            PLAY
+          </button>
+          <button
+            v-else
+            class="stop-btn"
+            @click="stopPlayback"
+          >
+            STOP
+          </button>
+          <span class="fps-display">{{ runtimeStore.fps }} FPS</span>
+        </div>
+        <div class="flow-info">
+          <span>{{ controlNodes.length }} controls</span>
+          <span
+            v-if="isReflowed"
+            class="reflow-note"
+          > · re-packed for this screen</span>
+        </div>
+      </footer>
+    </div>
   </div>
 </template>
 
@@ -1302,6 +1411,57 @@ onUnmounted(() => {
   height: 100%;
   background: #0a0a0a;
   color: #e5e5e5;
+}
+
+/* Perform mode: output left, controls in a column on the right. */
+.control-panel-view.perform {
+  flex-direction: row;
+}
+
+.cp-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.control-panel-view.perform .cp-body {
+  flex: 0 0 clamp(320px, 30vw, 560px);
+  border-left: 1px solid #1f1f1f;
+}
+
+.perform-output {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+
+.perform-canvas {
+  display: block;
+  touch-action: none;
+}
+
+.perform-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: #ddd;
+  background: rgba(0, 0, 0, 0.7);
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+
+.perform-hint.hidden {
+  opacity: 0;
 }
 
 /* Header */
@@ -1636,25 +1796,6 @@ onUnmounted(() => {
   margin-top: 4px;
 }
 
-/* Constant Input */
-.constant-input {
-  width: 100%;
-  max-width: 120px;
-  padding: 8px;
-  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
-  font-size: 18px;
-  text-align: center;
-  background: #111;
-  border: 1px solid #333;
-  border-radius: 4px;
-  color: #aaa;
-}
-
-.constant-input:focus {
-  outline: none;
-  border-color: var(--accent-color, #888);
-}
-
 /* LFO Controls */
 .lfo-controls {
   display: flex;
@@ -1763,6 +1904,15 @@ onUnmounted(() => {
   width: 100%;
   padding: 4px 2px;
   background: transparent;
+}
+
+/* A node's declared tile (E4): its controls stacked */
+.performance-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 2px;
 }
 
 .reflow-note {

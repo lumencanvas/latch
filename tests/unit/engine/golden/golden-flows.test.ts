@@ -26,7 +26,7 @@ const FRAMES = 6
 
 // Smooth holds per-node state (`smoothState`) and eases toward its target; fed a
 // constant it settles on that value and emits only `result` (the old `_prev`
-// pass-through bug is fixed — see docs/AUDIT_2026-06-14.md). Convergence math is
+// pass-through bug is fixed — see docs/agents/AUDIT_2026-06-14.md). Convergence math is
 // covered in tests/unit/executors/smooth.test.ts.
 function smoothFlow(): FlowDef {
   return {

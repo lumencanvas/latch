@@ -17,6 +17,7 @@ const definition: NodeDefinition = {
   name: 'Blob Tracker',
   version: '1.0.0',
   category: 'visual',
+  alsoIn: ['opencv'],
   description: 'Boxes, labels and connecting lines on everything that moves (the blob-tracking look)',
   icon: 'scan',
   platforms: ['web', 'electron'],

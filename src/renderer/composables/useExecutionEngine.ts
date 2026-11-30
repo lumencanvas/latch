@@ -107,8 +107,25 @@ export function useExecutionEngine() {
     { deep: true }
   )
 
+  // A flow marked "keep running when hidden" holds the engine awake while it plays (E10);
+  // otherwise a hidden window pauses it to save power.
+  let releaseBackground: (() => void) | null = null
+  watch(
+    () => !runtimeStore.isStopped && flowsStore.activeFlow?.runInBackground === true,
+    (wanted) => {
+      if (wanted && !releaseBackground) releaseBackground = engine.keepAwake('flow: keep running when hidden')
+      else if (!wanted && releaseBackground) {
+        releaseBackground()
+        releaseBackground = null
+      }
+    },
+    { immediate: true }
+  )
+
   // Cleanup
   onUnmounted(() => {
+    releaseBackground?.()
+    releaseBackground = null
     stop()
   })
 

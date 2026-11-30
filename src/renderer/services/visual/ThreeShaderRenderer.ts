@@ -9,6 +9,7 @@
  */
 
 import * as THREE from 'three'
+import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
 
 /** Pixel dimensions of a texture source, covering canvas/image (width/height) and video (videoWidth/Height). */
 function sourceDimensions(
@@ -27,9 +28,13 @@ export interface CompiledShaderMaterial {
 
 export interface ThreeShaderUniform {
   name: string
-  type: 'float' | 'int' | 'vec2' | 'vec3' | 'vec4' | 'sampler2D' | 'samplerCube'
-  value: number | number[] | THREE.Texture | null
+  /** `vec3[]` takes a flat number array (`count * 3`), which three uploads as-is. */
+  type: 'float' | 'int' | 'bool' | 'vec2' | 'vec3' | 'vec4' | 'vec3[]' | 'sampler2D' | 'samplerCube'
+  value: number | number[] | boolean | THREE.Texture | null
 }
+
+/** A uniform the compiler declares and defaults; `count` makes it an array (`vec3 name[count]`). */
+type UniformDef = { name: string; type: string; default?: unknown; count?: number }
 
 // Default vertex shader for fullscreen quad
 const DEFAULT_VERTEX_SHADER = `
@@ -123,9 +128,8 @@ export class ThreeShaderRenderer {
   // Time and frame tracking
   private _time = 0
   private _frame = 0
-  private _mouseX = 0
-  private _mouseY = 0
-  private _mouseDown = false
+  // A press on an output surface since the last frame (Shadertoy's positive iMouse.w).
+  private _mouseClicked = false
 
   // Context loss handling
   private _contextLost = false
@@ -137,6 +141,7 @@ export class ThreeShaderRenderer {
 
   // Cached display material for renderToCanvas
   private displayMaterial: THREE.MeshBasicMaterial | null = null
+  private blitMaterial: THREE.ShaderMaterial | null = null
 
   // Track if we're using a shared renderer (from UnifiedRenderer)
   private _usesSharedRenderer = false
@@ -232,7 +237,7 @@ export class ThreeShaderRenderer {
    * Skips uniforms that are already declared in the source code
    */
   private generateUniformDeclarations(
-    uniformDefs: Array<{ name: string; type: string; default?: unknown }>,
+    uniformDefs: UniformDef[],
     existingSource?: string
   ): string {
     if (!uniformDefs || uniformDefs.length === 0) return ''
@@ -243,7 +248,7 @@ export class ThreeShaderRenderer {
       if (existingSource) {
         // Check for existing declaration pattern: uniform <type> <name>;
         const alreadyDeclared = new RegExp(
-          `uniform\\s+(?:lowp|mediump|highp)?\\s*\\w+\\s+${def.name}\\s*;`
+          `uniform\\s+(?:lowp|mediump|highp)?\\s*\\w+\\s+${def.name}\\s*(?:\\[\\s*\\d+\\s*\\])?\\s*;`
         ).test(existingSource)
         if (alreadyDeclared) continue
       }
@@ -257,7 +262,7 @@ export class ThreeShaderRenderer {
       else if (def.type === 'vec4') glslType = 'vec4'
       else if (def.type === 'sampler2D') glslType = 'sampler2D'
 
-      declarations.push(`uniform ${glslType} ${def.name};`)
+      declarations.push(`uniform ${glslType} ${def.name}${def.count ? `[${def.count}]` : ''};`)
     }
     return declarations.length > 0 ? declarations.join('\n') + '\n' : ''
   }
@@ -269,7 +274,7 @@ export class ThreeShaderRenderer {
     fragmentSource: string,
     vertexSource?: string,
     isShadertoy: boolean = false,
-    uniformDefs?: Array<{ name: string; type: string; default?: unknown }>
+    uniformDefs?: UniformDef[]
   ): CompiledShaderMaterial | { error: string } {
     try {
       let finalFragmentSource: string
@@ -311,8 +316,15 @@ export class ThreeShaderRenderer {
       // Add user-defined uniforms with default values
       if (uniformDefs) {
         for (const def of uniformDefs) {
-          if (def.type === 'float' || def.type === 'int') {
+          if (def.count) {
+            // Arrays (color lists): three uploads a flat number array of count × components.
+            const size = def.count * (def.type === 'vec2' ? 2 : def.type === 'vec4' ? 4 : def.type === 'vec3' ? 3 : 1)
+            const flat = Array.isArray(def.default) ? (def.default as number[]) : []
+            uniforms[def.name] = { value: Array.from({ length: size }, (_, i) => Number(flat[i]) || 0) }
+          } else if (def.type === 'float' || def.type === 'int') {
             uniforms[def.name] = { value: def.default ?? 0 }
+          } else if (def.type === 'bool') {
+            uniforms[def.name] = { value: def.default === true }
           } else if (def.type === 'vec2') {
             const val = Array.isArray(def.default) ? def.default : [0, 0]
             uniforms[def.name] = { value: new THREE.Vector2(val[0], val[1]) }
@@ -443,13 +455,17 @@ export class ThreeShaderRenderer {
     // nothing. Guard each so render() works for both shader-node and effect shaders.
     if (uniforms.iTime) uniforms.iTime.value = this._time
     if (uniforms.iResolution) uniforms.iResolution.value.set(outWidth, outHeight)
-    if (uniforms.iMouse) uniforms.iMouse.value.set(this._mouseX, this._mouseY, this._mouseDown ? 1 : 0, 0)
+    if (uniforms.iMouse || uniforms.u_mouse) {
+      // Shadertoy's iMouse in this render's own pixels, from the shared output-surface pointer.
+      const [mx, my, mz, mw] = shadertoyMouse(getPointer(), this._mouseClicked, outWidth, outHeight)
+      uniforms.iMouse?.value.set(mx, my, mz, mw)
+      uniforms.u_mouse?.value.set(mx, my, mz, mw)
+    }
     if (uniforms.iFrame) uniforms.iFrame.value = this._frame
 
     // Update raw aliases
     if (uniforms.u_time) uniforms.u_time.value = this._time
     if (uniforms.u_resolution) uniforms.u_resolution.value.set(outWidth, outHeight)
-    if (uniforms.u_mouse) uniforms.u_mouse.value.set(this._mouseX, this._mouseY, this._mouseDown ? 1 : 0, 0)
     if (uniforms.u_frame) uniforms.u_frame.value = this._frame
 
     // Reset channels to blank texture
@@ -561,11 +577,14 @@ export class ThreeShaderRenderer {
     // Guard built-in uniforms (absent on effect shaders) — see render().
     if (uniforms.iTime) uniforms.iTime.value = this._time
     if (uniforms.iResolution) uniforms.iResolution.value.set(width, height)
-    if (uniforms.iMouse) uniforms.iMouse.value.set(this._mouseX, this._mouseY, this._mouseDown ? 1 : 0, 0)
+    if (uniforms.iMouse || uniforms.u_mouse) {
+      const [mx, my, mz, mw] = shadertoyMouse(getPointer(), this._mouseClicked, width, height)
+      uniforms.iMouse?.value.set(mx, my, mz, mw)
+      uniforms.u_mouse?.value.set(mx, my, mz, mw)
+    }
     if (uniforms.iFrame) uniforms.iFrame.value = this._frame
     if (uniforms.u_time) uniforms.u_time.value = this._time
     if (uniforms.u_resolution) uniforms.u_resolution.value.set(width, height)
-    if (uniforms.u_mouse) uniforms.u_mouse.value.set(this._mouseX, this._mouseY, this._mouseDown ? 1 : 0, 0)
     if (uniforms.u_frame) uniforms.u_frame.value = this._frame
 
     // Reset channels
@@ -800,6 +819,82 @@ export class ThreeShaderRenderer {
   }
 
   /**
+   * Copy a texture into a 2D canvas at the texture's own size, on the GPU (the output surface,
+   * E9): DOM-backed sources draw straight across; anything else is drawn into this renderer's
+   * canvas and copied with drawImage. No readPixels, so no GPU→CPU stall. The canvas only
+   * grows, and a viewport picks the area, so outputs of different sizes don't reallocate it.
+   * Returns false when the texture has nothing to show yet.
+   */
+  blitToCanvas(texture: THREE.Texture, target: HTMLCanvasElement): boolean {
+    if (this._contextLost || !texture) return false
+    const ctx = target.getContext('2d')
+    if (!ctx) return false
+    const fit = (w: number, h: number) => {
+      if (target.width !== w) target.width = w
+      if (target.height !== h) target.height = h
+    }
+
+    const img = texture.image as unknown
+    // Video textures don't upload in this context (they sample black), so draw the element.
+    if (img instanceof HTMLVideoElement) {
+      if (img.readyState < 2 || !img.videoWidth) return false
+      fit(img.videoWidth, img.videoHeight)
+      ctx.drawImage(img, 0, 0)
+      return true
+    }
+    if (
+      img instanceof HTMLCanvasElement ||
+      img instanceof HTMLImageElement ||
+      (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) ||
+      (typeof OffscreenCanvas !== 'undefined' && img instanceof OffscreenCanvas)
+    ) {
+      const w = img instanceof HTMLImageElement ? img.naturalWidth : img.width
+      const h = img instanceof HTMLImageElement ? img.naturalHeight : img.height
+      if (!w || !h) return false
+      fit(w, h)
+      ctx.clearRect(0, 0, w, h)
+      ctx.drawImage(img, 0, 0)
+      return true
+    }
+
+    // Render-target and data textures: { width, height } on image.
+    const size = img as { width?: number; height?: number } | null
+    const w = size?.width ?? 0
+    const h = size?.height ?? 0
+    if (!w || !h) return false
+
+    if (!this.blitMaterial) {
+      this.blitMaterial = new THREE.ShaderMaterial({
+        vertexShader: EFFECT_VERTEX_SHADER,
+        // Raw copy (the renderer outputs linear, so no colour conversion), premultiplied so
+        // drawImage composites alpha (keyed areas) correctly.
+        fragmentShader: `uniform sampler2D map;\nvarying vec2 vUv;\nvoid main() { vec4 c = texture2D(map, vUv); gl_FragColor = vec4(c.rgb * c.a, c.a); }`,
+        uniforms: { map: { value: null } },
+        depthTest: false,
+        depthWrite: false,
+      })
+    }
+    this.blitMaterial.uniforms.map.value = texture
+
+    const cw = Math.max(this.canvas.width, w)
+    const ch = Math.max(this.canvas.height, h)
+    if (cw !== this.canvas.width || ch !== this.canvas.height) this.renderer.setSize(cw, ch, false)
+
+    this.quad.material = this.blitMaterial
+    this.renderer.setRenderTarget(null)
+    this.renderer.setViewport(0, 0, w, h)
+    this.renderer.render(this.scene, this.camera)
+    this.renderer.setViewport(0, 0, cw, ch)
+    this.blitMaterial.uniforms.map.value = null
+
+    fit(w, h)
+    ctx.clearRect(0, 0, w, h)
+    // GL's viewport sits at the bottom left; the canvas copy reads top-down.
+    ctx.drawImage(this.canvas, 0, ch - h, w, h, 0, 0, w, h)
+    return true
+  }
+
+  /**
    * Get or create a render target for a node
    */
   private getOrCreateRenderTarget(
@@ -928,15 +1023,9 @@ export class ThreeShaderRenderer {
    */
   setTime(time: number): void {
     this._time = time
-  }
-
-  /**
-   * Update mouse position
-   */
-  setMouse(x: number, y: number, down: boolean): void {
-    this._mouseX = x
-    this._mouseY = y
-    this._mouseDown = down
+    // Every shader and effect node sets the same frame time, so this advances the pointer's
+    // click-this-frame flag once per engine frame.
+    this._mouseClicked = beginPointerFrame(time)
   }
 
   /**
@@ -984,6 +1073,24 @@ export class ThreeShaderRenderer {
   }
 
   /**
+   * Free the render targets of nodes that no longer exist. A target belongs to the render id it
+   * was created for (a node id, or a node's own pass such as blur's `${id}_h`); `isOwned` decides
+   * whether that id still has a live node. Without this, every deleted shader or effect node kept
+   * its full-resolution GPU target until reload. Returns how many targets were freed.
+   */
+  gcRenderTargets(isOwned: (renderId: string) => boolean): number {
+    let freed = 0
+    for (const [renderId, key] of [...this.renderTargetKeyByNode]) {
+      if (isOwned(renderId)) continue
+      this.renderTargets.get(key)?.dispose()
+      this.renderTargets.delete(key)
+      this.renderTargetKeyByNode.delete(renderId)
+      freed++
+    }
+    return freed
+  }
+
+  /**
    * Dispose resources for a node
    */
   disposeNode(nodeId: string): void {
@@ -995,6 +1102,11 @@ export class ThreeShaderRenderer {
       material.dispose()
       this.materials.delete(nodeId)
     }
+  }
+
+  /** The underlying three renderer, for services that need GL access (async read-back). */
+  getWebGLRenderer(): THREE.WebGLRenderer {
+    return this.renderer
   }
 
   /**
@@ -1056,6 +1168,7 @@ export class ThreeShaderRenderer {
     this.effectShaders.clear()
 
     // Dispose display material
+    this.blitMaterial?.dispose()
     if (this.displayMaterial) {
       this.displayMaterial.dispose()
       this.displayMaterial = null
@@ -1081,6 +1194,11 @@ export function getThreeShaderRenderer(): ThreeShaderRenderer {
   if (!sharedThreeShaderRenderer) {
     sharedThreeShaderRenderer = new ThreeShaderRenderer()
   }
+  return sharedThreeShaderRenderer
+}
+
+/** The shared renderer if it exists, without creating one (so GC never spins up a WebGL context). */
+export function peekThreeShaderRenderer(): ThreeShaderRenderer | null {
   return sharedThreeShaderRenderer
 }
 

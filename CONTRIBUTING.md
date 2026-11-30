@@ -43,28 +43,31 @@ Useful scripts:
 LATCH separates a node's **definition** (its ports, controls, and metadata) from
 its **runtime behavior** (its executor):
 
-- `src/renderer/registry/<category>/` — node **definitions**
-- `src/renderer/engine/executors/<category>.ts` — node **runtime behavior**
+- `src/renderer/registry/<category>/<node-id>/node.ts` — one node: its **definition** and its
+  **behavior** (executor) together, with a co-located `node.test.ts`
+- `src/renderer/engine/` — the engine (`ExecutionEngine.ts`), `defineNode`, per-node state helpers
 - `src/renderer/engine/ExecutionEngine.ts` — graph execution (topo sort, per-frame rAF loop)
 - `src/renderer/components/nodes/BaseNode.vue` — generic node UI shell
 - `src/renderer/services/` — audio / visual / ai / connections / clasp services
 - `src/renderer/stores/` — Pinia stores (`flows`, `runtime`, `ui`, `assets`, `connections`, `nodes`)
-- `docs/` — architecture notes, node specs, and plans
+- `docs/` — public docs: the node reference (generated), architecture, the LLM reference
+- `docs/agents/` — plans, audits and session notes for maintainers and coding agents
 
 ## Adding a node
 
 Node authoring has its own detailed guide:
-**[docs/nodes/contributing.md](docs/nodes/contributing.md)**. In short, you add a
-definition under `registry/<category>/` and matching runtime under
-`engine/executors/`, then register it. A few things that are easy to miss:
+**[docs/nodes/contributing.md](docs/nodes/contributing.md)**. In short:
+`npm run new-node -- <category> <node-id>` scaffolds `registry/<category>/<node-id>/node.ts` and a
+test; the registry finds it automatically. Then run `npm run docs:nodes` and `npm run docs:llm` to
+regenerate the node reference and the LLM reference (tests fail until you do). A few things that
+are easy to miss:
 
 - A node with a custom Vue component must be registered in
   `registry/components.ts` (both the `nodeTypes` map and `CUSTOM_NODE_TYPE_IDS`),
   or it silently falls back to `BaseNode`.
-- **Executors that keep per-node state in a module-level `Map` MUST register a
-  cleanup path** (a `gc*`/`dispose*` function wired into `ExecutionEngine` — see
-  any existing stateful executor). Resource leaks have been a recurring bug class
-  here, so this is non-negotiable.
+- **Per-node state MUST have a cleanup path.** Keep it in `defineNodeState` (its `dispose` runs
+  on Stop and when the node is deleted) rather than a bare module-level `Map`. Resource leaks have
+  been a recurring bug class here, so this is non-negotiable.
 
 ## Coding conventions
 

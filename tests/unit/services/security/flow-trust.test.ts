@@ -94,8 +94,18 @@ describe('flowsStore import trust prompt', () => {
     nodes.register(def('function'))
     nodes.register(def('expression'))
     nodes.register(def('constant'))
+    nodes.register(def('audio-code'))
   })
   afterEach(resetImportTrustResolver)
+
+  it('treats Audio Code as code: an imported one arrives disabled', async () => {
+    let seen: FlowTrustSummary | null = null
+    setImportTrustResolver(async (s) => { seen = s; return 'disable' })
+    const store = useFlowsStore()
+    await store.importFlowsWithTrustPrompt(flowFile([{ id: 'ac', type: 'audio-code', controls: { code: 'function process(i, o) { /* … */ }' } }]))
+    expect(seen!.codeNodes.map((n) => [n.type, n.what])).toEqual([['audio-code', 'runs custom JavaScript on the audio']])
+    expect(nodeData(store, 'ac')[CODE_DISABLED_KEY]).toBe(true)
+  })
 
   it('prompts for a file with code; "disable" imports with the code nodes stamped disabled', async () => {
     let seen: FlowTrustSummary | null = null

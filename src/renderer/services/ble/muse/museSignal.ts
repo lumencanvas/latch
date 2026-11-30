@@ -5,7 +5,7 @@
  * 12-bit EEG unpacking, µV scaling, δ/θ/α/β/γ band powers (Welch PSD), and streaming
  * blink / jaw-clench detectors. The BLE adapter (C1) feeds notifications through these;
  * keeping the DSP here makes it fixture-testable without a device.
- * See docs/plans/BLE_DEVICE_MANAGER_2026-07-13.md.
+ * See docs/agents/plans/BLE_DEVICE_MANAGER_2026-07-13.md.
  */
 
 import { welchPsd, bandPower } from '@/utils/fft'

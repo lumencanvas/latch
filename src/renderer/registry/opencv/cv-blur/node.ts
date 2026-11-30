@@ -6,7 +6,7 @@ const definition: NodeDefinition = {
   id: 'cv-blur',
   name: 'CV Blur',
   version: '1.0.0',
-  category: 'visual',
+  category: 'opencv',
   description: 'Gaussian or median blur with OpenCV.js',
   icon: 'droplet',
   platforms: ['web', 'electron'],

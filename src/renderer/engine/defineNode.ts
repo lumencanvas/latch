@@ -23,6 +23,7 @@ import type { NodeExecutorFn } from './ExecutionEngine'
 import type { NodeRequirement } from '@/utils/platform'
 import type { NodeConnectionRequirement } from '@/services/connections/types'
 import type { ModelRequirement } from '@/services/ai/defineModel'
+import type { NodeAction } from './nodeActions'
 
 export interface NodeSpec {
   /** Ports / controls / metadata. */
@@ -45,6 +46,11 @@ export interface NodeSpec {
   readonly connections?: NodeConnectionRequirement[]
   /** AI model/task needs (a `model` select + standardized load/error outputs derive from these; §8). */
   readonly models?: ModelRequirement[]
+  /**
+   * Named actions a `button` widget (`{ type: 'button', bind: '<action id>' }`) calls inside its
+   * click, for permissions, pickers, fullscreen and windows. Run while stopped too. See nodeActions.ts.
+   */
+  readonly actions?: Readonly<Record<string, NodeAction>>
 }
 
 /**

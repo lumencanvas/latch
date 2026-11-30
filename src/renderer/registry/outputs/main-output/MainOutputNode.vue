@@ -2,16 +2,94 @@
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { RotateCcw } from 'lucide-vue-next'
-import * as THREE from 'three'
+import { Circle, Maximize, Presentation, RotateCcw, Square, Sun } from 'lucide-vue-next'
 import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
-import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { attachPointerSurface } from '@/services/input/pointer'
+import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/services/output/surface'
+import { getScreenAwakeState, onScreenAwakeChange, type ScreenAwakeState } from '@/services/output/wakeLock'
+import { getPlatformCapabilities } from '@/utils/platform'
+import { showOutputFullscreen } from '@/services/output/fullscreen'
+import { useUIStore } from '@/stores/ui'
+import { useRouter } from 'vue-router'
+import { isRecordingOutput, onOutputRecordingChange, outputRecordingStartedAt, startOutputRecording, stopOutputRecording } from '@/services/capture/outputRecording'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
+
+// Keep screen awake (1.3): the `keepAwake` control, toggled from the footer. The executor holds the
+// lock while the flow plays; the footer shows whether the browser granted it.
+const canKeepAwake = getPlatformCapabilities().wakeLock
+const keepAwake = computed(() => props.data?.keepAwake === true)
+const awakeState = ref<ScreenAwakeState>(getScreenAwakeState())
+const stopAwakeWatch = onScreenAwakeChange((s) => (awakeState.value = s))
+onUnmounted(stopAwakeWatch)
+const awakeTitle = computed(() => {
+  if (!keepAwake.value) return 'Keep the screen awake while the flow plays'
+  if (!runtimeStore.isRunning) return 'Keeps the screen awake once the flow plays (click to turn off)'
+  return awakeState.value === 'on' ? 'Keeping the screen awake (click to turn off)'
+    : awakeState.value === 'refused' ? 'The browser refused to keep the screen awake (battery saver?)'
+      : 'Will keep the screen awake when this tab is visible'
+})
+function toggleKeepAwake(): void {
+  flowsStore.updateNodeData(props.id, { keepAwake: !keepAwake.value })
+}
+
+// Record (2.1): one click records this output and the master sound; Stop (or clicking again)
+// saves the file. The recording lives in a service, so it survives this preview unmounting.
+const canRecord = getPlatformCapabilities().mediaRecorder
+const recording = ref(isRecordingOutput(props.id))
+const recordError = ref<string | null>(null)
+const elapsed = ref(0)
+let tick: ReturnType<typeof setInterval> | null = null
+function syncRecording(): void {
+  recording.value = isRecordingOutput(props.id)
+  if (recording.value && !tick) {
+    tick = setInterval(() => {
+      const t0 = outputRecordingStartedAt(props.id)
+      elapsed.value = t0 === null ? 0 : (performance.now() - t0) / 1000
+    }, 250)
+  } else if (!recording.value && tick) {
+    clearInterval(tick)
+    tick = null
+    elapsed.value = 0
+  }
+}
+const stopRecordWatch = onOutputRecordingChange(syncRecording)
+syncRecording()
+onUnmounted(() => {
+  stopRecordWatch()
+  if (tick) clearInterval(tick)
+})
+const elapsedText = computed(() => {
+  const s = Math.floor(elapsed.value)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+})
+// Fullscreen and Perform (2.2). Both go fullscreen inside the click, as browsers require.
+const uiStore = useUIStore()
+const router = useRouter()
+function goFullscreen(): void {
+  showOutputFullscreen(props.id)
+}
+function startPerform(): void {
+  uiStore.startPerform(props.id)
+  void document.documentElement.requestFullscreen?.().catch(() => {})
+  void router.push({ name: 'controls' })
+}
+
+function toggleRecord(): void {
+  recordError.value = null
+  if (recording.value) {
+    void stopOutputRecording(props.id)
+    return
+  }
+  try {
+    startOutputRecording(props.id)
+  } catch (err) {
+    recordError.value = err instanceof Error ? err.message : String(err)
+  }
+}
 const nodesStore = useNodesStore()
 const flowsStore = useFlowsStore()
 const { getViewport } = useVueFlow()
@@ -52,61 +130,21 @@ function syncCanvasResolution() {
   }
 }
 
+/**
+ * Draw the output surface (E9) into the preview: a scaled 2D copy of the full-resolution frame
+ * the executor already blitted, so no GPU read-back here. The surface outlives this component,
+ * so a preview that remounts (scrolled back into view) shows the last frame at once.
+ */
 function updatePreview() {
   const c = previewCanvas.value
   if (!c) return
   syncCanvasResolution()
-  const ctx = c.getContext('2d')
-  if (!ctx) return
-
-  const engine = getExecutionEngine()
-  const texture = engine.getNodeTexture(props.id) as THREE.Texture | null
-
-  if (!texture || !(texture instanceof THREE.Texture)) {
-    ctx.fillStyle = '#1a1a1a'
-    ctx.fillRect(0, 0, c.width, c.height)
-    ctx.fillStyle = '#999' // 'No Input' placeholder: #666 on #1a1a1a was 3.1:1 (canvas-drawn, must be literal)
-    ctx.font = `${14 * dpr}px monospace`
-    ctx.textAlign = 'center'
-    ctx.fillText('No Input', c.width / 2, c.height / 2)
-    return
-  }
-
-  // Canvas/video-backed textures draw directly (avoids a WebGL round-trip).
-  const img = texture.image
-  if (img instanceof HTMLCanvasElement || img instanceof HTMLVideoElement) {
-    const srcW = img instanceof HTMLCanvasElement ? img.width : img.videoWidth
-    const srcH = img instanceof HTMLCanvasElement ? img.height : img.videoHeight
-    if (srcW > 0 && srcH > 0) inputResolution.value = { w: srcW, h: srcH }
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(img, 0, 0, c.width, c.height)
-    return
-  }
-
-  if (texture.image) {
-    const image = texture.image as { width?: number; height?: number; videoWidth?: number; videoHeight?: number }
-    const srcW = image.width ?? image.videoWidth ?? 0
-    const srcH = image.height ?? image.videoHeight ?? 0
-    if (srcW > 0 && srcH > 0) inputResolution.value = { w: srcW, h: srcH }
-  }
-  getThreeShaderRenderer().renderToCanvas(texture, c)
+  const surface = peekOutputSurface(props.id)
+  if (surface?.hasFrame) inputResolution.value = { w: surface.canvas.width, h: surface.canvas.height }
+  drawOutputSurface(props.id, c, dpr)
 }
 
-// Animation loop
-let animationFrame: number | null = null
-function startLoop() {
-  const loop = () => {
-    if (runtimeStore.isRunning) updatePreview()
-    animationFrame = requestAnimationFrame(loop)
-  }
-  loop()
-}
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
-}
+let unsubscribeSurface: (() => void) | null = null
 
 // ---- Drag-to-resize ----
 const resizing = ref(false)
@@ -157,15 +195,20 @@ function resetSize() {
 
 watch(size, () => { if (previewCanvas.value) { syncCanvasResolution(); updatePreview() } }, { deep: true })
 
+// The preview is the pointer surface shaders read as iMouse (E7).
+let detachPointer: (() => void) | null = null
+
 onMounted(() => {
   if (previewCanvas.value) {
     syncCanvasResolution()
     updatePreview()
-    startLoop()
+    unsubscribeSurface = subscribeOutputSurface(props.id, updatePreview)
+    detachPointer = attachPointerSurface(previewCanvas.value, 'main-output')
   }
 })
 onUnmounted(() => {
-  stopLoop()
+  detachPointer?.()
+  unsubscribeSurface?.()
   window.removeEventListener('pointermove', onResizeMove)
   window.removeEventListener('pointerup', onResizeEnd)
 })
@@ -202,7 +245,7 @@ function getTypeColor(type: string): string {
     >
       <canvas
         ref="previewCanvas"
-        class="preview-canvas"
+        class="preview-canvas nodrag nopan"
         :style="{ width: `${size.w}px`, height: `${size.h}px` }"
       />
 
@@ -242,6 +285,65 @@ function getTypeColor(type: string): string {
     <!-- Footer with status -->
     <div class="node-footer">
       <span class="status-text">{{ runtimeStore.isRunning ? 'Live' : 'Stopped' }}</span>
+      <button
+        v-if="canKeepAwake"
+        type="button"
+        class="awake-btn nodrag"
+        :class="{ on: keepAwake, granted: keepAwake && runtimeStore.isRunning && awakeState === 'on' }"
+        :aria-pressed="keepAwake"
+        aria-label="Keep screen awake"
+        :title="awakeTitle"
+        @click.stop="toggleKeepAwake"
+      >
+        <Sun :size="12" />
+      </button>
+      <button
+        v-if="canRecord"
+        type="button"
+        class="record-btn nodrag"
+        :class="{ recording }"
+        :aria-pressed="recording"
+        :aria-label="recording ? 'Stop recording and save' : 'Record the output'"
+        :title="recordError ?? (recording ? 'Recording the output and its sound. Click (or Stop the flow) to save it.' : 'Record this output and the sound to a video file')"
+        @click.stop="toggleRecord"
+      >
+        <Square
+          v-if="recording"
+          :size="10"
+        />
+        <Circle
+          v-else
+          :size="11"
+        />
+        <span
+          v-if="recording"
+          class="record-time"
+          aria-live="off"
+        >{{ elapsedText }}</span>
+      </button>
+      <span
+        v-if="recordError"
+        class="sr-only"
+        role="alert"
+      >{{ recordError }}</span>
+      <button
+        type="button"
+        class="footer-btn nodrag"
+        aria-label="Show the output fullscreen"
+        title="Fullscreen: the output fills the screen (Esc to leave)"
+        @click.stop="goFullscreen"
+      >
+        <Maximize :size="12" />
+      </button>
+      <button
+        type="button"
+        class="footer-btn nodrag"
+        aria-label="Perform: the output beside the Control Panel, fullscreen"
+        title="Perform: the output beside the Control Panel, fullscreen (Esc to return)"
+        @click.stop="startPerform"
+      >
+        <Presentation :size="12" />
+      </button>
       <span class="resolution-text">
         {{ inputResolution.w > 0 ? `${inputResolution.w}×${inputResolution.h}` : '—' }}
         · {{ size.w }}×{{ size.h }}
@@ -372,6 +474,90 @@ function getTypeColor(type: string): string {
   font-weight: var(--font-weight-medium);
   text-transform: uppercase;
   color: var(--color-success);
+}
+
+.awake-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  margin-right: auto;
+  color: var(--color-neutral-500);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.awake-btn:hover {
+  color: var(--color-neutral-300);
+}
+
+.awake-btn.on {
+  color: var(--color-primary-300);
+  border-color: var(--color-neutral-600);
+}
+
+.awake-btn.granted {
+  color: var(--color-success);
+}
+
+.footer-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  color: var(--color-neutral-500);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.footer-btn:hover {
+  color: var(--color-neutral-300);
+}
+
+.footer-btn:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 1px;
+}
+
+.record-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  color: var(--color-neutral-500);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.record-btn:hover {
+  color: var(--color-neutral-300);
+}
+
+.record-btn.recording {
+  color: var(--color-error-500);
+  border-color: var(--color-neutral-600);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.record-btn:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 1px;
+}
+
+.awake-btn:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 1px;
 }
 
 .resolution-text {
