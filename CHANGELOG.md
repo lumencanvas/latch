@@ -17,6 +17,7 @@
 - **Texture pack:** 17 new effects (Crop, Tile, Mirror, Lens, Levels, Threshold, Luma Key, Color Map, Emboss, Normal Map, Edges, Glow, Zoom Blur, Tilt-Shift, Painterly, CRT, Film Grain) plus **Pixel Sort**; Blend gains difference, subtract, lighten, darken, soft and hard light, colour dodge and burn; new generators **Noise**, **Gradient** and **Shape Texture** and **Test Pattern**; **Analyze Image** (average colour, brightness, brightest point) and **Pixel At** read images without slowing the frame. New example: **Neon Static**.
 - **Input pack:** **Clock** (time, date, day phase, sunrise and sunset, second/minute/hour ticks), **Mouse & Touch** (position, buttons, wheel, pen pressure and tilt, every touch, over the output or the whole window), **Phone Motion** (tilt, heading, acceleration, shake; Allow motion for iPhone), **Screen Capture** (a screen, window or tab, with its sound), **Location** (web), and **Keep screen awake** on Main Output (desktop app too). Node buttons now say what they did. New example: **Light Painter**.
 - **Desktop app top bar** no longer runs off the right edge on macOS: it now narrows by its own width, which leaves room for the window buttons.
+- **Webcam** now turns the camera off when the flow stops or the last Webcam node is deleted or turned off (it used to stay on, camera light included).
 - Updated three.js to r187 (needed by the coming avatar and camera features).
 
 ## 1.5.1: YOLO on WebGPU, a constellation for Inventory of a Room

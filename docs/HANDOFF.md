@@ -104,8 +104,10 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   - Gotcha: after editing a node.ts, hot reload re-registers its actions but the running engine
     keeps the old module's lifecycle list, so Stop seemed not to clean up. Do a full reload before
     testing cleanup.
-  - Found, not fixed (existing): the Webcam node never stops its camera; Stop and delete leave
-    the stream (and the camera light) on. Worth its own fix.
+  - Fixed (existing bug): the Webcam node never stopped its camera. `webcamUseState` tracks the
+    Webcam nodes using the shared capture; the last one to stop, be deleted or be turned off
+    stops it. Chrome-checked with a stand-in camera stream. Still open: changing the Device
+    control doesn't switch cameras until the next start.
   - Location: web only (E3 reports geolocation false in Electron). Watches position while the
     flow runs (the browser asks on first run, like Webcam); Precise restarts the watch with high
     accuracy; cleared on Stop and delete. Clock gained `latitude`/`longitude` inputs, so Location

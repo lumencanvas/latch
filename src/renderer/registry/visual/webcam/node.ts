@@ -3,6 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { webcamCapture } from '@/services/visual/WebcamCapture'
+import { defineNodeState } from '@/engine/nodeState'
 import { nodeTextures } from '../shared'
 
 const definition: NodeDefinition = {
@@ -43,6 +44,19 @@ const definition: NodeDefinition = {
   },
 }
 
+/**
+ * The Webcam nodes using the shared camera. It used to stay on forever once started (camera
+ * light included); now the last node to stop or be deleted turns it off.
+ */
+const camerasInUse = new Set<string>()
+export const webcamUseState = defineNodeState<true>({
+  label: 'webcam',
+  dispose: (_s, nodeId) => {
+    camerasInUse.delete(nodeId)
+    if (camerasInUse.size === 0) webcamCapture.stop()
+  },
+})
+
 /** Last failed webcam start (shared capture singleton), for retry back-off. */
 let startFailure: { deviceId: string; at: number } | null = null
 const START_RETRY_MS = 3000
@@ -52,10 +66,16 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const deviceId = ctx.controls.get('device') as string | undefined
 
   if (!enabled) {
+    // Turning the node off lets go of the camera too.
+    webcamUseState.delete(ctx.nodeId)
     const outputs = new Map<string, unknown>()
     outputs.set('texture', null)
     outputs.set('video', null)
     return outputs
+  }
+  if (!webcamUseState.has(ctx.nodeId)) {
+    camerasInUse.add(ctx.nodeId)
+    webcamUseState.set(ctx.nodeId, true)
   }
 
   // Start webcam if not already. A failed start (denied / no device) used to be retried — and
