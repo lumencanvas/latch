@@ -9,6 +9,101 @@
 
 <!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
+## CV Background Subtraction
+
+Isolate moving foreground from a static background (OpenCV.js MOG2)
+
+### Info
+
+Learns the static background of a feed over time (OpenCV.js MOG2, CPU) and outputs a white-on-black mask of the moving foreground, plus the foreground pixel ratio for reacting to overall motion. Keep the camera still so only moving subjects light up. The subtractor adapts continuously — History sets how fast it forgets.
+
+**Tips:**
+- Hold the source steady; the model needs a few seconds to learn the background.
+- Lower Sensitivity (varThreshold) to catch subtler motion at the cost of more noise.
+- Drive a gate/envelope from the Foreground output to trigger on movement; pair with CV Morphology to clean the mask.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [CV Morphology](#cv-morphology), [CV Contours](#cv-contours), [Main Output](./outputs.md#main-output), [Gate](./logic.md#gate)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `cv-background-subtraction` |
+| **Icon** | `layers` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | opencv, cv, background subtraction, mog2, motion, foreground, mask, vision |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Mask |
+| `foreground` | `number` | Foreground |
+| `loading` | `boolean` | Loading |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `history` | `number` | `500` | 1 – 5000 | History |
+| `varThreshold` | `slider` | `16` | 1 – 100, step 1 | Sensitivity |
+| `detectShadows` | `toggle` | `true` |  | Detect Shadows |
+| `interval` | `number` | `2` | 1 – 60 | Frame Interval |
+
+---
+
+## CV Blur
+
+Gaussian or median blur with OpenCV.js
+
+### Info
+
+Blurs the source frame (OpenCV.js, CPU). Gaussian is a smooth low-pass blur; Median removes salt-and-pepper noise while preserving edges. Kernel size is forced to an odd value.
+
+**Tips:**
+- Use Median to clean speckle noise before edge detection.
+- Larger kernels blur more but cost more CPU — raise Frame Interval if needed.
+
+**Works well with:** [CV Canny Edges](#cv-canny-edges), [CV Threshold](#cv-threshold), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `cv-blur` |
+| **Icon** | `droplet` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | opencv, cv, blur, gaussian, median, smooth, denoise, vision |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `width` | `number` | Width |
+| `height` | `number` | Height |
+| `loading` | `boolean` | Loading |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `gaussian` | `gaussian`, `median` | Mode |
+| `kernel` | `slider` | `5` | 1 – 51, step 2 | Kernel Size |
+| `interval` | `number` | `2` | 1 – 60 | Frame Interval |
+
+---
+
 ## CV Canny Edges
 
 Detect edges with the OpenCV.js Canny detector
@@ -21,7 +116,7 @@ Runs the Canny edge detector (OpenCV.js, CPU) and outputs a white-on-black edge 
 - Keep the high threshold roughly 2-3x the low threshold for clean edges.
 - Feed a blurred source (CV Blur) first to suppress noise edges.
 
-**Works well with:** [CV Blur](./visual.md#cv-blur), [CV Grayscale](#cv-grayscale), [CV Contours](#cv-contours), [Main Output](./outputs.md#main-output)
+**Works well with:** [CV Blur](#cv-blur), [CV Grayscale](#cv-grayscale), [CV Contours](#cv-contours), [Main Output](./outputs.md#main-output)
 
 | Property | Value |
 |----------|-------|
@@ -118,7 +213,7 @@ Finds strong corner features (OpenCV.js Shi-Tomasi goodFeaturesToTrack, CPU) and
 - Increase Min Distance to spread markers out and avoid clusters.
 - Drive visuals from the Count output to react to how much detail/texture is in the scene.
 
-**Works well with:** [Webcam](./inputs.md#webcam), [CV Blur](./visual.md#cv-blur), [CV Optical Flow](./visual.md#cv-optical-flow), [Main Output](./outputs.md#main-output)
+**Works well with:** [Webcam](./inputs.md#webcam), [CV Blur](#cv-blur), [CV Optical Flow](#cv-optical-flow), [Main Output](./outputs.md#main-output)
 
 | Property | Value |
 |----------|-------|
@@ -243,6 +338,53 @@ Applies a morphological operation (OpenCV.js, CPU). Erode shrinks bright regions
 | `operation` | `select` | `dilate` | `erode`, `dilate`, `open`, `close`, `gradient` | Operation |
 | `kernel` | `slider` | `3` | 1 – 31, step 2 | Kernel Size |
 | `iterations` | `number` | `1` | 1 – 10 | Iterations |
+| `interval` | `number` | `2` | 1 – 60 | Frame Interval |
+
+---
+
+## CV Optical Flow
+
+Dense Farneback optical flow visualized as a motion field
+
+### Info
+
+Computes dense optical flow (OpenCV.js Farneback, CPU) between consecutive frames and renders it as the classic flow field: hue encodes motion direction and brightness encodes speed. Also outputs the mean motion magnitude as a number for triggering on movement.
+
+**Tips:**
+- Hold the camera still — only moving regions light up.
+- Larger Window Size smooths the flow but costs more CPU; raise Frame Interval if it stutters.
+- Drive a gate or envelope from the Motion output to react to movement in the scene.
+
+**Works well with:** [Webcam](./inputs.md#webcam), [CV Blur](#cv-blur), [Main Output](./outputs.md#main-output), [Gate](./logic.md#gate)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `cv-optical-flow` |
+| **Icon** | `wind` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | opencv, cv, optical flow, farneback, motion, movement, flow, vision |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Flow |
+| `motion` | `number` | Motion |
+| `loading` | `boolean` | Loading |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `winSize` | `slider` | `15` | 3 – 51, step 2 | Window Size |
+| `levels` | `number` | `3` | 1 – 6 | Pyramid Levels |
 | `interval` | `number` | `2` | 1 – 60 | Frame Interval |
 
 ---

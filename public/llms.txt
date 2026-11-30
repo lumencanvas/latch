@@ -182,9 +182,6 @@ the full reference.
 - `color`: Create RGBA color value
 - `color-correction`: Adjust brightness, contrast, saturation, hue, and gamma
 - `color-ramp`: Map a 0–1 value to a colour via a gradient palette (colormap)
-- `cv-background-subtraction`: Isolate moving foreground from a static background (OpenCV.js MOG2)
-- `cv-blur`: Gaussian or median blur with OpenCV.js
-- `cv-optical-flow`: Dense Farneback optical flow visualized as a motion field
 - `displacement`: Displace texture using displacement map
 - `emulator`: Run a retro game ROM with EmulatorJS — outputs video + audio and takes controller inlets
 - `feedback`: Trails and echoes: the last frame, zoomed, turned and faded, under the source.
@@ -232,11 +229,14 @@ the full reference.
 
 ### OpenCV
 
+- `cv-background-subtraction`: Isolate moving foreground from a static background (OpenCV.js MOG2)
+- `cv-blur`: Gaussian or median blur with OpenCV.js
 - `cv-canny`: Detect edges with the OpenCV.js Canny detector
 - `cv-contours`: Find and draw contours, with bounding-box data output
 - `cv-corners`: Detect and mark Shi-Tomasi corner features with OpenCV.js
 - `cv-grayscale`: Convert a feed to grayscale with OpenCV.js
 - `cv-morphology`: Erode, dilate, open, or close with OpenCV.js
+- `cv-optical-flow`: Dense Farneback optical flow visualized as a motion field
 - `cv-threshold`: Binarize a feed with fixed, Otsu, or adaptive thresholding
 
 ### Data

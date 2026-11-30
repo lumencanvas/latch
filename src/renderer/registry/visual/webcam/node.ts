@@ -11,6 +11,7 @@ const definition: NodeDefinition = {
   name: 'Webcam',
   version: '1.0.0',
   category: 'inputs',
+  alsoIn: ['visual'],
   description: 'Capture video from camera',
   icon: 'camera',
   platforms: ['web', 'electron'],

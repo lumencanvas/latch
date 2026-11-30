@@ -553,6 +553,23 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - `stream-deck` — **Stream Deck**: `@elgato-stream-deck/webhid`; keys → triggers, textures → key images. `requires: ['webHid']`, with the E3 HID chooser in Electron.
 - Effort: **M** each.
 
+**4.8 FFmpeg nodes (investigate first; maintainer request, 2026-11-29).** A new `ffmpeg` category running ffmpeg compiled to WebAssembly (`@ffmpeg/ffmpeg`), in a worker, in the browser and the desktop app alike.
+
+- **Check before building:**
+  - Licence: the standard `@ffmpeg/core` build includes x264 (GPL). Either an LGPL-only build (no x264; H.264 through the browser's own WebCodecs instead) or a decision from the maintainer. It must pass the E14 licence allow-list.
+  - Size and loading: the core is ~30 MB. Fetch it only when a node first runs, cache it like the AI models, and show progress. The multi-threaded core needs SharedArrayBuffer; LATCH is cross-origin isolated (COEP credentialless, coi-serviceworker elsewhere), so check both cores on every host.
+  - Memory: files live in ffmpeg's in-memory file system. Cap input sizes and free files after each job.
+- **Candidate nodes** (files in and out as Blobs, from File, Record Video/Audio or a URL):
+  - `ffmpeg-convert`: change container or codec (webm → mp4, wav → mp3), with presets.
+  - `ffmpeg-trim`: cut a clip by start and end time.
+  - `ffmpeg-extract-audio` and `ffmpeg-frames` (frames at a rate, as textures or images).
+  - `ffmpeg-frames-to-video`: turn a PNG sequence (2.1) into a video.
+  - `ffmpeg-gif`: an animated GIF with a palette pass.
+  - `ffmpeg-probe`: duration, size, codecs.
+  - `ffmpeg-command`: a raw argument list, for power users (no shell; inputs only from the node's own files).
+- **Ties in with:** Record Video's output format (record webm, offer mp4 through convert), the PNG sequence, and Phase 2.3's export story.
+- Effort: **S** to investigate; **M** for the first nodes once the licence and loading are settled.
+
 ### Phase 5: 3D (~3 weeks; needs E1)
 
 **5.1 render-3d effects:**
@@ -891,6 +908,7 @@ The order follows the dependencies:
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | todo |
 | 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | todo |
+| 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |
 | 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |
 | 7.x | AI | `text-to-image`, `stem-split`, `audio-to-midi`, `segment-everything`, voices, `llm-json`, `character-chat`, `agent`, chat backends, `eeg-classify` | 7 | todo |

@@ -154,6 +154,7 @@ function renderNode(entry: Located, byId: ReadonlyMap<string, Located>, notes: s
     ['Version', d.version],
     ['Platforms', d.platforms.join(', ')],
   ]
+  if (d.alsoIn?.length) props.push(['Also listed in', d.alsoIn.map((c) => `[${c}](./${c}.md)`).join(', ')])
   if (d.requires?.length) props.push(['Requires', d.requires.map((r) => `\`${String(r)}\``).join(', ')])
   if (d.connections?.length) props.push(['Connections', d.connections.map((c) => `\`${c.protocol}\``).join(', ')])
   if (entry.node.pure) props.push(['Pure', 'yes (skipped when its inputs don\'t change)'])

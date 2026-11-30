@@ -175,6 +175,11 @@ export interface NodeDefinition {
   // (`registry/<cat>/category.ts`) may use any string, validated at registry
   // assembly (DEV-warns on an unregistered id — see `allNodes.ts`).
   category: LiteralUnion<KnownNodeCategory>
+  /**
+   * More palette sections to list this node under, besides its home `category` (e.g. Audio Output
+   * also under Outputs). It still has one home: docs, ids and search use `category`.
+   */
+  alsoIn?: string[]
   description: string
   icon: string
   color?: string
@@ -259,7 +264,7 @@ export const useNodesStore = defineStore('nodes', {
       // scoping it to categoryFilter hides matching nodes elsewhere (e.g. searching
       // "eeg" while the audio category is selected hid the connectivity "Muse EEG").
       if (this.categoryFilter && !this.searchQuery.trim()) {
-        results = results.filter((d) => d.category === this.categoryFilter)
+        results = results.filter((d) => paletteCategoriesOf(d).includes(this.categoryFilter!))
       }
 
       // Filter by search with fuzzy matching
@@ -280,9 +285,11 @@ export const useNodesStore = defineStore('nodes', {
     byCategory(): Map<string, NodeDefinition[]> {
       const map = new Map<string, NodeDefinition[]>()
       for (const def of this.allDefinitions) {
-        const list = map.get(def.category) ?? []
-        list.push(def)
-        map.set(def.category, list)
+        for (const cat of paletteCategoriesOf(def)) {
+          const list = map.get(cat) ?? []
+          list.push(def)
+          map.set(cat, list)
+        }
       }
       return map
     },
@@ -407,4 +414,9 @@ export const dataTypeMeta: Record<DataType, { label: string; color: string; line
   camera3d: { label: 'Camera 3D', color: '#0284C7', lineStyle: 'solid', glyph: 'C' },
   light3d: { label: 'Light 3D', color: '#FCD34D', lineStyle: 'solid', glyph: 'L' },
   transform3d: { label: 'Transform 3D', color: '#A5F3FC', lineStyle: 'solid', glyph: 'T' },
+}
+
+/** Every palette section a node is listed under: its home category, then `alsoIn`. */
+export function paletteCategoriesOf(def: Pick<NodeDefinition, 'category' | 'alsoIn'>): string[] {
+  return [def.category, ...(def.alsoIn ?? []).filter((c) => c !== def.category)]
 }

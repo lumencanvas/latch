@@ -329,6 +329,7 @@ Prints an image, a live texture (shader/webcam/render), or text to a BLE ESC/POS
 | **Icon** | `printer` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
+| **Also listed in** | [outputs](./outputs.md) |
 | **Requires** | `bluetooth` |
 | **Tags** | printer, thermal, escpos, receipt, bluetooth, ble, phomemo, print |
 

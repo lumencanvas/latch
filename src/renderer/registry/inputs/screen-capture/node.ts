@@ -35,6 +35,7 @@ const definition: NodeDefinition = {
   name: 'Screen Capture',
   version: '1.0.0',
   category: 'inputs',
+  alsoIn: ['visual'],
   description: 'A screen, window or browser tab as live video, with its sound where the browser shares it.',
   icon: 'monitor-up',
   platforms: ['web', 'electron'],

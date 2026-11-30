@@ -30,6 +30,7 @@ Captures live audio from a microphone or other system input device. It provides 
 | **Icon** | `mic` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
+| **Also listed in** | [audio](./audio.md) |
 | **Requires** | `camera` |
 | **Tags** | audio input, microphone, mic, line in, capture, source |
 
@@ -431,6 +432,7 @@ Receives MIDI messages from connected hardware or virtual MIDI devices. Outputs 
 | **Icon** | `music` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
+| **Also listed in** | [connectivity](./connectivity.md) |
 | **Requires** | `midi` |
 | **Tags** | midi, input, controller, cc, notes, music, hardware |
 
@@ -585,6 +587,7 @@ Brings a screen, an app window or a browser tab into the flow as live video. Cli
 | **Icon** | `monitor-up` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
+| **Also listed in** | [visual](./visual.md) |
 | **Tags** | screen, capture, share, window, tab, desktop, screen grab top, screencapture, jit.desktop, record |
 
 ### Inputs
@@ -820,6 +823,7 @@ Streams live video from a camera and outputs it as a continuously updating textu
 | **Icon** | `camera` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
+| **Also listed in** | [visual](./visual.md) |
 | **Requires** | `camera` |
 | **Tags** | webcam, camera, video, live, input, capture, source |
 

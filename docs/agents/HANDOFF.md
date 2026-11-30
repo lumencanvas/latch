@@ -154,6 +154,20 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
   - The move script (scratchpad) normalised `./x.md` links to `x.md`; that churn was reverted, so
     only real path changes remain. Four broken links in old plans pre-date the move.
   - Next: Phase 2 (2.1 recording).
+- **Maintainer requests (2026-11-29, during 2.1):**
+  - Palette: a node can be listed under more sections with `alsoIn` (home stays `category`; search
+    shows each node once, in its home). Outputs now also lists Audio Output, MIDI Output, Thermal
+    Printer, Texture Display; Inputs lists Video Player, Audio Player; Audio Input is also under
+    Audio, Webcam and Screen Capture under Visual, MIDI Input under Connectivity. Test:
+    `tests/unit/registry/palette-sections.test.ts`. Docs show "Also listed in".
+  - `cv-blur`, `cv-background-subtraction`, `cv-optical-flow` were categorised Visual; now OpenCV.
+    Blob Track (classic vision, not OpenCV) is also listed under OpenCV.
+  - FFmpeg (wasm) nodes added to the plan as 4.8, investigate first (x264 is GPL; ~30 MB core).
+- **2.1 in progress:** recorder service + Main Output Record done (9ac5988). A MediaStream
+  destination fed only silence gives Chrome's MediaRecorder no audio frames → empty file; the
+  stream carries a ConstantSource(0). Browser checks swap `setSaveFile` so nothing downloads.
+  Next: Record Video node (incl. PNG sequence), Record Audio (compressed / WAV via worklet +
+  bellows `encodeWav`), video-player audio routed into the master.
 - **Maintainer request (2026-11-29), added to the plan as 1.5:** after the control pack, update all
   docs, move agent-only notes (handoffs, audits, plans, logs) to their own folder, and write a
   generated public LLM reference so an agent can build flows knowing every node.

@@ -85,6 +85,7 @@ Routes audio to the system speakers or headphones. This is the final destination
 | **Icon** | `volume-2` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
+| **Also listed in** | [outputs](./outputs.md) |
 
 ### Inputs
 
@@ -131,6 +132,7 @@ Loads and plays audio files from a URL. Supports looping, autoplay, volume, and 
 | **Icon** | `play-circle` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
+| **Also listed in** | [inputs](./inputs.md) |
 
 ### Inputs
 

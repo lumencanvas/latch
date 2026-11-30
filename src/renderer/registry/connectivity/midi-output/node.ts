@@ -9,6 +9,7 @@ const definition: NodeDefinition = {
   name: 'MIDI Output',
   version: '1.0.0',
   category: 'connectivity',
+  alsoIn: ['outputs'],
   description: 'Send MIDI messages to devices',
   icon: 'music',
   platforms: ['web', 'electron'],

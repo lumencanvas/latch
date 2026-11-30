@@ -27,8 +27,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 21 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 39 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
-| [Visual](./visual.md) | 54 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
-| [OpenCV](./opencv.md) | 6 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
+| [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
+| [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 33 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
@@ -228,9 +228,6 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Color Ramp](./visual.md#color-ramp) | Map a 0–1 value to a colour via a gradient palette (colormap) |
 | [Crop FX](./visual.md#crop-fx) | Keeps a rectangle of the image, cut in from each edge. |
 | [CRT FX](./visual.md#crt-fx) | Makes the image look like an old tube TV: curved glass, scanlines, an RGB mask. |
-| [CV Background Subtraction](./visual.md#cv-background-subtraction) | Isolate moving foreground from a static background (OpenCV.js MOG2) |
-| [CV Blur](./visual.md#cv-blur) | Gaussian or median blur with OpenCV.js |
-| [CV Optical Flow](./visual.md#cv-optical-flow) | Dense Farneback optical flow visualized as a motion field |
 | [Displacement](./visual.md#displacement) | Displace texture using displacement map |
 | [Dither FX](./visual.md#dither-fx) | Ordered (Bayer) dithering with color quantization. |
 | [Edges FX](./visual.md#edges-fx) | Finds edges and draws them white on black (GPU Sobel). |
@@ -276,11 +273,14 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 | Node | Description |
 |------|-------------|
+| [CV Background Subtraction](./opencv.md#cv-background-subtraction) | Isolate moving foreground from a static background (OpenCV.js MOG2) |
+| [CV Blur](./opencv.md#cv-blur) | Gaussian or median blur with OpenCV.js |
 | [CV Canny Edges](./opencv.md#cv-canny-edges) | Detect edges with the OpenCV.js Canny detector |
 | [CV Contours](./opencv.md#cv-contours) | Find and draw contours, with bounding-box data output |
 | [CV Corners](./opencv.md#cv-corners) | Detect and mark Shi-Tomasi corner features with OpenCV.js |
 | [CV Grayscale](./opencv.md#cv-grayscale) | Convert a feed to grayscale with OpenCV.js |
 | [CV Morphology](./opencv.md#cv-morphology) | Erode, dilate, open, or close with OpenCV.js |
+| [CV Optical Flow](./opencv.md#cv-optical-flow) | Dense Farneback optical flow visualized as a motion field |
 | [CV Threshold](./opencv.md#cv-threshold) | Binarize a feed with fixed, Otsu, or adaptive thresholding |
 
 ### [Data](./data.md)

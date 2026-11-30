@@ -10,6 +10,7 @@ const definition: NodeDefinition = {
   name: 'Audio Output',
   version: '1.0.0',
   category: 'audio',
+  alsoIn: ['outputs'],
   description: 'Output audio to speakers',
   icon: 'volume-2',
   platforms: ['web', 'electron'],

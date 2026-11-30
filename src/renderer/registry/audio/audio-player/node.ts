@@ -10,6 +10,7 @@ const definition: NodeDefinition = {
   name: 'Audio Player',
   version: '1.0.0',
   category: 'audio',
+  alsoIn: ['inputs'],
   description: 'Play audio files from URL',
   icon: 'play-circle',
   platforms: ['web', 'electron'],

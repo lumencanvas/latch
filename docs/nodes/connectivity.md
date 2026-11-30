@@ -164,6 +164,7 @@ Sends MIDI note messages to connected hardware or virtual MIDI devices. Provide 
 | **Icon** | `music` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
+| **Also listed in** | [outputs](./outputs.md) |
 | **Requires** | `midi` |
 | **Tags** | midi, output, send, cc, notes, music, hardware |
 

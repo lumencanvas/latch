@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, nextTick } from 'vue'
 import { Search } from 'lucide-vue-next'
-import { useNodesStore, dataTypeMeta, type DataType } from '@/stores/nodes'
+import { useNodesStore, dataTypeMeta, paletteCategoriesOf, type DataType } from '@/stores/nodes'
 import { useNodeExplorerStore } from '@/stores/node-explorer'
 import { flowSnippets, type SnippetPersona } from '@/data/flow-snippets'
 import { fuzzySearch } from '@/utils/fuzzySearch'
@@ -26,7 +26,7 @@ const explorerStore = useNodeExplorerStore()
 // tag-chip set so chips stay stable while you type or toggle them.
 const categoryNodes = computed(() => {
   if (!explorerStore.selectedCategory) return nodesStore.allDefinitions
-  return nodesStore.allDefinitions.filter(n => n.category === explorerStore.selectedCategory)
+  return nodesStore.allDefinitions.filter(n => paletteCategoriesOf(n).includes(explorerStore.selectedCategory!))
 })
 
 // The most common tags in the current category, capped so "All" doesn't explode.

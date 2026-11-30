@@ -10,6 +10,7 @@ const definition: NodeDefinition = {
   name: 'Texture Display',
   version: '1.0.0',
   category: 'visual',
+  alsoIn: ['outputs'],
   description: 'Display texture on canvas',
   icon: 'monitor',
   platforms: ['web', 'electron'],

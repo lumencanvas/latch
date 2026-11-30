@@ -1151,8 +1151,8 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `mouth-calibrate`, `oscillator`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `svf-filter`, `synth`, `wavetable`
-- **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `cv-background-subtraction`, `cv-blur`, `cv-optical-flow`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
-- **OpenCV** (`opencv`): `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-threshold`
+- **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
+- **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `debounce`, `format-number`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
@@ -1247,7 +1247,7 @@ Draws a scrolling waveform of a numeric signal or audio input over time. Use it 
 
 Captures live audio from a microphone or other system input device. It provides a raw audio stream, a level envelope, and a beat trigger. The source selector lets you pick which input device to use when multiple are available.
 
-Needs a camera or microphone and permission to use it.
+Needs a camera or microphone and permission to use it. Also listed under `audio` in the palette.
 
 - Inputs: none
 - Outputs:
@@ -1446,7 +1446,7 @@ Needs permission to use the device's location (browser only). Browser only (not 
 
 Receives MIDI messages from connected hardware or virtual MIDI devices. Outputs include note number, velocity, note on/off state, and control change values. Set the channel to -1 to listen on all channels at once.
 
-Needs a MIDI device and the desktop app or a browser with Web MIDI.
+Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed under `connectivity` in the palette.
 
 - Inputs: none
 - Outputs:
@@ -1494,7 +1494,7 @@ Follows the mouse, a pen or your fingers. By default it reads the pointer over t
 
 Brings a screen, an app window or a browser tab into the flow as live video. Click Pick screen and choose what to share; the browser (or the desktop app) asks every time, and shows that sharing is on. Sharing ends when you click Stop sharing, use the browser's own stop button, stop the flow or delete the node.
 
-Needs permission to share a screen, window or tab.
+Needs permission to share a screen, window or tab. Also listed under `visual` in the palette.
 
 - Inputs: none
 - Outputs:
@@ -1560,7 +1560,7 @@ A manual button that fires a trigger signal when clicked. It supports multiple o
 
 Streams live video from a camera and outputs it as a continuously updating texture. Also provides a raw video element and the current resolution. This is the primary node for getting real-time camera input into a visual flow.
 
-Needs a camera or microphone and permission to use it.
+Needs a camera or microphone and permission to use it. Also listed under `visual` in the palette.
 
 - Inputs: none
 - Outputs:
@@ -2949,6 +2949,8 @@ Adds harmonic distortion by waveshaping the signal. Amount controls how hard it 
 
 Routes audio to the system speakers or headphones. This is the final destination node in any audio chain. Volume is set in decibels and a mute toggle silences output without disconnecting the graph.
 
+Also listed under `outputs` in the palette.
+
 - Inputs:
   - `audio` audio
 - Outputs: none
@@ -2963,6 +2965,8 @@ Routes audio to the system speakers or headphones. This is the final destination
 ### `audio-player` (Audio Player)
 
 Loads and plays audio files from a URL. Supports looping, autoplay, volume, and playback speed controls. Outputs the audio signal along with playback state information like duration and loading status.
+
+Also listed under `inputs` in the palette.
 
 - Inputs:
   - `url` string
@@ -4243,6 +4247,8 @@ Combines two texture inputs into a single output using a selectable blend mode a
 
 The blob-tracking look from TouchDesigner and glitch-art edits: small boxes snap onto whatever moves, each tagged with an id and its coordinates, joined by thin lines like a network graph. Motion mode compares each frame with the last; Bright and Dark track light or shadow instead. The blobs also come out as data (count, activity, the biggest blob's position and a trigger on each new blob), so movement can drive sound.
 
+Also listed under `opencv` in the palette.
+
 - Inputs:
   - `source` texture
   - `sensitivity` number
@@ -4358,64 +4364,6 @@ Maps a 0–1 input to a colour by sampling a gradient palette — the colour equ
   - Feed the colour output straight into a Shader uniform or a Color Correction tint.
   - Use "custom" with two Color nodes for a simple two-stop brand-colour gradient.
   - Enable Reverse to flip the palette direction.
-
-### `cv-background-subtraction` (CV Background Subtraction)
-
-Learns the static background of a feed over time (OpenCV.js MOG2, CPU) and outputs a white-on-black mask of the moving foreground, plus the foreground pixel ratio for reacting to overall motion. Keep the camera still so only moving subjects light up. The subtractor adapts continuously — History sets how fast it forgets.
-
-- Inputs:
-  - `source` texture
-- Outputs:
-  - `texture` texture
-  - `foreground` number
-  - `loading` boolean
-- Controls:
-  - `history` (number; default `500`; 1 to 5000)
-  - `varThreshold` (slider; default `16`; 1 to 100)
-  - `detectShadows` (toggle; default `true`)
-  - `interval` (number; default `2`; 1 to 60)
-- Tips:
-  - Hold the source steady; the model needs a few seconds to learn the background.
-  - Lower Sensitivity (varThreshold) to catch subtler motion at the cost of more noise.
-  - Drive a gate/envelope from the Foreground output to trigger on movement; pair with CV Morphology to clean the mask.
-
-### `cv-blur` (CV Blur)
-
-Blurs the source frame (OpenCV.js, CPU). Gaussian is a smooth low-pass blur; Median removes salt-and-pepper noise while preserving edges. Kernel size is forced to an odd value.
-
-- Inputs:
-  - `source` texture
-- Outputs:
-  - `texture` texture
-  - `width` number
-  - `height` number
-  - `loading` boolean
-- Controls:
-  - `mode` (select; default `gaussian`; one of `gaussian` (Gaussian), `median` (Median))
-  - `kernel` (slider; default `5`; 1 to 51)
-  - `interval` (number; default `2`; 1 to 60)
-- Tips:
-  - Use Median to clean speckle noise before edge detection.
-  - Larger kernels blur more but cost more CPU — raise Frame Interval if needed.
-
-### `cv-optical-flow` (CV Optical Flow)
-
-Computes dense optical flow (OpenCV.js Farneback, CPU) between consecutive frames and renders it as the classic flow field: hue encodes motion direction and brightness encodes speed. Also outputs the mean motion magnitude as a number for triggering on movement.
-
-- Inputs:
-  - `source` texture
-- Outputs:
-  - `texture` texture
-  - `motion` number
-  - `loading` boolean
-- Controls:
-  - `winSize` (slider; default `15`; 3 to 51)
-  - `levels` (number; default `3`; 1 to 6)
-  - `interval` (number; default `2`; 1 to 60)
-- Tips:
-  - Hold the camera still — only moving regions light up.
-  - Larger Window Size smooths the flow but costs more CPU; raise Frame Interval if it stutters.
-  - Drive a gate or envelope from the Motion output to react to movement in the scene.
 
 ### `displacement` (Displacement)
 
@@ -5196,6 +5144,8 @@ Draws text over the Source texture (or over black when unwired). {value} and {va
 
 Renders an input texture directly onto a visible canvas in the node. This is the simplest way to preview any texture output without routing it to the main output. It has no controls and no outputs.
 
+Also listed under `outputs` in the palette.
+
 - Inputs:
   - `texture` texture
 - Outputs: none
@@ -5261,6 +5211,8 @@ Applies scale, rotation, and translation transforms to a texture. All parameters
 
 Plays a video file from a URL and outputs its frames as a texture. Provides playback controls including play, pause, seek, loop, and playback rate. Also outputs current time, duration, and a normalized progress value.
 
+Also listed under `inputs` in the palette.
+
 - Inputs:
   - `url` string
   - `play` trigger
@@ -5306,6 +5258,45 @@ Captures a single still frame from the webcam each time it receives a trigger. U
   - The imageData output carries raw pixel data suitable for analysis nodes or the function node.
 
 ## OpenCV nodes (`opencv`)
+
+### `cv-background-subtraction` (CV Background Subtraction)
+
+Learns the static background of a feed over time (OpenCV.js MOG2, CPU) and outputs a white-on-black mask of the moving foreground, plus the foreground pixel ratio for reacting to overall motion. Keep the camera still so only moving subjects light up. The subtractor adapts continuously — History sets how fast it forgets.
+
+- Inputs:
+  - `source` texture
+- Outputs:
+  - `texture` texture
+  - `foreground` number
+  - `loading` boolean
+- Controls:
+  - `history` (number; default `500`; 1 to 5000)
+  - `varThreshold` (slider; default `16`; 1 to 100)
+  - `detectShadows` (toggle; default `true`)
+  - `interval` (number; default `2`; 1 to 60)
+- Tips:
+  - Hold the source steady; the model needs a few seconds to learn the background.
+  - Lower Sensitivity (varThreshold) to catch subtler motion at the cost of more noise.
+  - Drive a gate/envelope from the Foreground output to trigger on movement; pair with CV Morphology to clean the mask.
+
+### `cv-blur` (CV Blur)
+
+Blurs the source frame (OpenCV.js, CPU). Gaussian is a smooth low-pass blur; Median removes salt-and-pepper noise while preserving edges. Kernel size is forced to an odd value.
+
+- Inputs:
+  - `source` texture
+- Outputs:
+  - `texture` texture
+  - `width` number
+  - `height` number
+  - `loading` boolean
+- Controls:
+  - `mode` (select; default `gaussian`; one of `gaussian` (Gaussian), `median` (Median))
+  - `kernel` (slider; default `5`; 1 to 51)
+  - `interval` (number; default `2`; 1 to 60)
+- Tips:
+  - Use Median to clean speckle noise before edge detection.
+  - Larger kernels blur more but cost more CPU — raise Frame Interval if needed.
 
 ### `cv-canny` (CV Canny Edges)
 
@@ -5404,6 +5395,25 @@ Applies a morphological operation (OpenCV.js, CPU). Erode shrinks bright regions
 - Tips:
   - Open then Close is a common way to clean a binary mask.
   - Pair with CV Threshold to refine a mask before finding contours.
+
+### `cv-optical-flow` (CV Optical Flow)
+
+Computes dense optical flow (OpenCV.js Farneback, CPU) between consecutive frames and renders it as the classic flow field: hue encodes motion direction and brightness encodes speed. Also outputs the mean motion magnitude as a number for triggering on movement.
+
+- Inputs:
+  - `source` texture
+- Outputs:
+  - `texture` texture
+  - `motion` number
+  - `loading` boolean
+- Controls:
+  - `winSize` (slider; default `15`; 3 to 51)
+  - `levels` (number; default `3`; 1 to 6)
+  - `interval` (number; default `2`; 1 to 60)
+- Tips:
+  - Hold the camera still — only moving regions light up.
+  - Larger Window Size smooths the flow but costs more CPU; raise Frame Interval if it stutters.
+  - Drive a gate or envelope from the Motion output to react to movement in the scene.
 
 ### `cv-threshold` (CV Threshold)
 
@@ -7200,7 +7210,7 @@ Makes HTTP and REST API requests with support for all standard methods and optio
 
 Sends MIDI note messages to connected hardware or virtual MIDI devices. Provide a note number and velocity, then trigger the send. Useful for controlling synthesizers, lighting rigs, or any MIDI-compatible equipment from a flow.
 
-Needs a MIDI device and the desktop app or a browser with Web MIDI.
+Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed under `outputs` in the palette.
 
 - Inputs:
   - `note` number
@@ -7462,7 +7472,7 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge).
 
 Prints an image, a live texture (shader/webcam/render), or text to a BLE ESC/POS thermal printer (Phomemo M02/T02, ORGBRO X3, and Nordic-UART printers). The preview shows the exact 1-bit dithered output; trigger Print to send it.
 
-Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge).
+Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge). Also listed under `outputs` in the palette.
 
 - Inputs:
   - `image` texture

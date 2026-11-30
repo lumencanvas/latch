@@ -10,6 +10,7 @@ const definition: NodeDefinition = {
   name: 'Video Player',
   version: '1.0.0',
   category: 'visual',
+  alsoIn: ['inputs'],
   description: 'Play video from URL or file',
   icon: 'play-circle',
   platforms: ['web', 'electron'],

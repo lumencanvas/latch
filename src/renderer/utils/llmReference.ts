@@ -119,6 +119,7 @@ function nodeBlock(n: LlmRefNode, requirements: LlmRefInput['requirements']): st
   const notes: string[] = []
   const requires = [...new Set([...(d.requires ?? []), ...(n.requires ?? [])])]
   if (requires.length) notes.push(`Needs ${requires.map((r) => requirements[r] ?? r).join('; ')}.`)
+  if (d.alsoIn?.length) notes.push(`Also listed under ${d.alsoIn.map((c) => `\`${c}\``).join(', ')} in the palette.`)
   if (d.platforms.length === 1) notes.push(d.platforms[0] === 'electron' ? 'Desktop app only.' : 'Browser only (not in the desktop app).')
   if (d.connections?.length) notes.push('Uses a saved connection (set up in the Connection Manager; pick it in the node\'s connection control).')
   if (notes.length) out.push('', notes.join(' '))

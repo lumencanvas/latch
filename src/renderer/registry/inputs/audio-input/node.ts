@@ -10,6 +10,7 @@ const definition: NodeDefinition = {
   name: 'Audio Input',
   version: '1.0.0',
   category: 'inputs',
+  alsoIn: ['audio'],
   description: 'Capture audio from microphone',
   icon: 'mic',
   platforms: ['web', 'electron'],

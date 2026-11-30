@@ -8,6 +8,7 @@ const definition: NodeDefinition = {
   name: 'MIDI Input',
   version: '1.0.0',
   category: 'inputs',
+  alsoIn: ['connectivity'],
   description: 'Receive MIDI messages from devices',
   icon: 'music',
   platforms: ['web', 'electron'],
