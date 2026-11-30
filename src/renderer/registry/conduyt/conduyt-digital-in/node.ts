@@ -48,7 +48,7 @@ const executor = (ctx: ExecutionContext) => {
     ['down', was === false && pressed ? 1 : 0],
     ['up', was === true && !pressed ? 1 : 0],
     ['raw', raw ?? 0],
-    ['error', shownError(st, board, ctx)],
+    ['error', shownError(st, board, ctx) || board?.readError(st.owner) || ''],
   ])
 }
 

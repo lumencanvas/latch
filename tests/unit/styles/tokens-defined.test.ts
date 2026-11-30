@@ -20,6 +20,7 @@ const RUNTIME_ALLOWLIST = new Set([
   '--port-count',
   '--port-spacing',
   '--cell-size',
+  '--essential-color', // AppSidebar: the palette section's colour on its essentials
 ])
 
 function collect(dir: string, out: string[] = []): string[] {

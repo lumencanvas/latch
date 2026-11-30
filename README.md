@@ -350,10 +350,13 @@ Connections are color-coded by data type:
 
 ## Roadmap
 
-Shipped so far is in the [Changelog](CHANGELOG.md). The current plan, matching TouchDesigner, Max,
-Pd and Node-RED node for node, is [docs/agents/plans/NODE_PARITY_PLAN_2026-11.md](docs/agents/plans/NODE_PARITY_PLAN_2026-11.md):
-foundations and the first wave of nodes (feedback, textures, inputs, control) are done; recording,
-output windows and presets come next.
+Shipped so far is in the [Changelog](CHANGELOG.md). The order of work is in
+[docs/agents/plans/ROADMAP_2026-12.md](docs/agents/plans/ROADMAP_2026-12.md); the node-by-node design,
+matching TouchDesigner, Max, Pd and Node-RED, is [docs/agents/plans/NODE_PARITY_PLAN_2026-11.md](docs/agents/plans/NODE_PARITY_PLAN_2026-11.md).
+Done: foundations; feedback, textures, inputs and control; recording, output windows and presets;
+audio; data, files, FFmpeg and hardware (1.6.0); 3D effects, environment light and the CONDUYT
+category (1.7.0). Still to come: the rest of 3D (camera modes, clips, formats, geometry, picking),
+MIDI and scheduling, characters, AI, and platform work, including subflows that run.
 
 ---
 

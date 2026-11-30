@@ -25,10 +25,23 @@ describe('conduyt-neopixel', () => {
     await board.flush()
     expect(h.log).toEqual([
       'px.begin 6 3',
-      'px.setBrightness 128', 'px.show', 'px.fill 255 0 0', 'px.show',
+      'px.setBrightness 128', 'px.fill 255 0 0', 'px.show',
       'px.setPixel 0 255 0 0', 'px.setPixel 1 0 255 0', 'px.setPixel 2 0 255 0', 'px.show',
       'px.fill 0 0 0', 'px.show',
     ])
+  })
+
+  it('resends the colours after a brightness change (the firmware rescales the stored pixels)', async () => {
+    const board = fakeBoard()
+    const frame = (brightness: number) => runFrames(spec, [{ inputs: { board, colors: '#00ff00' }, controls: { pin: 6, count: 2, brightness } }], 'p2')
+    await frame(0)
+    await board.flush()
+    await frame(0)
+    await board.flush()
+    h.log.length = 0
+    await frame(1)
+    await board.flush()
+    expect(h.log).toEqual(['px.setBrightness 255', 'px.fill 0 255 0', 'px.show'])
   })
 
   it('pads a short list with its last colour and turns 0–1 colours into bytes', () => {

@@ -696,7 +696,7 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
 
           <!-- Presets (2.3): this node type's saved control values in this flow -->
           <div
-            v-if="inspectedNode && nodeDefinition && nodeDefinition.controls.some(isPresettable)"
+            v-if="inspectedNode && nodeDefinition && nodeDefinition.controls.some((c) => isPresettable(c, nodeDefinition?.id))"
             class="presets-section"
           >
             <div class="section-header">

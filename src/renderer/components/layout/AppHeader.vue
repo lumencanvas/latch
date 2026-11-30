@@ -42,7 +42,7 @@ const flowsStore = useFlowsStore()
 const runtimeStore = useRuntimeStore()
 const uiStore = useUIStore()
 const connectionsStore = useConnectionsStore()
-const { saveAllFlows } = usePersistence()
+const { saveChangedFlows } = usePersistence()
 
 // History for undo/redo
 const { canUndo, canRedo, undo, redo, undoDescription, redoDescription } = useFlowHistory()
@@ -128,7 +128,7 @@ function openConnectionManager() {
 // this browser.
 
 async function saveProject() {
-  await saveAllFlows()
+  await saveChangedFlows()
   uiStore.notify('All flows saved in this browser. Use Export to make a file you can share.', 'success')
 }
 

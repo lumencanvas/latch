@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   cmds: [] as string[], input: 0, disconnects: 0, transportCloses: 0, nak: false, failHello: false,
-  writeDelay: 0, open: 0, maxOpen: 0,
+  writeDelay: 0, open: 0, maxOpen: 0, reads: 0,
 }))
 vi.mock('conduyt-js', () => {
   class ConduytNAKError extends Error { code = 2 }
@@ -22,10 +22,11 @@ vi.mock('conduyt-js', () => {
           if (h.writeDelay) await new Promise((r) => setTimeout(r, h.writeDelay))
           h.cmds.push(`write ${id} ${v}`)
         },
-        analogRead: async () => h.input,
-        digitalRead: async () => (h.input ? 1 : 0),
+        analogRead: async () => { h.reads++; return h.input },
+        digitalRead: async () => { h.reads++; return h.input ? 1 : 0 },
       }
     }
+    on() {}
     async disconnect() { h.disconnects++; h.open-- }
   }
   return { ConduytDevice, ConduytNAKError, ConduytTimeoutError, ERR_NAMES: { 2: 'INVALID_PIN' } }
@@ -78,8 +79,14 @@ describe('conduyt-board (CONDUYT Board)', () => {
     expect(h.cmds).toContain('mode A0 analog')
     h.input = 512
     await wait(60)
-    const [o] = await runFrames(spec, [{}], 'b2')
+    const [o] = await runFrames(spec, [{ controls: { legacyPins: true } }], 'b2')
     expect([o.get('in'), o.get('inNorm')]).toEqual([512, 512 / 1023])
+    // Built-in pins off: the pin is no longer read.
+    const [off] = await runFrames(spec, [{ controls: { legacyPins: false } }], 'b2')
+    expect(off.get('in')).toBe(0)
+    const reads = h.reads
+    await wait(60)
+    expect(h.reads).toBe(reads)
   })
 
   it('keeps reading after the input mode changes on the same pin', async () => {
@@ -149,11 +156,12 @@ describe('conduyt-board (CONDUYT Board)', () => {
   })
 })
 
-describe('conduyt-board migration', () => {
-  it('keeps the built-in pins for flows saved before the CONDUYT category, not for new nodes', () => {
-    expect(spec.version).toBe(2)
-    expect(spec.migrate?.({ outPin: 9, outMode: 'pwm' }, 1)).toEqual({ outPin: 9, outMode: 'pwm', legacyPins: true })
-    expect(spec.migrate?.({ legacyPins: false }, 2)).toEqual({ legacyPins: false })
-    expect(spec.definition.controls.find((c) => c.id === 'legacyPins')?.default).toBe(false)
+describe('conduyt-board built-in pins', () => {
+  it('are off by default, and their settings only show while on', () => {
+    const c = (id: string) => spec.definition.controls.find((x) => x.id === id)
+    expect(c('legacyPins')?.default).toBe(false)
+    for (const id of ['outPin', 'outMode', 'inPin', 'inMode', 'servoPin', 'pixelPin', 'pixelCount']) {
+      expect(c(id)?.when, id).toEqual({ legacyPins: true })
+    }
   })
 })

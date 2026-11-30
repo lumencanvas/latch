@@ -6,6 +6,7 @@ import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
 import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
+import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
 import type { NodePreset, Scene } from '@/utils/presets'
@@ -242,7 +243,7 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     id: doc.flow.id || nanoid(),
     name: doc.flow.name,
     description: doc.flow.description ?? '',
-    nodes,
+    nodes: fixLegacyNodeData(nodes, edges),
     edges,
     createdAt: now,
     updatedAt: now,
@@ -884,6 +885,7 @@ export const useFlowsStore = defineStore('flows', {
         const { flow } = docToFlowState(doc, getDef)
         if ((options.codePolicy ?? 'disable') === 'disable') disableCodeNodes([flow])
         flow.id = nanoid() // single-flow import always gets a fresh id
+        flow.dirty = true
         this.flows.push(flow)
         this.activeFlowId = flow.id
         return flow
@@ -1387,7 +1389,8 @@ export const useFlowsStore = defineStore('flows', {
         const disabledCode =
           (options.codePolicy ?? 'disable') === 'disable' ? disableCodeNodes(importedFlows) : 0
 
-        for (const f of importedFlows) f.open = true
+        // Dirty until written: Save and autosave write only flows with unsaved changes.
+        for (const f of importedFlows) { f.open = true; f.dirty = true }
         if (options.replace) {
           this.flows = importedFlows
         } else {

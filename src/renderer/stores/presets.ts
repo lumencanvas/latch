@@ -100,8 +100,8 @@ export const usePresetsStore = defineStore('presets', {
         const data = byId.get(nodeId)?.data as Record<string, unknown> | undefined
         const def = data ? nodes.getDefinition(data.nodeType as string) : undefined
         const control = def?.controls.find((c) => c.id === controlId)
-        if (!data || !control) return undefined
-        return { value: data[controlId] ?? control.default, control }
+        if (!data || !def || !control) return undefined
+        return { value: data[controlId] ?? control.default, control, nodeType: def.id }
       })
       const existing = flow.scenes?.find((s) => s.name === clean)
       const scene: Scene = { id: existing?.id ?? nanoid(8), name: clean, values }

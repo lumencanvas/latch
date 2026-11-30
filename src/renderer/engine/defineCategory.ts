@@ -33,6 +33,8 @@ export interface CategorySpec {
   readonly icon: string | Component
   /** Swatch / accent colour (any CSS colour, e.g. `'#A855F7'`). */
   readonly color: string
+  /** Node ids the palette lists first in this section, in this order, marked as the essentials. */
+  readonly essentials?: readonly string[]
 }
 
 /**

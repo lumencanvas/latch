@@ -6,12 +6,80 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-11-30 (latest): 1.7.1 built on `post-1.7`, waiting for the go (local, not pushed)
+
+**Resume here.** The maintainer approved `plans/ROADMAP_2026-12.md` ("do whatever you think is
+best"); decisions taken are in its §6. **1.7.1 is ready**: version 1.7.1, CHANGELOG titled, gates
+green (typecheck, lint 0 errors, 3980 tests). To ship, on the maintainer's word only: push
+`post-1.7`, PR "Release 1.7.1", squash-merge (deploys latch.design), tag `v1.7.1` (desktop build).
+- 515578f **security:** scenes/presets could carry Expression code past the import trust prompt and
+  clear `_codeDisabled` (Expression's source is a `text` control). `isPresettable(c, nodeType)` now
+  drops every `CODE_NODE_TYPES` source; `tests/unit/registry/code-node-sources.test.ts` pins each
+  code node's source key. Mutation-checked.
+- 0624396 **two tabs:** Save and the post-import save write only dirty flows (`saveChangedFlows`);
+  imports mark their flows dirty. Cross-tab sync (BroadcastChannel + tombstones) is 1.8.0.
+- 91b3387 **FFmpeg:** core pinned by SHA-256 + size (npm tarball = jsdelivr metadata; live download
+  checked in Chrome); loads carry a generation so a reset mid-download stops that FFmpeg.
+  `__setCoreFetchForTest` seam.
+- 97628d0 **CONDUYT** (from firmware source; needs a board): module replies decoded from the trailing
+  bytes (`moduleReplyData`), stepper arrivals from raw `MOD_EVENT`s (`stepperArrival`, board's
+  `stepperDone` counter), pushed datastream values kept (`datastreamValue`), read/mode errors
+  surfaced with the board's analog pins (`explainReadError`), `close()` drains the queue up to
+  `CLOSE_DRAIN_MS`, NeoPixel resends after brightness, legacy watch ends with Built-in pins off.
+  A0 is deliberately NOT remapped (HELLO can't say which pin it is). Board-level tests drive
+  `openBoard` with a scripted SDK: `tests/unit/services/hardware/conduyt-board.test.ts`.
+- 6352c82 Render 3D effect key without near/far (GTAO/Bokeh read them per render).
+- R4 (tab switch while playing) verified as design, not a bug: the engine runs only the active flow.
+- Drafts for the maintainer: `handoff/DRAFTS_2026-11-30.md` (issue #1 reply, CONDUYT upstream note).
+- Gate script used this session: typecheck + `lint:check` + `vitest run`, commit only when all pass.
+
+**Next:** after shipping, 1.8.0 item 1: wire per-node migration (roadmap §4).
+
+## 2026-11-30 (later): Review and one roadmap (branch `post-1.7`, local, not pushed)
+
+**(Superseded by the entry above.)** `docs/agents/plans/ROADMAP_2026-12.md` is the plan of record. It is the plan of record: status
+of every older roadmap item checked against the code, a ranked bug list, releases 1.7.1 → 1.12.0, what
+is cut or deferred, and 15 decisions waiting on the maintainer. No feature work until the plan is
+approved. Gates on `post-1.7`: typecheck clean, 3961 tests pass, lint 0 errors. Chrome: essentials,
+Firefly Bokeh and A Day Goes By OK on dev; latch.design boots 1.7.0. **New, high:** scenes/presets can
+carry Expression code past the import trust prompt and re-enable it (`utils/presets.ts:27`, plan §1.4
+R1); fix first in 1.7.1. Desktop app is still on 1.5.0 (no tags since).
+
+## 2026-11-30: 1.7.0 released, audit, palette essentials (branch `post-1.7`, local, not pushed)
+
+**(Superseded by the entry above.)** latch.design runs **1.7.0** (PR #11, squash d8248a5): 5.1 Render 3D effects, 5.2
+Environment, the CONDUYT category (12 nodes, `device` port type). Branch `post-1.7` (from main, no
+upstream) holds, committed but **not pushed or released**:
+- **Fix (live regression in 1.7.0):** CONDUYT Board flows from 1.6 opened with their built-in pins
+  off, because per-node `migrate()` is never run by any load path. `utils/legacyNodeData.ts` now
+  decides `legacyPins` from saved settings and wires in both load paths (file import and IndexedDB
+  restore); the dead `migrate()` is gone. Plus "Output as" / "Input as" gating. Checked in Chrome
+  through `importFlow`. **Ship as 1.7.1** on the maintainer's word.
+- **Palette essentials (maintainer request):** `CategoryMeta.essentials` / `defineCategory({essentials})`;
+  Inputs: Trigger, Audio Input, Knob, Webcam; Outputs: Audio Output, Main Output (the maintainer's
+  order). Listed first, tinted with the category colour, starred, "(essential)" in the aria-label;
+  `withEssentialsFirst` in `stores/nodes.ts`; test in `tests/unit/registry/palette-sections.test.ts`.
+- **Audit:** `docs/agents/AUDIT_2026-11-30_1.7.0.md`: 2 fixed, 7 open and ranked (CONDUYT
+  DHT/Encoder offset bug from SDK vs firmware, swallowed pin errors and the A0 mapping, Stop dropping
+  hardware cleanup, NeoPixel brightness, Datastream read, legacy poll, postfx rebuild key), plus
+  project state: per-node migration unwired, two-tab delete/overwrite bug (cause found: no cross-tab
+  coordination + `saveAllFlows` writes every in-memory flow), 2.4 MIDI / 2.5 Scheduler skipped with no
+  reason recorded, subflows still dead, old roadmap Phase 10/11 leftovers.
+- README roadmap paragraph and the parity plan §7 ("As shipped") are current.
+- Issue #1 (Termux): fixed since 1.3.0; rechecked; reply not posted (maintainer's call).
+- Leftover flows in the dev browser's store (Env check, leak-check-2/3, Test Pattern…) came back via
+  the two-tab bug; not deleted (some may be the maintainer's).
+
+**Next:** a fresh session reviews everything and writes a refined, prioritized plan (kickoff prompt
+given to the maintainer), reconciling `plans/MASTER_PLAN.md` (README phases 0–11: Phase 10/11 never
+closed), `plans/ROADMAP_2026-06-28.md`, and `plans/NODE_PARITY_PLAN_2026-11.md` (§11).
+
 ## 2026-11-29: Node parity plan, Phases 0–4 (branch `node-parity`)
 
 Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §11 tracks each item.
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
-**Resume here (2026-11-30): 1.7.0 is released** (branch `phase-5` pushed and squash-merged on the
+**(Superseded by the entry above.) 1.7.0 is released** (branch `phase-5` pushed and squash-merged on the
 maintainer's word; 1.6.0 was PR #10, 4efe1eb). 1.7.0 carries **5.1 render-3d effects** (tone mapping,
 exposure, Bloom / DOF / AO / Vignette; `services/visual/postfx.ts`; example Firefly Bokeh), **5.2
 Environment** (studio / sky with sun shadows / HDRI; example A Day Goes By), and the **CONDUYT

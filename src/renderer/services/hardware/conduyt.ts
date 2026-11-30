@@ -81,10 +81,18 @@ export interface Board {
   changed(channel: string, value: unknown): boolean
   /** Forget what channels starting with `prefix` sent, so the next value is sent again. */
   forget(prefix: string): void
+  /** Pins the board says can read analog (from its HELLO capabilities). */
+  readonly analogPins: number[]
   /** Keep `pin` read for `owner` (about 40 Hz); `value(owner)` has the latest. */
   watch(owner: string, pin: string, mode: PinReadMode): void
   unwatch(owner: string): void
   value(owner: string): number | null
+  /** Why `owner`'s pin can't be read ('' when it reads fine). */
+  readError(owner: string): string
+  /** The latest value the firmware pushed for a datastream (it sends one whenever the sketch writes it). */
+  datastreamValue(name: string): { value: DatastreamValue; seq: number } | undefined
+  /** The stepper's arrivals so far, and where it last arrived (one stepper per board). */
+  readonly stepperDone: { count: number; position: number }
   /** Take a module the firmware has one of. Returns null when it's yours, or why it isn't. */
   claim(module: string, owner: string): string | null
   release(owner: string): void
@@ -117,11 +125,80 @@ function describe(e: unknown, sdk: Sdk | null): string {
   return String(err?.message ?? e)
 }
 
+/** What `describe` says for a datastream read the firmware refuses (firmware 1.0 refuses them all). */
+export const NO_DATASTREAM_MESSAGE = NAMED_ERRORS.UNKNOWN_DATASTREAM
+
+/** Event packet types (conduyt-js `EVT`), for the board's own listeners. */
+const EVT_MOD_EVENT = 0xc0
+const EVT_DS_EVENT = 0xd1
+/** A pin that can read analog (conduyt-js `PIN_CAP.ANALOG_IN`). */
+const CAP_ANALOG_IN = 1 << 3
+
+/**
+ * The data of a module reply. Firmware 1.0 puts the module id first (`[id, …data]`) while the
+ * SDK's readers decode from the start (Encoder counts came out 256 times too big, DHT readings
+ * garbage), so take the last `size` bytes: right with or without the id.
+ */
+export function moduleReplyData(reply: Uint8Array, size: number): DataView | null {
+  if (reply.length < size) return null
+  return new DataView(reply.buffer, reply.byteOffset + reply.length - size, size)
+}
+
+/** An encoder's count (encoder module command 0x02). */
+export async function readEncoderCount(d: BoardDevice): Promise<number> {
+  return moduleReplyData(await d.module('encoder').cmd(0x02), 4)?.getInt32(0, true) ?? 0
+}
+
+/** A DHT reading (dht module command 0x02): two float32s. */
+export async function readDht(d: BoardDevice): Promise<{ temperature: number; humidity: number } | null> {
+  const v = moduleReplyData(await d.module('dht').cmd(0x02), 8)
+  return v ? { temperature: v.getFloat32(0, true), humidity: v.getFloat32(4, true) } : null
+}
+
+/**
+ * A stepper's "arrived" event → its position, or null for any other module event. Firmware 1.0
+ * sends it as `[0, 0x01, position int32]` whatever the stepper's module id is (the SDK's listener
+ * only takes its own id, so Arrived never fired unless the stepper was module 0); the encoder's
+ * tick, the only other module event, is two bytes longer.
+ */
+export function stepperArrival(payload: Uint8Array, stepperId: number | undefined): number | null {
+  if (payload.length !== 6 || payload[1] !== 0x01) return null
+  if (payload[0] !== 0 && payload[0] !== stepperId) return null
+  return new DataView(payload.buffer, payload.byteOffset + 2, 4).getInt32(0, true)
+}
+
+/** "14–19, 26" from [14, 15, 16, 17, 18, 19, 26]. */
+export function pinRanges(pins: readonly number[]): string {
+  const out: string[] = []
+  for (let i = 0; i < pins.length; i++) {
+    let j = i
+    while (j + 1 < pins.length && pins[j + 1] === pins[j] + 1) j++
+    out.push(j > i + 1 ? `${pins[i]}–${pins[j]}` : j === i + 1 ? `${pins[i]}, ${pins[j]}` : `${pins[i]}`)
+    i = j
+  }
+  return out.join(', ')
+}
+
+/**
+ * A pin read's error as the node shows it. HELLO doesn't say which pin "A0" is on a board, and
+ * the SDK sends "A0" as pin 0, which most boards can't read as analog: say which pins can.
+ */
+export function explainReadError(message: string, label: string, mode: PinReadMode, analogPins: readonly number[]): string {
+  if (mode !== 'analog' || !analogPins.length || message !== NAMED_ERRORS.PIN_MODE_UNSUPPORTED) return message
+  const a = /^A(\d+)$/i.exec(label.trim())
+  const list = pinRanges(analogPins)
+  return a
+    ? `${label.trim().toUpperCase()} is read as pin ${a[1]}, which can't read analog on this board: type the pin's number instead (analog pins: ${list})`
+    : `pin ${label.trim()} can't read analog on this board (analog pins: ${list})`
+}
+
 /** A pin name as the SDK wants it: a number, or "A0". */
 export function pinId(pin: string | number): number | string {
   const t = String(pin).trim()
   return /^\d+$/.test(t) ? Number(t) : t.toUpperCase()
 }
+
+export type DatastreamValue = boolean | number | string | Uint8Array
 
 /** Bytes per value of each datastream type (bool…float32); strings and bytes vary. */
 const DS_SIZES: Record<number, number> = { 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 4, 7: 4 }
@@ -130,7 +207,7 @@ const DS_SIZES: Record<number, number> = { 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 4, 7
  * A datastream read's reply → a value. The reply may start with the stream's index (events do);
  * for fixed-size types the length tells, for strings and bytes the leading index does.
  */
-export function decodeDatastream(ds: Pick<DatastreamInfo, 'type' | 'index'>, payload: Uint8Array): boolean | number | string | Uint8Array {
+export function decodeDatastream(ds: Pick<DatastreamInfo, 'type' | 'index'>, payload: Uint8Array): DatastreamValue {
   const size = DS_SIZES[ds.type]
   let raw = payload
   if (size ? payload.length === size + 1 : payload[0] === ds.index && payload.length > 0) raw = payload.subarray(1)
@@ -152,6 +229,9 @@ export function decodeDatastream(ds: Pick<DatastreamInfo, 'type' | 'index'>, pay
   }
 }
 
+/** The longest Stop waits for queued cleanup commands before closing the port. */
+export const CLOSE_DRAIN_MS = 1500
+
 /** Connect to the node's chosen port. Throws when no port was chosen. */
 export function openBoard(nodeId: string, baudRate: number): Board {
   const key = resourceKey(nodeId)
@@ -164,7 +244,10 @@ export function openBoard(nodeId: string, baudRate: number): Board {
   const sent = new Map<string, string>() // what was last sent, per channel
   /** The newest command waiting per channel: a slow link sends the latest value, not a backlog. */
   const waiting = new Map<string, { fn: (d: Device) => Promise<unknown>; onError?: (m: string) => void }>()
-  const watches = new Map<string, { pin: number | string; mode: PinReadMode; value: number | null; token: number }>()
+  const watches = new Map<string, { pin: number | string; label: string; mode: PinReadMode; value: number | null; error: string; token: number }>()
+  const pushed = new Map<string, { value: DatastreamValue; seq: number }>() // datastream name → latest pushed
+  let pushSeq = 0
+  const stepperDone = { count: 0, position: 0 }
   let watchToken = 0
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   const claims = new Map<string, string>() // module → owner
@@ -183,6 +266,7 @@ export function openBoard(nodeId: string, baudRate: number): Board {
     pinCount: 0,
     modules: [] as string[],
     datastreams: [] as DatastreamInfo[],
+    analogPins: [] as number[],
   }
 
   const run = <T>(fn: (d: Device) => Promise<T>): Promise<T> => {
@@ -228,6 +312,14 @@ export function openBoard(nodeId: string, baudRate: number): Board {
     return true
   }
 
+  /** A pin read or pin-mode command failed: shown on the reading node (the Board node for built-in pins). */
+  const readFailed = (owner: string, token: number, message: string) => {
+    const w = watches.get(owner)
+    if (!w || w.token !== token || closed) return
+    w.error = explainReadError(message, w.label, w.mode, board.analogPins)
+    if (owner === 'legacy') board.error = w.error
+  }
+
   // Pin reads are polled through the queue (about 40 Hz each, newest winning). A pin subscription
   // can't be swapped cleanly: the old one's unsubscribe also ends a new one on the same pin, and the
   // library never drops its event handlers.
@@ -238,8 +330,10 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       const token = w.token
       send(`in:${owner}`, async (d) => {
         const v = w.mode === 'analog' ? await d.pin(w.pin).analogRead() : await d.pin(w.pin).digitalRead()
-        if (watches.get(owner)?.token === token) w.value = v
-      }, () => {})
+        if (watches.get(owner)?.token !== token) return
+        w.value = v
+        if (w.error) w.error = ''
+      }, (m) => readFailed(owner, token, m))
     }
     pollTimer = setTimeout(poll, 25)
   }
@@ -266,6 +360,19 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       board.pinCount = caps?.pins.length ?? 0
       board.modules = caps?.modules.map((m) => m.name) ?? []
       board.datastreams = (caps?.datastreams ?? []).map((ds) => ({ name: ds.name, type: ds.type, unit: ds.unit, writable: ds.writable, index: ds.index }))
+      board.analogPins = (caps?.pins ?? []).filter((p) => p.capabilities & CAP_ANALOG_IN).map((p) => p.pin)
+      // One listener each for the connection's life (the SDK can't remove them; the device goes on close).
+      const stepperId = caps?.modules.find((m) => m.name === 'stepper')?.moduleId
+      d.on(EVT_MOD_EVENT, (pkt) => {
+        const at = stepperArrival(pkt.payload, stepperId)
+        if (at === null || closed) return
+        stepperDone.count++
+        stepperDone.position = at
+      })
+      d.on(EVT_DS_EVENT, (pkt) => {
+        const ds = board.datastreams.find((x) => x.index === pkt.payload[0])
+        if (ds && !closed) pushed.set(ds.name, { value: decodeDatastream(ds, pkt.payload), seq: ++pushSeq })
+      })
       board.status = 'connected'
       if (watches.size && !pollTimer) poll()
     } catch (e) {
@@ -281,7 +388,9 @@ export function openBoard(nodeId: string, baudRate: number): Board {
     get pinCount() { return board.pinCount },
     get modules() { return board.modules },
     get datastreams() { return board.datastreams },
+    get analogPins() { return board.analogPins },
     get input() { return watches.get('legacy')?.value ?? null },
+    get stepperDone() { return stepperDone },
     run,
     send,
     changed,
@@ -290,9 +399,9 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       const id = pinId(pin)
       const cur = watches.get(owner)
       if (cur && cur.pin === id && cur.mode === mode) return
-      const w = { pin: id, mode, value: null, token: ++watchToken }
+      const w = { pin: id, label: pin, mode, value: null, error: '', token: ++watchToken }
       watches.set(owner, w)
-      send(`in-mode:${owner}`, (d) => d.pin(id).mode(mode === 'analog' ? 'analog' : mode === 'pullup' ? 'input_pullup' : 'input'), () => {})
+      send(`in-mode:${owner}`, (d) => d.pin(id).mode(mode === 'analog' ? 'analog' : mode === 'pullup' ? 'input_pullup' : 'input'), (m) => readFailed(owner, w.token, m))
       if (device && !pollTimer) poll()
     },
     unwatch(owner) {
@@ -300,6 +409,8 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       waiting.delete(`in:${owner}`)
     },
     value(owner) { return watches.get(owner)?.value ?? null },
+    readError(owner) { return watches.get(owner)?.error ?? '' },
+    datastreamValue(name) { return pushed.get(name) },
     claim(module, owner) {
       const by = claims.get(module)
       if (by && by !== owner) return `another node already drives this board's ${module} (the firmware has one)`
@@ -374,7 +485,18 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       if (pollTimer) clearTimeout(pollTimer)
       pollTimer = null
       const done = (async () => {
-        await new Promise((r) => setTimeout(r, 50)) // let in-flight reads settle before closing the port
+        // Nodes queue their cleanup (stepper stop, servo detach, strip off, display clear) in the
+        // same Stop or delete: let the queue run dry before closing, but don't wait on a board that
+        // stopped answering for more than CLOSE_DRAIN_MS.
+        const deadline = Date.now() + CLOSE_DRAIN_MS
+        await new Promise((r) => setTimeout(r, 0))
+        for (;;) {
+          const last = queue
+          const left = deadline - Date.now()
+          if (left <= 0) break
+          await Promise.race([last, new Promise((r) => setTimeout(r, left))])
+          if (queue === last) break
+        }
         closed = true
         board.status = 'closed'
         waiting.clear()

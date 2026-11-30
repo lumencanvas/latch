@@ -92,13 +92,13 @@ export const discoveredCategories: Readonly<Record<string, CategorySpec>> = cate
  * unit-tested directly. Returns the ids actually added.
  */
 export function applyDiscoveredCategories(
-  target: Record<string, { label: string; icon: string | Component; color: string }>,
+  target: Record<string, { label: string; icon: string | Component; color: string; essentials?: readonly string[] }>,
   discovered: Readonly<Record<string, CategorySpec>>,
 ): string[] {
   const added: string[] = []
   for (const [id, spec] of Object.entries(discovered)) {
     if (id in target) continue
-    target[id] = { label: spec.label, icon: spec.icon, color: spec.color }
+    target[id] = { label: spec.label, icon: spec.icon, color: spec.color, ...(spec.essentials ? { essentials: spec.essentials } : {}) }
     added.push(id)
   }
   return added

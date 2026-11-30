@@ -12,6 +12,17 @@ import { defineLifecycle } from '@/engine/nodeState'
 
 export const FFMPEG_CORE_VERSION = '0.12.10'
 const CORE_BASE = `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${FFMPEG_CORE_VERSION}/dist/esm`
+/**
+ * The exact core files, by SHA-256 (base64) and size: taken from the npm tarball of @ffmpeg/core
+ * 0.12.10 and matching jsdelivr's published hashes. The core runs in a worker on LATCH's origin, so
+ * anything else (a changed CDN file, a poisoned cache, a cut-off download, a captive portal's page)
+ * is never run or kept. Bumping FFMPEG_CORE_VERSION means new pins.
+ */
+const CORE_FILES = {
+  'ffmpeg-core.js': { type: 'text/javascript', sha256: 'Z6SPEWRfhUOfP95PIRkELBazdLkQIGt6eiTzQuKNyuM=', size: 111804 },
+  'ffmpeg-core.wasm': { type: 'application/wasm', sha256: 'n1eUelvVMNjwDFs/LLKjSS+qfl2CMxU0LWqGVtCmt7c=', size: 32232419 },
+} as const
+export type CoreFile = keyof typeof CORE_FILES
 const CACHE_NAME = `latch-ffmpeg-core-${FFMPEG_CORE_VERSION}`
 /** The largest input FFmpeg takes (it holds the whole file in memory, twice during a job). */
 export const MAX_INPUT_BYTES = 512 * 1024 * 1024
@@ -28,6 +39,8 @@ export interface EngineStatus {
 const status: EngineStatus = { state: 'idle', progress: 0, error: null }
 let engine: Promise<FFmpegLike> | null = null
 let instance: FFmpegLike | null = null
+/** Bumped by every reset: a load still running then is stale and stops its own FFmpeg. */
+let generation = 0
 let queue: Promise<unknown> = Promise.resolve()
 const users = new Set<string>()
 /** The progress callback of the job that is running. */
@@ -40,21 +53,28 @@ export function engineStatus(): Readonly<EngineStatus> {
 
 const openCache = () => (typeof caches !== 'undefined' ? caches.open(CACHE_NAME).catch(() => null) : Promise.resolve(null))
 
-/** Is this what we asked for? A cut-off download or a captive portal's HTML page must not be cached. */
-export function looksRight(bytes: Uint8Array, wasm: boolean, expected: number): boolean {
-  if (expected && bytes.length !== expected) return false
-  if (wasm) return bytes.length > 8 && bytes[0] === 0 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d // \0asm
-  return bytes.length > 100 && !/^\s*</.test(new TextDecoder().decode(bytes.subarray(0, 64)))
+export async function sha256Base64(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  let bin = ''
+  for (const b of digest) bin += String.fromCharCode(b)
+  return btoa(bin)
 }
 
-/** Fetch `url` through Cache Storage (checked before it's kept), reporting progress; returns a blob: URL. */
-async function cachedBlobUrl(url: string, type: string, progress?: (f: number) => void): Promise<string> {
+/** Is this exactly the pinned core file? */
+export async function isPinnedCore(bytes: Uint8Array<ArrayBuffer>, file: CoreFile): Promise<boolean> {
+  const pin = CORE_FILES[file]
+  return bytes.length === pin.size && (await sha256Base64(bytes)) === pin.sha256
+}
+
+/** Fetch a core file through Cache Storage, checked against its pin, reporting progress; returns a blob: URL. */
+async function cachedBlobUrl(file: CoreFile, progress?: (f: number) => void): Promise<string> {
+  const { type, size } = CORE_FILES[file]
+  const url = `${CORE_BASE}/${file}`
   const cache = await openCache()
-  const wasm = type === 'application/wasm'
   const hit = (await cache?.match(url)) ?? null
   if (hit) {
     const bytes = new Uint8Array(await hit.arrayBuffer())
-    if (looksRight(bytes, wasm, 0)) {
+    if (await isPinnedCore(bytes, file)) {
       progress?.(1)
       return URL.createObjectURL(new Blob([bytes], { type }))
     }
@@ -62,10 +82,7 @@ async function cachedBlobUrl(url: string, type: string, progress?: (f: number) =
   }
   const net = await fetch(url)
   if (!net.ok || !net.body) throw new Error(`couldn't download FFmpeg (${net.status})`)
-  // Content-Length is the size on the wire: a compressed response (jsdelivr compresses) arrives
-  // larger once decoded, so it can only check the size of an uncompressed one.
-  const total = Number(net.headers.get('content-length')) || 0
-  const compressed = !!net.headers.get('content-encoding')
+  // Progress against the pinned size: Content-Length is the compressed size when jsdelivr compresses.
   const reader = net.body.getReader()
   const chunks: Uint8Array[] = []
   let got = 0
@@ -74,65 +91,90 @@ async function cachedBlobUrl(url: string, type: string, progress?: (f: number) =
     if (done) break
     chunks.push(value)
     got += value.length
-    if (total) progress?.(Math.min(1, got / total))
+    progress?.(Math.min(1, got / size))
   }
   const bytes = new Uint8Array(got)
   let at = 0
   for (const c of chunks) { bytes.set(c, at); at += c.length }
-  if (!looksRight(bytes, wasm, compressed ? 0 : total)) throw new Error("FFmpeg's download was incomplete or not what was expected: check the connection and try again")
+  if (!(await isPinnedCore(bytes, file))) {
+    throw new Error("FFmpeg's download was incomplete or not the expected file: check the connection and try again")
+  }
   await cache?.put(url, new Response(bytes, { headers: { 'content-type': type } })).catch(() => {})
   return URL.createObjectURL(new Blob([bytes], { type }))
 }
 
+/** Gets a core file as a blob: URL (replaced in tests). */
+let fetchCore: (file: CoreFile, progress?: (f: number) => void) => Promise<string> = cachedBlobUrl
+
+/** Tests: replace how core files are fetched (null restores the real fetch). */
+export function __setCoreFetchForTest(fake: typeof fetchCore | null): void {
+  fetchCore = fake ?? cachedBlobUrl
+}
+
 /** Stop the engine (cancelling whatever it runs); the next job starts a fresh one. */
 function resetEngine(): void {
+  generation++
   instance?.terminate()
   instance = null
   engine = null
   if (status.state !== 'error') status.state = 'idle'
 }
 
-/** The engine, loading it on first use. */
+/** The engine, loading it on first use. A reset while it loads (Stop, the last node deleted) drops the load. */
 export function loadEngine(): Promise<FFmpegLike> {
   if (engine) return engine
+  const gen = generation
+  const stale = () => gen !== generation
   status.state = 'downloading'
   status.progress = 0
   status.error = null
-  engine = (async () => {
+  const loading: Promise<FFmpegLike> = (async () => {
     const { FFmpeg } = await import('@ffmpeg/ffmpeg')
-    const ff = new FFmpeg()
-    ff.on('log', ({ message }) => {
-      log.push(message)
-      if (log.length > 400) log = log.slice(-200)
-    })
-    ff.on('progress', ({ progress }) => onProgress?.(Math.max(0, Math.min(1, progress))))
-    const coreURL = await cachedBlobUrl(`${CORE_BASE}/ffmpeg-core.js`, 'text/javascript')
-    const wasmURL = await cachedBlobUrl(`${CORE_BASE}/ffmpeg-core.wasm`, 'application/wasm', (f) => { status.progress = f })
+    const coreURL = await fetchCore('ffmpeg-core.js')
+    let wasmURL = ''
     try {
-      await ff.load({ coreURL, wasmURL })
-    } catch (e) {
-      // A copy that won't start is dropped from the cache, so the next try downloads afresh.
-      const cache = await openCache()
-      await cache?.delete(`${CORE_BASE}/ffmpeg-core.js`)
-      await cache?.delete(`${CORE_BASE}/ffmpeg-core.wasm`)
-      ff.terminate()
-      throw e
+      wasmURL = await fetchCore('ffmpeg-core.wasm', (f) => { if (!stale()) status.progress = f })
+      if (stale()) throw new Error('cancelled')
+      const ff = new FFmpeg()
+      ff.on('log', ({ message }) => {
+        log.push(message)
+        if (log.length > 400) log = log.slice(-200)
+      })
+      ff.on('progress', ({ progress }) => onProgress?.(Math.max(0, Math.min(1, progress))))
+      try {
+        await ff.load({ coreURL, wasmURL })
+      } catch (e) {
+        ff.terminate()
+        if (stale()) throw new Error('cancelled')
+        // A copy that won't start is dropped from the cache, so the next try downloads afresh.
+        const cache = await openCache()
+        await cache?.delete(`${CORE_BASE}/ffmpeg-core.js`)
+        await cache?.delete(`${CORE_BASE}/ffmpeg-core.wasm`)
+        throw e
+      }
+      // Reset while it loaded: this FFmpeg (its worker and ~32 MB of WebAssembly) belongs to nobody.
+      if (stale()) {
+        ff.terminate()
+        throw new Error('cancelled')
+      }
+      instance = ff
+      status.state = 'ready'
+      status.progress = 1
+      if (users.size === 0) resetEngine() // every FFmpeg node went while it loaded
+      return ff
     } finally {
-      URL.revokeObjectURL(coreURL) // the worker has them now
-      URL.revokeObjectURL(wasmURL)
+      URL.revokeObjectURL(coreURL) // the worker has them now, or they aren't needed
+      if (wasmURL) URL.revokeObjectURL(wasmURL)
     }
-    instance = ff
-    status.state = 'ready'
-    status.progress = 1
-    if (users.size === 0) resetEngine() // every FFmpeg node went while it loaded
-    return ff
   })()
-  engine.catch((e) => {
+  engine = loading
+  loading.catch((e) => {
+    if (engine === loading) engine = null // never drop a newer load
+    if (stale()) return // dropped by a reset, not a failure
     status.state = 'error'
     status.error = String((e as Error)?.message ?? e)
-    engine = null
   })
-  return engine
+  return loading
 }
 
 /** A job's input: a Blob/File, bytes, or a URL (blob:, data: or http). */
@@ -181,6 +223,7 @@ export function runJob(inputs: () => Promise<Array<{ name: string; data: Uint8Ar
     const files = await inputs()
     if (cancelled) throw new Error('cancelled')
     const ff = await loadEngine()
+    if (cancelled) throw new Error('cancelled') // cancelled while FFmpeg loaded
     log = []
     onProgress = progress ?? null
     const written: string[] = []

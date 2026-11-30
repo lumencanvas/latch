@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased
+
+## 1.7.1: security and data fixes, CONDUYT fixes, palette essentials
+
+- **Security fix: scenes and presets can no longer change code.** A flow file opened with code
+  disabled could still carry JavaScript for an Expression node in a scene or preset, and recalling it
+  (by hand or from a Scene Morph) replaced the expression and turned the node back on. Scenes and
+  presets now never hold or write any code node's source.
+- **Fix: with LATCH open in two tabs, Save no longer brings back flows deleted in the other tab** or
+  overwrites its newer edits. Save (and saving after an import) now writes only the flows you changed
+  in that tab.
+- **FFmpeg is checked before it runs:** the FFmpeg download (and the copy kept for offline use) must
+  match the exact published files, byte for byte, or it is refused. Stopping a flow while FFmpeg was
+  still downloading for the first time no longer leaves a second FFmpeg running in the background or
+  runs the cancelled job anyway, and download progress now shows on compressed connections too.
+- **CONDUYT fixes (from reading the firmware; not yet tried on a board):**
+  - **Encoder** counts and **DHT Sensor** readings are right: the board's reply starts with a byte
+    the library read as part of the value (Encoder counts came out 256 times too big).
+  - **Stepper**'s Arrived fires on every board (it only did when the stepper was the firmware's
+    first module).
+  - **Analog In** and **Digital In** show why a pin can't be read instead of giving 0 forever. On an
+    Uno, A0 is pin 14: type 14 (the node lists the board's analog pins). Hardware Sketch now reads
+    pin 14.
+  - **Stop** waits (up to 1.5 s) for each node's last command before closing the board, so steppers
+    stop, servos let go, strips go dark and displays clear.
+  - **NeoPixel** keeps its colours when Brightness changes (turning it up from 0 left the strip
+    black).
+  - **Datastream** shows the values the firmware sends by itself; firmware that doesn't answer
+    reads no longer makes it show an error.
+  - Turning the Board's Built-in pins off stops reading its old input pin.
+- Render 3D no longer rebuilds its effects while you drag the camera's near or far distance.
+- **Essentials first in the palette:** Inputs starts with Trigger, Audio Input, Knob and Webcam, and
+  Outputs with Audio Output and Main Output, tinted in the section's colour and starred. A category
+  lists its essentials with `essentials` in its metadata (drop-in categories too).
+- **Fix: CONDUYT Board flows from 1.6 lost their built-in pins in 1.7.0.** A board wired to its old
+  pin ports, or with one of their settings changed, now opens with Built-in pins on again; the
+  Board's "Output as" / "Input as" settings no longer show while Built-in pins is off.
+
 ## 1.7.0: CONDUYT gets its own category, Environment light, Render 3D effects; 357 nodes
 
 - **CONDUYT is its own category, with a node for each thing a board can do.** A **Board** node holds

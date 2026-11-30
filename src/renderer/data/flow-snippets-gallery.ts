@@ -1058,14 +1058,14 @@ export const gallerySnippets: FlowSnippet[] = [
   {
     id: 'hardware-sketch',
     name: 'Hardware Sketch',
-    description: 'A microcontroller running CONDUYT firmware in both directions: a potentiometer on A0 grows and shrinks a shape on screen, holding a button on pin 2 stretches its trails, and an LFO breathes an LED on pin 9. Press Choose board… once',
+    description: 'A microcontroller running CONDUYT firmware in both directions: a potentiometer on A0 (pin 14 on an Uno) grows and shrinks a shape on screen, holding a button on pin 2 stretches its trails, and an LFO breathes an LED on pin 9. Press Choose board… once',
     category: 'conduyt',
     persona: 'Hardware',
     requires: ['hardware'],
     relatedNodes: ['conduyt-board', 'conduyt-analog-in', 'conduyt-digital-in', 'conduyt-pwm-out', 'lfo', 'map-range', 'shape-texture', 'feedback'],
     nodes: [
       node('hs-2', 'conduyt-board', 0, 0),
-      node('hs-8', 'conduyt-analog-in', 340, 0, { pin: 'A0' }),
+      node('hs-8', 'conduyt-analog-in', 340, 0, { pin: '14' }),
       node('hs-3', 'map-range', 680, 0, { inMin: 0, inMax: 1, outMin: 0.03, outMax: 0.4 }),
       node('hs-4', 'shape-texture', 1020, 0, { u_shape: 'polygon', u_sides: 6, u_fill_color: [0.4, 1, 0.8] }),
       node('hs-5', 'feedback', 1360, 0, { u_amount: 0.9, u_zoom: 1.005, u_hue: 0.8 }),
