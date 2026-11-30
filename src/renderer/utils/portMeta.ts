@@ -48,6 +48,7 @@ const TYPE_LABELS: Record<string, string> = {
   camera3d: 'cam',
   light3d: 'light',
   transform3d: 'xfm',
+  device: 'dev',
   video: 'video',
 }
 

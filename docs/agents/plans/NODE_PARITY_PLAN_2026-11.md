@@ -597,6 +597,16 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 
 ### Phase 5: 3D (~3 weeks; needs E1)
 
+**CONDUYT category (maintainer request, 2026-11-30):** ✅ done. "conduyt should be its own category with
+multiple nodes" — `registry/conduyt/` (drop-in category, 12 nodes): `conduyt-board` (id kept; v2,
+`migrate()` turns on `legacyPins` for 1.6 flows) outputs a new `device` port type; Digital Out, PWM Out,
+Digital In, Analog In, Servo, NeoPixel, OLED Text, DHT Sensor, Encoder, Stepper, Datastream take it.
+Shared queue per board (`services/hardware/conduyt.ts`: `run`, `send` latest-wins per channel,
+`watch` polled pins, module `claim`s since the firmware has one of each module). Encoder, pins and
+datastreams are polled because the SDK's event listeners can't be removed. Not done: PID module, raw
+I2C, OLED bitmaps (a texture → 1-bit image). **Needs the maintainer's hardware** for every module, and
+the datastream read reply format (decoded tolerantly: with or without a leading index).
+
 **5.1 render-3d effects:** ✅ **done (2026-11-30).** Tone Mapping (None / ACES Filmic / AgX / Neutral)
 and Exposure; an Effects toggle reveals Bloom, Depth of Field, Ambient Occlusion (GTAO) and Vignette,
 each with its own settings. `services/visual/postfx.ts`: one `EffectComposer` per node in

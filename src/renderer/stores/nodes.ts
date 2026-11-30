@@ -64,6 +64,8 @@ export type DataType =
   | 'camera3d'
   | 'light3d'
   | 'transform3d'
+  // Hardware: a connected device handle (CONDUYT Board → its pin and module nodes)
+  | 'device'
 
 export type Platform = 'web' | 'electron'
 
@@ -416,6 +418,7 @@ export const dataTypeMeta: Record<DataType, { label: string; color: string; line
   camera3d: { label: 'Camera 3D', color: '#0284C7', lineStyle: 'solid', glyph: 'C' },
   light3d: { label: 'Light 3D', color: '#FCD34D', lineStyle: 'solid', glyph: 'L' },
   transform3d: { label: 'Transform 3D', color: '#A5F3FC', lineStyle: 'solid', glyph: 'T' },
+  device: { label: 'Device', color: '#F97316', lineStyle: 'dashed', glyph: 'D' },
 }
 
 /** Every palette section a node is listed under: its home category, then `alsoIn`. */

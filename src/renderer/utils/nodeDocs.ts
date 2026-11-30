@@ -197,7 +197,9 @@ function splitLegacy(text: string, notes: Map<string, string>): { intro: string;
 }
 
 function defaultIntro(cat: DocCategory): string {
-  return `# ${cat.label} Category\n\n> ${cat.label} nodes in LATCH.\n\n**Category Color:** \`${cat.color}\`\n**Icon:** \`${cat.icon}\`\n\n---\n`
+  // Drop-in categories give their icon as a component: only a name is worth printing.
+  const icon = typeof cat.icon === 'string' ? `\n**Icon:** \`${cat.icon}\`` : ''
+  return `# ${cat.label} Category\n\n> ${cat.label} nodes in LATCH.\n\n**Category Color:** \`${cat.color}\`${icon}\n\n---\n`
 }
 
 /** The first blockquote line of a category file's intro: its one-line description. */

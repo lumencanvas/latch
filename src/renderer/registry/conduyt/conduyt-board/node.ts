@@ -10,13 +10,15 @@ export const conduytState = defineNodeState<{ board: Board | null; baud: number;
   dispose: (s) => { void s.board?.close() },
 })
 
+const LEGACY = { legacyPins: true }
+
 const definition: NodeDefinition = {
   id: 'conduyt-board',
   name: 'CONDUYT Board',
-  version: '1.0.0',
-  category: 'connectivity',
-  alsoIn: ['outputs', 'inputs'],
-  description: 'Drives a microcontroller running CONDUYT firmware over USB: pins, sensors, a servo and NeoPixels.',
+  version: '2.0.0',
+  category: 'conduyt',
+  alsoIn: ['connectivity'],
+  description: 'Connects to a microcontroller running CONDUYT firmware over USB, for the CONDUYT pin and module nodes.',
   icon: 'cpu',
   platforms: ['web', 'electron'],
   requires: ['serial'],
@@ -26,43 +28,46 @@ const definition: NodeDefinition = {
     { id: 'colors', type: 'any', label: 'Pixel colors', description: 'One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values' },
   ],
   outputs: [
-    { id: 'in', type: 'number', label: 'Input', description: 'The input pin: 0/1 digital, 0–1023 analog' },
-    { id: 'inNorm', type: 'number', label: 'Input 0–1', description: 'Analog input scaled to 0–1' },
+    { id: 'device', type: 'device', label: 'Board', description: 'Wire into the CONDUYT pin and module nodes (Digital Out, Analog In, Servo, NeoPixel …)' },
     { id: 'connected', type: 'boolean', label: 'Connected' },
-    { id: 'board', type: 'string', label: 'Board', description: 'Firmware name and version' },
+    { id: 'board', type: 'string', label: 'Firmware', description: 'Firmware name and version' },
     { id: 'modules', type: 'array', label: 'Modules', description: 'What the firmware can drive (servo, neopixel …)' },
+    { id: 'datastreams', type: 'array', label: 'Datastreams', description: 'Named values the firmware declares (for the Datastream node)' },
     { id: 'error', type: 'string', label: 'Error' },
+    { id: 'in', type: 'number', label: 'Input', description: 'Built-in pins (older flows): the input pin, 0/1 digital, 0–1023 analog' },
+    { id: 'inNorm', type: 'number', label: 'Input 0–1', description: 'Built-in pins (older flows): analog input scaled to 0–1' },
   ],
   controls: [
     { id: 'baudRate', type: 'select', label: 'Baud rate', default: 115200, props: { options: [9600, 57600, 115200, 230400, 460800] } },
-    { id: 'outPin', type: 'number', label: 'Output pin', default: 13, description: '-1: none', props: { min: -1, step: 1 } },
-    { id: 'outMode', type: 'select', label: 'Output as', default: 'digital', props: { options: [{ value: 'digital', label: 'On / off' }, { value: 'pwm', label: 'PWM 0–255' }] } },
-    { id: 'inPin', type: 'text', label: 'Input pin', default: 'A0', description: 'A number, or A0–A15 (empty: none)' },
-    { id: 'inMode', type: 'select', label: 'Input as', default: 'analog', props: { options: [{ value: 'analog', label: 'Analog' }, { value: 'digital', label: 'Digital' }, { value: 'pullup', label: 'Digital, pull-up' }] } },
-    { id: 'servoPin', type: 'number', label: 'Servo pin', default: -1, description: '-1: none', props: { min: -1, step: 1 } },
-    { id: 'pixelPin', type: 'number', label: 'NeoPixel pin', default: -1, description: '-1: none', props: { min: -1, step: 1 } },
-    { id: 'pixelCount', type: 'number', label: 'Pixels', default: 8, props: { min: 1, max: 512, step: 1 } },
+    { id: 'legacyPins', type: 'toggle', label: 'Built-in pins', default: false, description: "The pins this node drove itself before the CONDUYT category (1.6 flows). New flows: use the pin and module nodes." },
+    { id: 'outPin', type: 'number', label: 'Output pin', default: 13, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
+    { id: 'outMode', type: 'select', label: 'Output as', default: 'digital', props: { options: [{ value: 'digital', label: 'On / off', when: LEGACY }, { value: 'pwm', label: 'PWM 0–255' }] } },
+    { id: 'inPin', type: 'text', label: 'Input pin', default: 'A0', description: 'A number, or A0–A15 (empty: none)', when: LEGACY },
+    { id: 'inMode', type: 'select', label: 'Input as', default: 'analog', props: { options: [{ value: 'analog', label: 'Analog', when: LEGACY }, { value: 'digital', label: 'Digital' }, { value: 'pullup', label: 'Digital, pull-up' }] } },
+    { id: 'servoPin', type: 'number', label: 'Servo pin', default: -1, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
+    { id: 'pixelPin', type: 'number', label: 'NeoPixel pin', default: -1, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
+    { id: 'pixelCount', type: 'number', label: 'Pixels', default: 8, props: { min: 1, max: 512, step: 1 }, when: LEGACY },
   ],
   ui: {
     rows: [
       { widgets: [{ type: 'button', bind: 'choose', label: 'Choose board…' }] },
       { widgets: [{ type: 'readout', bind: 'board', source: 'output', label: 'Board' }] },
-      { inline: true, widgets: [{ type: 'number', bind: 'outPin', label: 'Out pin' }, { type: 'select', bind: 'outMode', label: 'As' }] },
-      { inline: true, widgets: [{ type: 'text', bind: 'inPin', label: 'In pin' }, { type: 'select', bind: 'inMode', label: 'As' }] },
-      { inline: true, widgets: [{ type: 'number', bind: 'servoPin', label: 'Servo' }, { type: 'number', bind: 'pixelPin', label: 'Pixels' }] },
+      { when: LEGACY, inline: true, widgets: [{ type: 'number', bind: 'outPin', label: 'Out pin' }, { type: 'select', bind: 'outMode', label: 'As' }] },
+      { when: LEGACY, inline: true, widgets: [{ type: 'text', bind: 'inPin', label: 'In pin' }, { type: 'select', bind: 'inMode', label: 'As' }] },
+      { when: LEGACY, inline: true, widgets: [{ type: 'number', bind: 'servoPin', label: 'Servo' }, { type: 'number', bind: 'pixelPin', label: 'Pixels' }] },
     ],
   },
   tags: ['conduyt', 'arduino', 'esp32', 'pico', 'microcontroller', 'gpio', 'pwm', 'servo', 'neopixel', 'led', 'sensor', 'serial', 'firmata', 'hardware'],
   info: {
     overview:
-      'Talks to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB. Press Choose board… once; after that Play connects by itself. Drive an output pin (on/off or PWM brightness), read an input pin (a button, or a sensor on an analog pin), turn a servo, and colour a NeoPixel strip. Board and Modules say what the firmware supports. Needs Chrome, Edge or the desktop app.',
+      'Connects to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB. Press Choose board… once; after that Play connects by itself. Wire its Board output into the CONDUYT nodes, one per thing you want the board to do: Digital Out / In, PWM Out, Analog In, Servo, NeoPixel, OLED Text, DHT, Encoder, Stepper and Datastream. They share this one connection. Firmware and Modules say what the board supports. Needs Chrome, Edge or the desktop app.',
     tips: [
-      'A potentiometer on A0: Input 0–1 into a Map Range drives anything in the flow.',
-      'Output as PWM with a Slider or LFO into Output fades an LED.',
-      'Pixel colors takes a list from a gradient or audio spectrum, one colour per pixel.',
+      'One Board node per physical board; wire its Board output into as many pin and module nodes as you like.',
+      'Modules (servo, NeoPixel, OLED…) come from the firmware: Modules lists the ones yours has.',
       'Flash the firmware first: see the CONDUYT project for one-click flashing.',
+      'Flows from 1.6 keep this node\'s built-in pins (the Built-in pins toggle).',
     ],
-    pairsWith: ['slider', 'lfo', 'map-range', 'audio-analyzer', 'xy-pad'],
+    pairsWith: ['conduyt-digital-out', 'conduyt-analog-in', 'conduyt-servo', 'conduyt-neopixel'],
   },
 }
 
@@ -87,7 +92,8 @@ const executor = (ctx: ExecutionContext) => {
     s.board = openBoard(ctx.nodeId, baud)
   }
   const b = s.board
-  if (b?.status === 'connected') {
+  const legacy = ctx.bool('legacyPins', false)
+  if (b?.status === 'connected' && legacy) {
     const out = ctx.inputs.get('out')
     if (out !== undefined) b.setOutput(Math.round(ctx.num('outPin', 13)), ctx.str('outMode', 'digital') === 'pwm' ? 'pwm' : 'digital', typeof out === 'boolean' ? (out ? 1 : 0) : Number(out) || 0)
     const inMode = ctx.str('inMode', 'analog')
@@ -100,6 +106,8 @@ const executor = (ctx: ExecutionContext) => {
   const raw = b?.input ?? null
   const analog = ctx.str('inMode', 'analog') === 'analog'
   return new Map<string, unknown>([
+    ['device', b?.status === 'connected' ? b : null],
+    ['datastreams', b?.datastreams.map((d) => d.name) ?? []],
     ['in', raw ?? 0],
     ['inNorm', raw === null ? 0 : analog ? Math.max(0, Math.min(1, raw / 1023)) : raw ? 1 : 0],
     ['connected', b?.status === 'connected'],
@@ -112,6 +120,9 @@ const executor = (ctx: ExecutionContext) => {
 export default defineNode({
   definition,
   executor,
+  version: 2,
+  // Before the CONDUYT category this node drove the pins itself: flows saved then keep that.
+  migrate: (data, from) => (from < 2 ? { ...data, legacyPins: true } : data),
   actions: {
     choose: async (nodeId) => {
       if (!(await chooseBoardPort(nodeId))) return 'No board chosen'

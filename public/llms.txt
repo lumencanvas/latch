@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 346 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 357 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -363,7 +363,6 @@ the full reference.
 ### Connectivity
 
 - `ble`: Bluetooth Low Energy communication (Web Bluetooth API)
-- `conduyt-board`: Drives a microcontroller running CONDUYT firmware over USB: pins, sensors, a servo and NeoPixels.
 - `http-request`: Make HTTP/REST API requests with optional template support
 - `midi-output`: Send MIDI messages to devices
 - `mqtt`: MQTT pub/sub messaging using ConnectionManager
@@ -417,6 +416,21 @@ the full reference.
 
 - `receive`: Receive values from a named channel
 - `send`: Send values to a named channel
+
+### CONDUYT
+
+- `conduyt-analog-in`: Reads a knob, slider, light or other analog sensor on the board, as 0–1.
+- `conduyt-board`: Connects to a microcontroller running CONDUYT firmware over USB, for the CONDUYT pin and module nodes.
+- `conduyt-datastream`: Reads or writes a named value the board firmware declares (temperature, setpoint, mode…).
+- `conduyt-dht`: Reads temperature and humidity from a DHT11 or DHT22, through the board firmware's DHT module.
+- `conduyt-digital-in`: Reads a button, switch or sensor pin on the board.
+- `conduyt-digital-out`: Turns a board pin on or off: an LED, a relay, a buzzer.
+- `conduyt-encoder`: Counts a rotary encoder's clicks, through the board firmware's encoder module.
+- `conduyt-neopixel`: Colours a NeoPixel (WS2812) strip or ring, through the board firmware's NeoPixel module.
+- `conduyt-oled`: Shows text on a small SSD1306 OLED screen, through the board firmware's OLED module.
+- `conduyt-pwm-out`: Drives a board pin with PWM: dim an LED, set a motor speed.
+- `conduyt-servo`: Turns a hobby servo to an angle, through the board firmware's servo module.
+- `conduyt-stepper`: Moves a stepper motor to a position through a step/dir driver, with the board firmware's stepper module.
 
 ### FFmpeg
 

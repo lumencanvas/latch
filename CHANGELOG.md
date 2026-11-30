@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **CONDUYT is its own category, with a node for each thing a board can do.** A **Board** node holds
+  the USB connection; wire its Board output into **Digital Out**, **PWM Out**, **Digital In** (with
+  pressed / released triggers), **Analog In** (0–1, 10- or 12-bit boards, smoothing), **Servo**,
+  **NeoPixel**, **OLED Text**, **DHT Sensor**, **Encoder**, **Stepper** and **Datastream**, as many
+  as you like. They share one connection, newest value first. Flows from 1.6 keep the Board node's
+  built-in pins. **Hardware Sketch** now uses the new nodes and adds a button.
 - **New node: Environment.** Lights a 3D scene from every direction like the real world, with
   reflections on shiny materials: a built-in studio, a physical sky whose sun you can move (with
   shadows that follow), or any HDRI photo. Put it between Scene 3D and Render 3D. New example:

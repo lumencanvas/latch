@@ -14,9 +14,13 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
 **Resume here (2026-11-30): 1.6.0 is released and live** (PR #10 squash-merged as 4efe1eb on the
 maintainer's word; latch.design served 345 nodes minutes later). Work continues on branch `phase-5`
 (from main): **5.1 render-3d effects done** (tone mapping, exposure, Bloom / DOF / AO / Vignette;
-`services/visual/postfx.ts`; example Firefly Bokeh). Next: 5.2 Environment, 5.3 camera modes, 5.4
-clips, 5.5 formats, 5.6 geometry, 5.7 picking. Merging or pushing only on the maintainer's word. Hand
-tests still owed by the maintainer: Looper with a mic, SFZ with a real library, Key Detect on songs,
+`services/visual/postfx.ts`; example Firefly Bokeh), **5.2 Environment done** (studio / sky with sun
+shadows / HDRI; example A Day Goes By), and the **CONDUYT category** the maintainer asked for (12 nodes
+on one shared board connection; plan note above 5.1). Next: 5.3 camera modes, 5.4 clips, 5.5 formats,
+5.6 geometry, 5.7 picking. Found, not fixed: with two LATCH tabs open on one origin, a flow deleted in
+one comes back (the other tab seems to write its stale list back); deleting then reloading a single tab
+is fine. Merging or pushing only on the maintainer's word. Hand
+tests still owed by the maintainer: every CONDUYT node on a real board (datastream reads especially), Looper with a mic, SFZ with a real library, Key Detect on songs,
 Audio Code on live input, Open/Save File in the desktop app's native dialogs, a CONDUYT board, a
 Stream Deck, Show Guardian with a failing camera.
 

@@ -33,15 +33,16 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 20 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
-| [Connectivity](./connectivity.md) | 8 | Network and device communication protocols in LATCH. |
+| [Connectivity](./connectivity.md) | 7 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
 | [Subflows](./subflows.md) | 2 | Create reusable node groups with custom inputs and outputs in LATCH. |
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
-| [FFmpeg](./ffmpeg.md) | 3 | FFmpeg nodes in LATCH. |
+| [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
+| [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 346 nodes in 20 categories.**
+**Total: 357 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -418,7 +419,6 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Node | Description |
 |------|-------------|
 | [Bluetooth LE](./connectivity.md#bluetooth-le) | Bluetooth Low Energy communication (Web Bluetooth API) |
-| [CONDUYT Board](./connectivity.md#conduyt-board) | Drives a microcontroller running CONDUYT firmware over USB: pins, sensors, a servo and NeoPixels. |
 | [HTTP Request](./connectivity.md#http-request) | Make HTTP/REST API requests with optional template support |
 | [MIDI Output](./connectivity.md#midi-output) | Send MIDI messages to devices |
 | [MQTT](./connectivity.md#mqtt) | MQTT pub/sub messaging using ConnectionManager |
@@ -482,6 +482,23 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |------|-------------|
 | [Receive](./messaging.md#receive) | Receive values from a named channel |
 | [Send](./messaging.md#send) | Send values to a named channel |
+
+### [CONDUYT](./conduyt.md)
+
+| Node | Description |
+|------|-------------|
+| [Analog In](./conduyt.md#analog-in) | Reads a knob, slider, light or other analog sensor on the board, as 0–1. |
+| [CONDUYT Board](./conduyt.md#conduyt-board) | Connects to a microcontroller running CONDUYT firmware over USB, for the CONDUYT pin and module nodes. |
+| [Datastream](./conduyt.md#datastream) | Reads or writes a named value the board firmware declares (temperature, setpoint, mode…). |
+| [DHT Sensor](./conduyt.md#dht-sensor) | Reads temperature and humidity from a DHT11 or DHT22, through the board firmware's DHT module. |
+| [Digital In](./conduyt.md#digital-in) | Reads a button, switch or sensor pin on the board. |
+| [Digital Out](./conduyt.md#digital-out) | Turns a board pin on or off: an LED, a relay, a buzzer. |
+| [Encoder](./conduyt.md#encoder) | Counts a rotary encoder's clicks, through the board firmware's encoder module. |
+| [NeoPixel](./conduyt.md#neopixel) | Colours a NeoPixel (WS2812) strip or ring, through the board firmware's NeoPixel module. |
+| [OLED Text](./conduyt.md#oled-text) | Shows text on a small SSD1306 OLED screen, through the board firmware's OLED module. |
+| [PWM Out](./conduyt.md#pwm-out) | Drives a board pin with PWM: dim an LED, set a motor speed. |
+| [Servo](./conduyt.md#servo) | Turns a hobby servo to an angle, through the board firmware's servo module. |
+| [Stepper](./conduyt.md#stepper) | Moves a stepper motor to a position through a step/dir driver, with the board firmware's stepper module. |
 
 ### [FFmpeg](./ffmpeg.md)
 

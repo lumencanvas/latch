@@ -1,24 +1,10 @@
 # FFmpeg Category
 
-> FFmpeg nodes in LATCH.
+> Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device.
 
 **Category Color:** `#0891B2`
-**Icon:** `({ size, strokeWidth = 2, absoluteStrokeWidth, color, class: classes, ...props }, { attrs, slots }) => {
-  return vue.h(
-    "svg",
-    {
-      ...defaultAttributes,
-      width: size || defaultAttributes.width,
-      height: size || defaultAttributes.height,
-      stroke: color || defaultAttributes.stroke,
-      "stroke-width": absoluteStrokeWidth ? Number(strokeWidth) * 24 / Number(size) : strokeWidth,
-      ...attrs,
-      class: ["lucide", `lucide-${toKebabCase(iconName)}`],
-      ...props
-    },
-    [...iconNode.map((child) => vue.h(...child)), ...slots.default ? [slots.default()] : []]
-  );
-}`
+
+The FFmpeg core (about 31 MB, GPL) downloads once on first use and is cached. Jobs run one at a time in a worker; Stop and delete cancel them.
 
 ---
 
