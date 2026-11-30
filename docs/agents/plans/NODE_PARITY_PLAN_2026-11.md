@@ -497,6 +497,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - Offline render covers bellows sources (the Workstation, bellows instruments) through a dedicated kernel with bellows `renderOffline`. That's the deferred Workstation WAV export.
 - Everything else uses `record-audio` in real time. Offline render of an arbitrary live graph isn't feasible.
 - Effort: **M**.
+- **Done (2026-11-29):** Bellows Workstation gained an **Export WAV** button (and a `ui` layout that keeps every control): `exportWorkstation()` renders one pass of the song from the top plus a 3 s tail, 24-bit, through bellows `b.render()` (a fresh kernel replaying the shared kernel's setup and clock; in the browser it runs in an OfflineAudioContext, off the main thread). Code differs from plan: no separate `renderOffline` kernel is wired by hand; `b.render()` is that, with the setup already recorded. Found and fixed on the way: a render replays *every* clock callback, and the Workstation's `tick` advanced the live song's counters, so a render scrambled the live position (bar 1 → 3 in 0.3 s in the probe). `tick` now plays into a per-render cursor when `b.rendering`, keeps render hits out of the flow's outputs, and other Workstations stay silent in someone else's render. A stopped band exports through a temporary clock callback. Effects after the node's Audio output are not in the file (documented in the tip; Record Audio covers those). Tested with a fake bellows (`workstation-export.test.ts`). Checked in Chrome: a 138.4 s 24-bit stereo WAV in ~7 s, the live bar advancing normally throughout.
 
 **3.7 Audio Code:**
 
@@ -915,7 +916,7 @@ The order follows the dependencies:
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | **done** |
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
-| 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | in progress: 3.1–3.5 (+E11) done |
+| 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | in progress: 3.1–3.6 (+E11) done; 3.7 left |
 | 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | todo |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |

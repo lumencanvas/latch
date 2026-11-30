@@ -3913,6 +3913,7 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
   - Energy shapes the arrangement live. Wire an Audio Analyzer, a slider or a hand tracker into it.
   - New Seed moves to a fresh song (seed, seed+1, seed+2 …); the Seed output shows the one playing.
   - Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.
+  - Export WAV renders one pass of the song from the top, offline and faster than real time (bellows' own sound; effects after the Audio output aren't in it: use Record Audio for those).
 
 ### `envelope` (Envelope (ADSR))
 

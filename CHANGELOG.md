@@ -27,6 +27,7 @@
 - **SFZ Instrument:** play SFZ sample instruments from a chosen folder or a URL, on the shared bellows engine.
 - **Audio Features, Loudness (LUFS) and Key Detect:** sample-accurate analysis (brightness, noisiness, onsets, timbre; broadcast loudness and true peak; musical key) through a new gap-free audio tap. Audio Analyzer gained Attack and Release on its level.
 - **Note Pattern:** write melodies as text in a subset of Tidal's mini-notation (groups, chords, rests, repeats, alternation, chance) and step through them from a Metronome.
+- **Workstation WAV export:** Bellows Workstation renders a whole song to a 24-bit WAV offline, faster than real time, without interrupting what's playing.
 - **Palette:** nodes appear in every section they belong to (Audio Output under Outputs and Audio, and so on); the CV nodes that sat under Visual are now under OpenCV.
 - **Desktop app top bar** no longer runs off the right edge on macOS: it now narrows by its own width, which leaves room for the window buttons.
 - **Webcam** now turns the camera off when the flow stops or the last Webcam node is deleted or turned off (it used to stay on, camera light included).
