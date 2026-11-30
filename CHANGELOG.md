@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Essentials first in the palette:** Inputs starts with Trigger, Audio Input, Knob and Webcam, and
+  Outputs with Audio Output and Main Output, tinted in the section's colour and starred. A category
+  lists its essentials with `essentials` in its metadata (drop-in categories too).
+- **Fix: CONDUYT Board flows from 1.6 lost their built-in pins in 1.7.0.** A board wired to its old
+  pin ports, or with one of their settings changed, now opens with Built-in pins on again; the
+  Board's "Output as" / "Input as" settings no longer show while Built-in pins is off.
+
 ## 1.7.0: CONDUYT gets its own category, Environment light, Render 3D effects; 357 nodes
 
 - **CONDUYT is its own category, with a node for each thing a board can do.** A **Board** node holds

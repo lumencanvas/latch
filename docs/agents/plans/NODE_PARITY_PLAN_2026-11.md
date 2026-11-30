@@ -872,6 +872,12 @@ The placement (a new "Characters" category or 3D) is decision 6. Avatar handles 
 | M5 | Phase 7 | 1.10.0 | ~3 weeks |
 | M6 | Phase 8 items as ready | — | ongoing |
 
+**As shipped (2026-11-30):** no separate 1.5.2; E0 went out with **1.6.0** (PR #10), which carried
+Phase 0, Phase 1, 2.1–2.3, Phase 3 and Phase 4 (less 4.6, skipped, and 4.8's later FFmpeg nodes).
+**1.7.0** (PR #11) carried 5.1, 5.2 and the CONDUYT category. **2.4 MIDI and 2.5 Scheduler were
+passed over** when work moved on to Phase 3; no reason was recorded, and both are still todo.
+Releases are squash-merged "Release x.y.z (#n)" PRs; nothing after v1.5.0 is tagged.
+
 The order follows the dependencies:
 
 - E0 before feedback.

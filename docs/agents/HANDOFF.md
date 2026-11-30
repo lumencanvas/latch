@@ -6,12 +6,41 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-11-30: 1.7.0 released, audit, palette essentials (branch `post-1.7`, local, not pushed)
+
+**Resume here.** latch.design runs **1.7.0** (PR #11, squash d8248a5): 5.1 Render 3D effects, 5.2
+Environment, the CONDUYT category (12 nodes, `device` port type). Branch `post-1.7` (from main, no
+upstream) holds, committed but **not pushed or released**:
+- **Fix (live regression in 1.7.0):** CONDUYT Board flows from 1.6 opened with their built-in pins
+  off, because per-node `migrate()` is never run by any load path. `utils/legacyNodeData.ts` now
+  decides `legacyPins` from saved settings and wires in both load paths (file import and IndexedDB
+  restore); the dead `migrate()` is gone. Plus "Output as" / "Input as" gating. Checked in Chrome
+  through `importFlow`. **Ship as 1.7.1** on the maintainer's word.
+- **Palette essentials (maintainer request):** `CategoryMeta.essentials` / `defineCategory({essentials})`;
+  Inputs: Trigger, Audio Input, Knob, Webcam; Outputs: Audio Output, Main Output (the maintainer's
+  order). Listed first, tinted with the category colour, starred, "(essential)" in the aria-label;
+  `withEssentialsFirst` in `stores/nodes.ts`; test in `tests/unit/registry/palette-sections.test.ts`.
+- **Audit:** `docs/agents/AUDIT_2026-11-30_1.7.0.md`: 2 fixed, 7 open and ranked (CONDUYT
+  DHT/Encoder offset bug from SDK vs firmware, swallowed pin errors and the A0 mapping, Stop dropping
+  hardware cleanup, NeoPixel brightness, Datastream read, legacy poll, postfx rebuild key), plus
+  project state: per-node migration unwired, two-tab delete/overwrite bug (cause found: no cross-tab
+  coordination + `saveAllFlows` writes every in-memory flow), 2.4 MIDI / 2.5 Scheduler skipped with no
+  reason recorded, subflows still dead, old roadmap Phase 10/11 leftovers.
+- README roadmap paragraph and the parity plan §7 ("As shipped") are current.
+- Issue #1 (Termux): fixed since 1.3.0; rechecked; reply not posted (maintainer's call).
+- Leftover flows in the dev browser's store (Env check, leak-check-2/3, Test Pattern…) came back via
+  the two-tab bug; not deleted (some may be the maintainer's).
+
+**Next:** a fresh session reviews everything and writes a refined, prioritized plan (kickoff prompt
+given to the maintainer), reconciling `plans/MASTER_PLAN.md` (README phases 0–11: Phase 10/11 never
+closed), `plans/ROADMAP_2026-06-28.md`, and `plans/NODE_PARITY_PLAN_2026-11.md` (§11).
+
 ## 2026-11-29: Node parity plan, Phases 0–4 (branch `node-parity`)
 
 Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §11 tracks each item.
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
-**Resume here (2026-11-30): 1.7.0 is released** (branch `phase-5` pushed and squash-merged on the
+**(Superseded by the entry above.) 1.7.0 is released** (branch `phase-5` pushed and squash-merged on the
 maintainer's word; 1.6.0 was PR #10, 4efe1eb). 1.7.0 carries **5.1 render-3d effects** (tone mapping,
 exposure, Bloom / DOF / AO / Vignette; `services/visual/postfx.ts`; example Firefly Bokeh), **5.2
 Environment** (studio / sky with sun shadows / HDRI; example A Day Goes By), and the **CONDUYT
