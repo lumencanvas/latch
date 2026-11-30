@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0: CONDUYT gets its own category, Environment light, Render 3D effects; 357 nodes
 
 - **CONDUYT is its own category, with a node for each thing a board can do.** A **Board** node holds
   the USB connection; wire its Board output into **Digital Out**, **PWM Out**, **Digital In** (with

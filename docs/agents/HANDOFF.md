@@ -11,12 +11,14 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 Working through `docs/agents/plans/NODE_PARITY_PLAN_2026-11.md` §5 in order; §11 tracks each item.
 One commit per finished item. Do NOT merge; merging deploys latch.design.
 
-**Resume here (2026-11-30): 1.6.0 is released and live** (PR #10 squash-merged as 4efe1eb on the
-maintainer's word; latch.design served 345 nodes minutes later). Work continues on branch `phase-5`
-(from main): **5.1 render-3d effects done** (tone mapping, exposure, Bloom / DOF / AO / Vignette;
-`services/visual/postfx.ts`; example Firefly Bokeh), **5.2 Environment done** (studio / sky with sun
-shadows / HDRI; example A Day Goes By), and the **CONDUYT category** the maintainer asked for (12 nodes
-on one shared board connection; plan note above 5.1). Next: 5.3 camera modes, 5.4 clips, 5.5 formats,
+**Resume here (2026-11-30): 1.7.0 is released** (branch `phase-5` pushed and squash-merged on the
+maintainer's word; 1.6.0 was PR #10, 4efe1eb). 1.7.0 carries **5.1 render-3d effects** (tone mapping,
+exposure, Bloom / DOF / AO / Vignette; `services/visual/postfx.ts`; example Firefly Bokeh), **5.2
+Environment** (studio / sky with sun shadows / HDRI; example A Day Goes By), and the **CONDUYT
+category** the maintainer asked for (12 nodes on one shared board connection; plan note above 5.1).
+Issue #1 (Termux EBADPLATFORM): fixed since 1.3.0 by the stubs; rechecked 2026-11-30, no required
+package in the lockfile excludes Android and esbuild/rollup ship android-arm64 (npm --os can't
+emulate the hard-dep check, so not verified on a device). Next: 5.3 camera modes, 5.4 clips, 5.5 formats,
 5.6 geometry, 5.7 picking. Found, not fixed: with two LATCH tabs open on one origin, a flow deleted in
 one comes back (the other tab seems to write its stale list back); deleting then reloading a single tab
 is fine. Merging or pushing only on the maintainer's word. Hand
