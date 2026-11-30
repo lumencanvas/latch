@@ -514,6 +514,50 @@ None.
 
 ---
 
+## Screen Capture
+
+A screen, window or browser tab as live video, with its sound where the browser shares it.
+
+### Info
+
+Brings a screen, an app window or a browser tab into the flow as live video. Click Pick screen and choose what to share; the browser (or the desktop app) asks every time, and shows that sharing is on. Sharing ends when you click Stop sharing, use the browser's own stop button, stop the flow or delete the node.
+
+**Tips:**
+- Run another app's visuals through LATCH effects: pick its window, then wire Texture into an effect.
+- To use a tab's sound, pick a tab and tick "Share tab audio", then wire Audio into an analyser.
+- Sharing the screen LATCH is on makes a feedback loop: pick a different window or screen.
+
+**Works well with:** [Crop FX](./visual.md#crop-fx), [Blend](./visual.md#blend), [Main Output](./outputs.md#main-output), [Audio Analyzer](./audio.md#audio-analyzer)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `screen-capture` |
+| **Icon** | `monitor-up` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | screen, capture, share, window, tab, desktop, screen grab top, screencapture, jit.desktop, record |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `video` | `video` | Video |
+| `audio` | `audio` | Audio: The shared sound, if you chose to share it (Chrome: a tab, or the whole screen on Windows) |
+| `width` | `number` | Width |
+| `height` | `number` | Height |
+| `sharing` | `boolean` | Sharing: A screen is being shared |
+
+### Controls
+
+None.
+
+---
+
 ## Slider
 
 Slider control (0-1)

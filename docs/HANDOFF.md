@@ -93,8 +93,20 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
     `contain: inline-size`). Phone Motion says granted, denied, or "nothing to allow here".
   - Browser-check note: `flowsStore.addNode(type, pos, data)` without `data.label` shows the type
     id in the header (the palette passes the name). It's the test script, not a bug.
-  - Next: screen-capture (Electron uses the app's own picker, E3), location, keep-awake toggle,
-    then a 1.3 example, then 1.4.
+  - Screen Capture: the share lives in `screenShareState` (stopped on Stop sharing, the browser's
+    own stop bar via the track's `ended`, flow Stop and delete). Picking while stopped carries
+    into Play (Play doesn't clear node state). Frames go through `resolveEffectSource` (canvas
+    copy; video textures sample black). Audio is a `Tone.Gain` over `createMediaStreamSource`.
+    Chrome-checked with a canvas + oscillator stream swapped in for `getDisplayMedia` (the
+    native picker can't be driven); **the real picker, and the node in the desktop app, need a
+    hand test** (E3 already verified the desktop chooser itself). Messages name the surface from
+    `displaySurface`, because track labels are internal ids.
+  - Gotcha: after editing a node.ts, hot reload re-registers its actions but the running engine
+    keeps the old module's lifecycle list, so Stop seemed not to clean up. Do a full reload before
+    testing cleanup.
+  - Found, not fixed (existing): the Webcam node never stops its camera; Stop and delete leave
+    the stream (and the camera light) on. Worth its own fix.
+  - Next: location, keep-awake toggle, then a 1.3 example, then 1.4.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
