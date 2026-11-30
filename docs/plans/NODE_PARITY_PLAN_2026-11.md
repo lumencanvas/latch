@@ -1,6 +1,6 @@
 # Node and feature parity plan: what TouchDesigner, Max, Pd and Node-RED have that LATCH doesn't (2026-11-29, rev. 2)
 
-Status: **rev. 2, audited. In progress on branch `node-parity`: Phase 0 done (2026-11-29) except E11–E13, moved to Phases 2–4 as allowed; Phase 1: 1.1, 1.2, 1.3 done. See §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
+Status: **rev. 2, audited. In progress on branch `node-parity`: Phase 0 done (2026-11-29) except E11–E13, moved to Phases 2–4 as allowed; Phase 1: 1.1–1.4 done; 1.5 (docs) next. See §11.** §9 lists the decisions with recommended defaults; build to the defaults unless the maintainer says otherwise.
 
 Goal: close the useful gaps between LATCH and TouchDesigner, Max/MSP, Pure Data and Node-RED,
 using our own libraries first (bellows, `@hackbuild/*`, CLASP, CONDUYT) and proven open-source
@@ -355,6 +355,21 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
   - Trigger order: LATCH evaluates in topological order every frame.
   - Unpack: `array-get`/`object-get` cover it.
 - Effort: **S** each.
+- **Done (2026-11-29).** All of it, plus example Restless Shapes. Code disagreed with the plan once: there is no Markov node, so Weighted learns by wiring a Histogram's counts into its weights instead of a Learn option. Random moved fully into its folder (the last of `executors/math.ts`). Text controls gained `props.multiline` (a textarea) for Cue List. Repeat keeps fires at least two frames apart, since triggers are rising-edge.
+
+**1.5 Docs and LLM reference** (maintainer request, 2026-11-29). Closes M1, after 1.4.
+
+- **Update every doc** to match the code: README, `docs/nodes/` (regenerate), architecture notes, contributing, the example list, node counts.
+- **Separate agent-only material:** move notes and files written for coding agents (handoffs, audits, plans, session logs, agent rules) out of the public docs into one folder, e.g. `docs/agents/`.
+  - Fix every link that pointed at the old paths (CLAUDE.md, README, memory pointers, the docs index).
+  - What stays public: user and contributor docs (getting started, nodes, file format, WebMCP agent access, contributing).
+- **Public LLM reference** (`docs/LLM_REFERENCE.md`, also served from the site as `llms.txt`-style plain text): everything a language model needs to write valid LATCH flows for someone.
+  - The flow file format (nodes, edges, positions, control values, `formatVersion`), with a small complete example.
+  - Every node: id, name, category, what it does, inputs and outputs (id, type), controls (id, type, default, range or options), and its tips.
+  - Port types and which connect, trigger semantics (rising edge, one frame), how textures, audio and video flow, capability requirements.
+  - Patterns: a few short complete flows (visual chain, audio-reactive, input → shader, show control) and common mistakes.
+  - **Generated from the registry** like `npm run docs:nodes`, with a staleness test, so it can't drift from the code.
+- Effort: **M**.
 
 ### Phase 2: capture and performance (~2.5 weeks)
 
@@ -866,7 +881,8 @@ The order follows the dependencies:
 | 1.1 | Feedback and delay | `feedback`, `frame-delay`; example Echo Tunnel | 1 | **done** |
 | 1.2 | Texture pack | 17 `image-fx-*` (crop, tile, mirror, lens, levels, threshold, luma-key, color-map, emboss, normal-map, edges, glow, zoom-blur, tilt-shift, painterly, crt, film-grain) + `image-fx-pixel-sort`, blend modes, `noise-texture`, `gradient-texture`, `shape-texture`, `test-pattern`, `analyze-image`, `pixel-at` | 1 | **done** |
 | 1.3 | Inputs | `pointer`, `device-motion`, `screen-capture`, `clock`, `location`, keep-awake | 1 | **done** |
-| 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | in progress: random, counter, changed, chance, repeat, histogram, cue-list done |
+| 1.4 | Control | `random` kinds + `index`, `counter` step input, `changed` deadband, `chance`, `repeat`, `histogram`, `cue-list` | 1 | **done** |
+| 1.5 | Docs | update all docs, move agent-only notes to their own folder, generated public LLM reference | 1 | todo |
 | 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | todo |
 | 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | todo |
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | todo |

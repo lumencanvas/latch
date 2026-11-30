@@ -136,6 +136,18 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
     (browser and desktop app), Location's real prompt.
   - Next: 1.4 control pack (random kinds + index, counter step input, changed deadband, chance,
     repeat, histogram, cue-list).
+- **Phase 1.4 done** (cdcd533, 2a03f0d + example). Random kinds live in
+  `registry/math/random/logic.ts`; `executors/math.ts` is gone (Random wasn't in the public-export
+  contract). Counter reads its Step input by hand: `registry-integrity.test.ts` calls executors
+  with a bare context that has no `ctx.num`. No Markov node exists, so Histogram counts → Random
+  weights is the "learn" path. Cue List doesn't claim a cue before the first Play (a test caught
+  Play never firing the first cue). Gotcha: my one-liner committed despite a failing test once;
+  commit now only runs when the suite output has no FAIL.
+- Also this session: desktop keep-awake (aab0acf), desktop top bar fix (62f203e), Webcam camera
+  stop (be10c7d).
+- **Maintainer request (2026-11-29), added to the plan as 1.5:** after the control pack, update all
+  docs, move agent-only notes (handoffs, audits, plans, logs) to their own folder, and write a
+  generated public LLM reference so an agent can build flows knowing every node.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
