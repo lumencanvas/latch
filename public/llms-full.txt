@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 329 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 333 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1153,7 +1153,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
-- **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `debounce`, `format-number`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`
+- **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `csv`, `debounce`, `format-number`, `html-select`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
@@ -5941,6 +5941,29 @@ Removes duplicate values from an array, keeping only the first occurrence of eac
   - Apply this after Array Push when accumulating values that may repeat.
   - Combine with Array Length to compare the count before and after deduplication.
 
+### `csv` (CSV)
+
+Reads CSV (spreadsheet text) into rows you can index, filter and map, and writes rows back out as CSV. With a header row, each row is an object keyed by column name (row.score); without, an array. Feed it text from HTTP Request, or paste it into the control. Wire an array of objects into Rows to write to get CSV out.
+
+- Inputs:
+  - `text` string: Text to read (from HTTP Request, or pasted into the control)
+  - `data` array: An array of objects (or of arrays) to turn into CSV
+- Outputs:
+  - `rows` array: One object per row (keyed by the header), or one array per row without a header
+  - `columns` array: The header's column names
+  - `count` number
+  - `text` string: Rows to write, as CSV text
+  - `error` string
+- Controls:
+  - `text` (text; default `""`; multi-line)
+  - `header` (toggle; default `true`)
+  - `typed` (toggle; default `true`): Turn 42 and true into values instead of text
+  - `delimiter` (text; default `""`): Empty guesses (comma, tab, semicolon…)
+- Tips:
+  - Array Get with a row number picks one row; Object Get then picks a column.
+  - Exported from Excel or Sheets as CSV, a table drops straight in.
+  - A tab-separated file guesses the separator by itself; set it if a file confuses it.
+
 ### `debounce` (Debounce)
 
 Waits until the input stops changing for the Delay, then outputs it. While the input is still changing the output HOLDS the last settled value (it never goes blank), and Pending is 1. Ideal for handling rapid user input or noisy sensor data.
@@ -5975,6 +5998,26 @@ Formats a number as a locale-aware string with support for decimal, percent, and
   - Use the decimals control to round values for cleaner display output.
   - Percent style expects a 0-1 fraction (0.25 → 25%).
   - Leave Locale blank to use the system locale, or enter a tag like "de-DE" or "ja-JP".
+
+### `html-select` (HTML Select)
+
+Finds elements in a web page's HTML with a CSS selector (the same ones stylesheets use) and gives you their text, or an attribute such as a link's href. The page is only read, never run: its scripts don't execute and nothing in it loads.
+
+- Inputs:
+  - `html` string: A page's HTML (from HTTP Request)
+  - `selector` string
+- Outputs:
+  - `first` string
+  - `all` array
+  - `count` number
+  - `error` string: Set when the selector is not valid CSS
+- Controls:
+  - `selector` (text; default `h1`): Any CSS selector: h2, .price, a[href], #news li
+  - `attribute` (text; default `""`): Take this attribute (href, src) instead of the text
+- Tips:
+  - HTTP Request (as text) into HTML; "h2 a" with attribute href lists the headline links.
+  - Many sites block requests from other origins; a site's RSS feed through XML is often easier.
+  - Array Get with an index picks one match out of All matches.
 
 ### `json-parse` (JSON Parse)
 
@@ -6293,6 +6336,43 @@ Converts any value to a string representation. Supports default conversion, JSON
 - Tips:
   - Use json format mode for objects and arrays to get a complete string representation.
   - Use fixed mode with a precision of 0 to display whole numbers without decimal places.
+
+### `xml` (XML)
+
+Turns XML into nested data and back. Each element becomes a key; repeated elements become an array; attributes appear as @name and an element's own text as #text (or the value itself when it has no attributes). Good for RSS and Atom feeds, SVG files and the config formats of other tools.
+
+- Inputs:
+  - `text` string
+  - `data` data
+- Outputs:
+  - `data` data: Elements as nested objects; attributes as @name, text beside them as #text
+  - `text` string
+  - `error` string: What is wrong with the XML, with its line
+- Controls:
+  - `text` (text; default `""`; multi-line)
+  - `pretty` (toggle; default `true`)
+- Tips:
+  - An RSS feed from HTTP Request: data.rss.channel.item is the list of posts.
+  - Object Get with a path like rss.channel.item.0.title picks one value out.
+  - Numbers in attributes come out as numbers.
+
+### `yaml` (YAML)
+
+Turns YAML into data and back. YAML is the indented, human-friendly format used for settings and show files: a handy way to keep a set of cues, colours or parameters as text you can read and edit. Mistakes are reported with their line.
+
+- Inputs:
+  - `text` string
+  - `data` data
+- Outputs:
+  - `data` data
+  - `text` string
+  - `error` string: What is wrong with the YAML, with its line
+- Controls:
+  - `text` (text; default `""`; multi-line)
+- Tips:
+  - Keep a show's settings in a YAML text control and read values out with Object Get.
+  - Data into Data to write gives YAML text to copy or send.
+  - Anything JSON can say, YAML can too, more readably.
 
 ## AI (Local) nodes (`ai`)
 

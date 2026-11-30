@@ -484,6 +484,57 @@ None.
 
 ---
 
+## CSV
+
+Reads spreadsheet text (CSV) into rows, or writes rows out as CSV.
+
+### Info
+
+Reads CSV (spreadsheet text) into rows you can index, filter and map, and writes rows back out as CSV. With a header row, each row is an object keyed by column name (row.score); without, an array. Feed it text from HTTP Request, or paste it into the control. Wire an array of objects into Rows to write to get CSV out.
+
+**Tips:**
+- Array Get with a row number picks one row; Object Get then picks a column.
+- Exported from Excel or Sheets as CSV, a table drops straight in.
+- A tab-separated file guesses the separator by itself; set it if a file confuses it.
+
+**Works well with:** [HTTP Request](./connectivity.md#http-request), [Array Get](#array-get), [Array Length](#array-length), [JSON Stringify](#json-stringify)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `csv` |
+| **Icon** | `table` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | csv, tsv, spreadsheet, table, rows, parse, papaparse, excel, data |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `text` | `string` | CSV text: Text to read (from HTTP Request, or pasted into the control) |
+| `data` | `array` | Rows to write: An array of objects (or of arrays) to turn into CSV |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `rows` | `array` | Rows: One object per row (keyed by the header), or one array per row without a header |
+| `columns` | `array` | Columns: The header's column names |
+| `count` | `number` | Row count |
+| `text` | `string` | CSV out: Rows to write, as CSV text |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `text` | `text` | `""` |  | CSV text |
+| `header` | `toggle` | `true` |  | First row is a header |
+| `typed` | `toggle` | `true` |  | Numbers as numbers: Turn 42 and true into values instead of text |
+| `delimiter` | `text` | `""` |  | Separator: Empty guesses (comma, tab, semicolon…) |
+
+---
+
 ## Debounce
 
 Only output value after it stops changing for a period
@@ -616,6 +667,54 @@ Formats a number as a locale-aware string with support for decimal, percent, and
 | `currency` | `text` | `USD` |  | Currency Shown when `style` is `currency`. |
 | `decimals` | `number` | `2` | 0 – 20, step 1 | Decimals |
 | `locale` | `text` | `""` |  | Locale |
+
+---
+
+## HTML Select
+
+Picks text or links out of a web page with a CSS selector.
+
+### Info
+
+Finds elements in a web page's HTML with a CSS selector (the same ones stylesheets use) and gives you their text, or an attribute such as a link's href. The page is only read, never run: its scripts don't execute and nothing in it loads.
+
+**Tips:**
+- HTTP Request (as text) into HTML; "h2 a" with attribute href lists the headline links.
+- Many sites block requests from other origins; a site's RSS feed through XML is often easier.
+- Array Get with an index picks one match out of All matches.
+
+**Works well with:** [HTTP Request](./connectivity.md#http-request), [Array Get](#array-get), [XML](#xml), [Monitor](./debug.md#monitor)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `html-select` |
+| **Icon** | `mouse-pointer-square-dashed` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | html, scrape, selector, css, query, dom, web page, links, data |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `html` | `string` | HTML: A page's HTML (from HTTP Request) |
+| `selector` | `string` | Selector |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `first` | `string` | First match |
+| `all` | `array` | All matches |
+| `count` | `number` | Count |
+| `error` | `string` | Error: Set when the selector is not valid CSS |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `selector` | `text` | `h1` |  | Selector: Any CSS selector: h2, .price, a[href], #news li |
+| `attribute` | `text` | `""` |  | Attribute: Take this attribute (href, src) instead of the text |
 
 ---
 
@@ -1511,6 +1610,99 @@ Converts any value to a string representation. Supports default conversion, JSON
 |---------|------|---------|-----------------|-------------|
 | `format` | `select` | `default` | `default`, `json`, `fixed` | Format |
 | `precision` | `number` | `2` | 0 – 20, step 1 | Precision Shown when `format` is `fixed`. |
+
+---
+
+## XML
+
+Reads XML (RSS feeds, SVG, config files) into data, or writes data as XML.
+
+### Info
+
+Turns XML into nested data and back. Each element becomes a key; repeated elements become an array; attributes appear as @name and an element's own text as #text (or the value itself when it has no attributes). Good for RSS and Atom feeds, SVG files and the config formats of other tools.
+
+**Tips:**
+- An RSS feed from HTTP Request: data.rss.channel.item is the list of posts.
+- Object Get with a path like rss.channel.item.0.title picks one value out.
+- Numbers in attributes come out as numbers.
+
+**Works well with:** [HTTP Request](./connectivity.md#http-request), [Object Get](#object-get), [Array Get](#array-get)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `xml` |
+| **Icon** | `code-xml` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | xml, rss, atom, feed, svg, parse, markup, data |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `text` | `string` | XML text |
+| `data` | `data` | Data to write |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `data` | `data` | Data: Elements as nested objects; attributes as @name, text beside them as #text |
+| `text` | `string` | XML out |
+| `error` | `string` | Error: What is wrong with the XML, with its line |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `text` | `text` | `""` |  | XML text |
+| `pretty` | `toggle` | `true` |  | Indent output |
+
+---
+
+## YAML
+
+Reads YAML (the readable config format) into data, or writes data as YAML.
+
+### Info
+
+Turns YAML into data and back. YAML is the indented, human-friendly format used for settings and show files: a handy way to keep a set of cues, colours or parameters as text you can read and edit. Mistakes are reported with their line.
+
+**Tips:**
+- Keep a show's settings in a YAML text control and read values out with Object Get.
+- Data into Data to write gives YAML text to copy or send.
+- Anything JSON can say, YAML can too, more readably.
+
+**Works well with:** [Object Get](#object-get), [JSON Parse](#json-parse), [JSON Stringify](#json-stringify)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `yaml` |
+| **Icon** | `file-text` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | yaml, yml, config, settings, parse, data |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `text` | `string` | YAML text |
+| `data` | `data` | Data to write |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `data` | `data` | Data |
+| `text` | `string` | YAML out |
+| `error` | `string` | Error: What is wrong with the YAML, with its line |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `text` | `text` | `""` |  | YAML text |
 
 ---
 <!-- END GENERATED NODES -->

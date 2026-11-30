@@ -29,7 +29,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
-| [Data](./data.md) | 34 | JSON parsing, serialization, and data conversion nodes in LATCH. |
+| [Data](./data.md) | 38 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 19 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 329 nodes in 19 categories.**
+**Total: 333 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -311,9 +311,11 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Array Slice](./data.md#array-slice) | Get subset of array |
 | [Array Sort](./data.md#array-sort) | Sort array values |
 | [Array Unique](./data.md#array-unique) | Remove duplicate values |
+| [CSV](./data.md#csv) | Reads spreadsheet text (CSV) into rows, or writes rows out as CSV. |
 | [Debounce](./data.md#debounce) | Only output value after it stops changing for a period |
 | [Filter Nulls](./data.md#filter-nulls) | Remove null/undefined/empty values from array |
 | [Format Number](./data.md#format-number) | Format number with locale and options |
+| [HTML Select](./data.md#html-select) | Picks text or links out of a web page with a CSS selector. |
 | [JSON Parse](./data.md#json-parse) | Parse JSON string to object |
 | [JSON Stringify](./data.md#json-stringify) | Convert object to JSON string |
 | [Object Create](./data.md#object-create) | Create object from key/value pairs |
@@ -334,6 +336,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [To Boolean](./data.md#to-boolean) | Convert value to boolean (truthy/falsy) |
 | [To Number](./data.md#to-number) | Convert value to number |
 | [To String](./data.md#to-string) | Convert any value to string |
+| [XML](./data.md#xml) | Reads XML (RSS feeds, SVG, config files) into data, or writes data as XML. |
+| [YAML](./data.md#yaml) | Reads YAML (the readable config format) into data, or writes data as YAML. |
 
 ### [AI (Local)](./ai.md)
 

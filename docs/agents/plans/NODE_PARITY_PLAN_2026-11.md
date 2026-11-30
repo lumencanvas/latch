@@ -516,6 +516,7 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
 - `yaml` — **YAML**: yaml.
 - `html-select` — **HTML Select**: `DOMParser`.
 - Adapters in `services/data/formats.ts`. Effort: **S** each.
+- **Done (2026-11-29):** `services/data/formats.ts` (lazy `formatLib()` per library, then synchronous parse/write; `memo` over a key list so unchanged input isn't re-parsed each frame) and `data/{csv,xml,yaml,html-select}`. Deps added: papaparse 5.7.1 (MIT), fast-xml-parser 5.12.1 (MIT), yaml 2.9.1 (ISC), @types/papaparse (dev); `npm audit` totals unchanged (24, all pre-existing dev tooling). Each format node reads (`text` input or a pasted multiline control) and writes (`data` input → `text`). XML attributes come out as `@name`, text as `#text`; YAML caps alias expansion at 100 ("billion laughs"); errors carry a row or line. HTML Select uses an inert DOMParser document: checked in Chrome that a `<script>` and an `<img onerror>` in the page never ran and the image was never fetched (happy-dom DOES run them, so that can't be a unit test). `pairsWith` leaves out `split`/`file-open`/`file-save` until 4.2/4.3 add them: add them back then.
 
 **4.2 Message flow:**
 
@@ -918,7 +919,7 @@ The order follows the dependencies:
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11) |
-| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | todo |
+| 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | in progress: 4.1 done |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | todo (investigate) |
 | 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | todo |
 | 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |
