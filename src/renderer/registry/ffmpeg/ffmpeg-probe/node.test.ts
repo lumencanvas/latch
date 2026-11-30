@@ -5,7 +5,7 @@ vi.mock('@/services/media/ffmpeg', async (orig) => ({
   useEngine: () => {},
   engineStatus: () => ({ state: 'ready', progress: 1, error: null }),
   toBytes: async () => new Uint8Array([1]),
-  runJob: async () => ({ data: null, exitCode: 1, log: ['  Duration: 00:00:10.00, start: 0', '  Stream #0:0: Video: h264 (High), yuv420p, 640x360, 25 fps', '  Stream #0:1: Audio: aac, 44100 Hz'] }),
+  runJob: () => ({ cancel: () => {}, result: Promise.resolve({ data: null, exitCode: 1, log: ['  Duration: 00:00:10.00, start: 0', '  Stream #0:0: Video: h264 (High), yuv420p, 640x360, 25 fps', '  Stream #0:1: Audio: aac, 44100 Hz'] }) }),
 }))
 
 import spec from './node'

@@ -64,8 +64,11 @@ describe('file-save (Save File)', () => {
   })
 
   it('Choose file… before any Data picks the file (empty, never "null"), and while stopped saves the last Data', async () => {
+    vi.stubGlobal('showSaveFilePicker', async (o: { suggestedName: string }) => ({ name: o.suggestedName }))
+    const before = h.saves.length
     expect(await spec.actions!.choose('s5', { fileName: 'x.txt' })).toBe('Will save to x.txt')
-    expect(await h.saves.at(-1)!.text).toBe('')
+    expect(h.saves.length).toBe(before) // nothing written: an existing file keeps its contents
+    vi.unstubAllGlobals()
     await runFrames(spec, [{ inputs: { data: 'kept' } }], 's5')
     resetNodeState() // Stop
     expect(await spec.actions!.choose('s5', { fileName: 'x.txt' })).toBe('Saving to x.txt')
@@ -81,6 +84,16 @@ describe('file-save (Save File)', () => {
     await flush()
     expect(h.saves.some((x) => x.handle)).toBe(false)
     expect(o.get('file')).not.toBe('journal.md')
+  })
+
+  it('a flow deleted and re-imported with the same id does not inherit the old flow\'s chosen file', async () => {
+    await runFrames(spec, [{ inputs: { data: 'mine' } }], 's1')
+    await spec.actions!.choose('s1', { fileName: 'mine.txt' })
+    const before = flows.flows[0]
+    flows.flows[0] = { id: 'A', nodes: before.nodes.map((n) => ({ ...n })) } // a new flow object, same id and node ids
+    const [o] = await runFrames(spec, [{ inputs: { data: 'theirs' } }], 's1')
+    expect(o.get('file')).not.toBe('mine.txt')
+    flows.flows[0] = before
   })
 
   it('where files can be saved in place, Save without a chosen file asks for one instead of downloading', async () => {

@@ -38,30 +38,55 @@ export function engineStatus(): Readonly<EngineStatus> {
   return status
 }
 
-/** Fetch `url` through Cache Storage, reporting bytes as they arrive; returns a blob: URL. */
+const openCache = () => (typeof caches !== 'undefined' ? caches.open(CACHE_NAME).catch(() => null) : Promise.resolve(null))
+
+/** Is this what we asked for? A cut-off download or a captive portal's HTML page must not be cached. */
+export function looksRight(bytes: Uint8Array, wasm: boolean, expected: number): boolean {
+  if (expected && bytes.length !== expected) return false
+  if (wasm) return bytes.length > 8 && bytes[0] === 0 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d // \0asm
+  return bytes.length > 100 && !/^\s*</.test(new TextDecoder().decode(bytes.subarray(0, 64)))
+}
+
+/** Fetch `url` through Cache Storage (checked before it's kept), reporting progress; returns a blob: URL. */
 async function cachedBlobUrl(url: string, type: string, progress?: (f: number) => void): Promise<string> {
-  const cache = typeof caches !== 'undefined' ? await caches.open(CACHE_NAME).catch(() => null) : null
-  const res = (await cache?.match(url)) ?? null
-  if (!res) {
-    const net = await fetch(url)
-    if (!net.ok || !net.body) throw new Error(`couldn't download FFmpeg (${net.status})`)
-    const total = Number(net.headers.get('content-length')) || 0
-    const reader = net.body.getReader()
-    const chunks: Uint8Array[] = []
-    let got = 0
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      chunks.push(value)
-      got += value.length
-      if (total) progress?.(got / total)
+  const cache = await openCache()
+  const wasm = type === 'application/wasm'
+  const hit = (await cache?.match(url)) ?? null
+  if (hit) {
+    const bytes = new Uint8Array(await hit.arrayBuffer())
+    if (looksRight(bytes, wasm, 0)) {
+      progress?.(1)
+      return URL.createObjectURL(new Blob([bytes], { type }))
     }
-    const blob = new Blob(chunks as BlobPart[], { type })
-    await cache?.put(url, new Response(blob, { headers: { 'content-type': type } })).catch(() => {})
-    return URL.createObjectURL(blob)
+    await cache?.delete(url) // a bad copy: fetch it again
   }
-  progress?.(1)
-  return URL.createObjectURL(new Blob([await res.arrayBuffer()], { type }))
+  const net = await fetch(url)
+  if (!net.ok || !net.body) throw new Error(`couldn't download FFmpeg (${net.status})`)
+  const total = Number(net.headers.get('content-length')) || 0
+  const reader = net.body.getReader()
+  const chunks: Uint8Array[] = []
+  let got = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    chunks.push(value)
+    got += value.length
+    if (total) progress?.(got / total)
+  }
+  const bytes = new Uint8Array(got)
+  let at = 0
+  for (const c of chunks) { bytes.set(c, at); at += c.length }
+  if (!looksRight(bytes, wasm, total)) throw new Error("FFmpeg's download was incomplete or not what was expected: check the connection and try again")
+  await cache?.put(url, new Response(bytes, { headers: { 'content-type': type } })).catch(() => {})
+  return URL.createObjectURL(new Blob([bytes], { type }))
+}
+
+/** Stop the engine (cancelling whatever it runs); the next job starts a fresh one. */
+function resetEngine(): void {
+  instance?.terminate()
+  instance = null
+  engine = null
+  if (status.state !== 'error') status.state = 'idle'
 }
 
 /** The engine, loading it on first use. */
@@ -80,10 +105,23 @@ export function loadEngine(): Promise<FFmpegLike> {
     ff.on('progress', ({ progress }) => onProgress?.(Math.max(0, Math.min(1, progress))))
     const coreURL = await cachedBlobUrl(`${CORE_BASE}/ffmpeg-core.js`, 'text/javascript')
     const wasmURL = await cachedBlobUrl(`${CORE_BASE}/ffmpeg-core.wasm`, 'application/wasm', (f) => { status.progress = f })
-    await ff.load({ coreURL, wasmURL })
+    try {
+      await ff.load({ coreURL, wasmURL })
+    } catch (e) {
+      // A copy that won't start is dropped from the cache, so the next try downloads afresh.
+      const cache = await openCache()
+      await cache?.delete(`${CORE_BASE}/ffmpeg-core.js`)
+      await cache?.delete(`${CORE_BASE}/ffmpeg-core.wasm`)
+      ff.terminate()
+      throw e
+    } finally {
+      URL.revokeObjectURL(coreURL) // the worker has them now
+      URL.revokeObjectURL(wasmURL)
+    }
     instance = ff
     status.state = 'ready'
     status.progress = 1
+    if (users.size === 0) resetEngine() // every FFmpeg node went while it loaded
     return ff
   })()
   engine.catch((e) => {
@@ -98,14 +136,16 @@ export function loadEngine(): Promise<FFmpegLike> {
 export type MediaSource = Blob | ArrayBuffer | ArrayBufferView | string
 
 export async function toBytes(src: MediaSource): Promise<Uint8Array> {
+  // Always a fresh copy: FFmpeg transfers its input to the worker, which would empty an array the
+  // node upstream (Open File's Bytes) still holds.
   let bytes: Uint8Array
   if (typeof src === 'string') {
     const res = await fetch(src)
     if (!res.ok) throw new Error(`couldn't read the source (${res.status})`)
     bytes = new Uint8Array(await res.arrayBuffer())
   } else if (src instanceof Blob) bytes = new Uint8Array(await src.arrayBuffer())
-  else if (src instanceof ArrayBuffer) bytes = new Uint8Array(src)
-  else bytes = new Uint8Array(src.buffer, src.byteOffset, src.byteLength)
+  else if (src instanceof ArrayBuffer) bytes = new Uint8Array(src.slice(0))
+  else bytes = new Uint8Array(src.buffer, src.byteOffset, src.byteLength).slice()
   if (bytes.byteLength > MAX_INPUT_BYTES) throw new Error(`files over ${MAX_INPUT_BYTES / 1024 / 1024} MB are too big for FFmpeg here`)
   return bytes
 }
@@ -118,22 +158,41 @@ export interface JobResult {
   exitCode: number
 }
 
+export interface Job {
+  result: Promise<JobResult>
+  /** Drop the job: skipped if still queued; if running, the engine is stopped (and restarts for the next job). */
+  cancel(): void
+}
+
 /**
- * Run one FFmpeg job (queued behind any running one): write `inputs`, run `args`, read `output`
- * (when given), delete everything.
+ * Run one FFmpeg job (queued behind any running one): read the inputs (only when its turn comes,
+ * so queued jobs don't hold copies of their files), write them, run `args`, read `output` (when
+ * given), delete everything.
  */
-export function runJob(inputs: Array<{ name: string; data: Uint8Array }>, args: string[], output: string | null, progress?: (p: number) => void): Promise<JobResult> {
-  const job = queue.then(async () => {
+export function runJob(inputs: () => Promise<Array<{ name: string; data: Uint8Array }>>, args: string[], output: string | null, progress?: (p: number) => void): Job {
+  let cancelled = false
+  let running = false
+  const result = queue.then(async () => {
+    if (cancelled) throw new Error('cancelled')
+    running = true
+    const files = await inputs()
+    if (cancelled) throw new Error('cancelled')
     const ff = await loadEngine()
     log = []
     onProgress = progress ?? null
     const written: string[] = []
     try {
-      for (const f of inputs) {
+      for (const f of files) {
         await ff.writeFile(f.name, f.data)
         written.push(f.name)
       }
-      const exitCode = await ff.exec(args)
+      let exitCode: number
+      try {
+        exitCode = await ff.exec(args)
+      } catch (e) {
+        resetEngine() // it crashed (out of memory, an abort): start clean next time
+        throw cancelled ? new Error('cancelled') : e
+      }
       let data: Uint8Array | null = null
       if (output) {
         try {
@@ -146,11 +205,18 @@ export function runJob(inputs: Array<{ name: string; data: Uint8Array }>, args: 
       return { data, log: log.slice(), exitCode }
     } finally {
       onProgress = null
-      for (const name of written) await ff.deleteFile(name).catch(() => {})
+      if (instance === ff) for (const name of written) await ff.deleteFile(name).catch(() => {})
     }
   })
-  queue = job.catch(() => {})
-  return job
+  queue = result.catch(() => {})
+  return {
+    result,
+    cancel() {
+      if (cancelled) return
+      cancelled = true
+      if (running) resetEngine()
+    },
+  }
 }
 
 /** The most useful line of an FFmpeg log for an error message. */
@@ -185,11 +251,6 @@ defineLifecycle({
   label: 'ffmpeg',
   gc: (valid) => {
     for (const id of [...users]) if (!valid.has(id)) users.delete(id)
-    if (users.size === 0 && instance) {
-      instance.terminate()
-      instance = null
-      engine = null
-      status.state = 'idle'
-    }
+    if (users.size === 0 && instance) resetEngine()
   },
 })

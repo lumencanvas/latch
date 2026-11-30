@@ -6,7 +6,7 @@
  * and images are sent only when they change, at most one panel update at a time.
  */
 import { defineLifecycle } from '@/engine/nodeState'
-import { resourceAlive, resourceKey, resourceKeyAsync } from '@/services/flowOfNode'
+import { flowOfNode, resourceAlive, resourceKey, resourceKeyAsync } from '@/services/flowOfNode'
 
 type Lib = typeof import('@elgato-stream-deck/webhid')
 type Deck = Awaited<ReturnType<Lib['requestStreamDecks']>>[number]
@@ -69,6 +69,20 @@ async function adopt(key: string, deck: Deck): Promise<DeckHandle> {
   return h
 }
 
+/**
+ * Which node last chose a deck (flow id + node id, kept across reloads): after a reload only that
+ * node may reopen the already-allowed deck without a click, not whichever Stream Deck node runs
+ * first (which could be in a flow you just imported).
+ */
+const OWNER_KEY = 'latch:stream-deck-owner'
+const ownerId = (nodeId: string) => `${flowOfNode(nodeId) ?? ''}:${nodeId}`
+function readOwner(): string | null {
+  try { return localStorage.getItem(OWNER_KEY) } catch { return null }
+}
+function writeOwner(id: string): void {
+  try { localStorage.setItem(OWNER_KEY, id) } catch { /* private mode */ }
+}
+
 /** Ask for a deck (call inside a click). Null when cancelled. */
 export async function chooseDeck(nodeId: string): Promise<DeckHandle | null> {
   const key = await resourceKeyAsync(nodeId)
@@ -76,6 +90,7 @@ export async function chooseDeck(nodeId: string): Promise<DeckHandle | null> {
   const { requestStreamDecks } = await load()
   const found = await requestStreamDecks()
   if (!found.length) return null
+  writeOwner(ownerId(nodeId))
   return adopt(key, found[0])
 }
 
@@ -100,7 +115,7 @@ export function deckFor(nodeId: string): DeckHandle | null {
   const now = performance.now()
   // Only while no deck is open in this session at all: the library hands back new wrappers on each
   // call, so a deck another node already uses can't be told apart from a free one.
-  if (!reopening && hid && decks.size === 0 && now - lastReopen >= REOPEN_INTERVAL_MS) {
+  if (!reopening && hid && decks.size === 0 && readOwner() === ownerId(nodeId) && now - lastReopen >= REOPEN_INTERVAL_MS) {
     reopening = true
     lastReopen = now
     void load()

@@ -40,7 +40,8 @@ export function scopeFor(nodeId: string, scope: StoreScope): string | null {
 
 // ── Values ───────────────────────────────────────────────────────────────────
 
-const idOf = (scope: string, key: string) => `${scope}:${key}`
+/** A separator no flow id or name contains (`:` could: flow "a" + key "b:c" = flow "a:b" + key "c"). */
+const idOf = (scope: string, key: string) => `${scope}\u001f${key}`
 
 /**
  * Can this value be kept? Text, numbers, true/false, null, plain lists and objects of those (not

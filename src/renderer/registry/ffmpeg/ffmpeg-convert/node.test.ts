@@ -1,13 +1,17 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ jobs: [] as Array<{ args: string[]; resolve: (r: unknown) => void; reject: (e: unknown) => void }>, state: 'ready', progress: 1 }))
+const h = vi.hoisted(() => ({ jobs: [] as Array<{ args: string[]; resolve: (r: unknown) => void; reject: (e: unknown) => void; cancelled: boolean }>, state: 'ready', progress: 1 }))
 vi.mock('@/services/media/ffmpeg', async (orig) => ({
   ...(await orig<typeof import('@/services/media/ffmpeg')>()),
   useEngine: () => {},
   engineStatus: () => ({ state: h.state, progress: h.progress, error: null }),
   toBytes: async () => new Uint8Array([1, 2, 3]),
-  runJob: (_inputs: unknown, args: string[], _out: string, progress?: (p: number) => void) =>
-    new Promise((resolve, reject) => { progress?.(0.5); h.jobs.push({ args, resolve, reject }) }),
+  runJob: (_inputs: unknown, args: string[], _out: string, progress?: (p: number) => void) => {
+    const job = { args, resolve: (_r: unknown) => {}, reject: (_e: unknown) => {}, cancelled: false }
+    const result = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; progress?.(0.5) })
+    h.jobs.push(job)
+    return { result, cancel: () => { job.cancelled = true; job.reject(new Error('cancelled')) } }
+  },
 }))
 
 import spec from './node'
@@ -16,12 +20,16 @@ import { convertArgs } from './logic'
 import { extOf } from '../shared'
 import { lastError, parseProbe } from '@/services/media/ffmpeg'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+import { __setFlowsForTest } from '@/services/flowOfNode'
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
+
+const flows = { activeFlowId: 'A', flows: [{ id: 'A', nodes: ['c1', 'c2', 'c3', 'c4', 'c5', 't1'].map((id) => ({ id })) }] }
 
 beforeEach(() => {
   resetNodeState()
   Object.assign(h, { jobs: [], state: 'ready', progress: 1 })
+  __setFlowsForTest(flows)
 })
 
 describe('ffmpeg arguments and parsing', () => {
@@ -40,7 +48,7 @@ describe('ffmpeg arguments and parsing', () => {
   })
 
   it('names inputs by type, file name or URL', () => {
-    expect([extOf(new Blob([], { type: 'video/webm;codecs=vp9' })), extOf(new File([], 'clip.MOV')), extOf('blob:x'), extOf('https://a/b/song.mp3?x=1')]).toEqual(['webm', 'mov', 'bin', 'mp3'])
+    expect([extOf(new Blob([], { type: 'video/webm;codecs=vp9' })), extOf(new File([], 'clip.MOV')), extOf('blob:x'), extOf('https://a/b/song.mp3?x=1'), extOf('https://a/feed.php')]).toEqual(['webm', 'mov', 'bin', 'mp3', 'bin'])
   })
 })
 
@@ -64,7 +72,7 @@ describe('ffmpeg-convert (FFmpeg Convert)', () => {
     await runFrames(spec, [{ inputs: { source: 'a.webm' } }], 'c2')
     await runFrames(spec, [{ inputs: { source: 'b.webm' } }], 'c2')
     await flush()
-    h.jobs[0].resolve({ data: new Uint8Array([1]), log: [], exitCode: 0 }) // the old one finishes last
+    expect(h.jobs[0].cancelled).toBe(true) // superseded: stopped, not left running
     h.jobs[1].reject(new Error('Invalid data found when processing input'))
     await flush()
     const [o] = await runFrames(spec, [{ inputs: { source: 'b.webm' } }], 'c2')
@@ -77,6 +85,24 @@ describe('ffmpeg-convert (FFmpeg Convert)', () => {
     resetNodeState()
     expect(revoke).toHaveBeenCalled()
     revoke.mockRestore()
+  })
+
+  it('Stop cancels a running job; Play again with the same source reuses the result; Run forces a new run', async () => {
+    const src = new Blob(['x'], { type: 'video/webm' })
+    await runFrames(spec, [{ inputs: { source: src } }], 'c5')
+    await flush()
+    resetNodeState() // Stop mid-job
+    expect(h.jobs[0].cancelled).toBe(true)
+    await runFrames(spec, [{ inputs: { source: src } }], 'c5')
+    await flush()
+    h.jobs[1].resolve({ data: new Uint8Array([7]), log: [], exitCode: 0 })
+    await flush()
+    resetNodeState() // Stop after it finished
+    const [again] = await runFrames(spec, [{ inputs: { source: src } }], 'c5')
+    expect(h.jobs).toHaveLength(2) // no third run
+    expect((again.get('file') as Blob).size).toBe(1)
+    await runFrames(spec, [{ inputs: { source: src, run: 1 } }], 'c5')
+    expect(h.jobs).toHaveLength(3)
   })
 
   it('shows the first-use download as status, not as an error', async () => {

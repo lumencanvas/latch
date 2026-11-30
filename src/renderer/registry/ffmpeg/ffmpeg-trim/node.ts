@@ -1,7 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { engineStatus, runJob, toBytes, useEngine } from '@/services/media/ffmpeg'
+import { engineStatus, useEngine } from '@/services/media/ffmpeg'
 import { extOf, ffmpegOutputs, runFfmpegNode } from '../shared'
 import { FFMPEG_INPUTS, FFMPEG_OUTPUTS } from '../ffmpeg-convert/node'
 
@@ -47,13 +47,13 @@ const executor = (ctx: ExecutionContext) => {
   const start = ctx.num('start', 0)
   const end = ctx.num('end', 0)
   const exact = ctx.bool('exact', false)
-  const s = runFfmpegNode(ctx, async (src, progress) => {
-    const ext = extOf(src) === 'bin' ? 'mp4' : extOf(src)
-    const outExt = exact ? 'mp4' : ext
-    const input = `in.${ext}`
-    const output = `out.${outExt}`
-    const result = await runJob([{ name: input, data: await toBytes(src) }], trimArgs(input, output, start, end, exact), output, progress)
-    return { result, ext: outExt }
+  const s = runFfmpegNode(ctx, `${start}|${end}|${exact}`, (src) => {
+    const inExt = extOf(src)
+    // A stream-copy cut keeps the source's format; unknown sources and exact cuts become MP4.
+    const ext = exact || inExt === 'bin' ? 'mp4' : inExt
+    const input = `in.${inExt}`
+    const output = `out.${ext}`
+    return { input, output, ext, args: trimArgs(input, output, start, end, exact) }
   })
   const st = engineStatus()
   return new Map<string, unknown>(ffmpegOutputs(s, st.state, st.progress))

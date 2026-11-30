@@ -292,6 +292,8 @@ the maintainer's hands/ears: listed under each phase below.
   jsdelivr into Cache Storage on first use (~31 MB). Pickers now await the flows store
   (`resourceKeyAsync`), so the first button click after a reload works (found by the example).
   Next: Phase 5 (3D), or the rest of 4.8 (frames-to-video, command) if wanted.
+- **Third audit (2026-11-30): 10 fixes** (FFmpeg cancel/copy/verify, per-session flow tokens in
+  `resourceKey`, Choose-without-writing, Stream Deck owner); record at the end of the audit doc.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 

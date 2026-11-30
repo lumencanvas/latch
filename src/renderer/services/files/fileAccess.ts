@@ -191,6 +191,26 @@ export async function chooseAndSave(nodeId: string, blob: Blob, fileName: string
 }
 
 /**
+ * Pick where to save without writing anything yet (Choose file… before any Data): the file keeps
+ * what it had until the first Save. Needs saving in place; null when cancelled or unsupported.
+ */
+export async function chooseTarget(nodeId: string, fileName: string): Promise<SaveTarget | null> {
+  const key = await keyOf(nodeId)
+  const pick = (window as unknown as { showSaveFilePicker?: (o: { suggestedName: string }) => Promise<FileSystemFileHandle> }).showSaveFilePicker
+  if (!pick) return null
+  let handle: FileSystemFileHandle
+  try {
+    handle = await pick({ suggestedName: fileName })
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') return null
+    throw e
+  }
+  const t = { handle, name: handle.name }
+  targets.set(key, t)
+  return t
+}
+
+/**
  * Write `blob` to the file this node picked. With none picked: where saving in place exists it
  * asks for Choose file… (a download per Save would pop a save dialog each time on the desktop);
  * elsewhere it downloads. Resolves with the name written.

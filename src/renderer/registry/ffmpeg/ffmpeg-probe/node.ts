@@ -1,7 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { engineStatus, parseProbe, runJob, toBytes, useEngine } from '@/services/media/ffmpeg'
+import { engineStatus, parseProbe, useEngine } from '@/services/media/ffmpeg'
 import { extOf, ffmpegOutputs, runFfmpegNode } from '../shared'
 import { FFMPEG_INPUTS } from '../ffmpeg-convert/node'
 
@@ -42,13 +42,19 @@ const definition: NodeDefinition = {
 
 const executor = (ctx: ExecutionContext) => {
   useEngine(ctx.nodeId)
-  const s = runFfmpegNode(ctx, async (src) => {
+  const s = runFfmpegNode(ctx, 'probe', (src) => {
     const input = `in.${extOf(src)}`
     // FFmpeg describes its input before complaining that no output was given: read the log.
-    const result = await runJob([{ name: input, data: await toBytes(src) }], ['-hide_banner', '-i', input], null)
-    const info = parseProbe(result.log)
-    if (!info.duration && !info.video && !info.audio) throw new Error('not a video or sound file FFmpeg can read')
-    return { info }
+    return {
+      input,
+      output: null,
+      args: ['-hide_banner', '-i', input],
+      info: (log) => {
+        const info = parseProbe(log)
+        if (!info.duration && !info.video && !info.audio) throw new Error('not a video or sound file FFmpeg can read')
+        return info
+      },
+    }
   })
   const st = engineStatus()
   const out = new Map<string, unknown>(ffmpegOutputs(s, st.state, st.progress))

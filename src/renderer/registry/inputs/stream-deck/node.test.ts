@@ -40,8 +40,9 @@ beforeEach(() => {
 })
 
 describe('stream-deck (Stream Deck)', () => {
-  it('looks for an already-allowed deck now and then, not every frame', async () => {
+  it('looks for an already-allowed deck now and then, not every frame, and only for the node that chose it', async () => {
     let looks = 0
+    localStorage.setItem('latch:stream-deck-owner', 'A:d0')
     vi.stubGlobal('navigator', { hid: {} })
     const lib = await import('@elgato-stream-deck/webhid')
     const spy = vi.spyOn(lib, 'getStreamDecks').mockImplementation(async () => { looks++; return [] })
@@ -50,6 +51,10 @@ describe('stream-deck (Stream Deck)', () => {
       await flush()
     }
     expect(looks).toBe(1)
+    localStorage.setItem('latch:stream-deck-owner', 'A:someone-else')
+    __resetDecksForTest()
+    for (let i = 0; i < 3; i++) { await runFrames(spec, [{}], 'd0'); await flush() }
+    expect(looks).toBe(1) // not the owner: never reopens without a click
     spy.mockRestore()
     vi.unstubAllGlobals()
   })

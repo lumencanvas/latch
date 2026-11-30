@@ -40,11 +40,11 @@ describe('store (Store)', () => {
     const [other] = await runFrames(spec, [{ controls: { key: 'score' } }], 'n2')
     expect([other.get('value'), other.get('exists')]).toEqual([42, true])
     await flushStore()
-    expect(h.rows.get('flowA:score')?.value).toBe(42)
+    expect(h.rows.get('flowA\u001fscore')?.value).toBe(42)
   })
 
   it('reads what was remembered before a reload, and the first value seen is only a baseline', async () => {
-    h.rows.set('flowA:count', { id: 'flowA:count', value: 7 })
+    h.rows.set('flowA\u001fcount', { id: 'flowA\u001fcount', value: 7 })
     await settle('n3', { inputs: { value: 0 }, controls: { key: 'count' } }) // upstream restarted at 0
     const [o] = await runFrames(spec, [{ inputs: { value: 0 }, controls: { key: 'count' } }], 'n3')
     expect(o.get('value')).toBe(7)
@@ -57,7 +57,7 @@ describe('store (Store)', () => {
     await settle('n4', { controls: { key: 'k', scope: 'all' } })
     await runFrames(spec, [{ inputs: { value: { a: [1, 2] }, set: 1 }, controls: { key: 'k', scope: 'all' } }], 'n4')
     await flushStore()
-    expect(h.rows.has('*:k')).toBe(true)
+    expect(h.rows.has('*\u001fk')).toBe(true)
     const [cleared] = await runFrames(spec, [{ inputs: { clear: 1, set: 0 }, controls: { key: 'k', scope: 'all' } }], 'n4')
     expect(cleared.get('exists')).toBe(false)
     const [bad] = await runFrames(spec, [{ inputs: { value: new Map(), set: 1 }, controls: { key: 'k', scope: 'all' } }], 'n4')
@@ -77,7 +77,7 @@ describe('store (Store)', () => {
     await runFrames(spec, [{ inputs: { value: 9999 }, controls: { key: 'lfo' } }], 'n2')
     resetNodeState() // Stop
     await flush()
-    expect(h.rows.get('flowA:lfo')?.value).toBe(9999)
+    expect(h.rows.get('flowA\u001flfo')?.value).toBe(9999)
   })
 
   it('says when the remembered value has been read', async () => {
@@ -94,6 +94,6 @@ describe('store (Store)', () => {
     for (let v = 1; v <= 10; v++) await runFrames(spec, [{ inputs: { value: v / 10, set: 1 }, controls: { key: 'slider' } }, { inputs: { value: v / 10, set: 0 }, controls: { key: 'slider' } }], 'n1')
     await new Promise((r) => setTimeout(r, 260))
     expect(h.puts).toBe(1)
-    expect(h.rows.get('flowA:slider')?.value).toBe(1)
+    expect(h.rows.get('flowA\u001fslider')?.value).toBe(1)
   })
 })
