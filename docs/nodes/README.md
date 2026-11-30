@@ -23,9 +23,9 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
 | [Inputs](./inputs.md) | 18 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 1 | Final output and display nodes in LATCH. |
-| [Timing](./timing.md) | 18 | Time-based nodes, oscillators, and clock sources in LATCH. |
-| [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
-| [Logic](./logic.md) | 20 | Boolean and conditional logic operations in LATCH. |
+| [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
+| [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
+| [Logic](./logic.md) | 21 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 39 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 54 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 6 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 311 nodes in 19 categories.**
+**Total: 315 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -91,6 +91,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Cellular Rhythm](./timing.md#cellular-rhythm) | Rhythms that evolve by themselves: an elementary cellular automaton (Rule 30, 90, 110…) read as a step sequence (bellowsjs) |
 | [Chord](./timing.md#chord) | Harmony source — emits a chord as a MIDI note array (bellowsjs theory) |
 | [Chord Detect](./timing.md#chord-detect) | Names the chord in a set of notes (C, Dm7, F#m7b5…) and its Roman numeral in a key (bellowsjs theory) |
+| [Cue List](./timing.md#cue-list) | A timed list of cues for a show: each line gives a time, a name and a value. |
 | [Delay](./timing.md#delay) | Delays a value by specified time |
 | [Euclidean Rhythm](./timing.md#euclidean-rhythm) | Distribute N pulses evenly across M steps (Euclidean / Bjorklund pattern) |
 | [Interval](./timing.md#interval) | Fires at regular intervals |
@@ -99,6 +100,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Melody Walk](./timing.md#melody-walk) | Clock-driven random walk over scale degrees — a tonal, stepwise melody generator (bellowsjs) |
 | [Metronome](./timing.md#metronome) | Musical tempo source with beats and bars |
 | [Progression](./timing.md#progression) | Clock-driven, voice-led diatonic chord progression (bellowsjs) |
+| [Repeat](./timing.md#repeat) | Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each. |
 | [Scale Quantize](./timing.md#scale-quantize) | Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory) |
 | [Start](./timing.md#start) | Fires once when flow starts running |
 | [Step Sequencer](./timing.md#step-sequencer) | Step-based pattern sequencer for rhythm and automation |
@@ -117,6 +119,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Derivative](./math.md#derivative) | Rate of change of the input signal per second (velocity). |
 | [Divide](./math.md#divide) | Divide two numbers |
 | [Easing](./math.md#easing) | Shape a 0–1 value through an easing curve (ease in/out, back, elastic, bounce) |
+| [Histogram](./math.md#histogram) | Counts how often values fall in each range: the shape of a signal, and its most common value. |
 | [Integral](./math.md#integral) | Time-accumulated sum of the input (with optional clamping). |
 | [Lerp](./math.md#lerp) | Linear interpolation between two values |
 | [Map Range](./math.md#map-range) | Remap a value from one range to another |
@@ -145,6 +148,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Node | Description |
 |------|-------------|
 | [And](./logic.md#and) | Logical AND |
+| [Chance](./logic.md#chance) | On each trigger, roll the dice: fires Yes with the given probability, otherwise No. |
 | [Changed](./logic.md#changed) | Only output when value changes from previous |
 | [Coalesce](./logic.md#coalesce) | Return first non-null/undefined value |
 | [Compare](./logic.md#compare) | Compare two values |

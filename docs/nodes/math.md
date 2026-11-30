@@ -322,6 +322,57 @@ Maps a 0–1 input through a classic easing curve, giving motion character — a
 
 ---
 
+## Histogram
+
+Counts how often values fall in each range: the shape of a signal, and its most common value.
+
+### Info
+
+Sorts each value into bins and counts them: Even slices splits Min–Max into Count equal ranges; Whole numbers gives one bin per whole number. Counts is the list of tallies, Most common the value of the fullest bin. Window keeps only recent values, so the shape follows what is happening now. Sample on trigger counts only when Sample fires, e.g. once per note.
+
+**Tips:**
+- Feed notes in with Sample on trigger, then wire Counts into Random's Weights (Weighted kind): it plays new notes as often as yours occurred.
+- Brightness from Analyze Image with a Window of 300 shows how a scene's light has been spread over the last few seconds.
+
+**Works well with:** [Random](#random), [Analyze Image](./visual.md#analyze-image), [Monitor](./debug.md#monitor), [Audio Analyzer](./audio.md#audio-analyzer)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `histogram` |
+| **Icon** | `chart-column` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | histogram, histo, distribution, count, frequency, statistics, bins, mode, analyze chop, learn |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `number` | Value |
+| `trigger` | `trigger` | Sample: With Sample on trigger, counts the value only when this fires |
+| `reset` | `trigger` | Reset |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `counts` | `array` | Counts: How many values fell in each bin |
+| `mostCommon` | `number` | Most common: The value of the fullest bin (its whole number, or the middle of its range) |
+| `total` | `number` | Total: Values counted |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `even` | `even`, `whole` | Bins: Even: Count equal slices from Min to Max. Whole numbers: one bin per whole number from Min to Max. |
+| `bins` | `number` | `10` | 1 – 1024, step 1 | Count Shown when `mode` is `even`. |
+| `min` | `number` | `0` |  | Min |
+| `max` | `number` | `1` |  | Max |
+| `window` | `number` | `0` | 0 – 100000, step 1 | Window: Count only the last this-many values (0 = everything since start or Reset) |
+| `sample` | `select` | `every-frame` | `every-frame`, `on-trigger` | Sample |
+
+---
+
 ## Integral
 
 Time-accumulated sum of the input (with optional clamping).
@@ -804,7 +855,7 @@ Draws random numbers, every frame or on each Trigger. Kind picks how: Uniform gi
 - Shuffle on a Metronome plays every clip or note once before repeating any, like a DJ's shuffle.
 - Wire a Histogram's counts into Weights: Random then picks values as often as they turned up in the input.
 
-**Works well with:** [Metronome](./timing.md#metronome), `histogram`, `chance`, [Quantize](#quantize)
+**Works well with:** [Metronome](./timing.md#metronome), [Histogram](#histogram), [Chance](./logic.md#chance), [Quantize](#quantize)
 
 | Property | Value |
 |----------|-------|

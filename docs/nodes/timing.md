@@ -212,6 +212,59 @@ Listens to a set of notes (MIDI numbers, e.g. the held keys of a MIDI keyboard o
 
 ---
 
+## Cue List
+
+A timed list of cues for a show: each line gives a time, a name and a value.
+
+### Info
+
+Runs a show from a written list. Each line is a time, a name and a value, e.g. "0:08.0  drop  1"; when the playhead passes a cue, Value, Cue and Index switch to it and Cue fired fires. Play starts or resumes, Stop pauses, Go to jumps to a cue by number or name. Loop starts over at Length, or at the last cue.
+
+**Tips:**
+- Value into a Map Range or a crossfade to script the intensity of a piece.
+- Cue into a Switch or a Compare to change scenes by name.
+- Turn on Play on start for an installation that runs its script by itself.
+
+**Works well with:** [Switch](./logic.md#switch), [Compare](./logic.md#compare), [Map Range](./math.md#map-range), [Trigger](./inputs.md#trigger)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `cue-list` |
+| **Icon** | `list-video` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | cue, cues, qlist, timeline, show, sequence, script, score, schedule, automation, setlist |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `play` | `trigger` | Play: Starts from the beginning, or resumes after Stop |
+| `stop` | `trigger` | Stop: Pauses where it is |
+| `goto` | `any` | Go to: Jumps to a cue by its number (0 = first) or its name |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `any` | Value: The current cue's value: a number, or text |
+| `cue` | `string` | Cue: The current cue's name |
+| `index` | `number` | Index: The current cue's number, 0 for the first (-1 before it) |
+| `fired` | `trigger` | Cue fired: Fires as each cue starts |
+| `time` | `number` | Time: Seconds since the start |
+| `playing` | `boolean` | Playing |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `cues` | `text` | *(text, 5 lines)* |  | Cues: One cue per line: time (0:04.5 or 4.5), name, value. # starts a comment. |
+| `loop` | `toggle` | `false` |  | Loop |
+| `length` | `number` | `0` | 0 – …, step 0.1 | Length (s): Loop: start over after this many seconds (0 = at the last cue) Shown when `loop` is `true`. |
+| `autoplay` | `toggle` | `false` |  | Play on start: Start playing when the flow does |
+
+---
+
 ## Delay
 
 Delays a value by specified time
@@ -654,6 +707,57 @@ Generates a full harmonic progression and walks it one bar per clock trigger, em
 | `voiceLow` | `number` | `48` | 36 – 72, step 1 | Voice Low |
 | `voiceHigh` | `number` | `84` | 60 – 96, step 1 | Voice High |
 | `seed` | `number` | `0` | 0 – 9999, step 1 | Seed |
+
+---
+
+## Repeat
+
+Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each.
+
+### Info
+
+Each Trigger starts a burst: Repeat fires Count times, Spacing apart, sending 0, 1, 2… out of Index with each, then fires Done. A new Trigger mid-burst starts over; Stop ends it. Fires are at least two frames apart so each registers as its own trigger.
+
+**Tips:**
+- A drum hit through Repeat (Count 3, Spacing 60 ms) makes a ratchet or a flam.
+- Index into a Map Range or an array lookup steps through values during the burst.
+- Done into another node chains an action after the burst.
+
+**Works well with:** [Metronome](#metronome), [Chance](./logic.md#chance), [Counter](./code.md#counter), [Envelope (ADSR)](./audio.md#envelope-adsr)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `repeat` |
+| **Icon** | `repeat` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | repeat, burst, uzi, ratchet, roll, times, loop, stutter, flam |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger: Starts a burst (restarts one in progress) |
+| `stop` | `trigger` | Stop: Ends a burst early |
+| `count` | `number` | Count |
+| `spacing` | `number` | Spacing |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger: Fires Count times per burst |
+| `index` | `number` | Index: 0, 1, 2… for each fire in the burst |
+| `done` | `trigger` | Done: Fires once after the last |
+| `active` | `boolean` | Active: A burst is running |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `count` | `number` | `4` | 1 – 10000, step 1 | Count |
+| `spacing` | `number` | `100` | 0 – …, step 1 | Spacing: Time between fires, in the unit below |
+| `unit` | `select` | `ms` | `ms`, `frames` | Unit: Milliseconds, or frames. Fires are always at least 2 frames apart, so each one registers as its own trigger. |
 
 ---
 

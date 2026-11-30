@@ -58,6 +58,51 @@ Outputs true only when both inputs are true. This is the standard boolean AND op
 
 ---
 
+## Chance
+
+On each trigger, roll the dice: fires Yes with the given probability, otherwise No.
+
+### Info
+
+Each time Trigger fires, Chance rolls: with Probability 0.25, about one trigger in four comes out of Yes and the rest out of No. Use it to thin out a rhythm, add surprise to an installation, or split a stream of events two ways.
+
+**Tips:**
+- Metronome beat into Chance at 0.3, Yes into a drum: a sparse, ever-changing hi-hat.
+- Wire an LFO into Probability so the odds rise and fall over time.
+
+**Works well with:** [Metronome](./timing.md#metronome), [Random](./math.md#random), [Repeat](./timing.md#repeat), [Counter](./code.md#counter)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `chance` |
+| **Icon** | `dice-5` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | chance, probability, random, dice, maybe, decide, prob, coin, gate |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger |
+| `probability` | `number` | Probability: Overrides the control: 0 never, 1 always |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `yes` | `trigger` | Yes |
+| `no` | `trigger` | No |
+| `last` | `boolean` | Last roll: Whether the last roll came up Yes |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `probability` | `slider` | `0.5` | 0 – 1, step 0.01 | Probability |
+
+---
+
 ## Changed
 
 Only output when value changes from previous

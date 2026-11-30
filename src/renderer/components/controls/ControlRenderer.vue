@@ -218,6 +218,20 @@ onUnmounted(() => {
     @mousedown="onNumberMousedown($event, control)"
   >
 
+  <!-- Multi-line text (`props.multiline`), e.g. Cue List's cues: one entry per line -->
+  <textarea
+    v-else-if="control.type === 'text' && control.props?.multiline"
+    class="control-text control-textarea nowheel"
+    :class="ctxClass"
+    :aria-label="control.label"
+    :rows="(control.props?.rows as number) ?? 4"
+    spellcheck="false"
+    :value="(modelValue as string) ?? ''"
+    :placeholder="(control.props?.placeholder as string) ?? ''"
+    @input="emit('update', ($event.target as HTMLTextAreaElement).value)"
+    @mousedown="onControlMousedown"
+  />
+
   <!-- Text -->
   <input
     v-else-if="control.type === 'text'"
@@ -406,6 +420,14 @@ onUnmounted(() => {
   border: 1px solid var(--color-neutral-200);
   border-radius: 2px;
   background: var(--color-neutral-50);
+}
+
+.control-textarea {
+  width: 100%;
+  min-height: 3em;
+  line-height: 1.4;
+  white-space: pre;
+  resize: vertical;
 }
 
 .control-text.ctx-canvas:focus {
