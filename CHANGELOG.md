@@ -9,6 +9,10 @@
 - **Fix: with LATCH open in two tabs, Save no longer brings back flows deleted in the other tab** or
   overwrites its newer edits. Save (and saving after an import) now writes only the flows you changed
   in that tab.
+- **FFmpeg is checked before it runs:** the FFmpeg download (and the copy kept for offline use) must
+  match the exact published files, byte for byte, or it is refused. Stopping a flow while FFmpeg was
+  still downloading for the first time no longer leaves a second FFmpeg running in the background or
+  runs the cancelled job anyway, and download progress now shows on compressed connections too.
 - **Essentials first in the palette:** Inputs starts with Trigger, Audio Input, Knob and Webcam, and
   Outputs with Audio Output and Main Output, tinted in the section's colour and starred. A category
   lists its essentials with `essentials` in its metadata (drop-in categories too).

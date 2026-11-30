@@ -1,5 +1,25 @@
-import { describe, it, expect } from 'vitest'
-import { looksRight, toBytes } from '@/services/media/ffmpeg'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+
+// A stand-in FFmpeg whose load finishes when the test says so.
+const made: Array<{ terminated: boolean; execs: number }> = []
+const loads: Array<() => void> = []
+vi.mock('@ffmpeg/ffmpeg', () => ({
+  FFmpeg: class {
+    state = { terminated: false, execs: 0 }
+    constructor() { made.push(this.state) }
+    on() {}
+    load() { return new Promise<void>((resolve) => loads.push(resolve)) }
+    terminate() { this.state.terminated = true }
+    async exec() { this.state.execs++; return 0 }
+    async writeFile() {}
+    async readFile() { return new Uint8Array() }
+    async deleteFile() {}
+  },
+}))
+
+import { __setCoreFetchForTest, engineStatus, isPinnedCore, runJob, sha256Base64, toBytes, useEngine } from '@/services/media/ffmpeg'
+
+afterEach(() => __setCoreFetchForTest(null))
 
 describe('ffmpeg service', () => {
   it('copies byte inputs, so FFmpeg transferring them never empties the original', async () => {
@@ -11,11 +31,30 @@ describe('ffmpeg service', () => {
     expect((await toBytes(ab)).buffer).not.toBe(ab)
   })
 
-  it('accepts only a complete WebAssembly download, and refuses an HTML page', () => {
-    const wasm = new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 0, 0])
-    expect(looksRight(wasm, true, 10)).toBe(true)
-    expect(looksRight(wasm, true, 20)).toBe(false) // cut off
-    expect(looksRight(new TextEncoder().encode('<!doctype html><html>captive portal</html>'), true, 0)).toBe(false)
-    expect(looksRight(new TextEncoder().encode('<html>' + 'x'.repeat(200)), false, 0)).toBe(false)
+  it('runs only the pinned core files: a captive portal page, a cut-off or a changed file is refused', async () => {
+    expect(await sha256Base64(new TextEncoder().encode('abc'))).toBe('ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=')
+    expect(await isPinnedCore(new TextEncoder().encode('<!doctype html><html>captive portal</html>'), 'ffmpeg-core.js')).toBe(false)
+    expect(await isPinnedCore(new Uint8Array(111804), 'ffmpeg-core.js')).toBe(false) // right size, other bytes
+    expect(await isPinnedCore(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]), 'ffmpeg-core.wasm')).toBe(false)
+  })
+
+  it('a job cancelled while FFmpeg loads never runs, and that FFmpeg is stopped, not leaked', async () => {
+    __setCoreFetchForTest(async () => 'blob:core')
+    useEngine('node-1')
+    const first = runJob(async () => [], ['-version'], null)
+    const firstResult = first.result.then(() => 'ran', (e: Error) => e.message)
+    await vi.waitFor(() => expect(loads.length).toBe(1))
+    first.cancel() // Stop during the first download
+    loads[0]()
+    expect(await firstResult).toBe('cancelled')
+    expect(made[0]).toEqual({ terminated: true, execs: 0 })
+
+    const second = runJob(async () => [], ['-version'], null)
+    await vi.waitFor(() => expect(loads.length).toBe(2))
+    loads[1]()
+    expect((await second.result).exitCode).toBe(0)
+    expect(made[1]).toEqual({ terminated: false, execs: 1 })
+    expect(made).toHaveLength(2)
+    expect(engineStatus().state).toBe('ready') // a dropped load is not an error
   })
 })
