@@ -6,9 +6,30 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-01: 1.7.1 shipped, audited; 1.8.0 started (branch `release-1.8`, local)
+
+**Resume here.** 1.7.1 is live (PR #12, d244c79, tag `v1.7.1`). **Desktop release failed:** macOS
+notarization got HTTP 403 "A required agreement is missing or has expired": the maintainer must
+accept the Apple Developer agreement, then `gh run rerun 46535251551 --failed` (Linux/Windows built;
+no GitHub release page until it passes).
+- Audit: `docs/agents/AUDIT_2026-11-30_1.7.1.md` (one cold reviewer; 6 findings, all fixed). Two were
+  data loss from 1.7.1 (subflow from a self-contained selection never saved; edits during a save lost
+  their dirty flag). Those, with three small CONDUYT fixes, are on **`hotfix-1.7.2`** (from main,
+  version 1.7.2, gates green, not pushed): ship on the maintainer's word, then merge main into
+  `release-1.8` (CHANGELOG conflict: move the three entries under 1.7.2).
+- `release-1.8` (local): 6b36b38 per-node migration (`services/nodeMigrations.ts`, registry plugs
+  `nodeSpecs` in; file `version` and IndexedDB `nodeVersion` stamps; CLAUDE.md has the authoring
+  rule), 9fb1d07 audit fixes, c6dd411 Board data v2 (legacy guess only below v2), fe7602c cross-tab
+  sync (`services/crossTab.ts`; checked with two Chrome tabs).
+- Known edge: a flow reloaded from another tab doesn't re-sync this tab's Control Panel working set
+  (`syncControlPanelFromFlows` carries working-set entries over, which could re-add a removed
+  exposure). New flows from other tabs do sync.
+
+**Next:** 2.5 Scheduler, then 2.4 MIDI (roadmap §4, 1.8.0).
+
 ## 2026-11-30 (latest): 1.7.1 built on `post-1.7`, waiting for the go (local, not pushed)
 
-**Resume here.** The maintainer approved `plans/ROADMAP_2026-12.md` ("do whatever you think is
+**(Superseded by the entry above.)** The maintainer approved `plans/ROADMAP_2026-12.md` ("do whatever you think is
 best"); decisions taken are in its §6. **1.7.1 is ready**: version 1.7.1, CHANGELOG titled, gates
 green (typecheck, lint 0 errors, 3980 tests). To ship, on the maintainer's word only: push
 `post-1.7`, PR "Release 1.7.1", squash-merge (deploys latch.design), tag `v1.7.1` (desktop build).
