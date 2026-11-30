@@ -413,6 +413,58 @@ Uses Web MIDI API (`navigator.requestMIDIAccess()`). Listens to all connected MI
 
 ---
 
+## Mouse & Touch
+
+The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches.
+
+### Info
+
+Follows the mouse, a pen or your fingers. By default it reads the pointer over the output (Main Output's preview, the Control Panel tile, output windows), in 0–1 with the origin at the bottom left like shader positions; Whole window reads it anywhere. A pen also gives pressure and tilt, and every finger on a touch screen shows up in Touches.
+
+**Tips:**
+- X and Y into Shape Texture's position makes a shape follow your finger on the output.
+- Pressure into a brush size or an audio volume makes a pen expressive.
+- Click into a Counter or an Envelope for a tap-to-trigger control.
+
+**Works well with:** [Shape Texture](./visual.md#shape-texture), [Pixel At](./visual.md#pixel-at), [Envelope Editor](./audio.md#envelope-editor), [Map Range](./math.md#map-range)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `pointer` |
+| **Icon** | `mouse-pointer-2` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | mouse, touch, pointer, pen, stylus, multitouch, mouse in, panel chop, mousestate, hi, cursor |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `x` | `number` | X: 0–1 from the left |
+| `y` | `number` | Y: 0–1 from the bottom, like shader positions |
+| `down` | `boolean` | Down: A button, pen or finger is pressed |
+| `buttons` | `number` | Buttons: Pressed buttons: 1 left, 2 right, 4 middle, added together |
+| `wheel` | `number` | Wheel: Scrolled so far, in notches (down positive) |
+| `pressure` | `number` | Pressure: Pen or touch pressure, 0–1 (a mouse reports 0.5 while pressed) |
+| `tiltX` | `number` | Tilt X: Pen tilt left/right, degrees |
+| `tiltY` | `number` | Tilt Y: Pen tilt toward/away, degrees |
+| `pointerType` | `string` | Type: mouse, pen or touch |
+| `touches` | `array` | Touches: Every finger or pointer down, as [x, y] pairs |
+| `count` | `number` | Count: How many are down |
+| `click` | `trigger` | Click: Fires on each press |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `area` | `select` | `output` | `output`, `page` | Area: Where to read the pointer: over the output (Main Output, Control Panel, output windows) or anywhere in the window |
+
+---
+
 ## Slider
 
 Slider control (0-1)
