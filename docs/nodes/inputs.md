@@ -75,8 +75,9 @@ Reads the computer's clock every frame: hour, minute, second, date, and Day phas
 - Day phase into a Color Ramp tints an installation through the day.
 - Compare the hour with Sunset to switch a piece into night mode.
 - Minute tick into a Counter counts minutes; to fire at a set time, use Schedule.
+- Wire a Location node into Latitude and Longitude for sun times wherever the device is.
 
-**Works well with:** [Color Ramp](./visual.md#color-ramp), [Compare](./logic.md#compare), [Counter](./code.md#counter), [Map Range](./math.md#map-range)
+**Works well with:** [Color Ramp](./visual.md#color-ramp), [Compare](./logic.md#compare), [Counter](./code.md#counter), [Location](#location)
 
 | Property | Value |
 |----------|-------|
@@ -88,7 +89,10 @@ Reads the computer's clock every frame: hour, minute, second, date, and Day phas
 
 ### Inputs
 
-None.
+| Port | Type | Description |
+|------|------|-------------|
+| `latitude` | `number` | Latitude: Overrides the Latitude control |
+| `longitude` | `number` | Longitude: Overrides the Longitude control |
 
 ### Outputs
 
@@ -356,6 +360,52 @@ None.
 ### Implementation
 Uses a custom Vue component with rotary knob UI. Value is internally 0-1 but mapped to min/max range for output.
 <!-- /notes -->
+
+---
+
+## Location
+
+Where this device is: latitude, longitude and how accurate that is.
+
+### Info
+
+Reports where this device is while the flow plays. The browser asks permission the first time. Laptops place themselves from Wi-Fi to within tens or hundreds of metres; phones with Precise on use GPS. The position stays on this device. Not available in the desktop app.
+
+**Tips:**
+- Wire Latitude and Longitude into Clock's matching inputs (with Sunrise & sunset on) for sun times where you are.
+- Check Accuracy before trusting a small move: a new fix can jump by its accuracy.
+
+**Works well with:** [Clock](#clock), [Compare](./logic.md#compare), [Map Range](./math.md#map-range), [Monitor](./debug.md#monitor)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `location` |
+| **Icon** | `map-pin` |
+| **Version** | 1.0.0 |
+| **Platforms** | web |
+| **Tags** | location, gps, geolocation, latitude, longitude, map, where, position, place |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `latitude` | `number` | Latitude: Degrees, north positive |
+| `longitude` | `number` | Longitude: Degrees, east positive |
+| `accuracy` | `number` | Accuracy: Metres; the true spot is probably within this distance |
+| `altitude` | `number` | Altitude: Metres above sea level, where the device knows it (−1 if not) |
+| `speed` | `number` | Speed: Metres per second while moving, where the device knows it (−1 if not) |
+| `updated` | `trigger` | Updated: Fires on each new position |
+| `status` | `string` | Status: waiting, located, or why not |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `precise` | `toggle` | `false` |  | Precise: Use GPS where there is one: more accurate, uses more battery |
 
 ---
 

@@ -21,7 +21,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Category | Nodes | Description |
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
-| [Inputs](./inputs.md) | 17 | User-interactive input controls for creating values in LATCH flows. |
+| [Inputs](./inputs.md) | 18 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 1 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 18 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 29 | Mathematical operations on numeric values in LATCH. |
@@ -40,7 +40,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 
-**Total: 310 nodes in 19 categories.**
+**Total: 311 nodes in 19 categories.**
 
 ## Node Categories
 
@@ -65,6 +65,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Key Input](./inputs.md#key-input) | Arrow keys / WASD as X and Y axes, plus Space, Shift and a custom key: game controls from the keyboard |
 | [Keyboard](./inputs.md#keyboard) | Virtual piano keyboard for MIDI note input |
 | [Knob](./inputs.md#knob) | Rotary knob control (0-1) |
+| [Location](./inputs.md#location) | Where this device is: latitude, longitude and how accurate that is. |
 | [MIDI Input](./inputs.md#midi-input) | Receive MIDI messages from devices |
 | [Mouse & Touch](./inputs.md#mouse--touch) | The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches. |
 | [Phone Motion](./inputs.md#phone-motion) | How a phone or tablet is tilted, turned and shaken. |

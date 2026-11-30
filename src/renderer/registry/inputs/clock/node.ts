@@ -17,7 +17,11 @@ const definition: NodeDefinition = {
   description: 'The current time and date, sunrise and sunset, and a tick every second, minute and hour.',
   icon: 'clock',
   platforms: ['web', 'electron'],
-  inputs: [],
+  inputs: [
+    // Wire a Location node here for sunrise and sunset where the device is.
+    { id: 'latitude', type: 'number', label: 'Latitude', description: 'Overrides the Latitude control' },
+    { id: 'longitude', type: 'number', label: 'Longitude', description: 'Overrides the Longitude control' },
+  ],
   outputs: [
     { id: 'hour', type: 'number', label: 'Hour', description: '0–23' },
     { id: 'minute', type: 'number', label: 'Minute', description: '0–59' },
@@ -46,8 +50,9 @@ const definition: NodeDefinition = {
       'Day phase into a Color Ramp tints an installation through the day.',
       'Compare the hour with Sunset to switch a piece into night mode.',
       'Minute tick into a Counter counts minutes; to fire at a set time, use Schedule.',
+      'Wire a Location node into Latitude and Longitude for sun times wherever the device is.',
     ],
-    pairsWith: ['color-ramp', 'compare', 'counter', 'map-range'],
+    pairsWith: ['color-ramp', 'compare', 'counter', 'location'],
   },
 }
 

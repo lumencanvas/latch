@@ -106,7 +106,12 @@ One commit per finished item. Do NOT merge; merging deploys latch.design.
     testing cleanup.
   - Found, not fixed (existing): the Webcam node never stops its camera; Stop and delete leave
     the stream (and the camera light) on. Worth its own fix.
-  - Next: location, keep-awake toggle, then a 1.3 example, then 1.4.
+  - Location: web only (E3 reports geolocation false in Electron). Watches position while the
+    flow runs (the browser asks on first run, like Webcam); Precise restarts the watch with high
+    accuracy; cleared on Stop and delete. Clock gained `latitude`/`longitude` inputs, so Location
+    wires straight in. Chrome-checked with a stand-in `navigator.geolocation` (the real prompt is
+    yours to answer): Location → Clock gave Phoenix's 07:13 / 17:21.
+  - Next: keep-awake toggle on Main Output, then a 1.3 example, then 1.4.
 
 ## 2026-11-25 (later 156): Fit in node model selects; Electron check
 
