@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 377 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 378 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -154,6 +154,7 @@ the full reference.
 - `audio-compressor`: Dynamic-range compressor / limiter — tames peaks and evens out levels.
 - `audio-delay`: Add delay/echo effect
 - `audio-distortion`: Waveshaping distortion / overdrive.
+- `audio-duck`: Sidechain ducking: the music drops while another sound (a voice, a kick) plays.
 - `audio-features`: Measures how a sound sounds: bright or dark, tone or noise, and when each new hit lands.
 - `audio-noise`: White, pink or brown noise: a sound source for wind, surf, hi-hats and risers.
 - `audio-output`: Output audio to speakers

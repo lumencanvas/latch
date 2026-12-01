@@ -1805,6 +1805,55 @@ Adds harmonic distortion by waveshaping the signal. Amount controls how hard it 
 
 ---
 
+## Duck
+
+Sidechain ducking: the music drops while another sound (a voice, a kick) plays.
+
+### Info
+
+Turns the music down while another sound plays, and back up when it stops: a voice over a backing track, a DJ talking over a mix, or a kick drum that makes pads pump. Wire the music into Audio and the sound that should win into Key. Depth is how far the music drops, Threshold how loud the key must be, Release how quickly the music comes back.
+
+**Tips:**
+- For a voice over music, Depth 0.6–0.8 and Release 0.3 keep it natural.
+- For the pumping dance sound, key it with a kick, Depth 0.9 and Release 0.15.
+- Amount tells you how far it is ducked: wire it into a visual to make it pulse with the key.
+- The key is only listened to: send it to an Audio Output too if you want to hear it.
+
+**Works well with:** [Audio Input](./inputs.md#audio-input), [Audio Output](#audio-output), [Compressor](#compressor), [Mixer](#mixer), [Bellows Speak](#bellows-speak)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-duck` |
+| **Icon** | `chevrons-down` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | duck, ducking, sidechain, side-chain, pump, compressor, voice over, podcast, dynamics, audio, effect |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio: The music to duck |
+| `key` | `audio` | Key: The sound that pushes the music down (sidechain) |
+| `depth` | `number` | Depth: Overrides the Depth control, 0–1 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `amount` | `number` | Amount: How far it is ducked now, 0–1 |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `depth` | `slider` | `0.75` | 0 – 1, step 0.01 | Depth: How far the music drops: 0.5 halves it, 1 silences it |
+| `threshold` | `slider` | `-30` | -60 – 0, step 1 | Threshold (dB): How loud the key must be to start ducking; the full depth is 12 dB above |
+| `release` | `slider` | `0.2` | 0.01 – 2, step 0.01 | Release (s): How smoothly it follows the key: longer comes back slower |
+
+---
+
 ## Envelope (ADSR)
 
 ADSR amplitude envelope

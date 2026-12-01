@@ -26,7 +26,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Timing](./timing.md) | 24 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
-| [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
+| [Audio](./audio.md) | 50 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
@@ -42,7 +42,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 377 nodes in 21 categories.**
+**Total: 378 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -218,6 +218,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Compressor](./audio.md#compressor) | Dynamic-range compressor / limiter — tames peaks and evens out levels. |
 | [Delay](./audio.md#delay) | Add delay/echo effect |
 | [Distortion](./audio.md#distortion) | Waveshaping distortion / overdrive. |
+| [Duck](./audio.md#duck) | Sidechain ducking: the music drops while another sound (a voice, a kick) plays. |
 | [Envelope (ADSR)](./audio.md#envelope-adsr) | ADSR amplitude envelope |
 | [Envelope Editor](./audio.md#envelope-editor) | Visual ADSR envelope with draggable curve control points |
 | [Filter](./audio.md#filter) | Filter audio frequencies |

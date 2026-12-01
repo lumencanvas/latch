@@ -5,6 +5,9 @@
 - **New node: Timeline.** Up to four tracks, each a curve drawn over the timeline's length and scaled
   to its own range, played start to end (looped, backwards, or scrubbed from a number): fades, camera
   moves, cues, builds. Play, Stop, Restart and End for chaining. 377 nodes.
+- **New node: Duck.** Sidechain ducking: the music drops while another sound plays (a voice over a
+  backing track, a kick that makes pads pump), at audio rate, with Depth, Threshold and Release, and
+  an Amount output to drive visuals. 378 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow
