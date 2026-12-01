@@ -1,3 +1,4 @@
+import { hostsSubflow } from '@/engine/expandGraph'
 import { defineStore } from 'pinia'
 import { nanoid } from 'nanoid'
 import type { Node, Edge, XYPosition } from '@vue-flow/core'
@@ -527,7 +528,7 @@ export const useFlowsStore = defineStore('flows', {
             if (t === 'subflow-input' || t === 'subflow-output') parts.push(`${f.id}:${n.id}:${t}:${String(n.data.portId ?? '')}:${String(n.data.portName ?? '')}:${String(n.data.portType ?? '')}`)
           }
         }
-        for (const n of f.nodes) if (n.data?.nodeType === 'subflow') parts.push(`${f.id}/${n.id}>${String(n.data.subflowId ?? '')}`)
+        for (const n of f.nodes) if (hostsSubflow(n.data?.nodeType)) parts.push(`${f.id}/${n.id}>${String(n.data?.subflowId ?? '')}`)
       }
       return parts.join('|')
     },
@@ -1116,7 +1117,7 @@ export const useFlowsStore = defineStore('flows', {
       const found = new Map<string, FlowState>()
       const visit = (f: FlowState) => {
         for (const n of f.nodes) {
-          const id = n.data?.nodeType === 'subflow' ? n.data.subflowId : undefined
+          const id = hostsSubflow(n.data?.nodeType) ? n.data?.subflowId : undefined
           if (typeof id !== 'string' || id === flow.id || found.has(id)) continue
           const sub = this.flows.find((x) => x.id === id && x.isSubflow)
           if (!sub) continue
@@ -1307,11 +1308,14 @@ export const useFlowsStore = defineStore('flows', {
       const toPorts = (list: SubflowPort[]) => list.map((p) => ({ id: p.id, type: p.type || 'any', label: p.name }))
       for (const flow of this.flows) {
         for (const node of flow.nodes) {
-          if (node.data?.nodeType !== 'subflow') continue
+          if (!hostsSubflow(node.data?.nodeType)) continue
           const sub = typeof node.data.subflowId === 'string' ? this.flows.find((f) => f.id === node.data.subflowId && f.isSubflow) : undefined
           if (!sub) continue
           const ins = toPorts(sub.subflowInputs)
-          const outs = toPorts(sub.subflowOutputs)
+          // A Replicator's outputs are lists (one item a copy): typed any, so they reach list inputs.
+          const outs = node.data.nodeType === 'replicator'
+            ? sub.subflowOutputs.map((p) => ({ id: p.id, type: 'any', label: `${p.name} (list)` }))
+            : toPorts(sub.subflowOutputs)
           if (JSON.stringify(node.data._dynamicInputs ?? []) !== JSON.stringify(ins) || JSON.stringify(node.data._dynamicOutputs ?? []) !== JSON.stringify(outs)) {
             node.data = { ...node.data, _dynamicInputs: ins, _dynamicOutputs: outs }
             updated++
@@ -1739,7 +1743,7 @@ export const useFlowsStore = defineStore('flows', {
           if (newId.size) {
             for (const flow of importedFlows) {
               for (const n of flow.nodes) {
-                const id = n.data?.nodeType === 'subflow' ? newId.get(n.data.subflowId as string) : undefined
+                const id = hostsSubflow(n.data?.nodeType) ? newId.get(n.data?.subflowId as string) : undefined
                 if (id) n.data = { ...n.data, subflowId: id }
               }
             }

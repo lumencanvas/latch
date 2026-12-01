@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 374 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 376 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1161,7 +1161,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
-- **Subflows** (`subflows`): `subflow`, `subflow-input`, `subflow-output`
+- **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
@@ -8861,6 +8861,36 @@ Broadcasts a video or texture source to a CLASP relay room so other clients can 
   - The Stream Address field auto-fills when broadcasting starts. You can customize it to use a specific address.
 
 ## Subflows nodes (`subflows`)
+
+### `copy-index` (Copy Index)
+
+Put it inside a subflow that a Replicator runs: it tells each copy which one it is. Index counts from 0, Count is how many copies there are, and Fraction goes from 0 for the first to 1 for the last, handy for spreading copies out or shading them from one colour to another. Outside a Replicator it is copy 0 of 1.
+
+- Inputs: none
+- Outputs:
+  - `index` number: 0 for the first copy, 1 for the next …
+  - `count` number: How many copies there are
+  - `fraction` number: 0 for the first copy to 1 for the last
+- Tips:
+  - Index × spacing → Pos X lines the copies up in a row.
+  - Fraction into a Color Ramp shades the copies across a gradient.
+  - Fraction × 360 → an angle arranges them in a circle.
+
+### `replicator` (Replicator)
+
+Runs one of your subflows many times at once, each copy separately, with its own state: eight LFOs at different speeds, a row of lights, a field of shapes, a choir of voices. Inside the subflow, a Copy Index node says which copy it is (0, 1, 2 …) and Fraction (0 to 1 across the copies), so each one can be a little different. Wire a value into a port and every copy gets it; wire a list in and each copy takes its own item. Each output is a list of what every copy gave, ready for a Scene 3D, a Pack or anything that takes lists.
+
+- Inputs: none
+- Outputs: none
+- Controls:
+  - `subflowId` (select; default `""`; one of the id of a subflow in the same file (a flow with `"kind": "subflow"`)): The subflow every copy runs
+  - `count` (number; default `4`; 1 to 64): How many copies run (up to 64)
+  - `spread` (toggle; default `true`): A list wired into a port gives each copy one item (round again if there are more copies); off, every copy gets the whole list
+- Tips:
+  - Make the subflow first (select nodes, Ctrl+G), add a Copy Index inside, then pick it here.
+  - Copy Index → Math → a position or a colour: the copies spread out on their own.
+  - Wire Objects outputs straight into Scene 3D: it takes the whole list.
+  - Double-click the node to edit the subflow; every copy follows.
 
 ### `subflow` (Subflow)
 

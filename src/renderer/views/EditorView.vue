@@ -37,6 +37,7 @@ import { getCustomNodeLoader } from '@/services/customNodes'
 
 // Import node registry
 import { initializeNodeRegistry, nodeTypes } from '@/registry'
+import { hostsSubflow } from '@/engine/expandGraph'
 
 // History for undo/redo
 const { canUndo, canRedo, undo, redo, startBatch, endBatch } = useFlowHistory()
@@ -629,7 +630,7 @@ onPaneClick(() => {
 // Handle node click for inspection
 // Double-click a Subflow node to step into its subflow (the label has its own double-click).
 onNodeDoubleClick(({ node }) => {
-  const id = node.data?.nodeType === 'subflow' ? node.data.subflowId : undefined
+  const id = hostsSubflow(node.data?.nodeType) ? node.data.subflowId : undefined
   if (typeof id === 'string' && flowsStore.enterSubflow(id)) uiStore.clearSelection()
 })
 
@@ -1005,7 +1006,7 @@ function editSelectedSubflow() {
   const nodeId = uiStore.selectedNodes[0]
   const node = flowsStore.activeNodes.find(n => n.id === nodeId)
 
-  if (!node || node.data?.nodeType !== 'subflow') {
+  if (!node || !hostsSubflow(node.data?.nodeType)) {
     showConnectionError('Selected node is not a subflow')
     return
   }

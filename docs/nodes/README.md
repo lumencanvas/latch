@@ -36,13 +36,13 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
-| [Subflows](./subflows.md) | 3 | Create reusable node groups with custom inputs and outputs in LATCH. |
+| [Subflows](./subflows.md) | 5 | Create reusable node groups with custom inputs and outputs in LATCH. |
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 374 nodes in 21 categories.**
+**Total: 376 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -472,6 +472,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 | Node | Description |
 |------|-------------|
+| [Copy Index](./subflows.md#copy-index) | Inside a subflow a Replicator runs: which copy this is (0, 1, 2 …) and how far along (0 to 1). |
+| [Replicator](./subflows.md#replicator) | Runs a subflow many times at once: a row of lights, a field of shapes, a choir of voices. |
 | [Subflow](./subflows.md#subflow) | Runs one of your subflows as a single node: its Subflow Inputs and Outputs become this node's ports. |
 | [Subflow Input](./subflows.md#subflow-input) | Input port for a subflow |
 | [Subflow Output](./subflows.md#subflow-output) | Output port for a subflow |

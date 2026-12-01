@@ -5,6 +5,7 @@ import { getExecutionEngine } from '@/engine/ExecutionEngine'
 import { builtinExecutors } from '@/engine/executors'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { audioManager } from '@/services/audio/AudioManager'
+import { hostsSubflow } from '@/engine/expandGraph'
 
 /**
  * Composable for integrating the execution engine with the editor
@@ -102,7 +103,7 @@ export function useExecutionEngine() {
     const out: unknown[] = []
     const visit = (nodes: Array<{ data?: Record<string, unknown> }> | undefined) => {
       for (const n of nodes ?? []) {
-        const id = n.data?.nodeType === 'subflow' ? n.data.subflowId : undefined
+        const id = hostsSubflow(n.data?.nodeType) ? n.data?.subflowId : undefined
         if (typeof id !== 'string' || seen.has(id)) continue
         seen.add(id)
         const sub = flowsStore.getFlowById(id)
