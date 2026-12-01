@@ -132,7 +132,7 @@ file access tokens, Catch Errors, recorders, output surfaces. 1.7.0's own diff w
 | Flow export/import | done | `.latch` v2 (`services/fileFormat.ts`), Flows library (1.4.3), import trust prompt (1.3.0) |
 | Standalone runtime export | done on `release-1.10` (2026-12-01) | the player at `/play#…` (`src/renderer/player/`, `services/player/`), per decision 8′/8″ |
 | Example flows library | done | `data/flow-snippets-gallery.ts`, grouped examples (1.5.0) |
-| **Tutorial system** | **missing** | no tour/tutorial code; onboarding is the empty-canvas starters + Help |
+| Tutorial system | cheap form done on `release-1.10` (decision 14) | "Start here" examples carry `steps`, shown in a card on the canvas (`components/canvas/SnippetSteps.vue`); no guided tour |
 | User documentation | done | `docs/nodes/` (generated), `docs/LLM_REFERENCE.md`, llms.txt |
 | Landing page | done | latch.design |
 | CI multi-platform builds | done | `release.yml` matrix, macOS signed |
@@ -364,7 +364,7 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 11 | `pure` flags on data/string nodes | Held: only with the dirty-equivalence golden extended to those nodes first. |
 | 12 | Electron auto-update | Yes, from GitHub releases, in the maintenance track once releases are tagged regularly. |
 | 13 | Leftover dev-browser flows | Left alone: some may be the maintainer's. |
-| 14 | Tutorial system | The cheap form later (step notes on "Start here" examples); no guided tour. |
+| 14 | Tutorial system | The cheap form later (step notes on "Start here" examples); no guided tour. Built on `release-1.10`. |
 | 15 | Kenney kits / Characters category | No hosting of kits for now; a "Characters" drop-in category when Phase 6 starts (parity plan default). |
 | 16 | Shipping `release-1.9` (2026-12-01, maintainer: "decide what's best") | One release, **1.9.0**: roadmap 1.9.0 plus nearly all of 1.10.0 (both already reviewed) and the items below. Pushed and PR'd with CI and a Netlify preview; the merge waits for the maintainer to listen (the Workstation's sound changed and no one has heard it). Later releases renumber from 1.10. |
 | 17 | Two tabs, MIDI mappings (1.8.1 audit 9) | The tab used last applies them: a BroadcastChannel claim on focus, a lone tab claims, a closing owner hands on; focus moving to an output window keeps the owner (installations). Built (66d73e1). |

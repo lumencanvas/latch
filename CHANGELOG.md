@@ -12,6 +12,8 @@
   nodes stay off unless they choose Trust and run, passwords and keys are always left out, and the
   player keeps its own storage for each flow, apart from the viewer's library.
 - The import prompt (and the player) lists the websites a flow connects to.
+- "Start here" examples say what to try: a short numbered card beside the example once it's on the
+  canvas, until you close it.
 
 ## 1.9.0: subflows run, Replicator, 3D for creative coders, projection mapping, Workstation tracks, record motion; 376 nodes
 

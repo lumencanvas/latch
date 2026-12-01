@@ -28,6 +28,11 @@ export interface FlowSnippet {
   requires?: SnippetRequirement[]
   /** One line of setup the flow can't do for itself (e.g. pick a saved connection). */
   setup?: string
+  /**
+   * "Start here" examples: what to try once it's on the canvas (roadmap decision 14, the cheap form
+   * of a tutorial), shown in a card beside the flow until closed. Name controls by their labels.
+   */
+  steps?: string[]
   relatedNodes: string[]
   nodes: Array<{
     id: string
@@ -69,6 +74,12 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'An LFO, mapped to an angle, slowly turns a kaleidoscope over a plasma shader — modulation in five nodes',
     category: 'timing',
     persona: 'Start here',
+    steps: [
+      'Press Play at the top: the kaleidoscope turns.',
+      'On the LFO, raise Frequency (Hz): it turns faster.',
+      'Try another number of Segments on the Kaleidoscope FX, or another Preset on the Shader.',
+      'Drag from an output dot to an input dot to add a wire of your own.',
+    ],
     relatedNodes: ['lfo', 'map-range', 'shader', 'image-fx-kaleidoscope', 'main-output', 'monitor'],
     nodes: [
       { id: 'sn-1', type: 'shader', position: { x: 0, y: 0 }, data: { preset: 'plasma' } },
@@ -92,6 +103,10 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Watch a low-frequency oscillator sweep on a live scope — the basis of modulation',
     category: 'timing',
     persona: 'Start here',
+    steps: [
+      "Press Play: the Oscilloscope draws the LFO's wave.",
+      "Change the LFO's Waveform and Frequency (Hz) and watch the shape change.",
+    ],
     relatedNodes: ['lfo', 'oscilloscope'],
     nodes: [
       { id: 'sn-1', type: 'lfo', position: { x: 0, y: 0 }, data: { frequency: 0.5, waveform: 'sine' } },
@@ -107,6 +122,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'A Ramp climbs 0 to 1 every two seconds; an Edge fires each time it passes 0.9, and a Counter counts the laps',
     category: 'logic',
     persona: 'Start here',
+    steps: [
+      'Press Play: the Ramp climbs from 0 to 1, and Laps counts each time it passes 0.9.',
+      "Set the Ramp's Rate (Hz) to 2: the laps come four times as fast.",
+      "Change the Edge's Threshold and see when it fires.",
+    ],
     relatedNodes: ['ramp', 'edge', 'counter', 'monitor'],
     nodes: [
       { id: 'sn-1', type: 'ramp', position: { x: 0, y: 0 }, data: { mode: 'loop', rate: 0.5 } },
@@ -128,6 +148,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Drag the slider: a Compare decides whether the Switch passes the value or a fallback 0',
     category: 'logic',
     persona: 'Start here',
+    steps: [
+      'Press Play, then drag the Slider above and below 0.5.',
+      "The monitor shows the value while it's 0.5 or more, and 0 below.",
+      "Change the Compare's Op or B to move the line.",
+    ],
     relatedNodes: ['slider', 'compare', 'switch', 'constant', 'monitor'],
     nodes: [
       { id: 'sn-1', type: 'slider', position: { x: 0, y: 0 }, data: { value: 0.7 } },
@@ -972,6 +997,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'The smallest flow that makes a sound: press Play, then click the Trigger button to pluck a kalimba',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play at the top.',
+      "Click the Trigger's button: the kalimba plays.",
+      'Pick another Preset on the Bellows Instrument and click again.',
+    ],
     relatedNodes: ['trigger', 'bellows-instrument', 'audio-output'],
     nodes: [
       { id: 'sn-1', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
@@ -989,6 +1019,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Play an electric piano from the on-screen keys (or your computer keyboard), with a little reverb',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play.',
+      'Click the on-screen keys, or play the letter keys of your computer keyboard.',
+      'Pick another Preset on the Bellows Instrument.',
+    ],
     relatedNodes: ['keyboard', 'bellows-instrument', 'bellows-reverb', 'audio-output'],
     nodes: [
       { id: 'sn-1', type: 'keyboard', position: { x: 0, y: 0 }, data: {} },
@@ -1010,6 +1045,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Type a sentence, click Speak, and a physically modelled voice says it out loud',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play.',
+      'Type a sentence into the Textbox.',
+      "Click the Trigger's button to hear it; try the Speed and Pitch on Bellows Speak.",
+    ],
     relatedNodes: ['textbox', 'trigger', 'bellows-speak', 'audio-output'],
     nodes: [
       { id: 'sn-1', type: 'textbox', position: { x: 0, y: 0 }, data: { text: 'Hello! I am a voice made of physics, running in your browser.' } },
@@ -1029,6 +1069,10 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Talk, sing or clap and watch the sound as a spectrum and a waveform',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play, and allow the microphone when your browser asks.',
+      'Talk, sing or clap: the Equalizer shows the spectrum, the Oscilloscope the wave.',
+    ],
     requires: ['microphone'],
     relatedNodes: ['audio-input', 'equalizer', 'oscilloscope'],
     nodes: [
@@ -1047,6 +1091,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'A melody that writes itself: a random walk through a scale plays a vibraphone through a tape echo, forever different',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play: the melody starts by itself.',
+      "Change the Melody Walk's Scale or Root.",
+      "Speed it up or slow it down with the Metronome's BPM.",
+    ],
     relatedNodes: ['metronome', 'melody-walk', 'bellows-instrument', 'bellows-delay', 'audio-output'],
     nodes: [
       { id: 'sn-1', type: 'metronome', position: { x: 0, y: 0 }, data: { bpm: 100, subdivision: '1/2' } },

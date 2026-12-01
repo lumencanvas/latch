@@ -147,6 +147,8 @@ interface UIState {
   placingSnippetId: string | null
   /** Example flow to open in a new tab (nonce re-fires the same id). */
   openSnippetRequest: { id: string; nonce: number } | null
+  /** A "Start here" example's steps, shown beside the flow it went into until closed (decision 14). */
+  snippetSteps: { flowId: string; name: string; steps: string[] } | null
   /** Ask the editor to select a node and pan to it (nonce re-fires the same id). */
   focusNodeRequest: { id: string; nonce: number } | null
 
@@ -239,6 +241,7 @@ export const useUIStore = defineStore('ui', {
     nodeExplorerTab: 'nodes',
     placingSnippetId: null,
     openSnippetRequest: null,
+    snippetSteps: null,
     focusNodeRequest: null,
 
     // Add Bluetooth Device modal
@@ -332,6 +335,13 @@ export const useUIStore = defineStore('ui', {
     /** Select a node and pan the canvas to it. */
     requestFocusNode(id: string) {
       this.focusNodeRequest = { id, nonce: (this.focusNodeRequest?.nonce ?? 0) + 1 }
+    },
+    /** Show an example's steps beside flow `flowId` (nothing when it has none). */
+    showSnippetSteps(flowId: string | null, snippet: { name: string; steps?: string[] }) {
+      this.snippetSteps = flowId && snippet.steps?.length ? { flowId, name: snippet.name, steps: [...snippet.steps] } : null
+    },
+    dismissSnippetSteps() {
+      this.snippetSteps = null
     },
     /** Open an example flow as a new flow tab. */
     requestOpenSnippet(id: string) {

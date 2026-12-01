@@ -27,6 +27,7 @@ import FlowPreview from '@/components/preview/FlowPreview.vue'
 import AnimatedEdge from '@/components/edges/AnimatedEdge.vue'
 import WireSuggestionPopover, { type SuggestionItem } from '@/components/canvas/WireSuggestionPopover.vue'
 import SubflowBreadcrumb from '@/components/canvas/SubflowBreadcrumb.vue'
+import SnippetSteps from '@/components/canvas/SnippetSteps.vue'
 import { validateConnection, getPortType, areTypesCompatible } from '@/utils/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { setAgentEditorEnv } from '@/services/agentTools'
@@ -430,6 +431,7 @@ function insertStarterTemplate(snippetId: string) {
   if (nodeIds.length === 0) return
   endBatch(before, `Insert ${snippet.name}`)
   uiStore.selectNodes(nodeIds)
+  uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
   // The nodes are inserted at world coordinates that may fall outside the empty
   // canvas's viewport, so frame them — but only once Vue Flow has ingested the
   // v-model:nodes change and measured them (a bare nextTick fires too early, before
@@ -491,6 +493,7 @@ function placeSnippetAt(clientX: number, clientY: number) {
   if (nodeIds.length === 0) return
   endBatch(before, `Insert ${snippet.name}`)
   uiStore.selectNodes(nodeIds)
+  uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
 }
 
 function onPlaceMove(e: PointerEvent) { placePointer.value = { x: e.clientX, y: e.clientY } }
@@ -551,6 +554,7 @@ watch(
     const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
     const { nodeIds } = flowsStore.insertSubgraph(nodes, snippet.edges, { x: 0, y: 0 })
     if (nodeIds.length === 0) return
+    uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
     // Frame from the stored positions: with only-render-visible-elements, nodes outside the view
     // are never measured, so fitView would frame only what is already on screen.
     const xs = nodes.map((n) => n.position.x)
@@ -1142,6 +1146,7 @@ onUnmounted(() => {
       aria-live="polite"
     >{{ canvasAnnounce }}</span>
     <SubflowBreadcrumb />
+    <SnippetSteps />
     <VueFlow
       v-if="flowsStore.activeFlow"
       v-model:nodes="flowsStore.activeFlow.nodes"
