@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.8.1: MIDI learn and key mapping, MIDI files, 1.8.0 audit fixes; 361 nodes
+
 - **New nodes: MIDI File Player and MIDI File Recorder.** The player plays a .mid file (an asset or
   a URL) as the same outputs MIDI In gives, in time, at the file's tempo or your BPM, looped, one
   track or channel at a time, and can also play it on a MIDI device. The recorder records a MIDI
