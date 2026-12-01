@@ -11,6 +11,8 @@
   keeps its version, and the LLM reference gives each node's data version.
 - Tabs: a flow deleted in another tab no longer comes back when that tab saved it a moment before,
   and a flow you deleted that another tab kept (it had unsaved edits) comes back with a note saying so.
+- Schedule at sunrise/sunset: with an offset that crosses midnight, Days now applies to the day it
+  fires, and a sunset shifted past midnight still fires that night.
 
 ## 1.8.0: Schedule, MIDI devices and clock, tabs in step, safer saves; 359 nodes
 

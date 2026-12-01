@@ -61,10 +61,11 @@ export function nextTime(spec: ScheduleSpec, from: Date): Date | null {
   const mo = from.getMonth()
   const da = from.getDate()
   const span = spec.mode === 'time' ? 8 : SUN_SEARCH_DAYS
-  for (let i = 0; i < span; i++) {
+  // A sun time shifted by up to 12 h can land on the next day, so yesterday's may fire today.
+  for (let i = spec.mode === 'sun' ? -1 : 0; i < span; i++) {
     const day = new Date(y, mo, da + i, 12)
-    if (!dayAllowed(day, spec.days)) continue
     if (spec.mode === 'time') {
+      if (!dayAllowed(day, spec.days)) continue
       for (const t of spec.times) {
         const at = new Date(y, mo, da + i, Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60)
         if (at > from) return at
@@ -74,7 +75,8 @@ export function nextTime(spec: ScheduleSpec, from: Date): Date | null {
       if (!ev) continue
       // To the minute: sun times aren't more accurate than that, and "today 16:50" reads better.
       const at = new Date(Math.round((ev.getTime() + spec.offsetMin * 60_000) / 60_000) * 60_000)
-      if (at > from) return at
+      // Days is about the day it fires, which a large offset can move off the sun event's day.
+      if (at > from && dayAllowed(at, spec.days)) return at
     }
   }
   return null
