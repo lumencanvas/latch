@@ -618,6 +618,23 @@ export const useUIStore = defineStore('ui', {
     },
 
     /**
+     * A flow was replaced by another tab's saved copy: its panel entries come from that copy only.
+     * Carrying this tab's old entries over (as `syncControlPanelFromFlows` does) would write them
+     * back and the two tabs would undo each other's changes.
+     */
+    replaceControlPanelForFlow(flow: { nodes: ReadonlyArray<{ id: string }>; controlPanel?: { exposed?: ExposedControl[]; layout?: ControlLayout[] } }) {
+      const ids = new Set(flow.nodes.map((n) => n.id))
+      this.exposedControls = [
+        ...this.exposedControls.filter((c) => !ids.has(c.nodeId)),
+        ...(flow.controlPanel?.exposed ?? []).map((c) => ({ ...c })),
+      ]
+      this.controlPanelLayout = [
+        ...this.controlPanelLayout.filter((l) => !ids.has(tileNodeId(l.nodeId))),
+        ...(flow.controlPanel?.layout ?? []).map((l) => ({ ...l })),
+      ]
+    },
+
+    /**
      * Record that the old localStorage panel entries now live in saved flows, so they aren't
      * merged again. Call only after those flows were saved. The old keys stay for older builds.
      */

@@ -629,6 +629,14 @@ describe('Flows Store', () => {
       return { store, ext, a, b, sink }
     }
 
+    it('marks a self-contained subflow as changed, so Save writes it (no boundary ports to do it)', () => {
+      const { store, a, b } = buildGraph()
+      store.addEdge(a!.id, 'result', b!.id, 'gate')
+      const lone = store.addNode('lfo', { x: 0, y: 300 })!
+      const { subflow } = store.createSubflowFromSelection([lone.id], 'Lone')!
+      expect(subflow.dirty).toBe(true)
+    })
+
     it('extracts selected nodes into a subflow instance with boundary ports', () => {
       const { store, ext, a, b, sink } = buildGraph()
 

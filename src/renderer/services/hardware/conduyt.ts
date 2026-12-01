@@ -232,6 +232,16 @@ export function decodeDatastream(ds: Pick<DatastreamInfo, 'type' | 'index'>, pay
 /** The longest Stop waits for queued cleanup commands before closing the port. */
 export const CLOSE_DRAIN_MS = 1500
 
+/**
+ * A value the firmware pushed (DS_EVENT): `[index, value]`. Firmware 1.0 only writes float32,
+ * int32, bool or bytes, so an 8- or 16-bit integer stream arrives as an int32.
+ */
+export function decodePushedDatastream(ds: Pick<DatastreamInfo, 'type' | 'index'>, payload: Uint8Array): DatastreamValue {
+  const raw = payload.subarray(1)
+  if (ds.type >= 2 && ds.type <= 6 && raw.length === 4) return new DataView(raw.buffer, raw.byteOffset, 4).getInt32(0, true)
+  return decodeDatastream(ds, payload)
+}
+
 /** Connect to the node's chosen port. Throws when no port was chosen. */
 export function openBoard(nodeId: string, baudRate: number): Board {
   const key = resourceKey(nodeId)
@@ -332,7 +342,10 @@ export function openBoard(nodeId: string, baudRate: number): Board {
         const v = w.mode === 'analog' ? await d.pin(w.pin).analogRead() : await d.pin(w.pin).digitalRead()
         if (watches.get(owner)?.token !== token) return
         w.value = v
-        if (w.error) w.error = ''
+        if (w.error) {
+          if (owner === 'legacy' && board.error === w.error) board.error = null
+          w.error = ''
+        }
       }, (m) => readFailed(owner, token, m))
     }
     pollTimer = setTimeout(poll, 25)
@@ -371,7 +384,7 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       })
       d.on(EVT_DS_EVENT, (pkt) => {
         const ds = board.datastreams.find((x) => x.index === pkt.payload[0])
-        if (ds && !closed) pushed.set(ds.name, { value: decodeDatastream(ds, pkt.payload), seq: ++pushSeq })
+        if (ds && !closed) pushed.set(ds.name, { value: decodePushedDatastream(ds, pkt.payload), seq: ++pushSeq })
       })
       board.status = 'connected'
       if (watches.size && !pollTimer) poll()
@@ -405,6 +418,8 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       if (device && !pollTimer) poll()
     },
     unwatch(owner) {
+      const w = watches.get(owner)
+      if (owner === 'legacy' && w?.error && board.error === w.error) board.error = null
       watches.delete(owner)
       waiting.delete(`in:${owner}`)
     },

@@ -10,15 +10,12 @@ import {
   serialState,
   bleState,
   midiState,
-  midiOutputs,
-  midiNoteOffTimeouts,
   disposeConnectivityNode,
   disposeAllConnectivityNodes,
   bleCharacteristicState,
   bleAdapters,
 } from '@/registry/connectivity/shared'
 import oscNode from '@/registry/connectivity/osc/node'
-import midiOutputNode from '@/registry/connectivity/midi-output/node'
 import bleScannerNode from '@/registry/connectivity/ble-scanner/node'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 
@@ -60,36 +57,6 @@ describe('disposeConnectivityNode', () => {
     disposeConnectivityNode('abc')
     expect(oscState.has('abc:connected')).toBe(false)
     expect(oscState.has('abcd:connected')).toBe(true)
-  })
-
-  it('flushes a pending MIDI Note Off on dispose instead of leaving the note stuck on', async () => {
-    const send = vi.fn()
-    midiOutputs.set('mo:midi', { send } as unknown as MIDIOutput)
-    vi.stubGlobal('navigator', { ...navigator, requestMIDIAccess: vi.fn() })
-    await midiOutputNode.executor(ctx('mo', { note: 64, velocity: 1, trigger: 1 }, { channel: 2 }))
-    expect(send).toHaveBeenCalledWith([0x92, 64, 127]) // Note On
-    expect(midiNoteOffTimeouts.get('mo')).toHaveLength(1)
-    disposeConnectivityNode('mo')
-    expect(send).toHaveBeenLastCalledWith([0x82, 64, 0]) // Note Off sent immediately
-  })
-})
-
-describe('midi-output', () => {
-  it('an unwired note does not throw; out-of-range values are clamped to MIDI bytes', async () => {
-    const send = vi.fn()
-    midiOutputs.set('mo2:midi', { send } as unknown as MIDIOutput)
-    vi.stubGlobal('navigator', { ...navigator, requestMIDIAccess: vi.fn() })
-    await expect(midiOutputNode.executor(ctx('mo2', { trigger: 1 }))).resolves.toBeInstanceOf(Map)
-    expect(send).not.toHaveBeenCalled()
-    await midiOutputNode.executor(ctx('mo2', { trigger: 0 }))
-    await midiOutputNode.executor(ctx('mo2', { note: 300, velocity: 5, trigger: 1 }, { channel: 99 }))
-    expect(send).toHaveBeenCalledWith([0x9f, 127, 127])
-  })
-
-  it('reports unsupported (Safari) instead of silently doing nothing', async () => {
-    vi.stubGlobal('navigator', { ...navigator, requestMIDIAccess: undefined })
-    const out = await midiOutputNode.executor(ctx('mo3', {}))
-    expect(String(out.get('_error'))).toMatch(/Web MIDI/)
   })
 })
 

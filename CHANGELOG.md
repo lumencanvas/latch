@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+## 1.8.0: Schedule, MIDI devices and clock, tabs in step, safer saves; 359 nodes
+
+- A flow reloaded from another tab now also takes that tab's Control Panel for it (and drops its
+  undo history here), so two tabs no longer undo each other's exposed controls.
+- Wire suggestions and keyboard wiring no longer offer ports a node's current mode hides.
+- **New node: MIDI Clock.** Follows the tempo and Start/Stop of a DAW, drum machine or DJ software
+  (BPM, Beat, Beat #, Phase; wire it into a Metronome to keep LATCH's patterns in time), or sends
+  MIDI clock at its BPM, timed ahead for steady timing and kept running with the window hidden.
+- **MIDI In and MIDI Out choose their device** (or listen to every input / send to the first
+  output), follow it when it's unplugged and plugged back, and any number of nodes can share one
+  controller. **MIDI In** gains a Note hit trigger and a Messages choice that adds pitch bend,
+  program change, aftertouch, held notes or everything. **MIDI Out** sends notes (from Send for a
+  Length, or held by Gate), CC, pitch bend, program change and aftertouch; a note can no longer be
+  left hanging by Stop, by changing Channel or Device, or by switching what it sends.
+- Nodes with modes can show only the ports the current mode uses (a wired port always shows). The
+  CONDUYT Board's five built-in-pin ports now show only with Built-in pins on.
+- **New node: Schedule.** Fires at set times while the flow plays: every day at one or more times
+  (weekdays or weekends only if you like), at sunrise or sunset shifted by minutes, or on a cron
+  pattern. It shows when it fires next, has a Fire now button to try it, and keeps firing with the
+  window hidden (holding LATCH awake only around each time). New example: **Hourly Chime**.
+- **Tabs stay in step:** with LATCH open in several tabs or windows, a flow saved, renamed, added or
+  deleted in one shows up in the others straight away. A tab with unsaved changes to that flow keeps
+  them and says so.
+- **Fix: a subflow made from nodes with no wires leaving the selection was never saved**, so after a
+  reload its instance pointed at nothing (1.7.1 saves only changed flows, and the new subflow wasn't
+  marked as changed).
+- **Fix: an edit made while a save was being written could be lost on reload.** A failed save also
+  keeps the flow marked as changed now.
+- CONDUYT: Datastream decodes 8- and 16-bit values the firmware sends by itself; a built-in-pin read
+  error on the Board node clears once the pin reads or Built-in pins is off; NeoPixel sends brightness
+  and colours together, so a slow link can't apply them in the wrong order.
+- **Nodes can now change their settings between versions without breaking saved flows:** each node
+  is saved with its data version, and older flows (from a file or from this browser) are upgraded
+  as they open.
+
 ## 1.7.1: security and data fixes, CONDUYT fixes, palette essentials
 
 - **Security fix: scenes and presets can no longer change code.** A flow file opened with code

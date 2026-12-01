@@ -3,6 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { boardPort, chooseBoardPort, openBoard, toColors, type Board } from '@/services/hardware/conduyt'
+import { BOARD_EXPLICIT_VERSION } from '@/utils/legacyNodeData'
 
 /** Per node: the open connection (closed on Stop and delete; the chosen port stays for the session). */
 export const conduytState = defineNodeState<{ board: Board | null; baud: number; erroredAt: number }>({
@@ -22,10 +23,11 @@ const definition: NodeDefinition = {
   icon: 'cpu',
   platforms: ['web', 'electron'],
   requires: ['serial'],
+  // The built-in pins' ports show only with Built-in pins on (or while wired: older flows).
   inputs: [
-    { id: 'out', type: 'number', label: 'Output', description: 'Value for the output pin: on/off (digital) or 0–255 (PWM)' },
-    { id: 'angle', type: 'number', label: 'Servo angle', description: '0–180 degrees' },
-    { id: 'colors', type: 'any', label: 'Pixel colors', description: 'One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values' },
+    { id: 'out', type: 'number', label: 'Output', description: 'Value for the output pin: on/off (digital) or 0–255 (PWM)', when: LEGACY },
+    { id: 'angle', type: 'number', label: 'Servo angle', description: '0–180 degrees', when: LEGACY },
+    { id: 'colors', type: 'any', label: 'Pixel colors', description: 'One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values', when: LEGACY },
   ],
   outputs: [
     { id: 'device', type: 'device', label: 'Board', description: 'Wire into the CONDUYT pin and module nodes (Digital Out, Analog In, Servo, NeoPixel …)' },
@@ -34,8 +36,8 @@ const definition: NodeDefinition = {
     { id: 'modules', type: 'array', label: 'Modules', description: 'What the firmware can drive (servo, neopixel …)' },
     { id: 'datastreams', type: 'array', label: 'Datastreams', description: 'Named values the firmware declares (for the Datastream node)' },
     { id: 'error', type: 'string', label: 'Error' },
-    { id: 'in', type: 'number', label: 'Input', description: 'Built-in pins (older flows): the input pin, 0/1 digital, 0–1023 analog' },
-    { id: 'inNorm', type: 'number', label: 'Input 0–1', description: 'Built-in pins (older flows): analog input scaled to 0–1' },
+    { id: 'in', type: 'number', label: 'Input', description: 'Built-in pins (older flows): the input pin, 0/1 digital, 0–1023 analog', when: LEGACY },
+    { id: 'inNorm', type: 'number', label: 'Input 0–1', description: 'Built-in pins (older flows): analog input scaled to 0–1', when: LEGACY },
   ],
   controls: [
     { id: 'baudRate', type: 'select', label: 'Baud rate', default: 115200, props: { options: [9600, 57600, 115200, 230400, 460800] } },
@@ -122,6 +124,8 @@ const executor = (ctx: ExecutionContext) => {
 export default defineNode({
   definition,
   executor,
+  // 2: saved with an explicit `legacyPins` (utils/legacyNodeData.ts decides it only below 2).
+  version: BOARD_EXPLICIT_VERSION,
   // Saved flows from before the CONDUYT category get `legacyPins` from their wires when they load
   // (utils/legacyNodeData.ts): saved data has no version, so a migrate() here could never tell.
   actions: {

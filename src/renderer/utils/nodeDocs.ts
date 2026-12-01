@@ -92,7 +92,7 @@ function rangeOf(control: ControlDefinition): string {
   return typeof p.step === 'number' ? `${span}, step ${p.step}` : span
 }
 
-function whenOf(control: ControlDefinition): string {
+function whenOf(control: Pick<ControlDefinition, 'when' | 'visibleWhen'>): string {
   const parts: string[] = []
   for (const [key, cond] of Object.entries(control.when ?? {})) {
     if (cond && typeof cond === 'object') {
@@ -114,7 +114,7 @@ function portTable(ports: readonly PortDefinition[]): string {
   const rows = ports.map((p) => {
     const desc = p.description && p.description !== p.label ? `${p.label}: ${p.description}` : p.label
     const extra = [p.required ? 'required' : '', p.multiple ? 'accepts several wires' : ''].filter(Boolean).join(', ')
-    return `| \`${p.id}\` | \`${p.type}\` | ${cell(desc + (extra ? ` (${extra})` : ''))} |`
+    return `| \`${p.id}\` | \`${p.type}\` | ${cell(desc + (extra ? ` (${extra})` : '') + whenOf(p))} |`
   })
   return ['| Port | Type | Description |', '|------|------|-------------|', ...rows].join('\n')
 }

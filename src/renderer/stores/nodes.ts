@@ -77,6 +77,12 @@ export interface PortDefinition {
   required?: boolean
   multiple?: boolean
   default?: unknown
+  /**
+   * Show the port only when these sibling control values match (as a control's `when`), so a node
+   * with modes shows only the ports the current mode uses. A wired port always shows, so no wire
+   * is ever left without its end. The engine reads and writes every port either way.
+   */
+  when?: WhenSchema
 }
 
 /**

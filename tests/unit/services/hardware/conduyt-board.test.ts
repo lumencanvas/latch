@@ -30,7 +30,7 @@ vi.mock('conduyt-js', () => {
 })
 vi.mock('conduyt-js/transports/web-serial', () => ({ WebSerialTransport: class { async disconnect() {} } }))
 
-import { CLOSE_DRAIN_MS, chooseBoardPort, explainReadError, moduleReplyData, openBoard, pinRanges, stepperArrival } from '@/services/hardware/conduyt'
+import { CLOSE_DRAIN_MS, chooseBoardPort, decodePushedDatastream, explainReadError, moduleReplyData, openBoard, pinRanges, stepperArrival } from '@/services/hardware/conduyt'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 
 const flows = { activeFlowId: 'A', flows: [{ id: 'A', nodes: ['b1', 'b2', 'b3', 'b4'].map((id) => ({ id })) }] }
@@ -66,6 +66,13 @@ describe('CONDUYT replies and events (firmware 1.0)', () => {
     expect(stepperArrival(new Uint8Array([5, 0x01, 1, 0, 0, 0]), 2)).toBeNull() // another module
   })
 
+  it('decodes pushed values as the firmware writes them (integers always as int32)', () => {
+    const int32 = (idx: number, v: number) => { const b = new Uint8Array(5); b[0] = idx; new DataView(b.buffer).setInt32(1, v, true); return b }
+    expect(decodePushedDatastream({ type: 3, index: 2 }, int32(2, 200))).toBe(200) // UINT8 stream
+    expect(decodePushedDatastream({ type: 4, index: 0 }, int32(0, -300))).toBe(-300) // INT16 stream
+    expect(decodePushedDatastream({ type: 1, index: 1 }, new Uint8Array([1, 1]))).toBe(true)
+  })
+
   it("explains an analog read the board refused, naming the pins that can", () => {
     expect(pinRanges([14, 15, 16, 17, 18, 19, 26, 27])).toBe('14–19, 26, 27')
     const refused = 'that pin cannot do this (check digital, PWM or analog)'
@@ -86,6 +93,11 @@ describe('a connected CONDUYT board', () => {
     board.watch('n1', '14', 'analog')
     await vi.waitFor(() => expect(board.value('n1')).toBe(512))
     expect(board.readError('n1')).toBe('')
+    // Built-in pins (the Board node's own read): the error shows on the Board, and clears.
+    board.setInput('A0', 'analog')
+    await vi.waitFor(() => expect(board.error).toMatch(/^A0 is read as pin 0/))
+    board.setInput('', 'analog')
+    expect(board.error).toBeNull()
     await board.close()
   })
 

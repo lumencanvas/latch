@@ -27,3 +27,10 @@ export function sunTimes(date: Date, latitude: number, longitude: number): SunTi
   }
   return cached
 }
+
+/** The moment of `event` on the local day of `date`, or null where the sun doesn't rise or set that day. */
+export function sunEventAt(date: Date, latitude: number, longitude: number, event: 'sunrise' | 'sunset'): Date | null {
+  const noon = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12)
+  const at = getTimes(noon, latitude, longitude)[event]
+  return at && !Number.isNaN(at.getTime()) ? at : null
+}

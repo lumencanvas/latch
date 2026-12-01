@@ -18,7 +18,7 @@
 
 Node-based creative flow programming environment ("Live Art Tool for Creative
 Humans"). Vue 3 + TypeScript + Vite, packaged for web and desktop (Electron
-Forge). 357 nodes across 21 categories (2026-11-30; `docs/nodes/README.md` has the live list). Targets creative coders, VJs,
+Forge). 359 nodes across 21 categories (2026-12-01; `docs/nodes/README.md` has the live list). Targets creative coders, VJs,
 installation artists, hardware hackers, IoT makers.
 
 Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders),
@@ -60,6 +60,9 @@ npm run docs:llm     # regenerate docs/LLM_REFERENCE.md + public/llms*.txt
 
 - Match surrounding code style. Per-node state goes in `defineNodeState` (its `dispose` runs on
   Stop and on delete) — resource leaks have been a recurring bug class here.
+- Changing what a node saves (renaming or removing a control, changing a value's meaning or a
+  default): bump the spec's `version` and add `migrate(data, from)` in its `node.ts`. Both load
+  paths (file import, IndexedDB restore) run it; see `services/nodeMigrations.ts`.
 - Run `npm run typecheck` before declaring work done. Pre-existing `.vue` module
   resolution warnings are expected; don't chase them.
 - Never assume — read the actual implementation or verify with research before

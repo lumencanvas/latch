@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 357 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 359 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1148,7 +1148,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
 - **Outputs** (`outputs`): `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
-- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
+- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
@@ -1471,26 +1471,35 @@ Needs permission to use the device's location (browser only). Browser only (not 
 
 ### `midi-input` (MIDI Input)
 
-Receives MIDI messages from connected hardware or virtual MIDI devices. Outputs include note number, velocity, note on/off state, and control change values. Set the channel to -1 to listen on all channels at once.
+Receives MIDI from keyboards, pad controllers, knob boxes and other software. Notes give Note, Velocity, Note On and a Note hit trigger; knobs and faders give CC Number and CC Value. Messages adds pitch bend, program change, aftertouch or everything. Pick a Device to listen to one controller, or listen to them all.
 
 Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed under `connectivity` in the palette.
 
 - Inputs: none
 - Outputs:
-  - `note` number
-  - `velocity` number
-  - `noteOn` boolean
-  - `cc` number
-  - `ccValue` number
-  - `connected` boolean
+  - `note` number: The last note played (60 = middle C)
+  - `velocity` number: 0–1; 0 once the note is released
+  - `noteOn` boolean: On while any note is held
+  - `hit` trigger: Fires for every note played
+  - `cc` number: The last knob or fader moved
+  - `ccValue` number: 0–1
+  - `bend` number: −1…1, 0 at rest
+  - `program` number: The last program change, 0–127
+  - `pressure` number: Aftertouch, 0–1
+  - `held` array: Every note held now, lowest first
+  - `channel` number: Of the last message, 0–15
+  - `message` data: The last message: { type, channel, … }
+  - `connected` boolean: A matching device is plugged in
 - Controls:
   - `enabled` (toggle; default `true`)
+  - `device` (select; default `""`): Which controller to listen to; All MIDI inputs listens to every one
   - `channel` (number; default `-1`; -1 to 15)
+  - `messages` (select; default `notes`; one of `notes` (Notes and CC), `bend` (+ Pitch bend), `program` (+ Program change), `pressure` (+ Aftertouch), `all` (Everything)): Which outputs show (beyond notes and CC)
 - Tips:
-  - Set the channel to -1 to receive messages from all MIDI channels simultaneously. Channels are zero-based (0 = "Channel 1" on most hardware).
-  - Web MIDI is unavailable in Safari — use Chrome, Edge, Firefox or the desktop app.
-  - Use the CC Value output to map hardware knobs and faders to parameters in your flow.
-  - Pair with a MIDI Output node to build MIDI processing chains.
+  - Note hit into an Envelope or a Sampler plays a sound per key; Velocity scales how loud.
+  - CC Value into a Map Range drives any control; turn one knob and watch CC Number to see which it is.
+  - Channel is zero-based (0 = "Channel 1" on most hardware); -1 listens to all.
+  - Web MIDI is unavailable in Safari: use Chrome, Edge, Firefox or the desktop app.
 
 ### `pointer` (Mouse & Touch)
 
@@ -2032,6 +2041,36 @@ A musical clock that emits beat and bar triggers at a given BPM. Beat fires on e
   - Swing delays every second tick (the off-beat); with subdivision 1/2 or 1/4 that gives classic swung eighths / sixteenths.
   - Feed the bar trigger into a step-sequencer reset input to keep patterns aligned across changes.
 
+### `midi-clock` (MIDI Clock)
+
+Keeps LATCH in time with other music gear and software. Follow incoming clock gives the tempo (BPM), whether it is playing, and a Beat trigger on every quarter note, from a DAW, drum machine or DJ software sending MIDI clock. Send clock makes LATCH the clock: it sends 24 ticks per beat at its BPM, plus Start and Stop, scheduled ahead so the timing stays steady.
+
+Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed under `connectivity` in the palette.
+
+- Inputs:
+  - `bpm` number: Overrides the BPM control
+  - `start` trigger: Starts the clock from the top
+  - `stop` trigger
+- Outputs:
+  - `bpm` number: Following: measured from the clock; sending: what it sends
+  - `playing` boolean
+  - `beat` trigger: Every quarter note
+  - `beatNum` number: Quarter notes since Start
+  - `phase` number: How far through the beat, 0–1 (following)
+  - `started` trigger: Fires on Start or Continue
+  - `stopped` trigger
+- Controls:
+  - `mode` (select; default `follow`; one of `follow` (Follow incoming clock), `send` (Send clock)): Follow another device, or be the clock
+  - `inDevice` (select; default `""`; used when mode = follow): Which device sends the clock
+  - `outDevice` (select; default `""`; used when mode = send): Which device receives the clock
+  - `bpm` (number; default `120`; 20 to 300; used when mode = send)
+  - `autoStart` (toggle; default `true`; used when mode = send): Send Start as soon as the flow plays
+- Tips:
+  - Following: BPM, Started and Stopped into a Metronome's BPM, Start and Stop keep every LATCH pattern in time with the DAW.
+  - Beat and Phase drive visuals on the beat; Beat # counts bars with a Modulo of 4.
+  - Sending keeps running with the window hidden, so an installation can clock hardware.
+  - In most DAWs, turn on "Send MIDI clock" (or Sync) for the port LATCH listens to.
+
 ### `progression` (Progression)
 
 Generates a full harmonic progression and walks it one bar per clock trigger, emitting a smoothly voice-led chord each step. The bellowsjs planner builds a diatonic degree sequence (starting and, with Cadence on, ending on the tonic) for the chosen key; each bar is realized as a triad and voice-led from the previous chord so voices move by the smallest interval. Wire a metronome or bar clock into Advance, then Voicing into the Bellows Instrument (or fan Root/Bass into a synth). Everything is deterministic per Seed, so a flow replays note-for-note.
@@ -2105,6 +2144,34 @@ Forces incoming MIDI notes into a musical key. Pick a root and scale; every note
   - Feed a Random or LFO node into Note to get melodic, always-in-key results.
   - The Trigger input is passed through unchanged — drive it from a metronome or step sequencer.
   - Degree reports the scale-degree index of the output; In Scale is true when the raw input already fit the key.
+
+### `schedule` (Schedule)
+
+Fires its Trigger at set times while the flow plays: every day at one or more times, at sunrise or sunset (shifted by minutes, for your latitude and longitude), or on a cron pattern for anything else. Days narrows it to weekdays or weekends. Next shows when it fires next, and Fire now tries it straight away. It keeps firing while the window is hidden. Times passed while the flow was stopped are not made up.
+
+- Inputs:
+  - `enabled` boolean: Overrides the Enabled control
+  - `latitude` number: Overrides the Latitude control
+  - `longitude` number: Overrides the Longitude control
+- Outputs:
+  - `trigger` trigger: Fires at each scheduled time
+  - `next` string: When it fires next, like "today 18:42"
+  - `nextIn` number: Seconds until it fires next; −1 when it won't
+- Controls:
+  - `mode` (select; default `time`; one of `time` (At a time), `sun` (At sunrise or sunset), `cron` (On a cron pattern)): When to fire
+  - `times` (text; default `09:00`; used when mode = time): One or more, like 09:00, 18:30 (or 6:30 pm)
+  - `event` (select; default `sunset`; one of `sunrise` (Sunrise), `sunset` (Sunset); used when mode = sun)
+  - `offset` (number; default `0`; -720 to 720; used when mode = sun): Minutes before (−) or after (+) the sun event
+  - `latitude` (number; default `0`; -90 to 90; used when mode = sun): North positive
+  - `longitude` (number; default `0`; -180 to 180; used when mode = sun): East positive
+  - `days` (select; default `every`; one of `every` (Every day), `weekdays` (Weekdays (Mon–Fri)), `weekends` (Weekends); used when mode is time or sun): Which days it fires on
+  - `cron` (text; default `0 * * * *`; used when mode = cron): minute hour day month weekday (an optional seconds field first); 0 * * * * = every hour
+  - `enabled` (toggle; default `true`)
+- Tips:
+  - Two Schedules (09:00 and 18:00) into a Toggle's set and reset inputs switch an installation on and off each day.
+  - At sunrise or sunset with an Offset of −30 starts the evening look half an hour before dark; wire a Location node into Latitude and Longitude to follow the device.
+  - Cron covers the rest: */15 * * * * is every quarter hour, 0 9 * * 1 is Mondays at 09:00, and a sixth field in front adds seconds.
+  - For a fixed number of seconds or milliseconds between ticks, use Interval.
 
 ### `start` (Start)
 
@@ -7860,24 +7927,32 @@ Makes HTTP and REST API requests with support for all standard methods and optio
 
 ### `midi-output` (MIDI Output)
 
-Sends MIDI note messages to connected hardware or virtual MIDI devices. Provide a note number and velocity, then trigger the send. Useful for controlling synthesizers, lighting rigs, or any MIDI-compatible equipment from a flow.
+Sends MIDI to synths, drum machines, lighting desks and other software. Notes play from Send (for Length) or are held while Gate is on; CC, pitch bend and aftertouch go out whenever their value changes; program changes when the number changes or on Send. Pick a Device, or send to the first one.
 
 Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed under `outputs` in the palette.
 
 - Inputs:
-  - `note` number
-  - `velocity` number
-  - `trigger` trigger
+  - `note` number: MIDI note, 0–127 (60 = middle C)
+  - `velocity` number: 0–1 (0.8 when not wired)
+  - `trigger` trigger: Plays the note for Length; for Program, sends it now
+  - `gate` boolean: Holds the note down while on
+  - `value` number: 0–1, sent when it changes
+  - `bend` number: −1…1, sent when it changes
+  - `program` number: 0–127, sent when it changes
 - Outputs:
-  - `connected` boolean
+  - `connected` boolean: A matching device is plugged in
+  - `device` string: The device's name
 - Controls:
+  - `device` (select; default `""`): Which synth or app to send to; First MIDI output takes the first one
   - `channel` (number; default `0`; 0 to 15)
+  - `messages` (select; default `note`; one of `note` (Notes), `cc` (CC (knob or fader)), `bend` (Pitch bend), `program` (Program change), `pressure` (Aftertouch)): What to send
+  - `length` (number; default `100`; 1 to 60000; used when messages = note): How long Send holds a note
+  - `controller` (number; default `1`; 0 to 127; used when messages = cc): 0–127 (1 = mod wheel, 7 = volume, 74 = brightness)
 - Tips:
-  - Connect a trigger node to control the exact timing of note events.
-  - Velocity is normalized 0–1 (scaled to MIDI 0–127); note is a MIDI note number 0–127 (60 = middle C).
+  - A Step Sequencer or Euclidean into Send and a Scale Quantize into Note plays a hardware synth.
+  - An LFO into Value with Send set to CC sweeps a synth's filter (CC 74 on many synths).
   - Channel is zero-based: 0 here is "Channel 1" on most hardware.
-  - Web MIDI is unavailable in Safari — use Chrome, Edge, Firefox or the desktop app.
-  - Combine with a MIDI Input node to create MIDI filtering or remapping flows.
+  - Web MIDI is unavailable in Safari: use Chrome, Edge, Firefox or the desktop app.
 
 ### `mqtt` (MQTT)
 

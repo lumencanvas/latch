@@ -19,6 +19,14 @@ describe('fixLegacyNodeData: CONDUYT Board', () => {
     expect(legacyOf(out, 'd')).toBe(false) // a 1.7 board driving the new nodes
   })
 
+  it('only decides for boards saved before data version 2 (later boards carry their choice)', () => {
+    const nodes = [board('old'), board('new')]
+    const edges = [edge('lfo', 'value', 'old', 'colors'), edge('lfo', 'value', 'new', 'colors')]
+    const out = fixLegacyNodeData(nodes, edges, (n) => (n.id === 'new' ? 2 : 1))
+    expect(legacyOf(out, 'old')).toBe(true)
+    expect(legacyOf(out, 'new')).toBeUndefined() // stays off: wiring a legacy port doesn't turn it on
+  })
+
   it('leaves an explicit choice and other nodes alone', () => {
     const other = { id: 'x', type: 'custom', position: { x: 0, y: 0 }, data: { nodeType: 'lfo', outPin: 3 } } as Node
     const nodes = [board('a', { legacyPins: false, outPin: 9 }), other]

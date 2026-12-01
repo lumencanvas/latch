@@ -1,0 +1,39 @@
+/**
+ * Per-node data migration (EXTENSIBILITY §10): where the load and save paths learn each node
+ * type's current data version and its `migrate()`.
+ *
+ * A leaf module on purpose: the flows store and persistence can't import the node registry (it
+ * pulls in every node), so the registry plugs its specs in here when it loads
+ * (`setNodeMigrationSource` in nodeRegistry.ts). Until then, and for types it doesn't know
+ * (custom nodes, tests), every type is at version 1 with nothing to migrate.
+ *
+ * Saved nodes carry the version they were written at: `version` in a .latch file's node record,
+ * `nodeVersion` on a node kept in IndexedDB. Nodes saved before migration was wired have neither
+ * and count as version 1, which they are: no node was past version 1 then.
+ */
+export interface NodeMigrationSpec {
+  readonly version?: number
+  readonly migrate?: (data: Record<string, unknown>, from: number) => Record<string, unknown>
+}
+
+let source: (type: string) => NodeMigrationSpec | undefined = () => undefined
+
+export function setNodeMigrationSource(fn: ((type: string) => NodeMigrationSpec | undefined) | null): void {
+  source = fn ?? (() => undefined)
+}
+
+/** The data version a node of `type` is saved at now. */
+export function currentNodeVersion(type: string): number {
+  const v = source(type)?.version
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : 1
+}
+
+/** The node type's `migrate()`, if it has one. */
+export function nodeMigrate(type: string): NodeMigrationSpec['migrate'] {
+  return source(type)?.migrate
+}
+
+/** A saved version stamp, or 1 when it's missing or malformed. */
+export function savedVersion(v: unknown): number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : 1
+}

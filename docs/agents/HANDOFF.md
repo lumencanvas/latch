@@ -6,9 +6,75 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-01 (latest): 1.8.0 released and audited
+
+**Resume here.** **1.8.0 = PR #13**, squash-merged to `main` (deploys latch.design) and tagged
+`v1.8.0`. It carries everything from `release-1.8` (per-node migration, cross-tab sync, the 1.7.1
+audit fixes, Schedule, port `when`, MIDI service + In/Out/Clock). `hotfix-1.7.2` (local only) is
+superseded by 1.8.0 and can be deleted.
+- Audit before merging: `docs/agents/AUDIT_2026-12-01_1.8.0.md`. No high findings; three fixed in the
+  release (cross-tab Control Panel flip-flop + undo + connections, wire suggestions onto hidden
+  ports, MIDI Out gate note-offs); items 4–9 open for 1.8.x.
+- Desktop: the `v1.7.1` and `v1.8.0` release runs fail macOS notarization until the maintainer
+  accepts Apple's developer agreement; then `gh run rerun <run> --failed` for each tag (Linux and
+  Windows build; the GitHub release page is created only when all pass).
+- Issue #1 is answered and closed. No open issues.
+- Test note: BroadcastChannel reaches other vitest workers in the same process; cross-tab tests
+  filter to their own flow ids.
+
+**Next (fresh session):** 1.8.x audit items 4–8, then 2.4 part 3 (MIDI learn + key mapping +
+Mappings panel), part 4 (MIDI files), then 1.9.0 (subflow runtime, standalone player). Roadmap §4.
+
+## 2026-12-01 (later): Schedule, port `when`, MIDI rebuilt + MIDI Clock; issue #1 closed
+
+**(Superseded by the entry above.)** Branch `release-1.8` (all gates green, 4033 tests). Still waiting
+on the maintainer: the go for `hotfix-1.7.2`, and accepting Apple's developer agreement (then
+`gh run rerun 46535251551 --failed`). Issue #1: reply posted and closed on the maintainer's request
+(lockfile on main re-checked: nothing required excludes Android).
+- f635692 **Schedule** (`registry/timing/schedule`, `services/time/schedule.ts`, croner 11.0.1 MIT
+  pinned): times / sunrise-sunset / cron, days filter, Next, Fire now (E5 action). Holds the engine
+  only from 90 s before a fire time to 3 s after (`ScheduleWake`). Example Hourly Chime. Chrome:
+  held, fired once on time, released.
+- ce2a129 **Port `when`**: ports show by control values like controls; a wired port always shows
+  (BaseNode `wiredPorts`). Docs list port conditions. CONDUYT Board legacy ports use it.
+- 11a1060 **MIDI service** `services/midi/midi.ts` (one MIDIAccess, ports by name, per-subscriber
+  listeners, hot-plug, parse/encode); MIDI In/Out rebuilt on it (Device select via
+  `deviceType: 'midi-input'|'midi-output'`, listed only when MIDI permission is already granted;
+  Messages select; MIDI Out note-off timestamped). Old per-node MIDI maps removed from
+  `connectivity/shared.ts`. Tests use `tests/helpers/fakeMidi.ts`.
+- 56cd577 **MIDI Clock** (`services/midi/clock.ts`: ClockSender schedules 150 ms ahead with
+  timestamps; ClockFollower measures BPM). `services/engineAwake.ts` shared engine hold.
+- Not checked on hardware (no MIDI device here; MIDI permission on localhost is still "prompt"):
+  MIDI In/Out/Clock with a real controller, a DAW's clock, a hardware synth.
+
+**Next:** 2.4 part 3, MIDI learn + key mapping + Mappings panel (parity plan 2.4; bindings in the
+flow next to exposed controls, applied through E12 overrides, `bindable` flag), then part 4 (MIDI
+file player/recorder via bellows `parseMidi`/`writeMidi`).
+
+## 2026-12-01: 1.7.1 shipped, audited; 1.8.0 started (branch `release-1.8`, local)
+
+**(Superseded by the entry above.)** 1.7.1 is live (PR #12, d244c79, tag `v1.7.1`). **Desktop release failed:** macOS
+notarization got HTTP 403 "A required agreement is missing or has expired": the maintainer must
+accept the Apple Developer agreement, then `gh run rerun 46535251551 --failed` (Linux/Windows built;
+no GitHub release page until it passes).
+- Audit: `docs/agents/AUDIT_2026-11-30_1.7.1.md` (one cold reviewer; 6 findings, all fixed). Two were
+  data loss from 1.7.1 (subflow from a self-contained selection never saved; edits during a save lost
+  their dirty flag). Those, with three small CONDUYT fixes, are on **`hotfix-1.7.2`** (from main,
+  version 1.7.2, gates green, not pushed): ship on the maintainer's word, then merge main into
+  `release-1.8` (CHANGELOG conflict: move the three entries under 1.7.2).
+- `release-1.8` (local): 6b36b38 per-node migration (`services/nodeMigrations.ts`, registry plugs
+  `nodeSpecs` in; file `version` and IndexedDB `nodeVersion` stamps; CLAUDE.md has the authoring
+  rule), 9fb1d07 audit fixes, c6dd411 Board data v2 (legacy guess only below v2), fe7602c cross-tab
+  sync (`services/crossTab.ts`; checked with two Chrome tabs).
+- Known edge: a flow reloaded from another tab doesn't re-sync this tab's Control Panel working set
+  (`syncControlPanelFromFlows` carries working-set entries over, which could re-add a removed
+  exposure). New flows from other tabs do sync.
+
+**Next:** 2.5 Scheduler, then 2.4 MIDI (roadmap §4, 1.8.0).
+
 ## 2026-11-30 (latest): 1.7.1 built on `post-1.7`, waiting for the go (local, not pushed)
 
-**Resume here.** The maintainer approved `plans/ROADMAP_2026-12.md` ("do whatever you think is
+**(Superseded by the entry above.)** The maintainer approved `plans/ROADMAP_2026-12.md` ("do whatever you think is
 best"); decisions taken are in its §6. **1.7.1 is ready**: version 1.7.1, CHANGELOG titled, gates
 green (typecheck, lint 0 errors, 3980 tests). To ship, on the maintainer's word only: push
 `post-1.7`, PR "Release 1.7.1", squash-merge (deploys latch.design), tag `v1.7.1` (desktop build).

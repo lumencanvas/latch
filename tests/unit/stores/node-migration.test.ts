@@ -1,0 +1,116 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+
+const db = new Map<string, { id: string } & Record<string, unknown>>()
+vi.mock('@/services/database', () => ({
+  flowStorage: {
+    getAll: async () => [...db.values()].map((f) => JSON.parse(JSON.stringify(f))),
+    getById: async (id: string) => db.get(id),
+    save: async (flow: { id: string }) => { db.set(flow.id, JSON.parse(JSON.stringify(flow))) },
+    delete: async (id: string) => { db.delete(id) },
+  },
+  settingsStorage: { get: async () => undefined, save: async () => {}, getDefaults: () => ({}) },
+  initializeDatabase: async () => {},
+}))
+
+import { useFlowsStore, migrateStoredNode } from '@/stores/flows'
+import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
+import { usePersistence } from '@/composables/usePersistence'
+import { setNodeMigrationSource } from '@/services/nodeMigrations'
+
+// A node at data version 2: version 1 called its control `old`, version 2 calls it `speed`.
+const def = {
+  id: 'mig-probe', name: 'Probe', version: '1', category: 'debug', description: '', icon: 'x', platforms: ['web'],
+  inputs: [], outputs: [], controls: [{ id: 'speed', type: 'number', label: 'Speed', default: 1 }],
+} as unknown as NodeDefinition
+const migrate = vi.fn((data: Record<string, unknown>, from: number) => {
+  if (from < 2 && 'old' in data) { const { old, ...rest } = data; return { ...rest, speed: old } }
+  return data
+})
+
+const v1Doc = (version?: number) => ({
+  format: 'latch-flow', formatVersion: 2,
+  flow: {
+    id: 'F1', name: 'Old', kind: 'main', edges: [],
+    nodes: [
+      { id: 'n1', type: 'mig-probe', ...(version ? { version } : {}), controls: { old: 7 } },
+      { id: 'n2', type: 'gone-plugin', version: 3, controls: { a: 1 } },
+    ],
+  },
+  layout: { nodes: { n1: { x: 0, y: 0 }, n2: { x: 0, y: 0 } } },
+})
+
+let flows: ReturnType<typeof useFlowsStore>
+beforeEach(() => {
+  db.clear()
+  migrate.mockClear()
+  setActivePinia(createPinia())
+  useNodesStore().register(def)
+  setNodeMigrationSource((t) => (t === 'mig-probe' ? { version: 2, migrate } : undefined))
+  flows = useFlowsStore()
+})
+afterEach(() => setNodeMigrationSource(null))
+
+const nodeData = (flowId: string, id: string) => flows.getFlowById(flowId)!.nodes.find((n) => n.id === id)!.data as Record<string, unknown>
+
+describe('per-node migration, from a file', () => {
+  it('upgrades old node data on import and saves it at the current version', () => {
+    const report = flows.importFlows(JSON.stringify(v1Doc(1)), { codePolicy: 'trust' })
+    expect(report.migrated).toBe(1)
+    const id = report.flowIds![0]
+    expect(nodeData(id, 'n1')).toMatchObject({ speed: 7 })
+    expect(nodeData(id, 'n1')).not.toHaveProperty('old')
+    expect(migrate).toHaveBeenCalledWith({ old: 7 }, 1)
+
+    const out = JSON.parse(flows.exportFlow(id))
+    const n1 = out.flow.nodes.find((n: { id: string }) => n.id === 'n1')
+    expect([n1.version, n1.controls]).toEqual([2, { speed: 7 }])
+  })
+
+  it('treats a node with no version as version 1, and leaves current data alone', () => {
+    const a = flows.importFlows(JSON.stringify(v1Doc()), { codePolicy: 'trust' })
+    expect(nodeData(a.flowIds![0], 'n1')).toMatchObject({ speed: 7 })
+    migrate.mockClear()
+    const current = v1Doc(2)
+    current.flow.nodes[0].controls = { speed: 3 } as never
+    const b = flows.importFlows(JSON.stringify(current), { codePolicy: 'trust' })
+    expect(b.migrated).toBe(0)
+    expect(migrate).not.toHaveBeenCalled()
+  })
+
+  it("keeps an unknown type's saved version through a round trip (it migrates from there once known)", () => {
+    const id = flows.importFlows(JSON.stringify(v1Doc(1)), { codePolicy: 'trust' }).flowIds![0]
+    const n2 = JSON.parse(flows.exportFlow(id)).flow.nodes.find((n: { id: string }) => n.id === 'n2')
+    expect([n2.version, n2.controls]).toEqual([3, { a: 1 }])
+  })
+})
+
+describe('per-node migration, in the browser store', () => {
+  it('stamps each saved node with its data version', async () => {
+    const { saveFlow } = usePersistence()
+    const flow = flows.createFlow('Stamped')
+    flows.addNode('mig-probe', { x: 0, y: 0 }, { speed: 2 })
+    await saveFlow(flow.id)
+    expect((db.get(flow.id)!.nodes as Array<{ nodeVersion: number }>)[0].nodeVersion).toBe(2)
+  })
+
+  it('upgrades nodes saved before (no stamp = version 1) when flows load', async () => {
+    db.set('old', {
+      id: 'old', name: 'Saved in 1.7', description: '', edges: [], createdAt: new Date(), updatedAt: new Date(),
+      nodes: [{ id: 'n1', type: 'custom', position: { x: 0, y: 0 }, data: { nodeType: 'mig-probe', label: 'Probe', old: 9 } }],
+    })
+    await usePersistence().loadFlows()
+    expect(nodeData('old', 'n1')).toMatchObject({ nodeType: 'mig-probe', label: 'Probe', speed: 9 })
+    expect(nodeData('old', 'n1')).not.toHaveProperty('old')
+  })
+
+  it("doesn't migrate twice, or touch placeholders and reserved keys", () => {
+    const current = { data: { nodeType: 'mig-probe', speed: 1 }, nodeVersion: 2 }
+    expect(migrateStoredNode(current)).toBe(current)
+    const placeholder = { data: { nodeType: 'mig-probe', _unknownType: true, old: 1 } }
+    expect(migrateStoredNode(placeholder)).toBe(placeholder)
+    const sneaky = vi.fn(() => ({ nodeType: 'function', label: 'x', speed: 1 }))
+    setNodeMigrationSource(() => ({ version: 2, migrate: sneaky }))
+    expect(migrateStoredNode({ data: { nodeType: 'mig-probe', label: 'Probe', old: 1 } }).data).toEqual({ nodeType: 'mig-probe', label: 'Probe', speed: 1 })
+  })
+})

@@ -23,7 +23,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
 | [Inputs](./inputs.md) | 20 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 5 | Final output and display nodes in LATCH. |
-| [Timing](./timing.md) | 20 | Time-based nodes, oscillators, and clock sources in LATCH. |
+| [Timing](./timing.md) | 22 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 22 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
@@ -42,7 +42,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 357 nodes in 21 categories.**
+**Total: 359 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -68,7 +68,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Keyboard](./inputs.md#keyboard) | Virtual piano keyboard for MIDI note input |
 | [Knob](./inputs.md#knob) | Rotary knob control (0-1) |
 | [Location](./inputs.md#location) | Where this device is: latitude, longitude and how accurate that is. |
-| [MIDI Input](./inputs.md#midi-input) | Receive MIDI messages from devices |
+| [MIDI Input](./inputs.md#midi-input) | Notes, knobs and more from MIDI keyboards and controllers. |
 | [Mouse & Touch](./inputs.md#mouse--touch) | The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches. |
 | [Open File](./inputs.md#open-file) | Opens a file from your computer as text, JSON, bytes or a URL. |
 | [Phone Motion](./inputs.md#phone-motion) | How a phone or tablet is tilted, turned and shaken. |
@@ -107,9 +107,11 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [LFO](./timing.md#lfo) | Low frequency oscillator |
 | [Melody Walk](./timing.md#melody-walk) | Clock-driven random walk over scale degrees — a tonal, stepwise melody generator (bellowsjs) |
 | [Metronome](./timing.md#metronome) | Musical tempo source with beats and bars |
+| [MIDI Clock](./timing.md#midi-clock) | Follows the tempo and transport of a DAW or drum machine over MIDI, or sends them. |
 | [Progression](./timing.md#progression) | Clock-driven, voice-led diatonic chord progression (bellowsjs) |
 | [Repeat](./timing.md#repeat) | Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each. |
 | [Scale Quantize](./timing.md#scale-quantize) | Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory) |
+| [Schedule](./timing.md#schedule) | Fires at set times: every day at a time, at sunrise or sunset, or on a cron pattern. |
 | [Start](./timing.md#start) | Fires once when flow starts running |
 | [Step Sequencer](./timing.md#step-sequencer) | Step-based pattern sequencer for rhythm and automation |
 | [Tap Tempo](./timing.md#tap-tempo) | Derive BPM by tapping a trigger in time with the beat. |
@@ -420,7 +422,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |------|-------------|
 | [Bluetooth LE](./connectivity.md#bluetooth-le) | Bluetooth Low Energy communication (Web Bluetooth API) |
 | [HTTP Request](./connectivity.md#http-request) | Make HTTP/REST API requests with optional template support |
-| [MIDI Output](./connectivity.md#midi-output) | Send MIDI messages to devices |
+| [MIDI Output](./connectivity.md#midi-output) | Plays notes and sends knobs, pitch bend and program changes to MIDI synths and software. |
 | [MQTT](./connectivity.md#mqtt) | MQTT pub/sub messaging using ConnectionManager |
 | [OSC](./connectivity.md#osc) | Open Sound Control over WebSocket |
 | [Serial Port](./connectivity.md#serial-port) | Serial port communication (Web Serial API) |

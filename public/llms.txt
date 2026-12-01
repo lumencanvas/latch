@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 357 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 359 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -39,7 +39,7 @@ the full reference.
 - `keyboard`: Virtual piano keyboard for MIDI note input
 - `knob`: Rotary knob control (0-1)
 - `location`: Where this device is: latitude, longitude and how accurate that is.
-- `midi-input`: Receive MIDI messages from devices
+- `midi-input`: Notes, knobs and more from MIDI keyboards and controllers.
 - `pointer`: The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches.
 - `screen-capture`: A screen, window or browser tab as live video, with its sound where the browser shares it.
 - `slider`: Slider control (0-1)
@@ -71,9 +71,11 @@ the full reference.
 - `lsystem-melody`: Grows a melody from rewriting rules (a Lindenmayer system), the way plants grow: self-similar phrases in key (bellowsjs)
 - `melody-walk`: Clock-driven random walk over scale degrees — a tonal, stepwise melody generator (bellowsjs)
 - `metronome`: Musical tempo source with beats and bars
+- `midi-clock`: Follows the tempo and transport of a DAW or drum machine over MIDI, or sends them.
 - `progression`: Clock-driven, voice-led diatonic chord progression (bellowsjs)
 - `repeat`: Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each.
 - `scale-quantize`: Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory)
+- `schedule`: Fires at set times: every day at a time, at sunrise or sunset, or on a cron pattern.
 - `start`: Fires once when flow starts running
 - `step-sequencer`: Step-based pattern sequencer for rhythm and automation
 - `tap-tempo`: Derive BPM by tapping a trigger in time with the beat.
@@ -364,7 +366,7 @@ the full reference.
 
 - `ble`: Bluetooth Low Energy communication (Web Bluetooth API)
 - `http-request`: Make HTTP/REST API requests with optional template support
-- `midi-output`: Send MIDI messages to devices
+- `midi-output`: Plays notes and sends knobs, pitch bend and program changes to MIDI synths and software.
 - `mqtt`: MQTT pub/sub messaging using ConnectionManager
 - `osc`: Open Sound Control over WebSocket
 - `serial`: Serial port communication (Web Serial API)

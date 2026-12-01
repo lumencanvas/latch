@@ -2,7 +2,8 @@ import { ref, watch, onScopeDispose } from 'vue'
 import type { Node, Connection } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
-import { useNodesStore } from '@/stores/nodes'
+import { useNodesStore, type WhenSchema } from '@/stores/nodes'
+import { evaluateWhen } from '@/composables/useControlHelpers'
 import { validateConnection } from '@/utils/connections'
 import type { useFlowHistory } from '@/composables/useFlowHistory'
 import { useApplicationKeyboard } from './useApplicationKeyboard'
@@ -307,7 +308,9 @@ export function useCanvasKeyboard(deps: CanvasKeyboardDeps) {
   function portsOf(node: Node | undefined, kind: 'inputs' | 'outputs'): WirePort[] {
     if (!node) return []
     const def = nodesStore.getDefinition(node.data?.nodeType as string)
-    const staticPorts = ((def?.[kind] ?? []) as WirePort[])
+    // Ports the node's mode hides (`when`) aren't offered: a wire there would do nothing.
+    const values = Object.fromEntries((def?.controls ?? []).map((c) => [c.id, node.data?.[c.id] ?? c.default]))
+    const staticPorts = ((def?.[kind] ?? []) as Array<WirePort & { when?: WhenSchema }>).filter((p) => !p.when || evaluateWhen(p.when, values))
     const dynKey = kind === 'inputs' ? '_dynamicInputs' : '_dynamicOutputs'
     const dyn = (node.data?.[dynKey] as WirePort[] | undefined) ?? []
     const ids = new Set(staticPorts.map(p => p.id))

@@ -143,10 +143,22 @@ const categoryColor = computed(() => {
   return categoryMeta[definition.value.category]?.color ?? 'var(--color-neutral-400)'
 })
 
+// Ports with a wire on them, so a port its node's mode hides (`when`) still shows while wired.
+const wiredPorts = computed(() => {
+  const wired = new Set<string>()
+  for (const e of flowsStore.activeFlow?.edges ?? []) {
+    if (e.target === props.id) wired.add(`in:${e.targetHandle ?? ''}`)
+    if (e.source === props.id) wired.add(`out:${e.sourceHandle ?? ''}`)
+  }
+  return wired
+})
+const portShown = (p: { id: string; when?: WhenSchema }, side: 'in' | 'out') =>
+  !p.when || evaluateWhen(p.when, controlValues.value) || wiredPorts.value.has(`${side}:${p.id}`)
+
 // Merge static definition inputs with dynamic inputs from node data
 // Dynamic inputs are stored in node.data._dynamicInputs (used by shader nodes)
 const inputs = computed(() => {
-  const staticInputs = definition.value?.inputs ?? []
+  const staticInputs = (definition.value?.inputs ?? []).filter((p) => portShown(p, 'in'))
   const dynamicInputs = (props.data?._dynamicInputs as Array<{ id: string; type: string; label: string }>) ?? []
 
   // Merge: static first, then dynamic (avoiding duplicates)
@@ -159,7 +171,7 @@ const inputs = computed(() => {
 // Merge static definition outputs with dynamic outputs from node data
 // Dynamic outputs are stored in node.data._dynamicOutputs (used by dispatch node)
 const outputs = computed(() => {
-  const staticOutputs = definition.value?.outputs ?? []
+  const staticOutputs = (definition.value?.outputs ?? []).filter((p) => portShown(p, 'out'))
   const dynamicOutputs = (props.data?._dynamicOutputs as Array<{ id: string; type: string; label: string }>) ?? []
 
   // Merge: static first, then dynamic (avoiding duplicates)

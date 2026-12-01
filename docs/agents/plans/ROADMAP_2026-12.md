@@ -14,7 +14,23 @@ what is left, in what order, and what the maintainer has to decide.
 
 Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
 
-> **Status (2026-11-30, later):** the maintainer approved the plan ("do whatever you think is
+> **Status (2026-12-01, latest):** **1.8.0 released** (PR #13, tag `v1.8.0`); audit in
+> `AUDIT_2026-12-01_1.8.0.md` (items 4–8 open for 1.8.x). Next: those, then MIDI learn (2.4 part 3).
+>
+> **Status (2026-12-01, later):** issue #1 answered and closed (maintainer's request). `release-1.8`
+> adds: Schedule (2.5, f635692), port `when` (ce2a129), MIDI service + MIDI In/Out rebuilt (2.4
+> part 1, 11a1060), MIDI Clock (2.4 part 2, 56cd577). Left in 2.4: MIDI learn / key mapping with a
+> Mappings panel (part 3), MIDI file player and recorder (part 4). `hotfix-1.7.2` and the macOS
+> notarization (Apple agreement) still wait on the maintainer.
+>
+> **Status (2026-12-01):** **1.7.1 shipped** (d244c79, tag `v1.7.1`, live on latch.design); its
+> macOS desktop build failed on Apple notarization (expired developer agreement: the maintainer's to
+> accept; see `AUDIT_2026-11-30_1.7.1.md`). The 1.7.1 audit's fixes are on `release-1.8`; the
+> data-loss ones are also on `hotfix-1.7.2` (local, gates green), waiting for the go. 1.8.0 so far:
+> per-node migration wired (6b36b38), CONDUYT Board at data version 2 (c6dd411), cross-tab sync
+> (fe7602c). Next: 2.5 Scheduler, then 2.4 MIDI.
+>
+> **Earlier status (2026-11-30, later):** the maintainer approved the plan ("do whatever you think is
 > best"); the decisions taken on that are in §6. **1.7.1 is built on `post-1.7`** (version bumped,
 > CHANGELOG titled, all gates green) and waits only for the maintainer's word to push, merge (which
 > deploys latch.design) and tag. Drafts for the issue #1 reply and the CONDUYT upstream note are in
@@ -157,8 +173,8 @@ work; then what the audience uses most; then breadth.
 | # | Item | Kind | Size | Where |
 |---|---|---|---|---|
 | 0 | ✅ 1.7.1 (515578f). **Scenes/presets smuggle Expression code past the import trust prompt** (R1). Fix: `isPresettable` / `safeSceneRow` drop the code key of every type in `CODE_NODE_TYPES`, plus a test that a scene can't change an Expression's source or clear `_codeDisabled`. | security | S | `utils/presets.ts:27` |
-| 1 | ½ ✅ 1.7.1 (0624396: Save writes only changed flows; sync between tabs is 1.8.0). **Two tabs lose deletes and can overwrite edits.** No cross-tab coordination; `saveAllFlows` (`composables/usePersistence.ts:207`, called on Save and after every import via `useFlowLibrary.ts:30`) writes every in-memory flow, so a stale tab resurrects deleted flows and can overwrite newer edits. | data loss | M | persistence |
-| 2 | **Per-node migration unwired.** Saves stamp `version: 1` (`stores/flows.ts:115`), the load resolver returns `{ version: 1 }` for every type (`:185`), IndexedDB restore never migrates. Any node whose data shape changes silently breaks old flows (bit 1.7.0). Blocks 5.3, 5.5 and any control rename. | latent data loss, blocker | M | `stores/flows.ts`, `usePersistence.ts`, `fileFormat.ts` |
+| 1 | ✅ 1.7.1 (0624396, dirty-only Save) + 1.8.0 (fe7602c, BroadcastChannel sync; no tombstones needed: a deleted flow comes back only from a tab that had unsaved edits to it, and that tab says so). **Two tabs lose deletes and can overwrite edits.** No cross-tab coordination; `saveAllFlows` (`composables/usePersistence.ts:207`, called on Save and after every import via `useFlowLibrary.ts:30`) writes every in-memory flow, so a stale tab resurrects deleted flows and can overwrite newer edits. | data loss | M | persistence |
+| 2 | ✅ 1.8.0 (6b36b38). **Per-node migration unwired.** Saves stamp `version: 1` (`stores/flows.ts:115`), the load resolver returns `{ version: 1 }` for every type (`:185`), IndexedDB restore never migrates. Any node whose data shape changes silently breaks old flows (bit 1.7.0). Blocks 5.3, 5.5 and any control rename. | latent data loss, blocker | M | `stores/flows.ts`, `usePersistence.ts`, `fileFormat.ts` |
 | 3 | **CONDUYT Board legacy pins (1.7.0 regression).** Fixed on `post-1.7` (e8b57dd), unreleased. | broken shipped | done | `utils/legacyNodeData.ts` |
 | 4 | ✅ 1.7.1 (97628d0). **CONDUYT DHT and Encoder decode from the wrong offset** (SDK vs firmware). Encoder 256× too large, DHT garbage; stepper Arrived only fires for module 0. | broken shipped | S | `services/hardware/conduyt.ts`, audit item 3 |
 | 5 | ✅ 1.7.1 (97628d0). **CONDUYT Analog/Digital In swallow errors; `A0` maps to pin 0** (Analog In's default reads 0 forever on an Uno). Errors now reach the node and name the board's analog pins; **A0 is not remapped** (HELLO can't tell which pin it is; every rule tried reads the wrong pin on some board, see the CONDUYT note). Analog In's default stays `A0` because defaults aren't saved in flows: changing it waits for #2. | broken shipped | S | `conduyt.ts` |

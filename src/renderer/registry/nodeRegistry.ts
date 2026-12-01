@@ -17,6 +17,7 @@
 
 import { defineNode, type NodeSpec } from '@/engine/defineNode'
 import { registerNodeActions } from '@/engine/nodeActions'
+import { setNodeMigrationSource } from '@/services/nodeMigrations'
 // Side-effect: wires `defineNode`'s global model-select resolver (AIInference calls
 // `setModelSelectResolver` at module scope). AIInference imports no store/registry, so this is
 // acyclic. NOTE: Vite PREPENDS the eager glob's node imports above this one, so this does NOT run
@@ -95,6 +96,9 @@ for (const id of Object.keys(specsById)) {
 for (const [id, spec] of Object.entries(specsById)) {
   if (spec.actions) registerNodeActions(id, spec.actions)
 }
+
+// Per-node data migration: load and save paths ask for each type's version and migrate().
+setNodeMigrationSource((type) => specsById[type])
 
 /** Every co-located spec, keyed by its definition id. */
 export const nodeSpecs: Readonly<Record<string, NodeSpec>> = specsById
