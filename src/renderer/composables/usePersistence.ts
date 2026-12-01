@@ -9,6 +9,7 @@ import { flowStorage, settingsStorage, initializeDatabase, type PersistedFlow } 
 import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
 import type { Node, Edge } from '@vue-flow/core'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
+import { sanitizeBindings } from '@/services/input/bindings'
 import { announceFlowChange, onFlowChangeElsewhere, type FlowChange } from '@/services/crossTab'
 
 /**
@@ -121,6 +122,7 @@ export function usePersistence() {
       ...(flow.controlPanel ? { controlPanel: JSON.parse(JSON.stringify(flow.controlPanel)) } : {}),
       ...(flow.presets && Object.keys(flow.presets).length ? { presets: JSON.parse(JSON.stringify(flow.presets)) } : {}),
       ...(flow.scenes?.length ? { scenes: JSON.parse(JSON.stringify(flow.scenes)) } : {}),
+      ...(flow.bindings?.length ? { bindings: JSON.parse(JSON.stringify(flow.bindings)) } : {}),
     } as PersistedFlow
   }
 
@@ -186,6 +188,7 @@ export function usePersistence() {
       ...(persisted.controlPanel ? { controlPanel: persisted.controlPanel as FlowState['controlPanel'] } : {}),
       ...(persisted.presets ? { presets: persisted.presets as FlowState['presets'] } : {}),
       ...(persisted.scenes ? { scenes: persisted.scenes as FlowState['scenes'] } : {}),
+      ...(persisted.bindings?.length ? { bindings: sanitizeBindings(persisted.bindings) } : {}),
     }
   }
 

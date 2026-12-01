@@ -23,6 +23,8 @@ export interface PersistedFlow {
   /** Node presets and scenes (2.3). Missing = none. */
   presets?: Record<string, unknown[]>
   scenes?: unknown[]
+  /** MIDI and key mappings (2.4). Missing = none. */
+  bindings?: unknown[]
 }
 
 export interface AppSettings {

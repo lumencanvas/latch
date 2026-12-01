@@ -14,6 +14,7 @@
  * Wiring into the flows store (export/import) is a separate, later step — this
  * module ships alongside the existing v1.0 path without changing any behavior.
  */
+import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
 
 export const FORMAT = 'latch-flow' as const
 export const FORMAT_VERSION = 2 as const
@@ -66,6 +67,8 @@ export interface FlowSection {
   presets?: Record<string, Array<{ name: string; values: Record<string, unknown> }>>
   /** Scenes (2.3): `{ id, name, values: nodeId → controlId → value }`. */
   scenes?: Array<{ id: string; name: string; values: Record<string, Record<string, unknown>> }>
+  /** MIDI and key mappings (2.4): `{ id, source, nodeId, controlId, action?, mode? }`. */
+  bindings?: ControlBinding[]
   nodes: NodeRecord[]
   edges: EdgeRecord[]
   /** Present only for subflows. */
@@ -214,6 +217,7 @@ function canonicalFlow(flow: FlowSection): Record<string, unknown> {
   if (flow.controlPanel) out.controlPanel = sortDeep(flow.controlPanel)
   if (flow.presets) out.presets = sortDeep(flow.presets)
   if (flow.scenes) out.scenes = flow.scenes.map((sc) => sortDeep(sc)) // scene order is the panel's order
+  if (flow.bindings) out.bindings = flow.bindings.map((b) => sortDeep(b)) // the Mappings panel's order
   out.nodes = byId(flow.nodes).map(canonicalNode)
   out.edges = byId(flow.edges).map(canonicalEdge)
   if (flow.ports) {
@@ -439,6 +443,8 @@ function normalizeV2Doc(raw: AnyObj): LatchFlowDoc {
   if (presets) section.presets = presets
   const scenes = sanitizeScenes(flowRaw.scenes)
   if (scenes) section.scenes = scenes
+  const bindings = sanitizeBindings(flowRaw.bindings)
+  if (bindings) section.bindings = bindings
   if (isObj(flowRaw.ports)) {
     const p = flowRaw.ports as AnyObj
     section.ports = {

@@ -6,6 +6,7 @@ import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
 import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
+import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
 import { currentNodeVersion, nodeMigrate, savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
@@ -152,6 +153,7 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
   if (flow.controlPanel) section.controlPanel = JSON.parse(JSON.stringify(flow.controlPanel))
   if (flow.presets && Object.keys(flow.presets).length) section.presets = JSON.parse(JSON.stringify(flow.presets))
   if (flow.scenes?.length) section.scenes = JSON.parse(JSON.stringify(flow.scenes))
+  if (flow.bindings?.length) section.bindings = JSON.parse(JSON.stringify(flow.bindings))
   if (flow.isSubflow) {
     section.ports = { inputs: flow.subflowInputs, outputs: flow.subflowOutputs }
   }
@@ -315,6 +317,7 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     ...(doc.flow.controlPanel ? { controlPanel: doc.flow.controlPanel as unknown as FlowControlPanel } : {}),
     ...(isPresetMap(doc.flow.presets) ? { presets: doc.flow.presets } : {}),
     ...(isSceneList(doc.flow.scenes) ? { scenes: doc.flow.scenes } : {}),
+    ...(doc.flow.bindings?.length ? { bindings: sanitizeBindings(doc.flow.bindings) } : {}),
   }
   return { flow, migrated: migratedCount, unknownNodes: validation.unknownNodeIds.length, droppedEdges: validation.droppedEdgeIds.length, errors: validation.errors }
 }
@@ -364,6 +367,8 @@ export interface FlowState {
   presets?: Record<string, NodePreset[]>
   /** Scenes (2.3): snapshots of the exposed controls. Omitted when none. */
   scenes?: Scene[]
+  /** MIDI and key mappings (2.4): knobs, pads and keys bound to controls. Omitted when none. */
+  bindings?: ControlBinding[]
 }
 
 export interface FlowControlPanel {

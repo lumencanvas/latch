@@ -127,6 +127,20 @@ export function __setMidiAccessForTest(fake: RequestAccess | null): void {
   failedAt = -Infinity
 }
 
+/**
+ * Is MIDI usable without asking? True once this page has access, or when the browser says MIDI is
+ * already allowed. Background listeners (mappings) use it so that opening a flow never prompts.
+ */
+export async function midiAllowed(): Promise<boolean> {
+  if (!midiSupported()) return false
+  if (access || request !== defaultRequest) return true
+  try {
+    return (await navigator.permissions?.query({ name: 'midi' as PermissionName }))?.state === 'granted'
+  } catch {
+    return false
+  }
+}
+
 /** Port names for a device picker, only if MIDI is already allowed (a panel opening must not prompt). */
 export async function midiPortNames(kind: 'input' | 'output'): Promise<string[]> {
   if (!midiSupported()) return []
@@ -160,7 +174,7 @@ export interface MidiListener {
 }
 
 /** Receive every message from the input named `device` ('' = all inputs) until close(). */
-export function listenMidi(device: string, onMessage: (m: MidiMessage, timeStamp: number) => void): MidiListener {
+export function listenMidi(device: string, onMessage: (m: MidiMessage, timeStamp: number, port: string) => void): MidiListener {
   const attached = new Set<MIDIInput>()
   let closed = false
   let error = ''
@@ -168,7 +182,7 @@ export function listenMidi(device: string, onMessage: (m: MidiMessage, timeStamp
   const handler = (e: Event) => {
     const data = (e as MIDIMessageEvent).data
     const m = data && parseMidi(data)
-    if (m) onMessage(m, (e as MIDIMessageEvent).timeStamp)
+    if (m) onMessage(m, (e as MIDIMessageEvent).timeStamp, (e.currentTarget as MIDIInput | null)?.name ?? '')
   }
   const sync = () => {
     if (!acc || closed) return

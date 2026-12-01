@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { PanelLeft, PanelRight } from 'lucide-vue-next'
 import { useUIStore } from './stores/ui'
 import { usePresetsStore } from '@/stores/presets'
+import { useBindingsStore } from '@/stores/bindings'
 import { useFlowsStore } from './stores/flows'
 import { isElectron } from './utils/platform'
 import AppHeader from './components/layout/AppHeader.vue'
@@ -24,6 +25,7 @@ import RuntimeStatus from './components/layout/RuntimeStatus.vue'
 import ElectronDeviceChooser from './components/modals/ElectronDeviceChooser.vue'
 import LoadingScreen from './components/branding/LoadingScreen.vue'
 import NotificationToasts from './components/layout/NotificationToasts.vue'
+import ControlBindMenu from './components/controls/ControlBindMenu.vue'
 import { usePersistence } from './composables/usePersistence'
 import { useExecutionEngine } from './composables/useExecutionEngine'
 import { installAgentTools } from './services/agentTools'
@@ -35,6 +37,8 @@ const router = useRouter()
 const uiStore = useUIStore()
 // Scenes for the Scene Morph node, which can't reach the stores itself (2.3).
 usePresetsStore().connect()
+// MIDI and key mappings (2.4): applied in every view, for the active flow.
+onUnmounted(useBindingsStore().start())
 const flowsStore = useFlowsStore()
 const { initialize, isLoading, saveActiveFlow } = usePersistence()
 
@@ -145,6 +149,7 @@ onUnmounted(() => {
 
     <!-- Transient toast notifications (import results, etc.) -->
     <NotificationToasts />
+    <ControlBindMenu />
 
     <!-- Electron-only Web Bluetooth / Web Serial device picker -->
     <ElectronDeviceChooser />

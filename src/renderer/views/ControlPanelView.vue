@@ -957,6 +957,8 @@ onUnmounted(() => {
                 <div
                   class="exposed-control"
                   data-theme="dark"
+                  :data-bind-node="node.id"
+                  :data-bind-control="control.id"
                 >
                   <ControlRenderer
                     :control="control"
@@ -985,6 +987,8 @@ onUnmounted(() => {
                     <ControlRenderer
                       v-for="c in definition.controls"
                       :key="c.id"
+                      :data-bind-node="node.id"
+                      :data-bind-control="c.id"
                       :control="c"
                       :model-value="getControlValue(node.id, c.id, c.default)"
                       context="panel"

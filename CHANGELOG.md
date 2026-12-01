@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **MIDI learn and key mapping.** Right-click a control (or a node's button, like Schedule's Fire now)
+  on the canvas, in Properties or in the Control Panel → **Learn MIDI** or **Learn key**, then move a
+  knob, hit a pad or press a key. Knobs and faders sweep the control's range; keys, notes and pads
+  toggle it, hold it while pressed, step a choice or press the button. Mappings are saved with the
+  flow (with the MIDI device's name) and listed in the new **Mappings** sidebar tab, where another
+  controller can be chosen. Opening a flow never asks for MIDI access; Learn MIDI does.
 - MIDI Clock: Start right after a Start or Stop no longer lets a device count the old run's last
   ticks as the new one's (they're dropped where the browser can, otherwise Start waits for them).
 - When saving fails (a full disk, blocked storage), the status bar now says **Not saved** with a

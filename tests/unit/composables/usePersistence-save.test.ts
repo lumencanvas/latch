@@ -170,3 +170,19 @@ describe('a save that keeps failing', () => {
     }
   })
 })
+
+describe('MIDI and key mappings in the browser store', () => {
+  it('are saved with the flow and come back, minus malformed ones', async () => {
+    const { saveFlow } = usePersistence()
+    const flow = flows.createFlow('Mapped')
+    const good = { id: 'b1', nodeId: 'n1', controlId: 'amount', source: { kind: 'key' as const, code: 'KeyF', label: 'F' } }
+    flow.bindings = [good]
+    await saveFlow(flow.id)
+    expect(db.get(flow.id)!.bindings).toEqual([good])
+    db.set(flow.id, { ...db.get(flow.id)!, bindings: [good, { id: 'b2', nodeId: 'n1', controlId: '_codeDisabled', source: good.source }] })
+    setActivePinia(createPinia())
+    flows = useFlowsStore()
+    await usePersistence().loadFlows()
+    expect(flows.getFlowById(flow.id)!.bindings).toEqual([good])
+  })
+})
