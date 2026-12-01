@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 378 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 379 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,6 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
+- **Characters** (`characters`): `avatar`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -9231,6 +9232,37 @@ Publishes a value to a named channel that any Receive node can pick up. Use it t
 - Tips:
   - Disable "Send on Change" and use the trigger input when you need precise control over timing.
   - Pair with multiple Receive nodes to broadcast one value to many places at once.
+
+## Characters nodes (`characters`)
+
+### `avatar` (Avatar)
+
+Loads a character from a file in your library or a URL: VRM (VRoid and most VTuber avatars), GLB or glTF (Mixamo, Ready Player Me, Blender exports) or FBX. Every character is brought to the same standing pose and size, facing the camera with its feet on the floor, so the other Characters nodes work on any of them. Wire Object into Scene 3D. Expression sets a face (happy, sad, surprised, a mouth shape…) with Amount; Hide parts takes off glasses, a hat or anything the Parts output lists. A VRM file says who made it and whether it may be shared: the node shows it.
+
+- Inputs:
+  - `url` string: Overrides the file and the URL control
+  - `expression` string: An expression name (happy, sad, aa, blink…); overrides the control
+  - `amount` number: How strong the expression is, 0–1
+- Outputs:
+  - `object` object3d: The character: on to Scene 3D, a Clip Player or a Transform 3D
+  - `ready` boolean
+  - `status` string: The format and rig, Loading…, or what went wrong
+  - `licence` string: What a VRM file says about using and sharing it
+  - `warnings` string
+  - `clips` array: The animations in the file (for a Clip Player)
+  - `parts` array: Its wardrobe parts (hair, top, shoes…), by name
+- Controls:
+  - `file` (asset-picker; default —): A .vrm, .glb or .fbx from your library
+  - `url` (text; default `""`): A model on the web (used instead of the file)
+  - `expression` (select; default `neutral`; one of `neutral` (Neutral), `happy` (Happy), `angry` (Angry), `sad` (Sad), `relaxed` (Relaxed), `surprised` (Surprised), `blink` (Blink), `aa` (Mouth aa), `ih` (Mouth ih), `ou` (Mouth ou), `ee` (Mouth ee), `oh` (Mouth oh))
+  - `amount` (slider; default `1`; 0 to 1)
+  - `hide` (text; default `""`): Part names to hide, separated by commas (the Parts output lists them)
+- Tips:
+  - To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.
+  - VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
+  - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
+  - Wire Clips into a Clip Player to play the animations that came in the file.
+  - An LFO into Amount with Expression on Blink makes it blink; Alive (coming with this category) will do it for you.
 
 ## CONDUYT nodes (`conduyt`)
 

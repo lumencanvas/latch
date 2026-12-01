@@ -8,6 +8,10 @@
 - **New node: Duck.** Sidechain ducking: the music drops while another sound plays (a voice over a
   backing track, a kick that makes pads pump), at audio rate, with Depth, Threshold and Release, and
   an Amount output to drive visuals. 378 nodes.
+- **New category, Characters; new node: Avatar.** A character from a VRM, GLB or FBX file (your
+  library or a URL), brought to one standing pose and size so later character nodes work on any of
+  them, with an expression and its strength, parts to hide (glasses, a hat), its clips for a Clip
+  Player, and what a VRM file says about its licence. 379 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

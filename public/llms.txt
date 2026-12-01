@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 378 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 379 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -437,6 +437,10 @@ the full reference.
 
 - `receive`: Receive values from a named channel
 - `send`: Send values to a named channel
+
+### Characters
+
+- `avatar`: A character from a VRM, GLB or FBX file, ready to pose and animate, with its expressions
 
 ### CONDUYT
 
