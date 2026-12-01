@@ -82,8 +82,16 @@ deploys latch.design and `v1.8.1` starts the desktop release, both on the mainta
   `NodeSpec.initialData` applied in `flows.addNode`; widget `tracks` → `TrackListEditor.vue`; model in
   `services/audio/workstation/tracks.ts`). dd26d7e **Envelope Editor** rework (per-stage log shares in
   `utils/envelopeLayout.ts`, release handle, pointer events, value fields, no wheel, fills the panel).
-  Not done from the workbench: per-track Euclidean hits/rotation and engine macros (the composer writes
-  the rhythms; a later step if wanted).
+  3e01041 then added the rest of the workbench strip: per-track Hits/Rotate (own Euclidean rhythm on
+  the role's notes; drums: hats), lamp row + Step output, delay send (shared tempo-synced delay bus in
+  bellowsManager), engine macros (workbench picks; "auto" until moved, reset restores the built value).
+- Cold review of 61032bd..3e01041 (docs/agents/AUDIT_2026-12-01_1.10.md): 9 findings + an older texture
+  leak, all fixed with failing-first tests in ac7f429. Then **record motion** (8.3): `services/input/
+  recordMotion.ts` (recorder, thinning, sampling, sanitize), `stores/motions.ts` (rAF loop → E12
+  overrides while running; Stop releases), Record/Stop/Pause/Clear in `ControlBindMenu`, a section in the
+  Mappings panel, saved as `flow.motions` (IDB, .latch, duplicate). Loops are seconds, not bars (no global
+  transport yet). Slip this round: a Write replaced the existing `services/input/motion.ts` (device
+  motion); restored from git before any commit. Check a path is free before creating a file.
 - Flow count note: 4 flows appeared 2026-12-01 08:08 (two Untitled, Seed Band, Generative Melody) from
   the maintainer's own tab; browser checks now return to 49.
 

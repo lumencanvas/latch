@@ -18,6 +18,9 @@
   Saved Workstations keep their parts, as tracks. Like the workbench strips, a track can have its
   own rhythm (Hits spread over the bar, Rotate; on Drums, the hats) with a lamp row showing it,
   a delay send in time with the song, and its instrument's own settings (cutoff, damping, decay …).
+- **Record motion:** right-click a slider, number or switch → **Record motion**, move it, press Stop;
+  the movement loops while the flow plays (the saved value comes back on Stop). Pause, re-record or
+  clear it from the same menu; motions are listed in the Mappings panel and saved with the flow.
 - **Envelope Editor** shows every stage at a usable size: attack, decay and release each get their
   own share of the width on a log time scale, so a 10 ms attack is visible and grabbable and the
   release is drawn at its length, with its own handle. It works with touch and pen, has fields to

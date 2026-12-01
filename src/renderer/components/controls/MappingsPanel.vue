@@ -6,12 +6,16 @@
  * a control.
  */
 import { computed } from 'vue'
-import { Trash2, AlertTriangle } from 'lucide-vue-next'
+import { Trash2, AlertTriangle, Pause, Play } from 'lucide-vue-next'
 import { useBindingsStore, type BindingRow } from '@/stores/bindings'
+import { useMotionsStore, type MotionRow } from '@/stores/motions'
 import type { PressMode } from '@/services/input/bindings'
 
 const bindings = useBindingsStore()
 const rows = computed<BindingRow[]>(() => bindings.rows())
+const motions = useMotionsStore()
+const motionRows = computed<MotionRow[]>(() => motions.rows())
+const seconds = (s: number) => (s < 10 ? s.toFixed(1) : String(Math.round(s)))
 
 function devicesFor(current: string): string[] {
   return [...new Set([current, ...bindings.devicesSeen].filter(Boolean))]
@@ -103,6 +107,65 @@ const isPress = (r: BindingRow) => !r.binding.action && (r.binding.source.kind =
         </div>
       </li>
     </ul>
+
+    <h3 class="section-title">
+      Recorded motion
+    </h3>
+    <p
+      v-if="!motionRows.length"
+      class="empty"
+    >
+      None. Right-click a slider or a switch, then <strong>Record motion</strong>: move it, press Stop, and it loops while the flow plays.
+    </p>
+    <ul
+      v-else
+      class="rows"
+      aria-label="Recorded motion"
+    >
+      <li
+        v-for="r in motionRows"
+        :key="r.motion.id"
+        class="row"
+        :class="{ missing: r.missing }"
+      >
+        <div class="what">
+          <span class="source">{{ seconds(r.motion.length) }} s loop</span>
+          <span class="arrow">→</span>
+          <span>{{ r.node }} · {{ r.control }}</span>
+          <span
+            v-if="r.missing"
+            class="missing-note"
+          ><AlertTriangle :size="12" /> control not found</span>
+        </div>
+        <div class="options">
+          <button
+            type="button"
+            class="remove"
+            :aria-label="`${r.motion.paused ? 'Play' : 'Pause'} the motion on ${r.node} · ${r.control}`"
+            :title="r.motion.paused ? 'Play' : 'Pause'"
+            @click="motions.togglePause(r.motion.id)"
+          >
+            <Play
+              v-if="r.motion.paused"
+              :size="13"
+            />
+            <Pause
+              v-else
+              :size="13"
+            />
+          </button>
+          <button
+            type="button"
+            class="remove"
+            :aria-label="`Remove the motion on ${r.node} · ${r.control}`"
+            title="Remove motion"
+            @click="motions.remove(r.motion.id)"
+          >
+            <Trash2 :size="13" />
+          </button>
+        </div>
+      </li>
+    </ul>
   </div>
 </template>
 
@@ -117,6 +180,12 @@ const isPress = (r: BindingRow) => !r.binding.action && (r.binding.source.kind =
   color: var(--color-neutral-700);
 }
 
+.section-title {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-neutral-800);
+}
 .hint,
 .midi-state,
 .empty {

@@ -7,12 +7,14 @@
  * a banner says what to do; Escape cancels.
  */
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { Keyboard, Piano, X, ListTree } from 'lucide-vue-next'
+import { Keyboard, Piano, X, ListTree, Circle, Square, Pause, Play } from 'lucide-vue-next'
 import { useBindingsStore } from '@/stores/bindings'
+import { useMotionsStore } from '@/stores/motions'
 import { useUIStore } from '@/stores/ui'
 import { describeSource, type ControlBinding } from '@/services/input/bindings'
 
 const bindings = useBindingsStore()
+const motions = useMotionsStore()
 const uiStore = useUIStore()
 
 interface MenuTarget { nodeId: string; controlId: string; action: boolean; x: number; y: number }
@@ -21,6 +23,41 @@ const menuEl = ref<HTMLElement | null>(null)
 let returnFocus: HTMLElement | null = null
 
 const existing = computed<ControlBinding[]>(() => (menu.value ? bindings.bindingsFor(menu.value.nodeId, menu.value.controlId) : []))
+
+// Record motion (8.3): numbers and switches, not buttons.
+const recordable = computed(() => !!menu.value && !menu.value.action && motions.canRecord(menu.value.nodeId, menu.value.controlId))
+const motion = computed(() => (menu.value ? motions.motionFor(menu.value.nodeId, menu.value.controlId) : undefined))
+const recordingThis = computed(() => !!menu.value && motions.recording?.nodeId === menu.value.nodeId && motions.recording?.controlId === menu.value.controlId)
+function record(): void {
+  const m = menu.value
+  if (!m) return
+  close()
+  motions.record(m.nodeId, m.controlId)
+}
+function stopRecording(): void {
+  close()
+  motions.stopRecording()
+}
+function togglePause(): void {
+  if (motion.value) motions.togglePause(motion.value.id)
+  close()
+}
+function clearMotion(): void {
+  if (motion.value) motions.remove(motion.value.id)
+  close()
+}
+const recordingText = computed(() => {
+  const r = motions.recording
+  if (!r) return ''
+  const label = motions.controlLabel(r.nodeId, r.controlId)
+  return motions.recordingStarted ? `Recording ${label}… press Stop to loop it` : `Record motion: move ${label} (from the panel, the node or a mapped knob)`
+})
+function onRecordingKey(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && motions.recording && !menu.value) {
+    e.preventDefault()
+    motions.cancelRecording()
+  }
+}
 
 function onContextMenu(e: MouseEvent): void {
   const el = (e.target as HTMLElement | null)?.closest?.('[data-bind-control]') as HTMLElement | null
@@ -93,10 +130,12 @@ const learningText = computed(() => {
 onMounted(() => {
   document.addEventListener('contextmenu', onContextMenu)
   document.addEventListener('pointerdown', onPointerDown, true)
+  document.addEventListener('keydown', onRecordingKey)
 })
 onUnmounted(() => {
   document.removeEventListener('contextmenu', onContextMenu)
   document.removeEventListener('pointerdown', onPointerDown, true)
+  document.removeEventListener('keydown', onRecordingKey)
 })
 </script>
 
@@ -139,6 +178,56 @@ onUnmounted(() => {
       <X :size="14" />
       <span>Remove {{ describeSource(b.source) }}</span>
     </button>
+    <template v-if="recordable">
+      <button
+        v-if="recordingThis"
+        type="button"
+        role="menuitem"
+        class="bind-item"
+        @click="stopRecording"
+      >
+        <Square :size="14" />
+        <span>Stop recording</span>
+      </button>
+      <template v-else>
+        <button
+          type="button"
+          role="menuitem"
+          class="bind-item"
+          @click="record"
+        >
+          <Circle :size="14" />
+          <span>{{ motion ? 'Record motion again' : 'Record motion' }}</span>
+        </button>
+        <template v-if="motion">
+          <button
+            type="button"
+            role="menuitem"
+            class="bind-item"
+            @click="togglePause"
+          >
+            <Play
+              v-if="motion.paused"
+              :size="14"
+            />
+            <Pause
+              v-else
+              :size="14"
+            />
+            <span>{{ motion.paused ? 'Play motion' : 'Pause motion' }}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="bind-item"
+            @click="clearMotion"
+          >
+            <X :size="14" />
+            <span>Clear motion</span>
+          </button>
+        </template>
+      </template>
+    </template>
     <button
       type="button"
       role="menuitem"
@@ -165,6 +254,34 @@ onUnmounted(() => {
       type="button"
       class="learn-cancel"
       @click="bindings.cancelLearn()"
+    >
+      Cancel (Esc)
+    </button>
+  </div>
+  <div
+    v-if="motions.recording"
+    class="learn-banner recording"
+    role="status"
+    aria-live="polite"
+  >
+    <span
+      class="rec-dot"
+      :class="{ live: motions.recordingStarted }"
+      aria-hidden="true"
+    />
+    <span>{{ recordingText }}</span>
+    <button
+      type="button"
+      class="learn-cancel"
+      :disabled="!motions.recordingStarted"
+      @click="motions.stopRecording()"
+    >
+      Stop
+    </button>
+    <button
+      type="button"
+      class="learn-cancel"
+      @click="motions.cancelRecording()"
     >
       Cancel (Esc)
     </button>
@@ -231,6 +348,20 @@ onUnmounted(() => {
 
 .learn-error {
   color: var(--color-warning);
+}
+.rec-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  border: 2px solid var(--color-error-500);
+}
+.rec-dot.live {
+  background: var(--color-error-500);
+}
+.learn-cancel:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .learn-cancel {

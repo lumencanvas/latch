@@ -5,6 +5,7 @@ import { PanelLeft, PanelRight } from 'lucide-vue-next'
 import { useUIStore } from './stores/ui'
 import { usePresetsStore } from '@/stores/presets'
 import { useBindingsStore } from '@/stores/bindings'
+import { useMotionsStore } from '@/stores/motions'
 import { useFlowsStore } from './stores/flows'
 import { isElectron } from './utils/platform'
 import AppHeader from './components/layout/AppHeader.vue'
@@ -39,6 +40,7 @@ const uiStore = useUIStore()
 usePresetsStore().connect()
 // MIDI and key mappings (2.4): applied in every view, for the active flow.
 onUnmounted(useBindingsStore().start())
+onUnmounted(useMotionsStore().start())
 const flowsStore = useFlowsStore()
 // Subflow instances carry their subflow's ports; keep them in step however the ports change
 // (editing the subflow, a load, an import, another tab), and say so when wires had to go.

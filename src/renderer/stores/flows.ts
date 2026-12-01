@@ -7,6 +7,7 @@ import { useHistoryStore } from './history'
 import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
+import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
 import { currentNodeVersion, nodeInitialData, nodeMigrate, savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
@@ -154,6 +155,7 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
   if (flow.presets && Object.keys(flow.presets).length) section.presets = JSON.parse(JSON.stringify(flow.presets))
   if (flow.scenes?.length) section.scenes = JSON.parse(JSON.stringify(flow.scenes))
   if (flow.bindings?.length) section.bindings = JSON.parse(JSON.stringify(flow.bindings))
+  if (flow.motions?.length) section.motions = JSON.parse(JSON.stringify(flow.motions))
   if (flow.isSubflow) {
     section.ports = { inputs: flow.subflowInputs, outputs: flow.subflowOutputs }
   }
@@ -395,6 +397,7 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     ...(isPresetMap(doc.flow.presets) ? { presets: doc.flow.presets } : {}),
     ...(isSceneList(doc.flow.scenes) ? { scenes: doc.flow.scenes } : {}),
     ...(doc.flow.bindings?.length ? { bindings: sanitizeBindings(doc.flow.bindings) } : {}),
+    ...(doc.flow.motions?.length ? { motions: sanitizeMotions(doc.flow.motions) } : {}),
   }
   return { flow, migrated: migratedCount, unknownNodes: validation.unknownNodeIds.length, droppedEdges: validation.droppedEdgeIds.length, errors: validation.errors }
 }
@@ -449,6 +452,8 @@ export interface FlowState {
   scenes?: Scene[]
   /** MIDI and key mappings (2.4): knobs, pads and keys bound to controls. Omitted when none. */
   bindings?: ControlBinding[]
+  /** Recorded control motion (8.3), played through the override layer (stores/motions.ts). */
+  motions?: Motion[]
 }
 
 export interface FlowControlPanel {
@@ -738,6 +743,9 @@ export const useFlowsStore = defineStore('flows', {
       const bindings = source.bindings?.filter((b) => idMap.has(b.nodeId))
         .map((b) => ({ ...JSON.parse(JSON.stringify(b)), id: nanoid(8), nodeId: idMap.get(b.nodeId)! }) as ControlBinding)
       if (bindings?.length) flow.bindings = bindings
+      const motions = source.motions?.filter((m) => idMap.has(m.nodeId))
+        .map((m) => ({ ...JSON.parse(JSON.stringify(m)), id: nanoid(8), nodeId: idMap.get(m.nodeId)! }) as Motion)
+      if (motions?.length) flow.motions = motions
       if (source.presets && Object.keys(source.presets).length) flow.presets = JSON.parse(JSON.stringify(source.presets))
       if (source.scenes?.length) {
         flow.scenes = (JSON.parse(JSON.stringify(source.scenes)) as Scene[]).map((sc) => ({
