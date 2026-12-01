@@ -43,6 +43,8 @@ export interface LifecycleHooks {
   disposeAll(): void
   /** Optional end-of-frame hook (replaces the off-pattern `endMessagingFrame`). */
   endFrame?(): void
+  /** Optional start-of-frame hook: runs before any node, visible or hidden (the hidden ticker too). */
+  beginFrame?(): void
   /** Optional start hook (replaces `resetAINodeDisposal`/`resetOpenCVNodeDisposal`). */
   onStart?(): void
 }
@@ -141,6 +143,7 @@ export function defineLifecycle(hook: {
   gc?: (validNodeIds: Set<string>) => void
   disposeAll?: () => void
   endFrame?: () => void
+  beginFrame?: () => void
   onStart?: () => void
 }): void {
   lifecycles.push({
@@ -148,6 +151,7 @@ export function defineLifecycle(hook: {
     gc: hook.gc ?? (() => {}),
     disposeAll: hook.disposeAll ?? (() => {}),
     endFrame: hook.endFrame,
+    beginFrame: hook.beginFrame,
     onStart: hook.onStart,
   })
 }

@@ -70,7 +70,7 @@ describe('MIDI learn and key mapping', () => {
     await settle()
     pad.receive([0xb0, 21, 64])
     const other = new BroadcastChannel('latch-midi-mappings')
-    other.postMessage({ type: 'claim', id: 'other-tab' })
+    other.postMessage({ type: 'claim', id: 'other-tab', focus: true }) // that tab gained focus
     await new Promise((r) => setTimeout(r, 20))
     expect(store.midiOwnedHere).toBe(false)
     pad.receive([0xb0, 21, 0])

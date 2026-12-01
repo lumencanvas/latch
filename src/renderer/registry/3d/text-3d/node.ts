@@ -3,6 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { THREE } from '@/services/visual/ThreeRenderer'
 import { loadFont, type LoadedFont } from '@/services/visual/fonts'
+import { defineNodeState } from '@/engine/nodeState'
 import { updatePrimitiveMesh } from '../shared'
 
 /**
@@ -20,19 +21,37 @@ function loadTextGeometry(): Promise<void> {
     import('three/examples/jsm/geometries/TextGeometry.js'),
     import('three/examples/jsm/loaders/FontLoader.js'),
   ]).then(([g, f]) => { three = { TextGeometry: g.TextGeometry, Font: f.Font } })
+  threeLoad.catch(() => { threeLoad = null }) // a failed import can be tried again
   return threeLoad
 }
 
-/** Fonts loaded so far, by URL ('' = built in), or why one failed; and the ones on their way. */
+/** Fonts loaded so far, by URL ('' = built in), or why one failed (and when); the ones on their way. */
 const fonts = new Map<string, LoadedFont | Error>()
+const failedAt = new Map<string, number>()
 const loading = new Set<string>()
+/** A failed font is tried again after this long (offline, a host that was down, CORS fixed). */
+const RETRY_MS = 10_000
+/** A font URL is fetched once it has stayed the same this long (not every keystroke of typing it). */
+const SETTLE_MS = 600
+/** What each node's Font URL has been since when, for the settle wait. */
+const typed = defineNodeState<{ url: string; since: number }>({ label: 'text-3d' })
+
+export const isFontUrl = (url: string) => url === '' || /^(https?:|blob:|data:)/i.test(url)
+
 function fontFor(url: string): LoadedFont | Error | undefined {
-  const got = fonts.get(url)
+  let got = fonts.get(url)
+  if (got instanceof Error && Date.now() - (failedAt.get(url) ?? 0) > RETRY_MS) {
+    fonts.delete(url)
+    got = undefined
+  }
   if (got || loading.has(url)) return got
   loading.add(url)
   void Promise.all([loadFont(url), loadTextGeometry()])
     .then(([f]) => fonts.set(url, f))
-    .catch((e: unknown) => fonts.set(url, e instanceof Error ? e : new Error(String(e))))
+    .catch((e: unknown) => {
+      fonts.set(url, e instanceof Error ? e : new Error(String(e)))
+      failedAt.set(url, Date.now())
+    })
     .finally(() => loading.delete(url))
   return undefined
 }
@@ -62,7 +81,7 @@ const definition: NodeDefinition = {
     { id: 'object', type: 'object3d', label: 'Object' },
   ],
   controls: [
-    { id: 'text', type: 'text', label: 'Text', default: 'LATCH', description: 'The words; a new line starts another row' },
+    { id: 'text', type: 'text', label: 'Text', default: 'LATCH', description: 'The words; a new line starts another row', props: { multiline: true, rows: 2 } },
     { id: 'size', type: 'number', label: 'Size', default: 0.5, props: { min: 0.01, max: 100, step: 0.01 } },
     { id: 'depth', type: 'number', label: 'Depth', default: 0.12, description: 'How thick the letters are', props: { min: 0, max: 100, step: 0.01 } },
     {
@@ -98,8 +117,15 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const bevel = ctx.bool('bevel', false)
   const segments = Math.round(Math.min(32, Math.max(1, ctx.num('curveSegments', 6) || 1)))
 
-  const font = fontFor(url)
   const out = new Map<string, unknown>()
+  // Only a whole URL, and only once it has stopped changing (typing one shouldn't fetch every prefix).
+  const t = typed.get(ctx.nodeId)
+  const now = Date.now()
+  if (!t || t.url !== url) typed.set(ctx.nodeId, { url, since: now })
+  const settled = url === '' || now - (t && t.url === url ? t.since : now) >= SETTLE_MS
+  let font: LoadedFont | Error | undefined
+  if (!isFontUrl(url)) font = new Error('Font URL must be a full address (https://…)')
+  else if (settled) font = fontFor(url)
   if (font instanceof Error) out.set('_error', `Font: ${font.message}`)
   const ready = !!font && !(font instanceof Error) && !!three
 
@@ -132,6 +158,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 /** Test-only: forget loaded fonts. */
 export function __resetText3DForTest(): void {
   fonts.clear()
+  failedAt.clear()
   loading.clear()
 }
 

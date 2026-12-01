@@ -6,7 +6,7 @@ import { getOverrides, setOverride } from '@/engine/overrides'
 import { getThreeShaderRenderer, type ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
 import type { UniformDefinition } from '@/services/visual/ShaderPresets'
 import { gridPoints, homeGrid, resampleGrid, type Grid } from '@/services/output/warp'
-import { finishDrag, newHandleDrag, settleDrag, setControlsUndoably, stepHandleDrag, type HandleDrag } from '@/services/output/handleDrag'
+import { finishDrag, newHandleDrag, setControlsUndoably, stepHandleDrag, type HandleDrag } from '@/services/output/handleDrag'
 import { compileFxMaterial, resolveEffectSource } from '../../visual/shared'
 
 /**
@@ -149,7 +149,6 @@ const definition: NodeDefinition = {
 
 const executor = (ctx: ExecutionContext) => {
   const outputs = new Map<string, unknown>()
-  settleDrag(ctx.nodeId, (k) => ctx.controls.get(k))
   const renderer = getThreeShaderRenderer()
   const source = resolveEffectSource(ctx.nodeId, renderer, ctx.inputs.get('source'))
   if (!source) {

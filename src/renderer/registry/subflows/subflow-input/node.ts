@@ -51,7 +51,8 @@ export function subflowInputExecutor(ctx: ExecutionContext): Map<string, unknown
   let wired = ctx.inputs.get('value')
   // A copy of a Replicator with Split lists on: its own item of a wired list (expandGraph.ts).
   const k = ctx.controls.get('_spreadIndex')
-  if (typeof k === 'number' && Array.isArray(wired)) wired = wired.length ? wired[k % wired.length] : undefined
+  // A port typed array wants the whole list (points, a palette): never split.
+  if (typeof k === 'number' && Array.isArray(wired) && ctx.str('portType', 'any') !== 'array') wired = wired.length ? wired[k % wired.length] : undefined
   const value = wired !== undefined ? wired : subflowDefault(ctx.controls.get('defaultValue'), ctx.str('portType', 'any'))
   return value === undefined ? new Map() : new Map([['value', value]])
 }

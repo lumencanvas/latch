@@ -1,7 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { copyCount, MAX_COPIES } from '@/engine/expandGraph'
+import { MAX_COPIES } from '@/engine/expandGraph'
 
 /**
  * Replicator (parity plan 8.1; TouchDesigner's Replicator COMP, Pd's `clone`): runs one of your
@@ -26,9 +26,10 @@ const definition: NodeDefinition = {
       description: 'The subflow every copy runs',
       props: { optionsFrom: 'subflows' },
     },
-    { id: 'count', type: 'number', label: 'Copies', default: 4, description: `How many copies run (up to ${MAX_COPIES})`, props: { min: 1, max: MAX_COPIES, step: 1 } },
+    // Copies and Split lists change the graph's shape: set here, not by a knob, a motion or a scene.
+    { id: 'count', type: 'number', label: 'Copies', default: 4, bindable: false, description: `How many copies run (up to ${MAX_COPIES})`, props: { min: 1, max: MAX_COPIES, step: 1 } },
     {
-      id: 'spread', type: 'toggle', label: 'Split lists', default: true,
+      id: 'spread', type: 'toggle', label: 'Split lists', default: true, bindable: false,
       description: 'A list wired into a port gives each copy one item (round again if there are more copies); off, every copy gets the whole list',
     },
   ],
@@ -49,7 +50,7 @@ const definition: NodeDefinition = {
 const executor = (ctx: ExecutionContext) => {
   const why = ctx.controls.get('_expandError')
   if (typeof why === 'string' && why) return new Map<string, unknown>([['_error', why]])
-  const count = copyCount(Object.fromEntries(ctx.controls))
+  const count = Number(ctx.controls.get('_copies')) || 0
   const ports = (ctx.controls.get('_dynamicOutputs') as Array<{ id: string }> | undefined) ?? []
   const out = new Map<string, unknown>()
   for (const { id } of ports) {

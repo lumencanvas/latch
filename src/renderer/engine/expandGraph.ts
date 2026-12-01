@@ -157,7 +157,9 @@ export function expandGraph(
       error = `Too big to run: ${count} copies would make more than ${MAX_EXPANDED_NODES} nodes`
     }
     // It stays in the graph either way: it gathers the copies' outputs, or reports the error.
-    outNodes.push({ ...n, data: { ...n.data, _expandError: error || undefined } })
+    // `_copies`: how many copies this expansion made, which is what its lists gather (an override of
+    // Copies doesn't re-expand the graph, so the executor must not read the control).
+    outNodes.push({ ...n, data: { ...n.data, _expandError: error || undefined, _copies: error ? 0 : count } })
     budget.left--
     if (error || !flow) return
     const spread = n.data?.spread !== false

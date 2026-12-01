@@ -129,3 +129,37 @@ describe('Replicator in the flows store', () => {
     expect(store.subflowsUsedBy(store.activeFlow!).map((f) => f.id)).toEqual([sub.id])
   })
 })
+
+describe('Replicator (pre-release review fixes)', () => {
+  it('its lists follow the copies the expansion made, not an override of Copies', async () => {
+    const { setOverride, clearAllOverrides } = await import('@/engine/overrides')
+    engine.updateGraph([node('c', 'constant', { value: 5 }), rep('R', 'plus-one')], [edge('c', 'value', 'R', 'x')])
+    setOverride('R', 'count', 10)
+    await frames(1)
+    expect(y()).toEqual([6, 6, 6])
+    clearAllOverrides()
+  })
+
+  it("Copies and Split lists can't be mapped or recorded", async () => {
+    const { default: spec } = await import('@/registry/subflows/replicator/node')
+    const { isBindableControl } = await import('@/services/input/bindings')
+    for (const id of ['count', 'spread']) expect(isBindableControl(spec.definition.controls.find((c) => c.id === id)!, 'replicator')).toBe(false)
+  })
+})
+
+describe('Replicator (pre-release review, part 2)', () => {
+  it('a port typed array gets the whole list in every copy; an error inside a copy shows on the Replicator', async () => {
+    flows.whole = { ...subflow('whole', [], [edge('in', 'value', 'out', 'value')]) }
+    flows.whole.nodes[0] = node('in', 'subflow-input', { portId: 'x', portType: 'array' })
+    engine.updateGraph([node('c', 'constant', { value: [1, 2] }), rep('R', 'whole', { count: 2 })], [edge('c', 'value', 'R', 'x')])
+    await frames(1)
+    expect(y()).toEqual([[1, 2], [1, 2]])
+    // A node failing inside the copies (here a Subflow pointing at nothing) shows on the Replicator.
+    flows.broken = subflow('broken', [node('S', 'subflow', { subflowId: 'gone' })], [edge('S', 'y', 'out', 'value')])
+    engine.updateGraph([rep('B', 'broken', { count: 2 })], [])
+    await frames(1)
+    const { useRuntimeStore } = await import('@/stores/runtime')
+    expect(String(useRuntimeStore().getNodeMetrics('B')?.lastError)).toMatch(/not found/)
+  })
+})
+

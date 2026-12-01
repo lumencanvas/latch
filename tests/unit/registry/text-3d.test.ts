@@ -14,9 +14,10 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
   return { THREE: T, getThreeRenderer: () => ({ createMaterial: () => new T.MeshStandardMaterial() }), peekThreeRenderer: () => null }
 })
 // The font file comes from disk here (no dev server to fetch it from).
+const loads = vi.hoisted(() => ({ urls: [] as string[] }))
 vi.mock('@/services/visual/fonts', async (orig) => {
   const real = await orig<typeof import('@/services/visual/fonts')>()
-  return { ...real, loadFont: async (url: string) => { if (url) throw new Error('Font not found (404)'); return real.typefaceFor(parse(bytes())) } }
+  return { ...real, loadFont: async (url: string) => { loads.urls.push(url); if (url) throw new Error('Font not found (404)'); return real.typefaceFor(parse(bytes())) } }
 })
 
 import { typefaceFor } from '@/services/visual/fonts'
@@ -62,11 +63,31 @@ describe('Text 3D', () => {
     expect(long.max.x - long.min.x).toBeGreaterThan((short.max.x - short.min.x) * 3)
   })
 
-  it("says so when a font URL won't load, and keeps an empty mesh", async () => {
-    run({ font: 'https://example.invalid/x.ttf' })
-    await text3DReady('https://example.invalid/x.ttf')
-    const o = run({ font: 'https://example.invalid/x.ttf' })
+  it("says so when a font URL won't load, keeps an empty mesh, and tries again later", async () => {
+    const url = 'https://example.invalid/x.ttf'
+    const t0 = Date.now()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(t0)
+    run({ font: url })
+    expect(loads.urls).not.toContain(url) // not fetched while it may still be being typed
+    vi.setSystemTime(t0 + 700)
+    run({ font: url })
+    await text3DReady(url)
+    const o = run({ font: url })
     expect(String(o.get('_error'))).toMatch(/Font: Font not found/)
     expect(((o.get('object') as THREE.Mesh).geometry.attributes.position?.count ?? 0)).toBe(0)
+    const tries = loads.urls.filter((u) => u === url).length
+    vi.setSystemTime(t0 + 12_000) // a failure isn't for ever
+    run({ font: url })
+    await text3DReady(url)
+    expect(loads.urls.filter((u) => u === url).length).toBe(tries + 1)
+    vi.useRealTimers()
+  })
+
+  it('only fetches a whole address, never each prefix as it is typed', () => {
+    const before = loads.urls.length
+    for (const u of ['h', 'ht', 'https://exa']) expect(String(run({ font: u }).get('_error') ?? '')).not.toMatch(/not found/)
+    expect(String(run({ font: 'fonts/x.ttf' }).get('_error'))).toMatch(/full address/)
+    expect(loads.urls.length).toBe(before)
   })
 })

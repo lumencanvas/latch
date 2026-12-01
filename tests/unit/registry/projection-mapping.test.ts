@@ -267,7 +267,7 @@ describe('handle drags (review fixes)', () => {
     expect(getOverrides('b')).toBeUndefined()
   })
 
-  it('inside a subflow, a release hands the values to the engine and lets go once they are saved', () => {
+  it('inside a subflow, a release hands the values to the engine as _controlUpdates and lets go', () => {
     const id = 'inst/cp'
     pin(id)
     Object.assign(pointer, { presses: 1, down: true, clickX: 1, clickY: 1, dragX: 0.7, dragY: 0.6 })
@@ -276,9 +276,7 @@ describe('handle drags (review fixes)', () => {
     const out = pin(id)
     expect(out.get('_controlUpdates')).toEqual({ trX: 0.7, trY: 0.6 })
     expect(committed).toEqual([]) // no store commit for a qualified id
-    expect(getOverrides(id)?.get('trX')).toBe(0.7) // held until the subflow has it
-    pin(id, { edit: true, trX: 0.7, trY: 0.6 })
-    expect(getOverrides(id)?.has('trX')).toBeFalsy()
+    expect(getOverrides(id)?.has('trX')).toBeFalsy() // the engine writes the values into the subflow
   })
 })
 

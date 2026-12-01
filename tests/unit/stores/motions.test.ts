@@ -128,3 +128,34 @@ describe('motions are saved with the flow', () => {
   })
 })
 
+describe('record motion (pre-release review fixes)', () => {
+  it("re-recording a playing control doesn't take the snap back to its saved value as the first move", () => {
+    store.record(nodeId, 'amount')
+    set('amount', 0.5); store.frame(1)
+    set('amount', 0.9); store.frame(2)
+    store.stopRecording(3)
+    running(true)
+    store.frame(10) // playing: overridden to the loop's 0.5
+    store.record(nodeId, 'amount')
+    store.frame(11)
+    expect(store.recordingStarted).toBe(false)
+  })
+
+  it('the engine frame plays motions (hidden page included); Pause holds them', async () => {
+    const stop = store.start()
+    store.record(nodeId, 'amount')
+    set('amount', 0.3); store.frame(1)
+    set('amount', 0.6); store.frame(2)
+    store.stopRecording(3)
+    running(true)
+    const { collectedLifecycles } = await import('@/engine/nodeState')
+    for (const l of collectedLifecycles()) l.beginFrame?.()
+    expect(getOverrides(nodeId)?.has('amount')).toBe(true)
+    useRuntimeStore().status = 'paused'
+    expect(getOverrides(nodeId)?.has('amount')).toBe(true) // held while paused
+    useRuntimeStore().status = 'stopped'
+    expect(getOverrides(nodeId)?.has('amount')).toBeFalsy()
+    stop()
+  })
+})
+

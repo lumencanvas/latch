@@ -8132,7 +8132,7 @@ Turns words into solid 3D letters you can light, spin and fly through: titles, l
 - Outputs:
   - `object` object3d
 - Controls:
-  - `text` (text; default `LATCH`): The words; a new line starts another row
+  - `text` (text; default `LATCH`; multi-line): The words; a new line starts another row
   - `size` (number; default `0.5`; 0.01 to 100)
   - `depth` (number; default `0.12`; 0 to 100): How thick the letters are
   - `align` (select; default `center`; one of `left` (Left), `center` (Center), `right` (Right))

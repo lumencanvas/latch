@@ -83,33 +83,18 @@ export function commitControls(nodeId: string, ids: readonly string[], descripti
  */
 export function finishDrag(nodeId: string, values: Record<string, unknown>, out: Map<string, unknown>, description: string): void {
   if (nodeId.includes('/')) {
+    // The engine writes `_controlUpdates` into the subflow as soon as this frame's node returns
+    // (handleSpecialOutputs, synchronously), so the overrides can go now.
     out.set('_controlUpdates', values)
-    // The overrides stay until the subflow holds these values (`settleDrag`), so nothing snaps back.
-    unsettled.set(nodeId, { ...(unsettled.get(nodeId) ?? {}), ...values })
+    for (const k of Object.keys(values)) clearOverride(nodeId, k)
     return
   }
   commitControls(nodeId, Object.keys(values), description)
 }
 
-/** Values handed to a subflow, waiting to show up in its saved data. */
-const unsettled = new Map<string, Record<string, unknown>>()
-
-/** Each frame: drop a subflow node's overrides once its saved values have caught up. */
-export function settleDrag(nodeId: string, saved: (key: string) => unknown): void {
-  const wait = unsettled.get(nodeId)
-  if (!wait) return
-  for (const [k, v] of Object.entries(wait)) {
-    if (JSON.stringify(saved(k)) !== JSON.stringify(v)) continue
-    clearOverride(nodeId, k)
-    delete wait[k]
-  }
-  if (!Object.keys(wait).length) unsettled.delete(nodeId)
-}
-
 /** Test-only. */
 export function __resetHandleClaimForTest(): void {
   claimed = -1
-  unsettled.clear()
 }
 
 /** Set a node's controls from an action (a Reset button), as one undo step. */

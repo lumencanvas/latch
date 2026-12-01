@@ -15,6 +15,7 @@ import { useFlowsStore, type FlowState } from './flows'
 import { useRuntimeStore } from './runtime'
 import { useBindingsStore } from './bindings'
 import { clearOverride, getOverrides, setOverride } from '@/engine/overrides'
+import { defineLifecycle } from '@/engine/nodeState'
 import { MotionRecorder, sampleMotion, type Motion } from '@/services/input/recordMotion'
 import { useNodesStore, type ControlDefinition } from './nodes'
 
@@ -110,11 +111,13 @@ export const useMotionsStore = defineStore('motions', {
     /** Start recording a control; its next moves become the loop (Stop with `stopRecording`). */
     record(nodeId: string, controlId: string): boolean {
       const def = this.controlDef(nodeId, controlId)
-      const v = this.value(nodeId, controlId)
-      if (!def || v === undefined) return false
+      if (!def) return false
       this.cancelRecording()
-      // Its old motion stops playing while the new one is made.
+      // Its old motion stops playing while the new one is made: let go first, so the value it starts
+      // from is the control's own, and the release isn't taken for the first move.
       this.release(key(nodeId, controlId))
+      const v = this.value(nodeId, controlId)
+      if (v === undefined) return false
       const steps = isSwitch(def) || def.props?.step === 1 || (typeof def.props?.step === 'number' && Number.isInteger(def.props.step) && def.props.step >= 1)
       recorder = new MotionRecorder(nodeId, controlId, v, steps)
       this.recording = { nodeId, controlId }
@@ -218,13 +221,16 @@ export const useMotionsStore = defineStore('motions', {
     start(): () => void {
       if (started) return () => {}
       started = true
+      // While the flow runs, the engine's frame drives this (beginFrame below), hidden page included;
+      // stopped, the page's own frames do (recording a control while nothing plays).
       const loop = () => {
-        this.frame()
+        if (useRuntimeStore().isStopped) this.frame()
         raf = requestAnimationFrame(loop)
       }
       raf = requestAnimationFrame(loop)
       // On Stop the controls go back to their saved values; loops start again from the top on Play.
-      const stopWatch = watch(() => useRuntimeStore().isRunning, (running) => { if (!running) this.releaseAll() }, { flush: 'sync' })
+      // Stop (not Pause) gives the controls back; a paused loop holds and carries on where it was.
+      const stopWatch = watch(() => useRuntimeStore().isStopped, (stopped) => { if (stopped) this.releaseAll() }, { flush: 'sync' })
       const flowWatch = watch(() => useFlowsStore().activeFlowId, () => { this.cancelRecording(); this.releaseAll() }, { flush: 'sync' })
       return () => {
         cancelAnimationFrame(raf)
@@ -237,6 +243,9 @@ export const useMotionsStore = defineStore('motions', {
     },
   },
 })
+
+// Played from the engine's frame, before any node reads its controls.
+defineLifecycle({ label: 'motions', beginFrame: () => { if (started) useMotionsStore().frame() } })
 
 export function __resetMotionsForTest(): void {
   recorder = null

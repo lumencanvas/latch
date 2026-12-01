@@ -222,8 +222,10 @@ export const useBindingsStore = defineStore('bindings', {
       this.midiOwnedHere = owner.mine
       const onFocus = () => owner?.claim()
       const onHide = () => owner?.release()
+      const onShow = (e: PageTransitionEvent) => { if (e.persisted) owner?.resume() }
       window.addEventListener('focus', onFocus)
       window.addEventListener('pagehide', onHide)
+      window.addEventListener('pageshow', onShow)
       // Listen to MIDI only if this page may already (never prompt on load).
       void midiAllowed().then((ok) => { if (ok && started) this.listenMidi() })
       // Or as soon as anything gets access (a MIDI In node on Play, Learn MIDI).
@@ -239,6 +241,7 @@ export const useBindingsStore = defineStore('bindings', {
         window.removeEventListener('keyup', onKey, true)
         window.removeEventListener('focus', onFocus)
         window.removeEventListener('pagehide', onHide)
+        window.removeEventListener('pageshow', onShow)
         owner?.release()
         channel?.close()
         owner = null

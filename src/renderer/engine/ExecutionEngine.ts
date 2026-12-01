@@ -748,6 +748,7 @@ export class ExecutionEngine {
     const deltaTime = clampDelta(rawDelta)
     this.lastFrameTime = now
     this.frameCount++
+    for (const l of this.lifecycles) l.beginFrame?.()
 
     // Snapshot execution order and the node lookup to prevent race conditions
     // if updateGraph() is called during execution. updateGraph() replaces
@@ -806,6 +807,20 @@ export class ExecutionEngine {
         }
       }
       this.runtimeStore.updateNodeMetrics(instance, { outputValues: Object.fromEntries(outputs), softError })
+    }
+    // A Replicator shows its own outputs (it runs): only the first error inside its copies is folded.
+    for (const [owner, members] of this.instanceMembers) {
+      if (this.instanceOutputs.has(owner)) continue
+      let softError: string | null = null
+      for (const id of members) {
+        const err = this.runtimeStore.getNodeMetrics(id)?.lastError
+        if (err) {
+          const inner = this.nodeById.get(id)
+          softError = `${inner ? errorInfo(inner).node : id}: ${err}`
+          break
+        }
+      }
+      this.runtimeStore.updateNodeMetrics(owner, { softError })
     }
   }
 
