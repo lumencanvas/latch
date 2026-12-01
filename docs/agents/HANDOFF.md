@@ -6,9 +6,41 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-01 (latest): 1.8.1: audit fixes, MIDI learn, MIDI files (branch `release-1.8.1`, local, not pushed)
+## 2026-12-01 (latest): 1.8.1 is PR #14; 1.9.0 started: subflows run (branch `release-1.9`, local)
 
-**Resume here.** Branch `release-1.8.1` from main (b3e4348). The 1.8.0 audit's items 4–8, one commit
+**Resume here.** **1.8.1 = PR #14** (`release-1.8.1` pushed; version 1.8.1, CHANGELOG titled; every
+check green incl. all four desktop builds and the Netlify preview). **Not merged, not tagged**: merging
+deploys latch.design and `v1.8.1` starts the desktop release, both on the maintainer's word.
+
+`release-1.9` (local, from `release-1.8.1`; rebase onto main after #14 is squash-merged):
+- cadbe72 label rename undoable (#11); c4f0ff8 Dependabot (grouped minor/patch monthly, no majors);
+  e5a7946 HANDOFF entries before November → `archive/HANDOFF_2026-06_to_2026-07.md`; f38b4c1 roadmap
+  §2.4 = status of every other plan doc (many headers were stale).
+- **Subflow runtime (1.9.0 item 1)**, 569a2cd: `engine/expandGraph.ts` expands instances in
+  `updateGraph` (ids `inst/inner`, nested `a/b/c`, recursion/missing → `_expandError` on the node);
+  Subflow Input/Output pass-through (executors co-located; `engine/executors/subflow.ts` deleted, no
+  hand-wired lifecycle left); outputs and the first inner error folded onto the visible instance
+  (`foldSubflowInstances`); `registry/subflows/subflow` is a real node (362) with a Subflow picker
+  (`props.optionsFrom: 'subflows'`), so a palette node reuses any subflow; `flows.syncSubflowInstances`
+  (App watches `subflowPortsSignature`) writes typed `_dynamic*` ports and prunes wires to removed ports
+  (never while the subflow is missing); Ctrl+G types ports from the inside ports and keeps a
+  `multiple` input's wires apart; `useExecutionEngine` re-syncs when a used subflow changes.
+- fd233ef wires from `_dynamicOutputs` coloured by type; 69fd376 Cmd+Shift+G unpack works on a Mac
+  (it opened the create dialog). 46fc4b3 export bundles the subflows a flow uses; merge import
+  re-points instances; agent export masks secrets in every flow of a bundle (would have leaked).
+- Tests: `tests/unit/engine/subflow-runtime.test.ts` (golden, incl. qualified-id GC and a no-`split('/')`
+  guard), `tests/unit/stores/subflow-instances.test.ts` (Ctrl+G doesn't change results, end to end).
+  Mutation-checked. Gates: typecheck, lint 0 errors (47 warnings), 4106 tests.
+- Chrome (dev): LFO → Add → [Scale] → Monitor, Ctrl+G, play: correct values; second Subflow node from
+  the palette picks "Scale" and runs separately; editing inside updates both live; Cmd+Shift+G unpacks
+  with the same result; delete + Stop clean; no console errors; 45 flows before and after.
+
+**Next:** spec phases left for subflows: breadcrumb navigation (enter/exit in place), previews, instance
+parameters; then **Replicator (8.1)**. The standalone player (1.9.0 item 2) waits for decision 8.
+
+## 2026-12-01 (later): 1.8.1: audit fixes, MIDI learn, MIDI files (branch `release-1.8.1`)
+
+**(Superseded by the entry above.)** Branch `release-1.8.1` from main (b3e4348). The 1.8.0 audit's items 4–8, one commit
 each, gates green (typecheck, lint 0 errors, 4049 tests):
 - efb6d56 MIDI Clock: Start/Stop vs ticks already queued. `MidiSender.clear()` where the browser has
   `MIDIOutput.clear()` (Chrome doesn't); otherwise Start is timestamped after the last queued tick

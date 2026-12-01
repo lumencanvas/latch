@@ -14,11 +14,12 @@ what is left, in what order, and what the maintainer has to decide.
 
 Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
 
-> **Status (2026-12-01, latest):** **1.8.1 is PR #14** (pushed, not merged: merging deploys
-> latch.design and the `v1.8.1` tag starts the desktop builds, both on the maintainer's word).
-> Branch `release-1.9` (local, from `release-1.8.1`): 1.8.0 item 6's small fixes done (label undo
-> cadbe72, Dependabot c4f0ff8, HANDOFF archived e5a7946). The other plan docs are checked in §2.4.
-> Now: 1.9.0 item 1, the subflow runtime. The standalone player (item 2) waits for decision 8.
+> **Status (2026-12-01, latest):** **1.8.1 is PR #14** (all checks green; not merged: merging
+> deploys latch.design and the `v1.8.1` tag starts the desktop builds, both on the maintainer's word).
+> Branch `release-1.9` (local): 1.8.0 item 6's small fixes (cadbe72, c4f0ff8, e5a7946); the other
+> plan docs checked (§2.4); **1.9.0 item 1: subflows run** (569a2cd, expansion per
+> SUBFLOW_RUNTIME §4–5, last hand-wired lifecycle deleted; 46fc4b3 export with subflows). Next:
+> subflow navigation, then Replicator (8.1). The standalone player (item 2) waits for decision 8.
 >
 > **Status (2026-12-01, 1.8.1):** branch `release-1.8.1` (local, not pushed): the 1.8.0 audit's items
 > 4–8 fixed (efb6d56, f94a30b, 211a2c7, 6f1e4f5, 1ea0afe; item 9, monaco's DOMPurify, stays open),
@@ -193,7 +194,7 @@ Several headers are stale ("awaiting sign-off", "not started") for work that shi
 | POLICIES | partly | no a11y lint gate; no published durability/governance statement (§3) |
 | POLISH_AND_ARCHITECTURE | mostly | Stream 2: canvas toolbar (select/pan tools), trackpad pan, zoom buttons; Stream 5 = subflows |
 | SECURITY_MODEL, SECURITY_MODEL_IMPL | done for what can be built | community-node worker sandbox waits for a way to distribute community nodes |
-| SUBFLOW_REBUILD_SPEC, SUBFLOW_RUNTIME_2026-11 | not started (runtime) | all of it: 1.9.0 item 1 |
+| SUBFLOW_REBUILD_SPEC, SUBFLOW_RUNTIME_2026-11 | runtime done (`release-1.9`, 569a2cd): spec phases 1, 2, 5 and a simple 4 (palette picker) | phase 3 navigation (breadcrumbs), previews, phase 6 instance parameters |
 | WEBMCP_PLAN | phases 0–2 done, 3 dropped | phase 4: highlight agent changes, flow-dependent tools, end-to-end `capture_output` on Electron |
 
 ---
@@ -212,7 +213,7 @@ work; then what the audience uses most; then breadth.
 | 4 | ✅ 1.7.1 (97628d0). **CONDUYT DHT and Encoder decode from the wrong offset** (SDK vs firmware). Encoder 256× too large, DHT garbage; stepper Arrived only fires for module 0. | broken shipped | S | `services/hardware/conduyt.ts`, audit item 3 |
 | 5 | ✅ 1.7.1 (97628d0). **CONDUYT Analog/Digital In swallow errors; `A0` maps to pin 0** (Analog In's default reads 0 forever on an Uno). Errors now reach the node and name the board's analog pins; **A0 is not remapped** (HELLO can't tell which pin it is; every rule tried reads the wrong pin on some board, see the CONDUYT note). Analog In's default stays `A0` because defaults aren't saved in flows: changing it waits for #2. | broken shipped | S | `conduyt.ts` |
 | 6 | ✅ 1.7.1 (97628d0). **CONDUYT Stop can drop hardware cleanup** (fixed 50 ms wait then close). Motors can keep running. | broken shipped, safety | S | `conduyt.ts` close path |
-| 7 | **Subflows are creatable but never run**, and instances have no ports. | broken shipped | L | `SUBFLOW_RUNTIME_2026-11.md` |
+| 7 | ✅ `release-1.9` (569a2cd). **Subflows are creatable but never run**, and instances have no ports. | broken shipped | L | `SUBFLOW_RUNTIME_2026-11.md` |
 | 8 | ✅ 1.7.1 (97628d0; Datastream now also keeps the values the firmware pushes). CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
 | 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
 | 10 | Desktop app stuck at 1.5.0 (no tags since). | distribution | XS (tags) | `release.yml` |
