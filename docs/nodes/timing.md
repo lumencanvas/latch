@@ -652,6 +652,64 @@ High-precision timing using Web Audio API's clock or `performance.now()`:
 
 ---
 
+## MIDI Clock
+
+Follows the tempo and transport of a DAW or drum machine over MIDI, or sends them.
+
+### Info
+
+Keeps LATCH in time with other music gear and software. Follow incoming clock gives the tempo (BPM), whether it is playing, and a Beat trigger on every quarter note, from a DAW, drum machine or DJ software sending MIDI clock. Send clock makes LATCH the clock: it sends 24 ticks per beat at its BPM, plus Start and Stop, scheduled ahead so the timing stays steady.
+
+**Tips:**
+- Following: BPM, Started and Stopped into a Metronome's BPM, Start and Stop keep every LATCH pattern in time with the DAW.
+- Beat and Phase drive visuals on the beat; Beat # counts bars with a Modulo of 4.
+- Sending keeps running with the window hidden, so an installation can clock hardware.
+- In most DAWs, turn on "Send MIDI clock" (or Sync) for the port LATCH listens to.
+
+**Works well with:** [Metronome](#metronome), [MIDI Input](./inputs.md#midi-input), [MIDI Output](./connectivity.md#midi-output), [Step Sequencer](#step-sequencer), [Modulo](./math.md#modulo)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `midi-clock` |
+| **Icon** | `metronome` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [connectivity](./connectivity.md) |
+| **Requires** | `midi` |
+| **Tags** | midi, clock, sync, tempo, bpm, transport, start, stop, beat clock, midi sync, ableton, daw, drum machine, sequencer |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `bpm` | `number` | BPM: Overrides the BPM control Shown when `mode` is `send`. |
+| `start` | `trigger` | Start: Starts the clock from the top Shown when `mode` is `send`. |
+| `stop` | `trigger` | Stop Shown when `mode` is `send`. |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `bpm` | `number` | BPM: Following: measured from the clock; sending: what it sends |
+| `playing` | `boolean` | Playing |
+| `beat` | `trigger` | Beat: Every quarter note |
+| `beatNum` | `number` | Beat #: Quarter notes since Start |
+| `phase` | `number` | Phase: How far through the beat, 0–1 (following) |
+| `started` | `trigger` | Started: Fires on Start or Continue |
+| `stopped` | `trigger` | Stopped |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `follow` | `follow`, `send` | Clock: Follow another device, or be the clock |
+| `inDevice` | `select` | `""` |  | From: Which device sends the clock Shown when `mode` is `follow`. |
+| `outDevice` | `select` | `""` |  | To: Which device receives the clock Shown when `mode` is `send`. |
+| `bpm` | `number` | `120` | 20 – 300, step 0.1 | BPM Shown when `mode` is `send`. |
+| `autoStart` | `toggle` | `true` |  | Start on Play: Send Start as soon as the flow plays Shown when `mode` is `send`. |
+
+---
+
 ## Progression
 
 Clock-driven, voice-led diatonic chord progression (bellowsjs)

@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 358 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 359 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1148,7 +1148,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
 - **Outputs** (`outputs`): `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
-- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
+- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
@@ -2040,6 +2040,36 @@ A musical clock that emits beat and bar triggers at a given BPM. Beat fires on e
   - Use the phase output with a map-range node to create smooth animations that lock to the beat.
   - Swing delays every second tick (the off-beat); with subdivision 1/2 or 1/4 that gives classic swung eighths / sixteenths.
   - Feed the bar trigger into a step-sequencer reset input to keep patterns aligned across changes.
+
+### `midi-clock` (MIDI Clock)
+
+Keeps LATCH in time with other music gear and software. Follow incoming clock gives the tempo (BPM), whether it is playing, and a Beat trigger on every quarter note, from a DAW, drum machine or DJ software sending MIDI clock. Send clock makes LATCH the clock: it sends 24 ticks per beat at its BPM, plus Start and Stop, scheduled ahead so the timing stays steady.
+
+Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed under `connectivity` in the palette.
+
+- Inputs:
+  - `bpm` number: Overrides the BPM control
+  - `start` trigger: Starts the clock from the top
+  - `stop` trigger
+- Outputs:
+  - `bpm` number: Following: measured from the clock; sending: what it sends
+  - `playing` boolean
+  - `beat` trigger: Every quarter note
+  - `beatNum` number: Quarter notes since Start
+  - `phase` number: How far through the beat, 0–1 (following)
+  - `started` trigger: Fires on Start or Continue
+  - `stopped` trigger
+- Controls:
+  - `mode` (select; default `follow`; one of `follow` (Follow incoming clock), `send` (Send clock)): Follow another device, or be the clock
+  - `inDevice` (select; default `""`; used when mode = follow): Which device sends the clock
+  - `outDevice` (select; default `""`; used when mode = send): Which device receives the clock
+  - `bpm` (number; default `120`; 20 to 300; used when mode = send)
+  - `autoStart` (toggle; default `true`; used when mode = send): Send Start as soon as the flow plays
+- Tips:
+  - Following: BPM, Started and Stopped into a Metronome's BPM, Start and Stop keep every LATCH pattern in time with the DAW.
+  - Beat and Phase drive visuals on the beat; Beat # counts bars with a Modulo of 4.
+  - Sending keeps running with the window hidden, so an installation can clock hardware.
+  - In most DAWs, turn on "Send MIDI clock" (or Sync) for the port LATCH listens to.
 
 ### `progression` (Progression)
 

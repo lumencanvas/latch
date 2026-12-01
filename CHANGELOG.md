@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **New node: MIDI Clock.** Follows the tempo and Start/Stop of a DAW, drum machine or DJ software
+  (BPM, Beat, Beat #, Phase; wire it into a Metronome to keep LATCH's patterns in time), or sends
+  MIDI clock at its BPM, timed ahead for steady timing and kept running with the window hidden.
 - **MIDI In and MIDI Out choose their device** (or listen to every input / send to the first
   output), follow it when it's unplugged and plugged back, and any number of nodes can share one
   controller. **MIDI In** gains a Note hit trigger and a Messages choice that adds pitch bend,

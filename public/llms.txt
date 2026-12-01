@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 358 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 359 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -71,6 +71,7 @@ the full reference.
 - `lsystem-melody`: Grows a melody from rewriting rules (a Lindenmayer system), the way plants grow: self-similar phrases in key (bellowsjs)
 - `melody-walk`: Clock-driven random walk over scale degrees — a tonal, stepwise melody generator (bellowsjs)
 - `metronome`: Musical tempo source with beats and bars
+- `midi-clock`: Follows the tempo and transport of a DAW or drum machine over MIDI, or sends them.
 - `progression`: Clock-driven, voice-led diatonic chord progression (bellowsjs)
 - `repeat`: Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each.
 - `scale-quantize`: Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory)

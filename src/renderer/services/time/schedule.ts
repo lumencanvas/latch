@@ -8,6 +8,7 @@
  */
 import { Cron } from 'croner'
 import { sunEventAt } from './sun'
+import { holdEngineAwake } from '@/services/engineAwake'
 
 export type ScheduleDays = 'every' | 'weekdays' | 'weekends'
 
@@ -111,19 +112,11 @@ export interface WakeDeps {
   keepAwake(reason: string): Promise<() => void>
 }
 
-let engineHold: Promise<(reason: string) => () => void> | null = null
 const defaultDeps: WakeDeps = {
   now: () => Date.now(),
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
-  // Lazy: node files load before the engine module may.
-  keepAwake: async (reason) => {
-    engineHold ??= import('@/engine/ExecutionEngine').then((m) => {
-      const e = m.getExecutionEngine()
-      return (r: string) => e.keepAwake(r)
-    })
-    return (await engineHold)(reason)
-  },
+  keepAwake: holdEngineAwake,
 }
 let depsForNew: WakeDeps = defaultDeps
 
