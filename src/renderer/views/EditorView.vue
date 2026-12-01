@@ -717,24 +717,26 @@ function handleKeyDown(event: KeyboardEvent) {
     return
   }
 
+  // Unpack Subflow: Ctrl/Cmd + Shift + G. Checked before Ctrl+G, and by letter in either case:
+  // with Cmd held, macOS reports Shift+G as 'g', so it used to open the create dialog instead.
+  if (modifier && event.shiftKey && event.key.toLowerCase() === 'g') {
+    event.preventDefault()
+    unpackSelectedSubflow()
+    return
+  }
+
   // Create Subflow from Selection: Ctrl/Cmd + G
-  if (modifier && event.key === 'g') {
+  if (modifier && !event.shiftKey && event.key.toLowerCase() === 'g') {
     event.preventDefault()
     createSubflowFromSelection()
     return
   }
 
+
   // Edit Subflow: Ctrl/Cmd + E (when a subflow instance is selected)
   if (modifier && event.key === 'e') {
     event.preventDefault()
     editSelectedSubflow()
-    return
-  }
-
-  // Unpack Subflow: Ctrl/Cmd + Shift + G
-  if (modifier && event.shiftKey && event.key === 'G') {
-    event.preventDefault()
-    unpackSelectedSubflow()
     return
   }
 
