@@ -28,11 +28,11 @@ const byId = new Map<string, NodeDefinition>(allNodes.map((d) => [d.id, d]))
 const examples = EXAMPLE_IDS.map((id) => {
   const s = flowSnippets.find((x) => x.id === id)
   if (!s) throw new Error(`example snippet "${id}" is gone: pick another for the LLM reference`)
-  return { id, title: s.name, description: s.description, doc: snippetToDoc(s, FORMAT_VERSION) }
+  return { id, title: s.name, description: s.description, doc: snippetToDoc(s, FORMAT_VERSION, (t) => nodeSpecs[t]?.version ?? 1) }
 })
 
 const input = {
-  nodes: allNodes.map((definition) => ({ definition, requires: nodeSpecs[definition.id]?.requires as string[] | undefined })),
+  nodes: allNodes.map((definition) => ({ definition, requires: nodeSpecs[definition.id]?.requires as string[] | undefined, version: nodeSpecs[definition.id]?.version })),
   categories: Object.entries(categoryMeta).map(([id, m]) => ({ id, label: m.label })),
   dataTypes: DATA_TYPES,
   compatible: (a: string, b: string) => areTypesCompatible(a as DataType, b as DataType),
@@ -82,6 +82,15 @@ describe('LLM reference (npm run docs:llm)', () => {
   it('documents every node and every capability requirement', () => {
     for (const d of allNodes) expect(full, d.id).toContain(`### \`${d.id}\` (`)
     for (const r of NODE_REQUIREMENT_IDS) expect(REQUIREMENT_TEXT[r], r).toBeTruthy()
+  })
+
+  it('gives the data version of nodes past version 1 (a lower one would migrate their controls)', () => {
+    const past1 = Object.values(nodeSpecs).filter((s) => (s.version ?? 1) > 1)
+    expect(past1.length).toBeGreaterThan(0)
+    for (const s of past1) {
+      const block = full.slice(full.indexOf(`### \`${s.definition.id}\``)).split('\n### ')[0]
+      expect(block).toContain(`Data version ${s.version}`)
+    }
   })
 
   it('the README states the current node count', () => {

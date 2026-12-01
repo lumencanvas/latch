@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { useFlowsStore, migrateStoredNode, type FlowState } from '@/stores/flows'
-import { currentNodeVersion, savedVersion } from '@/services/nodeMigrations'
+import { savedVersion, versionToSave } from '@/services/nodeMigrations'
+import { useNodesStore } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
 import { useConnectionsStore } from '@/stores/connections'
 import { useHistoryStore } from '@/stores/history'
@@ -74,8 +75,7 @@ export function __resetSaveStatusForTest(): void {
 function stampNodeVersion(node: Node): Node & { nodeVersion: number } {
   const data = (node.data ?? {}) as Record<string, unknown>
   const type = typeof data.nodeType === 'string' ? data.nodeType : ''
-  const nodeVersion = data._unknownType === true || !type ? savedVersion(data._savedVersion) : currentNodeVersion(type)
-  return { ...node, nodeVersion }
+  return { ...node, nodeVersion: versionToSave(type, data) }
 }
 
 export function usePersistence() {
@@ -124,8 +124,11 @@ export function usePersistence() {
 
     // Migrate nodes - ensure special nodes have correct Vue Flow type
     const savedVersionById = new Map(persisted.nodes.map((n) => [n.id, savedVersion((n as { nodeVersion?: unknown }).nodeVersion)]))
-    const migratedNodes = persisted.nodes.map(migrateStoredNode).map(node => {
-      const nodeType = node.data?.nodeType as string | undefined
+    const getDef = useNodesStore().getDefinition
+    // nodeType first (nodes saved long ago have only `node.type`), then migrate: migration reads it.
+    const typedNodes = persisted.nodes.map(node => {
+      const nodeType = (node.data?.nodeType as string | undefined)
+        ?? (node.type && node.type !== 'custom' && node.type !== 'default' ? node.type : undefined)
 
       // If nodeType is a special type, ensure Vue Flow type matches
       if (nodeType && specialNodeTypes.includes(nodeType)) {
@@ -153,6 +156,7 @@ export function usePersistence() {
 
       return node
     })
+    const migratedNodes = typedNodes.map((node) => migrateStoredNode(node, getDef))
 
     return {
       id: persisted.id,

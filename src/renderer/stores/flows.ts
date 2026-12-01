@@ -6,7 +6,7 @@ import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
 import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
-import { currentNodeVersion, nodeMigrate, savedVersion } from '@/services/nodeMigrations'
+import { currentNodeVersion, nodeMigrate, savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
@@ -114,9 +114,9 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
       if (isPlaceholder && DYNAMIC_PORT_KEYS.has(key)) continue // derived from edges; never persist
       controls[key] = data[key]
     }
-    // A known type is saved at its current version (its data was migrated on load); a placeholder
-    // keeps the version its data was written at.
-    const version = isPlaceholder ? savedVersion(data._savedVersion) : currentNodeVersion(type)
+    // A known type is saved at its current version (its data was migrated on load); a placeholder,
+    // or data from a newer LATCH, keeps the version it was written at.
+    const version = versionToSave(type, data)
     nodes.push({ id: n.id, type, version, controls })
 
     const layout: fileFormat.LayoutNode = { x: n.position?.x ?? 0, y: n.position?.y ?? 0 }
@@ -127,7 +127,8 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
     // definition name) or the type is unknown — keeps default labels out of diffs.
     const def = getDef(type)
     const label = data.label as string | undefined
-    if (typeof label === 'string' && (!def || label !== def.name)) layout.label = label
+    // A placeholder's "Unknown: <type>" isn't a rename: it would stick once the type is known.
+    if (typeof label === 'string' && (!def || label !== def.name) && label !== `Unknown: ${type}`) layout.label = label
     layoutNodes[n.id] = layout
   }
 
@@ -161,21 +162,48 @@ function flowStateToDoc(flow: FlowState, getDef: GetDef): fileFormat.LatchFlowDo
 /**
  * A node kept in IndexedDB, brought to its type's current data version: its control keys go
  * through the type's `migrate()` from the `nodeVersion` it was saved at (missing = 1). The
- * reserved keys (type, label, placeholder marks) are kept as they are. Placeholders aren't migrated.
+ * reserved keys (type, label, placeholder marks) are kept as they are.
+ *
+ * A placeholder whose type is known now (`getDef`) becomes that node again: the placeholder marks
+ * and the ports guessed from its wires go, its label is the node's name unless it was renamed, and
+ * its data migrates from the version it was saved at. One still unknown is left as it is. Data
+ * from a newer LATCH isn't migrated and keeps its version (`_savedVersion`) for the next save.
  */
-export function migrateStoredNode<N extends { data?: Record<string, unknown>; nodeVersion?: unknown }>(node: N): N {
-  const data = node.data ?? {}
+export function migrateStoredNode<N extends { data?: Record<string, unknown>; nodeVersion?: unknown }>(
+  node: N,
+  getDef: (type: string) => { name: string } | undefined = () => undefined,
+): N {
+  let data = node.data ?? {}
   const type = data.nodeType
-  if (typeof type !== 'string' || data._unknownType === true) return node
-  const from = savedVersion(node.nodeVersion)
+  if (typeof type !== 'string') return node
+  let from = savedVersion(node.nodeVersion)
+  let revived = false
+  if (data._unknownType === true) {
+    const def = getDef(type)
+    if (!def) return node
+    from = savedVersion(data._savedVersion ?? node.nodeVersion)
+    const rest: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(data)) {
+      if (k === '_unknownType' || k === '_savedVersion' || DYNAMIC_PORT_KEYS.has(k)) continue
+      rest[k] = v
+    }
+    if (rest.label === `Unknown: ${type}`) rest.label = def.name
+    data = rest
+    revived = true
+  }
+  const current = currentNodeVersion(type)
+  if (from > current) {
+    const next = { ...data, _savedVersion: from }
+    return { ...node, data: next, nodeVersion: from }
+  }
   const migrate = nodeMigrate(type)
-  if (from >= currentNodeVersion(type) || !migrate) return node
+  if (from === current || !migrate) return revived ? { ...node, data, nodeVersion: current } : node
   const controls: Record<string, unknown> = {}
   const kept: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(data)) (isControlKey(k) ? controls : kept)[k] = v
   const next = { ...kept }
   for (const [k, v] of Object.entries(migrate({ ...controls }, from))) if (isControlKey(k)) next[k] = v
-  return { ...node, data: next, nodeVersion: currentNodeVersion(type) }
+  return { ...node, data: next, nodeVersion: current }
 }
 
 /** A file's presets, if shaped right (values are only applied through the presettable filter). */
@@ -245,6 +273,8 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
       if (!RESERVED_DATA_KEYS.has(k)) data[k] = v
     }
     data.label = ln.label ?? def?.name ?? `Unknown: ${nr.type}`
+    // Data from a newer LATCH: not migrated here; keep its version for the next save.
+    if (def && savedVersion(nr.version) > currentNodeVersion(nr.type)) data._savedVersion = savedVersion(nr.version)
     if (!def) {
       data._unknownType = true
       data._savedVersion = savedVersion(nr.version)

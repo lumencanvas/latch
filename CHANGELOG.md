@@ -6,6 +6,9 @@
   ticks as the new one's (they're dropped where the browser can, otherwise Start waits for them).
 - When saving fails (a full disk, blocked storage), the status bar now says **Not saved** with a
   Try again button, and autosave retries less and less often instead of every 2 seconds.
+- Saved node data versions: a missing node kept in the browser comes back as itself once its type
+  exists, nodes saved by much older LATCH versions are upgraded too, data saved by a newer LATCH
+  keeps its version, and the LLM reference gives each node's data version.
 
 ## 1.8.0: Schedule, MIDI devices and clock, tabs in step, safer saves; 359 nodes
 

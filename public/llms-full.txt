@@ -63,7 +63,7 @@ Rules:
 - A wired input replaces the control of the same id where one exists, every frame.
 - `layout.nodes` places each node on the canvas (pixels). About 320 px between columns and 200–400
   px between rows keeps nodes from overlapping. A `label` there renames a node on the canvas.
-- `version` is 1 for every built-in node.
+- `version` is the node's data version: 1, unless the node's entry below gives another.
 - Unknown node types are kept as placeholders and wires to unknown ports are dropped, so check every
   id against this reference.
 
@@ -8749,7 +8749,7 @@ Needs a serial device (USB) and the desktop app or a browser with Web Serial.
 
 Connects to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB. Press Choose board… once; after that Play connects by itself. Wire its Board output into the CONDUYT nodes, one per thing you want the board to do: Digital Out / In, PWM Out, Analog In, Servo, NeoPixel, OLED Text, DHT, Encoder, Stepper and Datastream. They share this one connection. Firmware and Modules say what the board supports. Needs Chrome, Edge or the desktop app.
 
-Needs a serial device (USB) and the desktop app or a browser with Web Serial. Also listed under `connectivity` in the palette.
+Needs a serial device (USB) and the desktop app or a browser with Web Serial. Also listed under `connectivity` in the palette. Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
 
 - Inputs:
   - `out` number: Value for the output pin: on/off (digital) or 0–255 (PWM)
