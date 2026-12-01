@@ -16,6 +16,10 @@
   and engines, with level, pan, octave, density, reverb, mute, solo and a light that flashes as it
   plays. Every track gets a level inlet; new Style and Tracks inputs and a Track Activity output.
   Saved Workstations keep their parts, as tracks.
+- **Envelope Editor** shows every stage at a usable size: attack, decay and release each get their
+  own share of the width on a log time scale, so a 10 ms attack is visible and grabbable and the
+  release is drawn at its length, with its own handle. It works with touch and pen, has fields to
+  type exact values, fills the panel, and the mouse wheel scrolls the page instead of changing the release.
 - **Camera 3D modes:** Orbit (around Target by Yaw, Pitch and Distance, with Auto-rotate for a
   turntable), Follow (trails behind a wired object, turning with it), First person (from Position by
   Yaw and Pitch), and a Shake trigger that jolts the view and dies away. Fixed is still the default,

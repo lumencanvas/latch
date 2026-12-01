@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useApplicationKeyboard } from '@/composables/useApplicationKeyboard'
+import { ENV_LIMITS, dragEnvelope, envelopeLayout, hitStage, type Stage } from '@/utils/envelopeLayout'
 
 export interface EnvelopeData {
   attack: number   // 0-2 seconds
@@ -11,11 +12,12 @@ export interface EnvelopeData {
 
 const props = withDefaults(defineProps<{
   modelValue: EnvelopeData
+  /** Fixed drawing width; without one the editor fills its container (at least 180 px). */
   width?: number
   height?: number
   accentColor?: string
 }>(), {
-  width: 200,
+  width: undefined,
   height: 100,
   accentColor: '#ff6b35',
 })
@@ -25,30 +27,25 @@ const emit = defineEmits<{
 }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
-const isDragging = ref<'attack' | 'decay' | 'sustain' | 'release' | null>(null)
+const isDragging = ref<Stage | null>(null)
+const hover = ref<Stage | null>(null)
+/** Drawing width: the fixed one, or the canvas's laid-out width. */
+const measured = ref(200)
+const drawWidth = computed(() => props.width ?? measured.value)
 
 // Keyboard a11y (WCAG 2.1.1 / 4.1.2). A canvas can't expose its handles as separate focusables, so —
 // like XYPad — this is one focusable role="application" host with an internally SELECTED stage that arrow
-// keys cycle + adjust, announced via aria-valuetext. Restores keyboard ADSR editing the `ui` migration
-// removed (the panel used to auto-layout number inputs; it now shows this editor).
-type Stage = 'attack' | 'decay' | 'sustain' | 'release'
+// keys cycle + adjust, announced via aria-valuetext.
 const STAGES: Stage[] = ['attack', 'decay', 'sustain', 'release']
 const selectedStage = ref<Stage>('attack')
-// Shared role="application" focus primitive (see useApplicationKeyboard).
 const { focused, onFocus, onBlur } = useApplicationKeyboard()
 
-// Time scale configuration
-const MAX_ATTACK = 2
-const MAX_DECAY = 2
-const MAX_RELEASE = 5
-const TOTAL_TIME = MAX_ATTACK + MAX_DECAY + MAX_RELEASE
-
-// Per-stage keyboard adjustment ranges (declared after the MAX_* constants they reference).
+// Per-stage keyboard steps.
 const STAGE_RANGE: Record<Stage, { min: number; max: number; step: number }> = {
-  attack: { min: 0.001, max: MAX_ATTACK, step: 0.05 },
-  decay: { min: 0.001, max: MAX_DECAY, step: 0.05 },
-  sustain: { min: 0, max: 1, step: 0.05 },
-  release: { min: 0.001, max: MAX_RELEASE, step: 0.1 },
+  attack: { ...ENV_LIMITS.attack, step: 0.05 },
+  decay: { ...ENV_LIMITS.decay, step: 0.05 },
+  sustain: { ...ENV_LIMITS.sustain, step: 0.05 },
+  release: { ...ENV_LIMITS.release, step: 0.1 },
 }
 
 /** Announced to screen readers: which stage is selected + its value (e.g. "attack 0.10s"). */
@@ -58,14 +55,15 @@ const valueText = computed(() => {
   return `${s} ${s === 'sustain' ? `${Math.round(v * 100)}%` : `${v.toFixed(2)}s`}`
 })
 
+const clampStage = (stage: Stage, v: number) => Math.max(STAGE_RANGE[stage].min, Math.min(STAGE_RANGE[stage].max, v))
+
 function adjustStage(stage: Stage, delta: number): void {
   const r = STAGE_RANGE[stage]
   let nv = props.modelValue[stage] + delta
   nv = Math.round(nv / r.step) * r.step
   const dec = (String(r.step).split('.')[1] || '').length
   nv = Number(nv.toFixed(dec)) // kill float dust
-  nv = Math.max(r.min, Math.min(r.max, nv))
-  emit('update:modelValue', { ...props.modelValue, [stage]: nv })
+  emit('update:modelValue', { ...props.modelValue, [stage]: clampStage(stage, nv) })
 }
 
 function onKeydown(e: KeyboardEvent): void {
@@ -86,241 +84,205 @@ function onKeydown(e: KeyboardEvent): void {
   e.stopPropagation()
 }
 
-// Convert envelope values to pixel positions
-const controlPoints = computed(() => {
-  const w = props.width
-  const h = props.height
-  const padding = 12
-
-  // Time positions normalized to width
-  const attackEnd = padding + (props.modelValue.attack / TOTAL_TIME) * (w - padding * 2)
-  const decayEnd = attackEnd + (props.modelValue.decay / TOTAL_TIME) * (w - padding * 2)
-  const sustainWidth = (w - padding * 2) * 0.2 // Fixed sustain width for display
-  const sustainEnd = decayEnd + sustainWidth
-  const releaseEnd = w - padding
-
-  // Vertical positions
-  const top = padding
-  const bottom = h - padding
-  const sustainLevel = top + (1 - props.modelValue.sustain) * (bottom - top)
-
-  return {
-    start: { x: padding, y: bottom },
-    attack: { x: attackEnd, y: top },
-    decay: { x: decayEnd, y: sustainLevel },
-    sustain: { x: sustainEnd, y: sustainLevel },
-    release: { x: releaseEnd, y: bottom },
-    padding,
-    top,
-    bottom,
-  }
-})
+const layout = computed(() => envelopeLayout(props.modelValue, drawWidth.value, props.height))
 
 function draw() {
-  if (!canvas.value) return
-  const ctx = canvas.value.getContext('2d')
+  const el = canvas.value
+  if (!el) return
+  const ctx = el.getContext('2d')
   if (!ctx) return
-
-  const w = props.width
+  const w = drawWidth.value
   const h = props.height
   const dpr = window.devicePixelRatio || 1
-
-  canvas.value.width = w * dpr
-  canvas.value.height = h * dpr
-  canvas.value.style.width = w + 'px'
-  canvas.value.style.height = h + 'px'
-  ctx.scale(dpr, dpr)
-
+  el.width = Math.round(w * dpr)
+  el.height = Math.round(h * dpr)
+  if (props.width !== undefined) {
+    el.style.width = w + 'px'
+    el.style.height = h + 'px'
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, w, h)
 
-  // Background
+  // A dark display (literal colours: canvas-drawn, like the other editors).
   ctx.fillStyle = '#0a0a0a'
   ctx.fillRect(0, 0, w, h)
-
-  // Grid lines
+  const L = layout.value
   ctx.strokeStyle = '#1a1a1a'
   ctx.lineWidth = 1
   for (let i = 0; i <= 4; i++) {
-    const y = controlPoints.value.padding + (i / 4) * (h - controlPoints.value.padding * 2)
+    const y = L.top + (i / 4) * (L.bottom - L.top)
     ctx.beginPath()
     ctx.moveTo(0, y)
     ctx.lineTo(w, y)
     ctx.stroke()
   }
+  // Where each stage's share of the width ends, faintly, so the scale reads.
+  ctx.strokeStyle = '#151515'
+  for (const x of [L.attack.x, L.decay.x, L.sustain.x]) {
+    ctx.beginPath()
+    ctx.moveTo(x, L.top)
+    ctx.lineTo(x, L.bottom)
+    ctx.stroke()
+  }
 
-  const pts = controlPoints.value
-
-  // Draw envelope curve
   ctx.beginPath()
-  ctx.moveTo(pts.start.x, pts.start.y)
-  ctx.lineTo(pts.attack.x, pts.attack.y)
-  ctx.lineTo(pts.decay.x, pts.decay.y)
-  ctx.lineTo(pts.sustain.x, pts.sustain.y)
-  ctx.lineTo(pts.release.x, pts.release.y)
+  ctx.moveTo(L.start.x, L.start.y)
+  ctx.lineTo(L.attack.x, L.attack.y)
+  ctx.lineTo(L.decay.x, L.decay.y)
+  ctx.lineTo(L.sustain.x, L.sustain.y)
+  ctx.lineTo(L.release.x, L.release.y)
   ctx.strokeStyle = props.accentColor
   ctx.lineWidth = 2
   ctx.stroke()
-
-  // Fill under curve
-  ctx.lineTo(pts.release.x, pts.bottom)
-  ctx.lineTo(pts.start.x, pts.bottom)
+  ctx.lineTo(L.start.x, L.bottom)
   ctx.closePath()
   ctx.fillStyle = props.accentColor + '20'
   ctx.fill()
 
-  // Draw control points
-  const drawPoint = (x: number, y: number, isActive: boolean) => {
+  // A handle is "active" while dragged, hovered, or the keyboard-selected stage on a focused editor.
+  const active = (s: Stage) => isDragging.value === s || hover.value === s || (focused.value && selectedStage.value === s)
+  for (const s of STAGES) {
+    const p = L[s]
     ctx.beginPath()
-    ctx.arc(x, y, isActive ? 7 : 5, 0, Math.PI * 2)
-    ctx.fillStyle = isActive ? props.accentColor : '#1a1a1a'
+    ctx.arc(p.x, p.y, active(s) ? 7 : 5, 0, Math.PI * 2)
+    ctx.fillStyle = active(s) ? props.accentColor : '#1a1a1a'
     ctx.fill()
     ctx.strokeStyle = props.accentColor
     ctx.lineWidth = 2
     ctx.stroke()
   }
 
-  // A point is "active" while dragged OR while it's the keyboard-selected stage on a focused editor.
-  const active = (s: Stage) => isDragging.value === s || (focused.value && selectedStage.value === s)
-  drawPoint(pts.attack.x, pts.attack.y, active('attack'))
-  drawPoint(pts.decay.x, pts.decay.y, active('decay'))
-  drawPoint(pts.sustain.x, pts.sustain.y, active('sustain'))
-
-  // Labels
-  ctx.fillStyle = '#666'
+  ctx.fillStyle = '#777'
   ctx.font = '9px monospace'
   ctx.textAlign = 'center'
-  ctx.fillText('A', pts.attack.x, h - 2)
-  ctx.fillText('D', pts.decay.x, h - 2)
-  ctx.fillText('S', pts.sustain.x, h - 2)
-  ctx.fillText('R', pts.release.x, h - 2)
+  ctx.fillText('A', L.attack.x, h - 2)
+  ctx.fillText('D', L.decay.x, h - 2)
+  ctx.fillText('S', (L.decay.x + L.sustain.x) / 2, h - 2)
+  ctx.fillText('R', L.release.x, h - 2)
 }
 
-function hitTest(x: number, y: number): 'attack' | 'decay' | 'sustain' | 'release' | null {
-  const pts = controlPoints.value
-  const threshold = 12
-
-  const dist = (px: number, py: number) => Math.sqrt((x - px) ** 2 + (y - py) ** 2)
-
-  if (dist(pts.attack.x, pts.attack.y) < threshold) return 'attack'
-  if (dist(pts.decay.x, pts.decay.y) < threshold) return 'decay'
-  if (dist(pts.sustain.x, pts.sustain.y) < threshold) return 'sustain'
-
-  return null
+function local(e: PointerEvent): { x: number; y: number } {
+  const rect = canvas.value!.getBoundingClientRect()
+  // The canvas may be drawn scaled (a zoomed canvas node): map back to drawing pixels.
+  const sx = rect.width ? drawWidth.value / rect.width : 1
+  const sy = rect.height ? props.height / rect.height : 1
+  return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy }
 }
 
-function onMouseDown(e: MouseEvent) {
-  if (!canvas.value) return
-  const rect = canvas.value.getBoundingClientRect()
-  const x = e.clientX - rect.left
-  const y = e.clientY - rect.top
-
-  const hit = hitTest(x, y)
-  if (hit) {
-    isDragging.value = hit
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
-    e.preventDefault()
-  }
-}
-
-function onMouseMove(e: MouseEvent) {
-  if (!isDragging.value || !canvas.value) return
-
-  const rect = canvas.value.getBoundingClientRect()
-  const x = e.clientX - rect.left
-  const y = e.clientY - rect.top
-
-  const w = props.width
-  const h = props.height
-  const padding = controlPoints.value.padding
-
-  // Normalize positions
-  const normX = Math.max(0, Math.min(1, (x - padding) / (w - padding * 2)))
-  const normY = Math.max(0, Math.min(1, (y - padding) / (h - padding * 2)))
-
-  const newValue = { ...props.modelValue }
-
-  switch (isDragging.value) {
-    case 'attack':
-      // Attack controls horizontal position (time)
-      newValue.attack = normX * MAX_ATTACK
-      break
-    case 'decay': {
-      // Decay position is relative to attack end
-      const attackNorm = props.modelValue.attack / TOTAL_TIME
-      const decayNorm = Math.max(attackNorm, normX) - attackNorm
-      newValue.decay = decayNorm * TOTAL_TIME
-      newValue.decay = Math.min(MAX_DECAY, Math.max(0.001, newValue.decay))
-      // Sustain level from Y position
-      newValue.sustain = 1 - normY
-      break
-    }
-    case 'sustain':
-      // Only Y affects sustain level
-      newValue.sustain = 1 - normY
-      break
-  }
-
-  // Clamp values
-  newValue.attack = Math.max(0.001, Math.min(MAX_ATTACK, newValue.attack))
-  newValue.decay = Math.max(0.001, Math.min(MAX_DECAY, newValue.decay))
-  newValue.sustain = Math.max(0, Math.min(1, newValue.sustain))
-  newValue.release = Math.max(0.001, Math.min(MAX_RELEASE, newValue.release))
-
-  emit('update:modelValue', newValue)
-}
-
-function onMouseUp() {
-  isDragging.value = null
-  window.removeEventListener('mousemove', onMouseMove)
-  window.removeEventListener('mouseup', onMouseUp)
-}
-
-// Wheel to adjust release
-function onWheel(e: WheelEvent) {
+function onPointerDown(e: PointerEvent) {
+  if (!canvas.value || e.button > 0) return
+  const { x, y } = local(e)
+  const hit = hitStage(props.modelValue, x, y, drawWidth.value, props.height, e.pointerType === 'touch' ? 20 : 12)
+  if (!hit) return
+  isDragging.value = hit
+  selectedStage.value = hit
+  canvas.value.setPointerCapture?.(e.pointerId)
   e.preventDefault()
-  const delta = e.deltaY < 0 ? 0.1 : -0.1
-  const newRelease = Math.max(0.001, Math.min(MAX_RELEASE, props.modelValue.release + delta))
-  emit('update:modelValue', { ...props.modelValue, release: newRelease })
 }
 
-watch([() => props.modelValue, selectedStage, focused], draw, { deep: true })
+function onPointerMove(e: PointerEvent) {
+  if (!canvas.value) return
+  const { x, y } = local(e)
+  if (!isDragging.value) {
+    hover.value = hitStage(props.modelValue, x, y, drawWidth.value, props.height)
+    return
+  }
+  const next = dragEnvelope(props.modelValue, isDragging.value, x, y, drawWidth.value, props.height)
+  for (const s of STAGES) next[s] = clampStage(s, next[s])
+  emit('update:modelValue', next)
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (!isDragging.value) return
+  isDragging.value = null
+  canvas.value?.releasePointerCapture?.(e.pointerId)
+}
+
+// Exact values: the fields under the curve (sustain in percent).
+function fieldValue(s: Stage): string {
+  const v = props.modelValue[s]
+  return s === 'sustain' ? String(Math.round(v * 100)) : String(Number(v.toFixed(3)))
+}
+function onField(s: Stage, e: Event) {
+  const raw = Number((e.target as HTMLInputElement).value)
+  if (!Number.isFinite(raw)) return
+  emit('update:modelValue', { ...props.modelValue, [s]: clampStage(s, s === 'sustain' ? raw / 100 : raw) })
+}
+const FIELDS: Array<{ s: Stage; label: string; unit: string; step: number; max: number }> = [
+  { s: 'attack', label: 'A', unit: 's', step: 0.001, max: ENV_LIMITS.attack.max },
+  { s: 'decay', label: 'D', unit: 's', step: 0.001, max: ENV_LIMITS.decay.max },
+  { s: 'sustain', label: 'S', unit: '%', step: 1, max: 100 },
+  { s: 'release', label: 'R', unit: 's', step: 0.001, max: ENV_LIMITS.release.max },
+]
+
+let resize: ResizeObserver | null = null
+watch([() => props.modelValue, selectedStage, focused, hover, isDragging, drawWidth, () => props.height], draw, { deep: true })
 
 onMounted(() => {
+  if (props.width === undefined && canvas.value && typeof ResizeObserver !== 'undefined') {
+    resize = new ResizeObserver(() => {
+      const w = canvas.value?.clientWidth ?? 0
+      if (w > 0 && Math.abs(w - measured.value) > 0.5) measured.value = w
+    })
+    resize.observe(canvas.value)
+    measured.value = canvas.value.clientWidth || measured.value
+  }
   draw()
 })
 
-onUnmounted(() => {
-  window.removeEventListener('mousemove', onMouseMove)
-  window.removeEventListener('mouseup', onMouseUp)
-})
+onUnmounted(() => resize?.disconnect())
 </script>
 
 <template>
-  <div class="envelope-editor">
-    <canvas
-      ref="canvas"
-      class="envelope-canvas"
-      role="application"
-      tabindex="0"
-      aria-roledescription="ADSR envelope"
-      aria-label="Envelope"
-      :aria-valuetext="valueText"
-      @mousedown="onMouseDown"
-      @wheel="onWheel"
-      @keydown="onKeydown"
-      @focus="onFocus"
-      @blur="onBlur"
-    />
+  <div
+    class="envelope-editor"
+    :class="{ fill: width === undefined }"
+  >
+    <div
+      class="canvas-box"
+      :style="width === undefined ? { height: `${height}px` } : undefined"
+    >
+      <canvas
+        ref="canvas"
+        class="envelope-canvas nodrag"
+        role="application"
+        tabindex="0"
+        aria-roledescription="ADSR envelope"
+        aria-label="Envelope"
+        :aria-valuetext="valueText"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+        @pointerleave="hover = null"
+        @keydown="onKeydown"
+        @focus="onFocus"
+        @blur="onBlur"
+      />
+    </div>
     <span
       class="sr-only"
       aria-live="polite"
     >{{ valueText }}</span>
     <div class="envelope-values">
-      <span>A: {{ modelValue.attack.toFixed(2) }}s</span>
-      <span>D: {{ modelValue.decay.toFixed(2) }}s</span>
-      <span>S: {{ (modelValue.sustain * 100).toFixed(0) }}%</span>
-      <span>R: {{ modelValue.release.toFixed(2) }}s</span>
+      <label
+        v-for="f in FIELDS"
+        :key="f.s"
+        class="field"
+      >
+        <span>{{ f.label }}</span>
+        <input
+          type="number"
+          class="nodrag"
+          :min="f.s === 'sustain' ? 0 : ENV_LIMITS[f.s].min"
+          :max="f.max"
+          :step="f.step"
+          :value="fieldValue(f.s)"
+          :aria-label="`${f.s} (${f.unit === '%' ? 'percent' : 'seconds'})`"
+          @change="onField(f.s, $event)"
+        >
+        <span class="unit">{{ f.unit }}</span>
+      </label>
     </div>
   </div>
 </template>
@@ -332,10 +294,31 @@ onUnmounted(() => {
   gap: 4px;
 }
 
+.envelope-editor.fill {
+  width: 100%;
+  min-width: 180px;
+}
+
 .envelope-canvas {
+  display: block;
   border: 1px solid #333;
   border-radius: 4px;
   cursor: crosshair;
+  touch-action: none;
+}
+
+/* Filling its container: the canvas is out of flow, so its drawing size can't widen a node that
+   sizes to its content (which then measures wider, redraws wider … without end). */
+.fill .canvas-box {
+  position: relative;
+  width: 100%;
+}
+
+.fill .envelope-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .envelope-canvas:focus {
@@ -360,10 +343,52 @@ onUnmounted(() => {
 }
 
 .envelope-values {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
   font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
   font-size: 9px;
-  color: #666;
+  color: var(--color-neutral-600, #666);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.field input {
+  flex: 1 1 auto;
+  /* An explicit width: a number input's built-in size would otherwise widen the node. */
+  width: 3.5em;
+  min-width: 0;
+  padding: 1px 2px;
+  font: inherit;
+  color: var(--color-neutral-800, #222);
+  background: var(--color-neutral-0, #fff);
+  border: 1px solid var(--color-neutral-300, #ccc);
+  border-radius: 2px;
+}
+
+.field input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+/* No spin buttons: they take half the field; arrows and typing still work. */
+.field input::-webkit-inner-spin-button,
+.field input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.field input:focus-visible {
+  outline: 2px solid var(--color-primary-400, #ff6b35);
+  outline-offset: 1px;
+}
+
+.unit {
+  color: var(--color-neutral-500, #888);
 }
 </style>
