@@ -15,11 +15,12 @@ const definition: NodeDefinition = {
   inputs: [
     { id: 'audio', type: 'audio', label: 'Audio' },
     { id: 'frequency', type: 'number', label: 'Freq' },
+    { id: 'Q', type: 'number', label: 'Q', description: 'Overrides the Q control (resonance), 0.0001–100' },
   ],
   outputs: [{ id: 'audio', type: 'audio', label: 'Audio' }],
   controls: [
     { id: 'frequency', type: 'number', label: 'Frequency', default: 1000 },
-    { id: 'Q', type: 'number', label: 'Q', default: 1 },
+    { id: 'Q', type: 'number', label: 'Q', default: 1, description: 'Resonance: how sharp the filter is around its frequency', props: { min: 0.0001, max: 100, step: 0.1 } },
     { id: 'type', type: 'select', label: 'Type', default: 'lowpass', props: { options: ['lowpass', 'highpass', 'bandpass', 'notch'] } },
   ],
   tags: ['filter', 'lowpass', 'highpass', 'bandpass', 'cutoff', 'resonance', 'eq', 'effect'],
@@ -37,7 +38,7 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const audio = ctx.inputs.get('audio') as Tone.ToneAudioNode | null
   const frequency = (ctx.inputs.get('frequency') as number) ?? (ctx.controls.get('frequency') as number) ?? 1000
-  const Q = (ctx.controls.get('Q') as number) ?? 1
+  const Q = Math.min(100, Math.max(0.0001, ctx.num('Q', 1) || 0.0001))
   const type = (ctx.controls.get('type') as BiquadFilterType) ?? 'lowpass'
 
   if (!audio) {

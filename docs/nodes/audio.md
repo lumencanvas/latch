@@ -1636,6 +1636,7 @@ Quantizes the signal to a reduced bit depth for a crunchy, lo-fi digital sound. 
 |------|------|-------------|
 | `audio` | `audio` | Audio |
 | `bits` | `number` | Bits |
+| `wet` | `number` | Mix: Overrides the Mix control, 0–1 |
 
 ### Outputs
 
@@ -1680,6 +1681,7 @@ Reduces the dynamic range of the signal: anything above the threshold is attenua
 |------|------|-------------|
 | `audio` | `audio` | Audio |
 | `threshold` | `number` | Threshold |
+| `ratio` | `number` | Ratio: Overrides the Ratio control, 1–20 |
 
 ### Outputs
 
@@ -1729,6 +1731,8 @@ Adds a delay or echo effect to the audio signal. The feedback control determines
 |------|------|-------------|
 | `audio` | `audio` | Audio |
 | `time` | `number` | Time |
+| `feedback` | `number` | Feedback: Overrides the Feedback control, 0–0.95 |
+| `wet` | `number` | Wet: Overrides the Wet control, 0–1 |
 
 ### Outputs
 
@@ -1741,8 +1745,8 @@ Adds a delay or echo effect to the audio signal. The feedback control determines
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `time` | `number` | `0.25` |  | Delay (s) |
-| `feedback` | `number` | `0.5` |  | Feedback |
-| `wet` | `number` | `0.5` |  | Wet |
+| `feedback` | `number` | `0.5` | 0 – 0.95, step 0.01 | Feedback: How much of each echo comes back (kept below 0.95 so it can't run away) |
+| `wet` | `number` | `0.5` | 0 – 1, step 0.01 | Wet: Echo level against the dry sound |
 
 <!-- notes: audio-delay -->
 ### Implementation
@@ -1779,6 +1783,7 @@ Adds harmonic distortion by waveshaping the signal. Amount controls how hard it 
 |------|------|-------------|
 | `audio` | `audio` | Audio |
 | `amount` | `number` | Amount |
+| `wet` | `number` | Mix: Overrides the Mix control, 0–1 |
 
 ### Outputs
 
@@ -1923,6 +1928,7 @@ A standard biquad filter that removes or emphasizes frequencies in the audio sig
 |------|------|-------------|
 | `audio` | `audio` | Audio |
 | `frequency` | `number` | Freq |
+| `Q` | `number` | Q: Overrides the Q control (resonance), 0.0001–100 |
 
 ### Outputs
 
@@ -1935,7 +1941,7 @@ A standard biquad filter that removes or emphasizes frequencies in the audio sig
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `frequency` | `number` | `1000` |  | Frequency |
-| `Q` | `number` | `1` |  | Q |
+| `Q` | `number` | `1` | 0.0001 – 100, step 0.1 | Q: Resonance: how sharp the filter is around its frequency |
 | `type` | `select` | `lowpass` | `lowpass`, `highpass`, `bandpass`, `notch` | Type |
 
 <!-- notes: filter -->
@@ -2811,6 +2817,7 @@ Simulates the reflections of a physical space by applying a reverb tail to the a
 | Port | Type | Description |
 |------|------|-------------|
 | `audio` | `audio` | Audio (required) |
+| `wet` | `number` | Wet: Overrides the Wet control, 0–1 |
 
 ### Outputs
 

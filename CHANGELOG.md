@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Delay (Feedback, Wet), Reverb, Distortion and Bitcrusher (Mix), Filter (Q) and Compressor (Ratio)
+  take these as inputs too, so an LFO or a fader can move them. Wired values are kept in range
+  (a Delay's feedback stays below 0.95, so it can't run away).
 - **New nodes: Ramp and Edge.** Ramp climbs from From to To, over and over at a rate (a phasor) or
   once over a duration when started, with a Wrap/Done trigger. Edge fires when a value crosses a
   threshold, going up, down or both, with hysteresis against jitter. New example: **Laps**. 364 nodes.

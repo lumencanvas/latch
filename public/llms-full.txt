@@ -3161,6 +3161,7 @@ Quantizes the signal to a reduced bit depth for a crunchy, lo-fi digital sound. 
 - Inputs:
   - `audio` audio
   - `bits` number
+  - `wet` number: Overrides the Mix control, 0–1
 - Outputs:
   - `audio` audio
 - Controls:
@@ -3203,6 +3204,7 @@ Reduces the dynamic range of the signal: anything above the threshold is attenua
 - Inputs:
   - `audio` audio
   - `threshold` number
+  - `ratio` number: Overrides the Ratio control, 1–20
 - Outputs:
   - `audio` audio
   - `reduction` number
@@ -3223,12 +3225,14 @@ Adds a delay or echo effect to the audio signal. The feedback control determines
 - Inputs:
   - `audio` audio
   - `time` number
+  - `feedback` number: Overrides the Feedback control, 0–0.95
+  - `wet` number: Overrides the Wet control, 0–1
 - Outputs:
   - `audio` audio
 - Controls:
   - `time` (number; default `0.25`)
-  - `feedback` (number; default `0.5`)
-  - `wet` (number; default `0.5`)
+  - `feedback` (number; default `0.5`; 0 to 0.95): How much of each echo comes back (kept below 0.95 so it can't run away)
+  - `wet` (number; default `0.5`; 0 to 1): Echo level against the dry sound
 - Tips:
   - Set feedback below 0.5 for a clean slapback echo, or above 0.7 for long, building repeats.
   - Automate the delay time input for tape-style pitch warble effects.
@@ -3241,6 +3245,7 @@ Adds harmonic distortion by waveshaping the signal. Amount controls how hard it 
 - Inputs:
   - `audio` audio
   - `amount` number
+  - `wet` number: Overrides the Mix control, 0–1
 - Outputs:
   - `audio` audio
 - Controls:
@@ -4193,11 +4198,12 @@ A standard biquad filter that removes or emphasizes frequencies in the audio sig
 - Inputs:
   - `audio` audio
   - `frequency` number
+  - `Q` number: Overrides the Q control (resonance), 0.0001–100
 - Outputs:
   - `audio` audio
 - Controls:
   - `frequency` (number; default `1000`)
-  - `Q` (number; default `1`)
+  - `Q` (number; default `1`; 0.0001 to 100): Resonance: how sharp the filter is around its frequency
   - `type` (select; default `lowpass`; one of `lowpass`, `highpass`, `bandpass`, `notch`)
 - Tips:
   - Automate the frequency input with an envelope or LFO for classic filter sweep effects.
@@ -4621,6 +4627,7 @@ Simulates the reflections of a physical space by applying a reverb tail to the a
 
 - Inputs:
   - `audio` audio
+  - `wet` number: Overrides the Wet control, 0–1
 - Outputs:
   - `audio` audio
 - Controls:

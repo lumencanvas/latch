@@ -15,6 +15,7 @@ const definition: NodeDefinition = {
   inputs: [
     { id: 'audio', type: 'audio', label: 'Audio' },
     { id: 'amount', type: 'number', label: 'Amount' },
+    { id: 'wet', type: 'number', label: 'Mix', description: 'Overrides the Mix control, 0–1' },
   ],
   outputs: [{ id: 'audio', type: 'audio', label: 'Audio' }],
   controls: [
@@ -36,7 +37,7 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const audio = ctx.inputs.get('audio') as Tone.ToneAudioNode | null
   const amount = (ctx.inputs.get('amount') as number) ?? (ctx.controls.get('amount') as number) ?? 0.4
-  const wet = (ctx.controls.get('wet') as number) ?? 1
+  const wet = Math.min(1, Math.max(0, ctx.num('wet', 1) || 0))
 
   const outputs = new Map<string, unknown>()
   if (!audio) {
