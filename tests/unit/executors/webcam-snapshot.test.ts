@@ -5,6 +5,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import webcamSnapshot from '@/registry/visual/webcam-snapshot/node'
+
+/** A control's default in the real definition (these tests used to check `undefined ?? x`). */
+const camDefault = (id: string) => webcamSnapshot.definition.controls.find((c) => c.id === id)?.default
 
 describe('Webcam Snapshot Executor Logic', () => {
   describe('Resolution Presets', () => {
@@ -352,12 +356,12 @@ describe('Webcam Snapshot Executor Logic', () => {
 
   describe('Control Defaults', () => {
     it('uses default resolution', () => {
-      const resolution = undefined ?? '720p'
+      const resolution = camDefault('resolution')
       expect(resolution).toBe('720p')
     })
 
     it('uses default mirror setting', () => {
-      const mirror = undefined ?? false
+      const mirror = camDefault('mirror')
       expect(mirror).toBe(false)
     })
 

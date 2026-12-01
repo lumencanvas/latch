@@ -11,6 +11,7 @@
  */
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
 import { CODE_NODE_TYPES, isCodeNodeType } from '@/services/security/flowTrust'
+import { isSecretControl } from '@/utils/secretControls'
 
 export interface NodePreset {
   name: string
@@ -29,8 +30,9 @@ export interface Scene {
  * (`CODE_NODE_TYPES`), whatever its control type: Expression keeps its JavaScript in a `text`
  * control, and writing a code node's source clears its `_codeDisabled` flag (`updateNodeData`).
  */
-export function isPresettable(c: Pick<ControlDefinition, 'id' | 'type'>, nodeType: string | undefined): boolean {
-  if (c.type === 'code' || c.id.startsWith('_')) return false
+export function isPresettable(c: Pick<ControlDefinition, 'id' | 'type' | 'props'>, nodeType: string | undefined): boolean {
+  // Secrets (tokens, passwords) stay on the node: a preset or scene is shared and exported freely.
+  if (c.type === 'code' || c.id.startsWith('_') || isSecretControl(c)) return false
   return !(nodeType && isCodeNodeType(nodeType) && CODE_NODE_TYPES[nodeType].codeKey === c.id)
 }
 

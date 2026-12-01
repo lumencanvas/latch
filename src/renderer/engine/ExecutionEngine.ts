@@ -21,8 +21,9 @@ function errorInfo(node: Node): { node: string; type: string } {
 // generic lifecycle loop — via defineNodeState (auto gc/dispose) or defineLifecycle
 // (audio, visual, 3d, connectivity, clasp, ai, opencv, emulation, webllm: ordering-
 // sensitive / marker / asymmetric teardown, wrapped behavior-identically). The engine
-// hand-wires no category except subflow, which is deferred to its Phase-7 rebuild.
-import { clearAllSubflowContexts, gcSubflowState } from './executors/subflow'
+// hand-wires no category: subflows run as expanded nodes (engine/expandGraph.ts).
+import { expandGraph, type SubflowResolver } from './expandGraph'
+import { setExpandedOrigins } from '@/services/flowOfNode'
 // opencv state self-registers via defineLifecycle (asymmetric marker Set + onStart reset) — generic loop.
 
 /**
@@ -228,6 +229,20 @@ const NO_WIRED_OUTPUTS: ReadonlySet<string> = new Set()
 export class ExecutionEngine {
   private nodes: Node[] = []
   private nodeById: Map<string, Node> = new Map()
+  /** Where subflow instances find their subflow (the flows store, unless a test sets one). */
+  private subflowResolver: SubflowResolver = (id) => {
+    // Only subflows: a crafted id naming a main flow would run that whole flow inside another.
+    const f = useFlowsStore().getFlowById(id)
+    return f?.isSubflow ? f : undefined
+  }
+  /** Expanded node id → the node in its subflow (writes back go there). */
+  private expandedOrigin: ReadonlyMap<string, { flowId: string; nodeId: string }> = new Map()
+  /** target node id → the edges into it (every frame reads a node's inputs through this). */
+  private edgesByTarget: Map<string, Edge[]> = new Map()
+  /** Each visible instance's output ports → the expanded Subflow Output node behind each. */
+  private instanceOutputs: Map<string, Map<string, string>> = new Map()
+  /** Each visible instance's expanded nodes, for surfacing an error inside it on the instance. */
+  private instanceMembers: Map<string, string[]> = new Map()
   private edges: Edge[] = []
   private executionOrder: string[] = []
   /** target nodeId -> source nodeIds (incoming adjacency), for dirty-mode change propagation. */
@@ -342,12 +357,32 @@ export class ExecutionEngine {
     this.lifecycles = hooks
   }
 
+  /** Where subflow instances find their subflow (tests; the app uses the flows store). */
+  setSubflowResolver(resolve: SubflowResolver): void {
+    this.subflowResolver = resolve
+  }
+
   /**
-   * Update the graph (nodes and edges)
+   * Update the graph (nodes and edges). Subflow instances are expanded into their nodes here,
+   * once per graph change (engine/expandGraph.ts); the frame loop only ever sees a flat graph.
    */
-  updateGraph(nodes: Node[], edges: Edge[]): void {
-    // Get current valid node IDs for GC
+  updateGraph(visibleNodes: Node[], visibleEdges: Edge[]): void {
+    const expanded = expandGraph(visibleNodes, visibleEdges, this.subflowResolver)
+    const nodes = expanded.nodes
+    const edges = expanded.edges
+    this.instanceOutputs = expanded.instanceOutputs
+    this.expandedOrigin = expanded.origin
+    setExpandedOrigins(expanded.origin)
+    this.instanceMembers = new Map()
+    for (const [id, instance] of expanded.owner) {
+      const list = this.instanceMembers.get(instance)
+      if (list) list.push(id)
+      else this.instanceMembers.set(instance, [id])
+    }
+
+    // Valid ids for GC: every node that runs, plus the visible instances (their metrics).
     const validNodeIds = new Set(nodes.map(n => n.id))
+    for (const instance of this.instanceOutputs.keys()) validNodeIds.add(instance)
 
     // If we had previous nodes, GC any that were removed
     if (this.nodes.length > 0) {
@@ -355,10 +390,6 @@ export class ExecutionEngine {
       const hasRemovedNodes = [...previousNodeIds].some(id => !validNodeIds.has(id))
 
       if (hasRemovedNodes) {
-        // Run garbage collection for orphaned state. subflow is the last hand-wired
-        // category (deferred to Phase 7); every other category is drained by the
-        // generic lifecycle loop below.
-        gcSubflowState(validNodeIds)
         // Clean up node metrics for deleted nodes
         this.runtimeStore.gcNodeMetrics(validNodeIds)
         // Generic defineNodeState / defineLifecycle cleanup.
@@ -378,8 +409,15 @@ export class ExecutionEngine {
     // instead of an O(n) Array.find() per node (O(n^2) per frame).
     this.nodeById = new Map(nodes.map((n) => [n.id, n]))
     this.edges = edges
-    // Incoming adjacency (target -> sources) for dirty-mode change propagation.
+    // Incoming adjacency (target -> sources) for dirty-mode change propagation, and the edges
+    // themselves for reading inputs (a scan of every edge per node made each frame O(nodes × edges)).
     this.sourcesByTarget = new Map()
+    this.edgesByTarget = new Map()
+    for (const edge of edges) {
+      const into = this.edgesByTarget.get(edge.target)
+      if (into) into.push(edge)
+      else this.edgesByTarget.set(edge.target, [edge])
+    }
     for (const edge of edges) {
       const arr = this.sourcesByTarget.get(edge.target)
       if (arr) arr.push(edge.source)
@@ -464,9 +502,9 @@ export class ExecutionEngine {
     const targetType = this.nodeById.get(nodeId)?.data?.nodeType as string | undefined
     const targetDef = targetType ? this.nodesStore.getDefinition(targetType) : undefined
 
-    // Find all edges that target this node
-    for (const edge of this.edges) {
-      if (edge.target === nodeId && edge.targetHandle && edge.sourceHandle) {
+    // The edges that target this node (in their original order, so the last wire still wins)
+    for (const edge of this.edgesByTarget.get(nodeId) ?? []) {
+      if (edge.targetHandle && edge.sourceHandle) {
         const sourceOutputs = this.nodeOutputs.get(edge.source)
         if (sourceOutputs) {
           const value = sourceOutputs.get(edge.sourceHandle)
@@ -692,9 +730,12 @@ export class ExecutionEngine {
       }
     }
 
-    // Apply updates if any
+    // Apply updates if any: to the node itself, or for a node running inside a subflow instance,
+    // to that node in its subflow (it would otherwise be lost: no flow has an `instance/inner` node).
     if (hasUpdates) {
-      flowsStore.updateNodeData(nodeId, updates)
+      const from = this.expandedOrigin.get(nodeId)
+      if (from) flowsStore.updateNodeDataInFlow(from.flowId, from.nodeId, updates)
+      else flowsStore.updateNodeData(nodeId, updates)
     }
   }
 
@@ -707,6 +748,7 @@ export class ExecutionEngine {
     const deltaTime = clampDelta(rawDelta)
     this.lastFrameTime = now
     this.frameCount++
+    for (const l of this.lifecycles) l.beginFrame?.()
 
     // Snapshot execution order and the node lookup to prevent race conditions
     // if updateGraph() is called during execution. updateGraph() replaces
@@ -736,8 +778,50 @@ export class ExecutionEngine {
     // End-of-frame hooks (messaging change-flag reset, etc.) via the generic loop.
     for (const l of this.lifecycles) l.endFrame?.()
 
+    this.foldSubflowInstances()
+
     // Update FPS
     this.runtimeStore.updateFps(deltaTime)
+  }
+
+  /**
+   * Show what ran inside each visible subflow instance on the instance itself: its output ports'
+   * values (from the Subflow Output nodes) and the first error of a node inside it. The editor only
+   * draws the instance; the expanded nodes have ids it never renders.
+   */
+  private foldSubflowInstances(): void {
+    for (const [instance, ports] of this.instanceOutputs) {
+      const outputs = new Map<string, unknown>()
+      for (const [portId, outNode] of ports) {
+        const v = this.nodeOutputs.get(outNode)?.get('value')
+        if (v !== undefined) outputs.set(portId, v)
+      }
+      this.nodeOutputs.set(instance, outputs)
+      let softError: string | null = null
+      for (const id of this.instanceMembers.get(instance) ?? []) {
+        const err = this.runtimeStore.getNodeMetrics(id)?.lastError
+        if (err) {
+          const inner = this.nodeById.get(id)
+          softError = `${inner ? errorInfo(inner).node : id}: ${err}`
+          break
+        }
+      }
+      this.runtimeStore.updateNodeMetrics(instance, { outputValues: Object.fromEntries(outputs), softError })
+    }
+    // A Replicator shows its own outputs (it runs): only the first error inside its copies is folded.
+    for (const [owner, members] of this.instanceMembers) {
+      if (this.instanceOutputs.has(owner)) continue
+      let softError: string | null = null
+      for (const id of members) {
+        const err = this.runtimeStore.getNodeMetrics(id)?.lastError
+        if (err) {
+          const inner = this.nodeById.get(id)
+          softError = `${inner ? errorInfo(inner).node : id}: ${err}`
+          break
+        }
+      }
+      this.runtimeStore.updateNodeMetrics(owner, { softError })
+    }
   }
 
   /**
@@ -1119,11 +1203,9 @@ export class ExecutionEngine {
     this.pendingAsyncChange.clear()
     this.frameCount = 0
 
-    // Clean up all executor state to prevent memory leaks and stop audio. subflow is
-    // the last hand-wired category (deferred to Phase 7); everything else (audio,
-    // visual, 3d, connectivity, clasp, ai, opencv, emulation, webllm, and every
-    // defineNodeState store) is disposed by the generic lifecycle loop.
-    clearAllSubflowContexts()
+    // Clean up all executor state to prevent memory leaks and stop audio: every category
+    // (audio, visual, 3d, connectivity, clasp, ai, opencv, emulation, webllm, and every
+    // defineNodeState store, subflow nodes' included) is disposed by the generic lifecycle loop.
     for (const l of this.lifecycles) l.disposeAll()
   }
 

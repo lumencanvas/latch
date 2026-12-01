@@ -26,6 +26,7 @@ import { suggestNodesForPort } from '@/utils/nodeSuggestions'
 import FlowPreview from '@/components/preview/FlowPreview.vue'
 import AnimatedEdge from '@/components/edges/AnimatedEdge.vue'
 import WireSuggestionPopover, { type SuggestionItem } from '@/components/canvas/WireSuggestionPopover.vue'
+import SubflowBreadcrumb from '@/components/canvas/SubflowBreadcrumb.vue'
 import { validateConnection, getPortType, areTypesCompatible } from '@/utils/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { setAgentEditorEnv } from '@/services/agentTools'
@@ -36,6 +37,7 @@ import { getCustomNodeLoader } from '@/services/customNodes'
 
 // Import node registry
 import { initializeNodeRegistry, nodeTypes } from '@/registry'
+import { hostsSubflow } from '@/engine/expandGraph'
 
 // History for undo/redo
 const { canUndo, canRedo, undo, redo, startBatch, endBatch } = useFlowHistory()
@@ -68,6 +70,7 @@ const {
   onPaneReady,
   onPaneClick,
   onNodeClick,
+  onNodeDoubleClick,
   project,
   fitView,
   setCenter,
@@ -576,6 +579,16 @@ async function openStarterFlow() {
   }
 }
 
+// Stepping into or out of a subflow shows the whole of it: the canvas keeps one viewport for every
+// flow, so a subflow would otherwise open wherever the parent was panned to.
+watch(
+  () => flowsStore.activeFlowId,
+  (id, prev) => {
+    const subflow = (fid: string | null | undefined) => !!fid && !!flowsStore.getFlowById(fid)?.isSubflow
+    if (subflow(id) || subflow(prev)) setTimeout(() => fitView({ padding: 0.3, duration: 150 }), 60)
+  },
+)
+
 // Sync zoom with UI store
 watch(
   () => uiStore.zoom,
@@ -615,6 +628,12 @@ onPaneClick(() => {
 })
 
 // Handle node click for inspection
+// Double-click a Subflow node to step into its subflow (the label has its own double-click).
+onNodeDoubleClick(({ node }) => {
+  const id = hostsSubflow(node.data?.nodeType) ? node.data.subflowId : undefined
+  if (typeof id === 'string' && flowsStore.enterSubflow(id)) uiStore.clearSelection()
+})
+
 onNodeClick(({ node, event }) => {
   // If not holding shift, inspect this node
   if (!event.shiftKey) {
@@ -717,8 +736,16 @@ function handleKeyDown(event: KeyboardEvent) {
     return
   }
 
+  // Unpack Subflow: Ctrl/Cmd + Shift + G. Checked before Ctrl+G, and by letter in either case:
+  // with Cmd held, macOS reports Shift+G as 'g', so it used to open the create dialog instead.
+  if (modifier && event.shiftKey && event.key.toLowerCase() === 'g') {
+    event.preventDefault()
+    unpackSelectedSubflow()
+    return
+  }
+
   // Create Subflow from Selection: Ctrl/Cmd + G
-  if (modifier && event.key === 'g') {
+  if (modifier && !event.shiftKey && event.key.toLowerCase() === 'g') {
     event.preventDefault()
     createSubflowFromSelection()
     return
@@ -728,13 +755,6 @@ function handleKeyDown(event: KeyboardEvent) {
   if (modifier && event.key === 'e') {
     event.preventDefault()
     editSelectedSubflow()
-    return
-  }
-
-  // Unpack Subflow: Ctrl/Cmd + Shift + G
-  if (modifier && event.shiftKey && event.key === 'G') {
-    event.preventDefault()
-    unpackSelectedSubflow()
     return
   }
 
@@ -967,7 +987,7 @@ function confirmSubflowName() {
   if (result) {
     uiStore.clearSelection()
     uiStore.selectNodes([result.instanceNodeId])
-    showConnectionError(`Created subflow "${name}"`) // Reusing the toast for feedback
+    uiStore.notify(`Made subflow "${name}": Ctrl+E (⌘E on a Mac) opens it, and a Subflow node from the palette reuses it.`, 'success')
     endBatch(before, `Create subflow "${name}"`)
   } else {
     showConnectionError('Failed to create subflow')
@@ -986,7 +1006,7 @@ function editSelectedSubflow() {
   const nodeId = uiStore.selectedNodes[0]
   const node = flowsStore.activeNodes.find(n => n.id === nodeId)
 
-  if (!node || node.data?.nodeType !== 'subflow') {
+  if (!node || !hostsSubflow(node.data?.nodeType)) {
     showConnectionError('Selected node is not a subflow')
     return
   }
@@ -999,8 +1019,8 @@ function editSelectedSubflow() {
     return
   }
 
-  // Switch to the subflow for editing
-  flowsStore.setActiveFlow(subflowId)
+  // Step in (the breadcrumb above the canvas steps back out)
+  flowsStore.enterSubflow(subflowId)
 }
 
 /**
@@ -1121,6 +1141,7 @@ onUnmounted(() => {
       class="sr-only"
       aria-live="polite"
     >{{ canvasAnnounce }}</span>
+    <SubflowBreadcrumb />
     <VueFlow
       v-if="flowsStore.activeFlow"
       v-model:nodes="flowsStore.activeFlow.nodes"

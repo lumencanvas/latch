@@ -14,6 +14,18 @@ what is left, in what order, and what the maintainer has to decide.
 
 Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
 
+> **Status (2026-12-01, latest):** **1.8.1 is PR #14** (all checks green; not merged: merging
+> deploys latch.design and the `v1.8.1` tag starts the desktop builds, both on the maintainer's word).
+> Branch `release-1.9` (local): 1.8.0 item 6's small fixes (cadbe72, c4f0ff8, e5a7946); the other
+> plan docs checked (§2.4); **1.9.0 item 1: subflows run** (569a2cd, expansion per
+> SUBFLOW_RUNTIME §4–5, last hand-wired lifecycle deleted; 46fc4b3 export with subflows; 976f990
+> breadcrumb navigation); Ramp and Edge (51bdbcd, June Phase 5). Waiting on the maintainer: the
+> Replicator's behaviour (no design yet), decision 8 (player), merging #14. Since: cold review fixed
+> (61032bd), audio modulation inputs, Lathe/Line/Heightfield 3D (5.6 less Text 3D), ESLint 10, and
+> 1.10.0's 5.3 camera modes, 5.4 clips, 5.5 formats, 5.7 Pick 3D, 5.8 particles, 8.4 projection mapping.
+> Left in 1.10.0: Text 3D (font licence). Also done on request: Workstation tracks (+ workbench strip controls), Envelope Editor rework. 8.3
+> record motion done (after MIDI learn, as planned).
+>
 > **Status (2026-12-01, 1.8.1):** branch `release-1.8.1` (local, not pushed): the 1.8.0 audit's items
 > 4–8 fixed (efb6d56, f94a30b, 211a2c7, 6f1e4f5, 1ea0afe; item 9, monaco's DOMPurify, stays open),
 > **2.4 is complete**: MIDI learn + key mapping + Mappings panel (425eced), MIDI File Player and
@@ -130,7 +142,7 @@ file access tokens, Catch Errors, recorders, output surfaces. 1.7.0's own diff w
 | 2 Register-once subsystems | done | `services/connections/defineProtocol.ts`, `protocolRegistry.ts`; `runModelInference` in AI nodes; trust tier + import trust prompt |
 | 3 Control system + declarative UI | done | `components/controls/NodeView.vue`, one `when`; `visibleWhen`/`showWhen` remain only as legacy reads in `BaseNode.vue` / `useControlHelpers.ts`. Bespoke SFC → `ui` migration: optional, deferred |
 | 4 Canvas, onboarding, a11y | mostly done | keyboard wiring, wire-drop suggestions (`canvas/WireSuggestionPopover.vue`), shift-drag selection (`EditorView.vue:1138`), example starters. **Left:** on-wire value preview / freeze-frame debugging (only the Monitor node shows values) |
-| 5 Modulation gap | mostly done | image-fx ports, `atan2`/`min`/`max`, feedback + frame delay (1.6), LFO `phase`/`reset` (`lfo/node.ts:18,25`). **Left:** `phasor`/`ramp`/`edge` nodes, audio `wet`/`Q`/sidechain ports, `blur.passes`, gain unit unification (all S) |
+| 5 Modulation gap | mostly done | image-fx ports, `atan2`/`min`/`max`, feedback + frame delay (1.6), LFO `phase`/`reset` (`lfo/node.ts:18,25`), `blur.passes` (wired earlier), Ramp + Edge (`release-1.9`, 51bdbcd). **Left:** audio `wet`/`Q`/sidechain ports, gain unit unification (all S) |
 | 6 Per-node co-location | done | 100% co-located, `npm run new-node` scaffold |
 | 7 Subflow rebuild | **not started** | `engine/executors/subflow.ts:139,152` still read `_getSubflow`/`_executeNode` that nothing injects; `registry/subflows/` has only `subflow-input`/`-output` (no instance definition); `stores/flows.ts:1043` still creates instances |
 | 8 Live/VJ + installation | **partial** | done: perform/fullscreen, output windows, keep awake, run-when-hidden, presets/scenes/morph, Cue List. **Left:** global transport/BPM, MIDI/OSC learn + mappings, MIDI clock, kiosk mode (autostart / restart on crash / schedule), atomic crash-safe autosave, headless replay, soak tests |
@@ -169,6 +181,27 @@ Convert/Trim/Probe/GIF, 5.1, 5.2, the CONDUYT category. Open:
 | Phase 7 AI (7.1–7.10) | ~3 wk | |
 | Phase 8 platform: subflows + replicator, timeline, record motion, projection mapping, CLASP control, desktop bridge, Syphon | L each | |
 
+### 2.4 The other plan docs (checked against the code 2026-12-01)
+
+Several headers are stale ("awaiting sign-off", "not started") for work that shipped. Real status:
+
+| Plan | Status | Left that still matters |
+|---|---|---|
+| AI_MODELS_PLAN_2026-11 | done (0, 1, 2a, 3, 4, weights cache) | optional: 2b MediaPipe worker (only if profiling says so), wllama, Prompt API, neural speech |
+| AI_WEB_WORKERS_PLAN, OPENCV_WORKER_MIGRATION, VISION_NODES_PLAN | done | — |
+| BELLOWSJS_EVALUATION | mostly done | no standalone offline-render node (only inside Workstation), no script node |
+| BLE_DEVICE_MANAGER | done (header stale) | hardware checks |
+| CONNECTION_HANDLE_IMPL, MODEL_REGISTRY_IMPL, DECLARATIVE_UI_NODEVIEW, EXTENSIBILITY_ARCHITECTURE, FILE_FORMAT_SPEC | done | `fileFormat.ts` header still says "wiring is a later step" |
+| EDITOR_COMPONENTIZATION | superseded by per-node co-location | — |
+| MODERNIZATION_PLAN_2026 | partly | dirty execution mode built but opt-in (`ExecutionEngine.ts:239` defaults to `'full'`); WebGPU/TSL renderer not in production |
+| NODE_CONSOLIDATION_PLAN | obsolete | parity work keeps explicit nodes |
+| PHASE_0_FOUNDATION, POLISH_IMPROVEMENT_PLAN, UI_REDESIGN_PLAN, UX_ANALYSIS | done / historical | — |
+| POLICIES | partly | no a11y lint gate; no published durability/governance statement (§3) |
+| POLISH_AND_ARCHITECTURE | mostly | Stream 2: canvas toolbar (select/pan tools), trackpad pan, zoom buttons; Stream 5 = subflows |
+| SECURITY_MODEL, SECURITY_MODEL_IMPL | done for what can be built | community-node worker sandbox waits for a way to distribute community nodes |
+| SUBFLOW_REBUILD_SPEC, SUBFLOW_RUNTIME_2026-11 | runtime done (`release-1.9`, 569a2cd): spec phases 1, 2, 5 and a simple 4 (palette picker) | phase 3 navigation (breadcrumbs), previews, phase 6 instance parameters |
+| WEBMCP_PLAN | phases 0–2 done, 3 dropped | phase 4: highlight agent changes, flow-dependent tools, end-to-end `capture_output` on Electron |
+
 ---
 
 ## 3. Known bugs and debts, ranked
@@ -185,7 +218,7 @@ work; then what the audience uses most; then breadth.
 | 4 | ✅ 1.7.1 (97628d0). **CONDUYT DHT and Encoder decode from the wrong offset** (SDK vs firmware). Encoder 256× too large, DHT garbage; stepper Arrived only fires for module 0. | broken shipped | S | `services/hardware/conduyt.ts`, audit item 3 |
 | 5 | ✅ 1.7.1 (97628d0). **CONDUYT Analog/Digital In swallow errors; `A0` maps to pin 0** (Analog In's default reads 0 forever on an Uno). Errors now reach the node and name the board's analog pins; **A0 is not remapped** (HELLO can't tell which pin it is; every rule tried reads the wrong pin on some board, see the CONDUYT note). Analog In's default stays `A0` because defaults aren't saved in flows: changing it waits for #2. | broken shipped | S | `conduyt.ts` |
 | 6 | ✅ 1.7.1 (97628d0). **CONDUYT Stop can drop hardware cleanup** (fixed 50 ms wait then close). Motors can keep running. | broken shipped, safety | S | `conduyt.ts` close path |
-| 7 | **Subflows are creatable but never run**, and instances have no ports. | broken shipped | L | `SUBFLOW_RUNTIME_2026-11.md` |
+| 7 | ✅ `release-1.9` (569a2cd). **Subflows are creatable but never run**, and instances have no ports. | broken shipped | L | `SUBFLOW_RUNTIME_2026-11.md` |
 | 8 | ✅ 1.7.1 (97628d0; Datastream now also keeps the values the firmware pushes). CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
 | 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
 | 10 | Desktop app stuck at 1.5.0 (no tags since). | distribution | XS (tags) | `release.yml` |
@@ -326,6 +359,14 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 13 | Leftover dev-browser flows | Left alone: some may be the maintainer's. |
 | 14 | Tutorial system | The cheap form later (step notes on "Start here" examples); no guided tour. |
 | 15 | Kenney kits / Characters category | No hosting of kits for now; a "Characters" drop-in category when Phase 6 starts (parity plan default). |
+| 16 | Shipping `release-1.9` (2026-12-01, maintainer: "decide what's best") | One release, **1.9.0**: roadmap 1.9.0 plus nearly all of 1.10.0 (both already reviewed) and the items below. Pushed and PR'd with CI and a Netlify preview; the merge waits for the maintainer to listen (the Workstation's sound changed and no one has heard it). Later releases renumber from 1.10. |
+| 17 | Two tabs, MIDI mappings (1.8.1 audit 9) | The tab used last applies them: a BroadcastChannel claim on focus, a lone tab claims, a closing owner hands on; focus moving to an output window keeps the owner (installations). Built (66d73e1). |
+| 18 | Secrets in your own Copy / Export | Ask, with "leave them out" focused (blank in the copy); include for your own backups; Cancel. Export all asks too. Built (2cc462b). |
+| 19 | Connections inside subflows | They are already one workspace-wide list (one manager, loaded at startup, saved with every flow), so a subflow uses the same connections as everything else. Keep it; no per-subflow connections. |
+| 20 | Text 3D font | JetBrains Mono (OFL, the UI font) via `@fontsource`, plus any TTF/OTF/WOFF by URL; opentype.js bundled and pinned (three's TTFLoader imports it from a CDN at runtime: not shipped). Built (9d244c8). |
+| 21 | Clip Player example asset | A model generated by `scripts/make-clip-demo.mjs`; LATCH ships no third-party models. Built (9d244c8). |
+| 22 | Replicator | N copies of a subflow by the same inline expansion (`rep#k/inner`), lists split across copies (toggle), outputs gathered into lists (typed any), Copy Index inside; max 64 copies within the node budget. Built (cb28aae). |
+| 8′ | Standalone player, security rules (revisited 2026-12-01; building it is a later L item) | (a) Two forms: an exported single HTML file with the flow inside, and `latch.design/play#…` with the flow in the URL fragment (never sent to the server). No `?src=` remote loading in v1, so latch.design never hosts someone else's payload. (b) Code nodes stay off unless the viewer chooses "Trust and run" in the import trust prompt, which also lists what the flow can reach (network endpoints, camera, microphone, MIDI, serial, Bluetooth, HID, files). (c) Secrets never travel: player exports always blank them (decision 18's helper). (d) Nothing starts before a click: a Start overlay is the gesture for audio and permission prompts. (e) No editor, no agent access (WebMCP off), and storage scoped to the flow (no access to the viewer's LATCH library). (f) Same CSP and COEP as the app. |
 
 **Still needs the maintainer:** the go to push, merge and tag 1.7.1; posting the issue #1 reply;
 whether to send the CONDUYT note upstream (or fix it there); kiosk mode; the hand tests above.

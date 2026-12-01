@@ -14,6 +14,7 @@ const definition: NodeDefinition = {
   platforms: ['web', 'electron'],
   inputs: [
     { id: 'audio', type: 'audio', label: 'Audio', required: true },
+    { id: 'wet', type: 'number', label: 'Wet', description: 'Overrides the Wet control, 0–1' },
   ],
   outputs: [
     { id: 'audio', type: 'audio', label: 'Audio' },
@@ -38,7 +39,7 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const audio = ctx.inputs.get('audio') as Tone.ToneAudioNode | null
   const decay = (ctx.controls.get('decay') as number) ?? 1.5
-  const wet = (ctx.controls.get('wet') as number) ?? 0.5
+  const wet = Math.min(1, Math.max(0, ctx.num('wet', 0.5) || 0))
   const preDelay = (ctx.controls.get('preDelay') as number) ?? 0.01
 
   if (!audio) {

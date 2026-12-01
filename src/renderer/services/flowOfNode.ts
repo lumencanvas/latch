@@ -30,6 +30,16 @@ function tokenOf(flow: FlowLike): string {
 let flows: FlowsLike | null = null
 let loading = false
 
+/**
+ * Nodes running inside subflow instances (ids `instance/inner`, engine/expandGraph.ts) are in no
+ * flow; the engine says which subflow node each one is. Their resources belong to that node, shared
+ * by every instance, like its settings.
+ */
+let expanded: ReadonlyMap<string, { flowId: string; nodeId: string }> = new Map()
+export function setExpandedOrigins(map: ReadonlyMap<string, { flowId: string; nodeId: string }>): void {
+  expanded = map
+}
+
 function flowsStore(): FlowsLike | null {
   if (flows) return flows
   if (!loading) {
@@ -43,6 +53,8 @@ function flowsStore(): FlowsLike | null {
 }
 
 function findFlow(s: FlowsLike, nodeId: string): FlowLike | undefined {
+  const from = expanded.get(nodeId)
+  if (from) return s.flows.find((f) => f.id === from.flowId)
   const active = s.flows.find((f) => f.id === s.activeFlowId)
   if (active?.nodes.some((n) => n.id === nodeId)) return active
   return s.flows.find((f) => f.nodes.some((n) => n.id === nodeId))
@@ -58,7 +70,7 @@ export function flowOfNode(nodeId: string): string | null {
 export function resourceKey(nodeId: string): string | null {
   const s = flowsStore()
   const flow = s && findFlow(s, nodeId)
-  return flow ? `${tokenOf(flow)}:${nodeId}` : null
+  return flow ? `${tokenOf(flow)}:${expanded.get(nodeId)?.nodeId ?? nodeId}` : null
 }
 
 /** Does `key` (from resourceKey) still name a node in a flow that is still here? Unknown store: assume yes. */

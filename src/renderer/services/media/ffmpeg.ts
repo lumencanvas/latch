@@ -145,7 +145,7 @@ export function loadEngine(): Promise<FFmpegLike> {
         await ff.load({ coreURL, wasmURL })
       } catch (e) {
         ff.terminate()
-        if (stale()) throw new Error('cancelled')
+        if (stale()) throw new Error('cancelled', { cause: e })
         // A copy that won't start is dropped from the cache, so the next try downloads afresh.
         const cache = await openCache()
         await cache?.delete(`${CORE_BASE}/ffmpeg-core.js`)

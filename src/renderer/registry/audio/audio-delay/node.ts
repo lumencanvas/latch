@@ -15,12 +15,14 @@ const definition: NodeDefinition = {
   inputs: [
     { id: 'audio', type: 'audio', label: 'Audio' },
     { id: 'time', type: 'number', label: 'Time' },
+    { id: 'feedback', type: 'number', label: 'Feedback', description: 'Overrides the Feedback control, 0–0.95' },
+    { id: 'wet', type: 'number', label: 'Wet', description: 'Overrides the Wet control, 0–1' },
   ],
   outputs: [{ id: 'audio', type: 'audio', label: 'Audio' }],
   controls: [
     { id: 'time', type: 'number', label: 'Delay (s)', default: 0.25 },
-    { id: 'feedback', type: 'number', label: 'Feedback', default: 0.5 },
-    { id: 'wet', type: 'number', label: 'Wet', default: 0.5 },
+    { id: 'feedback', type: 'number', label: 'Feedback', default: 0.5, description: 'How much of each echo comes back (kept below 0.95 so it can\'t run away)', props: { min: 0, max: 0.95, step: 0.01 } },
+    { id: 'wet', type: 'number', label: 'Wet', default: 0.5, description: 'Echo level against the dry sound', props: { min: 0, max: 1, step: 0.01 } },
   ],
   tags: ['delay', 'echo', 'feedback', 'repeat', 'effect'],
   info: {
@@ -37,8 +39,9 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const audio = ctx.inputs.get('audio') as Tone.ToneAudioNode | null
   const delayTime = (ctx.inputs.get('time') as number) ?? (ctx.controls.get('time') as number) ?? 0.25
-  const feedback = (ctx.controls.get('feedback') as number) ?? 0.5
-  const wet = (ctx.controls.get('wet') as number) ?? 0.5
+  // Wired values (an LFO's −1…1, say) are clamped: feedback at 1 or more never dies away.
+  const feedback = Math.min(0.95, Math.max(0, ctx.num('feedback', 0.5) || 0))
+  const wet = Math.min(1, Math.max(0, ctx.num('wet', 0.5) || 0))
 
   if (!audio) {
     const outputs = new Map<string, unknown>()

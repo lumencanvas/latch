@@ -10,6 +10,7 @@ import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
 import type { Node, Edge } from '@vue-flow/core'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import { sanitizeBindings } from '@/services/input/bindings'
+import { sanitizeMotions } from '@/services/input/recordMotion'
 import { announceFlowChange, onFlowChangeElsewhere, type FlowChange } from '@/services/crossTab'
 
 /**
@@ -123,6 +124,7 @@ export function usePersistence() {
       ...(flow.presets && Object.keys(flow.presets).length ? { presets: JSON.parse(JSON.stringify(flow.presets)) } : {}),
       ...(flow.scenes?.length ? { scenes: JSON.parse(JSON.stringify(flow.scenes)) } : {}),
       ...(flow.bindings?.length ? { bindings: JSON.parse(JSON.stringify(flow.bindings)) } : {}),
+      ...(flow.motions?.length ? { motions: JSON.parse(JSON.stringify(flow.motions)) } : {}),
     } as PersistedFlow
   }
 
@@ -189,6 +191,7 @@ export function usePersistence() {
       ...(persisted.presets ? { presets: persisted.presets as FlowState['presets'] } : {}),
       ...(persisted.scenes ? { scenes: persisted.scenes as FlowState['scenes'] } : {}),
       ...(persisted.bindings?.length ? { bindings: sanitizeBindings(persisted.bindings) } : {}),
+      ...(persisted.motions?.length ? { motions: sanitizeMotions(persisted.motions) } : {}),
     }
   }
 

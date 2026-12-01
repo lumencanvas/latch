@@ -15,6 +15,7 @@
  * module ships alongside the existing v1.0 path without changing any behavior.
  */
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
+import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
 
 export const FORMAT = 'latch-flow' as const
 export const FORMAT_VERSION = 2 as const
@@ -69,6 +70,8 @@ export interface FlowSection {
   scenes?: Array<{ id: string; name: string; values: Record<string, Record<string, unknown>> }>
   /** MIDI and key mappings (2.4): `{ id, source, nodeId, controlId, action?, mode? }`. */
   bindings?: ControlBinding[]
+  /** Recorded control motion (8.3): `{ id, nodeId, controlId, points: [t, v][], length, steps?, paused? }`. */
+  motions?: Motion[]
   nodes: NodeRecord[]
   edges: EdgeRecord[]
   /** Present only for subflows. */
@@ -218,6 +221,7 @@ function canonicalFlow(flow: FlowSection): Record<string, unknown> {
   if (flow.presets) out.presets = sortDeep(flow.presets)
   if (flow.scenes) out.scenes = flow.scenes.map((sc) => sortDeep(sc)) // scene order is the panel's order
   if (flow.bindings) out.bindings = flow.bindings.map((b) => sortDeep(b)) // the Mappings panel's order
+  if (flow.motions?.length) out.motions = flow.motions.map((m) => sortDeep(m))
   out.nodes = byId(flow.nodes).map(canonicalNode)
   out.edges = byId(flow.edges).map(canonicalEdge)
   if (flow.ports) {
@@ -445,12 +449,19 @@ function normalizeV2Doc(raw: AnyObj): LatchFlowDoc {
   if (scenes) section.scenes = scenes
   const bindings = sanitizeBindings(flowRaw.bindings)
   if (bindings) section.bindings = bindings
+  const motions = sanitizeMotions(flowRaw.motions)
+  if (motions.length) section.motions = motions
   if (isObj(flowRaw.ports)) {
     const p = flowRaw.ports as AnyObj
-    section.ports = {
-      inputs: Array.isArray(p.inputs) ? (p.inputs as PortRecord[]) : [],
-      outputs: Array.isArray(p.outputs) ? (p.outputs as PortRecord[]) : [],
-    }
+    // Untrusted: keep well-formed records only (a null or a number in here used to crash the
+    // subflow code that reads them).
+    const records = (list: unknown): PortRecord[] =>
+      Array.isArray(list)
+        ? list
+          .filter((r): r is AnyObj => isObj(r) && typeof r.id === 'string' && typeof r.nodeId === 'string')
+          .map((r) => ({ ...r, id: r.id as string, nodeId: r.nodeId as string, name: typeof r.name === 'string' ? r.name : String(r.id), type: typeof r.type === 'string' ? r.type : 'any' }) as PortRecord)
+        : []
+    section.ports = { inputs: records(p.inputs), outputs: records(p.outputs) }
   }
 
   const layoutNodes: Record<string, LayoutNode> = {}

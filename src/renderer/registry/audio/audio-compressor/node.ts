@@ -15,6 +15,7 @@ const definition: NodeDefinition = {
   inputs: [
     { id: 'audio', type: 'audio', label: 'Audio' },
     { id: 'threshold', type: 'number', label: 'Threshold' },
+    { id: 'ratio', type: 'number', label: 'Ratio', description: 'Overrides the Ratio control, 1–20' },
   ],
   outputs: [
     { id: 'audio', type: 'audio', label: 'Audio' },
@@ -42,7 +43,7 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const audio = ctx.inputs.get('audio') as Tone.ToneAudioNode | null
   const threshold = (ctx.inputs.get('threshold') as number) ?? (ctx.controls.get('threshold') as number) ?? -24
-  const ratio = (ctx.controls.get('ratio') as number) ?? 4
+  const ratio = Math.min(20, Math.max(1, ctx.num('ratio', 4) || 1))
   const attack = (ctx.controls.get('attack') as number) ?? 0.003
   const release = (ctx.controls.get('release') as number) ?? 0.25
   const knee = (ctx.controls.get('knee') as number) ?? 30

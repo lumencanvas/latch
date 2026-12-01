@@ -18,6 +18,7 @@ import { useRuntimeStore } from './runtime'
 import { useUIStore } from './ui'
 import { clearOverride, getOverrides, setOverride } from '@/engine/overrides'
 import { getNodeActionIds, runNodeAction } from '@/engine/nodeActions'
+import { MidiOwner } from '@/services/input/midiOwner'
 import { getMidiAccess, listenMidi, midiAllowed, onMidiAccess, type MidiListener, type MidiMessage } from '@/services/midi/midi'
 import {
   BindingEngine, describeSource, isBindableControl, isTypingTarget, keyRefusal, midiSourceOf, sameSource,
@@ -52,12 +53,15 @@ interface BindingsState {
   listening: boolean
   /** MIDI devices heard since the page opened, for the device picker. */
   devicesSeen: string[]
+  /** This tab applies MIDI mappings (the LATCH tab used last does; see services/input/midiOwner.ts). */
+  midiOwnedHere: boolean
 }
 
 // Runtime pieces (not reactive state).
 let engine: BindingEngine | null = null
 let midi: MidiListener | null = null
 let started = false
+let owner: MidiOwner | null = null
 const pendingCommits = new Map<string, ReturnType<typeof setTimeout>>()
 const commitKey = (nodeId: string, controlId: string) => `${nodeId}\u0000${controlId}`
 
@@ -67,7 +71,7 @@ function actionLabel(def: NodeDefinition | undefined, id: string): string | unde
 }
 
 export const useBindingsStore = defineStore('bindings', {
-  state: (): BindingsState => ({ learning: null, learnError: '', listening: false, devicesSeen: [] }),
+  state: (): BindingsState => ({ learning: null, learnError: '', listening: false, devicesSeen: [], midiOwnedHere: true }),
 
   getters: {
     bindings: (): ControlBinding[] => useFlowsStore().activeFlow?.bindings ?? [],
@@ -210,6 +214,18 @@ export const useBindingsStore = defineStore('bindings', {
       const onKey = (e: KeyboardEvent) => this.onKey(e)
       window.addEventListener('keydown', onKey, true)
       window.addEventListener('keyup', onKey, true)
+      // One tab applies MIDI mappings: the one used last.
+      const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('latch-midi-mappings') : null
+      owner = new MidiOwner(channel, () => { this.midiOwnedHere = !!owner?.mine })
+      if (document.hasFocus()) owner.claim()
+      else owner.start()
+      this.midiOwnedHere = owner.mine
+      const onFocus = () => owner?.claim()
+      const onHide = () => owner?.release()
+      const onShow = (e: PageTransitionEvent) => { if (e.persisted) owner?.resume() }
+      window.addEventListener('focus', onFocus)
+      window.addEventListener('pagehide', onHide)
+      window.addEventListener('pageshow', onShow)
       // Listen to MIDI only if this page may already (never prompt on load).
       void midiAllowed().then((ok) => { if (ok && started) this.listenMidi() })
       // Or as soon as anything gets access (a MIDI In node on Play, Learn MIDI).
@@ -223,6 +239,12 @@ export const useBindingsStore = defineStore('bindings', {
         offAccess()
         window.removeEventListener('keydown', onKey, true)
         window.removeEventListener('keyup', onKey, true)
+        window.removeEventListener('focus', onFocus)
+        window.removeEventListener('pagehide', onHide)
+        window.removeEventListener('pageshow', onShow)
+        owner?.release()
+        channel?.close()
+        owner = null
         midi?.close()
         midi = null
         this.listening = false
@@ -250,6 +272,8 @@ export const useBindingsStore = defineStore('bindings', {
         if (b) useUIStore().notify(`Mapped ${describeSource(b.source)}`, 'success', 2500)
         return
       }
+      // Another LATCH tab (the one used last) applies the mappings: this one would only double them.
+      if (owner && !owner.mine) return
       engine?.midi(m, port)
     },
 

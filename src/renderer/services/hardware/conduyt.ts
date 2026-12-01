@@ -285,7 +285,7 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       try {
         return await fn(device)
       } catch (e) {
-        throw new Error(describe(e, sdk))
+        throw new Error(describe(e, sdk), { cause: e })
       }
     })
     queue = result.catch(() => {})

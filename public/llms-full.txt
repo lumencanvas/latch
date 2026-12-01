@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 361 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 376 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1147,21 +1147,21 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
-- **Outputs** (`outputs`): `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
-- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
+- **Outputs** (`outputs`): `corner-pin`, `edge-blend`, `file-save`, `main-output`, `mesh-warp`, `output-window`, `record-audio`, `record-video`
+- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
-- **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
+- **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `edge`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
-- **Subflows** (`subflows`): `subflow-input`, `subflow-output`
+- **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
@@ -1658,6 +1658,57 @@ A two-dimensional pad that outputs X and Y positions in both raw and normalized 
 
 ## Outputs nodes (`outputs`)
 
+### `corner-pin` (Corner Pin)
+
+Moves the four corners of an image so it lands square on a surface the projector hits at an angle: a wall, a box face, a screen hung crooked. Put it last before an Output Window on the projector, turn on Edit, and drag the round handles on the projected image itself (or on Main Output's preview) until the edges meet the surface. The corners are saved with the flow; Reset corners puts them back. Outside the four corners the output is black.
+
+- Inputs:
+  - `source` texture
+- Outputs:
+  - `texture` texture
+- Controls:
+  - `edit` (toggle; default `false`): Show handles on the output and drag them there to move the corners
+  - `blX` (number; default `0`; -1 to 2): 0 is the left edge of the output, 1 the right
+  - `blY` (number; default `0`; -1 to 2): 0 is the bottom of the output, 1 the top
+  - `brX` (number; default `1`; -1 to 2): 0 is the left edge of the output, 1 the right
+  - `brY` (number; default `0`; -1 to 2): 0 is the bottom of the output, 1 the top
+  - `trX` (number; default `1`; -1 to 2): 0 is the left edge of the output, 1 the right
+  - `trY` (number; default `1`; -1 to 2): 0 is the bottom of the output, 1 the top
+  - `tlX` (number; default `0`; -1 to 2): 0 is the left edge of the output, 1 the right
+  - `tlY` (number; default `1`; -1 to 2): 0 is the bottom of the output, 1 the top
+- Tips:
+  - Keep Corner Pin as the last node before the output: the handles land where you drag only when its image fills the window.
+  - Turn Edit off before the show; the grid and handles are drawn into the image itself.
+  - One Corner Pin per surface: feed several from the same source, Blend them together, and send that to the projector.
+  - The corners can be typed in too, from 0 to 1 across and up the output.
+
+### `edge-blend` (Edge Blend)
+
+Two projectors side by side are overlapped a little so there is no seam, but where they overlap the light adds up into a bright band. Edge Blend fades each projector's image across the overlap so the two add up to even brightness. Set the width of the overlap on the edges that overlap (Right on the left projector, Left on the right one), as a share of the image. Curve sets how soft the fade is, and Gamma matches the projectors.
+
+- Inputs:
+  - `source` texture
+  - `u_left` number
+  - `u_right` number
+  - `u_top` number
+  - `u_bottom` number
+  - `u_curve` number
+  - `u_gamma` number
+- Outputs:
+  - `texture` texture
+- Controls:
+  - `u_left` (slider; default `0`; 0 to 0.5)
+  - `u_right` (slider; default `0.15`; 0 to 0.5)
+  - `u_top` (slider; default `0`; 0 to 0.5)
+  - `u_bottom` (slider; default `0`; 0 to 0.5)
+  - `u_curve` (slider; default `2`; 1 to 6)
+  - `u_gamma` (slider; default `2.2`; 1 to 3)
+- Tips:
+  - Send the left half of the picture (Crop FX) through an Edge Blend with Right set, the right half through one with Left set, each to its own Output Window.
+  - The overlap on both projectors must be the same width for the light to add up evenly.
+  - If the overlap still looks bright, raise Gamma a little; if it looks dark, lower it.
+  - Put Corner Pin after it to line the overlaps up on the wall.
+
 ### `file-save` (Save File)
 
 Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app; there, Save does nothing until a file is chosen. In browsers that can't write files (Firefox, Safari), each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.
@@ -1693,6 +1744,22 @@ Displays the final texture output as a large preview. Use this as the terminal n
   - Connect a blend node before this to layer multiple texture sources together.
   - Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy's format. Move the node by its header.
   - Under the preview: record, keep the screen awake, Fullscreen (the output alone, Esc to leave) and Perform (the output beside the Control Panel, fullscreen, Esc to return).
+
+### `mesh-warp` (Mesh Warp)
+
+Lays a grid over the image and lets you drag its points, so the picture bends to fit a curved or uneven surface: a column, a corner, a dome, a sculpture. Put it last before an Output Window on the projector, turn on Edit, and drag the round handles on the projected image itself (or on Main Output's preview). Grid sets how many points there are along each side; changing it keeps the shape you have made. The points are saved with the flow; Reset grid flattens it again.
+
+- Inputs:
+  - `source` texture
+- Outputs:
+  - `texture` texture
+- Controls:
+  - `edit` (toggle; default `false`): Show the grid on the output and drag its points there
+  - `grid` (select; default `3`; one of `2` (2 × 2), `3` (3 × 3), `4` (4 × 4), `5` (5 × 5)): Points along each side; changing it keeps the shape
+- Tips:
+  - Start with Corner Pin to square the image up, then a Mesh Warp after it for the curves.
+  - Fewer points bend more smoothly; add more only where the surface needs them.
+  - Turn Edit off before the show; the grid and handles are drawn into the image itself.
 
 ### `output-window` (Output Window)
 
@@ -2100,6 +2167,33 @@ Generates a full harmonic progression and walks it one bar per clock trigger, em
   - The first Advance after Play or Reset sounds the tonic (bar 0); each later edge moves one bar.
   - Reset returns to the tonic (bar 0) without regenerating; change Seed to compose a new progression.
   - With 2 bars and Cadence on, the plan is a half cadence (tonic → dominant-function chord).
+
+### `ramp` (Ramp)
+
+Gives a value that climbs steadily from From to To. In Loop it starts over at the top, at Rate cycles a second: a phasor, the clock behind sequencers, scanning and rotation. In Once it climbs one time, over Duration seconds, when Start fires, then holds at To and fires Done: fades, wipes and transitions. Phase is always 0–1, ready for an Easing node to shape the motion.
+
+- Inputs:
+  - `start` trigger: From the beginning (Once: runs it; Loop: restarts the cycle)
+  - `reset` trigger: Back to From (Once: and stops)
+  - `rate` number: Overrides the Rate control (cycles a second)
+  - `duration` number: Overrides the Duration control (seconds)
+- Outputs:
+  - `value` number: From → To
+  - `phase` number: 0–1 through the cycle
+  - `wrap` trigger: Loop: fires as each cycle starts again. Once: fires when it reaches To
+  - `running` boolean
+- Controls:
+  - `mode` (select; default `loop`; one of `loop` (Loop (phasor)), `once` (Once)): Loop climbs again and again; Once climbs one time when started
+  - `rate` (number; default `1`; -50 to 50; used when mode = loop): Cycles a second; negative runs it backwards
+  - `duration` (number; default `1`; 0 to 3600; used when mode = once): How long one climb takes
+  - `from` (number; default `0`): Where it starts
+  - `to` (number; default `1`): Where it ends
+  - `autoStart` (toggle; default `false`; used when mode = once): Once: run as soon as the flow plays
+- Tips:
+  - Ramp → Easing → anything gives smooth starts and stops; Phase into a Map Range reaches any range.
+  - Wrap fires once a cycle: a steady pulse at any rate, in step with the ramp.
+  - Once with a long Duration and Done into the next Ramp's Start chains steps of a show.
+  - Edge on Value fires when the ramp passes a point of your choosing.
 
 ### `repeat` (Repeat)
 
@@ -2874,6 +2968,27 @@ Routes an input value to one or more outputs based on a list of conditions you d
   - Use the Property Path to check a nested value (e.g. "payload.value") while still passing the full input through.
   - Add an "otherwise" condition at the end to catch unmatched values.
 
+### `edge` (Edge)
+
+Turns a changing value into triggers: Rising fires as it goes above Threshold, Falling as it comes back below, and Edge on whichever crossings Direction picks. High says which side it is on now. Hysteresis makes it a Schmitt trigger: once high, it must fall below Threshold − Hysteresis to be low again, so a noisy sensor sitting on the line fires once, not every frame.
+
+- Inputs:
+  - `value` number: A number (or a true/false, as 1/0)
+  - `threshold` number: Overrides the Threshold control
+- Outputs:
+  - `edge` trigger: Fires on the crossings chosen in Direction
+  - `rising` trigger: Fires when it goes above the threshold
+  - `falling` trigger: Fires when it goes back below
+  - `high` boolean: Above the threshold now
+- Controls:
+  - `direction` (select; default `rising`; one of `rising` (Rising (going up)), `falling` (Falling (going down)), `both` (Both)): Which crossings Edge fires on
+  - `threshold` (number; default `0.5`): The level to cross
+  - `hysteresis` (number; default `0`; 0 to …): How far back below it must fall before it can fire again (ignores jitter)
+- Tips:
+  - Audio Analyzer level → Edge → a flash or a sample: an onset trigger, with Hysteresis against flicker.
+  - Ramp → Edge fires once a cycle at the point you set with Threshold.
+  - A distance or pressure sensor → Edge with Hysteresis gives clean "came close" / "went away" triggers.
+
 ### `equals` (Equals)
 
 Checks whether two values of any type are equal and outputs a boolean. Supports both strict (===) and loose (==) comparison modes. Unlike Compare, this works with strings, booleans, and other non-numeric types.
@@ -3113,6 +3228,7 @@ Quantizes the signal to a reduced bit depth for a crunchy, lo-fi digital sound. 
 - Inputs:
   - `audio` audio
   - `bits` number
+  - `wet` number: Overrides the Mix control, 0–1
 - Outputs:
   - `audio` audio
 - Controls:
@@ -3155,6 +3271,7 @@ Reduces the dynamic range of the signal: anything above the threshold is attenua
 - Inputs:
   - `audio` audio
   - `threshold` number
+  - `ratio` number: Overrides the Ratio control, 1–20
 - Outputs:
   - `audio` audio
   - `reduction` number
@@ -3175,12 +3292,14 @@ Adds a delay or echo effect to the audio signal. The feedback control determines
 - Inputs:
   - `audio` audio
   - `time` number
+  - `feedback` number: Overrides the Feedback control, 0–0.95
+  - `wet` number: Overrides the Wet control, 0–1
 - Outputs:
   - `audio` audio
 - Controls:
   - `time` (number; default `0.25`)
-  - `feedback` (number; default `0.5`)
-  - `wet` (number; default `0.5`)
+  - `feedback` (number; default `0.5`; 0 to 0.95): How much of each echo comes back (kept below 0.95 so it can't run away)
+  - `wet` (number; default `0.5`; 0 to 1): Echo level against the dry sound
 - Tips:
   - Set feedback below 0.5 for a clean slapback echo, or above 0.7 for long, building repeats.
   - Automate the delay time input for tape-style pitch warble effects.
@@ -3193,6 +3312,7 @@ Adds harmonic distortion by waveshaping the signal. Amount controls how hard it 
 - Inputs:
   - `audio` audio
   - `amount` number
+  - `wet` number: Overrides the Mix control, 0–1
 - Outputs:
   - `audio` audio
 - Controls:
@@ -4055,13 +4175,17 @@ The articulatory singing voice as a keyboard instrument. In Lyrics mode, type a 
 
 ### `bellows-workstation` (Bellows Workstation)
 
-A whole piece of music from one seed. The seed picks a key, mode, tempo and song form (intro, verses, choruses, a break, an outro). Each section gets a chord progression from a Markov chain of functional harmony, a melody built from short motifs that repeat, vary and answer (a Markov chain over melodic steps, landing on chord tones), and Euclidean grooves for drums and bass. Several bellows instruments play it, chosen by the style. It keeps going: each pass through the form keeps the song and varies the details. The outputs follow the music, so visuals can move with the kick, the chords and the sections.
+A whole piece of music from one seed. The seed picks a key, mode, tempo and song form (intro, verses, choruses, a break, an outro). Each section gets a chord progression from a Markov chain of functional harmony, a melody built from short motifs that repeat, vary and answer (a Markov chain over melodic steps, landing on chord tones), and Euclidean grooves for drums and bass. The band is a list of tracks: each takes a role (Drums, Bass, Chords, Pad, Lead, Harmony a third under the lead, Arpeggio) and plays it on the style's instrument or any of bellows' 50 instruments and engines, with its own level, pan, octave, density and reverb, mute and solo. Add up to eight; two tracks can share a role (a lead doubled an octave up). Each track gets a level inlet. It keeps going: each pass through the form keeps the song and varies the details. The outputs follow the music, so visuals can move with the kick, the chords and the sections.
+
+Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
 
 - Inputs:
   - `seed` string
   - `playing` boolean
   - `energy` number
   - `next` trigger
+  - `style` string: A style id or name (lofi, House …); overrides the Style control
+  - `tracks` data: A list of tracks, replacing the panel's while wired: role names ("drums", "lead") or objects {role, sound, level, pan, octave, density, reverb, mute, solo}
 - Outputs:
   - `audio` audio
   - `kick` trigger
@@ -4074,9 +4198,11 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
   - `chordNotes` data
   - `section` string
   - `bar` number
+  - `step` number: The 16th within the bar, 0 to 15
   - `intensity` number
   - `song` string
   - `seedOut` string
+  - `activity` array: One number per track, 1 as it plays and falling back to 0
 - Controls:
   - `seed` (text; default `latch`): Any words. The same seed always plays the same song; share a song by sharing its seed.
   - `style` (select; default `lofi`; one of `lofi` (Lo-fi), `house` (House), `synthwave` (Synthwave), `ambient` (Ambient), `folk` (Folk), `techno` (Techno), `ember` (Ember (bellows)), `draw` (Draw (bellows)), `temper` (Temper (bellows)), `billow` (Billow (bellows)), `quench` (Quench (bellows)), `strike` (Strike (bellows)))
@@ -4086,16 +4212,17 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
   - `playing` (toggle; default `true`)
   - `energy` (slider; default `0`; -1 to 1): Shifts the arrangement: up brings in drums, arpeggios and fills sooner; down strips it back.
   - `level` (slider; default `0.8`; 0 to 1.5)
-  - `drums` (toggle; default `true`)
-  - `bassOn` (toggle; default `true`)
-  - `chordsOn` (toggle; default `true`)
-  - `leadOn` (toggle; default `true`)
-  - `arpOn` (toggle; default `true`)
+  - `tracks` (tracks; default *(5 items)*): The band: up to 8 tracks, each a role (drums, bass, chords, pad, lead, harmony, arpeggio) on an instrument, with its own level, pan, octave, density and reverb.
 - Tips:
   - Type any words as the seed. Same seed, same song: write it down to come back to one you like.
   - Energy shapes the arrangement live. Wire an Audio Analyzer, a slider or a hand tracker into it.
   - New Seed moves to a fresh song (seed, seed+1, seed+2 …); the Seed output shows the one playing.
   - Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.
+  - Every track has a level inlet: wire sliders, a MIDI controller or an LFO in to mix the band live. Track Activity gives one pulse per track for visuals.
+  - Density thins a track out: 50% plays half its notes, the same half every pass. A Harmony track at Density 60% sounds like a second player joining in now and then.
+  - Hits gives a track its own rhythm, spread evenly over the bar (Euclidean, like the bellows workbench strips); Rotation shifts it. 0 hits follows the song's rhythm. On Drums, Hits sets the hats.
+  - More on a strip opens the instrument's own settings (cutoff, brightness, decay …) and the delay send; double-click a setting to put it back.
+  - The Tracks input takes the whole band from the flow, e.g. a JSON list ["drums", "bass", {"role": "lead", "sound": "trumpet"}].
   - Export WAV renders one pass of the song from the top, offline and faster than real time (bellows' own sound; effects after the Audio output aren't in it: use Record Audio for those).
 
 ### `envelope` (Envelope (ADSR))
@@ -4145,11 +4272,12 @@ A standard biquad filter that removes or emphasizes frequencies in the audio sig
 - Inputs:
   - `audio` audio
   - `frequency` number
+  - `Q` number: Overrides the Q control (resonance), 0.0001–100
 - Outputs:
   - `audio` audio
 - Controls:
   - `frequency` (number; default `1000`)
-  - `Q` (number; default `1`)
+  - `Q` (number; default `1`; 0.0001 to 100): Resonance: how sharp the filter is around its frequency
   - `type` (select; default `lowpass`; one of `lowpass`, `highpass`, `bandpass`, `notch`)
 - Tips:
   - Automate the frequency input with an envelope or LFO for classic filter sweep effects.
@@ -4573,6 +4701,7 @@ Simulates the reflections of a physical space by applying a reverb tail to the a
 
 - Inputs:
   - `audio` audio
+  - `wet` number: Overrides the Wet control, 0–1
 - Outputs:
   - `audio` audio
 - Controls:
@@ -7370,7 +7499,7 @@ Creates a rectangular box mesh with configurable width, height, and depth. It is
 
 ### `camera-3d` (Camera 3D)
 
-Defines the viewpoint used to render a 3D scene. Supports both perspective projection, which mimics human vision with foreshortening, and orthographic projection, which preserves parallel lines. Connect it to Render 3D alongside a scene to produce an image.
+Defines the viewpoint used to render a 3D scene, in perspective (with foreshortening, like an eye) or orthographic (parallel lines stay parallel). Mode sets how it moves: Fixed sits at Position looking at Target; Orbit circles Target at a Yaw, Pitch and Distance (Auto-rotate makes a turntable); Follow trails behind a wired object, smoothly, turning with it; First person looks out from Position by Yaw and Pitch. Shake jolts it, dying away. Connect it to Render 3D alongside a scene.
 
 - Inputs:
   - `posX` number
@@ -7379,9 +7508,20 @@ Defines the viewpoint used to render a 3D scene. Supports both perspective proje
   - `targetX` number
   - `targetY` number
   - `targetZ` number
+  - `yaw` number: Degrees around; overrides the Yaw control
+  - `pitch` number: Degrees up; overrides the Pitch control
+  - `distance` number: Overrides the Distance control
+  - `follow` object3d: The object to follow (its heading too)
+  - `shake` trigger: A jolt of camera shake, dying away
 - Outputs:
   - `camera` camera3d
 - Controls:
+  - `mode` (select; default `fixed`; one of `fixed` (Fixed), `orbit` (Orbit), `follow` (Follow), `first-person` (First person)): Fixed: Position looking at Target. Orbit: around Target. Follow: behind an object. First person: from Position, looking by Yaw and Pitch
+  - `yaw` (number; default `0`; -360 to 360; used when mode is orbit or first-person): 0 looks at the front (from +Z)
+  - `pitch` (number; default `20`; -85 to 85; used when mode is orbit or first-person): Up from level
+  - `distance` (number; default `6`; 0.1 to 1000; used when mode is orbit or follow): From Target (orbit) or behind the object (follow)
+  - `autoRotate` (number; default `0`; -360 to 360; used when mode = orbit): Keeps turning around Target
+  - `shakeAmount` (number; default `0.3`; 0 to 5): How hard Shake jolts it
   - `type` (select; default `perspective`; one of `perspective`, `orthographic`)
   - `fov` (number; default `50`; 10 to 120)
   - `near` (number; default `0.1`)
@@ -7395,10 +7535,41 @@ Defines the viewpoint used to render a 3D scene. Supports both perspective proje
   - `targetZ` (number; default `0`)
   - `audioListener` (toggle; default `false`): Hear 3D Panner sounds from this camera's position and direction (one camera at a time)
 - Tips:
+  - Orbit with Pointer X into Yaw and Y into Pitch lets you look around a model by moving the mouse.
+  - Follow a Transform 3D that you move to make a chase camera; it turns as the object turns.
+  - Shake from an Edge on the audio level jolts the view on every beat.
   - Lower the FOV (30-40) for a telephoto look or raise it (90+) for a wide-angle feel.
   - Switch to orthographic mode for UI mockups or isometric game views.
   - Animate the position inputs with an LFO or time node to create camera sweeps.
   - Turn on Audio listener so 3D Panner sounds are heard from where the camera is, facing where it looks.
+
+### `clip-player` (Clip Player)
+
+Plays the animations that come with a 3D model, such as a character's walk, run or wave. Wire a 3D Model into Object and its Object output on to Scene 3D. Clip picks an animation by name or number (the 3D Model's Clips output lists them); changing it crossfades. Play and Stop control it, Speed changes the pace (negative plays backwards), and Done fires when a clip that doesn't loop finishes.
+
+- Inputs:
+  - `object` object3d: A model with animations (from 3D Model)
+  - `play` trigger: From the start
+  - `stop` trigger
+  - `speed` number: Overrides the Speed control
+  - `clip` any: A clip's name or number; overrides the Clip control
+- Outputs:
+  - `object` object3d: The model, animated: on to Scene 3D
+  - `time` number: Seconds into the clip
+  - `done` trigger: Fires when a clip that doesn't loop reaches its end
+  - `playing` boolean
+  - `clipName` string
+  - `clips` array: Every clip the model has
+- Controls:
+  - `clip` (text; default `""`): A clip's name or number (0 is the first); empty plays the first
+  - `speed` (number; default `1`; -10 to 10): 1 is as made; negative plays backwards
+  - `loop` (toggle; default `true`)
+  - `autoPlay` (toggle; default `true`)
+  - `fade` (number; default `0.3`; 0 to 5): Blend time when the clip changes
+- Tips:
+  - A Switch or a Cue List into Clip changes a character from idle to walk on a cue, blended by Crossfade.
+  - Turn Loop off and chain Done into the next Play for one-shot moves.
+  - Speed from an audio level makes a character dance faster with the music.
 
 ### `collide-3d` (Collide 3D)
 
@@ -7514,9 +7685,9 @@ Lights a scene the way the world does: from every direction at once, so shiny an
   - Pair with Render 3D's Tone Mapping (ACES or AgX): skies and HDRIs are brighter than a screen can show.
   - Free HDRIs: polyhaven.com (CC0). Pick one with Open File and wire its URL in.
 
-### `gltf-loader` (GLTF Loader)
+### `gltf-loader` (3D Model)
 
-Loads external 3D models in GLTF or GLB format from a URL and outputs them as scene objects. This is the primary way to bring complex, pre-built assets into the scene. The loading output lets you show progress feedback.
+Loads a 3D model from a URL and outputs it as a scene object: glTF or GLB (the best choice), OBJ, FBX or USD/USDZ. Format Auto reads the type from the end of the URL. Models with animations list them in Clips; a Clip Player plays them. Loading is true while it downloads, and Error says what went wrong.
 
 - Inputs:
   - `url` string
@@ -7527,15 +7698,17 @@ Loads external 3D models in GLTF or GLB format from a URL and outputs them as sc
   - `object` object3d
   - `loading` boolean
   - `error` string
+  - `clips` array: The names of the model's animations (for a Clip Player)
 - Controls:
   - `url` (text; default `""`)
+  - `format` (select; default `auto`; one of `auto` (Auto), `gltf` (glTF / GLB), `obj` (OBJ), `fbx` (FBX), `usd` (USD / USDZ)): Auto reads it from the end of the URL (.glb, .gltf, .obj, .fbx, .usdz); choose one when the URL doesn't say
   - `posX` (number; default `0`)
   - `posY` (number; default `0`)
   - `posZ` (number; default `0`)
   - `scale` (number; default `1`; 0.001 to 100)
 - Tips:
   - Use the scale control to normalize models that were exported at different unit scales.
-  - Check the error output to catch missing or malformed URLs early.
+  - Clips into a Clip Player's Clip picks an animation by name; wire the Object through the Clip Player to Scene 3D.
   - Host GLB files on a CORS-enabled server or use local file paths in Electron.
 
 ### `group-3d` (Group 3D)
@@ -7557,6 +7730,33 @@ Combines multiple 3D objects into a single group that can be positioned as one u
   - Nest groups inside other groups to build a hierarchy for complex assemblies.
   - Apply a single Transform 3D to the group instead of transforming each child individually.
   - Connect several primitive shapes to the objects input to build compound objects.
+
+### `heightfield-3d` (Heightfield 3D)
+
+Lays a flat grid on the ground and lifts every point by the brightness of the Height Map texture: white is Height above black. Feed it a photo for terrain, a Noise or a shader for an animated landscape, or a Webcam for a living relief of your face. Color Map paints it; without one it takes Color. Resolution sets how many grid points there are along each side.
+
+- Inputs:
+  - `heightMap` texture: Brighter = higher; a live texture moves the surface
+  - `colorMap` texture: Paints the surface (the height map itself works too)
+  - `height` number: Overrides the Height control
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+- Controls:
+  - `width` (number; default `4`; 0.01 to 1000)
+  - `depth` (number; default `4`; 0.01 to 1000)
+  - `height` (number; default `1`; -100 to 100): How high white lifts above black
+  - `resolution` (number; default `128`; 2 to 512): Grid steps along each side: more is finer and slower
+  - `color` (color; default `#8fb37a`)
+  - `roughness` (slider; default `0.9`; 0 to 1)
+  - `wireframe` (toggle; default `false`)
+- Tips:
+  - A blurred texture gives smoother hills; a sharp one gives cliffs and steps.
+  - Wire the same texture into Height Map and Color Map for terrain that is shaded by its own height.
+  - Negative Height carves into the ground instead of rising out of it.
+  - Wireframe with a moving noise texture is a classic synthwave landscape.
 
 ### `instances-3d` (Instances 3D)
 
@@ -7589,6 +7789,52 @@ Draws one shape many times, fast (a single GPU draw call however many copies). W
   - Wire it straight into Scene 3D (not through a Group: a group copies objects once and would freeze the instances).
   - Spin rotates every copy in place (radians); wire Time into it.
 
+### `lathe-3d` (Lathe 3D)
+
+Builds a solid by spinning a profile around the vertical axis, the way a potter shapes clay on a wheel. The profile is a list of points, each a radius (how far out) and a height, from the bottom up; Segments sets how smooth it is around, and Angle less than 360 leaves a slice open to show the inside.
+
+- Inputs:
+  - `profile` array: Points as radius, height pairs: [r, h, r, h…] or [[r, h], …]; overrides the Profile control
+  - `material` material3d
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+- Controls:
+  - `profile` (text; default *(long text)*): Radius, height pairs from bottom to top, separated by ;
+  - `segments` (number; default `32`; 3 to 128): Steps around the axis (3 makes a prism)
+  - `angle` (number; default `360`; 1 to 360): How far round to spin (less than 360 cuts it open)
+  - `color` (color; default `#808080`)
+- Tips:
+  - Wire a list of numbers into Profile (from a Math or Code node) to animate the shape: a breathing vase.
+  - Segments 4 to 8 gives faceted, low-poly shapes; 64 and up looks perfectly round.
+  - Start and end the profile at radius 0 to close the top and bottom.
+
+### `line-3d` (Line 3D)
+
+Draws a path through a list of points in 3D. With Thickness 0 it is a thin line, cheap enough for thousands of points; give it a thickness and it becomes a tube you can light, colour with a material and cast shadows with. Smooth bends a curve through the points, and Closed joins the end back to the start for loops and rings.
+
+- Inputs:
+  - `points` array: x, y, z triples: [x, y, z, x, y, z…], [[x, y, z], …] or {x, y, z} items; overrides the Points control
+  - `thickness` number: Overrides the Thickness control
+  - `material` material3d: For a tube (Thickness above 0)
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+- Controls:
+  - `points` (text; default *(long text)*): x, y, z for each point, separated by ;
+  - `thickness` (number; default `0`; 0 to 10): 0 = a thin line; more = a tube this wide
+  - `smooth` (toggle; default `false`): A curve through the points instead of straight segments
+  - `closed` (toggle; default `false`): Join the last point back to the first
+  - `color` (color; default `#e0e0e0`)
+- Tips:
+  - Wire a list of numbers that changes every frame (from a Code node or a sensor) to draw a live trace or a plot in 3D.
+  - Smooth with a few points makes graceful arcs; Closed + Smooth gives an organic loop.
+  - For a glowing neon line, give it a thickness and a Material 3D with emissive colour.
+
 ### `material-3d` (Material 3D)
 
 Creates a PBR (physically based rendering) material that controls how surfaces look under lighting. Supports metalness, roughness, opacity, emissive glow, wireframe mode, and texture map inputs for detailed surfaces.
@@ -7617,6 +7863,64 @@ Creates a PBR (physically based rendering) material that controls how surfaces l
   - Set metalness to 1 and roughness near 0 for a mirror-like chrome finish.
   - Use the physical type for the most accurate PBR response to lighting.
   - Connect texture maps to the color, normal, or roughness inputs for realistic detail without extra geometry.
+
+### `particles-3d` (Particles 3D)
+
+Throws out particles that live a while, drift, change colour and fade: sparks, embers, smoke, snow, fountains. Shape picks a jet (Cone), all directions (Sphere) or a Point; Rate is how many a second, Lifetime how long each lives, Speed how fast they leave. Colour and size go from Start to End over each particle's life, and Gravity pulls them down (or up, negative). Burst throws out a batch at once, for hits and beats. Put it in Scene 3D like any object.
+
+- Inputs:
+  - `rate` number: Particles a second; overrides the Rate control
+  - `burst` trigger: Throws out Burst count particles at once
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+  - `count` number: Particles alive now
+- Controls:
+  - `shape` (select; default `cone`; one of `cone` (Cone (a jet)), `sphere` (Sphere (all ways)), `point` (Point)): Where particles start and which way they go
+  - `rate` (number; default `40`; 0 to 5000): Particles a second; 0 for bursts only
+  - `burstCount` (number; default `100`; 1 to 5000)
+  - `lifetime` (number; default `2`; 0.05 to 60)
+  - `speed` (number; default `2`; 0 to 100)
+  - `spread` (number; default `25`; 0 to 90): Cone: how wide the jet opens
+  - `size` (number; default `0.15`; 0.001 to 10)
+  - `endSize` (number; default `0.2`; 0 to 5): Size at the end of life, as a share of Size
+  - `startColor` (color; default `#ffd27a`)
+  - `endColor` (color; default `#ff3b1f`)
+  - `gravity` (number; default `0`; -50 to 50): Downward pull (negative floats up, like smoke)
+  - `glow` (toggle; default `true`): Particles add up into light (sparks, fire); off for smoke and snow
+- Tips:
+  - Sparks: Cone, Glow on, Gravity 3, short Lifetime. Smoke: Glow off, grey colours, Gravity −0.5, a big End size.
+  - Rate 0 and Burst from an Edge on the audio level gives a puff of particles on every beat.
+  - Snow: Sphere around the scene, white, Glow off, Gravity 0.5, slow Speed and a long Lifetime.
+  - A Transform 3D after it moves and turns the whole emitter.
+
+### `pick-3d` (Pick 3D)
+
+Answers "what is under this point?" for a 3D scene. Wire the same Scene and Camera that go into Render 3D, and a Pointer's X and Y: Hit says whether the pointer is over something, Object and Name say what, Point and Normal say exactly where on its surface, and Changed fires as the pointer moves from one object to another. With X and Y at 0.5 it is what the camera looks straight at.
+
+- Inputs:
+  - `scene` scene3d
+  - `camera` camera3d
+  - `x` number: 0–1 from the left (Pointer X)
+  - `y` number: 0–1 from the bottom (Pointer Y)
+- Outputs:
+  - `hit` boolean: Something is under the point
+  - `object` object3d: The nearest object under the point
+  - `name` string: Its name (a glTF part's name), or its type
+  - `point` array: Where the ray meets it, [x, y, z]
+  - `normal` array: Which way the surface faces there, [x, y, z]
+  - `distance` number: From the camera
+  - `changed` trigger: Fires when the object under the point changes (onto, off or across)
+- Controls:
+  - `x` (number; default `0.5`; 0 to 1): Used when X is not wired
+  - `y` (number; default `0.5`; 0 to 1): Used when Y is not wired
+- Tips:
+  - Pointer Down + Hit makes a click on a 3D object; Changed is a hover in or out.
+  - Point into a Transform 3D moves a marker to where you point, on any surface.
+  - Name tells parts of a glTF model apart (the names come from the model file).
+  - Only visible objects are picked: hide one to make it click-through.
 
 ### `plane-3d` (Plane 3D)
 
@@ -7814,6 +8118,33 @@ Projects a cone of light from a point toward a target, like a stage spotlight or
   - Increase penumbra toward 1 for a soft-edged falloff at the cone boundary.
   - Narrow the angle to create a tight, focused beam for dramatic highlights.
   - Aim the target position at the object you want to emphasize in the scene.
+
+### `text-3d` (Text 3D)
+
+Turns words into solid 3D letters you can light, spin and fly through: titles, logos, lyrics, numbers that change. Size is the height of the letters, Depth how thick they are, and Bevel rounds their edges. The built-in font is JetBrains Mono; put the URL of any TTF, OTF or WOFF file in Font URL to use another. Wire a String into Text to change the words live.
+
+- Inputs:
+  - `text` string: Overrides the Text control
+  - `material` material3d
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+- Controls:
+  - `text` (text; default `LATCH`; multi-line): The words; a new line starts another row
+  - `size` (number; default `0.5`; 0.01 to 100)
+  - `depth` (number; default `0.12`; 0 to 100): How thick the letters are
+  - `align` (select; default `center`; one of `left` (Left), `center` (Center), `right` (Right))
+  - `bevel` (toggle; default `false`): Round the edges of the letters
+  - `curveSegments` (number; default `6`; 1 to 32): Steps along each curve: more is rounder and heavier
+  - `font` (text; default `""`): A TTF, OTF or WOFF file to use instead of the built-in JetBrains Mono
+  - `color` (color; default `#e8e8e8`)
+- Tips:
+  - Wire a counter or a clock through a Format node into Text for a 3D scoreboard or countdown.
+  - A new line in the text starts another row; Align lines them up left, centre or right.
+  - Changing the words rebuilds the letters: fine a few times a second, heavy every frame for long text.
+  - Free fonts to try: Google Fonts lets you download TTF files (check each font's licence).
 
 ### `torus-3d` (Torus 3D)
 
@@ -8530,6 +8861,50 @@ Broadcasts a video or texture source to a CLASP relay room so other clients can 
   - The Stream Address field auto-fills when broadcasting starts. You can customize it to use a specific address.
 
 ## Subflows nodes (`subflows`)
+
+### `copy-index` (Copy Index)
+
+Put it inside a subflow that a Replicator runs: it tells each copy which one it is. Index counts from 0, Count is how many copies there are, and Fraction goes from 0 for the first to 1 for the last, handy for spreading copies out or shading them from one colour to another. Outside a Replicator it is copy 0 of 1.
+
+- Inputs: none
+- Outputs:
+  - `index` number: 0 for the first copy, 1 for the next …
+  - `count` number: How many copies there are
+  - `fraction` number: 0 for the first copy to 1 for the last
+- Tips:
+  - Index × spacing → Pos X lines the copies up in a row.
+  - Fraction into a Color Ramp shades the copies across a gradient.
+  - Fraction × 360 → an angle arranges them in a circle.
+
+### `replicator` (Replicator)
+
+Runs one of your subflows many times at once, each copy separately, with its own state: eight LFOs at different speeds, a row of lights, a field of shapes, a choir of voices. Inside the subflow, a Copy Index node says which copy it is (0, 1, 2 …) and Fraction (0 to 1 across the copies), so each one can be a little different. Wire a value into a port and every copy gets it; wire a list in and each copy takes its own item. Each output is a list of what every copy gave, ready for a Scene 3D, a Pack or anything that takes lists.
+
+- Inputs: none
+- Outputs: none
+- Controls:
+  - `subflowId` (select; default `""`; one of the id of a subflow in the same file (a flow with `"kind": "subflow"`)): The subflow every copy runs
+  - `count` (number; default `4`; 1 to 64): How many copies run (up to 64)
+  - `spread` (toggle; default `true`): A list wired into a port gives each copy one item (round again if there are more copies); off, every copy gets the whole list
+- Tips:
+  - Make the subflow first (select nodes, Ctrl+G), add a Copy Index inside, then pick it here.
+  - Copy Index → Math → a position or a colour: the copies spread out on their own.
+  - Wire Objects outputs straight into Scene 3D: it takes the whole list.
+  - Double-click the node to edit the subflow; every copy follows.
+
+### `subflow` (Subflow)
+
+A subflow is part of a flow packed into one reusable node. Select some nodes and press Ctrl+G (Cmd+G on a Mac) to make one: the wires that crossed the selection become its ports. Open it with Ctrl+E to change what is inside; every Subflow node using it follows. Drop more Subflow nodes and pick the same subflow to reuse it: each runs separately, with its own state (two LFOs inside run independently).
+
+- Inputs: none
+- Outputs: none
+- Controls:
+  - `subflowId` (select; default `""`; one of the id of a subflow in the same file (a flow with `"kind": "subflow"`)): Which subflow this node runs. Each node runs its own copy, with its own state.
+- Tips:
+  - Add ports inside the subflow with Subflow Input and Subflow Output nodes; give them names and types.
+  - A Subflow Input left unwired gives its Default, or nothing, so the node it feeds keeps its own setting.
+  - Ctrl+Shift+G unpacks a Subflow node back into its nodes.
+  - Errors inside a subflow show on the Subflow node, with the name of the node that failed.
 
 ### `subflow-input` (Subflow Input)
 

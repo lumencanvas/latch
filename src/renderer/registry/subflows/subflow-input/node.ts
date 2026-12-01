@@ -1,6 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { subflowInputExecutor } from '@/engine/executors/subflow'
+import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'subflow-input',
@@ -28,6 +28,33 @@ const definition: NodeDefinition = {
     ],
     pairsWith: ['subflow-output', 'function', 'expression', 'router'],
   },
+}
+
+/** The Default control (text) as the port's type; '' = no default. */
+export function subflowDefault(raw: unknown, portType: string): unknown {
+  if (raw === undefined || raw === null || raw === '') return undefined
+  if (portType === 'number') {
+    const n = typeof raw === 'number' ? raw : Number(String(raw).trim())
+    return Number.isFinite(n) ? n : undefined
+  }
+  if (portType === 'boolean') return raw === true || String(raw).trim().toLowerCase() === 'true'
+  if (portType === 'trigger') return undefined
+  return raw
+}
+
+/**
+ * Pass-through (subflow runtime): when the subflow runs inside an instance, the wire into the
+ * instance's port arrives here as `value` (engine/expandGraph.ts). Unwired, it gives the Default,
+ * or nothing, so the node it feeds keeps its own setting.
+ */
+export function subflowInputExecutor(ctx: ExecutionContext): Map<string, unknown> {
+  let wired = ctx.inputs.get('value')
+  // A copy of a Replicator with Split lists on: its own item of a wired list (expandGraph.ts).
+  const k = ctx.controls.get('_spreadIndex')
+  // A port typed array wants the whole list (points, a palette): never split.
+  if (typeof k === 'number' && Array.isArray(wired) && ctx.str('portType', 'any') !== 'array') wired = wired.length ? wired[k % wired.length] : undefined
+  const value = wired !== undefined ? wired : subflowDefault(ctx.controls.get('defaultValue'), ctx.str('portType', 'any'))
+  return value === undefined ? new Map() : new Map([['value', value]])
 }
 
 export default defineNode({ definition, executor: subflowInputExecutor })

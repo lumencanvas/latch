@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, provide } from 'vue'
+import { ref, computed, onMounted, onUnmounted, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PanelLeft, PanelRight } from 'lucide-vue-next'
 import { useUIStore } from './stores/ui'
 import { usePresetsStore } from '@/stores/presets'
 import { useBindingsStore } from '@/stores/bindings'
+import { useMotionsStore } from '@/stores/motions'
 import { useFlowsStore } from './stores/flows'
 import { isElectron } from './utils/platform'
 import AppHeader from './components/layout/AppHeader.vue'
@@ -20,6 +21,7 @@ import NodeExplorerModal from './components/modals/NodeExplorerModal.vue'
 import BluetoothDeviceManagerModal from './components/modals/BluetoothDeviceManagerModal.vue'
 import HelpModal from './components/modals/HelpModal.vue'
 import ImportTrustModal from './components/modals/ImportTrustModal.vue'
+import ExportSecretsModal from './components/modals/ExportSecretsModal.vue'
 import AgentConsentModal from './components/agent/AgentConsentModal.vue'
 import RuntimeStatus from './components/layout/RuntimeStatus.vue'
 import ElectronDeviceChooser from './components/modals/ElectronDeviceChooser.vue'
@@ -39,7 +41,14 @@ const uiStore = useUIStore()
 usePresetsStore().connect()
 // MIDI and key mappings (2.4): applied in every view, for the active flow.
 onUnmounted(useBindingsStore().start())
+onUnmounted(useMotionsStore().start())
 const flowsStore = useFlowsStore()
+// Subflow instances carry their subflow's ports; keep them in step however the ports change
+// (editing the subflow, a load, an import, another tab), and say so when wires had to go.
+watch(() => flowsStore.subflowPortsSignature, () => {
+  const { pruned } = flowsStore.syncSubflowInstances()
+  if (pruned) uiStore.notify(`${pruned} wire${pruned > 1 ? 's' : ''} to a subflow port that no longer exists ${pruned > 1 ? 'were' : 'was'} removed.`, 'warning')
+}, { immediate: true })
 const { initialize, isLoading, saveActiveFlow } = usePersistence()
 
 // Guard against losing unsaved edits on reload/close/crash. Autosave is debounced
@@ -222,6 +231,7 @@ onUnmounted(() => {
       <BluetoothDeviceManagerModal />
       <HelpModal />
       <ImportTrustModal />
+      <ExportSecretsModal />
       <AgentConsentModal />
       <RuntimeStatus v-if="isEditorView" />
     </template>

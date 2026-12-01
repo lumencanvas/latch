@@ -22,27 +22,27 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
 | [Inputs](./inputs.md) | 20 | User-interactive input controls for creating values in LATCH flows. |
-| [Outputs](./outputs.md) | 5 | Final output and display nodes in LATCH. |
-| [Timing](./timing.md) | 22 | Time-based nodes, oscillators, and clock sources in LATCH. |
+| [Outputs](./outputs.md) | 8 | Final output and display nodes in LATCH. |
+| [Timing](./timing.md) | 23 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
-| [Logic](./logic.md) | 22 | Boolean and conditional logic operations in LATCH. |
+| [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
-| [3D](./3d.md) | 20 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
+| [3D](./3d.md) | 27 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
-| [Subflows](./subflows.md) | 2 | Create reusable node groups with custom inputs and outputs in LATCH. |
+| [Subflows](./subflows.md) | 5 | Create reusable node groups with custom inputs and outputs in LATCH. |
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 361 nodes in 21 categories.**
+**Total: 376 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -85,7 +85,10 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 | Node | Description |
 |------|-------------|
+| [Corner Pin](./outputs.md#corner-pin) | Fits an image onto a surface at an angle by moving its four corners: projection mapping. |
+| [Edge Blend](./outputs.md#edge-blend) | Fades the edges where two projectors overlap, so the overlap is no brighter than the rest. |
 | [Main Output](./outputs.md#main-output) | Final output viewer with large preview |
+| [Mesh Warp](./outputs.md#mesh-warp) | Bends an image onto a curved or uneven surface by dragging the points of a grid: projection mapping. |
 | [Output Window](./outputs.md#output-window) | Shows a texture in its own window: on another screen, a projector or a second monitor. |
 | [Record Audio](./outputs.md#record-audio) | Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV. |
 | [Record Video](./outputs.md#record-video) | Records the output (or a wired texture) and the sound to a video file or a PNG sequence. |
@@ -109,6 +112,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Metronome](./timing.md#metronome) | Musical tempo source with beats and bars |
 | [MIDI Clock](./timing.md#midi-clock) | Follows the tempo and transport of a DAW or drum machine over MIDI, or sends them. |
 | [Progression](./timing.md#progression) | Clock-driven, voice-led diatonic chord progression (bellowsjs) |
+| [Ramp](./timing.md#ramp) | A value that climbs from From to To: over and over at a rate (a phasor), or once over a duration when started. |
 | [Repeat](./timing.md#repeat) | Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each. |
 | [Scale Quantize](./timing.md#scale-quantize) | Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory) |
 | [Schedule](./timing.md#schedule) | Fires at set times: every day at a time, at sunrise or sunset, or on a cron pattern. |
@@ -165,6 +169,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Compare](./logic.md#compare) | Compare two values |
 | [Default](./logic.md#default) | Return input value, or default if null/undefined/empty |
 | [Dispatch](./logic.md#dispatch) | Route to outputs based on multiple conditions |
+| [Edge](./logic.md#edge) | Fires when a value crosses a threshold: on the way up, on the way down, or both. |
 | [Equals](./logic.md#equals) | Type-agnostic equality comparison |
 | [Gate](./logic.md#gate) | Pass or block value |
 | [In Range](./logic.md#in-range) | Check if number is within a range |
@@ -207,7 +212,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Bellows Spectral](./audio.md#bellows-spectral) | Pitch shift, spectral freeze, blur, robotize, whisper and denoise from bellowsjs |
 | [Bellows Tuning](./audio.md#bellows-tuning) | Retunes every bellows instrument: any equal division of the octave (19-EDO, 24-EDO quarter tones…), just intonation, or a Scala .scl tuning |
 | [Bellows Voice Keys](./audio.md#bellows-voice-keys) | Play the singing voice like an instrument: hold a vowel on each key, or step through lyrics one syllable per key |
-| [Bellows Workstation](./audio.md#bellows-workstation) | A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, several instruments |
+| [Bellows Workstation](./audio.md#bellows-workstation) | A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, on tracks you choose |
 | [Bitcrusher](./audio.md#bitcrusher) | Bit-depth reduction for lo-fi, crunchy digital distortion. |
 | [Compressor](./audio.md#compressor) | Dynamic-range compressor / limiter — tames peaks and evens out levels. |
 | [Delay](./audio.md#delay) | Add delay/echo effect |
@@ -395,17 +400,23 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 | Node | Description |
 |------|-------------|
+| [3D Model](./3d.md#3d-model) | Loads a 3D model from a URL: glTF/GLB, OBJ, FBX or USD/USDZ, with its animations |
 | [Ambient Light](./3d.md#ambient-light) | Uniform lighting from all directions |
 | [Box 3D](./3d.md#box-3d) | Create a box/cube mesh |
 | [Camera 3D](./3d.md#camera-3d) | Perspective or orthographic camera |
+| [Clip Player](./3d.md#clip-player) | Plays a 3D model's animations (a walk, a wave, an idle), with speed, looping and crossfades. |
 | [Collide 3D](./3d.md#collide-3d) | Detects when a point (a player) touches any of a list of positions: hit trigger, contact, nearest distance |
 | [Cylinder 3D](./3d.md#cylinder-3d) | Create a cylinder mesh |
 | [Directional Light](./3d.md#directional-light) | Light from a specific direction (like sun) |
 | [Environment](./3d.md#environment) | Light a 3D scene from a studio, a sky or an HDRI, and show it behind |
-| [GLTF Loader](./3d.md#gltf-loader) | Load 3D models in GLTF/GLB format |
 | [Group 3D](./3d.md#group-3d) | Combine multiple objects into a group |
+| [Heightfield 3D](./3d.md#heightfield-3d) | A surface lifted by a texture's brightness: terrain from an image, a camera, a shader or noise. |
 | [Instances 3D](./3d.md#instances-3d) | Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data |
+| [Lathe 3D](./3d.md#lathe-3d) | Spins a profile of points around an axis into a solid: vases, bottles, bowls, columns. |
+| [Line 3D](./3d.md#line-3d) | A line through points in 3D: thin, or a tube with a thickness; straight or smooth, open or closed. |
 | [Material 3D](./3d.md#material-3d) | Create a PBR material |
+| [Particles 3D](./3d.md#particles-3d) | A particle emitter: sparks, embers, smoke, snow, fountains, bursts on a beat. |
+| [Pick 3D](./3d.md#pick-3d) | Finds the 3D object under a point of the camera's view: hover and click on 3D scenes. |
 | [Plane 3D](./3d.md#plane-3d) | Create a plane mesh |
 | [Point Light](./3d.md#point-light) | Light that radiates in all directions from a point |
 | [Point Stream 3D](./3d.md#point-stream-3d) | Endless stream of points flowing past the camera (asteroids, stars, rain): positions for Instances 3D |
@@ -413,6 +424,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Scene 3D](./3d.md#scene-3d) | Container for 3D objects |
 | [Sphere 3D](./3d.md#sphere-3d) | Create a sphere mesh |
 | [Spot Light](./3d.md#spot-light) | Cone-shaped light like a spotlight |
+| [Text 3D](./3d.md#text-3d) | Words as solid 3D letters, in the built-in font or any TTF, OTF or WOFF. |
 | [Torus 3D](./3d.md#torus-3d) | Create a torus (donut) mesh |
 | [Transform 3D](./3d.md#transform-3d) | Apply position, rotation, and scale |
 
@@ -460,6 +472,9 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 | Node | Description |
 |------|-------------|
+| [Copy Index](./subflows.md#copy-index) | Inside a subflow a Replicator runs: which copy this is (0, 1, 2 …) and how far along (0 to 1). |
+| [Replicator](./subflows.md#replicator) | Runs a subflow many times at once: a row of lights, a field of shapes, a choir of voices. |
+| [Subflow](./subflows.md#subflow) | Runs one of your subflows as a single node: its Subflow Inputs and Outputs become this node's ports. |
 | [Subflow Input](./subflows.md#subflow-input) | Input port for a subflow |
 | [Subflow Output](./subflows.md#subflow-output) | Output port for a subflow |
 

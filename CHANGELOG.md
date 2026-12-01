@@ -2,6 +2,74 @@
 
 ## Unreleased
 
+## 1.9.0: subflows run, Replicator, 3D for creative coders, projection mapping, Workstation tracks, record motion; 376 nodes
+
+- **3D Model** (was GLTF Loader) also opens OBJ, FBX and USD/USDZ files, and keeps a model's
+  animations, listed in Clips. **New node: Clip Player** plays them: by name or number, with speed,
+  looping, crossfades between clips, and Done at the end.
+- **New node: Particles 3D** (three.quarks): sparks, embers, smoke, snow and fountains, with Burst
+  for beats and Gravity that stays down when the emitter is turned. New example: **Spark Fountain**.
+- **Projection mapping:** new nodes **Corner Pin** (four corners), **Mesh Warp** (a grid of points,
+  for curved surfaces) and **Edge Blend** (soft edges where projectors overlap). Turn on Edit and drag
+  the handles on the projected image itself, in an Output Window or on Main Output; each drag is one
+  undo step. New example: **Map a Surface**. 373 nodes.
+- **Bellows Workstation has tracks.** Up to eight, each a role (Drums, Bass, Chords, Pad, Lead,
+  Harmony a third under the lead, Arpeggio) on the style's instrument or any of bellows' 50 instruments
+  and engines, with level, pan, octave, density, reverb, mute, solo and a light that flashes as it
+  plays. Every track gets a level inlet; new Style and Tracks inputs and a Track Activity output.
+  Saved Workstations keep their parts, as tracks. Like the workbench strips, a track can have its
+  own rhythm (Hits spread over the bar, Rotate; on Drums, the hats) with a lamp row showing it,
+  a delay send in time with the song, and its instrument's own settings (cutoff, damping, decay …).
+- **New nodes: Replicator and Copy Index.** Replicator runs one of your subflows many times at once, each
+  copy with its own state; a list wired in is split across the copies, and each output is a list of
+  what every copy gave (straight into Scene 3D). Copy Index, inside the subflow, says which copy it is.
+  376 nodes.
+- **New node: Text 3D:** words as solid 3D letters with depth and bevel, in the built-in JetBrains Mono
+  or any TTF, OTF or WOFF by URL (loaded only when used). New examples: **Title in 3D**, and
+  **Animated Model**, which plays a small animated model made for LATCH through Clip Player.
+- **Copy flow, Export and Export all ask first when a flow holds secrets** (passwords, tokens, API keys
+  typed into nodes) and leave them out unless you choose to include them. Left out, they're empty in the copy.
+- **MIDI mappings with two LATCH tabs open** are applied once, by the tab you used last (they were
+  applied in both, and both saved). The Mappings panel says when another tab has them.
+- **Record motion:** right-click a slider, number or switch → **Record motion**, move it, press Stop;
+  the movement loops while the flow plays (the saved value comes back on Stop). Pause, re-record or
+  clear it from the same menu; motions are listed in the Mappings panel and saved with the flow.
+- **Envelope Editor** shows every stage at a usable size: attack, decay and release each get their
+  own share of the width on a log time scale, so a 10 ms attack is visible and grabbable and the
+  release is drawn at its length, with its own handle. It works with touch and pen, has fields to
+  type exact values, fills the panel, and the mouse wheel scrolls the page instead of changing the release.
+- **Camera 3D modes:** Orbit (around Target by Yaw, Pitch and Distance, with Auto-rotate for a
+  turntable), Follow (trails behind a wired object, turning with it), First person (from Position by
+  Yaw and Pitch), and a Shake trigger that jolts the view and dies away. Fixed is still the default,
+  so saved flows don't change.
+- **New node: Pick 3D.** Finds the 3D object under a point of the camera's view (a Pointer's X and
+  Y): Hit, Object, Name, Point and Normal on its surface, Distance, and Changed as you move between
+  objects, for hover and click on 3D scenes. New example: **Point at It**.
+- **New nodes: Lathe 3D and Line 3D.** Lathe spins a profile of points into a solid (vases, bottles,
+  columns); Line draws a path through points, thin or as a tube with a thickness, straight or
+  smooth, open or closed. Both take their points from a wire too, to animate them. New example:
+  **Vase and Ring**. **Heightfield 3D** lifts a grid by a texture's brightness on the GPU: terrain from an
+  image, a camera, a shader or noise, moving live (example **Neon Hills**).
+- Delay (Feedback, Wet), Reverb, Distortion and Bitcrusher (Mix), Filter (Q) and Compressor (Ratio)
+  take these as inputs too, so an LFO or a fader can move them. Wired values are kept in range
+  (a Delay's feedback stays below 0.95, so it can't run away).
+- **New nodes: Ramp and Edge.** Ramp climbs from From to To, over and over at a rate (a phasor) or
+  once over a duration when started, with a Wrap/Done trigger. Edge fires when a value crosses a
+  threshold, going up, down or both, with hysteresis against jitter. New example: **Laps**.
+- **Subflows run.** A subflow (select nodes, Ctrl+G) now runs as one node, inside the flow's normal
+  loop: timing, async nodes and state work inside it as outside, and each Subflow node keeps its own
+  state. Its ports take the types of the ports inside. Editing the subflow updates every node using
+  it while playing. Drop a **Subflow** node from the palette and pick a subflow to reuse it. Errors
+  inside show on the Subflow node. A subflow that contains itself, or is missing, says so instead of
+  failing. A flow saved or copied on its own takes the subflows it uses with it, and
+  importing it twice keeps the copies apart.
+- Inside a subflow (Ctrl+E, or double-click a Subflow node), a bar over the canvas shows the path
+  back (`Main › Scale`); click a step, Back, or Esc to step out. Stepping in or out shows the whole
+  subflow, and Ctrl+G lays a new subflow out with its inputs on the left and outputs on the right
+  (they used to sit on top of the nodes they connect to).
+- Ctrl+Shift+G (Cmd+Shift+G) unpacks a subflow on a Mac too; it opened the "Name the subflow" dialog.
+- Wires from ports a node adds itself (a subflow's, a shader's uniforms) show their type's colour.
+- Renaming a node in Properties can be undone.
 ## 1.8.1: MIDI learn and key mapping, MIDI files, 1.8.0 audit fixes; 361 nodes
 
 - **New nodes: MIDI File Player and MIDI File Recorder.** The player plays a .mid file (an asset or

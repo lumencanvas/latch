@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 361 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 376 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -51,8 +51,11 @@ the full reference.
 
 ### Outputs
 
+- `corner-pin`: Fits an image onto a surface at an angle by moving its four corners: projection mapping.
+- `edge-blend`: Fades the edges where two projectors overlap, so the overlap is no brighter than the rest.
 - `file-save`: Saves data to a file: in place, to a file you chose, or as a download.
 - `main-output`: Final output viewer with large preview
+- `mesh-warp`: Bends an image onto a curved or uneven surface by dragging the points of a grid: projection mapping.
 - `output-window`: Shows a texture in its own window: on another screen, a projector or a second monitor.
 - `record-audio`: Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV.
 - `record-video`: Records the output (or a wired texture) and the sound to a video file or a PNG sequence.
@@ -73,6 +76,7 @@ the full reference.
 - `metronome`: Musical tempo source with beats and bars
 - `midi-clock`: Follows the tempo and transport of a DAW or drum machine over MIDI, or sends them.
 - `progression`: Clock-driven, voice-led diatonic chord progression (bellowsjs)
+- `ramp`: A value that climbs from From to To: over and over at a rate (a phasor), or once over a duration when started.
 - `repeat`: Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each.
 - `scale-quantize`: Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory)
 - `schedule`: Fires at set times: every day at a time, at sunrise or sunset, or on a cron pattern.
@@ -125,6 +129,7 @@ the full reference.
 - `compare`: Compare two values
 - `default-value`: Return input value, or default if null/undefined/empty
 - `dispatch`: Route to outputs based on multiple conditions
+- `edge`: Fires when a value crosses a threshold: on the way up, on the way down, or both.
 - `equals`: Type-agnostic equality comparison
 - `gate`: Pass or block value
 - `in-range`: Check if number is within a range
@@ -170,7 +175,7 @@ the full reference.
 - `bellows-spectral`: Pitch shift, spectral freeze, blur, robotize, whisper and denoise from bellowsjs
 - `bellows-tuning`: Retunes every bellows instrument: any equal division of the octave (19-EDO, 24-EDO quarter tones…), just intonation, or a Scala .scl tuning
 - `bellows-vocal-keys`: Play the singing voice like an instrument: hold a vowel on each key, or step through lyrics one syllable per key
-- `bellows-workstation`: A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, several instruments
+- `bellows-workstation`: A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, on tracks you choose
 - `envelope`: ADSR amplitude envelope
 - `envelope-visual`: Visual ADSR envelope with draggable curve control points
 - `filter`: Filter audio frequencies
@@ -344,14 +349,20 @@ the full reference.
 - `ambient-light-3d`: Uniform lighting from all directions
 - `box-3d`: Create a box/cube mesh
 - `camera-3d`: Perspective or orthographic camera
+- `clip-player`: Plays a 3D model's animations (a walk, a wave, an idle), with speed, looping and crossfades.
 - `collide-3d`: Detects when a point (a player) touches any of a list of positions: hit trigger, contact, nearest distance
 - `cylinder-3d`: Create a cylinder mesh
 - `directional-light-3d`: Light from a specific direction (like sun)
 - `environment-3d`: Light a 3D scene from a studio, a sky or an HDRI, and show it behind
-- `gltf-loader`: Load 3D models in GLTF/GLB format
+- `gltf-loader`: Loads a 3D model from a URL: glTF/GLB, OBJ, FBX or USD/USDZ, with its animations
 - `group-3d`: Combine multiple objects into a group
+- `heightfield-3d`: A surface lifted by a texture's brightness: terrain from an image, a camera, a shader or noise.
 - `instances-3d`: Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data
+- `lathe-3d`: Spins a profile of points around an axis into a solid: vases, bottles, bowls, columns.
+- `line-3d`: A line through points in 3D: thin, or a tube with a thickness; straight or smooth, open or closed.
 - `material-3d`: Create a PBR material
+- `particles-3d`: A particle emitter: sparks, embers, smoke, snow, fountains, bursts on a beat.
+- `pick-3d`: Finds the 3D object under a point of the camera's view: hover and click on 3D scenes.
 - `plane-3d`: Create a plane mesh
 - `point-light-3d`: Light that radiates in all directions from a point
 - `point-stream-3d`: Endless stream of points flowing past the camera (asteroids, stars, rain): positions for Instances 3D
@@ -359,6 +370,7 @@ the full reference.
 - `scene-3d`: Container for 3D objects
 - `sphere-3d`: Create a sphere mesh
 - `spot-light-3d`: Cone-shaped light like a spotlight
+- `text-3d`: Words as solid 3D letters, in the built-in font or any TTF, OTF or WOFF.
 - `torus-3d`: Create a torus (donut) mesh
 - `transform-3d`: Apply position, rotation, and scale
 
@@ -398,6 +410,9 @@ the full reference.
 
 ### Subflows
 
+- `copy-index`: Inside a subflow a Replicator runs: which copy this is (0, 1, 2 …) and how far along (0 to 1).
+- `replicator`: Runs a subflow many times at once: a row of lights, a field of shapes, a choir of voices.
+- `subflow`: Runs one of your subflows as a single node: its Subflow Inputs and Outputs become this node's ports.
 - `subflow-input`: Input port for a subflow
 - `subflow-output`: Output port for a subflow
 

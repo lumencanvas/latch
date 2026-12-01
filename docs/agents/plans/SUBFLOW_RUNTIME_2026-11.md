@@ -1,6 +1,6 @@
 # Subflow Runtime — Design Note (2026-11-23)
 
-Status: **design only, not implemented.** This note is the precise delta between the
+Status: **implemented** on `release-1.9` (569a2cd, 2026-12-01): §4 1–5 and every §5 test, plus port type inference, the `multiple` dedup fix, a palette Subflow picker and export bundling (46fc4b3). Left: navigation (spec phase 3), previews, instance parameters. Original note: This note is the precise delta between the
 existing rebuild spec (`docs/agents/plans/SUBFLOW_REBUILD_SPEC_2026-06-28.md`, still the
 source of truth for the architecture) and the code as it stands today, plus the
 invariants that later work (the import trust prompt, `defineNodeState` keying)

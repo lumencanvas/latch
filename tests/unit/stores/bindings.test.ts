@@ -65,6 +65,23 @@ describe('MIDI learn and key mapping', () => {
     expect(data().amount).toBe(1) // stopped: written straight to the node
   })
 
+  it('another LATCH tab used later takes the MIDI mappings; focusing this one takes them back', async () => {
+    store.learn({ nodeId, controlId: 'amount', kind: 'midi' })
+    await settle()
+    pad.receive([0xb0, 21, 64])
+    const other = new BroadcastChannel('latch-midi-mappings')
+    other.postMessage({ type: 'claim', id: 'other-tab', focus: true }) // that tab gained focus
+    await new Promise((r) => setTimeout(r, 20))
+    expect(store.midiOwnedHere).toBe(false)
+    pad.receive([0xb0, 21, 0])
+    expect(data().amount).not.toBe(0) // the other tab applies it
+    window.dispatchEvent(new Event('focus'))
+    expect(store.midiOwnedHere).toBe(true)
+    pad.receive([0xb0, 21, 0])
+    expect(data().amount).toBe(0)
+    other.close()
+  })
+
   it('learns a key; refuses the editor keys; Escape cancels; typing in a field is left alone', () => {
     store.learn({ nodeId, controlId: 'on', kind: 'key' })
     key('KeyW')

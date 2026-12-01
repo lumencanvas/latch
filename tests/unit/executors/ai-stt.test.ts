@@ -5,11 +5,15 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import speechRecognition from '@/registry/ai/speech-recognition/node'
+
+/** A control's default in the real definition (these tests used to check `undefined ?? x`). */
+const sttDefault = (id: string) => speechRecognition.definition.controls.find((c) => c.id === id)?.default
 
 describe('Speech-to-Text Executor Logic', () => {
   describe('Mode Detection', () => {
     it('defaults to manual mode', () => {
-      const mode = undefined ?? 'manual'
+      const mode = sttDefault('mode')
       expect(mode).toBe('manual')
     })
 
@@ -396,22 +400,22 @@ describe('Speech-to-Text Executor Logic', () => {
 
   describe('Control Defaults', () => {
     it('uses default buffer duration', () => {
-      const bufferDuration = undefined ?? 5
+      const bufferDuration = sttDefault('bufferDuration')
       expect(bufferDuration).toBe(5)
     })
 
     it('uses default VAD threshold', () => {
-      const vadThreshold = undefined ?? 0.01
+      const vadThreshold = sttDefault('vadThreshold')
       expect(vadThreshold).toBe(0.01)
     })
 
     it('uses default VAD silence duration', () => {
-      const vadSilenceDuration = undefined ?? 500
+      const vadSilenceDuration = sttDefault('vadSilenceDuration')
       expect(vadSilenceDuration).toBe(500)
     })
 
     it('uses default chunk interval', () => {
-      const chunkInterval = undefined ?? 3000
+      const chunkInterval = sttDefault('chunkInterval')
       expect(chunkInterval).toBe(3000)
     })
   })

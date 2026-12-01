@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* eslint-env node */
 /**
  * LATCH node scaffold (Workstream A2). Generates a self-contained, co-located node —
  * `registry/<cat>/<id>/node.ts` + a `node.test.ts` — from a template, so authoring a

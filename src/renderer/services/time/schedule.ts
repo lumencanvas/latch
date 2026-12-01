@@ -54,7 +54,7 @@ export function nextTime(spec: ScheduleSpec, from: Date): Date | null {
     try {
       return new Cron(spec.pattern.trim(), { paused: true, mode: '5-or-6-parts' }).nextRun(from)
     } catch (e) {
-      throw new Error(`couldn't read the cron pattern: ${String((e as Error)?.message ?? e).replace(/^CronPattern:\s*/, '')}`)
+      throw new Error(`couldn't read the cron pattern: ${String((e as Error)?.message ?? e).replace(/^CronPattern:\s*/, '')}`, { cause: e })
     }
   }
   const y = from.getFullYear()

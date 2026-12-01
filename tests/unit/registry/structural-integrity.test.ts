@@ -79,7 +79,7 @@ describe('structural integrity — every built-in node', () => {
       for (const c of d.controls ?? []) {
         if (c.type !== 'select') continue
         const opts = c.props?.options as unknown[] | undefined
-        if (!c.props?.deviceType && (!opts || opts.length === 0)) bad.push(`${d.id}.${c.id}`)
+        if (!c.props?.deviceType && !c.props?.optionsFrom && (!opts || opts.length === 0)) bad.push(`${d.id}.${c.id}`)
       }
     }
     expect(bad, JSON.stringify(bad)).toEqual([])

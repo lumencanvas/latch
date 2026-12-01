@@ -4,7 +4,6 @@
 // whole original object, not reconstructed from split specs. deriveAiModels() must
 // deep-equal this. Do NOT edit by hand except to intentionally rebaseline the catalog.
 // Rebaselined 2026-11-25: SmolVLM replaces dead BLIP for captioning; depth + D-FINE/RT-DETR added.
-/* eslint-disable */
 export const AI_MODELS_BASELINE = [
   {
     id: 'text-generation',

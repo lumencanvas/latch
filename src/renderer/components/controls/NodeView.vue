@@ -21,6 +21,9 @@ import EnvelopeEditor, { type EnvelopeData } from '@/components/controls/Envelop
 import EQEditor, { type EQBand, type EQData } from '@/components/controls/EQEditor.vue'
 import WaveformEditor, { type WaveformData } from '@/components/controls/WaveformEditor.vue'
 import XYPad, { type XYValue } from '@/components/controls/XYPad.vue'
+import TrackListEditor from '@/components/controls/TrackListEditor.vue'
+import { useFlowsStore } from '@/stores/flows'
+import { normalizeTracks, trackPorts, type Track } from '@/services/audio/workstation/tracks'
 
 const props = defineProps<{
   nodeId: string
@@ -249,6 +252,27 @@ function onXy(w: UIWidget, data: XYValue): void {
   if (fields[0]) emit('update', fields[0], data.x)
   if (fields[1]) emit('update', fields[1], data.y)
 }
+
+// tracks (Bellows Workstation): one list ↔ the strips. Each track has a level inlet, so the ports
+// change with the list (one undo step: the same burst), and wires to a removed track's inlet go.
+function tracksValue(w: UIWidget): Track[] {
+  return normalizeTracks(props.values[w.bind])
+}
+/** The Tracks input is wired: the band comes from the flow, and the strips only show the panel's. */
+function tracksWired(): boolean {
+  return !!props.nodeId && (useFlowsStore().activeFlow?.edges ?? []).some((e) => e.target === props.nodeId && e.targetHandle === 'tracks')
+}
+function onTracks(w: UIWidget, list: Track[]): void {
+  if (tracksWired()) return
+  const ports = trackPorts(list)
+  emit('update', w.bind, list)
+  emit('update', '_dynamicInputs', ports)
+  if (!props.nodeId) return
+  const valid = new Set([...props.definition.inputs.map((i) => i.id), ...ports.map((p) => p.id)])
+  const flows = useFlowsStore()
+  const stale = (flows.activeFlow?.edges ?? []).filter((e) => e.target === props.nodeId && !valid.has(e.targetHandle ?? ''))
+  if (stale.length) flows.removeEdges(stale.map((e) => e.id))
+}
 </script>
 
 <template>
@@ -362,6 +386,17 @@ function onXy(w: UIWidget, data: XYValue): void {
               v-else-if="w.type === 'xy'"
               :model-value="xyValue(w)"
               @update:model-value="(v: XYValue) => onXy(w, v)"
+            />
+
+            <!-- Tracks (Tier-B aggregate: the Workstation's track list) -->
+            <TrackListEditor
+              v-else-if="w.type === 'tracks'"
+              :model-value="tracksValue(w)"
+              :node-id="nodeId"
+              :style-id="String(values.style ?? 'lofi')"
+              :compact="surface === 'node'"
+              :wired="tracksWired()"
+              @update:model-value="(v: Track[]) => onTracks(w, v)"
             />
 
             <!-- Button: a node action, run inside the click (E5) -->

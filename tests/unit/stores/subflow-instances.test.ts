@@ -1,0 +1,137 @@
+/**
+ * Subflow instances in the store: typed ports from Ctrl+G, ports kept in step with the subflow,
+ * and (end to end through the real flows store) grouping nodes into a subflow doesn't change what
+ * the flow computes.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+import { useFlowsStore } from '@/stores/flows'
+import { useNodesStore } from '@/stores/nodes'
+import { allNodes } from '@/registry'
+import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { builtinExecutors } from '@/engine/executors'
+import { collectedLifecycles } from '@/engine/nodeState'
+
+let flows: ReturnType<typeof useFlowsStore>
+beforeEach(() => {
+  setActivePinia(createPinia())
+  const nodes = useNodesStore()
+  for (const d of allNodes) if (!nodes.getDefinition(d.id)) nodes.register(d)
+  flows = useFlowsStore()
+  flows.setActiveFlow(flows.createFlow('Main').id)
+})
+afterEach(() => vi.restoreAllMocks())
+
+/** c(5) → add(+2) → mul(×3) → out add(+0) ; returns ids. */
+function buildChain() {
+  const c = flows.addNode('constant', { x: 0, y: 0 }, { value: 5 })!
+  const add = flows.addNode('add', { x: 200, y: 0 }, { b: 2 })!
+  const mul = flows.addNode('multiply', { x: 400, y: 0 }, { b: 3 })!
+  const out = flows.addNode('add', { x: 600, y: 0 }, { b: 0 })!
+  flows.addEdge(c.id, 'value', add.id, 'a')
+  flows.addEdge(add.id, 'result', mul.id, 'a')
+  flows.addEdge(mul.id, 'result', out.id, 'a')
+  return { c, add, mul, out }
+}
+
+async function runActive(frames = 1): Promise<ExecutionEngine> {
+  const engine = new ExecutionEngine() // resolves subflows from the flows store, as in the app
+  for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
+  engine.registerLifecycles(collectedLifecycles())
+  engine.updateGraph(flows.activeFlow!.nodes, flows.activeFlow!.edges)
+  let t = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => (t += 16))
+  for (let i = 0; i < frames; i++) await engine.executeFrame()
+  return engine
+}
+
+describe('subflow instances', () => {
+  it('grouping nodes into a subflow (Ctrl+G) gives the same result, through typed ports', async () => {
+    const { add, mul, out } = buildChain()
+    const before = await runActive()
+    expect(before.getNodeOutputs(out.id)?.get('result')).toBe(21)
+    before.stop()
+
+    const made = flows.createSubflowFromSelection([add.id, mul.id], 'Scale')!
+    const inst = flows.activeFlow!.nodes.find((n) => n.id === made.instanceNodeId)!
+    expect(inst.data._dynamicInputs).toEqual([{ id: made.subflow.subflowInputs[0].id, type: 'number', label: 'A' }])
+    expect(inst.data._dynamicOutputs).toEqual([{ id: made.subflow.subflowOutputs[0].id, type: 'number', label: 'Result' }])
+
+    // The port nodes sit beside the nodes they connect to, not on top of them.
+    const xs = (type: string) => made.subflow.nodes.filter((n) => n.data?.nodeType === type).map((n) => n.position.x)
+    const inner = made.subflow.nodes.filter((n) => !String(n.data?.nodeType).startsWith('subflow-')).map((n) => n.position.x)
+    expect(Math.max(...xs('subflow-input')) + 300).toBeLessThanOrEqual(Math.min(...inner))
+    expect(Math.min(...xs('subflow-output'))).toBeGreaterThanOrEqual(Math.max(...inner) + 300)
+
+    const after = await runActive()
+    expect(after.getNodeOutputs(out.id)?.get('result')).toBe(21)
+    expect(after.getNodeOutputs(made.instanceNodeId)?.get(made.subflow.subflowOutputs[0].id)).toBe(21)
+    after.stop()
+  })
+
+  it('keeps instance ports in step with the subflow, and drops wires to removed ports only', () => {
+    const { add, mul } = buildChain()
+    const made = flows.createSubflowFromSelection([add.id, mul.id], 'Scale')!
+    const sub = made.subflow
+    const instId = made.instanceNodeId
+    const inst = () => flows.activeFlow!.nodes.find((n) => n.id === instId)!
+    const edgesOf = () => flows.activeFlow!.edges.filter((e) => e.source === instId || e.target === instId)
+    expect(edgesOf()).toHaveLength(2)
+
+    // A new port shows up; a renamed one is relabelled.
+    flows.addSubflowInput(sub.id, 'Gain', 'number')
+    flows.updateSubflowPort(sub.id, sub.subflowInputs[0].id, { name: 'Amount' })
+    expect(flows.syncSubflowInstances()).toEqual({ updated: 1, pruned: 0 })
+    expect((inst().data._dynamicInputs as Array<{ label: string }>).map((p) => p.label)).toEqual(['Amount', 'Gain'])
+
+    // A removed port takes its wire with it.
+    flows.removeSubflowPort(sub.id, sub.subflowOutputs[0].id, false)
+    expect(flows.syncSubflowInstances()).toEqual({ updated: 1, pruned: 1 })
+    expect(edgesOf()).toHaveLength(1)
+
+    // A missing subflow leaves the instance and its wires alone (it may come back).
+    flows.flows = flows.flows.filter((f) => f.id !== sub.id)
+    expect(flows.syncSubflowInstances()).toEqual({ updated: 0, pruned: 0 })
+    expect(edgesOf()).toHaveLength(1)
+  })
+
+  it('two wires into a "takes several wires" input stay two ports (both reach the scene)', () => {
+    const a = flows.addNode('mesh-3d', { x: 0, y: 0 })!
+    const b = flows.addNode('mesh-3d', { x: 0, y: 200 })!
+    const scene = flows.addNode('scene-3d', { x: 300, y: 0 })!
+    flows.addEdge(a.id, 'object', scene.id, 'objects')
+    flows.addEdge(b.id, 'object', scene.id, 'objects')
+    const made = flows.createSubflowFromSelection([scene.id], 'Scene')!
+    expect(made.subflow.subflowInputs).toHaveLength(2)
+    const inner = made.subflow.edges.filter((e) => e.targetHandle === 'objects')
+    expect(inner).toHaveLength(2)
+  })
+
+  it('a flow is exported with the subflows it uses, and imports twice without the copies crossing', async () => {
+    const plain = flows.createFlow('Plain')
+    expect(JSON.parse(flows.exportFlow(plain.id)).flow?.name).toBe('Plain') // no subflows: a single document
+
+    flows.setActiveFlow(flows.flows[0].id)
+    const { add, mul } = buildChain()
+    const made = flows.createSubflowFromSelection([add.id, mul.id], 'Scale')!
+    const main = flows.activeFlow!
+    const file = JSON.parse(flows.exportFlow(main.id))
+    expect(file.exportedFlows.map((d: { flow: { name: string; kind: string } }) => [d.flow.name, d.flow.kind])).toEqual([['Main', 'main'], ['Scale', 'subflow']])
+
+    const r1 = flows.importFlows(JSON.stringify(file), { codePolicy: 'trust' }) // same ids: re-id'd
+    const r2 = flows.importFlows(JSON.stringify(file), { codePolicy: 'trust' })
+    const subOf = (flowId: string) => flows.getFlowById(flowId)!.nodes.find((n) => n.data?.nodeType === 'subflow')!.data.subflowId
+    const [m1, s1] = r1.flowIds!
+    const [m2, s2] = r2.flowIds!
+    expect([subOf(m1), subOf(m2)]).toEqual([s1, s2])
+    expect(new Set([made.subflow.id, s1, s2]).size).toBe(3)
+
+    flows.setActiveFlow(m2)
+    flows.syncSubflowInstances()
+    const engine = await runActive()
+    const out = flows.activeFlow!.nodes.find((n) => n.data?.nodeType === 'add' && n.data.b === 0)!
+    expect(engine.getNodeOutputs(out.id)?.get('result')).toBe(21)
+    engine.stop()
+  })
+})
+

@@ -27,6 +27,8 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
       return s
     },
     loadGLTF: vi.fn(),
+    // 3D Model loads through loadModel; a glTF goes to loadGLTF, the spy these tests drive.
+    loadModel: (url: string) => (stub.loadGLTF as (u: string) => unknown)(url),
     disposeNode: vi.fn(),
   })
   return { THREE: T, getThreeRenderer: () => stub, peekThreeRenderer: () => null }
@@ -196,5 +198,17 @@ describe('gltf-loader', () => {
     expect(obj).toBe(model)
     expect(model.position.x).toBe(5)
     expect(model.scale.x).toBe(2)
+  })
+})
+
+describe('model disposal', () => {
+  it("frees a loaded model's textures with its materials", async () => {
+    const { disposeGLTFGroup } = await import('@/registry/3d/shared')
+    const map = new THREE.Texture()
+    const freed = vi.spyOn(map, 'dispose')
+    const g = new THREE.Group()
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map })))
+    disposeGLTFGroup(g)
+    expect(freed).toHaveBeenCalled()
   })
 })

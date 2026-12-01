@@ -120,7 +120,7 @@ export type WidgetType =
   // tier A — simple 2-way / readout
   | 'knob' | 'asset' | 'connection' | 'readout'
   // tier B — aggregate (one structured value ↔ many flat fields). All dispatched by NodeView.
-  | 'xy' | 'eq' | 'env' | 'wave'
+  | 'xy' | 'eq' | 'env' | 'wave' | 'tracks'
   // tier C — event / dual-state. RESERVED enum slots with NO NodeView render branch yet — a node
   // needing one uses the `component?` escape hatch instead (see the later-86 ui-migration audit).
   | 'piano' | 'gamepad'

@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <em>Status: Active development · 361 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
+  <em>Status: Active development · 376 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
 </p>
 
 <p align="center">
@@ -202,7 +202,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 - Counter, Toggle, Sample & Hold, Value Delay utilities
 
 ### Advanced Features
-- **Subflows** *(authoring UI; runtime execution is being rebuilt)*: group nodes into reusable units (Ctrl+G to create, Ctrl+E to edit)
+- **Subflows**: group nodes into one reusable node that runs like any other (Ctrl+G to create, Ctrl+E to edit, Ctrl+Shift+G to unpack); drop a Subflow node and pick one to reuse it, each copy with its own state
 - **Control Panel**: a panel of your flow's exposed controls and monitors
 - **Multi-flow Tabs**: Work with multiple flows simultaneously
 
@@ -272,7 +272,7 @@ Plans, audits and session notes for maintainers and coding agents are in [docs/a
 
 ## Node Categories
 
-361 built-in nodes in 21 categories: Debug, Inputs, Outputs, Timing, Math, Logic, Audio, Visual,
+376 built-in nodes in 21 categories: Debug, Inputs, Outputs, Timing, Math, Logic, Audio, Visual,
 OpenCV, Data, AI (Local), Code, 3D, Connectivity, Devices, CLASP, CONDUYT, FFmpeg, Subflows, String
 and Messaging.
 Browse them all, with ports, controls and tips, in the [node reference](docs/nodes/README.md).
@@ -356,8 +356,9 @@ matching TouchDesigner, Max, Pd and Node-RED, is [docs/agents/plans/NODE_PARITY_
 Done: foundations; feedback, textures, inputs and control; recording, output windows and presets;
 audio; data, files, FFmpeg and hardware (1.6.0); 3D effects, environment light and the CONDUYT
 category (1.7.0); Schedule, MIDI devices and MIDI Clock, tabs in step and versioned node data
-(1.8.0). Still to come: MIDI learn and MIDI files, the rest of 3D (camera modes, clips, formats,
-geometry, picking), characters, AI, and platform work, including subflows that run.
+(1.8.0); MIDI learn and key mapping, MIDI files (1.8.1); subflows that run (1.9.0, in progress). Still
+to come: a standalone player, the rest of 3D (camera modes, clips, formats, geometry, picking),
+characters, AI, and more platform work.
 
 ---
 

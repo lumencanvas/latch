@@ -177,6 +177,19 @@ describe('agent tools', () => {
     }
   })
 
+  it('masks secrets in a flow exported with its subflows, inside the subflow too', async () => {
+    const flows = useFlowsStore()
+    const { nodeId: outer } = json(await call('latch_add_node', { type: 'clasp-connection', controls: { token: 'cpsk_outer_secret' } })) as { nodeId: string }
+    const { nodeId: inner } = json(await call('latch_add_node', { type: 'clasp-connection', controls: { token: 'cpsk_inner_secret' } })) as { nodeId: string }
+    flows.createSubflowFromSelection([inner], 'Inner')
+    expect(flows.activeFlow!.nodes.some((n) => n.id === outer)).toBe(true)
+    const exported = text(await call('latch_export_flow'))
+    expect(JSON.parse(exported).exportedFlows).toHaveLength(2) // the flow and its subflow
+    expect(exported).not.toContain('cpsk_outer_secret')
+    expect(exported).not.toContain('cpsk_inner_secret')
+    expect(exported.split(REDACTED_SECRET).length - 1).toBe(2)
+  })
+
   it('gates tools by mode and consent (default deny)', async () => {
     const agent = useAgentStore()
     agent.setMode('off')

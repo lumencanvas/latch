@@ -1,0 +1,62 @@
+// ESLint 10 flat config (was .eslintrc.cjs on ESLint 8, end of life). Same rules as before:
+// eslint:recommended + typescript-eslint recommended + vue3 recommended, with the project's tweaks.
+import js from '@eslint/js'
+import tseslint from 'typescript-eslint'
+import pluginVue from 'eslint-plugin-vue'
+import globals from 'globals'
+
+const production = process.env.NODE_ENV === 'production'
+
+export default tseslint.config(
+  {
+    // public/vendor holds third-party builds (opencv.js, minified emscripten/UMD) served verbatim.
+    ignores: ['dist', 'dist-electron', 'out', 'node_modules', '**/*.config.ts', 'public/vendor', 'public/webmcp/widget.js', 'public/coi-serviceworker.min.js', 'coverage'],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  ...pluginVue.configs['flat/recommended'],
+  {
+    files: ['**/*.vue'],
+    languageOptions: {
+      parserOptions: { parser: tseslint.parser, ecmaVersion: 'latest', sourceType: 'module' },
+    },
+  },
+  {
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: { ...globals.browser, ...globals.node, ...globals.es2021 },
+    },
+    rules: {
+      // TypeScript
+      // caughtErrors: 'none' keeps v7's behaviour (an unused `catch (e)` is fine).
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
+      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      '@typescript-eslint/no-non-null-assertion': 'off',
+
+      // Vue
+      'vue/multi-word-component-names': 'off',
+      'vue/require-default-prop': 'off',
+      'vue/no-v-html': 'off',
+
+      // General
+      'no-console': production ? 'warn' : 'off',
+      'no-debugger': production ? 'error' : 'off',
+    },
+  },
+  {
+    // opencv.worker.ts is a CLASSIC worker: it relies on `importScripts()` to load opencv.js. A
+    // single ES `import`/`export` makes Vite emit it as a MODULE worker, which silently drops
+    // `importScripts` and breaks it at runtime. Forbid module syntax here.
+    files: ['**/opencv.worker.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ImportDeclaration', message: 'opencv.worker.ts is a classic worker — no ES imports (would break importScripts). Inline the code instead.' },
+        { selector: 'ExportNamedDeclaration', message: 'opencv.worker.ts is a classic worker — no ES exports (would make it a module worker).' },
+        { selector: 'ExportDefaultDeclaration', message: 'opencv.worker.ts is a classic worker — no ES exports (would make it a module worker).' },
+      ],
+    },
+  },
+)

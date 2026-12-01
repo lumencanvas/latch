@@ -152,7 +152,7 @@ function waitForPage(id: string, entry: OutputWindow, o: OpenOptions): void {
   const poll = () => {
     if (windows.get(id) !== entry) return
     if (entry.win.closed) return closeEntry(id)
-    let canvas: HTMLCanvasElement | null = null
+    let canvas: HTMLCanvasElement | null
     try {
       canvas = entry.win.document.getElementById('output') as HTMLCanvasElement | null
     } catch {

@@ -290,13 +290,18 @@ export function convertToThreeTexture(
  * Helper to dispose a GLTF group and all its resources
  */
 export function disposeGLTFGroup(group: THREE.Group): void {
+  // A loaded model owns its textures too (glTF, OBJ, FBX, USD maps): free them with the materials.
+  const freeMaterial = (m: THREE.Material) => {
+    for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose()
+    m.dispose()
+  }
   group.traverse((child) => {
     if (child instanceof THREE.Mesh) {
       child.geometry?.dispose()
       if (Array.isArray(child.material)) {
-        child.material.forEach((m) => m.dispose())
+        child.material.forEach(freeMaterial)
       } else if (child.material) {
-        child.material.dispose()
+        freeMaterial(child.material)
       }
     }
   })
@@ -309,7 +314,7 @@ export function dispose3DNode(nodeId: string): void {
   const obj = nodeObjects.get(nodeId)
   if (obj) {
     obj.parent?.remove(obj)
-    if (obj instanceof THREE.Mesh) {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
       // Geometry is node-owned; the material is disposed only if it's this node's default —
       // a wired one belongs to its Material 3D node (and may be shared by other meshes).
       obj.geometry?.dispose()

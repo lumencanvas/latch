@@ -1,81 +1,33 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import type { FlowState } from '@/stores/flows'
-import {
-  subflowInputExecutor,
-  subflowOutputExecutor,
-  subflowExecutor,
-  getSubflowContext,
-  clearAllSubflowContexts,
-} from '@/engine/executors/subflow'
+/**
+ * Subflow boundary nodes (subflow runtime): pass-through. Inside an instance the wire into a port
+ * reaches its Subflow Input as `value`; a Subflow Output's `value` leaves through the port
+ * (engine/expandGraph.ts; the engine-level tests are in tests/unit/engine/subflow-runtime.test.ts).
+ */
+import { describe, it, expect } from 'vitest'
+import { subflowInputExecutor, subflowDefault } from '@/registry/subflows/subflow-input/node'
+import { subflowOutputExecutor } from '@/registry/subflows/subflow-output/node'
+import subflowSpec from '@/registry/subflows/subflow/node'
+import { runNode } from '../../helpers/testNode'
+import inputSpec from '@/registry/subflows/subflow-input/node'
+import outputSpec from '@/registry/subflows/subflow-output/node'
 
-function ctx(nodeId: string, inputs: Record<string, unknown> = {}, controls: Record<string, unknown> = {}): ExecutionContext {
-  return {
-    nodeId,
-    inputs: new Map(Object.entries(inputs)),
-    controls: new Map(Object.entries(controls)),
-    deltaTime: 0.016,
-    totalTime: 0,
-    frameCount: 0,
-  } as unknown as ExecutionContext
-}
-
-describe('subflow input/output — context port round-trip', () => {
-  beforeEach(() => clearAllSubflowContexts())
-
-  it('subflowInput reads the value the parent placed in the instance context', () => {
-    getSubflowContext('inst-1').set('input:freq', 440)
-    const out = subflowInputExecutor(ctx('n', {}, { portId: 'freq', _subflowInstanceId: 'inst-1' }))
-    expect(out.get('value')).toBe(440)
+describe('subflow boundary nodes', () => {
+  it('Subflow Input passes the wired value through, else its Default as the port type, else nothing', async () => {
+    expect((await runNode(inputSpec, { inputs: { value: 440 } })).get('value')).toBe(440)
+    expect((await runNode(inputSpec, { inputs: { value: 0 }, controls: { defaultValue: '5', portType: 'number' } })).get('value')).toBe(0) // wired 0 wins
+    expect((await runNode(inputSpec, { controls: { defaultValue: '5', portType: 'number' } })).get('value')).toBe(5)
+    expect((await runNode(inputSpec, { controls: { defaultValue: '' } })).has('value')).toBe(false)
+    expect([subflowDefault('true', 'boolean'), subflowDefault('x', 'number'), subflowDefault('hi', 'string'), subflowDefault('1', 'trigger')]).toEqual([true, undefined, 'hi', undefined])
+    expect(typeof subflowInputExecutor).toBe('function')
   })
 
-  it('subflowInput falls back to defaultValue when not inside a subflow instance', () => {
-    const out = subflowInputExecutor(ctx('n', {}, { portId: 'freq', defaultValue: 7 })) // no _subflowInstanceId
-    expect(out.get('value')).toBe(7)
-    expect(subflowInputExecutor(ctx('n', {}, { portId: 'freq' })).get('value')).toBeNull() // no default → null
+  it('Subflow Output passes its input out as value', async () => {
+    expect((await runNode(outputSpec, { inputs: { value: 'out' } })).get('value')).toBe('out')
+    expect((await runNode(outputSpec, {})).size).toBe(0)
+    expect(typeof subflowOutputExecutor).toBe('function')
   })
 
-  it('subflowOutput writes into the instance context under output:<portId> and echoes _display', () => {
-    const out = subflowOutputExecutor(ctx('n', { value: 99 }, { portId: 'level', _subflowInstanceId: 'inst-2' }))
-    expect(out.get('_display')).toBe(99)
-    expect(getSubflowContext('inst-2').get('output:level')).toBe(99) // the parent reads this back
-  })
-
-  it('input:<port> and output:<port> are separate namespaces (no accidental crosstalk)', () => {
-    getSubflowContext('inst-3').set('input:x', 'in')
-    subflowOutputExecutor(ctx('n', { value: 'out' }, { portId: 'x', _subflowInstanceId: 'inst-3' }))
-    const c = getSubflowContext('inst-3')
-    expect(c.get('input:x')).toBe('in')
-    expect(c.get('output:x')).toBe('out')
-  })
-})
-
-describe('subflowExecutor — resolver guards', () => {
-  beforeEach(() => clearAllSubflowContexts())
-
-  it('errors when no subflowId is set', () => {
-    expect(subflowExecutor(ctx('inst', {}, {})).get('_error')).toBe('No subflow ID specified')
-  })
-
-  it('errors when the subflow resolver is not injected', () => {
-    expect(subflowExecutor(ctx('inst', {}, { subflowId: 'sf1' })).get('_error')).toBe('Subflow resolver not available')
-  })
-
-  it('errors when the resolver cannot find the subflow', () => {
-    const out = subflowExecutor(ctx('inst', {}, { subflowId: 'missing', _getSubflow: () => undefined }))
-    expect(out.get('_error')).toBe('Subflow not found: missing')
-  })
-
-  it('without an executeNode injector, degrades to null for each declared output port (no throw)', () => {
-    const subflow = {
-      subflowInputs: [{ id: 'in1' }],
-      subflowOutputs: [{ id: 'out1' }, { id: 'out2' }],
-      nodes: [],
-      edges: [],
-    } as unknown as FlowState
-    const out = subflowExecutor(ctx('inst', {}, { subflowId: 'sf', _getSubflow: () => subflow }))
-    expect(out.get('out1')).toBeNull()
-    expect(out.get('out2')).toBeNull()
-    expect(out.has('_error')).toBe(false)
+  it('a Subflow node that could not be expanded says why', async () => {
+    expect((await runNode(subflowSpec, { controls: { _expandError: "A subflow can't contain itself" } })).get('_error')).toBe("A subflow can't contain itself")
   })
 })

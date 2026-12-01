@@ -379,6 +379,55 @@ Routes an input value to one or more outputs based on a list of conditions you d
 
 ---
 
+## Edge
+
+Fires when a value crosses a threshold: on the way up, on the way down, or both.
+
+### Info
+
+Turns a changing value into triggers: Rising fires as it goes above Threshold, Falling as it comes back below, and Edge on whichever crossings Direction picks. High says which side it is on now. Hysteresis makes it a Schmitt trigger: once high, it must fall below Threshold − Hysteresis to be low again, so a noisy sensor sitting on the line fires once, not every frame.
+
+**Tips:**
+- Audio Analyzer level → Edge → a flash or a sample: an onset trigger, with Hysteresis against flicker.
+- Ramp → Edge fires once a cycle at the point you set with Threshold.
+- A distance or pressure sensor → Edge with Hysteresis gives clean "came close" / "went away" triggers.
+
+**Works well with:** [Ramp](./timing.md#ramp), [Audio Analyzer](./audio.md#audio-analyzer), [Counter](./code.md#counter), [Gate](#gate), [Changed](#changed)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `edge` |
+| **Icon** | `activity` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | edge, edge detect, rising edge, falling edge, threshold, crossing, schmitt trigger, hysteresis, onset, zero crossing, edge~, trigger, logic |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `number` | Value: A number (or a true/false, as 1/0) |
+| `threshold` | `number` | Threshold: Overrides the Threshold control |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `edge` | `trigger` | Edge: Fires on the crossings chosen in Direction |
+| `rising` | `trigger` | Rising: Fires when it goes above the threshold |
+| `falling` | `trigger` | Falling: Fires when it goes back below |
+| `high` | `boolean` | High: Above the threshold now |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `direction` | `select` | `rising` | `rising`, `falling`, `both` | Direction: Which crossings Edge fires on |
+| `threshold` | `number` | `0.5` |  | Threshold: The level to cross |
+| `hysteresis` | `number` | `0` | 0 – …, step 0.01 | Hysteresis: How far back below it must fall before it can fire again (ignores jitter) |
+
+---
+
 ## Equals
 
 Type-agnostic equality comparison

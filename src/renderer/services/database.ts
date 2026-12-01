@@ -25,6 +25,8 @@ export interface PersistedFlow {
   scenes?: unknown[]
   /** MIDI and key mappings (2.4). Missing = none. */
   bindings?: unknown[]
+  /** Recorded control motion (8.3). Missing = none. */
+  motions?: unknown[]
 }
 
 export interface AppSettings {

@@ -160,7 +160,6 @@ export const equalsExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
       result = a === b
     }
   } else {
-    // eslint-disable-next-line eqeqeq
     result = a == b
   }
 
@@ -214,8 +213,8 @@ export const matchValueExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     return new Map([['result', 0], ['value', value]])
   }
 
-  let coercedValue: unknown = value
-  let coercedTarget: unknown = target
+  let coercedValue: unknown
+  let coercedTarget: unknown
 
   switch (compareType) {
     case 'number': {

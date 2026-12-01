@@ -300,7 +300,7 @@ describe('AudioBufferService Logic', () => {
 
 describe('AudioBufferService State', () => {
   it('tracks connection status', () => {
-    let isConnected = false
+    let isConnected: boolean
 
     // Simulate connect
     isConnected = true

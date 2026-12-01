@@ -48,7 +48,6 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const b = wb ?? typed(ctx.controls.get('b'), wa)
   const strict = (ctx.controls.get('strict') as boolean) ?? true
 
-  // eslint-disable-next-line eqeqeq
   const result = strict ? sameValue(a, b) : sameValue(a, b) || a == b
   return new Map([['result', result ? 1 : 0]])
 }

@@ -1,3 +1,4 @@
+import { isSecretControl, replaceDocSecrets, type SecretDoc } from '@/utils/secretControls'
 import type { Node } from '@vue-flow/core'
 import * as THREE from 'three'
 import { useFlowsStore } from '@/stores/flows'
@@ -14,7 +15,6 @@ import { ToolError } from './types'
 
 // Same rule as connection configs (redactSecrets.ts), applied to node controls: the CLASP
 // Connection node keeps its `token` in node data.
-const SECRET_ID_RE = /pass(word|phrase)|token|secret|api[-_]?key|private[-_]?key/i
 
 export interface EffectivePort { id: string; type: DataType; label: string; multiple?: boolean; required?: boolean; dynamic?: boolean }
 
@@ -44,9 +44,7 @@ export function effectiveControls(def: NodeDefinition | undefined, data: Record<
   return out
 }
 
-export function isSecretControl(c: Pick<ControlDefinition, 'id' | 'props'>): boolean {
-  return SECRET_ID_RE.test(c.id) || (c.props as { type?: string } | undefined)?.type === 'password'
-}
+export { isSecretControl }
 
 /** Where a node sends things: control or input ids that name a server, URL or address. */
 const DESTINATION_RE = /url|uri|host|endpoint|server|broker|address|webhook/i
@@ -78,17 +76,12 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
   return out
 }
 
-/** Mask secret-looking control values in a v2 document's node records, in place. */
-export function redactDocSecrets(doc: { flow?: { nodes?: Array<{ type: string; controls?: Record<string, unknown> }> } }) {
-  const getDef = useNodesStore().getDefinition
-  for (const n of doc.flow?.nodes ?? []) {
-    if (!n.controls) continue
-    const def = getDef(n.type)
-    for (const key of Object.keys(n.controls)) {
-      const c = def?.controls.find((d) => d.id === key) ?? { id: key }
-      if (isSecretControl(c) && n.controls[key] !== '' && n.controls[key] != null) n.controls[key] = REDACTED_SECRET
-    }
-  }
+/**
+ * Mask secrets in a flow file, in place: a single document or every flow of a multi-flow file (a
+ * flow with its subflows), in node controls and in presets and scenes (saved values of controls).
+ */
+export function redactDocSecrets(doc: SecretDoc) {
+  replaceDocSecrets(doc, useNodesStore().getDefinition, REDACTED_SECRET)
 }
 
 /** A node's data shaped the way the editor creates it (label + definition + nodeType). */

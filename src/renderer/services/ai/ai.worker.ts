@@ -260,7 +260,6 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
         const processor = await (AutoProcessor as any).from_pretrained(msg.model, {
           progress_callback: pipelineOptions.progress_callback,
         })
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         // LFM2-VL registers under ImageTextToText; SmolVLM under Vision2Seq (it also maps there).
         const Cls = /lfm2-vl/i.test(msg.model) ? AutoModelForImageTextToText : AutoModelForVision2Seq
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -593,7 +592,6 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
         ctx.putImageData(reconstructed, 0, 0)
         // Depth pipeline returns { predicted_depth: Tensor, depth: RawImage } — the
         // RawImage is a normalized 0–255 depth map. Ship its raw bytes back.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const output = await pipe(canvas) as { depth?: { data: Uint8Array | number[]; width: number; height: number; channels: number } }
         const depth = output?.depth
         if (!depth) {

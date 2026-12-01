@@ -7,6 +7,7 @@
  * - Disposal management
  */
 
+import type { ModelFormat } from './modelFormat'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
@@ -23,6 +24,17 @@ export interface SceneData {
 export interface CameraData {
   camera: THREE.Camera
   type: 'perspective' | 'orthographic'
+}
+
+/** Meshes in a loaded model cast and catch shadows, like the primitives. */
+function withShadows<T extends THREE.Object3D>(root: T): T {
+  root.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = true
+      child.receiveShadow = true
+    }
+  })
+  return root
 }
 
 export class ThreeRenderer {
@@ -586,19 +598,35 @@ export class ThreeRenderer {
       this.gltfLoader.load(
         url,
         (gltf) => {
-          // Enable shadows on all meshes
-          gltf.scene.traverse((child) => {
-            if (child instanceof THREE.Mesh) {
-              child.castShadow = true
-              child.receiveShadow = true
-            }
-          })
-          resolve(gltf.scene)
+          // Keep the animations (a Clip Player plays them); the scene would otherwise drop them.
+          gltf.scene.animations = gltf.animations
+          resolve(withShadows(gltf.scene))
         },
         undefined,
         (error) => reject(error)
       )
     })
+  }
+
+  /**
+   * Load a 3D model: glTF/GLB, OBJ, FBX or USD/USDZ (parity plan 5.5). The other loaders are
+   * imported on first use, so they cost nothing until a model in that format is opened. The
+   * returned group carries the model's animations (`group.animations`).
+   */
+  async loadModel(url: string, format: ModelFormat): Promise<THREE.Group> {
+    if (format === 'gltf') return this.loadGLTF(url)
+    if (format === 'obj') {
+      const { OBJLoader } = await import('three/examples/jsm/loaders/OBJLoader.js')
+      return withShadows(await new OBJLoader().loadAsync(url))
+    }
+    if (format === 'fbx') {
+      const { FBXLoader } = await import('three/examples/jsm/loaders/FBXLoader.js')
+      return withShadows(await new FBXLoader().loadAsync(url))
+    }
+    const { USDLoader } = await import('three/examples/jsm/loaders/USDLoader.js')
+    const model = await new USDLoader().loadAsync(url)
+    const group = model instanceof THREE.Group ? model : new THREE.Group().add(model)
+    return withShadows(group)
   }
 
   /**
