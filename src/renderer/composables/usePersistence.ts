@@ -58,6 +58,14 @@ function noteSaveFailed(error: unknown): void {
   saveFailures.value++
 }
 
+/**
+ * Changes from other tabs, per flow, counted as they arrive: a reload that awaited IndexedDB is
+ * dropped if another change to that flow (a delete) was handled meanwhile.
+ */
+const changeSeq = new Map<string, number>()
+/** Flows deleted in this tab, by id, with their names: if another tab saves one, it comes back with a note. */
+const deletedHere = new Map<string, string>()
+
 /** The shared save status, for the status bar. */
 export function useSaveStatus() {
   return { saveError, saveFailures }
@@ -282,6 +290,8 @@ export function usePersistence() {
    * Delete a flow from database
    */
   async function deleteFlow(flowId: string): Promise<void> {
+    const name = flowsStore.getFlowById(flowId)?.name
+    if (name !== undefined) deletedHere.set(flowId, name)
     await flowStorage.delete(flowId)
     announceFlowChange({ kind: 'deleted', flowId })
   }
@@ -291,8 +301,11 @@ export function usePersistence() {
    * here is kept as it is (with a note), so nothing typed in this tab is thrown away.
    */
   async function applyFlowChangeElsewhere(change: FlowChange): Promise<void> {
-    const local = flowsStore.getFlowById(change.flowId)
+    const seq = (changeSeq.get(change.flowId) ?? 0) + 1
+    changeSeq.set(change.flowId, seq)
     if (change.kind === 'deleted') {
+      deletedHere.delete(change.flowId)
+      const local = flowsStore.getFlowById(change.flowId)
       if (!local) return
       if (local.dirty) {
         uiStore.notify(`"${local.name}" was deleted in another tab. It stays here because it has unsaved changes; saving keeps it.`, 'warning')
@@ -304,15 +317,25 @@ export function usePersistence() {
       return
     }
     const persisted = await flowStorage.getById(change.flowId)
+    // A later change to this flow (a delete) was handled while this read was waiting: it wins.
+    if (changeSeq.get(change.flowId) !== seq) return
     if (!persisted) return
+    const local = flowsStore.getFlowById(change.flowId)
     if (local?.dirty) {
       uiStore.notify(`"${local.name}" was changed in another tab too. Saving here replaces that version.`, 'warning')
       return
     }
     const next = toFlowState(persisted)
     const i = flowsStore.flows.findIndex((f) => f.id === change.flowId)
-    if (i === -1) flowsStore.flows.push(next)
-    else {
+    if (i === -1) {
+      flowsStore.flows.push(next)
+      // Deleted here, but another tab had unsaved changes and saved them (it said it would).
+      const name = deletedHere.get(change.flowId)
+      if (name !== undefined) {
+        deletedHere.delete(change.flowId)
+        uiStore.notify(`"${name}", deleted here, is back: another tab had unsaved changes to it and saved them.`, 'warning')
+      }
+    } else {
       // Keep this tab's choice of open tabs; take everything else from the saved copy.
       next.open = flowsStore.flows[i].open
       flowsStore.flows.splice(i, 1, next)

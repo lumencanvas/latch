@@ -9,6 +9,8 @@
 - Saved node data versions: a missing node kept in the browser comes back as itself once its type
   exists, nodes saved by much older LATCH versions are upgraded too, data saved by a newer LATCH
   keeps its version, and the LLM reference gives each node's data version.
+- Tabs: a flow deleted in another tab no longer comes back when that tab saved it a moment before,
+  and a flow you deleted that another tab kept (it had unsaved edits) comes back with a note saying so.
 
 ## 1.8.0: Schedule, MIDI devices and clock, tabs in step, safer saves; 359 nodes
 
