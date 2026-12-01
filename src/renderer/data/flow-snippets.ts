@@ -401,6 +401,37 @@ export const flowSnippets: FlowSnippet[] = [
 
   // ── 3D ───────────────────────────────────────────────────────────────────────
   {
+    id: 'vase-and-ring-3d',
+    name: 'Vase and Ring',
+    description: 'A Lathe 3D vase spun from a profile, circled by a smooth Line 3D ring with a glowing tube, turning slowly',
+    category: '3d',
+    persona: '3D & games',
+    relatedNodes: ['lathe-3d', 'line-3d', 'material-3d', 'transform-3d', 'scene-3d', 'camera-3d', 'render-3d', 'main-output'],
+    nodes: [
+      { id: 'sn-1', type: 'time', position: { x: 0, y: 0 }, data: {} },
+      { id: 'sn-2', type: 'material-3d', position: { x: 0, y: 200 }, data: { type: 'physical', color: '#d9c7a7', metalness: 0.05, roughness: 0.35, side: 'double' } },
+      { id: 'sn-3', type: 'lathe-3d', position: { x: 300, y: 200 }, data: { profile: '0, -0.9; 0.35, -0.9; 0.55, -0.5; 0.3, 0.3; 0.22, 0.7; 0.32, 0.9', segments: 64 } },
+      { id: 'sn-4', type: 'material-3d', position: { x: 0, y: 460 }, data: { type: 'standard', color: '#40e0ff', emissive: '#1aa8c8', emissiveIntensity: 2 } },
+      { id: 'sn-5', type: 'line-3d', position: { x: 300, y: 460 }, data: { points: '1.2, 0, 0; 0, 0.25, 1.2; -1.2, 0, 0; 0, -0.25, -1.2', smooth: true, closed: true, thickness: 0.04 } },
+      { id: 'sn-6', type: 'transform-3d', position: { x: 600, y: 200 }, data: {} },
+      { id: 'sn-7', type: 'scene-3d', position: { x: 900, y: 200 }, data: { backgroundColor: '#101018' } },
+      { id: 'sn-8', type: 'camera-3d', position: { x: 900, y: 420 }, data: { posY: 2.2, posZ: 3.4 } },
+      { id: 'sn-9', type: 'render-3d', position: { x: 1200, y: 200 }, data: {} },
+      { id: 'sn-10', type: 'main-output', position: { x: 1500, y: 200 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-2', sourceHandle: 'material', target: 'sn-3', targetHandle: 'material' },
+      { id: 'se-2', source: 'sn-3', sourceHandle: 'object', target: 'sn-6', targetHandle: 'object' },
+      { id: 'se-3', source: 'sn-1', sourceHandle: 'time', target: 'sn-6', targetHandle: 'rotY' },
+      { id: 'se-4', source: 'sn-4', sourceHandle: 'material', target: 'sn-5', targetHandle: 'material' },
+      { id: 'se-5', source: 'sn-6', sourceHandle: 'object', target: 'sn-7', targetHandle: 'objects' },
+      { id: 'se-6', source: 'sn-5', sourceHandle: 'object', target: 'sn-7', targetHandle: 'objects' },
+      { id: 'se-7', source: 'sn-7', sourceHandle: 'scene', target: 'sn-9', targetHandle: 'scene' },
+      { id: 'se-8', source: 'sn-8', sourceHandle: 'camera', target: 'sn-9', targetHandle: 'camera' },
+      { id: 'se-9', source: 'sn-9', sourceHandle: 'texture', target: 'sn-10', targetHandle: 'texture' },
+    ],
+  },
+  {
     id: 'spinning-torus-3d',
     name: 'Spinning 3D Torus',
     description: 'Geometry + physical material, rotated by time, rendered through a camera to the main output',

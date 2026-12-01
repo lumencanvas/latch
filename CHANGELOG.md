@@ -2,12 +2,16 @@
 
 ## Unreleased
 
+- **New nodes: Lathe 3D and Line 3D.** Lathe spins a profile of points into a solid (vases, bottles,
+  columns); Line draws a path through points, thin or as a tube with a thickness, straight or
+  smooth, open or closed. Both take their points from a wire too, to animate them. New example:
+  **Vase and Ring**. 366 nodes.
 - Delay (Feedback, Wet), Reverb, Distortion and Bitcrusher (Mix), Filter (Q) and Compressor (Ratio)
   take these as inputs too, so an LFO or a fader can move them. Wired values are kept in range
   (a Delay's feedback stays below 0.95, so it can't run away).
 - **New nodes: Ramp and Edge.** Ramp climbs from From to To, over and over at a rate (a phasor) or
   once over a duration when started, with a Wrap/Done trigger. Edge fires when a value crosses a
-  threshold, going up, down or both, with hysteresis against jitter. New example: **Laps**. 364 nodes.
+  threshold, going up, down or both, with hysteresis against jitter. New example: **Laps**.
 - **Subflows run.** A subflow (select nodes, Ctrl+G) now runs as one node, inside the flow's normal
   loop: timing, async nodes and state work inside it as outside, and each Subflow node keeps its own
   state. Its ports take the types of the ports inside. Editing the subflow updates every node using

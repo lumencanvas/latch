@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 364 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 366 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -7643,6 +7643,52 @@ Draws one shape many times, fast (a single GPU draw call however many copies). W
   - Point Stream 3D → Positions with the Octahedron shape makes an asteroid field.
   - Wire it straight into Scene 3D (not through a Group: a group copies objects once and would freeze the instances).
   - Spin rotates every copy in place (radians); wire Time into it.
+
+### `lathe-3d` (Lathe 3D)
+
+Builds a solid by spinning a profile around the vertical axis, the way a potter shapes clay on a wheel. The profile is a list of points, each a radius (how far out) and a height, from the bottom up; Segments sets how smooth it is around, and Angle less than 360 leaves a slice open to show the inside.
+
+- Inputs:
+  - `profile` array: Points as radius, height pairs: [r, h, r, h…] or [[r, h], …]; overrides the Profile control
+  - `material` material3d
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+- Controls:
+  - `profile` (text; default *(long text)*): Radius, height pairs from bottom to top, separated by ;
+  - `segments` (number; default `32`; 3 to 128): Steps around the axis (3 makes a prism)
+  - `angle` (number; default `360`; 1 to 360): How far round to spin (less than 360 cuts it open)
+  - `color` (color; default `#808080`)
+- Tips:
+  - Wire a list of numbers into Profile (from a Math or Code node) to animate the shape: a breathing vase.
+  - Segments 4 to 8 gives faceted, low-poly shapes; 64 and up looks perfectly round.
+  - Start and end the profile at radius 0 to close the top and bottom.
+
+### `line-3d` (Line 3D)
+
+Draws a path through a list of points in 3D. With Thickness 0 it is a thin line, cheap enough for thousands of points; give it a thickness and it becomes a tube you can light, colour with a material and cast shadows with. Smooth bends a curve through the points, and Closed joins the end back to the start for loops and rings.
+
+- Inputs:
+  - `points` array: x, y, z triples: [x, y, z, x, y, z…], [[x, y, z], …] or {x, y, z} items; overrides the Points control
+  - `thickness` number: Overrides the Thickness control
+  - `material` material3d: For a tube (Thickness above 0)
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+- Controls:
+  - `points` (text; default *(long text)*): x, y, z for each point, separated by ;
+  - `thickness` (number; default `0`; 0 to 10): 0 = a thin line; more = a tube this wide
+  - `smooth` (toggle; default `false`): A curve through the points instead of straight segments
+  - `closed` (toggle; default `false`): Join the last point back to the first
+  - `color` (color; default `#e0e0e0`)
+- Tips:
+  - Wire a list of numbers that changes every frame (from a Code node or a sensor) to draw a live trace or a plot in 3D.
+  - Smooth with a few points makes graceful arcs; Closed + Smooth gives an organic loop.
+  - For a glowing neon line, give it a thickness and a Material 3D with emissive colour.
 
 ### `material-3d` (Material 3D)
 

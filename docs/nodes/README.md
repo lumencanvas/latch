@@ -32,7 +32,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
-| [3D](./3d.md) | 20 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
+| [3D](./3d.md) | 22 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
@@ -42,7 +42,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 364 nodes in 21 categories.**
+**Total: 366 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -407,6 +407,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [GLTF Loader](./3d.md#gltf-loader) | Load 3D models in GLTF/GLB format |
 | [Group 3D](./3d.md#group-3d) | Combine multiple objects into a group |
 | [Instances 3D](./3d.md#instances-3d) | Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data |
+| [Lathe 3D](./3d.md#lathe-3d) | Spins a profile of points around an axis into a solid: vases, bottles, bowls, columns. |
+| [Line 3D](./3d.md#line-3d) | A line through points in 3D: thin, or a tube with a thickness; straight or smooth, open or closed. |
 | [Material 3D](./3d.md#material-3d) | Create a PBR material |
 | [Plane 3D](./3d.md#plane-3d) | Create a plane mesh |
 | [Point Light](./3d.md#point-light) | Light that radiates in all directions from a point |
