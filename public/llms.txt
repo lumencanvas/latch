@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 367 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 368 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -357,6 +357,7 @@ the full reference.
 - `lathe-3d`: Spins a profile of points around an axis into a solid: vases, bottles, bowls, columns.
 - `line-3d`: A line through points in 3D: thin, or a tube with a thickness; straight or smooth, open or closed.
 - `material-3d`: Create a PBR material
+- `pick-3d`: Finds the 3D object under a point of the camera's view: hover and click on 3D scenes.
 - `plane-3d`: Create a plane mesh
 - `point-light-3d`: Light that radiates in all directions from a point
 - `point-stream-3d`: Endless stream of points flowing past the camera (asteroids, stars, rain): positions for Instances 3D
