@@ -401,6 +401,29 @@ export const flowSnippets: FlowSnippet[] = [
 
   // ── 3D ───────────────────────────────────────────────────────────────────────
   {
+    id: 'neon-hills-3d',
+    name: 'Neon Hills',
+    description: 'A Noise Texture lifts a Heightfield 3D into a rolling wireframe landscape that never stops moving',
+    category: '3d',
+    persona: '3D & games',
+    relatedNodes: ['noise-texture', 'heightfield-3d', 'scene-3d', 'camera-3d', 'render-3d', 'main-output'],
+    nodes: [
+      { id: 'sn-1', type: 'noise-texture', position: { x: 0, y: 0 }, data: {} },
+      { id: 'sn-2', type: 'heightfield-3d', position: { x: 320, y: 0 }, data: { height: 1.2, wireframe: true, color: '#ff4fd8', resolution: 96 } },
+      { id: 'sn-3', type: 'scene-3d', position: { x: 640, y: 0 }, data: { backgroundColor: '#0b0618' } },
+      { id: 'sn-4', type: 'camera-3d', position: { x: 640, y: 220 }, data: { posY: 2.2, posZ: 4 } },
+      { id: 'sn-5', type: 'render-3d', position: { x: 960, y: 0 }, data: {} },
+      { id: 'sn-6', type: 'main-output', position: { x: 1260, y: 0 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'texture', target: 'sn-2', targetHandle: 'heightMap' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'object', target: 'sn-3', targetHandle: 'objects' },
+      { id: 'se-3', source: 'sn-3', sourceHandle: 'scene', target: 'sn-5', targetHandle: 'scene' },
+      { id: 'se-4', source: 'sn-4', sourceHandle: 'camera', target: 'sn-5', targetHandle: 'camera' },
+      { id: 'se-5', source: 'sn-5', sourceHandle: 'texture', target: 'sn-6', targetHandle: 'texture' },
+    ],
+  },
+  {
     id: 'vase-and-ring-3d',
     name: 'Vase and Ring',
     description: 'A Lathe 3D vase spun from a profile, circled by a smooth Line 3D ring with a glowing tube, turning slowly',

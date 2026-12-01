@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 366 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 367 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -352,6 +352,7 @@ the full reference.
 - `environment-3d`: Light a 3D scene from a studio, a sky or an HDRI, and show it behind
 - `gltf-loader`: Load 3D models in GLTF/GLB format
 - `group-3d`: Combine multiple objects into a group
+- `heightfield-3d`: A surface lifted by a texture's brightness: terrain from an image, a camera, a shader or noise.
 - `instances-3d`: Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data
 - `lathe-3d`: Spins a profile of points around an axis into a solid: vases, bottles, bowls, columns.
 - `line-3d`: A line through points in 3D: thin, or a tube with a thickness; straight or smooth, open or closed.

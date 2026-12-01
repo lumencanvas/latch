@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 366 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 367 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -7612,6 +7612,33 @@ Combines multiple 3D objects into a single group that can be positioned as one u
   - Nest groups inside other groups to build a hierarchy for complex assemblies.
   - Apply a single Transform 3D to the group instead of transforming each child individually.
   - Connect several primitive shapes to the objects input to build compound objects.
+
+### `heightfield-3d` (Heightfield 3D)
+
+Lays a flat grid on the ground and lifts every point by the brightness of the Height Map texture: white is Height above black. Feed it a photo for terrain, a Noise or a shader for an animated landscape, or a Webcam for a living relief of your face. Color Map paints it; without one it takes Color. Resolution sets how many grid points there are along each side.
+
+- Inputs:
+  - `heightMap` texture: Brighter = higher; a live texture moves the surface
+  - `colorMap` texture: Paints the surface (the height map itself works too)
+  - `height` number: Overrides the Height control
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+- Controls:
+  - `width` (number; default `4`; 0.01 to 1000)
+  - `depth` (number; default `4`; 0.01 to 1000)
+  - `height` (number; default `1`; -100 to 100): How high white lifts above black
+  - `resolution` (number; default `128`; 2 to 512): Grid steps along each side: more is finer and slower
+  - `color` (color; default `#8fb37a`)
+  - `roughness` (slider; default `0.9`; 0 to 1)
+  - `wireframe` (toggle; default `false`)
+- Tips:
+  - A blurred texture gives smoother hills; a sharp one gives cliffs and steps.
+  - Wire the same texture into Height Map and Color Map for terrain that is shaded by its own height.
+  - Negative Height carves into the ground instead of rising out of it.
+  - Wireframe with a moving noise texture is a classic synthwave landscape.
 
 ### `instances-3d` (Instances 3D)
 

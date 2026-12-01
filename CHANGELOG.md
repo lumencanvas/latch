@@ -5,7 +5,8 @@
 - **New nodes: Lathe 3D and Line 3D.** Lathe spins a profile of points into a solid (vases, bottles,
   columns); Line draws a path through points, thin or as a tube with a thickness, straight or
   smooth, open or closed. Both take their points from a wire too, to animate them. New example:
-  **Vase and Ring**. 366 nodes.
+  **Vase and Ring**. **Heightfield 3D** lifts a grid by a texture's brightness on the GPU: terrain from an
+  image, a camera, a shader or noise, moving live (example **Neon Hills**). 367 nodes.
 - Delay (Feedback, Wet), Reverb, Distortion and Bitcrusher (Mix), Filter (Q) and Compressor (Ratio)
   take these as inputs too, so an LFO or a fader can move them. Wired values are kept in range
   (a Delay's feedback stays below 0.95, so it can't run away).

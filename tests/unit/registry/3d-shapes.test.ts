@@ -16,6 +16,7 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer
 
 import lathe from '@/registry/3d/lathe-3d/node'
 import line from '@/registry/3d/line-3d/node'
+import heightfield from '@/registry/3d/heightfield-3d/node'
 import { parsePoints, MAX_POINTS } from '@/registry/3d/points'
 import { dispose3DNode, disposeAll3DNodes, nodeObjects } from '@/registry/3d/shared'
 
@@ -88,3 +89,35 @@ describe('Line 3D', () => {
     expect(nodeObjects.has('d')).toBe(false)
   })
 })
+
+describe('Heightfield 3D', () => {
+  const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1)
+
+  it('a flat grid lifted on the GPU by the height map, with its own material', () => {
+    const map = tex()
+    const mesh = run(heightfield, 'h', { heightMap: map, height: 2 }, { width: 10, depth: 6, resolution: 32 }).get('object') as THREE.Mesh
+    const geo = mesh.geometry as THREE.PlaneGeometry
+    expect([geo.parameters.width, geo.parameters.height, geo.parameters.widthSegments]).toEqual([10, 6, 32])
+    const box = new THREE.Box3().setFromBufferAttribute(geo.getAttribute('position') as THREE.BufferAttribute)
+    expect(box.max.y - box.min.y).toBeCloseTo(0) // lying flat: displacement lifts it along +Y
+    const mat = mesh.material as THREE.MeshStandardMaterial
+    expect([mat.displacementMap, mat.bumpMap, mat.displacementScale]).toEqual([map, map, 2])
+  })
+
+  it('rebuilds geometry only when its size changes; a removed map makes three rebuild the shader', () => {
+    const map = tex()
+    const a = run(heightfield, 'h2', { heightMap: map }, { resolution: 16 }).get('object') as THREE.Mesh
+    const g = a.geometry
+    const mat = a.material as THREE.MeshStandardMaterial
+    const version = mat.version
+    expect((run(heightfield, 'h2', { heightMap: map }, { resolution: 16 }).get('object') as THREE.Mesh).geometry).toBe(g)
+    expect(mat.version).toBe(version) // nothing changed: no shader rebuild every frame
+    run(heightfield, 'h2', {}, { resolution: 16 })
+    expect(mat.displacementMap).toBeNull()
+    expect(mat.version).toBeGreaterThan(version)
+    const freed = vi.spyOn(g, 'dispose')
+    run(heightfield, 'h2', {}, { resolution: 64 })
+    expect(freed).toHaveBeenCalled()
+  })
+})
+
