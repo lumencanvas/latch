@@ -6,6 +6,28 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-01 (night): 1.8.1 shipped; the open decisions taken and built (branch `release-1.9`)
+
+Maintainer: "merge and tag, then think thru the rest … decide what's best and do that".
+- **1.8.1 shipped:** PR #14 squash-merged (2d65c40 "Release 1.8.1 (#14)"), annotated tag `v1.8.1`.
+  latch.design served 1.8.1 within a minute (361 nodes, no console errors; production checked
+  read-only). The release workflow fails on macOS notarization as for every tag since 1.4.3 (Apple
+  agreement). `release-1.9` rebased onto main (`--onto main release-1.8.1`, identical tree; backup
+  branch `release-1.9-pre-rebase`, local).
+- **Decisions 16–22 and 8′** in the roadmap §6. Built, one commit each, failing-first tests:
+  af4d3c1 a 1.0 Workstation keeps its mix (no delay, old reverb) when it becomes tracks; 66d73e1 MIDI
+  mappings in the tab used last (`services/input/midiOwner.ts`); 2cc462b Copy/Export ask about secrets
+  (`utils/secretControls.ts` replace/count, `services/security/exportSecrets.ts`,
+  `ExportSecretsModal.vue`); 9d244c8 **Text 3D** (`services/visual/fonts.ts`, opentype.js +
+  @fontsource/jetbrains-mono, notices in THIRD_PARTY_NOTICES.md) and examples Title in 3D + Animated
+  Model (`scripts/make-clip-demo.mjs` → `public/samples/clip-demo.gltf`); cb28aae **Replicator** +
+  **Copy Index** (`engine/expandGraph.ts` `hostsSubflow`, `copyCount`). 376 nodes.
+- 5bbaeb3: a flaky live-detection test (one macrotask flush) waits ten turns. The local gate script
+  piped through grep and hid a failing exit; it now exits non-zero.
+- Not built: the standalone player (rules written, decision 8′); 8.2 timeline; the toolchain step.
+- Next: final cold review of what the 1.10 review didn't see, then Prepare 1.9.0, push, PR, CI,
+  preview smoke; merge waits for the maintainer's listen (decision 16).
+
 ## 2026-12-01 (latest): 1.8.1 is PR #14; 1.9.0 started: subflows run (branch `release-1.9`, local)
 
 **Resume here.** **1.8.1 = PR #14** (`release-1.8.1` pushed; version 1.8.1, CHANGELOG titled; every
