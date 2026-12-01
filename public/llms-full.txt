@@ -7425,7 +7425,7 @@ Creates a rectangular box mesh with configurable width, height, and depth. It is
 
 ### `camera-3d` (Camera 3D)
 
-Defines the viewpoint used to render a 3D scene. Supports both perspective projection, which mimics human vision with foreshortening, and orthographic projection, which preserves parallel lines. Connect it to Render 3D alongside a scene to produce an image.
+Defines the viewpoint used to render a 3D scene, in perspective (with foreshortening, like an eye) or orthographic (parallel lines stay parallel). Mode sets how it moves: Fixed sits at Position looking at Target; Orbit circles Target at a Yaw, Pitch and Distance (Auto-rotate makes a turntable); Follow trails behind a wired object, smoothly, turning with it; First person looks out from Position by Yaw and Pitch. Shake jolts it, dying away. Connect it to Render 3D alongside a scene.
 
 - Inputs:
   - `posX` number
@@ -7434,9 +7434,20 @@ Defines the viewpoint used to render a 3D scene. Supports both perspective proje
   - `targetX` number
   - `targetY` number
   - `targetZ` number
+  - `yaw` number: Degrees around; overrides the Yaw control
+  - `pitch` number: Degrees up; overrides the Pitch control
+  - `distance` number: Overrides the Distance control
+  - `follow` object3d: The object to follow (its heading too)
+  - `shake` trigger: A jolt of camera shake, dying away
 - Outputs:
   - `camera` camera3d
 - Controls:
+  - `mode` (select; default `fixed`; one of `fixed` (Fixed), `orbit` (Orbit), `follow` (Follow), `first-person` (First person)): Fixed: Position looking at Target. Orbit: around Target. Follow: behind an object. First person: from Position, looking by Yaw and Pitch
+  - `yaw` (number; default `0`; -360 to 360; used when mode is orbit or first-person): 0 looks at the front (from +Z)
+  - `pitch` (number; default `20`; -85 to 85; used when mode is orbit or first-person): Up from level
+  - `distance` (number; default `6`; 0.1 to 1000; used when mode is orbit or follow): From Target (orbit) or behind the object (follow)
+  - `autoRotate` (number; default `0`; -360 to 360; used when mode = orbit): Keeps turning around Target
+  - `shakeAmount` (number; default `0.3`; 0 to 5): How hard Shake jolts it
   - `type` (select; default `perspective`; one of `perspective`, `orthographic`)
   - `fov` (number; default `50`; 10 to 120)
   - `near` (number; default `0.1`)
@@ -7450,6 +7461,9 @@ Defines the viewpoint used to render a 3D scene. Supports both perspective proje
   - `targetZ` (number; default `0`)
   - `audioListener` (toggle; default `false`): Hear 3D Panner sounds from this camera's position and direction (one camera at a time)
 - Tips:
+  - Orbit with Pointer X into Yaw and Y into Pitch lets you look around a model by moving the mouse.
+  - Follow a Transform 3D that you move to make a chase camera; it turns as the object turns.
+  - Shake from an Edge on the audio level jolts the view on every beat.
   - Lower the FOV (30-40) for a telephoto look or raise it (90+) for a wide-angle feel.
   - Switch to orthographic mode for UI mockups or isometric game views.
   - Animate the position inputs with an LFO or time node to create camera sweeps.

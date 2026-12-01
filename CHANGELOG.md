@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Camera 3D modes:** Orbit (around Target by Yaw, Pitch and Distance, with Auto-rotate for a
+  turntable), Follow (trails behind a wired object, turning with it), First person (from Position by
+  Yaw and Pitch), and a Shake trigger that jolts the view and dies away. Fixed is still the default,
+  so saved flows don't change.
 - **New node: Pick 3D.** Finds the 3D object under a point of the camera's view (a Pointer's X and
   Y): Hit, Object, Name, Point and Normal on its surface, Distance, and Changed as you move between
   objects, for hover and click on 3D scenes. New example: **Point at It**. 368 nodes.
