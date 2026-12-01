@@ -20,13 +20,51 @@ import { announceFlowChange, onFlowChangeElsewhere, type FlowChange } from '@/se
  */
 export const PERSISTENCE_SPECIAL_NODE_TYPES = CUSTOM_NODE_TYPE_IDS
 
-// Debounce helper
-function debounce<T extends (...args: unknown[]) => unknown>(fn: T, ms: number): T {
+// Debounce helper; `ms` is read at each call, so the wait can change (autosave backs off).
+function debounce<T extends (...args: unknown[]) => unknown>(fn: T, ms: () => number): T {
   let timeoutId: ReturnType<typeof setTimeout> | null = null
   return ((...args: unknown[]) => {
     if (timeoutId) clearTimeout(timeoutId)
-    timeoutId = setTimeout(() => fn(...args), ms)
+    timeoutId = setTimeout(() => fn(...args), ms())
   }) as T
+}
+
+/**
+ * Save status, one for the app (every usePersistence() caller shares it, so the status bar sees
+ * what autosave and Save ran into). `saveFailures` counts writes failed in a row; any write that
+ * succeeds resets it.
+ */
+const saveError = ref<string | null>(null)
+const saveFailures = ref(0)
+
+export const AUTOSAVE_MS = 2000
+export const AUTOSAVE_MAX_MS = 60_000
+
+/** Autosave's wait: 2 s, doubling with each failed save in a row (disk full), up to a minute. */
+export function autosaveDelay(failures: number): number {
+  return failures ? Math.min(AUTOSAVE_MAX_MS, AUTOSAVE_MS * 2 ** failures) : AUTOSAVE_MS
+}
+
+function noteSaved(): void {
+  saveError.value = null
+  saveFailures.value = 0
+}
+
+function noteSaveFailed(error: unknown): void {
+  saveError.value = error instanceof Error && error.message ? error.message : 'Failed to save flow'
+  // Say so once per run of failures; the status bar keeps showing it until a save succeeds.
+  if (saveFailures.value === 0) useUIStore().notify(`Couldn't save your changes: ${saveError.value}. LATCH will keep trying.`, 'error')
+  saveFailures.value++
+}
+
+/** The shared save status, for the status bar. */
+export function useSaveStatus() {
+  return { saveError, saveFailures }
+}
+
+/** Tests: forget the save status. */
+export function __resetSaveStatusForTest(): void {
+  noteSaved()
 }
 
 /**
@@ -47,7 +85,6 @@ export function usePersistence() {
   const isLoading = ref(false)
   const isSaving = ref(false)
   const lastSaveTime = ref<Date | null>(null)
-  const saveError = ref<string | null>(null)
 
   /**
    * Convert FlowState to PersistedFlow (includes all properties)
@@ -195,7 +232,6 @@ export function usePersistence() {
     if (!flow) return
 
     isSaving.value = true
-    saveError.value = null
 
     // Clean as of the snapshot: an edit during the write marks it dirty again (and autosave runs).
     const persisted = toPersistedFlow(flow)
@@ -204,9 +240,10 @@ export function usePersistence() {
       await flowStorage.save(persisted)
       announceFlowChange({ kind: 'saved', flowId })
       lastSaveTime.value = new Date()
+      noteSaved()
     } catch (error) {
       flow.dirty = true // not saved: keep it for the next save
-      saveError.value = error instanceof Error ? error.message : 'Failed to save flow'
+      noteSaveFailed(error)
       console.error('Failed to save flow:', error)
     } finally {
       isSaving.value = false
@@ -221,7 +258,6 @@ export function usePersistence() {
    */
   async function saveChangedFlows(): Promise<void> {
     isSaving.value = true
-    saveError.value = null
     try {
       await saveDirtyFlows()
     } finally {
@@ -318,7 +354,10 @@ export function usePersistence() {
    * the ones in the live connections store (the active flow, or the one just switched away from);
    * the others keep their stored connections, as in saveAllFlows.
    */
-  async function saveDirtyFlows(liveConnectionsFor: string | null = flowsStore.activeFlowId): Promise<void> {
+  async function saveDirtyFlows(liveConnectionsFor: string | null = flowsStore.activeFlowId): Promise<boolean> {
+    let failed: unknown = null
+    let ok = true
+    let wrote = false
     for (const flow of flowsStore.flows) {
       if (!flow.dirty) continue
       // Clean as of the snapshot: an edit during the write marks it dirty again (and autosave runs).
@@ -332,20 +371,28 @@ export function usePersistence() {
         await flowStorage.save(persisted)
         announceFlowChange({ kind: 'saved', flowId: flow.id })
         lastSaveTime.value = new Date()
+        wrote = true
       } catch (error) {
         flow.dirty = true // not saved: keep it for the next save
-        saveError.value = error instanceof Error ? error.message : 'Failed to save flow'
+        ok = false
+        failed = error
         console.error('Failed to save flow:', flow.id, error)
       }
     }
+    // One pass is one try, however many flows failed in it.
+    if (!ok) noteSaveFailed(failed)
+    else if (wrote) noteSaved()
+    return ok
   }
 
   // Debounced auto-save. Saves every dirty flow, not only the active one: an edit followed by a
   // tab switch within the debounce (an AI agent building several flows, or a quick person) was
-  // otherwise never written and vanished on reload.
+  // otherwise never written and vanished on reload. A failed write leaves its flow dirty, which
+  // schedules the next try: the wait doubles with each failure in a row, so a full disk isn't
+  // hammered every 2 s.
   const debouncedSave = debounce(async () => {
     await saveDirtyFlows()
-  }, 2000)
+  }, () => autosaveDelay(saveFailures.value))
 
   /**
    * Start auto-save watching
@@ -416,9 +463,8 @@ export function usePersistence() {
     // copy into them; it can touch any flow, and autosave only fires on the active flow's edits,
     // so save every dirty flow now and only then mark the import done.
     const { importedLegacy } = uiStore.syncControlPanelFromFlows()
-    saveError.value = null
-    await saveDirtyFlows()
-    if (importedLegacy && !saveError.value) uiStore.markControlPanelImported()
+    const saved = await saveDirtyFlows()
+    if (importedLegacy && saved) uiStore.markControlPanelImported()
     // A flow that arrives later (import, paste, duplicate, example) brings its panel with it.
     watch(
       () => flowsStore.flows.map((f) => f.id).join('|'),

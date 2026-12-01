@@ -4,6 +4,8 @@
 
 - MIDI Clock: Start right after a Start or Stop no longer lets a device count the old run's last
   ticks as the new one's (they're dropped where the browser can, otherwise Start waits for them).
+- When saving fails (a full disk, blocked storage), the status bar now says **Not saved** with a
+  Try again button, and autosave retries less and less often instead of every 2 seconds.
 
 ## 1.8.0: Schedule, MIDI devices and clock, tabs in step, safer saves; 359 nodes
 
