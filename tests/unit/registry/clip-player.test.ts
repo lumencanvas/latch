@@ -80,3 +80,18 @@ describe('model formats', () => {
     expect(['a.glb', 'b.GLTF?x=1', 'c.obj', 'd.fbx', 'e.usdz', 'f.usda', 'blob:abc', 'g.stl'].map(modelFormatOf)).toEqual(['gltf', 'gltf', 'obj', 'fbx', 'usd', 'usd', '', ''])
   })
 })
+
+describe('Clip Player review fixes', () => {
+  beforeEach(() => resetNodeState())
+  it("a finished one-shot doesn't blend into the next clip", () => {
+    const { root, box } = model()
+    const c = { loop: false, fade: 0 }
+    step({ object: root }, c, 0)
+    for (let i = 0; i < 6; i++) step({ object: root }, c, 0.25) // move plays out and holds at x 10
+    expect(box.position.x).toBeCloseTo(10)
+    step({ object: root }, { ...c, clip: 'Rise' }, 0)
+    step({ object: root, play: TRIGGER }, { ...c, clip: 'Rise' }, 0)
+    step({ object: root, play: 0 }, { ...c, clip: 'Rise' }, 0.5)
+    expect(box.position.y).toBeCloseTo(5) // Rise alone, not averaged with the held move
+  })
+})

@@ -214,7 +214,8 @@ function applyMode(ctx: ExecutionContext, pos: [number, number, number], target:
 
   // Shake: a trigger kicks, the jolt dies away; it moves the eye, not where it looks.
   const shakeIn = ctx.trig('shake')
-  if (shakeIn) rig.shake.kick(Math.max(0, ctx.num('shakeAmount', 0.3)))
+  // The rig caps a kick at its max (1 by default): let the control's whole range through.
+  if (shakeIn) rig.shake.kick(Math.min(5, Math.max(0, ctx.num('shakeAmount', 0.3))), 5)
   const jolt = rig.shake.step(dt)
   return [pos3[0] + jolt.x, pos3[1] + jolt.y, pos3[2] + jolt.z, tgt3[0], tgt3[1], tgt3[2]]
 }

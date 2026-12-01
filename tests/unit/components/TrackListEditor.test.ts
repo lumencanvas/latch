@@ -1,0 +1,41 @@
+/** Bellows Workstation strips: a wired band is read-only; keyboard reset of macros; focus after removal. */
+import { describe, it, expect, beforeEach } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+import { mount } from '@vue/test-utils'
+import '@/stores/runtime'
+import TrackListEditor from '@/components/controls/TrackListEditor.vue'
+import { newTrack, type Track } from '@/services/audio/workstation/tracks'
+
+const band = (): Track[] => [newTrack('bass', 't1'), { ...newTrack('lead', 't2'), sound: 'va', macros: { cutoff: 900 } }, newTrack('arp', 't3')]
+const mountEd = (props: Record<string, unknown> = {}) =>
+  mount(TrackListEditor, { props: { modelValue: band(), nodeId: 'n', styleId: 'lofi', ...props }, attachTo: document.body })
+const last = (w: ReturnType<typeof mountEd>) => w.emitted('update:modelValue')?.at(-1)?.[0] as Track[] | undefined
+
+beforeEach(() => setActivePinia(createPinia()))
+
+describe('TrackListEditor', () => {
+  it('is read-only, with a note, while the Tracks input is wired', () => {
+    const w = mountEd({ wired: true })
+    expect(w.get('fieldset').attributes('disabled')).toBeDefined()
+    expect(w.text()).toContain('Tracks input')
+    expect(w.find('.add-row').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('Delete on a macro slider puts the instrument\'s own value back', async () => {
+    const w = mountEd()
+    const cutoff = w.get('input[aria-label="Lead Cutoff"]')
+    await cutoff.trigger('keydown', { key: 'Delete' })
+    expect(last(w)?.find((t) => t.id === 't2')?.macros).toEqual({})
+    w.unmount()
+  })
+
+  it('removing a strip moves focus to the strip that took its place', async () => {
+    // Like the app: the parent takes the new list in the same tick as the emit.
+    const w: ReturnType<typeof mountEd> = mountEd({ 'onUpdate:modelValue': (v: Track[]) => { void w.setProps({ modelValue: v }) } })
+    await w.get('button[aria-label="Remove Lead"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 0))
+    expect((document.activeElement as HTMLSelectElement | null)?.getAttribute('aria-label')).toBe('Arpeggio: role')
+    w.unmount()
+  })
+})

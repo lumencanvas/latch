@@ -6,7 +6,7 @@ import { setOverride } from '@/engine/overrides'
 import { getThreeShaderRenderer, type ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
 import type { UniformDefinition } from '@/services/visual/ShaderPresets'
 import { CORNERS, CORNER_HOME, invert3, squareToQuad, type Pt } from '@/services/output/warp'
-import { commitControls, newHandleDrag, setControlsUndoably, stepHandleDrag, type HandleDrag } from '@/services/output/handleDrag'
+import { finishDrag, newHandleDrag, settleDrag, setControlsUndoably, stepHandleDrag, type HandleDrag } from '@/services/output/handleDrag'
 import { compileFxMaterial, resolveEffectSource } from '../../visual/shared'
 
 /**
@@ -109,6 +109,7 @@ const definition: NodeDefinition = {
 
 const executor = (ctx: ExecutionContext) => {
   const outputs = new Map<string, unknown>()
+  settleDrag(ctx.nodeId, (k) => ctx.controls.get(k))
   const renderer = getThreeShaderRenderer()
   const source = resolveEffectSource(ctx.nodeId, renderer, ctx.inputs.get('source'))
   if (!source) {
@@ -132,7 +133,8 @@ const executor = (ctx: ExecutionContext) => {
     setOverride(ctx.nodeId, `${c}Y`, step.to[1])
   } else if (step.kind === 'release') {
     const c = CORNERS[step.index]
-    commitControls(ctx.nodeId, [`${c}X`, `${c}Y`], 'Move corner')
+    pts[step.index] = step.to
+    finishDrag(ctx.nodeId, { [`${c}X`]: step.to[0], [`${c}Y`]: step.to[1] }, outputs, 'Move corner')
   }
 
   const inv = invert3(squareToQuad(pts))

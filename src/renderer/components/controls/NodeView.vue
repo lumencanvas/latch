@@ -258,7 +258,12 @@ function onXy(w: UIWidget, data: XYValue): void {
 function tracksValue(w: UIWidget): Track[] {
   return normalizeTracks(props.values[w.bind])
 }
+/** The Tracks input is wired: the band comes from the flow, and the strips only show the panel's. */
+function tracksWired(): boolean {
+  return !!props.nodeId && (useFlowsStore().activeFlow?.edges ?? []).some((e) => e.target === props.nodeId && e.targetHandle === 'tracks')
+}
 function onTracks(w: UIWidget, list: Track[]): void {
+  if (tracksWired()) return
   const ports = trackPorts(list)
   emit('update', w.bind, list)
   emit('update', '_dynamicInputs', ports)
@@ -390,6 +395,7 @@ function onTracks(w: UIWidget, list: Track[]): void {
               :node-id="nodeId"
               :style-id="String(values.style ?? 'lofi')"
               :compact="surface === 'node'"
+              :wired="tracksWired()"
               @update:model-value="(v: Track[]) => onTracks(w, v)"
             />
 

@@ -44,6 +44,11 @@ export const particleRigs = defineNodeState<Rig>({
   label: 'particles-3d',
   dispose: (rig) => {
     dropSystem(rig)
+    // The batched renderer's batches have their own instanced geometry and material copies.
+    for (const b of rig.batch.batches) {
+      b.dispose()
+      ;(b.material as THREE.Material).dispose?.()
+    }
     rig.group.parent?.remove(rig.group)
     rig.material.dispose()
   },

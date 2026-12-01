@@ -37,6 +37,7 @@ import cornerPin from '@/registry/outputs/corner-pin/node'
 import meshWarp, { gridSizeOf } from '@/registry/outputs/mesh-warp/node'
 import { getOverrides, clearAllOverrides } from '@/engine/overrides'
 import { resetNodeState } from '../../helpers/testNode'
+import { __resetHandleClaimForTest } from '@/services/output/handleDrag'
 
 const close = (a: Pt | null, b: Pt) => {
   expect(a).not.toBeNull()
@@ -135,6 +136,7 @@ describe('Corner Pin', () => {
 
   beforeEach(() => {
     resetNodeState()
+    __resetHandleClaimForTest()
     clearAllOverrides()
     committed.length = 0
     updated.length = 0
@@ -156,8 +158,9 @@ describe('Corner Pin', () => {
     pointer.dragX = 0.8
     pointer.dragY = 0.85
     ;({ u } = run({ edit: true }))
-    expect(u.u_c2).toEqual([0.8, 0.85])
-    expect(getOverrides('cp')?.get('trX')).toBe(0.8)
+    // Grabbed 0.02 left and 0.03 below the corner: it keeps that offset from the pointer.
+    expect((u.u_c2 as number[]).map((v) => +v.toFixed(6))).toEqual([0.82, 0.88])
+    expect(getOverrides('cp')?.get('trX')).toBeCloseTo(0.82)
     expect(committed).toEqual([])
     pointer.down = false
     ;({ u } = run({ edit: true }))
@@ -196,6 +199,7 @@ describe('Mesh Warp', () => {
   }
   beforeEach(() => {
     resetNodeState()
+    __resetHandleClaimForTest()
     clearAllOverrides()
     committed.length = 0
     updated.length = 0
@@ -216,7 +220,8 @@ describe('Mesh Warp', () => {
     Object.assign(pointer, { presses: 1, down: true, clickX: 0.51, clickY: 0.49, dragX: 0.6, dragY: 0.4 })
     const u = run({ edit: true })
     expect(u.u_active).toBe(4) // the middle of a 3 × 3 grid
-    expect((getOverrides('mw')?.get('points') as number[]).slice(8, 10)).toEqual([0.6, 0.4])
+    // Grabbed a little off the point: it keeps that offset (0.6 − 0.01, 0.4 + 0.01).
+    expect((getOverrides('mw')?.get('points') as number[]).slice(8, 10).map((v) => +v.toFixed(6))).toEqual([0.59, 0.41])
     pointer.down = false
     run({ edit: true })
     await vi.waitFor(() => expect(committed).toEqual(['undo:Move grid point', 'mw.points']))
@@ -241,3 +246,39 @@ describe('Mesh Warp', () => {
     expect(updated[0]).toEqual({ points: homeGrid(4, 4) })
   })
 })
+
+describe('handle drags (review fixes)', () => {
+  const src = Object.assign(document.createElement('canvas'), { width: 400, height: 400 })
+  const pin = (id: string, controls: Record<string, unknown> = { edit: true }) =>
+    cornerPin.executor(makeContext({ source: src }, controls, { nodeId: id })) as Map<string, unknown>
+  beforeEach(() => {
+    resetNodeState()
+    __resetHandleClaimForTest()
+    clearAllOverrides()
+    committed.length = 0
+    Object.assign(pointer, { presses: 0, down: false })
+  })
+
+  it('two Corner Pins in Edit: only the first takes a press', () => {
+    pin('a'); pin('b')
+    Object.assign(pointer, { presses: 1, down: true, clickX: 0.99, clickY: 0.99, dragX: 0.9, dragY: 0.9 })
+    pin('a'); pin('b')
+    expect(getOverrides('a')?.has('trX')).toBe(true)
+    expect(getOverrides('b')).toBeUndefined()
+  })
+
+  it('inside a subflow, a release hands the values to the engine and lets go once they are saved', () => {
+    const id = 'inst/cp'
+    pin(id)
+    Object.assign(pointer, { presses: 1, down: true, clickX: 1, clickY: 1, dragX: 0.7, dragY: 0.6 })
+    pin(id)
+    pointer.down = false
+    const out = pin(id)
+    expect(out.get('_controlUpdates')).toEqual({ trX: 0.7, trY: 0.6 })
+    expect(committed).toEqual([]) // no store commit for a qualified id
+    expect(getOverrides(id)?.get('trX')).toBe(0.7) // held until the subflow has it
+    pin(id, { edit: true, trX: 0.7, trY: 0.6 })
+    expect(getOverrides(id)?.has('trX')).toBeFalsy()
+  })
+})
+

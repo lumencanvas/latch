@@ -65,7 +65,10 @@ describe('Particles 3D', () => {
     const rig = particleRigs.get('px')!
     const sysFreed = vi.spyOn(rig.system!, 'dispose')
     const matFreed = vi.spyOn(rig.material, 'dispose')
+    expect(rig.batch.batches.length).toBeGreaterThan(0)
+    const batchFreed = rig.batch.batches.map((b) => vi.spyOn(b, 'dispose'))
     resetNodeState()
+    for (const f of batchFreed) expect(f).toHaveBeenCalled()
     expect(sysFreed).toHaveBeenCalled()
     expect(matFreed).toHaveBeenCalled()
   })

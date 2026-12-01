@@ -240,3 +240,13 @@ describe('workbench strip controls: rhythm, delay, macros', () => {
   })
 })
 
+describe('what the outputs report', () => {
+  it('Step and Bar follow what is heard, not the scheduler running ahead', async () => {
+    configureWorkstation('w', cfg([t('bass', 'b', { sound: 'va' })]))
+    await flush()
+    ticks(20) // scheduled ahead: bar 1, step 3 (ticks at t = 0 … 19)
+    expect(readWorkstation('w', 5.5)).toMatchObject({ step: 5, barIndex: 0 })
+    expect(readWorkstation('w', 17)).toMatchObject({ step: 1, barIndex: 1 })
+  })
+})
+

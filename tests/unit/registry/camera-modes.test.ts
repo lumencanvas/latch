@@ -80,4 +80,15 @@ describe('Camera 3D modes', () => {
     expect(jolted).not.toEqual(still)
     expect(at(c!)).toEqual(still)
   })
+
+  it('a bigger Shake amount jolts harder (not capped at 1)', () => {
+    const still = at(run({ mode: 'fixed' }))
+    const away = (amount: number) => {
+      resetNodeState()
+      const p = at(run({ mode: 'fixed', shakeAmount: amount }, { shake: TRIGGER }, 1 / 60))
+      return Math.hypot(...p.map((v, i) => v - still[i]))
+    }
+    expect(away(4)).toBeGreaterThan(away(1) * 2)
+  })
 })
+

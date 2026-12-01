@@ -69,6 +69,10 @@ interface Rec {
   render: Cursor | null
   /** When each track last played (its latest few scheduled times), for its light. */
   trackHits: Map<string, number[]>
+  /** Positions scheduled ahead, with when they sound: the outputs report the one heard. */
+  positions: Array<{ bar: number; step: number; t: number }>
+  /** The position heard last. */
+  heard: { bar: number; step: number }
 }
 
 const recs = new Map<string, Rec>()
@@ -87,6 +91,8 @@ const newRec = (): Rec => ({
   gen: -1, b: null, booting: false, error: null, sounds: '', voices: new Map(), unsub: null, pieceKey: '', piece: null,
   cfg: null, cycle: 0, bar: 0, step: 0, pending: [], wired: false, lastBass: 0, lastLead: 0, render: null,
   trackHits: new Map(),
+  positions: [],
+  heard: { bar: 0, step: 0 },
 })
 
 function errText(e: unknown): string {
@@ -275,6 +281,10 @@ function tick(rec: Rec, t: number): void {
     })
   }
   if (rec.pending.length > 256) rec.pending.splice(0, rec.pending.length - 256)
+  if (!rendering) {
+    rec.positions.push({ bar: cur.bar, step: s, t })
+    if (rec.positions.length > 64) rec.positions.splice(0, rec.positions.length - 64)
+  }
   // Advance: 16 steps a bar, then the next bar of the form; a new cycle varies the details.
   if (++cur.step >= 16) {
     cur.step = 0
@@ -339,6 +349,7 @@ function startClock(rec: Rec, b: Bellows): void {
   if (rec.unsub || !rec.piece) return
   setTempo(b, rec.piece.bpm, rec.piece.swing)
   rec.step = 0
+  rec.positions = []
   rec.unsub = b.clock.at('16n', (t) => tick(rec, t))
   try { b.start() } catch { /* already running */ }
 }
@@ -356,6 +367,8 @@ export function configureWorkstation(nodeId: string, cfg: WorkstationConfig): vo
     rec.pieceKey = pieceKey
     rec.cycle = 0
     rec.bar = 0
+    rec.positions = []
+    rec.heard = { bar: 0, step: 0 }
     rec.piece = compose(cfg.seed, cfg, 0)
     if (rec.b && rec.unsub) setTempo(rec.b, rec.piece.bpm, rec.piece.swing)
   }
@@ -400,9 +413,15 @@ export function readWorkstation(nodeId: string, now: number) {
     if (h.part === 'bass') rec.lastBass = h.midi
     if (h.part === 'lead') rec.lastLead = h.midi
   }
-  // The clock runs ahead of the speakers, so report the bar that is audible, not scheduled.
-  const bar = rec.piece.bars[rec.bar]
-  return { due, piece: rec.piece, bar, barIndex: rec.bar, lastBass: rec.lastBass, lastLead: rec.lastLead, cycle: rec.cycle, playing: !!rec.unsub, error: rec.error, trackHits: rec.trackHits, step: rec.step }
+  // The clock runs ahead of the speakers: report the position being heard, not the one scheduled.
+  let k = -1
+  for (let i = 0; i < rec.positions.length && rec.positions[i].t <= now; i++) k = i
+  if (k >= 0) {
+    rec.heard = { bar: rec.positions[k].bar, step: rec.positions[k].step }
+    rec.positions.splice(0, k + 1)
+  }
+  const bar = rec.piece.bars[rec.heard.bar] ?? rec.piece.bars[0]
+  return { due, piece: rec.piece, bar, barIndex: rec.heard.bar, lastBass: rec.lastBass, lastLead: rec.lastLead, cycle: rec.cycle, playing: !!rec.unsub, error: rec.error, trackHits: rec.trackHits, step: rec.heard.step }
 }
 
 function retire(id: string, rec: Rec, releaseSeconds: number): void {

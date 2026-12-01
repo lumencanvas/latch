@@ -200,3 +200,15 @@ describe('gltf-loader', () => {
     expect(model.scale.x).toBe(2)
   })
 })
+
+describe('model disposal', () => {
+  it("frees a loaded model's textures with its materials", async () => {
+    const { disposeGLTFGroup } = await import('@/registry/3d/shared')
+    const map = new THREE.Texture()
+    const freed = vi.spyOn(map, 'dispose')
+    const g = new THREE.Group()
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map })))
+    disposeGLTFGroup(g)
+    expect(freed).toHaveBeenCalled()
+  })
+})

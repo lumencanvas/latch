@@ -54,4 +54,18 @@ describe('Pick 3D', () => {
   it('with nothing wired it reports no hit', () => {
     expect(run({}).get('hit')).toBe(false)
   })
+
+  it("doesn't hit the grid, particle batches or anything marked noPick", () => {
+    const { scene, camera } = world()
+    scene.children.forEach((c) => (c.userData.noPick = true)) // the box too: nothing pickable left
+    const grid = new THREE.GridHelper(10, 10)
+    grid.rotation.x = Math.PI / 2 // facing the camera, right in the ray's path
+    scene.add(grid)
+    const batch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial())
+    batch.type = 'VFXBatch'
+    batch.position.z = 1
+    scene.add(batch)
+    expect(run({ scene, camera, x: 0.5, y: 0.5 }).get('hit')).not.toBe(true)
+  })
 })
+

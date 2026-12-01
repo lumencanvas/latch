@@ -70,8 +70,13 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   camera.updateMatrixWorld()
   raycaster.setFromCamera(new THREE.Vector2(x * 2 - 1, y * 2 - 1), camera)
   // Nearest visible object (a hidden parent hides its children; lights and helpers aren't hit).
-  const visible = (o: THREE.Object3D | null): boolean => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true }
-  const hit = raycaster.intersectObjects(scene.children, true).find((h) => visible(h.object))
+  // Not pickable: helpers (the grid, axes), particle batches (an invisible plane at the emitter),
+  // or anything marked `userData.noPick`.
+  const pickable = (o: THREE.Object3D | null): boolean => {
+    for (let p = o; p; p = p.parent) if (!p.visible || p.userData?.noPick || p.type.endsWith('Helper')) return false
+    return o!.type !== 'VFXBatch'
+  }
+  const hit = raycaster.intersectObjects(scene.children, true).find((h) => pickable(h.object))
   const object = hit?.object ?? null
   if (object !== st.last) { st.last = object; out.set('changed', TRIGGER) }
   if (!hit) return out

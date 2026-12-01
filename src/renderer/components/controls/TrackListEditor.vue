@@ -5,7 +5,7 @@
  * plays; More opens pan, octave, density and reverb. Up to MAX_TRACKS, added and removed here.
  * On the canvas the strips are compact (More is per strip); the panel opens them all.
  */
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { ENGINE_LABELS, ENGINES, PRESETS, paramDefault } from '@/registry/audio/bellows-instrument/engineParams'
 import { euclid, styleOf } from '@/services/audio/workstation/composer'
@@ -21,6 +21,8 @@ const props = defineProps<{
   styleId: string
   /** Canvas node: details fold away per strip. */
   compact?: boolean
+  /** The Tracks input is wired: these strips don't play, so they can't be edited. */
+  wired?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: Track[]] }>()
 
@@ -116,9 +118,22 @@ function setRole(t: Track, role: Role) {
 function setSound(t: Track, sound: string) {
   patch(t, { sound, macros: {} })
 }
+const root = ref<HTMLElement | null>(null)
 function remove(t: Track) {
   if (props.modelValue.length <= 1) return
+  const i = props.modelValue.findIndex((x) => x.id === t.id)
   emit('update:modelValue', props.modelValue.filter((x) => x.id !== t.id))
+  // Focus goes to the strip that took its place (or the one before), not off the page.
+  void nextTick(() => {
+    const roles = root.value?.querySelectorAll<HTMLSelectElement>('select.role') ?? []
+    roles[Math.min(i, roles.length - 1)]?.focus()
+  })
+}
+/** Delete or Backspace on a macro puts the instrument's own value back (the keyboard's double-click). */
+function onMacroKey(t: Track, m: Macro, e: KeyboardEvent) {
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return
+  e.preventDefault()
+  clearMacro(t, m)
 }
 const addRole = ref<Role>('lead')
 function add() {
@@ -133,286 +148,302 @@ const name = (t: Track) => trackName(props.modelValue, t)
 
 <template>
   <div
+    ref="root"
     class="tracks nodrag"
-    :class="{ compact }"
+    :class="{ compact, wired }"
   >
-    <div
-      v-for="(t, i) in modelValue"
-      :key="t.id"
-      class="strip"
-      :class="{ muted: t.mute, soloed: t.solo }"
-      role="group"
-      :aria-label="`${name(t)} track`"
+    <p
+      v-if="wired"
+      class="wired-note"
+      role="note"
     >
-      <div class="strip-top">
-        <span
-          class="lamp"
-          :style="{ opacity: 0.15 + 0.85 * (activity[i] ?? 0) }"
-          aria-hidden="true"
-        />
-        <select
-          class="role"
-          :value="t.role"
-          :aria-label="`${name(t)}: role`"
-          @change="setRole(t, ($event.target as HTMLSelectElement).value as Role)"
-        >
-          <option
-            v-for="r in ROLES"
-            :key="r.id"
-            :value="r.id"
+      The band comes from the Tracks input; unwire it to edit these.
+    </p>
+    <fieldset
+      class="strips"
+      :disabled="wired"
+    >
+      <div
+        v-for="(t, i) in modelValue"
+        :key="t.id"
+        class="strip"
+        :class="{ muted: t.mute, soloed: t.solo }"
+        role="group"
+        :aria-label="`${name(t)} track`"
+      >
+        <div class="strip-top">
+          <span
+            class="lamp"
+            :style="{ opacity: wired ? 0.15 : 0.15 + 0.85 * (activity[i] ?? 0) }"
+            aria-hidden="true"
+          />
+          <select
+            class="role"
+            :value="t.role"
+            :aria-label="`${name(t)}: role`"
+            @change="setRole(t, ($event.target as HTMLSelectElement).value as Role)"
           >
-            {{ r.label }}
-          </option>
-        </select>
-        <select
-          class="sound"
-          :value="t.sound"
-          :aria-label="`${name(t)}: instrument`"
-          @change="setSound(t, ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">
-            Style: {{ styleChoice(t) }}
-          </option>
-          <template v-if="t.role === 'drums'">
             <option
-              v-for="d in DRUM_SOUNDS"
-              :key="d.id"
-              :value="d.id"
+              v-for="r in ROLES"
+              :key="r.id"
+              :value="r.id"
             >
-              {{ d.label }}
+              {{ r.label }}
             </option>
-          </template>
-          <template v-else>
-            <optgroup
-              v-for="f in families"
-              :key="f.label"
-              :label="f.label"
-            >
+          </select>
+          <select
+            class="sound"
+            :value="t.sound"
+            :aria-label="`${name(t)}: instrument`"
+            @change="setSound(t, ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">
+              Style: {{ styleChoice(t) }}
+            </option>
+            <template v-if="t.role === 'drums'">
               <option
-                v-for="p in f.items"
-                :key="p.id"
-                :value="p.id"
+                v-for="d in DRUM_SOUNDS"
+                :key="d.id"
+                :value="d.id"
               >
-                {{ p.label }}
+                {{ d.label }}
               </option>
-            </optgroup>
-            <optgroup label="Engines">
-              <option
-                v-for="e in engines"
-                :key="e.id"
-                :value="e.id"
+            </template>
+            <template v-else>
+              <optgroup
+                v-for="f in families"
+                :key="f.label"
+                :label="f.label"
               >
-                {{ e.label }}
-              </option>
-            </optgroup>
-          </template>
-        </select>
-        <button
-          type="button"
-          class="ms"
-          :class="{ lit: t.mute }"
-          :aria-pressed="t.mute"
-          :aria-label="`Mute ${name(t)}`"
-          title="Mute"
-          @click="patch(t, { mute: !t.mute })"
-        >
-          M
-        </button>
-        <button
-          type="button"
-          class="ms solo"
-          :class="{ lit: t.solo }"
-          :aria-pressed="t.solo"
-          :aria-label="`Solo ${name(t)}`"
-          title="Solo"
-          @click="patch(t, { solo: !t.solo })"
-        >
-          S
-        </button>
-        <button
-          v-if="compact"
-          type="button"
-          class="more"
-          :aria-expanded="isOpen(t)"
-          :aria-label="`More for ${name(t)}`"
-          title="Pan, octave, density, reverb"
-          @click="toggleOpen(t)"
-        >
-          {{ isOpen(t) ? '▾' : '▸' }}
-        </button>
-        <button
-          type="button"
-          class="remove"
-          :disabled="modelValue.length <= 1"
-          :aria-label="`Remove ${name(t)}`"
-          title="Remove track"
-          @click="remove(t)"
-        >
-          ×
-        </button>
-      </div>
-      <div
-        v-if="t.hits > 0"
-        class="pattern"
-        aria-hidden="true"
-      >
-        <i
-          v-for="(on, k) in patternOf(t)"
-          :key="k"
-          :class="{ on: !!on, now: k === nowStep }"
-        />
-      </div>
-      <label class="fader">
-        <span>Level</span>
-        <input
-          type="range"
-          min="0"
-          max="1.5"
-          step="0.01"
-          :value="t.level"
-          :aria-label="`${name(t)} level`"
-          @input="patch(t, { level: num($event) })"
-        >
-        <output>{{ Math.round(t.level * 100) }}</output>
-      </label>
-      <div
-        v-if="isOpen(t)"
-        class="details"
-      >
-        <div
-          class="rhythm"
-          role="group"
-          :aria-label="`${name(t)} rhythm`"
-        >
-          <span>{{ t.role === 'drums' ? 'Hat hits' : 'Hits' }}</span>
+                <option
+                  v-for="p in f.items"
+                  :key="p.id"
+                  :value="p.id"
+                >
+                  {{ p.label }}
+                </option>
+              </optgroup>
+              <optgroup label="Engines">
+                <option
+                  v-for="e in engines"
+                  :key="e.id"
+                  :value="e.id"
+                >
+                  {{ e.label }}
+                </option>
+              </optgroup>
+            </template>
+          </select>
           <button
             type="button"
-            :aria-label="`Fewer hits for ${name(t)}`"
-            :disabled="t.hits <= 0"
-            @click="setHits(t, t.hits - 1)"
+            class="ms"
+            :class="{ lit: t.mute }"
+            :aria-pressed="t.mute"
+            :aria-label="`Mute ${name(t)}`"
+            title="Mute"
+            @click="patch(t, { mute: !t.mute })"
           >
-            −
+            M
           </button>
-          <output :title="t.hits ? 'Hits spread evenly over the bar' : 'The song\'s own rhythm'">{{ t.hits || 'Song' }}</output>
           <button
             type="button"
-            :aria-label="`More hits for ${name(t)}`"
-            :disabled="t.hits >= 16"
-            @click="setHits(t, t.hits + 1)"
+            class="ms solo"
+            :class="{ lit: t.solo }"
+            :aria-pressed="t.solo"
+            :aria-label="`Solo ${name(t)}`"
+            title="Solo"
+            @click="patch(t, { solo: !t.solo })"
           >
-            +
+            S
           </button>
-          <span>Rotate</span>
           <button
+            v-if="compact"
             type="button"
-            :aria-label="`Rotate ${name(t)} back`"
-            :disabled="t.hits <= 0"
-            @click="setRot(t, t.rot - 1)"
+            class="more"
+            :aria-expanded="isOpen(t)"
+            :aria-label="`More for ${name(t)}`"
+            title="Pan, octave, density, reverb"
+            @click="toggleOpen(t)"
           >
-            −
+            {{ isOpen(t) ? '▾' : '▸' }}
           </button>
-          <output>{{ t.rot }}</output>
           <button
             type="button"
-            :aria-label="`Rotate ${name(t)} on`"
-            :disabled="t.hits <= 0"
-            @click="setRot(t, t.rot + 1)"
+            class="remove"
+            :disabled="modelValue.length <= 1"
+            :aria-label="`Remove ${name(t)}`"
+            title="Remove track"
+            @click="remove(t)"
           >
-            +
+            ×
           </button>
         </div>
-        <label class="fader">
-          <span>Pan</span>
-          <input
-            type="range"
-            min="-1"
-            max="1"
-            step="0.01"
-            :value="t.pan"
-            :aria-label="`${name(t)} pan`"
-            @input="patch(t, { pan: num($event) })"
-            @dblclick="patch(t, { pan: 0 })"
-          >
-          <output>{{ t.pan === 0 ? 'C' : (t.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(t.pan) * 100) }}</output>
-        </label>
-        <label
-          v-if="t.role !== 'drums'"
-          class="fader"
+        <div
+          v-if="t.hits > 0"
+          class="pattern"
+          aria-hidden="true"
         >
-          <span>Octave</span>
-          <input
-            type="range"
-            min="-2"
-            max="2"
-            step="1"
-            :value="t.octave"
-            :aria-label="`${name(t)} octave`"
-            @input="patch(t, { octave: num($event) })"
-          >
-          <output>{{ t.octave > 0 ? `+${t.octave}` : t.octave }}</output>
-        </label>
+          <i
+            v-for="(on, k) in patternOf(t)"
+            :key="k"
+            :class="{ on: !!on, now: k === nowStep }"
+          />
+        </div>
         <label class="fader">
-          <span>Density</span>
+          <span>Level</span>
           <input
             type="range"
             min="0"
-            max="1"
-            step="0.05"
-            :value="t.density"
-            :aria-label="`${name(t)} density: share of its notes played`"
-            @input="patch(t, { density: num($event) })"
-          >
-          <output>{{ Math.round(t.density * 100) }}%</output>
-        </label>
-        <label class="fader">
-          <span>Reverb</span>
-          <input
-            type="range"
-            min="0"
-            max="1"
+            max="1.5"
             step="0.01"
-            :value="t.reverb"
-            :aria-label="`${name(t)} reverb send`"
-            @input="patch(t, { reverb: num($event) })"
+            :value="t.level"
+            :aria-label="`${name(t)} level`"
+            @input="patch(t, { level: num($event) })"
           >
-          <output>{{ Math.round(t.reverb * 100) }}</output>
+          <output>{{ Math.round(t.level * 100) }}</output>
         </label>
-        <label class="fader">
-          <span>Delay</span>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            :value="t.delay"
-            :aria-label="`${name(t)} delay send`"
-            @input="patch(t, { delay: num($event) })"
-          >
-          <output>{{ Math.round(t.delay * 100) }}</output>
-        </label>
-        <label
-          v-for="m in macrosOf(t)"
-          :key="m.key"
-          class="fader macro"
-          :title="`${m.label}: double-click to put back the instrument's own`"
+        <div
+          v-if="isOpen(t)"
+          class="details"
         >
-          <span>{{ m.label }}</span>
-          <input
-            type="range"
-            :min="m.min"
-            :max="m.max"
-            :step="(m.max - m.min) / 100"
-            :value="macroValue(t, m)"
-            :aria-label="`${name(t)} ${m.label}`"
-            @input="setMacro(t, m, num($event))"
-            @dblclick="clearMacro(t, m)"
+          <div
+            class="rhythm"
+            role="group"
+            :aria-label="`${name(t)} rhythm`"
           >
-          <output>{{ macroText(t, m) }}</output>
-        </label>
+            <span>{{ t.role === 'drums' ? 'Hat hits' : 'Hits' }}</span>
+            <button
+              type="button"
+              :aria-label="`Fewer hits for ${name(t)}`"
+              :disabled="t.hits <= 0"
+              @click="setHits(t, t.hits - 1)"
+            >
+              −
+            </button>
+            <output :title="t.hits ? 'Hits spread evenly over the bar' : 'The song\'s own rhythm'">{{ t.hits || 'Song' }}</output>
+            <button
+              type="button"
+              :aria-label="`More hits for ${name(t)}`"
+              :disabled="t.hits >= 16"
+              @click="setHits(t, t.hits + 1)"
+            >
+              +
+            </button>
+            <span>Rotate</span>
+            <button
+              type="button"
+              :aria-label="`Rotate ${name(t)} back`"
+              :disabled="t.hits <= 0"
+              @click="setRot(t, t.rot - 1)"
+            >
+              −
+            </button>
+            <output>{{ t.rot }}</output>
+            <button
+              type="button"
+              :aria-label="`Rotate ${name(t)} on`"
+              :disabled="t.hits <= 0"
+              @click="setRot(t, t.rot + 1)"
+            >
+              +
+            </button>
+          </div>
+          <label class="fader">
+            <span>Pan</span>
+            <input
+              type="range"
+              min="-1"
+              max="1"
+              step="0.01"
+              :value="t.pan"
+              :aria-label="`${name(t)} pan`"
+              @input="patch(t, { pan: num($event) })"
+              @dblclick="patch(t, { pan: 0 })"
+            >
+            <output>{{ t.pan === 0 ? 'C' : (t.pan < 0 ? 'L' : 'R') + Math.round(Math.abs(t.pan) * 100) }}</output>
+          </label>
+          <label
+            v-if="t.role !== 'drums'"
+            class="fader"
+          >
+            <span>Octave</span>
+            <input
+              type="range"
+              min="-2"
+              max="2"
+              step="1"
+              :value="t.octave"
+              :aria-label="`${name(t)} octave`"
+              @input="patch(t, { octave: num($event) })"
+            >
+            <output>{{ t.octave > 0 ? `+${t.octave}` : t.octave }}</output>
+          </label>
+          <label class="fader">
+            <span>Density</span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              :value="t.density"
+              :aria-label="`${name(t)} density: share of its notes played`"
+              @input="patch(t, { density: num($event) })"
+            >
+            <output>{{ Math.round(t.density * 100) }}%</output>
+          </label>
+          <label class="fader">
+            <span>Reverb</span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              :value="t.reverb"
+              :aria-label="`${name(t)} reverb send`"
+              @input="patch(t, { reverb: num($event) })"
+            >
+            <output>{{ Math.round(t.reverb * 100) }}</output>
+          </label>
+          <label class="fader">
+            <span>Delay</span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              :value="t.delay"
+              :aria-label="`${name(t)} delay send`"
+              @input="patch(t, { delay: num($event) })"
+            >
+            <output>{{ Math.round(t.delay * 100) }}</output>
+          </label>
+          <label
+            v-for="m in macrosOf(t)"
+            :key="m.key"
+            class="fader macro"
+            :title="`${m.label}: double-click, or Delete, to put back the instrument's own`"
+          >
+            <span>{{ m.label }}</span>
+            <input
+              type="range"
+              :min="m.min"
+              :max="m.max"
+              :step="(m.max - m.min) / 100"
+              :value="macroValue(t, m)"
+              :aria-label="`${name(t)} ${m.label}`"
+              @input="setMacro(t, m, num($event))"
+              @dblclick="clearMacro(t, m)"
+              @keydown="onMacroKey(t, m, $event)"
+            >
+            <output>{{ macroText(t, m) }}</output>
+          </label>
+        </div>
       </div>
-    </div>
-
-    <div class="add-row">
+    </fieldset>
+    <div
+      v-if="!wired"
+      class="add-row"
+    >
       <select
         v-model="addRole"
         aria-label="Role of the new track"
@@ -446,6 +477,25 @@ const name = (t: Track) => trackName(props.modelValue, t)
   gap: var(--space-1);
   min-width: 0;
   font-size: var(--font-size-xs);
+}
+
+.strips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.strips:disabled {
+  opacity: 0.6;
+}
+
+.wired-note {
+  margin: 0;
+  color: var(--color-neutral-600);
 }
 
 .strip {

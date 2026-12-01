@@ -6,7 +6,7 @@ import { getOverrides, setOverride } from '@/engine/overrides'
 import { getThreeShaderRenderer, type ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
 import type { UniformDefinition } from '@/services/visual/ShaderPresets'
 import { gridPoints, homeGrid, resampleGrid, type Grid } from '@/services/output/warp'
-import { commitControls, newHandleDrag, setControlsUndoably, stepHandleDrag, type HandleDrag } from '@/services/output/handleDrag'
+import { finishDrag, newHandleDrag, settleDrag, setControlsUndoably, stepHandleDrag, type HandleDrag } from '@/services/output/handleDrag'
 import { compileFxMaterial, resolveEffectSource } from '../../visual/shared'
 
 /**
@@ -149,6 +149,7 @@ const definition: NodeDefinition = {
 
 const executor = (ctx: ExecutionContext) => {
   const outputs = new Map<string, unknown>()
+  settleDrag(ctx.nodeId, (k) => ctx.controls.get(k))
   const renderer = getThreeShaderRenderer()
   const source = resolveEffectSource(ctx.nodeId, renderer, ctx.inputs.get('source'))
   if (!source) {
@@ -167,7 +168,7 @@ const executor = (ctx: ExecutionContext) => {
     // The grid size changed: the same shape on the new grid, saved once.
     g = resampleGrid(saved as Grid, savedN, savedN, n, n)
     setOverride(ctx.nodeId, 'points', g)
-    commitControls(ctx.nodeId, ['points'], 'Change grid')
+    finishDrag(ctx.nodeId, { points: g }, outputs, 'Change grid')
   } else {
     g = saved as Grid
   }
@@ -185,7 +186,7 @@ const executor = (ctx: ExecutionContext) => {
     g[step.index * 2 + 1] = step.to[1]
     setOverride(ctx.nodeId, 'points', g)
   } else if (step.kind === 'release') {
-    commitControls(ctx.nodeId, ['points'], 'Move grid point')
+    finishDrag(ctx.nodeId, { points: g }, outputs, 'Move grid point')
   }
 
   const packed = new Array<number>(MAX * MAX * 3).fill(0)

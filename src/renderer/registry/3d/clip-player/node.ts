@@ -96,6 +96,10 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     if (rig.action && rig.playing) {
       next.play()
       rig.action.crossFadeTo(next, Math.max(0, ctx.num('fade', 0.3)), false)
+    } else {
+      // Not playing: the old clip may still be held at its end (a one-shot): let it go, or it
+      // would blend into the new one.
+      rig.action?.stop()
     }
     rig.action = next
     rig.clip = clip
@@ -107,6 +111,8 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     const start = ctx.trig('play') || (!rig.started && ctx.bool('autoPlay', true))
     rig.started = true
     if (start) {
+      // Play starts this clip alone: anything still held or fading out stops.
+      for (const c of clips) if (c !== rig.clip) rig.mixer.existingAction(c)?.stop()
       action.reset().play()
       rig.playing = true
     }
