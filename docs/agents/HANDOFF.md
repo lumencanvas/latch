@@ -6,6 +6,29 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-01 (later still): 1.11 characters started (`release-1.11`, local, from release-1.10)
+
+- 9a917b4 **Avatar** + drop-in category **Characters** (parity 6.1; decision 15). `@hackbuild/avatar`
+  0.1.7 + `@pixiv/three-vrm` 3.6.1 (MIT, pinned; all 17 added packages MIT), loaded lazily with the
+  first Avatar. VRM/GLB/glTF/FBX from the library (asset picker) or a URL; expression + amount
+  (input overrides), Hide parts (wardrobe by name), clips handed to Clip Player (put on the root),
+  status and licence readouts (VRM meta via `checkRedistribution`). `services/visual/avatars.ts`:
+  avatars by root `Object3D`; `updateAvatars` runs at the end of each frame (the node state's
+  `endFrame`), so later character nodes override the Avatar's own expression. MMD left out (needs its
+  folder of textures; three-mmd is a beta). 379 nodes, 22 categories.
+- `public/samples/avatar-demo.vrm` ("Boxy", CC0, 43 KB) from `scripts/make-avatar-demo.mjs`: VRM 1.0,
+  17 humanoid bones, a mesh per part (Body, Skin, Shoes, Eyes, Mouth, Hat, Antenna), aa/happy/blink
+  bound to morphs, a spring antenna. `demo.test.ts` loads it through the real libraries (format,
+  bones, Hat part, licence verdict, happy → Smile morph). The package README says no real model had
+  been loaded in a browser before: this is the first; **a real VRoid VRM is still untested** (the
+  maintainer's to try).
+- Chrome (dev, own tab): scratch flow Avatar → Scene 3D → Render 3D → Main Output at 60 fps, status
+  and licence on the node, Happy moved the Smile morph to 1, "hat" hid the Hat, Stop detached the
+  model, no console errors. Scratch flow deleted (store, IndexedDB, and a `deleted` broadcast for
+  the other tab): 50 flows. Note: `flows.deleteFlow` alone leaves the DB row; use the library's path.
+- Next: 6.3 Alive (`@hackbuild/presence`: rest stance, gaze, blink, breath, face), then 6.4 Lip Sync,
+  6.5 Look At, 6.2 Face → Avatar (camera: the maintainer answers permission prompts).
+
 ## 2026-12-01 (1.9.0 shipped): audit, branches moved onto main
 
 Maintainer: "ship it. ultrathink audit then update handoff then continue".

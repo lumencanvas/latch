@@ -18,7 +18,7 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > `v1.9.0`, live on latch.design). `release-1.10` (local, rebased onto main): Timeline and its fixes,
 > the standalone player (cold-reviewed), Start-here steps, Duck; ready for Prepare on the
 > maintainer's word, with `toolchain-vite8` (one commit on top) fast-forwarded in. Next: 1.11
-> characters on `release-1.11`.
+> characters on `release-1.11`: 6.1 Avatar + the Characters category built (9a917b4).
 >
 > **Status (2026-12-01, after 1.9.0's PR):** 1.9.0 is PR #15 (green), waiting for the maintainer to
 > listen to the Workstation. Local `release-1.10`: Timeline (8.2) and its audit fixes, the curve and
