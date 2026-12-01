@@ -18,6 +18,8 @@
   Saved Workstations keep their parts, as tracks. Like the workbench strips, a track can have its
   own rhythm (Hits spread over the bar, Rotate; on Drums, the hats) with a lamp row showing it,
   a delay send in time with the song, and its instrument's own settings (cutoff, damping, decay …).
+- **MIDI mappings with two LATCH tabs open** are applied once, by the tab you used last (they were
+  applied in both, and both saved). The Mappings panel says when another tab has them.
 - **Record motion:** right-click a slider, number or switch → **Record motion**, move it, press Stop;
   the movement loops while the flow plays (the saved value comes back on Stop). Pause, re-record or
   clear it from the same menu; motions are listed in the Mappings panel and saved with the flow.

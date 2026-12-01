@@ -36,6 +36,13 @@ const isPress = (r: BindingRow) => !r.binding.action && (r.binding.source.kind =
     >
       {{ bindings.listening ? 'MIDI: listening to every input.' : 'MIDI: not in use yet. Learn MIDI asks the browser for it.' }}
     </p>
+    <p
+      v-if="!bindings.midiOwnedHere"
+      class="midi-state"
+      role="status"
+    >
+      MIDI mappings are being applied in another LATCH tab (the one used last). Click into this tab to move them here.
+    </p>
 
     <p
       v-if="!rows.length"
