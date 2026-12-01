@@ -8,6 +8,7 @@ import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
 import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
+import { countDocSecrets, replaceDocSecrets } from '@/utils/secretControls'
 import { currentNodeVersion, nodeInitialData, nodeMigrate, savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
@@ -415,6 +416,11 @@ export interface SubflowPort {
   nodeId: string // ID of the SubflowInput/SubflowOutput node inside the subflow
 }
 
+/** Export choices: `secrets: 'remove'` blanks passwords, tokens and keys in the copy. */
+export interface ExportOptions {
+  secrets?: 'keep' | 'remove'
+}
+
 export interface FlowState {
   id: string
   name: string
@@ -654,10 +660,10 @@ export const useFlowsStore = defineStore('flows', {
     },
 
     /** Download one flow as a `.latch.json` file (the format Import and Paste read). */
-    exportFlowFile(flowId: string): void {
+    exportFlowFile(flowId: string, opts: ExportOptions = {}): void {
       const flow = this.flows.find((f) => f.id === flowId)
       if (!flow) return
-      const blob = new Blob([this.exportFlow(flowId)], { type: 'application/json' })
+      const blob = new Blob([this.exportFlow(flowId, opts)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -1079,18 +1085,30 @@ export const useFlowsStore = defineStore('flows', {
      * nested ones too) as a multi-flow file, so it runs where it's opened; any other flow is a
      * single document, as before.
      */
-    exportFlow(flowId?: string): string {
+    exportFlow(flowId?: string, opts: ExportOptions = {}): string {
       const flow = flowId ? this.flows.find((f) => f.id === flowId) : this.activeFlow
       if (!flow) return '{}'
       const getDef = useNodesStore().getDefinition
       const subflows = this.subflowsUsedBy(flow)
-      if (!subflows.length) return fileFormat.serializeDocument(flowStateToDoc(flow, getDef))
+      const docs = [flow, ...subflows].map((f) => flowStateToDoc(f, getDef))
+      // Left out: blank, so whoever opens it types their own (the docs are copies, not the flow).
+      if (opts.secrets === 'remove') for (const d of docs) replaceDocSecrets(d, getDef, '')
+      if (!subflows.length) return fileFormat.serializeDocument(docs[0])
       return fileFormat.serializeExport({
         format: fileFormat.FORMAT,
         formatVersion: fileFormat.FORMAT_VERSION,
         activeFlowId: flow.id,
-        exportedFlows: [flow, ...subflows].map((f) => flowStateToDoc(f, getDef)),
+        exportedFlows: docs,
       })
+    },
+
+    /** How many secrets (passwords, tokens, keys) an export of this flow (or of every flow) would carry. */
+    secretsInExport(flowId: string | null): number {
+      const getDef = useNodesStore().getDefinition
+      const flow = flowId ? this.flows.find((f) => f.id === flowId) : undefined
+      if (flowId && !flow) return 0
+      const all = flow ? [flow, ...this.subflowsUsedBy(flow)] : this.flows
+      return all.reduce((n, f) => n + countDocSecrets(flowStateToDoc(f, getDef), getDef), 0)
     },
 
     /** The subflows a flow runs, nested ones included (each once; never the flow itself). */
@@ -1653,13 +1671,15 @@ export const useFlowsStore = defineStore('flows', {
     /**
      * Export all flows to a JSON file and trigger download
      */
-    exportAllFlows(): void {
+    exportAllFlows(opts: ExportOptions = {}): void {
       const getDef = useNodesStore().getDefinition
+      const docs = this.flows.map((flow) => flowStateToDoc(flow, getDef))
+      if (opts.secrets === 'remove') for (const d of docs) replaceDocSecrets(d, getDef, '')
       const json = fileFormat.serializeExport({
         format: fileFormat.FORMAT,
         formatVersion: fileFormat.FORMAT_VERSION,
         activeFlowId: this.activeFlowId ?? undefined,
-        exportedFlows: this.flows.map((flow) => flowStateToDoc(flow, getDef)),
+        exportedFlows: docs,
       })
       const blob = new Blob([json], { type: 'application/json' })
       const url = URL.createObjectURL(blob)

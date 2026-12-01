@@ -5,6 +5,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { usePersistence } from '@/composables/usePersistence'
 import { useDialogA11y } from '@/composables/useDialogA11y'
+import { copyFlow, exportFlowFile } from '@/services/security/exportSecrets'
 
 const flowsStore = useFlowsStore()
 const uiStore = useUIStore()
@@ -246,19 +247,13 @@ function closeFlowFromMenu() {
 function exportFlowFromMenu() {
   const flowId = contextMenu.value.flowId
   contextMenu.value.visible = false
-  if (flowId) flowsStore.exportFlowFile(flowId)
+  if (flowId) void exportFlowFile(flowId) // asks first when the flow holds secrets
 }
 
 async function copyFlowFromMenu() {
   const flowId = contextMenu.value.flowId
   contextMenu.value.visible = false
-  if (!flowId) return
-  try {
-    await navigator.clipboard.writeText(flowsStore.exportFlow(flowId))
-    uiStore.notify('Flow copied. Paste it into LATCH (⌘V / Ctrl+V) or share the text.', 'success')
-  } catch {
-    uiStore.notify('Could not copy to the clipboard. Use Export Flow instead.', 'error')
-  }
+  if (flowId) await copyFlow(flowId)
 }
 
 function deleteFlowFromMenu() {

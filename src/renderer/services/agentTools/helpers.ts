@@ -1,4 +1,4 @@
-import { isSecretControl } from '@/utils/secretControls'
+import { isSecretControl, replaceDocSecrets, type SecretDoc } from '@/utils/secretControls'
 import type { Node } from '@vue-flow/core'
 import * as THREE from 'three'
 import { useFlowsStore } from '@/stores/flows'
@@ -76,35 +76,12 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
   return out
 }
 
-type RedactableFlow = {
-  nodes?: Array<{ id?: string; type: string; controls?: Record<string, unknown> }>
-  presets?: Record<string, Array<{ values?: Record<string, unknown> }>>
-  scenes?: Array<{ values?: Record<string, Record<string, unknown>> }>
-}
-
 /**
  * Mask secrets in a flow file, in place: a single document or every flow of a multi-flow file (a
  * flow with its subflows), in node controls and in presets and scenes (saved values of controls).
  */
-export function redactDocSecrets(doc: { flow?: RedactableFlow; exportedFlows?: Array<{ flow?: RedactableFlow }> }) {
-  const getDef = useNodesStore().getDefinition
-  const mask = (values: Record<string, unknown> | undefined, type: string | undefined) => {
-    if (!values || typeof values !== 'object') return
-    const def = type ? getDef(type) : undefined
-    for (const key of Object.keys(values)) {
-      const c = def?.controls.find((d) => d.id === key) ?? { id: key }
-      if (isSecretControl(c) && values[key] !== '' && values[key] != null) values[key] = REDACTED_SECRET
-    }
-  }
-  for (const flow of [doc.flow, ...(doc.exportedFlows ?? []).map((d) => d?.flow)]) {
-    if (!flow) continue
-    const typeOf = new Map((flow.nodes ?? []).map((n) => [n.id, n.type]))
-    for (const n of flow.nodes ?? []) mask(n.controls, n.type)
-    for (const [type, list] of Object.entries(flow.presets ?? {})) for (const p of Array.isArray(list) ? list : []) mask(p?.values, type)
-    for (const sc of Array.isArray(flow.scenes) ? flow.scenes : []) {
-      for (const [nodeId, row] of Object.entries(sc?.values ?? {})) mask(row, typeOf.get(nodeId))
-    }
-  }
+export function redactDocSecrets(doc: SecretDoc) {
+  replaceDocSecrets(doc, useNodesStore().getDefinition, REDACTED_SECRET)
 }
 
 /** A node's data shaped the way the editor creates it (label + definition + nodeType). */

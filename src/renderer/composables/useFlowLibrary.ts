@@ -2,6 +2,7 @@ import { useFlowsStore, type ImportReport } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { usePersistence } from '@/composables/usePersistence'
 import * as fileFormat from '@/services/fileFormat'
+import { copyFlow, exportAllFlows, exportFlowFile } from '@/services/security/exportSecrets'
 
 /** True when text is a LATCH flow or project file (what Copy Flow JSON / Export produce). */
 export function looksLikeFlowText(text: string): boolean {
@@ -98,17 +99,12 @@ export function useFlowLibrary() {
   }
 
   async function copyFlowJson(id: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(flows.exportFlow(id))
-      ui.notify('Flow copied. Paste it into LATCH (⌘V / Ctrl+V) or share the text.', 'success')
-    } catch {
-      ui.notify('Could not copy to the clipboard. Use Export Flow instead.', 'error')
-    }
+    await copyFlow(id) // asks first when the flow holds secrets
   }
 
   return {
     importFile, importText, newFlow, openFlow, closeFlow, renameFlow, duplicateFlow, deleteFlow, copyFlowJson,
-    exportFlow: (id: string) => flows.exportFlowFile(id),
-    exportAll: () => flows.exportAllFlows(),
+    exportFlow: (id: string) => exportFlowFile(id),
+    exportAll: () => exportAllFlows(),
   }
 }
