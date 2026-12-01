@@ -401,6 +401,25 @@ export const flowSnippets: FlowSnippet[] = [
 
   // ── 3D ───────────────────────────────────────────────────────────────────────
   {
+    id: 'map-a-surface',
+    name: 'Map a Surface',
+    description: 'Projection mapping: Corner Pin squares a test pattern onto a wall at an angle, with handles you drag on the output, and an Output Window for the projector',
+    category: 'visual',
+    persona: 'Shaders & visuals',
+    relatedNodes: ['corner-pin', 'output-window', 'test-pattern', 'main-output'],
+    nodes: [
+      { id: 'sn-1', type: 'test-pattern', position: { x: 0, y: 0 }, data: {} },
+      { id: 'sn-2', type: 'corner-pin', position: { x: 300, y: 0 }, data: { edit: true, tlX: 0.08, tlY: 0.92, trX: 0.9, trY: 0.85, brX: 0.95, brY: 0.1, blX: 0.05, blY: 0.04 } },
+      { id: 'sn-3', type: 'main-output', position: { x: 600, y: 0 }, data: {} },
+      { id: 'sn-4', type: 'output-window', position: { x: 600, y: 300 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'texture', target: 'sn-2', targetHandle: 'source' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'texture', target: 'sn-3', targetHandle: 'texture' },
+      { id: 'se-3', source: 'sn-2', sourceHandle: 'texture', target: 'sn-4', targetHandle: 'texture' },
+    ],
+  },
+  {
     id: 'spark-fountain-3d',
     name: 'Spark Fountain',
     description: 'Particles 3D throws a jet of glowing sparks that fall back under gravity, with an extra burst on every beat',

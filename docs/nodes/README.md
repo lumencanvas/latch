@@ -22,7 +22,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
 | [Inputs](./inputs.md) | 20 | User-interactive input controls for creating values in LATCH flows. |
-| [Outputs](./outputs.md) | 5 | Final output and display nodes in LATCH. |
+| [Outputs](./outputs.md) | 8 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 23 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
@@ -42,7 +42,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 370 nodes in 21 categories.**
+**Total: 373 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -85,7 +85,10 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 | Node | Description |
 |------|-------------|
+| [Corner Pin](./outputs.md#corner-pin) | Fits an image onto a surface at an angle by moving its four corners: projection mapping. |
+| [Edge Blend](./outputs.md#edge-blend) | Fades the edges where two projectors overlap, so the overlap is no brighter than the rest. |
 | [Main Output](./outputs.md#main-output) | Final output viewer with large preview |
+| [Mesh Warp](./outputs.md#mesh-warp) | Bends an image onto a curved or uneven surface by dragging the points of a grid: projection mapping. |
 | [Output Window](./outputs.md#output-window) | Shows a texture in its own window: on another screen, a projector or a second monitor. |
 | [Record Audio](./outputs.md#record-audio) | Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV. |
 | [Record Video](./outputs.md#record-video) | Records the output (or a wired texture) and the sound to a video file or a PNG sequence. |

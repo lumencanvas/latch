@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 370 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 373 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1147,7 +1147,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
-- **Outputs** (`outputs`): `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
+- **Outputs** (`outputs`): `corner-pin`, `edge-blend`, `file-save`, `main-output`, `mesh-warp`, `output-window`, `record-audio`, `record-video`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `edge`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
@@ -1658,6 +1658,57 @@ A two-dimensional pad that outputs X and Y positions in both raw and normalized 
 
 ## Outputs nodes (`outputs`)
 
+### `corner-pin` (Corner Pin)
+
+Moves the four corners of an image so it lands square on a surface the projector hits at an angle: a wall, a box face, a screen hung crooked. Put it last before an Output Window on the projector, turn on Edit, and drag the round handles on the projected image itself (or on Main Output's preview) until the edges meet the surface. The corners are saved with the flow; Reset corners puts them back. Outside the four corners the output is black.
+
+- Inputs:
+  - `source` texture
+- Outputs:
+  - `texture` texture
+- Controls:
+  - `edit` (toggle; default `false`): Show handles on the output and drag them there to move the corners
+  - `blX` (number; default `0`; -1 to 2): 0 is the left edge of the output, 1 the right
+  - `blY` (number; default `0`; -1 to 2): 0 is the bottom of the output, 1 the top
+  - `brX` (number; default `1`; -1 to 2): 0 is the left edge of the output, 1 the right
+  - `brY` (number; default `0`; -1 to 2): 0 is the bottom of the output, 1 the top
+  - `trX` (number; default `1`; -1 to 2): 0 is the left edge of the output, 1 the right
+  - `trY` (number; default `1`; -1 to 2): 0 is the bottom of the output, 1 the top
+  - `tlX` (number; default `0`; -1 to 2): 0 is the left edge of the output, 1 the right
+  - `tlY` (number; default `1`; -1 to 2): 0 is the bottom of the output, 1 the top
+- Tips:
+  - Keep Corner Pin as the last node before the output: the handles land where you drag only when its image fills the window.
+  - Turn Edit off before the show; the grid and handles are drawn into the image itself.
+  - One Corner Pin per surface: feed several from the same source, Blend them together, and send that to the projector.
+  - The corners can be typed in too, from 0 to 1 across and up the output.
+
+### `edge-blend` (Edge Blend)
+
+Two projectors side by side are overlapped a little so there is no seam, but where they overlap the light adds up into a bright band. Edge Blend fades each projector's image across the overlap so the two add up to even brightness. Set the width of the overlap on the edges that overlap (Right on the left projector, Left on the right one), as a share of the image. Curve sets how soft the fade is, and Gamma matches the projectors.
+
+- Inputs:
+  - `source` texture
+  - `u_left` number
+  - `u_right` number
+  - `u_top` number
+  - `u_bottom` number
+  - `u_curve` number
+  - `u_gamma` number
+- Outputs:
+  - `texture` texture
+- Controls:
+  - `u_left` (slider; default `0`; 0 to 0.5)
+  - `u_right` (slider; default `0.15`; 0 to 0.5)
+  - `u_top` (slider; default `0`; 0 to 0.5)
+  - `u_bottom` (slider; default `0`; 0 to 0.5)
+  - `u_curve` (slider; default `2`; 1 to 6)
+  - `u_gamma` (slider; default `2.2`; 1 to 3)
+- Tips:
+  - Send the left half of the picture (Crop FX) through an Edge Blend with Right set, the right half through one with Left set, each to its own Output Window.
+  - The overlap on both projectors must be the same width for the light to add up evenly.
+  - If the overlap still looks bright, raise Gamma a little; if it looks dark, lower it.
+  - Put Corner Pin after it to line the overlaps up on the wall.
+
 ### `file-save` (Save File)
 
 Writes Data to a file each time Save fires. Press Choose file… once to pick where (it saves there straight away), and every Save after writes that same file in place, in Chrome, Edge and the desktop app; there, Save does nothing until a file is chosen. In browsers that can't write files (Firefox, Safari), each Save downloads a copy instead. Text is written as text, bytes as bytes, anything else as JSON.
@@ -1693,6 +1744,22 @@ Displays the final texture output as a large preview. Use this as the terminal n
   - Connect a blend node before this to layer multiple texture sources together.
   - Drag or touch the preview to steer shaders: it feeds iMouse in Shadertoy's format. Move the node by its header.
   - Under the preview: record, keep the screen awake, Fullscreen (the output alone, Esc to leave) and Perform (the output beside the Control Panel, fullscreen, Esc to return).
+
+### `mesh-warp` (Mesh Warp)
+
+Lays a grid over the image and lets you drag its points, so the picture bends to fit a curved or uneven surface: a column, a corner, a dome, a sculpture. Put it last before an Output Window on the projector, turn on Edit, and drag the round handles on the projected image itself (or on Main Output's preview). Grid sets how many points there are along each side; changing it keeps the shape you have made. The points are saved with the flow; Reset grid flattens it again.
+
+- Inputs:
+  - `source` texture
+- Outputs:
+  - `texture` texture
+- Controls:
+  - `edit` (toggle; default `false`): Show the grid on the output and drag its points there
+  - `grid` (select; default `3`; one of `2` (2 × 2), `3` (3 × 3), `4` (4 × 4), `5` (5 × 5)): Points along each side; changing it keeps the shape
+- Tips:
+  - Start with Corner Pin to square the image up, then a Mesh Warp after it for the curves.
+  - Fewer points bend more smoothly; add more only where the surface needs them.
+  - Turn Edit off before the show; the grid and handles are drawn into the image itself.
 
 ### `output-window` (Output Window)
 

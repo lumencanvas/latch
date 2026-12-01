@@ -7,7 +7,10 @@
   looping, crossfades between clips, and Done at the end.
 - **New node: Particles 3D** (three.quarks): sparks, embers, smoke, snow and fountains, with Burst
   for beats and Gravity that stays down when the emitter is turned. New example: **Spark Fountain**.
-  370 nodes.
+- **Projection mapping:** new nodes **Corner Pin** (four corners), **Mesh Warp** (a grid of points,
+  for curved surfaces) and **Edge Blend** (soft edges where projectors overlap). Turn on Edit and drag
+  the handles on the projected image itself, in an Output Window or on Main Output; each drag is one
+  undo step. New example: **Map a Surface**. 373 nodes.
 - **Camera 3D modes:** Orbit (around Target by Yaw, Pitch and Distance, with Auto-rotate for a
   turntable), Follow (trails behind a wired object, turning with it), First person (from Position by
   Yaw and Pitch), and a Shake trigger that jolts the view and dies away. Fixed is still the default,

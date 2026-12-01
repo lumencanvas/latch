@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 370 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 373 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -51,8 +51,11 @@ the full reference.
 
 ### Outputs
 
+- `corner-pin`: Fits an image onto a surface at an angle by moving its four corners: projection mapping.
+- `edge-blend`: Fades the edges where two projectors overlap, so the overlap is no brighter than the rest.
 - `file-save`: Saves data to a file: in place, to a file you chose, or as a download.
 - `main-output`: Final output viewer with large preview
+- `mesh-warp`: Bends an image onto a curved or uneven surface by dragging the points of a grid: projection mapping.
 - `output-window`: Shows a texture in its own window: on another screen, a projector or a second monitor.
 - `record-audio`: Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV.
 - `record-video`: Records the output (or a wired texture) and the sound to a video file or a PNG sequence.
