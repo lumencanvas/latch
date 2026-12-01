@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.9.0: subflows run, Replicator, 3D for creative coders, projection mapping, Workstation tracks, record motion; 376 nodes
+
 - **3D Model** (was GLTF Loader) also opens OBJ, FBX and USD/USDZ files, and keeps a model's
   animations, listed in Clips. **New node: Clip Player** plays them: by name or number, with speed,
   looping, crossfades between clips, and Done at the end.
