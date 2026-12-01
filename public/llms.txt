@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 362 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 364 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -73,6 +73,7 @@ the full reference.
 - `metronome`: Musical tempo source with beats and bars
 - `midi-clock`: Follows the tempo and transport of a DAW or drum machine over MIDI, or sends them.
 - `progression`: Clock-driven, voice-led diatonic chord progression (bellowsjs)
+- `ramp`: A value that climbs from From to To: over and over at a rate (a phasor), or once over a duration when started.
 - `repeat`: Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each.
 - `scale-quantize`: Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory)
 - `schedule`: Fires at set times: every day at a time, at sunrise or sunset, or on a cron pattern.
@@ -125,6 +126,7 @@ the full reference.
 - `compare`: Compare two values
 - `default-value`: Return input value, or default if null/undefined/empty
 - `dispatch`: Route to outputs based on multiple conditions
+- `edge`: Fires when a value crosses a threshold: on the way up, on the way down, or both.
 - `equals`: Type-agnostic equality comparison
 - `gate`: Pass or block value
 - `in-range`: Check if number is within a range

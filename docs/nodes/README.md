@@ -23,9 +23,9 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
 | [Inputs](./inputs.md) | 20 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 5 | Final output and display nodes in LATCH. |
-| [Timing](./timing.md) | 22 | Time-based nodes, oscillators, and clock sources in LATCH. |
+| [Timing](./timing.md) | 23 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
-| [Logic](./logic.md) | 22 | Boolean and conditional logic operations in LATCH. |
+| [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
@@ -42,7 +42,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 362 nodes in 21 categories.**
+**Total: 364 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -109,6 +109,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Metronome](./timing.md#metronome) | Musical tempo source with beats and bars |
 | [MIDI Clock](./timing.md#midi-clock) | Follows the tempo and transport of a DAW or drum machine over MIDI, or sends them. |
 | [Progression](./timing.md#progression) | Clock-driven, voice-led diatonic chord progression (bellowsjs) |
+| [Ramp](./timing.md#ramp) | A value that climbs from From to To: over and over at a rate (a phasor), or once over a duration when started. |
 | [Repeat](./timing.md#repeat) | Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each. |
 | [Scale Quantize](./timing.md#scale-quantize) | Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory) |
 | [Schedule](./timing.md#schedule) | Fires at set times: every day at a time, at sunrise or sunset, or on a cron pattern. |
@@ -165,6 +166,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Compare](./logic.md#compare) | Compare two values |
 | [Default](./logic.md#default) | Return input value, or default if null/undefined/empty |
 | [Dispatch](./logic.md#dispatch) | Route to outputs based on multiple conditions |
+| [Edge](./logic.md#edge) | Fires when a value crosses a threshold: on the way up, on the way down, or both. |
 | [Equals](./logic.md#equals) | Type-agnostic equality comparison |
 | [Gate](./logic.md#gate) | Pass or block value |
 | [In Range](./logic.md#in-range) | Check if number is within a range |

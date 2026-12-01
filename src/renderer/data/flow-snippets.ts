@@ -102,6 +102,27 @@ export const flowSnippets: FlowSnippet[] = [
     ],
   },
   {
+    id: 'ramp-laps',
+    name: 'Laps',
+    description: 'A Ramp climbs 0 to 1 every two seconds; an Edge fires each time it passes 0.9, and a Counter counts the laps',
+    category: 'logic',
+    persona: 'Start here',
+    relatedNodes: ['ramp', 'edge', 'counter', 'monitor'],
+    nodes: [
+      { id: 'sn-1', type: 'ramp', position: { x: 0, y: 0 }, data: { mode: 'loop', rate: 0.5 } },
+      { id: 'sn-2', type: 'edge', position: { x: 300, y: 0 }, data: { direction: 'rising', threshold: 0.9 } },
+      { id: 'sn-3', type: 'counter', position: { x: 600, y: 0 }, data: {} },
+      { id: 'sn-4', type: 'monitor', position: { x: 900, y: 0 }, data: { label: 'Laps' } },
+      { id: 'sn-5', type: 'monitor', position: { x: 300, y: 260 }, data: { label: 'Ramp' } },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'value', target: 'sn-2', targetHandle: 'value' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'rising', target: 'sn-3', targetHandle: 'increment' },
+      { id: 'se-3', source: 'sn-3', sourceHandle: 'count', target: 'sn-4', targetHandle: 'value' },
+      { id: 'se-4', source: 'sn-1', sourceHandle: 'value', target: 'sn-5', targetHandle: 'value' },
+    ],
+  },
+  {
     id: 'value-threshold',
     name: 'Threshold Switch',
     description: 'Drag the slider: a Compare decides whether the Switch passes the value or a fallback 0',

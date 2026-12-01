@@ -768,6 +768,61 @@ Generates a full harmonic progression and walks it one bar per clock trigger, em
 
 ---
 
+## Ramp
+
+A value that climbs from From to To: over and over at a rate (a phasor), or once over a duration when started.
+
+### Info
+
+Gives a value that climbs steadily from From to To. In Loop it starts over at the top, at Rate cycles a second: a phasor, the clock behind sequencers, scanning and rotation. In Once it climbs one time, over Duration seconds, when Start fires, then holds at To and fires Done: fades, wipes and transitions. Phase is always 0–1, ready for an Easing node to shape the motion.
+
+**Tips:**
+- Ramp → Easing → anything gives smooth starts and stops; Phase into a Map Range reaches any range.
+- Wrap fires once a cycle: a steady pulse at any rate, in step with the ramp.
+- Once with a long Duration and Done into the next Ramp's Start chains steps of a show.
+- Edge on Value fires when the ramp passes a point of your choosing.
+
+**Works well with:** [Easing](./math.md#easing), [Map Range](./math.md#map-range), [Edge](./logic.md#edge), [LFO](#lfo), [Interval](#interval)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `ramp` |
+| **Icon** | `trending-up` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | ramp, phasor, phasor~, sawtooth, saw, line, line~, timer, progress, fade, tween, animation, timer chop, linear, one shot |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `start` | `trigger` | Start: From the beginning (Once: runs it; Loop: restarts the cycle) |
+| `reset` | `trigger` | Reset: Back to From (Once: and stops) |
+| `rate` | `number` | Rate: Overrides the Rate control (cycles a second) Shown when `mode` is `loop`. |
+| `duration` | `number` | Duration: Overrides the Duration control (seconds) Shown when `mode` is `once`. |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `value` | `number` | Value: From → To |
+| `phase` | `number` | Phase: 0–1 through the cycle |
+| `wrap` | `trigger` | Wrap / Done: Loop: fires as each cycle starts again. Once: fires when it reaches To |
+| `running` | `boolean` | Running |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `loop` | `loop`, `once` | Mode: Loop climbs again and again; Once climbs one time when started |
+| `rate` | `number` | `1` | -50 – 50, step 0.01 | Rate (Hz): Cycles a second; negative runs it backwards Shown when `mode` is `loop`. |
+| `duration` | `number` | `1` | 0 – 3600, step 0.01 | Duration (s): How long one climb takes Shown when `mode` is `once`. |
+| `from` | `number` | `0` |  | From: Where it starts |
+| `to` | `number` | `1` |  | To: Where it ends |
+| `autoStart` | `toggle` | `false` |  | Start on Play: Once: run as soon as the flow plays Shown when `mode` is `once`. |
+
+---
+
 ## Repeat
 
 Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each.

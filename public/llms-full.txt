@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 362 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 364 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1148,9 +1148,9 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
 - **Outputs** (`outputs`): `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
-- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
+- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
-- **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
+- **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `edge`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
@@ -2101,6 +2101,33 @@ Generates a full harmonic progression and walks it one bar per clock trigger, em
   - Reset returns to the tonic (bar 0) without regenerating; change Seed to compose a new progression.
   - With 2 bars and Cadence on, the plan is a half cadence (tonic → dominant-function chord).
 
+### `ramp` (Ramp)
+
+Gives a value that climbs steadily from From to To. In Loop it starts over at the top, at Rate cycles a second: a phasor, the clock behind sequencers, scanning and rotation. In Once it climbs one time, over Duration seconds, when Start fires, then holds at To and fires Done: fades, wipes and transitions. Phase is always 0–1, ready for an Easing node to shape the motion.
+
+- Inputs:
+  - `start` trigger: From the beginning (Once: runs it; Loop: restarts the cycle)
+  - `reset` trigger: Back to From (Once: and stops)
+  - `rate` number: Overrides the Rate control (cycles a second)
+  - `duration` number: Overrides the Duration control (seconds)
+- Outputs:
+  - `value` number: From → To
+  - `phase` number: 0–1 through the cycle
+  - `wrap` trigger: Loop: fires as each cycle starts again. Once: fires when it reaches To
+  - `running` boolean
+- Controls:
+  - `mode` (select; default `loop`; one of `loop` (Loop (phasor)), `once` (Once)): Loop climbs again and again; Once climbs one time when started
+  - `rate` (number; default `1`; -50 to 50; used when mode = loop): Cycles a second; negative runs it backwards
+  - `duration` (number; default `1`; 0 to 3600; used when mode = once): How long one climb takes
+  - `from` (number; default `0`): Where it starts
+  - `to` (number; default `1`): Where it ends
+  - `autoStart` (toggle; default `false`; used when mode = once): Once: run as soon as the flow plays
+- Tips:
+  - Ramp → Easing → anything gives smooth starts and stops; Phase into a Map Range reaches any range.
+  - Wrap fires once a cycle: a steady pulse at any rate, in step with the ramp.
+  - Once with a long Duration and Done into the next Ramp's Start chains steps of a show.
+  - Edge on Value fires when the ramp passes a point of your choosing.
+
 ### `repeat` (Repeat)
 
 Each Trigger starts a burst: Repeat fires Count times, Spacing apart, sending 0, 1, 2… out of Index with each, then fires Done. A new Trigger mid-burst starts over; Stop ends it. Fires are at least two frames apart so each registers as its own trigger.
@@ -2873,6 +2900,27 @@ Routes an input value to one or more outputs based on a list of conditions you d
   - Enable "Check All Rules" to send the value to every matching output, not just the first.
   - Use the Property Path to check a nested value (e.g. "payload.value") while still passing the full input through.
   - Add an "otherwise" condition at the end to catch unmatched values.
+
+### `edge` (Edge)
+
+Turns a changing value into triggers: Rising fires as it goes above Threshold, Falling as it comes back below, and Edge on whichever crossings Direction picks. High says which side it is on now. Hysteresis makes it a Schmitt trigger: once high, it must fall below Threshold − Hysteresis to be low again, so a noisy sensor sitting on the line fires once, not every frame.
+
+- Inputs:
+  - `value` number: A number (or a true/false, as 1/0)
+  - `threshold` number: Overrides the Threshold control
+- Outputs:
+  - `edge` trigger: Fires on the crossings chosen in Direction
+  - `rising` trigger: Fires when it goes above the threshold
+  - `falling` trigger: Fires when it goes back below
+  - `high` boolean: Above the threshold now
+- Controls:
+  - `direction` (select; default `rising`; one of `rising` (Rising (going up)), `falling` (Falling (going down)), `both` (Both)): Which crossings Edge fires on
+  - `threshold` (number; default `0.5`): The level to cross
+  - `hysteresis` (number; default `0`; 0 to …): How far back below it must fall before it can fire again (ignores jitter)
+- Tips:
+  - Audio Analyzer level → Edge → a flash or a sample: an onset trigger, with Hysteresis against flicker.
+  - Ramp → Edge fires once a cycle at the point you set with Threshold.
+  - A distance or pressure sensor → Edge with Hysteresis gives clean "came close" / "went away" triggers.
 
 ### `equals` (Equals)
 

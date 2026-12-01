@@ -2,12 +2,15 @@
 
 ## Unreleased
 
+- **New nodes: Ramp and Edge.** Ramp climbs from From to To, over and over at a rate (a phasor) or
+  once over a duration when started, with a Wrap/Done trigger. Edge fires when a value crosses a
+  threshold, going up, down or both, with hysteresis against jitter. New example: **Laps**. 364 nodes.
 - **Subflows run.** A subflow (select nodes, Ctrl+G) now runs as one node, inside the flow's normal
   loop: timing, async nodes and state work inside it as outside, and each Subflow node keeps its own
   state. Its ports take the types of the ports inside. Editing the subflow updates every node using
   it while playing. Drop a **Subflow** node from the palette and pick a subflow to reuse it. Errors
   inside show on the Subflow node. A subflow that contains itself, or is missing, says so instead of
-  failing. 362 nodes. A flow saved or copied on its own takes the subflows it uses with it, and
+  failing. A flow saved or copied on its own takes the subflows it uses with it, and
   importing it twice keeps the copies apart.
 - Inside a subflow (Ctrl+E, or double-click a Subflow node), a bar over the canvas shows the path
   back (`Main › Scale`); click a step, Back, or Esc to step out.
