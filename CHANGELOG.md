@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Renaming a node in Properties can be undone.
 ## 1.8.1: MIDI learn and key mapping, MIDI files, 1.8.0 audit fixes; 361 nodes
 
 - **New nodes: MIDI File Player and MIDI File Recorder.** The player plays a .mid file (an asset or

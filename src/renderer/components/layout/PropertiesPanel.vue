@@ -25,7 +25,7 @@ const uiStore = useUIStore()
 const flowsStore = useFlowsStore()
 const nodesStore = useNodesStore()
 const runtimeStore = useRuntimeStore()
-const { recordParamEdit } = useFlowHistory()
+const { recordParamEdit, withHistory } = useFlowHistory()
 
 // Panel tab state
 type PanelTab = 'properties' | 'info' | 'debug'
@@ -251,7 +251,9 @@ function saveLabel() {
   if (isEditingLabel.value && inspectedNode.value) {
     const trimmed = editedLabel.value.trim()
     if (trimmed && trimmed !== nodeLabel.value) {
-      flowsStore.updateNodeData(inspectedNode.value.id, { label: trimmed })
+      const id = inspectedNode.value.id
+      // Its own undo step (a rename is one action, not a burst of control edits).
+      withHistory(`Rename to ${trimmed}`, () => flowsStore.updateNodeData(id, { label: trimmed }))
     }
     isEditingLabel.value = false
   }

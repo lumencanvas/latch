@@ -127,6 +127,24 @@ describe('PropertiesPanel — ControlRenderer delegation', () => {
   })
 })
 
+describe('PropertiesPanel — renaming a node', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('is one undo step (roadmap #11: it used to bypass undo)', async () => {
+    const { wrapper, nodeId } = mountPanel()
+    const flowsStore = useFlowsStore()
+    const { useFlowHistory } = await import('@/composables/useFlowHistory')
+    const label = () => (flowsStore.activeFlow!.nodes.find((n) => n.id === nodeId)!.data as Record<string, unknown>).label
+    await wrapper.find('.edit-label-btn').trigger('click')
+    const input = wrapper.find('.node-name-input')
+    await input.setValue('Kick drum')
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(label()).toBe('Kick drum')
+    expect(useFlowHistory().undo()).toBe(true)
+    expect(label()).toBeUndefined()
+  })
+})
+
 describe('PropertiesPanel — conditional visibility via evaluateWhen', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
