@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 357 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 358 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1148,7 +1148,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
 - **Outputs** (`outputs`): `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
-- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
+- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `progression`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
@@ -2105,6 +2105,34 @@ Forces incoming MIDI notes into a musical key. Pick a root and scale; every note
   - Feed a Random or LFO node into Note to get melodic, always-in-key results.
   - The Trigger input is passed through unchanged — drive it from a metronome or step sequencer.
   - Degree reports the scale-degree index of the output; In Scale is true when the raw input already fit the key.
+
+### `schedule` (Schedule)
+
+Fires its Trigger at set times while the flow plays: every day at one or more times, at sunrise or sunset (shifted by minutes, for your latitude and longitude), or on a cron pattern for anything else. Days narrows it to weekdays or weekends. Next shows when it fires next, and Fire now tries it straight away. It keeps firing while the window is hidden. Times passed while the flow was stopped are not made up.
+
+- Inputs:
+  - `enabled` boolean: Overrides the Enabled control
+  - `latitude` number: Overrides the Latitude control
+  - `longitude` number: Overrides the Longitude control
+- Outputs:
+  - `trigger` trigger: Fires at each scheduled time
+  - `next` string: When it fires next, like "today 18:42"
+  - `nextIn` number: Seconds until it fires next; −1 when it won't
+- Controls:
+  - `mode` (select; default `time`; one of `time` (At a time), `sun` (At sunrise or sunset), `cron` (On a cron pattern)): When to fire
+  - `times` (text; default `09:00`; used when mode = time): One or more, like 09:00, 18:30 (or 6:30 pm)
+  - `event` (select; default `sunset`; one of `sunrise` (Sunrise), `sunset` (Sunset); used when mode = sun)
+  - `offset` (number; default `0`; -720 to 720; used when mode = sun): Minutes before (−) or after (+) the sun event
+  - `latitude` (number; default `0`; -90 to 90; used when mode = sun): North positive
+  - `longitude` (number; default `0`; -180 to 180; used when mode = sun): East positive
+  - `days` (select; default `every`; one of `every` (Every day), `weekdays` (Weekdays (Mon–Fri)), `weekends` (Weekends); used when mode is time or sun): Which days it fires on
+  - `cron` (text; default `0 * * * *`; used when mode = cron): minute hour day month weekday (an optional seconds field first); 0 * * * * = every hour
+  - `enabled` (toggle; default `true`)
+- Tips:
+  - Two Schedules (09:00 and 18:00) into a Toggle's set and reset inputs switch an installation on and off each day.
+  - At sunrise or sunset with an Offset of −30 starts the evening look half an hour before dark; wire a Location node into Latitude and Longitude to follow the device.
+  - Cron covers the rest: */15 * * * * is every quarter hour, 0 9 * * 1 is Mondays at 09:00, and a sixth field in front adds seconds.
+  - For a fixed number of seconds or milliseconds between ticks, use Interval.
 
 ### `start` (Start)
 

@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 357 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 358 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -74,6 +74,7 @@ the full reference.
 - `progression`: Clock-driven, voice-led diatonic chord progression (bellowsjs)
 - `repeat`: Turns one trigger into a burst: fires Count times, Spacing apart, with the index of each.
 - `scale-quantize`: Snap a MIDI note to the nearest tone of a musical scale (bellowsjs theory)
+- `schedule`: Fires at set times: every day at a time, at sunrise or sunset, or on a cron pattern.
 - `start`: Fires once when flow starts running
 - `step-sequencer`: Step-based pattern sequencer for rhythm and automation
 - `tap-tempo`: Derive BPM by tapping a trigger in time with the beat.

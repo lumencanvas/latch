@@ -809,6 +809,62 @@ Forces incoming MIDI notes into a musical key. Pick a root and scale; every note
 
 ---
 
+## Schedule
+
+Fires at set times: every day at a time, at sunrise or sunset, or on a cron pattern.
+
+### Info
+
+Fires its Trigger at set times while the flow plays: every day at one or more times, at sunrise or sunset (shifted by minutes, for your latitude and longitude), or on a cron pattern for anything else. Days narrows it to weekdays or weekends. Next shows when it fires next, and Fire now tries it straight away. It keeps firing while the window is hidden. Times passed while the flow was stopped are not made up.
+
+**Tips:**
+- Two Schedules (09:00 and 18:00) into a Toggle's set and reset inputs switch an installation on and off each day.
+- At sunrise or sunset with an Offset of −30 starts the evening look half an hour before dark; wire a Location node into Latitude and Longitude to follow the device.
+- Cron covers the rest: */15 * * * * is every quarter hour, 0 9 * * 1 is Mondays at 09:00, and a sixth field in front adds seconds.
+- For a fixed number of seconds or milliseconds between ticks, use Interval.
+
+**Works well with:** [Toggle](./code.md#toggle), [Cue List](#cue-list), [Interval](#interval), [Clock](./inputs.md#clock), [Location](./inputs.md#location)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `schedule` |
+| **Icon** | `calendar-clock` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | schedule, cron, timer, alarm, time of day, daily, sunset, sunrise, opening hours, inject, node-red inject, at time, calendar |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `enabled` | `boolean` | Enabled: Overrides the Enabled control |
+| `latitude` | `number` | Latitude: Overrides the Latitude control |
+| `longitude` | `number` | Longitude: Overrides the Longitude control |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `trigger` | `trigger` | Trigger: Fires at each scheduled time |
+| `next` | `string` | Next: When it fires next, like "today 18:42" |
+| `nextIn` | `number` | Next in (s): Seconds until it fires next; −1 when it won't |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `time` | `time`, `sun`, `cron` | Fire: When to fire |
+| `times` | `text` | `09:00` |  | Times: One or more, like 09:00, 18:30 (or 6:30 pm) Shown when `mode` is `time`. |
+| `event` | `select` | `sunset` | `sunrise`, `sunset` | Sun Shown when `mode` is `sun`. |
+| `offset` | `number` | `0` | -720 – 720, step 1 | Offset (min): Minutes before (−) or after (+) the sun event Shown when `mode` is `sun`. |
+| `latitude` | `number` | `0` | -90 – 90, step 0.0001 | Latitude (°): North positive Shown when `mode` is `sun`. |
+| `longitude` | `number` | `0` | -180 – 180, step 0.0001 | Longitude (°): East positive Shown when `mode` is `sun`. |
+| `days` | `select` | `every` | `every`, `weekdays`, `weekends` | Days: Which days it fires on Shown when `mode` is `time` or `sun`. |
+| `cron` | `text` | `0 * * * *` |  | Cron pattern: minute hour day month weekday (an optional seconds field first); 0 * * * * = every hour Shown when `mode` is `cron`. |
+| `enabled` | `toggle` | `true` |  | Enabled |
+
+---
+
 ## Start
 
 Fires once when flow starts running

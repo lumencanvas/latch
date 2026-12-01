@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **New node: Schedule.** Fires at set times while the flow plays: every day at one or more times
+  (weekdays or weekends only if you like), at sunrise or sunset shifted by minutes, or on a cron
+  pattern. It shows when it fires next, has a Fire now button to try it, and keeps firing with the
+  window hidden (holding LATCH awake only around each time). New example: **Hourly Chime**.
 - **Tabs stay in step:** with LATCH open in several tabs or windows, a flow saved, renamed, added or
   deleted in one shows up in the others straight away. A tab with unsaved changes to that flow keeps
   them and says so.
