@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import type { Node, Edge } from '@vue-flow/core'
 import type { BaseConnectionConfig } from '@/services/connections/types'
+import { databaseName } from '@/services/storageScope'
 
 /**
  * Database schema for persisted flow data
@@ -92,7 +93,8 @@ class LatchDatabase extends Dexie {
   store!: Table<StoredValue, string>
 
   constructor() {
-    super('latch')
+    // 'latch' in the editor; a database of the flow's own in the player (services/storageScope.ts).
+    super(databaseName())
 
     // Version 1 schema
     this.version(1).stores({

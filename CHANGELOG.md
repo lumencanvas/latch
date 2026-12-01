@@ -6,6 +6,12 @@
   to its own range, played start to end (looped, backwards, or scrubbed from a number): fades, camera
   moves, cues, builds. Play, Stop, Restart and End for chaining. 377 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
+- **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
+  Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow
+  travels inside the link and is never uploaded. Nothing runs until the viewer presses Start, code
+  nodes stay off unless they choose Trust and run, passwords and keys are always left out, and the
+  player keeps its own storage for each flow, apart from the viewer's library.
+- The import prompt (and the player) lists the websites a flow connects to.
 
 ## 1.9.0: subflows run, Replicator, 3D for creative coders, projection mapping, Workstation tracks, record motion; 376 nodes
 

@@ -10,6 +10,9 @@ import { usePresetsStore } from '@/stores/presets'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
 
+/** `player`: in the standalone player scenes are recalled and morphed, not made, renamed or deleted. */
+defineProps<{ player?: boolean }>()
+
 const presets = usePresetsStore()
 const ui = useUIStore()
 const flows = useFlowsStore()
@@ -99,13 +102,14 @@ function finishRename(): void {
         v-else
         type="button"
         class="scene-btn"
-        :title="`Recall ${s.name} (double-click to rename)`"
+        :title="player ? `Recall ${s.name}` : `Recall ${s.name} (double-click to rename)`"
         @click="recall(s.id, s.name)"
-        @dblclick="startRename(s.id, s.name)"
+        @dblclick="!player && startRename(s.id, s.name)"
       >
         {{ s.name }}
       </button>
       <button
+        v-if="!player"
         type="button"
         class="scene-delete"
         :aria-label="`Delete scene ${s.name}`"
@@ -116,6 +120,7 @@ function finishRename(): void {
     </div>
 
     <form
+      v-if="!player"
       class="scene-save"
       @submit.prevent="save"
     >

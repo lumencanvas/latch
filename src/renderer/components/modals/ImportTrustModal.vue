@@ -15,6 +15,10 @@ import {
  * flowTrust resolver on mount; the safe choice ("open with code disabled") is
  * focused by default, Escape cancels the import.
  */
+/** `play`: shown by the standalone player before a shared flow with code starts (decision 8′b). */
+const props = withDefaults(defineProps<{ mode?: 'import' | 'play' }>(), { mode: 'import' })
+const playing = computed(() => props.mode === 'play')
+
 const summary = ref<FlowTrustSummary | null>(null)
 let pending: ((d: ImportTrustDecision) => void) | null = null
 
@@ -74,7 +78,7 @@ onUnmounted(() => {
             id="import-trust-title"
             class="modal-title"
           >
-            This file contains code
+            {{ playing ? 'This flow contains code' : 'This file contains code' }}
           </h2>
         </div>
 
@@ -84,8 +88,8 @@ onUnmounted(() => {
             class="lead"
           >
             {{ summary.codeNodes.length }} node{{ summary.codeNodes.length === 1 ? '' : 's' }} in this
-            file run JavaScript on your machine. LATCH restricts some browser features for node code,
-            but this is not a full sandbox. Only run code from people you trust.
+            {{ playing ? 'flow' : 'file' }} run JavaScript on your machine. LATCH restricts some browser features for node code,
+            but this is not a full sandbox{{ playing ? ': trusted code could reach the LATCH flows kept in this browser' : '' }}. Only run code from people you trust.
           </p>
 
           <ul class="code-list">
@@ -122,7 +126,16 @@ onUnmounted(() => {
             </ul>
           </template>
 
-          <p class="hint">
+          <p
+            v-if="playing"
+            class="hint"
+          >
+            Without code, the flow plays with its code nodes switched off; parts of it may not work.
+          </p>
+          <p
+            v-else
+            class="hint"
+          >
             With code disabled, the flow opens normally and code nodes stay off until you
             review them and click <em>Enable code</em> (or edit their code).
           </p>
@@ -146,7 +159,7 @@ onUnmounted(() => {
             data-autofocus
             @click="decide('disable')"
           >
-            Open with code disabled
+            {{ playing ? 'Play without code' : 'Open with code disabled' }}
           </button>
         </div>
       </div>

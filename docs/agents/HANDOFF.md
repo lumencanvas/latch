@@ -6,6 +6,33 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-01 (after the audit): Timeline fixes and the standalone player (`release-1.10`, local)
+
+Maintainer: "audit and then continue. check plan, what more remains. keep going".
+- **Audit** of the post-1.9.0 work: the toolchain lockfile changes no runtime package (only `entities`
+  7.0.1 hoisted); Timeline fixed (be606d9): track outputs 2–4 show with their controls and every track
+  plays (a wire on a hidden one keeps its values), Restart/Play with negative Speed start from the
+  end, a shorter Length moves a paused playhead.
+- **Standalone player** (1.9.0 item 2; rules 8′, build choices 8″ in the roadmap): `main.ts` picks the
+  editor (`appMain.ts`) or the player (`player/boot.ts`) before anything else loads. The player
+  decodes `/play#1.<base64url DEFLATE>` (`services/player/payload.ts`: fflate, 20 MB unpack cap),
+  scopes IndexedDB to `latch-play-<hash>` (`services/storageScope.ts`; `database.ts` takes its name
+  from there and throws if opened first), then mounts `player/PlayerApp.vue`: a Start overlay (what
+  the flow can reach), the import trust prompt in `mode="play"` when it has code, then
+  `ControlPanelView` with `player` (no layout editing or editor link, Escape only leaves fullscreen,
+  a Fullscreen button, scenes recall-only). Sharing (`services/player/share.ts`): Copy Player Link
+  and Export Player File in a flow tab's menu; secrets always removed; warns about library files and
+  a missing Main Output; the file is script-free HTML with a meta refresh.
+- `summarizeFlowTrust` now finds hosts (URLs anywhere, host-like settings, unsaved defaults) and
+  lists them; more capability labels (camera = camera or microphone, as the requirement means).
+  README's "sandboxed" claim for code nodes corrected.
+- Checked in Chrome on :5173: link copied from a scratch flow (1 KB), player overlay, Start plays at
+  60 fps, Stop; with a Function node the prompt shows player wording and "Play without code" plays;
+  no new database appeared (the flow uses no storage); scratch flow deleted, 50 flows as before.
+  Export Player File not clicked (it downloads into the maintainer's folder); unit-tested instead.
+- Next: a cold review of the player before 1.10 ships (security-sensitive); then the toolchain
+  branch onto release-1.10 once #15 is in.
+
 ## 2026-12-01 (late night): 1.9.0 is PR #15; Timeline on `release-1.10`
 
 - PR #15 (Release 1.9.0) green after re-running mac-arm64 (an expired GitHub asset link while

@@ -52,8 +52,10 @@ export interface CodeNodeEntry {
 export interface FlowTrustSummary {
   /** Code-bearing nodes (the reason the prompt is shown). */
   codeNodes: CodeNodeEntry[]
-  /** Other things the flow's nodes can do (connections / hardware / models / GPU shaders). */
+  /** Other things the flow's nodes can do (connections / hardware / models / GPU shaders / hosts). */
   capabilities: string[]
+  /** Network hosts named in the flow's settings (its own and the nodes' defaults), lowercased. */
+  hosts: string[]
 }
 
 export type ImportTrustDecision = 'trust' | 'disable' | 'cancel'
@@ -61,6 +63,38 @@ export type ImportTrustDecision = 'trust' | 'disable' | 'cancel'
 /** Structural subset of a v2 flow document we need (no fileFormat import → no cycles). */
 interface DocLike {
   flow: { name?: string; nodes: ReadonlyArray<{ id: string; type: string; controls?: Record<string, unknown> }> }
+}
+
+/** What summarizeFlowTrust reads from a definition (its capabilities, and its controls' defaults). */
+export type TrustDefLike = CapabilityManifestLike & {
+  name?: string
+  controls?: ReadonlyArray<{ id: string; default?: unknown }>
+}
+
+/** A URL with a network scheme anywhere in a setting. */
+const URL_HOST = /\b(?:https?|wss?|mqtts?|tcp|udp|rtsp|osc(?:\.udp|\.tcp)?):\/\/(?:[^\s/?#@"'<>]*@)?(\[[0-9a-f:.]+\]|[^\s/?#:"'<>]+)/gi
+/** Settings that hold a host by name (`broker`, `serverHost`, `relay`…), scheme or not. */
+const HOST_CONTROL = /^(?:host|hostname|server|broker|address|ip|endpoint|relay)$|[a-z](?:Host|Hostname|Server|Broker|Address|Ip|IP|Endpoint|Relay)$/
+/** A bare host: a name with a dot, localhost, or an IPv4 address (optionally with a port). */
+const BARE_HOST = /^(localhost|(?:[a-z0-9-]+\.)+[a-z0-9-]+)(?::\d+)?$/i
+
+/** Hosts a setting points at: URLs in any text, or the value of a host-like setting. */
+export function hostsIn(controlId: string, value: unknown, into: Set<string>): void {
+  if (typeof value !== 'string' || !value) return
+  for (const m of value.matchAll(URL_HOST)) into.add(m[1].toLowerCase())
+  const v = value.trim()
+  if (HOST_CONTROL.test(controlId) && !v.includes('://')) {
+    const bare = BARE_HOST.exec(v)
+    if (bare) into.add(bare[1].toLowerCase())
+  }
+}
+
+const MAX_HOSTS_LISTED = 6
+
+function hostsLine(hosts: string[]): string {
+  const shown = hosts.slice(0, MAX_HOSTS_LISTED).join(', ')
+  const more = hosts.length - MAX_HOSTS_LISTED
+  return `Connect to ${shown}${more > 0 ? ` and ${more} more` : ''}`
 }
 
 const PREVIEW_MAX = 160
@@ -82,13 +116,23 @@ function previewOf(src: unknown): string {
  */
 export function summarizeFlowTrust(
   docs: ReadonlyArray<DocLike>,
-  getDef: (type: string) => (CapabilityManifestLike & { name?: string }) | undefined,
+  getDef: (type: string) => TrustDefLike | undefined,
 ): FlowTrustSummary {
   const codeNodes: CodeNodeEntry[] = []
   const caps = new Set<string>()
+  const hosts = new Set<string>()
   const seenTypes = new Set<string>()
   for (const doc of docs) {
     for (const n of doc.flow.nodes ?? []) {
+      // Hosts: in what was saved, and in the defaults (flows don't save a setting left at its default).
+      // A code node's own source isn't scanned: code can reach anywhere, which its prompt says.
+      const codeKey = CODE_NODE_TYPES[n.type]?.codeKey
+      const saved = n.controls ?? {}
+      for (const [id, v] of Object.entries(saved)) if (id !== codeKey) hostsIn(id, v, hosts)
+      for (const c of getDef(n.type)?.controls ?? []) {
+        if (c.id !== codeKey && !Object.prototype.hasOwnProperty.call(saved, c.id)) hostsIn(c.id, c.default, hosts)
+      }
+
       const code = CODE_NODE_TYPES[n.type]
       if (code && Object.prototype.hasOwnProperty.call(CODE_NODE_TYPES, n.type)) {
         // An imported node that is ALREADY disabled carries no live code risk.
@@ -109,7 +153,9 @@ export function summarizeFlowTrust(
       if (def) for (const line of formatCapabilityConsent(def)) caps.add(line)
     }
   }
-  return { codeNodes, capabilities: [...caps] }
+  const hostList = [...hosts].sort()
+  if (hostList.length) caps.add(hostsLine(hostList))
+  return { codeNodes, capabilities: [...caps], hosts: hostList }
 }
 
 /** Whether the summary warrants a prompt (only executable code triggers one). */

@@ -65,6 +65,29 @@ describe('flowTrust — summary', () => {
     expect(needsTrustPrompt(s)).toBe(false)
   })
 
+  it('names the hosts a flow connects to: URLs anywhere, host settings, and unsaved defaults', () => {
+    const def = { controls: [{ id: 'url', default: 'wss://relay.example.org/ws' }, { id: 'broker', default: '' }] }
+    const s = summarizeFlowTrust(
+      [{ flow: { nodes: [
+        { id: 'h', type: 'http', controls: { url: 'https://API.example.com:8443/v1?k=1', body: 'see http://user:pw@other.net/x' } },
+        { id: 'w', type: 'ws', controls: {} }, // its URL left at the default
+        { id: 'm', type: 'mqtt', controls: { broker: 'broker.hivemq.com', topic: 'a.b' } }, // topic: not a host setting
+        { id: 'o', type: 'osc', controls: { serverHost: '192.168.1.20:9000', label: 'look.png' } },
+        { id: 'i', type: 'img', controls: { url: 'data:image/png;base64,AAAA', path: 'cat.png' } },
+        { id: 'f', type: 'function', controls: { code: 'fetch("https://hidden.example")' } }, // code: its own prompt
+      ] } }],
+      (t) => (t === 'ws' || t === 'mqtt' ? def : undefined),
+    )
+    expect(s.hosts).toEqual(['192.168.1.20', 'api.example.com', 'broker.hivemq.com', 'other.net', 'relay.example.org'])
+    expect(s.capabilities).toContain('Connect to 192.168.1.20, api.example.com, broker.hivemq.com, other.net, relay.example.org')
+  })
+
+  it('lists six hosts and counts the rest', () => {
+    const nodes = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}`, type: 'x', controls: { url: `https://h${i}.example` } }))
+    const s = summarizeFlowTrust([{ flow: { nodes } }], () => undefined)
+    expect(s.capabilities).toContain('Connect to h0.example, h1.example, h2.example, h3.example, h4.example, h5.example and 2 more')
+  })
+
   it('ignores prototype-chain type names and already-disabled code nodes', () => {
     const s = summarizeFlowTrust(
       [{ flow: { nodes: [
@@ -77,7 +100,7 @@ describe('flowTrust — summary', () => {
   })
 
   it('fails closed to "disable" when the resolver throws or returns garbage', async () => {
-    const empty: FlowTrustSummary = { codeNodes: [], capabilities: [] }
+    const empty: FlowTrustSummary = { codeNodes: [], capabilities: [], hosts: [] }
     setImportTrustResolver(async () => { throw new Error('ui gone') })
     expect(await requestImportTrust(empty)).toBe('disable')
     setImportTrustResolver(async () => 'yes please' as never)
