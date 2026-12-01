@@ -18,8 +18,9 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > deploys latch.design and the `v1.8.1` tag starts the desktop builds, both on the maintainer's word).
 > Branch `release-1.9` (local): 1.8.0 item 6's small fixes (cadbe72, c4f0ff8, e5a7946); the other
 > plan docs checked (§2.4); **1.9.0 item 1: subflows run** (569a2cd, expansion per
-> SUBFLOW_RUNTIME §4–5, last hand-wired lifecycle deleted; 46fc4b3 export with subflows). Next:
-> subflow navigation, then Replicator (8.1). The standalone player (item 2) waits for decision 8.
+> SUBFLOW_RUNTIME §4–5, last hand-wired lifecycle deleted; 46fc4b3 export with subflows; 976f990
+> breadcrumb navigation); Ramp and Edge (51bdbcd, June Phase 5). Waiting on the maintainer: the
+> Replicator's behaviour (no design yet), decision 8 (player), merging #14.
 >
 > **Status (2026-12-01, 1.8.1):** branch `release-1.8.1` (local, not pushed): the 1.8.0 audit's items
 > 4–8 fixed (efb6d56, f94a30b, 211a2c7, 6f1e4f5, 1ea0afe; item 9, monaco's DOMPurify, stays open),
@@ -137,7 +138,7 @@ file access tokens, Catch Errors, recorders, output surfaces. 1.7.0's own diff w
 | 2 Register-once subsystems | done | `services/connections/defineProtocol.ts`, `protocolRegistry.ts`; `runModelInference` in AI nodes; trust tier + import trust prompt |
 | 3 Control system + declarative UI | done | `components/controls/NodeView.vue`, one `when`; `visibleWhen`/`showWhen` remain only as legacy reads in `BaseNode.vue` / `useControlHelpers.ts`. Bespoke SFC → `ui` migration: optional, deferred |
 | 4 Canvas, onboarding, a11y | mostly done | keyboard wiring, wire-drop suggestions (`canvas/WireSuggestionPopover.vue`), shift-drag selection (`EditorView.vue:1138`), example starters. **Left:** on-wire value preview / freeze-frame debugging (only the Monitor node shows values) |
-| 5 Modulation gap | mostly done | image-fx ports, `atan2`/`min`/`max`, feedback + frame delay (1.6), LFO `phase`/`reset` (`lfo/node.ts:18,25`). **Left:** `phasor`/`ramp`/`edge` nodes, audio `wet`/`Q`/sidechain ports, `blur.passes`, gain unit unification (all S) |
+| 5 Modulation gap | mostly done | image-fx ports, `atan2`/`min`/`max`, feedback + frame delay (1.6), LFO `phase`/`reset` (`lfo/node.ts:18,25`), `blur.passes` (wired earlier), Ramp + Edge (`release-1.9`, 51bdbcd). **Left:** audio `wet`/`Q`/sidechain ports, gain unit unification (all S) |
 | 6 Per-node co-location | done | 100% co-located, `npm run new-node` scaffold |
 | 7 Subflow rebuild | **not started** | `engine/executors/subflow.ts:139,152` still read `_getSubflow`/`_executeNode` that nothing injects; `registry/subflows/` has only `subflow-input`/`-output` (no instance definition); `stores/flows.ts:1043` still creates instances |
 | 8 Live/VJ + installation | **partial** | done: perform/fullscreen, output windows, keep awake, run-when-hidden, presets/scenes/morph, Cue List. **Left:** global transport/BPM, MIDI/OSC learn + mappings, MIDI clock, kiosk mode (autostart / restart on crash / schedule), atomic crash-safe autosave, headless replay, soak tests |

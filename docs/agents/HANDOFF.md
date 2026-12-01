@@ -35,8 +35,20 @@ deploys latch.design and `v1.8.1` starts the desktop release, both on the mainta
   the palette picks "Scale" and runs separately; editing inside updates both live; Cmd+Shift+G unpacks
   with the same result; delete + Stop clean; no console errors; 45 flows before and after.
 
-**Next:** spec phases left for subflows: breadcrumb navigation (enter/exit in place), previews, instance
-parameters; then **Replicator (8.1)**. The standalone player (1.9.0 item 2) waits for decision 8.
+- 976f990 **subflow navigation**: `flows.editStack` + `enterSubflow`/`exitSubflow` (any other
+  `setActiveFlow` clears the path); `components/canvas/SubflowBreadcrumb.vue` over the canvas (steps,
+  Back, Esc with nothing selected); double-click a Subflow node or Ctrl+E steps in. Help modal updated.
+- 51bdbcd **Ramp** (`timing/ramp`: loop phasor / once over a duration, Wrap/Done) and **Edge**
+  (`logic/edge`: rising/falling/both, hysteresis) from the June Phase 5 list; example **Laps**. 364 nodes.
+  `blur.passes` was already wired (plan line stale).
+- PR #14's Netlify preview smoke-tested in Chrome: boots with 361 nodes, MIDI File Song plays at 60 fps,
+  both players in step, no console errors (test flow removed from the preview's storage).
+- Gates: typecheck, lint 0 errors (47 warnings), 4123 tests.
+
+**Next / waiting on the maintainer:** merge + tag 1.8.1 (#14); the Replicator's behaviour (no design in
+any plan; proposal in the session summary); decision 8 (standalone player); audit 1.8.1 item 9 (two
+tabs both apply MIDI mappings). Without those: subflow previews/parameters, June Phase 5's audio
+modulation ports, the ESLint 10 migration (maintenance track), then 1.10.0's 3D items.
 
 ## 2026-12-01 (later): 1.8.1: audit fixes, MIDI learn, MIDI files (branch `release-1.8.1`)
 
