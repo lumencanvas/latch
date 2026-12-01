@@ -63,6 +63,13 @@ deploys latch.design and `v1.8.1` starts the desktop release, both on the mainta
   warnings unchanged at 47; tautological tests fixed/removed. Production build checked.
 - Dev-only: Vite HMR of the registry glob once hit a SynthNode circular import; a full load is fine.
 
+- 1.10.0 items done ahead (no decisions needed): 3710889 **Pick 3D** (5.7; example Point at It, real pointer
+  checked); 1133c48 **Camera 3D modes** orbit/follow/first person + shake (5.3, `@hackbuild/cameras` 0.1.3
+  pinned, rigs write a recorder; Fixed default, no migration); 45333d9 **3D Model** (was GLTF Loader; OBJ, FBX,
+  USD via lazy loaders, `services/visual/modelFormat.ts`) keeps animations + **Clip Player** (5.4/5.5;
+  `services/visual/animation.ts`). 369 nodes, 4168 tests. Left in 1.10.0: Text 3D (font licence), 5.8
+  particles, projection mapping (8.4); a Clip Player example needs an animated model file (asset decision).
+
 **Next / waiting on the maintainer:** merge + tag 1.8.1 (#14); the Replicator's behaviour (no design in
 any plan; proposal in the session summary); decision 8 (standalone player); audit 1.8.1 item 9 (two
 tabs both apply MIDI mappings). Without those: subflow previews/parameters, June Phase 5's audio
