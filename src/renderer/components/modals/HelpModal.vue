@@ -56,7 +56,8 @@ const groups = computed(() => [
     title: 'Subflows',
     rows: [
       { keys: [mod, 'G'], label: 'Group selection into a subflow' },
-      { keys: [mod, 'E'], label: 'Edit the selected subflow' },
+      { keys: [mod, 'E'], label: 'Edit the selected subflow (or double-click it)' },
+      { keys: ['Esc'], label: 'Back out of the subflow you are editing' },
       { keys: [mod, 'Shift', 'G'], label: 'Unpack the selected subflow' },
     ],
   },

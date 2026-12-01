@@ -26,6 +26,7 @@ import { suggestNodesForPort } from '@/utils/nodeSuggestions'
 import FlowPreview from '@/components/preview/FlowPreview.vue'
 import AnimatedEdge from '@/components/edges/AnimatedEdge.vue'
 import WireSuggestionPopover, { type SuggestionItem } from '@/components/canvas/WireSuggestionPopover.vue'
+import SubflowBreadcrumb from '@/components/canvas/SubflowBreadcrumb.vue'
 import { validateConnection, getPortType, areTypesCompatible } from '@/utils/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { setAgentEditorEnv } from '@/services/agentTools'
@@ -68,6 +69,7 @@ const {
   onPaneReady,
   onPaneClick,
   onNodeClick,
+  onNodeDoubleClick,
   project,
   fitView,
   setCenter,
@@ -615,6 +617,12 @@ onPaneClick(() => {
 })
 
 // Handle node click for inspection
+// Double-click a Subflow node to step into its subflow (the label has its own double-click).
+onNodeDoubleClick(({ node }) => {
+  const id = node.data?.nodeType === 'subflow' ? node.data.subflowId : undefined
+  if (typeof id === 'string' && flowsStore.enterSubflow(id)) uiStore.clearSelection()
+})
+
 onNodeClick(({ node, event }) => {
   // If not holding shift, inspect this node
   if (!event.shiftKey) {
@@ -1000,8 +1008,8 @@ function editSelectedSubflow() {
     return
   }
 
-  // Switch to the subflow for editing
-  flowsStore.setActiveFlow(subflowId)
+  // Step in (the breadcrumb above the canvas steps back out)
+  flowsStore.enterSubflow(subflowId)
 }
 
 /**
@@ -1122,6 +1130,7 @@ onUnmounted(() => {
       class="sr-only"
       aria-live="polite"
     >{{ canvasAnnounce }}</span>
+    <SubflowBreadcrumb />
     <VueFlow
       v-if="flowsStore.activeFlow"
       v-model:nodes="flowsStore.activeFlow.nodes"

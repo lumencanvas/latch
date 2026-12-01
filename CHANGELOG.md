@@ -9,6 +9,8 @@
   inside show on the Subflow node. A subflow that contains itself, or is missing, says so instead of
   failing. 362 nodes. A flow saved or copied on its own takes the subflows it uses with it, and
   importing it twice keeps the copies apart.
+- Inside a subflow (Ctrl+E, or double-click a Subflow node), a bar over the canvas shows the path
+  back (`Main › Scale`); click a step, Back, or Esc to step out.
 - Ctrl+Shift+G (Cmd+Shift+G) unpacks a subflow on a Mac too; it opened the "Name the subflow" dialog.
 - Wires from ports a node adds itself (a subflow's, a shader's uniforms) show their type's colour.
 - Renaming a node in Properties can be undone.

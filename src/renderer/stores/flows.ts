@@ -379,12 +379,18 @@ export interface FlowControlPanel {
 interface FlowsStoreState {
   flows: FlowState[]
   activeFlowId: string | null
+  /**
+   * Subflow navigation (SUBFLOW_REBUILD_SPEC §5): the flows entered on the way into the active
+   * subflow, outermost first (the breadcrumb). Not saved; any other switch of flow clears it.
+   */
+  editStack: string[]
 }
 
 export const useFlowsStore = defineStore('flows', {
   state: (): FlowsStoreState => ({
     flows: [],
     activeFlowId: null,
+    editStack: [],
   }),
 
   getters: {
@@ -493,7 +499,33 @@ export const useFlowsStore = defineStore('flows', {
         if (flow.open === false) flow.open = true
         this.activeFlowId = flowId
         this.healNodeTypes(flow)
+        this.editStack = [] // any switch but entering/leaving a subflow starts a new path
       }
+    },
+
+    /** Step into a subflow from the active flow (Ctrl+E, double-click): the breadcrumb grows. */
+    enterSubflow(subflowId: string): boolean {
+      const sub = this.flows.find((f) => f.id === subflowId && f.isSubflow)
+      const from = this.activeFlowId
+      if (!sub || !from || from === subflowId) return false
+      const stack = [...this.editStack, from]
+      this.setActiveFlow(subflowId)
+      this.editStack = stack
+      return true
+    },
+
+    /**
+     * Step back out: to the breadcrumb entry at `index` (default: one level up). With no path (a
+     * subflow opened from the library), back to the first open flow.
+     */
+    exitSubflow(index?: number): void {
+      const stack = this.editStack
+      const at = index ?? stack.length - 1
+      const target = stack[at] ?? this.openFlows[0]?.id
+      if (!target) return
+      const rest = stack.slice(0, Math.max(0, at))
+      this.setActiveFlow(target)
+      this.editStack = rest
     },
 
     /** Open a library flow as a tab and switch to it. */
