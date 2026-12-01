@@ -7,10 +7,11 @@
  */
 import { computed, ref } from 'vue'
 import { useRuntimeStore } from '@/stores/runtime'
-import { ENGINE_LABELS, ENGINES, PRESETS } from '@/registry/audio/bellows-instrument/engineParams'
-import { styleOf } from '@/services/audio/workstation/composer'
+import { ENGINE_LABELS, ENGINES, PRESETS, paramDefault } from '@/registry/audio/bellows-instrument/engineParams'
+import { euclid, styleOf } from '@/services/audio/workstation/composer'
 import {
-  MAX_TRACKS, ROLES, newTrack, nextTrackId, roleInfo, soundFor, trackName, type Role, type Track,
+  MAX_TRACKS, ROLES, engineOf, macrosFor, newTrack, nextTrackId, roleInfo, soundFor, trackName,
+  type Macro, type Role, type Track,
 } from '@/services/audio/workstation/tracks'
 
 const props = defineProps<{
@@ -28,6 +29,43 @@ const activity = computed(() => {
   const a = runtime.getNodeMetrics(props.nodeId)?.outputValues?.activity
   return Array.isArray(a) ? (a as number[]) : []
 })
+/** The 16th playing now (-1 when stopped), for the pattern lamps. */
+const nowStep = computed(() => {
+  const s = runtime.getNodeMetrics(props.nodeId)?.outputValues?.step
+  return typeof s === 'number' && runtime.isRunning ? s : -1
+})
+const patternOf = (t: Track) => euclid(t.hits, 16, t.rot)
+
+// Rhythm: 0 hits follows the song; 1–16 spreads that many over the bar, rotated.
+function setHits(t: Track, hits: number) {
+  patch(t, { hits: Math.max(0, Math.min(16, hits)) })
+}
+function setRot(t: Track, rot: number) {
+  patch(t, { rot: ((rot % 16) + 16) % 16 })
+}
+
+// Macros: the instrument's own settings; unset shows the instrument's value as "auto".
+const macrosOf = (t: Track) => macrosFor(t, styleOf(props.styleId))
+function macroValue(t: Track, m: Macro): number {
+  const v = t.macros[m.key]
+  if (typeof v === 'number') return v
+  const engine = m.target ?? engineOf(soundFor(t, styleOf(props.styleId)))
+  return paramDefault(engine, m.param) ?? (m.min + m.max) / 2
+}
+function macroText(t: Track, m: Macro): string {
+  const v = t.macros[m.key]
+  if (typeof v !== 'number') return 'auto'
+  const span = m.max - m.min
+  return span >= 100 ? String(Math.round(v)) : span >= 10 ? v.toFixed(1) : v.toFixed(2)
+}
+function setMacro(t: Track, m: Macro, v: number) {
+  patch(t, { macros: { ...t.macros, [m.key]: v } })
+}
+function clearMacro(t: Track, m: Macro) {
+  const rest = { ...t.macros }
+  delete rest[m.key]
+  patch(t, { macros: rest })
+}
 
 const FAMILY_LABELS: Record<string, string> = {
   guitars: 'Guitars', strings: 'Strings', winds: 'Winds', brass: 'Brass',
@@ -71,7 +109,12 @@ function patch(t: Track, change: Partial<Track>) {
 function setRole(t: Track, role: Role) {
   // A new role keeps the sound only when it isn't a drum sound going melodic, or the reverse.
   const keep = t.sound && (role === 'drums') === (t.role === 'drums')
-  patch(t, { role, sound: keep ? t.sound : '', reverb: roleInfo(role).reverb })
+  const info = roleInfo(role)
+  patch(t, { role, sound: keep ? t.sound : '', reverb: info.reverb, delay: info.delay, macros: keep ? t.macros : {} })
+}
+/** A new instrument has its own settings: the old one's macros don't carry over. */
+function setSound(t: Track, sound: string) {
+  patch(t, { sound, macros: {} })
 }
 function remove(t: Track) {
   if (props.modelValue.length <= 1) return
@@ -125,7 +168,7 @@ const name = (t: Track) => trackName(props.modelValue, t)
           class="sound"
           :value="t.sound"
           :aria-label="`${name(t)}: instrument`"
-          @change="patch(t, { sound: ($event.target as HTMLSelectElement).value })"
+          @change="setSound(t, ($event.target as HTMLSelectElement).value)"
         >
           <option value="">
             Style: {{ styleChoice(t) }}
@@ -208,6 +251,17 @@ const name = (t: Track) => trackName(props.modelValue, t)
           ×
         </button>
       </div>
+      <div
+        v-if="t.hits > 0"
+        class="pattern"
+        aria-hidden="true"
+      >
+        <i
+          v-for="(on, k) in patternOf(t)"
+          :key="k"
+          :class="{ on: !!on, now: k === nowStep }"
+        />
+      </div>
       <label class="fader">
         <span>Level</span>
         <input
@@ -225,6 +279,48 @@ const name = (t: Track) => trackName(props.modelValue, t)
         v-if="isOpen(t)"
         class="details"
       >
+        <div
+          class="rhythm"
+          role="group"
+          :aria-label="`${name(t)} rhythm`"
+        >
+          <span>{{ t.role === 'drums' ? 'Hat hits' : 'Hits' }}</span>
+          <button
+            type="button"
+            :aria-label="`Fewer hits for ${name(t)}`"
+            :disabled="t.hits <= 0"
+            @click="setHits(t, t.hits - 1)"
+          >
+            −
+          </button>
+          <output :title="t.hits ? 'Hits spread evenly over the bar' : 'The song\'s own rhythm'">{{ t.hits || 'Song' }}</output>
+          <button
+            type="button"
+            :aria-label="`More hits for ${name(t)}`"
+            :disabled="t.hits >= 16"
+            @click="setHits(t, t.hits + 1)"
+          >
+            +
+          </button>
+          <span>Rotate</span>
+          <button
+            type="button"
+            :aria-label="`Rotate ${name(t)} back`"
+            :disabled="t.hits <= 0"
+            @click="setRot(t, t.rot - 1)"
+          >
+            −
+          </button>
+          <output>{{ t.rot }}</output>
+          <button
+            type="button"
+            :aria-label="`Rotate ${name(t)} on`"
+            :disabled="t.hits <= 0"
+            @click="setRot(t, t.rot + 1)"
+          >
+            +
+          </button>
+        </div>
         <label class="fader">
           <span>Pan</span>
           <input
@@ -280,6 +376,38 @@ const name = (t: Track) => trackName(props.modelValue, t)
             @input="patch(t, { reverb: num($event) })"
           >
           <output>{{ Math.round(t.reverb * 100) }}</output>
+        </label>
+        <label class="fader">
+          <span>Delay</span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            :value="t.delay"
+            :aria-label="`${name(t)} delay send`"
+            @input="patch(t, { delay: num($event) })"
+          >
+          <output>{{ Math.round(t.delay * 100) }}</output>
+        </label>
+        <label
+          v-for="m in macrosOf(t)"
+          :key="m.key"
+          class="fader macro"
+          :title="`${m.label}: double-click to put back the instrument's own`"
+        >
+          <span>{{ m.label }}</span>
+          <input
+            type="range"
+            :min="m.min"
+            :max="m.max"
+            :step="(m.max - m.min) / 100"
+            :value="macroValue(t, m)"
+            :aria-label="`${name(t)} ${m.label}`"
+            @input="setMacro(t, m, num($event))"
+            @dblclick="clearMacro(t, m)"
+          >
+          <output>{{ macroText(t, m) }}</output>
         </label>
       </div>
     </div>
@@ -428,7 +556,7 @@ input:focus-visible {
 
 .fader {
   display: grid;
-  grid-template-columns: 48px 1fr 34px;
+  grid-template-columns: 62px 1fr 34px;
   align-items: center;
   gap: var(--space-1);
   color: var(--color-neutral-600);
@@ -450,6 +578,56 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+.pattern {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  gap: 2px;
+}
+
+.pattern i {
+  height: 6px;
+  border-radius: 1px;
+  background: var(--color-neutral-200);
+}
+
+.pattern i:nth-child(4n + 1) {
+  outline: 1px solid var(--color-neutral-300);
+}
+
+.pattern i.on {
+  background: var(--color-primary-300);
+}
+
+.pattern i.now {
+  background: var(--color-neutral-600);
+}
+
+.pattern i.on.now {
+  background: var(--color-primary-600);
+}
+
+.rhythm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-neutral-600);
+}
+
+.rhythm output {
+  min-width: 28px;
+  font-family: var(--font-mono);
+  text-align: center;
+  color: var(--color-neutral-800);
+}
+
+.rhythm span + button {
+  margin-left: auto;
+}
+
+.rhythm span:not(:first-child) {
+  margin-left: var(--space-2);
 }
 
 .add-row {

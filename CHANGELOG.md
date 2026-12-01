@@ -15,7 +15,9 @@
   Harmony a third under the lead, Arpeggio) on the style's instrument or any of bellows' 50 instruments
   and engines, with level, pan, octave, density, reverb, mute, solo and a light that flashes as it
   plays. Every track gets a level inlet; new Style and Tracks inputs and a Track Activity output.
-  Saved Workstations keep their parts, as tracks.
+  Saved Workstations keep their parts, as tracks. Like the workbench strips, a track can have its
+  own rhythm (Hits spread over the bar, Rotate; on Drums, the hats) with a lamp row showing it,
+  a delay send in time with the song, and its instrument's own settings (cutoff, damping, decay …).
 - **Envelope Editor** shows every stage at a usable size: attack, decay and release each get their
   own share of the width on a log time scale, so a 10 ms attack is visible and grabbable and the
   release is drawn at its length, with its own handle. It works with touch and pen, has fields to

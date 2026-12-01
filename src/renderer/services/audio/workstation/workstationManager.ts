@@ -2,10 +2,11 @@ import type { Bellows, Instrument, FxInput } from 'bellowsjs'
 import { defineLifecycle } from '@/engine/nodeState'
 import {
   acquireBellows, currentBellows, isStaleKernelError, kernelGeneration, registerKernelClient,
-  releaseDirectPorts, releaseKernelIfIdle, routeChannel, sharedReverbBus,
+  releaseDirectPorts, releaseKernelIfIdle, routeChannel, sharedDelayBus, sharedReverbBus, tuneDelayBus,
 } from '@/registry/audio/bellows-instrument/bellowsManager'
+import { paramDefault } from '@/registry/audio/bellows-instrument/engineParams'
 import { compose, KEYS, styleOf, type ComposeOptions, type Part, type Piece } from './composer'
-import { audibleTracks, diatonicShift, keepsNote, roleInfo, voicesFor, type Track } from './tracks'
+import { audibleTracks, diatonicShift, euclidHat, euclidNotes, keepsNote, macrosFor, roleInfo, voicesFor, type Track } from './tracks'
 
 /**
  * Plays a composed piece on the shared bellows kernel: each track plays its role's notes on its own
@@ -30,7 +31,17 @@ export interface Hit { part: Part; midi: number; vel: number; t: number }
 interface Cursor { piece: Piece | null; bar: number; step: number; cycle: number }
 
 /** One bellows instrument of a track, with what it was built as and the mix last given to it. */
-interface Voice { inst: Instrument; sound: string; trim: number; mix: string }
+interface Voice {
+  inst: Instrument
+  sound: string
+  trim: number
+  mix: string
+  /** Its engine and the params it was built with, to put a macro back when it's reset. */
+  engine: string
+  base: Record<string, number>
+  /** Macro params last set on it. */
+  applied: Record<string, number>
+}
 
 interface Rec {
   gen: number
@@ -128,28 +139,46 @@ async function buildInstruments(rec: Rec, b: Bellows, cfg: Pick<WorkstationConfi
       } else {
         inst = b.voice(id)
       }
-      rec.voices.set(k, { inst, sound: id, trim: preset?.gain ?? 0.8, mix: '' })
+      rec.voices.set(k, { inst, sound: id, trim: preset?.gain ?? 0.8, mix: '', engine: preset?.engineId ?? id, base: { ...(preset?.params ?? {}) }, applied: {} })
     } catch (e) {
       console.warn(`[workstation] no voice for ${k} (${id}):`, e)
     }
   }
   rec.sounds = key
-  applyMix(rec, cfg.tracks)
+  applyMix(rec, cfg.tracks, cfg.style ?? 'lofi')
 }
 
-/** Each track's level, pan and reverb onto its voices, only where they changed. */
-function applyMix(rec: Rec, tracks: readonly Track[]): void {
-  const bus = sharedReverbBus()
+/** Each track's level, pan, sends and macros onto its voices, only where they changed. */
+function applyMix(rec: Rec, tracks: readonly Track[], style: string): void {
+  const verb = sharedReverbBus()
+  const echo = sharedDelayBus()
   for (const t of tracks) {
+    const macros = macrosFor(t, style)
     for (const [k, v] of rec.voices) {
       if (!k.startsWith(`${t.id}:`)) continue
-      const mix = `${t.level}|${t.pan}|${t.reverb}`
+      const mix = `${t.level}|${t.pan}|${t.reverb}|${t.delay}|${JSON.stringify(t.macros)}`
       if (v.mix === mix) continue
       v.mix = mix
+      const part = k.slice(t.id.length + 1)
       try {
         v.inst.gain(v.trim * t.level)
         v.inst.pan?.(t.pan)
-        if (bus) v.inst.send(bus, t.reverb)
+        if (verb) v.inst.send(verb, t.reverb)
+        if (echo) v.inst.send(echo, t.delay)
+        // Macros this voice takes (a kit's are per drum); a macro reset puts the built value back.
+        const want: Record<string, number> = {}
+        for (const m of macros) {
+          if (m.target && m.target !== part) continue
+          const value = t.macros[m.key]
+          if (typeof value === 'number') want[m.param] = Math.min(m.max, Math.max(m.min, value))
+        }
+        for (const [param, value] of Object.entries(want)) if (v.applied[param] !== value) v.inst.param(param, value)
+        for (const param of Object.keys(v.applied)) {
+          if (param in want) continue
+          const back = v.base[param] ?? paramDefault(v.engine, param)
+          if (back !== undefined) v.inst.param(param, back)
+        }
+        v.applied = want
       } catch { /* a dead kernel; the next config rebuilds */ }
     }
   }
@@ -161,6 +190,7 @@ let tempo: { gen: number; bpm: number; swing: number } | null = null
 function setTempo(b: Bellows, bpm: number, swing: number): void {
   b.bpm(bpm)
   b.swing(swing, '8n')
+  tuneDelayBus(bpm)
   tempo = { gen: kernelGeneration(), bpm, swing }
 }
 
@@ -200,6 +230,27 @@ function tick(rec: Rec, t: number): void {
     track = tr.id
     const info = roleInfo(tr.role)
     const shift = tr.role === 'drums' ? 0 : tr.octave * 12
+    if (tr.hits > 0 && tr.role !== 'drums') {
+      // Its own rhythm: what the role is playing, on the track's Euclidean pattern.
+      if (energy < style.enter[info.enter]) continue
+      euclidNotes(tr, bar, s).forEach((nt, n) => {
+        if (!keepsNote(tr, piece.seed, cur.bar, s, n)) return
+        const midi = (tr.role === 'harmony' ? diatonicShift(nt.midi, tonicPc, piece.scale, -2) : nt.midi) + shift
+        const vel = velOf(nt.vel)
+        if (play(rec.voices.get(`${tr.id}:any`)?.inst, midi, vel, nt.len) && !rendering && (tr.role === 'bass' || tr.role === 'lead')) {
+          rec.pending.push({ part: tr.role, midi: nt.midi, vel, t })
+        }
+      })
+      continue
+    }
+    if (tr.role === 'drums' && tr.hits > 0) {
+      // The hats on the track's own pattern; kick, snare and clap keep the groove below.
+      const hat = euclidHat(tr, s)
+      if (hat && energy >= style.enter.hat && keepsNote(tr, piece.seed, cur.bar, s, 99)) {
+        const vel = velOf(hat.vel)
+        if (play(rec.voices.get(`${tr.id}:hat`)?.inst, hat.midi, vel, 1) && !rendering) rec.pending.push({ part: 'hat', midi: hat.midi, vel, t })
+      }
+    }
     if (tr.role === 'pad') {
       // A pad holds the bar's chord, whatever the style's chords do.
       if (s !== 0 || energy < style.enter.chords) continue
@@ -212,6 +263,7 @@ function tick(rec: Rec, t: number): void {
       if (e.step !== s || energy < style.enter[e.part]) return
       const harmony = tr.role === 'harmony' && e.part === 'lead'
       if (!harmony && !info.parts.includes(e.part)) return
+      if (tr.role === 'drums' && tr.hits > 0 && e.part === 'hat') return // its own hats, above
       if (!keepsNote(tr, piece.seed, cur.bar, s, n)) return
       const midi = (harmony ? diatonicShift(e.midi, tonicPc, piece.scale, -2) : e.midi) + shift
       const voice = rec.voices.get(`${tr.id}:${tr.role === 'drums' ? e.part : 'any'}`)
@@ -308,7 +360,7 @@ export function configureWorkstation(nodeId: string, cfg: WorkstationConfig): vo
     if (rec.b && rec.unsub) setTempo(rec.b, rec.piece.bpm, rec.piece.swing)
   }
 
-  if (rec.voices.size) applyMix(rec, cfg.tracks)
+  if (rec.voices.size) applyMix(rec, cfg.tracks, cfg.style ?? 'lofi')
   if (!cfg.playing) { if (rec.unsub) stopClock(rec); return }
   if (rec.b && rec.sounds === wantedVoices(cfg).key) { startClock(rec, rec.b); return }
   if (rec.booting) return
@@ -350,7 +402,7 @@ export function readWorkstation(nodeId: string, now: number) {
   }
   // The clock runs ahead of the speakers, so report the bar that is audible, not scheduled.
   const bar = rec.piece.bars[rec.bar]
-  return { due, piece: rec.piece, bar, barIndex: rec.bar, lastBass: rec.lastBass, lastLead: rec.lastLead, cycle: rec.cycle, playing: !!rec.unsub, error: rec.error, trackHits: rec.trackHits }
+  return { due, piece: rec.piece, bar, barIndex: rec.bar, lastBass: rec.lastBass, lastLead: rec.lastLead, cycle: rec.cycle, playing: !!rec.unsub, error: rec.error, trackHits: rec.trackHits, step: rec.step }
 }
 
 function retire(id: string, rec: Rec, releaseSeconds: number): void {

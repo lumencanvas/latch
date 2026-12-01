@@ -4,13 +4,13 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 const h = vi.hoisted(() => {
   const cbs = new Set<(t: number) => void>()
   const notes: Array<{ sound: string; midi: number; at: number; dur: number }> = []
-  const voices: Array<{ sound: string; gain: ReturnType<typeof vi.fn>; pan: ReturnType<typeof vi.fn>; send: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }> = []
+  const voices: Array<{ sound: string; gain: ReturnType<typeof vi.fn>; pan: ReturnType<typeof vi.fn>; send: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; param: ReturnType<typeof vi.fn> }> = []
   const b = {
     rendering: false,
     clock: { at: (_: string, cb: (t: number) => void) => { cbs.add(cb); return () => cbs.delete(cb) } },
     bpm: vi.fn(), swing: vi.fn(), start: vi.fn(), stop: vi.fn(),
     voice: (sound: string) => {
-      const v = { sound, gain: vi.fn(), pan: vi.fn(), send: vi.fn(), dispose: vi.fn() }
+      const v = { sound, gain: vi.fn(), pan: vi.fn(), send: vi.fn(), dispose: vi.fn(), param: vi.fn() }
       voices.push(v)
       return { ...v, note: (midi: number, o: { at: number; dur: { seconds: number } }) => notes.push({ sound, midi, at: o.at, dur: o.dur.seconds }), fx: vi.fn() }
     },
@@ -20,14 +20,15 @@ const h = vi.hoisted(() => {
 vi.mock('bellowsjs', () => ({ getPreset: () => { throw new Error('no preset') } }))
 vi.mock('@/registry/audio/bellows-instrument/bellowsManager', () => ({
   acquireBellows: async () => h.b, currentBellows: () => h.b, isStaleKernelError: () => false, kernelGeneration: () => 1,
-  registerKernelClient: vi.fn(), releaseDirectPorts: vi.fn(), releaseKernelIfIdle: vi.fn(), routeChannel: () => null, sharedReverbBus: () => ({ bus: 1 }),
+  registerKernelClient: vi.fn(), releaseDirectPorts: vi.fn(), releaseKernelIfIdle: vi.fn(), routeChannel: () => null, sharedDelayBus: () => ({ bus: 2 }), tuneDelayBus: vi.fn(), sharedReverbBus: () => ({ bus: 1 }),
 }))
 
 import { configureWorkstation, readWorkstation, __resetWorkstationsForTest, type WorkstationConfig } from '@/services/audio/workstation/workstationManager'
 import { compose, styleOf } from '@/services/audio/workstation/composer'
 import {
-  audibleTracks, defaultTracks, diatonicShift, keepsNote, newTrack, normalizeTracks, soundFor, trackPorts, voicesFor, type Track,
+  audibleTracks, defaultTracks, diatonicShift, euclidNotes, keepsNote, macrosFor, newTrack, normalizeTracks, soundFor, trackPorts, voicesFor, type Track,
 } from '@/services/audio/workstation/tracks'
+import { euclid, type Bar } from '@/services/audio/workstation/composer'
 import workstation, { migrate, styleIdOf, tracksOf } from '@/registry/audio/bellows-workstation/node'
 import { makeContext } from '../../_helpers/executionContext'
 
@@ -141,7 +142,7 @@ describe('the band plays its tracks', () => {
     expect(h.voices[0].dispose).not.toHaveBeenCalled()
     expect(h.voices[1].gain).toHaveBeenLastCalledWith(0.8 * 0.5)
     expect(h.voices[1].pan).toHaveBeenLastCalledWith(-0.4)
-    expect(h.voices[1].send).toHaveBeenLastCalledWith({ bus: 1 }, 0.7)
+    expect(h.voices[1].send).toHaveBeenCalledWith({ bus: 1 }, 0.7)
     configureWorkstation('w', cfg([t('bass', 'b', { sound: 'va' })]))
     await flush()
     expect(h.voices[1].dispose).toHaveBeenCalled() // the removed track's voice goes
@@ -180,3 +181,62 @@ describe('the node', () => {
     expect(data._dynamicInputs).toEqual(trackPorts(data.tracks as Track[]))
   })
 })
+
+describe('workbench strip controls: rhythm, delay, macros', () => {
+  it('keeps hits, rotation, delay and macros in range', () => {
+    const [tr] = normalizeTracks([{ role: 'bass', hits: 40, rot: -3, delay: 2, macros: { cutoff: 900, 'hat.decay': 0.1, 'bad key': 1, resonance: 'x' } }])
+    expect([tr.hits, tr.rot, tr.delay]).toEqual([16, 0, 1])
+    expect(tr.macros).toEqual({ cutoff: 900, 'hat.decay': 0.1 })
+    expect(newTrack('arp', 'a').delay).toBeGreaterThan(newTrack('bass', 'b').delay)
+  })
+
+  it("offers the instrument's engine macros, or the kit's", () => {
+    expect(macrosFor(t('lead', 'a', { sound: 'trumpet' }), 'lofi').map((m) => m.param)).toEqual(['brightness', 'evenOdd', 'noiseMix']) // harmonic
+    expect(macrosFor(t('lead', 'a'), 'lofi').map((m) => m.param)).toContain('strikeHardness') // lo-fi lead: vibraphone, modal
+    expect(macrosFor(t('drums', 'd'), 'lofi').map((m) => m.key)).toEqual(['kick.drive', 'snare.tone', 'hat.decay'])
+    expect(macrosFor(t('drums', 'd', { sound: 'tom' }), 'lofi')).toEqual([])
+  })
+
+  it('a track with its own rhythm plays what its role is playing, on its pattern', () => {
+    const bar: Bar = {
+      section: 'A', index: 0, energy: 1,
+      chord: { degree: 0, name: 'C', midi: [60, 64, 67] },
+      events: [{ part: 'bass', step: 0, midi: 36, vel: 1, len: 4 }, { part: 'bass', step: 6, midi: 43, vel: 1, len: 2 }, { part: 'lead', step: 2, midi: 76, vel: 1, len: 2 }],
+    }
+    const bass = t('bass', 'b', { hits: 4 })
+    expect([0, 1, 4, 8].map((s) => euclidNotes(bass, bar, s).map((n) => n.midi))).toEqual([[36], [], [36], [43]])
+    expect(euclidNotes(t('chords', 'c', { hits: 2 }), bar, 0)).toEqual([60, 64, 67].map((m) => ({ midi: m, vel: 0.58, len: 8 })))
+    const arp = t('arp', 'r', { hits: 16 })
+    expect([0, 1, 2, 3].map((s) => euclidNotes(arp, bar, s)[0].midi)).toEqual([60, 64, 67, 72])
+    // No lead yet: chord tones up an octave, one per hit; then the lead's own note (not 79, the next tone).
+    expect([0, 1, 5].map((s) => euclidNotes(t('lead', 'l', { hits: 16 }), bar, s)[0].midi)).toEqual([72, 76, 76])
+    expect(euclidNotes(t('bass', 'b', { hits: 4, rot: 1 }), bar, 0)).toEqual([]) // rotated off step 0
+  })
+
+  it('the band plays a rhythm track on its pattern, and drum hits replace the hats', async () => {
+    configureWorkstation('w', cfg([t('bass', 'b', { sound: 'va', hits: 3, rot: 2 }), t('drums', 'd', { hits: 8 })]))
+    await flush()
+    ticks(64)
+    const pat = euclid(3, 16, 2)
+    const bass = h.notes.filter((n) => n.sound === 'va')
+    expect(bass.length).toBe(12)
+    expect(bass.every((n) => pat[n.at % 16])).toBe(true)
+    const hats = h.notes.filter((n) => n.sound === 'hat')
+    expect(hats.length).toBe(32) // 8 a bar, the composer's own hats gone
+    expect(hats.every((n) => euclid(8, 16, 0)[n.at % 16])).toBe(true)
+  })
+
+  it('sends to the delay and sets macros; a reset macro goes back to the built value', async () => {
+    const lead = t('lead', 'l', { sound: 'va', delay: 0.4, macros: { cutoff: 900 } })
+    configureWorkstation('w', cfg([lead]))
+    await flush()
+    const v = h.voices[0]
+    expect(v.send).toHaveBeenCalledWith({ bus: 2 }, 0.4)
+    expect(v.param).toHaveBeenLastCalledWith('cutoff', 900)
+    configureWorkstation('w', cfg([{ ...lead, macros: { cutoff: 99999 } }]))
+    expect(v.param).toHaveBeenLastCalledWith('cutoff', 12000) // clamped to the macro's range
+    configureWorkstation('w', cfg([{ ...lead, macros: {} }]))
+    expect(v.param).toHaveBeenLastCalledWith('cutoff', 9000) // the va engine's own default
+  })
+})
+

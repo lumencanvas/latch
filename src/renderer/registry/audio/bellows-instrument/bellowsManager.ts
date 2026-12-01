@@ -65,6 +65,7 @@ let bootPromise: Promise<Bellows> | null = null
 let masterKeepAlive: Tone.Signal | null = null
 /** Shared reverb send bus, created lazily on the first node that requests a send. */
 let reverbBus: BusHandle | null = null
+let delayBus: BusHandle | null = null
 /**
  * Bumped on every kernel disposal. A boot captures the generation it started in; if the
  * kernel was disposed while it was in flight (Stop → Play during the async boot), the boot is
@@ -216,6 +217,18 @@ function ensureReverbBus(b: Bellows): BusHandle | null {
     }
   }
   return reverbBus
+}
+
+/** The shared stereo delay send bus, created once per kernel (its times are set by `tuneDelayBus`). */
+function ensureDelayBus(b: Bellows): BusHandle | null {
+  if (!delayBus) {
+    try {
+      delayBus = b.bus([['delay', { timeL: 0.375, timeR: 0.5, feedback: 0.35, mix: 1 }]], { level: 0.8 })
+    } catch {
+      delayBus = null
+    }
+  }
+  return delayBus
 }
 
 /** Build the FxInput list bellows' `inst.fx(...)` expects from an insert-fx id (or clear). */
@@ -728,6 +741,22 @@ export function sharedReverbBus(): BusHandle | null {
   return bellowsInstance ? ensureReverbBus(bellowsInstance) : null
 }
 
+/** The shared stereo delay send bus on the current kernel (created on first request). */
+export function sharedDelayBus(): BusHandle | null {
+  return bellowsInstance ? ensureDelayBus(bellowsInstance) : null
+}
+
+/** Echo times in step with a tempo: a dotted eighth on the left, a quarter on the right. */
+export function tuneDelayBus(bpm: number): void {
+  const bus = sharedDelayBus()
+  if (!bus || !(bpm > 0)) return
+  const beat = 60 / bpm
+  try {
+    bus.fxParam(0, 'timeL', Math.min(3.8, beat * 0.75))
+    bus.fxParam(0, 'timeR', Math.min(3.8, beat))
+  } catch { /* a dead kernel */ }
+}
+
 /**
  * Register a module that holds channels on the shared kernel, with a live-work counter. While
  * any client reports > 0, GC never disposes the kernel out from under it.
@@ -801,6 +830,7 @@ function disposeKernel(): void {
   bellowsModule = null
   bootPromise = null
   reverbBus = null
+  delayBus = null
   voicePluginPromise = null
   catalogDefaults.clear()
   try { masterKeepAlive?.dispose() } catch { /* ignore */ }
@@ -843,6 +873,7 @@ export function __resetBellowsForTest(): void {
   bellowsModule = null
   bootPromise = null
   reverbBus = null
+  delayBus = null
   voicePluginPromise = null
   catalogDefaults.clear()
 }
@@ -853,6 +884,7 @@ export function __setKernelForTest(b: unknown, mod?: unknown): void {
   bellowsModule = (mod ?? null) as BellowsModule | null
   bootPromise = Promise.resolve(b as Bellows)
   reverbBus = null
+  delayBus = null
   catalogDefaults.clear()
 }
 

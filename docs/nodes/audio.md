@@ -1550,6 +1550,8 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
 - Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.
 - Every track has a level inlet: wire sliders, a MIDI controller or an LFO in to mix the band live. Track Activity gives one pulse per track for visuals.
 - Density thins a track out: 50% plays half its notes, the same half every pass. A Harmony track at Density 60% sounds like a second player joining in now and then.
+- Hits gives a track its own rhythm, spread evenly over the bar (Euclidean, like the bellows workbench strips); Rotation shifts it. 0 hits follows the song's rhythm. On Drums, Hits sets the hats.
+- More on a strip opens the instrument's own settings (cutoff, brightness, decay …) and the delay send; double-click a setting to put it back.
 - The Tracks input takes the whole band from the flow, e.g. a JSON list ["drums", "bass", {"role": "lead", "sound": "trumpet"}].
 - Export WAV renders one pass of the song from the top, offline and faster than real time (bellows' own sound; effects after the Audio output aren't in it: use Record Audio for those).
 
@@ -1589,6 +1591,7 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
 | `chordNotes` | `data` | Chord Notes |
 | `section` | `string` | Section |
 | `bar` | `number` | Bar |
+| `step` | `number` | Step: The 16th within the bar, 0 to 15 |
 | `intensity` | `number` | Intensity |
 | `song` | `string` | Song |
 | `seedOut` | `string` | Seed |

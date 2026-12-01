@@ -7,7 +7,8 @@
  *
  * Pure (no bellows, no stores): the node, its panel and the manager all read it.
  */
-import { SCALES, styleOf, type Part, type Style } from './composer'
+import { SCALES, euclid, styleOf, type Bar, type Part, type Style } from './composer'
+import { ENGINES, PRESETS } from '@/registry/audio/bellows-instrument/engineParams'
 
 export type Role = 'drums' | 'bass' | 'chords' | 'pad' | 'lead' | 'harmony' | 'arp'
 
@@ -20,16 +21,18 @@ export interface RoleInfo {
   enter: Part
   /** Reverb send a new track starts with. */
   reverb: number
+  /** Delay send a new track starts with. */
+  delay: number
 }
 
 export const ROLES: readonly RoleInfo[] = [
-  { id: 'drums', label: 'Drums', parts: ['kick', 'snare', 'hat', 'clap'], enter: 'kick', reverb: 0.1 },
-  { id: 'bass', label: 'Bass', parts: ['bass'], enter: 'bass', reverb: 0 },
-  { id: 'chords', label: 'Chords', parts: ['chords'], enter: 'chords', reverb: 0.35 },
-  { id: 'pad', label: 'Pad', parts: [], enter: 'chords', reverb: 0.5 },
-  { id: 'lead', label: 'Lead', parts: ['lead'], enter: 'lead', reverb: 0.35 },
-  { id: 'harmony', label: 'Harmony', parts: [], enter: 'lead', reverb: 0.35 },
-  { id: 'arp', label: 'Arpeggio', parts: ['arp'], enter: 'arp', reverb: 0.2 },
+  { id: 'drums', label: 'Drums', parts: ['kick', 'snare', 'hat', 'clap'], enter: 'kick', reverb: 0.1, delay: 0.06 },
+  { id: 'bass', label: 'Bass', parts: ['bass'], enter: 'bass', reverb: 0, delay: 0 },
+  { id: 'chords', label: 'Chords', parts: ['chords'], enter: 'chords', reverb: 0.35, delay: 0.05 },
+  { id: 'pad', label: 'Pad', parts: [], enter: 'chords', reverb: 0.5, delay: 0.05 },
+  { id: 'lead', label: 'Lead', parts: ['lead'], enter: 'lead', reverb: 0.35, delay: 0.2 },
+  { id: 'harmony', label: 'Harmony', parts: [], enter: 'lead', reverb: 0.35, delay: 0.2 },
+  { id: 'arp', label: 'Arpeggio', parts: ['arp'], enter: 'arp', reverb: 0.2, delay: 0.3 },
 ]
 export const roleInfo = (r: Role): RoleInfo => ROLES.find((x) => x.id === r) ?? ROLES[0]
 const isRole = (r: unknown): r is Role => ROLES.some((x) => x.id === r)
@@ -52,12 +55,111 @@ export interface Track {
   density: number
   /** Reverb send, 0 … 1. */
   reverb: number
+  /** Delay send, 0 … 1 (echoes in time with the song). */
+  delay: number
+  /**
+   * Its own rhythm: hits spread evenly over the bar's 16 steps (Euclidean), rotated by `rot`; 0
+   * plays the composer's rhythm for the role. Drums: the hats (kick and snare keep the groove).
+   */
+  hits: number
+  rot: number
+  /** Engine settings by macro key (see `macrosFor`); a key not set keeps the instrument's own. */
+  macros: Record<string, number>
   mute: boolean
   solo: boolean
 }
 
 export function newTrack(role: Role, id: string): Track {
-  return { id, role, sound: '', level: 1, pan: 0, octave: 0, density: 1, reverb: roleInfo(role).reverb, mute: false, solo: false }
+  const r = roleInfo(role)
+  return { id, role, sound: '', level: 1, pan: 0, octave: 0, density: 1, reverb: r.reverb, delay: r.delay, hits: 0, rot: 0, macros: {}, mute: false, solo: false }
+}
+
+// ── Macros: two or three settings per engine, the bellows workbench's picks ──────────────────
+
+export interface Macro {
+  /** The key in `Track.macros`: the param, or `part.param` for one drum of the kit. */
+  key: string
+  label: string
+  param: string
+  min: number
+  max: number
+  /** The drum it sets (a kit), or every voice of the track. */
+  target?: Part
+}
+
+const M = (label: string, param: string, min: number, max: number, target?: Part): Macro =>
+  ({ key: target ? `${target}.${param}` : param, label, param, min, max, ...(target ? { target } : {}) })
+
+const ENGINE_MACROS: Record<string, Macro[]> = {
+  va: [M('Cutoff', 'cutoff', 120, 12000), M('Resonance', 'resonance', 0, 0.95), M('Env amount', 'envAmount', 0, 5)],
+  fm: [M('Brightness', 'brightness', 0, 2), M('Feedback', 'feedback', 0, 1), M('Decay', 'decay', 0.05, 4)],
+  additive: [M('Rolloff', 'rolloff', 0.3, 1), M('Inharmonic', 'inharm', 0, 0.02), M('Decay', 'decay', 0.1, 12)],
+  wavetable: [M('Position', 'position', 0, 1), M('Scan', 'scanDepth', 0, 1), M('Cutoff', 'cutoff', 120, 14000)],
+  pluck: [M('Damping', 'damp', 0, 1), M('Pick', 'pickPos', 0.02, 0.95), M('Decay', 'decay', 0.2, 8)],
+  string: [M('Damping', 'damp', 0, 1), M('Sustain', 'sustain', 0, 1), M('Bow', 'bow', 0, 1)],
+  tube: [M('Breath', 'breath', 0, 1), M('Noise', 'noise', 0, 1)],
+  modal: [M('Brightness', 'brightness', 0, 1), M('Decay', 'decay', 0.1, 10), M('Strike', 'strikeHardness', 0, 1)],
+  westcoast: [M('Fold', 'foldAmount', 0, 1), M('Colour', 'lpgColor', 0, 1), M('LPG decay', 'lpgDecay', 0.02, 3)],
+  formant: [M('Vowel', 'vowel', 0, 4), M('Breath', 'breath', 0, 1), M('Vibrato', 'vibratoDepth', 0, 2)],
+  harmonic: [M('Brightness', 'brightness', 0, 1), M('Even/odd', 'evenOdd', 0, 1), M('Noise', 'noiseMix', 0, 1)],
+}
+const KIT_MACROS: Macro[] = [M('Kick drive', 'drive', 0, 10, 'kick'), M('Snare tone', 'tone', 0, 1, 'snare'), M('Hat decay', 'decay', 0.02, 0.35, 'hat')]
+
+/** The bellows engine a sound runs on (a preset's engine, or the engine itself). */
+export function engineOf(sound: string): string {
+  return PRESETS.find((p) => p.id === sound)?.engineId ?? (ENGINES.includes(sound) ? sound : '')
+}
+
+/** The macros a track offers: the kit's three for a drum kit, else its engine's. */
+export function macrosFor(track: Track, style: Style | string): Macro[] {
+  if (track.role === 'drums' && !track.sound) return KIT_MACROS
+  return ENGINE_MACROS[engineOf(soundFor(track, style))] ?? []
+}
+
+/**
+ * The notes a track with its own rhythm plays at `step`: nothing off its pattern; on it, what its
+ * role is playing then (the composer's note sounding, or the latest in the bar), or the bar's
+ * chord when the role is silent. Lengths run to the track's next hit.
+ */
+export function euclidNotes(track: Track, bar: Bar, step: number): Array<{ midi: number; vel: number; len: number }> {
+  if (track.hits <= 0 || track.role === 'drums') return []
+  const pat = euclid(track.hits, 16, track.rot)
+  if (!pat[step]) return []
+  let next = 1
+  while (next < 16 && !pat[(step + next) % 16]) next++
+  const index = pat.slice(0, step).filter(Boolean).length
+  const voicing = bar.chord.midi
+  const latest = (part: Part) => {
+    let best: Bar['events'][number] | null = null
+    for (const e of bar.events) if (e.part === part && e.step <= step && (!best || e.step >= best.step)) best = e
+    return best
+  }
+  switch (track.role) {
+    case 'bass': {
+      const e = latest('bass')
+      const root = e ? e.midi : voicing[0] - 12 * Math.ceil(Math.max(0, voicing[0] - 52) / 12)
+      return [{ midi: root, vel: 0.8, len: Math.min(next, 4) }]
+    }
+    case 'chords':
+    case 'pad':
+      return voicing.map((m) => ({ midi: m, vel: track.role === 'pad' ? 0.5 : 0.58, len: next }))
+    case 'lead':
+    case 'harmony': {
+      const e = latest('lead')
+      return [{ midi: e ? e.midi : voicing[index % voicing.length] + 12, vel: 0.66, len: Math.min(next, 4) }]
+    }
+    case 'arp': {
+      const tones = [...voicing, ...voicing.map((m) => m + 12)]
+      return [{ midi: tones[index % tones.length], vel: 0.45, len: 1 }]
+    }
+  }
+  return []
+}
+
+/** The hats a drum track with its own rhythm plays at `step` (accents on the beat). */
+export function euclidHat(track: Track, step: number): { midi: number; vel: number } | null {
+  if (track.role !== 'drums' || track.hits <= 0) return null
+  return euclid(track.hits, 16, track.rot)[step] ? { midi: 42, vel: step % 4 === 0 ? 0.68 : 0.44 } : null
 }
 
 /** The band a new Workstation starts with (and what a 1.0 node's part switches became). */
@@ -98,11 +200,25 @@ export function normalizeTracks(raw: unknown): Track[] {
       octave: Math.round(num(o.octave, -2, 2, 0)),
       density: num(o.density, 0, 1, 1),
       reverb: num(o.reverb, 0, 1, base.reverb),
+      delay: num(o.delay, 0, 1, base.delay),
+      hits: Math.round(num(o.hits, 0, 16, 0)),
+      rot: Math.round(num(o.rot, 0, 15, 0)),
+      macros: cleanMacros(o.macros),
       mute: o.mute === true,
       solo: o.solo === true,
     })
   }
   return out.length ? out : defaultTracks()
+}
+
+/** Saved macros: finite numbers under keys that could be a macro ('cutoff', 'hat.decay'). */
+function cleanMacros(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (/^([a-z]+\.)?[a-zA-Z]{1,24}$/.test(k) && typeof v === 'number' && Number.isFinite(v)) out[k] = v
+  }
+  return out
 }
 
 /** Tracks that sound: the soloed ones if any are, else every track not muted (mute wins over solo). */

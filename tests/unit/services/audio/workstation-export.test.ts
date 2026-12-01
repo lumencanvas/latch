@@ -23,7 +23,7 @@ const h = vi.hoisted(() => {
 vi.mock('bellowsjs', () => ({ getPreset: () => { throw new Error('no preset') } }))
 vi.mock('@/registry/audio/bellows-instrument/bellowsManager', () => ({
   acquireBellows: async () => h.b, currentBellows: () => h.b, isStaleKernelError: () => false, kernelGeneration: () => 1,
-  registerKernelClient: vi.fn(), releaseDirectPorts: vi.fn(), releaseKernelIfIdle: vi.fn(), routeChannel: () => null, sharedReverbBus: () => null,
+  registerKernelClient: vi.fn(), releaseDirectPorts: vi.fn(), releaseKernelIfIdle: vi.fn(), routeChannel: () => null, sharedDelayBus: () => ({ bus: 2 }), tuneDelayBus: vi.fn(), sharedReverbBus: () => null,
 }))
 
 import { configureWorkstation, exportWorkstation, readWorkstation, pieceSeconds, __resetWorkstationsForTest, type WorkstationConfig } from '@/services/audio/workstation/workstationManager'
