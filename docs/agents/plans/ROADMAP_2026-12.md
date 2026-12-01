@@ -14,6 +14,12 @@ what is left, in what order, and what the maintainer has to decide.
 
 Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
 
+> **Status (2026-12-01, later):** issue #1 answered and closed (maintainer's request). `release-1.8`
+> adds: Schedule (2.5, f635692), port `when` (ce2a129), MIDI service + MIDI In/Out rebuilt (2.4
+> part 1, 11a1060), MIDI Clock (2.4 part 2, 56cd577). Left in 2.4: MIDI learn / key mapping with a
+> Mappings panel (part 3), MIDI file player and recorder (part 4). `hotfix-1.7.2` and the macOS
+> notarization (Apple agreement) still wait on the maintainer.
+>
 > **Status (2026-12-01):** **1.7.1 shipped** (d244c79, tag `v1.7.1`, live on latch.design); its
 > macOS desktop build failed on Apple notarization (expired developer agreement: the maintainer's to
 > accept; see `AUDIT_2026-11-30_1.7.1.md`). The 1.7.1 audit's fixes are on `release-1.8`; the

@@ -6,9 +6,35 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-01 (later): Schedule, port `when`, MIDI rebuilt + MIDI Clock; issue #1 closed
+
+**Resume here.** Branch `release-1.8` (local, not pushed; all gates green, 4033 tests). Still waiting
+on the maintainer: the go for `hotfix-1.7.2`, and accepting Apple's developer agreement (then
+`gh run rerun 46535251551 --failed`). Issue #1: reply posted and closed on the maintainer's request
+(lockfile on main re-checked: nothing required excludes Android).
+- f635692 **Schedule** (`registry/timing/schedule`, `services/time/schedule.ts`, croner 11.0.1 MIT
+  pinned): times / sunrise-sunset / cron, days filter, Next, Fire now (E5 action). Holds the engine
+  only from 90 s before a fire time to 3 s after (`ScheduleWake`). Example Hourly Chime. Chrome:
+  held, fired once on time, released.
+- ce2a129 **Port `when`**: ports show by control values like controls; a wired port always shows
+  (BaseNode `wiredPorts`). Docs list port conditions. CONDUYT Board legacy ports use it.
+- 11a1060 **MIDI service** `services/midi/midi.ts` (one MIDIAccess, ports by name, per-subscriber
+  listeners, hot-plug, parse/encode); MIDI In/Out rebuilt on it (Device select via
+  `deviceType: 'midi-input'|'midi-output'`, listed only when MIDI permission is already granted;
+  Messages select; MIDI Out note-off timestamped). Old per-node MIDI maps removed from
+  `connectivity/shared.ts`. Tests use `tests/helpers/fakeMidi.ts`.
+- 56cd577 **MIDI Clock** (`services/midi/clock.ts`: ClockSender schedules 150 ms ahead with
+  timestamps; ClockFollower measures BPM). `services/engineAwake.ts` shared engine hold.
+- Not checked on hardware (no MIDI device here; MIDI permission on localhost is still "prompt"):
+  MIDI In/Out/Clock with a real controller, a DAW's clock, a hardware synth.
+
+**Next:** 2.4 part 3, MIDI learn + key mapping + Mappings panel (parity plan 2.4; bindings in the
+flow next to exposed controls, applied through E12 overrides, `bindable` flag), then part 4 (MIDI
+file player/recorder via bellows `parseMidi`/`writeMidi`).
+
 ## 2026-12-01: 1.7.1 shipped, audited; 1.8.0 started (branch `release-1.8`, local)
 
-**Resume here.** 1.7.1 is live (PR #12, d244c79, tag `v1.7.1`). **Desktop release failed:** macOS
+**(Superseded by the entry above.)** 1.7.1 is live (PR #12, d244c79, tag `v1.7.1`). **Desktop release failed:** macOS
 notarization got HTTP 403 "A required agreement is missing or has expired": the maintainer must
 accept the Apple Developer agreement, then `gh run rerun 46535251551 --failed` (Linux/Windows built;
 no GitHub release page until it passes).
