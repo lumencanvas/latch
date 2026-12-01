@@ -235,7 +235,7 @@ Jul-23 / Nov-23 audit leftovers, re-checked:
 | Nov-23 §2 security (trust prompt, Electron bridge, sandbox, MediaPipe pin) | **closed** in 1.3.0 |
 | Nov-23 §4 focus rings, envelope sustain, material-3d per frame, held-trigger storms | **closed** in 1.3.0 |
 | Nov-23 §7 CI: Node 24, gh-pages jobs, `lint:check` | closed (`ci.yml:19`, `package.json:24`); **Dependabot/Renovate still missing** |
-| Nov-23 §6 toolchain | **open**: vite 5, vitest 1, happy-dom 14, ESLint 8 (EOL), TS 5.4, pinia 2, vue-router 4, monaco 0.55, `lucide-vue-next` (deprecated) |
+| Nov-23 §6 toolchain | ESLint 10 flat config done; Vite 8 + vitest 5 + happy-dom 21 + electron-vite 6 done (branch `toolchain-vite8`, 2026-12-01). **Open**: TS 5.4 → 6, pinia 2, vue-router 4, monaco 0.55, `lucide-vue-next` (deprecated) → `@lucide/vue` |
 | Jul-23 D1 ~45 stateless nodes not `pure` | **open** (0 of 54 `data`/`string` nodes marked `pure`); needs sign-off, semantics change |
 | Jul-23 D2 image-fx texture per frame | closed (cached, `registry/visual/shared.ts:71,444`) |
 | Jul-23 D5 audio params pushed every frame | ✅ 45dc2f7 (the last three writes; a test guards it) |

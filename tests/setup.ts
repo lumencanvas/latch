@@ -59,8 +59,8 @@ if (typeof globalThis.ImageData === 'undefined') {
     MockImageData as unknown as typeof ImageData
 }
 
-// Mock HTMLCanvasElement.getContext — happy-dom does not implement it (the method
-// is undefined and throws when called). The engine's still-hand-wired gcVisualState
+// Mock HTMLCanvasElement.getContext — happy-dom has no 2D canvas (before 21 the method was
+// undefined; from 21 it returns null without a canvas adapter). The engine's still-hand-wired gcVisualState
 // and the canvas-backed visual seeding paths call getContext('2d'); without this they
 // crash in headless tests. Returns a no-op 2D context (any method access yields a
 // no-op fn; getImageData/createImageData return a correctly-shaped buffer); WebGL
@@ -69,7 +69,8 @@ if (typeof globalThis.ImageData === 'undefined') {
 // headless coverage and cannot change current behavior.
 if (
   typeof HTMLCanvasElement !== 'undefined' &&
-  typeof HTMLCanvasElement.prototype.getContext !== 'function'
+  (typeof HTMLCanvasElement.prototype.getContext !== 'function' ||
+    document.createElement('canvas').getContext('2d') === null)
 ) {
   const imageData = (w: number, h: number) => {
     const width = Math.max(0, Math.floor(w) || 0)

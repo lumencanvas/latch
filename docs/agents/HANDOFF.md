@@ -533,6 +533,24 @@ Maintainer: "audit and then continue. check plan, what more remains. keep going"
 - Next: the toolchain branch onto release-1.10 once #15 is in; 1.10 Prepare when the maintainer
   wants it (the player is the headline).
 
+## 2026-12-01 (after Timeline): Vite 8 toolchain step (branch `toolchain-vite8`, local)
+
+- Branched from `release-1.10` and built in a separate worktree, so the dev server on :5173 kept its
+  Vite 5 `node_modules`. Vite 8.4, vitest 5.1, @vitest/coverage-v8 5.1, happy-dom 21, @vitejs/plugin-vue
+  6.1, electron-vite 6; `@types/node` 20 → 22 (vitest 5 peer). Netlify pinned to Node 24 (Vite 8 needs
+  20.19+/22.12+; CI already uses 24).
+- Three test incompatibilities, none in app code: happy-dom 21 has a `getContext` that returns null
+  (setup's 2D mock now installs when it does), checks `srcObject` is a MediaStream (Screen Capture's fake
+  stream gets its prototype), and vitest 5's `vi.fn` arrow mocks can't be `new`ed (STT test).
+- Checked: gates (384 files, 4292 tests; lint 47 warnings, as before), `vite build` (licences file
+  lists the same packages plus @babel/runtime, MIT), `electron-vite build` (main imports and the CJS
+  preload unchanged), dev server on :5174 (377 nodes; Title in 3D plays at 60 fps, no console errors).
+  The desktop app itself wasn't launched; CI's four desktop builds cover packaging.
+- Vite warns that `vite.config.ts` uses `__dirname` and an extensionless import, which its future
+  native config loader won't support. Harmless now.
+- Ships with 1.10 (merge `toolchain-vite8` into `release-1.10` once #15 is in), or on its own.
+- Next toolchain step: the pinia and vue-router majors with `@lucide/vue`, then TS 6.
+
 ## 2026-12-01 (late night): 1.9.0 is PR #15; Timeline on `release-1.10`
 
 - PR #15 (Release 1.9.0) green after re-running mac-arm64 (an expired GitHub asset link while

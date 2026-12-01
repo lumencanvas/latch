@@ -30,7 +30,7 @@ vi.mock('@/services/ai/AIInference', () => ({
   },
 }))
 vi.mock('@/services/audio/AudioBufferService', () => ({
-  AudioBufferServiceImpl: vi.fn(() => h.svc),
+  AudioBufferServiceImpl: vi.fn(function () { return h.svc }), // called with new: not an arrow
 }))
 
 import { speechRecognitionExecutor } from '@/engine/executors/ai'

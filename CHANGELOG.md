@@ -164,6 +164,7 @@
   addresses as it runs or saves files.
 - "Start here" examples say what to try: a short numbered card beside the example once it's on the
   canvas, until you close it.
+- Build tools: Vite 8, vitest 5, happy-dom 21, electron-vite 6 (Netlify builds on Node 24).
 
 ## 1.9.0: subflows run, Replicator, 3D for creative coders, projection mapping, Workstation tracks, record motion; 376 nodes
 

@@ -2,6 +2,10 @@
   command = "npm run build:web"
   publish = "dist/web"
 
+# Vite 8 needs Node 20.19+ or 22.12+; CI builds on 24.
+[build.environment]
+  NODE_VERSION = "24"
+
 # Cross-origin isolation enables SharedArrayBuffer, which lets transformers.js /
 # ONNX Runtime run multi-threaded WASM (~3-4x faster). COEP is "credentialless"
 # (not "require-corp") so cross-origin model weights and MediaPipe WASM
