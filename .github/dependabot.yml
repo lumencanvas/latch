@@ -1,0 +1,25 @@
+# Dependency updates (roadmap 2026-12, 1.8.0 item 6). Minor and patch updates come grouped, once a
+# month, so they don't flood the PR list. Major versions are left out: the toolchain majors (ESLint,
+# Vite/vitest, TypeScript, pinia, vue-router) are planned one per release in the roadmap's
+# maintenance track. Security updates are separate (repository settings) and not limited by this.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
