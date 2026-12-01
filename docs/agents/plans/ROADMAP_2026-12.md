@@ -14,6 +14,12 @@ what is left, in what order, and what the maintainer has to decide.
 
 Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
 
+> **Status (2026-12-01, latest):** **1.8.1 is PR #14** (pushed, not merged: merging deploys
+> latch.design and the `v1.8.1` tag starts the desktop builds, both on the maintainer's word).
+> Branch `release-1.9` (local, from `release-1.8.1`): 1.8.0 item 6's small fixes done (label undo
+> cadbe72, Dependabot c4f0ff8, HANDOFF archived e5a7946). The other plan docs are checked in §2.4.
+> Now: 1.9.0 item 1, the subflow runtime. The standalone player (item 2) waits for decision 8.
+>
 > **Status (2026-12-01, 1.8.1):** branch `release-1.8.1` (local, not pushed): the 1.8.0 audit's items
 > 4–8 fixed (efb6d56, f94a30b, 211a2c7, 6f1e4f5, 1ea0afe; item 9, monaco's DOMPurify, stays open),
 > **2.4 is complete**: MIDI learn + key mapping + Mappings panel (425eced), MIDI File Player and
@@ -168,6 +174,27 @@ Convert/Trim/Probe/GIF, 5.1, 5.2, the CONDUYT category. Open:
 | Phase 6 characters (6.1–6.8) | ~2–3 wk | needs decision 6 (category) and pose-solver spike |
 | Phase 7 AI (7.1–7.10) | ~3 wk | |
 | Phase 8 platform: subflows + replicator, timeline, record motion, projection mapping, CLASP control, desktop bridge, Syphon | L each | |
+
+### 2.4 The other plan docs (checked against the code 2026-12-01)
+
+Several headers are stale ("awaiting sign-off", "not started") for work that shipped. Real status:
+
+| Plan | Status | Left that still matters |
+|---|---|---|
+| AI_MODELS_PLAN_2026-11 | done (0, 1, 2a, 3, 4, weights cache) | optional: 2b MediaPipe worker (only if profiling says so), wllama, Prompt API, neural speech |
+| AI_WEB_WORKERS_PLAN, OPENCV_WORKER_MIGRATION, VISION_NODES_PLAN | done | — |
+| BELLOWSJS_EVALUATION | mostly done | no standalone offline-render node (only inside Workstation), no script node |
+| BLE_DEVICE_MANAGER | done (header stale) | hardware checks |
+| CONNECTION_HANDLE_IMPL, MODEL_REGISTRY_IMPL, DECLARATIVE_UI_NODEVIEW, EXTENSIBILITY_ARCHITECTURE, FILE_FORMAT_SPEC | done | `fileFormat.ts` header still says "wiring is a later step" |
+| EDITOR_COMPONENTIZATION | superseded by per-node co-location | — |
+| MODERNIZATION_PLAN_2026 | partly | dirty execution mode built but opt-in (`ExecutionEngine.ts:239` defaults to `'full'`); WebGPU/TSL renderer not in production |
+| NODE_CONSOLIDATION_PLAN | obsolete | parity work keeps explicit nodes |
+| PHASE_0_FOUNDATION, POLISH_IMPROVEMENT_PLAN, UI_REDESIGN_PLAN, UX_ANALYSIS | done / historical | — |
+| POLICIES | partly | no a11y lint gate; no published durability/governance statement (§3) |
+| POLISH_AND_ARCHITECTURE | mostly | Stream 2: canvas toolbar (select/pan tools), trackpad pan, zoom buttons; Stream 5 = subflows |
+| SECURITY_MODEL, SECURITY_MODEL_IMPL | done for what can be built | community-node worker sandbox waits for a way to distribute community nodes |
+| SUBFLOW_REBUILD_SPEC, SUBFLOW_RUNTIME_2026-11 | not started (runtime) | all of it: 1.9.0 item 1 |
+| WEBMCP_PLAN | phases 0–2 done, 3 dropped | phase 4: highlight agent changes, flow-dependent tools, end-to-end `capture_output` on Electron |
 
 ---
 
