@@ -355,8 +355,9 @@ Shipped so far is in the [Changelog](CHANGELOG.md). The order of work is in
 matching TouchDesigner, Max, Pd and Node-RED, is [docs/agents/plans/NODE_PARITY_PLAN_2026-11.md](docs/agents/plans/NODE_PARITY_PLAN_2026-11.md).
 Done: foundations; feedback, textures, inputs and control; recording, output windows and presets;
 audio; data, files, FFmpeg and hardware (1.6.0); 3D effects, environment light and the CONDUYT
-category (1.7.0). Still to come: the rest of 3D (camera modes, clips, formats, geometry, picking),
-MIDI and scheduling, characters, AI, and platform work, including subflows that run.
+category (1.7.0); Schedule, MIDI devices and MIDI Clock, tabs in step and versioned node data
+(1.8.0). Still to come: MIDI learn and MIDI files, the rest of 3D (camera modes, clips, formats,
+geometry, picking), characters, AI, and platform work, including subflows that run.
 
 ---
 

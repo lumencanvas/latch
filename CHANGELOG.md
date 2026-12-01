@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.8.0: Schedule, MIDI devices and clock, tabs in step, safer saves; 359 nodes
+
 - **New node: MIDI Clock.** Follows the tempo and Start/Stop of a DAW, drum machine or DJ software
   (BPM, Beat, Beat #, Phase; wire it into a Metronome to keep LATCH's patterns in time), or sends
   MIDI clock at its BPM, timed ahead for steady timing and kept running with the window hidden.
@@ -31,6 +33,7 @@
 - **Nodes can now change their settings between versions without breaking saved flows:** each node
   is saved with its data version, and older flows (from a file or from this browser) are upgraded
   as they open.
+
 ## 1.7.1: security and data fixes, CONDUYT fixes, palette essentials
 
 - **Security fix: scenes and presets can no longer change code.** A flow file opened with code
