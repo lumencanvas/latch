@@ -51,7 +51,7 @@ describe('playing a song', () => {
 
   it('loops without losing the last note-off or doubling the first note-on', () => {
     const p = new SongPlayer(song())
-    p.loop = true
+    p.setLoop(true, 0)
     p.play(0)
     const head = [...p.due(0).events, ...p.due(1400).events].map((e) => e.msg.type)
     const seam = p.due(1600).events.map((e) => `${e.msg.type}:${'note' in e.msg ? e.msg.note : ''}`)
@@ -98,4 +98,19 @@ describe('recording a song', () => {
     const back = buildSong(parsed)
     expect(back.events.filter((e) => e.msg.type === 'noteon').map((e) => e.ms)).toEqual([0, 500])
   })
+
+describe('loop turned off part-way through a later pass (review 1.8.1)', () => {
+  it('plays on to the end of this pass, note-offs included, then ends', () => {
+    const p = new SongPlayer(song())
+    p.setLoop(true, 0)
+    p.play(0)
+    p.due(1500 + 1100) // second pass, the last note (at 1000) sounding
+    p.ahead(1500 + 1100, 100)
+    p.setLoop(false, 2600)
+    expect(p.position(2600)).toBe(1100)
+    const rest = p.due(3100)
+    expect(rest.events.map((e) => e.msg.type)).toEqual(['noteoff'])
+    expect(rest.ended).toBe(true)
+  })
+})
 })

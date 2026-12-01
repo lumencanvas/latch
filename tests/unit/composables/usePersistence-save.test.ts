@@ -185,4 +185,19 @@ describe('MIDI and key mappings in the browser store', () => {
     await usePersistence().loadFlows()
     expect(flows.getFlowById(flow.id)!.bindings).toEqual([good])
   })
+
+describe('a failed save whose flow is gone (review 1.8.1)', () => {
+  it('stops saying Not saved once nothing is left unsaved', async () => {
+    const { saveChangedFlows } = usePersistence()
+    const flow = flows.createFlow('Doomed')
+    flow.dirty = true
+    io.fail = true
+    await saveChangedFlows()
+    expect(useSaveStatus().saveError.value).toBe('disk full')
+    flows.deleteFlow(flow.id)
+    for (const f of flows.flows) f.dirty = false
+    await saveChangedFlows()
+    expect(useSaveStatus().saveError.value).toBeNull()
+  })
+})
 })

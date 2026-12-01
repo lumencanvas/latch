@@ -95,3 +95,45 @@ describe('midi-file-player', () => {
     expect(out.get('playing')).toBe(false)
   })
 })
+
+describe('midi-file-player, review 1.8.1', () => {
+  it("turning Send back on doesn't fire the notes skipped meanwhile", async () => {
+    await load({ loop: true })
+    await frame({ loop: true })
+    clock += 3000 // two passes with no device
+    await frame({ loop: true })
+    await frame({ loop: true, output: 'midi', outDevice: 'Synth' })
+    await settle()
+    clock += 16
+    await frame({ loop: true, output: 'midi', outDevice: 'Synth' })
+    expect(synth.sent.every((m) => (m.at ?? 0) >= clock - 1)).toBe(true) // nothing from the past
+    expect(synth.sent.length).toBeLessThanOrEqual(2)
+  })
+
+  it('releases its notes on the device when the file ends, even one the file never ends', async () => {
+    const open = writeMidi([[{ tick: 0, type: 'noteOn', channel: 0, data: { note: 72, velocity: 100 } }, { tick: 480, type: 'noteOn', channel: 0, data: { note: 74, velocity: 100 } }, { tick: 960, type: 'noteOff', channel: 0, data: { note: 74, velocity: 0 } }]] as MidiFileEvent[][], 480)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(open)))
+    const c = { output: 'midi', outDevice: 'Synth', url: 'https://example.test/open.mid' }
+    await load(c)
+    await frame(c)
+    await settle()
+    await frame(c)
+    clock += 2000
+    expect((await frame(c)).get('ended')).toBe(TRIGGER)
+    expect(synth.sent.filter((m) => (m.bytes[0] & 0xf0) === 0x80).map((m) => m.bytes[1])).toContain(72) // the file never released 72
+  })
+
+  it('releases its notes on the device when the file ends', async () => {
+    const c = { output: 'midi', outDevice: 'Synth' }
+    await load(c)
+    await frame(c)
+    await settle()
+    clock += 400
+    await frame(c) // E4 (500) queued
+    clock += 2000
+    const out = await frame(c)
+    expect(out.get('ended')).toBe(TRIGGER)
+    const offs = synth.sent.filter((m) => (m.bytes[0] & 0xf0) === 0x80).map((m) => m.bytes[1])
+    expect(offs).toContain(64)
+  })
+})

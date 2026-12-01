@@ -71,11 +71,16 @@ export function keyRefusal(e: Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey'
   return ''
 }
 
-/** A key event typed into a field (or with a shortcut modifier) is never a binding's. */
+/** Input types that take typed text; sliders, checkboxes and buttons don't, so keys stay mappings there. */
+const TEXT_INPUTS = new Set(['text', 'number', 'search', 'email', 'url', 'password', 'tel', 'date', 'time', 'datetime-local', 'month', 'week', ''])
+
+/** A key typed into a text field or a code editor is never a binding's. */
 export function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
   if (!el || typeof el.closest !== 'function') return false
-  return !!el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .monaco-editor, .cm-editor')
+  if (el.closest('textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], .monaco-editor, .cm-editor')) return true
+  const input = el.closest('input') as HTMLInputElement | null
+  return !!input && TEXT_INPUTS.has((input.getAttribute('type') ?? '').toLowerCase())
 }
 
 export function sameSource(a: BindingSource, b: BindingSource): boolean {

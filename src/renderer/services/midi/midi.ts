@@ -111,13 +111,24 @@ export function getMidiAccess(): Promise<Access> {
   if (access) return access
   if (!midiSupported()) return Promise.reject(new Error('Web MIDI is not available in this browser (Safari has none): use Chrome, Edge, Firefox or the desktop app'))
   if (performance.now() - failedAt < RETRY_MS) return Promise.reject(new Error('MIDI access was refused'))
-  access = request().catch((e: unknown) => {
+  access = request().then((a) => {
+    for (const fn of [...accessListeners]) fn()
+    return a
+  }, (e: unknown) => {
     access = null
     failedAt = performance.now()
     const name = (e as Error)?.name
     throw new Error(name === 'SecurityError' || name === 'NotAllowedError' ? 'MIDI access was not allowed: allow MIDI for this site in the browser settings' : `MIDI isn't available: ${(e as Error)?.message ?? e}`)
   })
   return access
+}
+
+const accessListeners = new Set<() => void>()
+
+/** Run `fn` whenever this page gets MIDI access (a node or Learn asked). Returns an unsubscribe. */
+export function onMidiAccess(fn: () => void): () => void {
+  accessListeners.add(fn)
+  return () => accessListeners.delete(fn)
 }
 
 /** Tests: a fake requestMIDIAccess (null = the browser's), dropping the page's access. */

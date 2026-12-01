@@ -53,7 +53,8 @@ function close(restore = true): void {
 function learn(kind: 'midi' | 'key'): void {
   const m = menu.value
   if (!m) return
-  close()
+  // Focus isn't handed back to the control: a number field would take the key being learned.
+  close(false)
   // In the click: Learn MIDI may have to ask for MIDI access, which needs the gesture.
   bindings.learn({ nodeId: m.nodeId, controlId: m.controlId, action: m.action || undefined, kind })
 }

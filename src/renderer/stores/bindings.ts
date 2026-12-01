@@ -18,7 +18,7 @@ import { useRuntimeStore } from './runtime'
 import { useUIStore } from './ui'
 import { clearOverride, getOverrides, setOverride } from '@/engine/overrides'
 import { getNodeActionIds, runNodeAction } from '@/engine/nodeActions'
-import { getMidiAccess, listenMidi, midiAllowed, type MidiListener, type MidiMessage } from '@/services/midi/midi'
+import { getMidiAccess, listenMidi, midiAllowed, onMidiAccess, type MidiListener, type MidiMessage } from '@/services/midi/midi'
 import {
   BindingEngine, describeSource, isBindableControl, isTypingTarget, keyRefusal, midiSourceOf, sameSource,
   type BindingSource, type ControlBinding, type PressMode,
@@ -205,19 +205,22 @@ export const useBindingsStore = defineStore('bindings', {
         },
         hasAction: (nodeId, actionId) => this.canBindAction(nodeId, actionId),
         write: (nodeId, controlId, value) => this.write(nodeId, controlId, value),
-        fire: (nodeId, actionId) => this.fire(nodeId, actionId),
+        fire: (nodeId, actionId, gesture) => this.fire(nodeId, actionId, gesture),
       })
       const onKey = (e: KeyboardEvent) => this.onKey(e)
       window.addEventListener('keydown', onKey, true)
       window.addEventListener('keyup', onKey, true)
       // Listen to MIDI only if this page may already (never prompt on load).
       void midiAllowed().then((ok) => { if (ok && started) this.listenMidi() })
+      // Or as soon as anything gets access (a MIDI In node on Play, Learn MIDI).
+      const offAccess = onMidiAccess(() => { if (started) this.listenMidi() })
       // Values still resting go to the flow on Stop and before another flow becomes active.
       const stopWatch = watch(() => useRuntimeStore().isRunning, (running) => { if (!running) this.flushCommits() }, { flush: 'sync' })
       const flowWatch = watch(() => useFlowsStore().activeFlowId, () => { this.flushCommits(); this.learning = null; engine?.reset() }, { flush: 'sync' })
       return () => {
         stopWatch()
         flowWatch()
+        offAccess()
         window.removeEventListener('keydown', onKey, true)
         window.removeEventListener('keyup', onKey, true)
         midi?.close()
@@ -251,8 +254,10 @@ export const useBindingsStore = defineStore('bindings', {
     },
 
     onKey(e: KeyboardEvent): void {
-      if (e.repeat || isTypingTarget(e.target)) return
+      if (e.repeat) return
+      // Learning takes the next key wherever focus is (the control just right-clicked has it).
       const learning = this.learning
+      if (!learning && isTypingTarget(e.target)) return
       if (learning) {
         if (e.type !== 'keydown') return
         if (e.code === 'Escape') { this.learning = null; e.preventDefault(); e.stopPropagation(); return }
@@ -321,12 +326,15 @@ export const useBindingsStore = defineStore('bindings', {
       }
     },
 
-    fire(nodeId: string, actionId: string): void {
+    fire(nodeId: string, actionId: string, gesture = true): void {
       const type = this.nodeType(nodeId)
       const node = useFlowsStore().activeFlow?.nodes.find((n) => n.id === nodeId)
       if (!type || !node) return
       runNodeAction(type, actionId, nodeId, (node.data ?? {}) as Record<string, unknown>).catch((err: unknown) => {
-        useUIStore().notify(err instanceof Error ? err.message : String(err), 'error')
+        const message = err instanceof Error ? err.message : String(err)
+        // Browsers allow pickers, permission prompts and new windows only in a click or key press,
+        // which a MIDI message isn't.
+        useUIStore().notify(gesture ? message : `${message} (from MIDI: some buttons need a click or a mapped key)`, 'error')
       })
     },
   },

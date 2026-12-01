@@ -594,6 +594,17 @@ export const useFlowsStore = defineStore('flows', {
         icon: source.icon,
         category: source.category,
       }
+      // Mappings, presets and scenes come along, pointed at the copy's nodes.
+      const bindings = source.bindings?.filter((b) => idMap.has(b.nodeId))
+        .map((b) => ({ ...JSON.parse(JSON.stringify(b)), id: nanoid(8), nodeId: idMap.get(b.nodeId)! }) as ControlBinding)
+      if (bindings?.length) flow.bindings = bindings
+      if (source.presets && Object.keys(source.presets).length) flow.presets = JSON.parse(JSON.stringify(source.presets))
+      if (source.scenes?.length) {
+        flow.scenes = (JSON.parse(JSON.stringify(source.scenes)) as Scene[]).map((sc) => ({
+          ...sc,
+          values: Object.fromEntries(Object.entries(sc.values).filter(([id]) => idMap.has(id)).map(([id, row]) => [idMap.get(id)!, row])),
+        }))
+      }
       this.flows.push(flow)
       onRemap?.(idMap)
       return flow

@@ -131,4 +131,24 @@ describe('MIDI learn and key mapping', () => {
     store.remove(b.id)
     expect(flows.activeFlow!.bindings).toBeUndefined()
   })
+
+  it('learns a key while the right-clicked control has focus, and bound keys work from sliders (review 1.8.1)', () => {
+    const range = document.createElement('input')
+    range.type = 'range'
+    const num = document.createElement('input')
+    num.type = 'number'
+    document.body.append(range, num)
+    num.focus()
+    store.learn({ nodeId, controlId: 'on', kind: 'key' })
+    const e = new KeyboardEvent('keydown', { code: 'KeyG', key: 'g', bubbles: true, cancelable: true })
+    num.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(true) // not typed into the field
+    expect(store.bindings.map((b) => b.source)).toEqual([{ kind: 'key', code: 'KeyG', label: 'G' }])
+    range.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', bubbles: true, cancelable: true }))
+    expect(data().on).toBe(true) // a focused slider doesn't swallow the mapping
+    num.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', bubbles: true, cancelable: true }))
+    expect(data().on).toBe(true) // typing in a number field does
+    range.remove()
+    num.remove()
+  })
 })

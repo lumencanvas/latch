@@ -225,7 +225,7 @@ const executor = (ctx: ExecutionContext) => {
     st.filter = filter
   }
   if (p) {
-    p.loop = ctx.bool('loop', true)
+    p.setLoop(ctx.bool('loop', true), now)
     bpm = ctx.str('tempo', 'file') === 'bpm' ? Math.max(20, Math.min(300, ctx.num('bpm', 120))) : p.song.bpm
     p.setRate(bpm / p.song.bpm, now)
 
@@ -247,8 +247,10 @@ const executor = (ctx: ExecutionContext) => {
     st.stopHigh = stopIn
 
     // To the device: ahead of time, timestamped.
+    // Read even with no device, so turning Send back on doesn't fire everything skipped meanwhile.
+    const ahead = p.ahead(now, SEND_AHEAD_MS)
     if (st.out) {
-      for (const e of p.ahead(now, SEND_AHEAD_MS)) {
+      for (const e of ahead) {
         if (!passes(e, track, channel)) continue
         const m = e.msg as MidiMessage
         st.out.send(encodeMidi(m), e.at)
@@ -260,7 +262,10 @@ const executor = (ctx: ExecutionContext) => {
     // To the outputs: what happened since the last frame.
     const due = p.due(now)
     ended = due.ended
-    if (ended) st.held.clear()
+    if (ended) {
+      st.held.clear()
+      silence(st) // the file's own note-offs have gone out; this catches any it lacks
+    }
     for (const e of due.events) {
       if (!passes(e, track, channel)) continue
       const m = e.msg

@@ -411,7 +411,8 @@ export function usePersistence() {
     }
     // One pass is one try, however many flows failed in it.
     if (!ok) noteSaveFailed(failed)
-    else if (wrote) noteSaved()
+    // Nothing failed and nothing is left unsaved (a failed flow may since have been deleted).
+    else if (wrote || !flowsStore.flows.some((f) => f.dirty)) noteSaved()
     return ok
   }
 

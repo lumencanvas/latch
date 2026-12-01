@@ -122,7 +122,7 @@ export interface ScheduledEvent extends SongEvent {
  */
 export class SongPlayer {
   playing = false
-  loop = false
+  private looping = false
   /** Notes sounding now, by `channel:note` (from what `due` has given). */
   readonly held = new Map<string, { channel: number; note: number }>()
   private rate = 1
@@ -150,6 +150,30 @@ export class SongPlayer {
     this.held.clear()
   }
 
+  get loop(): boolean {
+    return this.looping
+  }
+
+  /**
+   * Loop on or off. Turned off part-way through a later pass, the play position (and both readers)
+   * move back into this pass, so the song plays on to its end instead of ending at once.
+   */
+  setLoop(loop: boolean, now: number): void {
+    if (loop === this.looping) return
+    const d = this.song.durationMs
+    if (!loop && d > 0) {
+      const play = this.playAt(now)
+      const base = Math.floor(play / d) * d
+      if (base > 0) {
+        this.anchorPlay = play - base
+        this.anchorNow = now
+        this.dueUntil = Math.max(-1, this.dueUntil - base)
+        this.sentUntil = Math.max(-1, this.sentUntil - base)
+      }
+    }
+    this.looping = loop
+  }
+
   /** Change speed without jumping: 1 = the file's tempo. */
   setRate(rate: number, now: number): void {
     const r = Math.max(0.01, Math.min(16, Number.isFinite(rate) ? rate : 1))
@@ -163,7 +187,7 @@ export class SongPlayer {
   position(now: number): number {
     const d = this.song.durationMs
     const p = this.playing ? this.playAt(now) : 0
-    return this.loop ? p % d : Math.min(p, d)
+    return this.looping ? p % d : Math.min(p, d)
   }
 
   /** What happened since the last call; ends the song (returns `ended`) when it ran out. */
@@ -177,7 +201,7 @@ export class SongPlayer {
       if (e.msg.type === 'noteon') this.held.set(k, { channel: e.msg.channel, note: e.msg.note })
       else if (e.msg.type === 'noteoff') this.held.delete(k)
     }
-    if (!this.loop && to >= this.song.durationMs && !this.ended) {
+    if (!this.looping && to >= this.song.durationMs && !this.ended) {
       this.ended = true
       this.playing = false
       return { events, ended: true }
@@ -199,7 +223,7 @@ export class SongPlayer {
   }
 
   private cap(play: number): number {
-    return this.loop ? play : Math.min(play, this.song.durationMs)
+    return this.looping ? play : Math.min(play, this.song.durationMs)
   }
 
   /** Events with play time in (from, to], in order, loops unrolled. */
@@ -208,7 +232,7 @@ export class SongPlayer {
     const d = this.song.durationMs
     if (to <= from || !this.song.events.length || d <= 0) return out
     const first = Math.max(0, Math.floor(Math.max(0, from) / d))
-    const last = this.loop ? Math.floor(to / d) : 0
+    const last = this.looping ? Math.floor(to / d) : 0
     for (let k = first; k <= last; k++) {
       const base = k * d
       for (const ev of this.song.events) {
