@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- MIDI Clock: Start right after a Start or Stop no longer lets a device count the old run's last
+  ticks as the new one's (they're dropped where the browser can, otherwise Start waits for them).
+
 ## 1.8.0: Schedule, MIDI devices and clock, tabs in step, safer saves; 359 nodes
 
 - A flow reloaded from another tab now also takes that tab's Control Panel for it (and drops its

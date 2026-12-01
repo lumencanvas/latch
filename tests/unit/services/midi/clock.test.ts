@@ -26,6 +26,26 @@ describe('sending MIDI clock', () => {
     expect(c.stop()).toEqual([{ bytes: [0xfc] }])
     expect(c.schedule(5100)).toEqual([])
   })
+
+  it('a restart waits for the ticks already queued, unless the port dropped them', () => {
+    const c = new ClockSender()
+    c.start(0)
+    const queued = c.schedule(0)
+    const last = queued.at(-1)!.at
+    expect(last).toBeGreaterThan(100)
+    // Start again (or Stop then Start) 10 ms later: the old ticks are still in the port.
+    c.stop(10)
+    expect(c.start(10)).toEqual([{ bytes: [0xfa], at: last }])
+    expect(c.schedule(10)[0].at).toBe(last) // the new run's ticks follow its Start
+    // A Stop right away must not overtake that Start.
+    expect(c.stop(20)).toEqual([{ bytes: [0xfc], at: last }])
+    // With the queue cleared, Start goes now.
+    c.start(500)
+    c.schedule(500)
+    c.cleared()
+    expect(c.start(510)).toEqual([{ bytes: [0xfa] }])
+    expect(c.stop(520)).toEqual([{ bytes: [0xfc] }])
+  })
 })
 
 describe('following MIDI clock', () => {

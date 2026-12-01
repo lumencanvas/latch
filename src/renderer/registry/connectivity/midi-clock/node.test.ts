@@ -57,4 +57,25 @@ describe('midi-clock', () => {
     resetNodeState() // Stop
     expect(drum.sent.at(-1)!.bytes).toEqual([0xfc])
   })
+
+  it('Start while running drops the queued ticks where the port can, else starts after them', async () => {
+    const c = { mode: 'send', outDevice: 'Drum machine', bpm: 120 }
+    await frame(c)
+    await settle()
+    await frame(c)
+    const lastQueued = Math.max(...drum.sent.filter((s) => s.bytes[0] === 0xf8).map((s) => s.at!))
+    clock += 16
+    await frame(c, { start: TRIGGER })
+    const starts = drum.sent.filter((s) => s.bytes[0] === 0xfa)
+    expect(starts.at(-1)!.at).toBe(lastQueued) // Chrome: no clear(), so Start waits for the queue
+    await frame(c, { start: 0 })
+
+    // A port with clear(): it is cleared and Start goes now.
+    const cleared = vi.fn()
+    ;(drum as unknown as { clear: () => void }).clear = cleared
+    clock += 16
+    await frame(c, { start: TRIGGER })
+    expect(cleared).toHaveBeenCalled()
+    expect(drum.sent.filter((s) => s.bytes[0] === 0xfa).at(-1)!.at).toBeUndefined()
+  })
 })

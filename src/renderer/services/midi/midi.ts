@@ -205,6 +205,8 @@ export interface MidiSender {
   readonly error: string
   /** Send now, or at `timestamp` (performance.now() time). False when there is no port. */
   send(bytes: number[], timestamp?: number): boolean
+  /** Drop what is queued but not yet sent, where the browser supports it (Chrome doesn't). */
+  clear(): boolean
   close(): void
 }
 
@@ -236,6 +238,16 @@ export function midiSender(device: string): MidiSender {
       } catch {
         port = null // unplugged mid-send: pick again on the next state change
         pick()
+        return false
+      }
+    },
+    clear() {
+      const c = (port as (MIDIOutput & { clear?: () => void }) | null)?.clear
+      if (!port || typeof c !== 'function') return false
+      try {
+        c.call(port)
+        return true
+      } catch {
         return false
       }
     },
