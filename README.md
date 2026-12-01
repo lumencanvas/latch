@@ -204,7 +204,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 ### Advanced Features
 - **Subflows**: group nodes into one reusable node that runs like any other (Ctrl+G to create, Ctrl+E to edit, Ctrl+Shift+G to unpack); drop a Subflow node and pick one to reuse it, each copy with its own state
 - **Control Panel**: a panel of your flow's exposed controls and monitors
-- **Player**: share a flow as a link or a small HTML file that plays it without the editor (its output beside its Control Panel). Nothing runs until the viewer presses Start, code nodes stay off unless they choose to trust it, passwords and keys are left out, and it can't touch the viewer's own flows
+- **Player**: share a flow as a link or a small HTML file that plays it without the editor (its output beside its Control Panel). Nothing runs until the viewer presses Start, code nodes stay off unless they choose to trust it, passwords and keys are left out (code travels as written), and the player keeps its storage apart from the viewer's own flows (trusted code isn't sandboxed)
 - **Multi-flow Tabs**: Work with multiple flows simultaneously
 
 ### Platform Support

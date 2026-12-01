@@ -89,7 +89,7 @@ onUnmounted(() => {
           >
             {{ summary.codeNodes.length }} node{{ summary.codeNodes.length === 1 ? '' : 's' }} in this
             {{ playing ? 'flow' : 'file' }} run JavaScript on your machine. LATCH restricts some browser features for node code,
-            but this is not a full sandbox{{ playing ? ': trusted code could reach the LATCH flows kept in this browser' : '' }}. Only run code from people you trust.
+            but this is not a full sandbox{{ playing ? ': trusted code could read or change the LATCH flows kept in this browser, and what it changes there stays' : '' }}. Only run code from people you trust.
           </p>
 
           <ul class="code-list">

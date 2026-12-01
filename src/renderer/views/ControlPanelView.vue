@@ -550,10 +550,6 @@ watch(performId, () => nextTick(setUpPerform))
 
 const isRunning = computed(() => runtimeStore.isRunning)
 
-/** In the player, beside the output: nothing to show but the output itself (and no scenes). */
-const playerPanelEmpty = computed(() =>
-  props.player && controlNodes.value.every((t) => t.nodeType === 'main-output') && !(flowsStore.activeFlow?.scenes?.length))
-
 // Oscilloscope state
 const scopeCanvases = ref<Map<string, HTMLCanvasElement>>(new Map())
 const scopeHistories = ref<Map<string, number[]>>(new Map())
@@ -894,10 +890,7 @@ onUnmounted(() => {
     </header>
 
     <!-- Body: the grid and its status strip (the right column in perform mode) -->
-    <div
-      v-show="!playerPanelEmpty"
-      class="cp-body"
-    >
+    <div class="cp-body">
       <!-- Scenes (2.3): save, recall and morph the exposed controls -->
       <ScenesBar
         v-if="!player || flowsStore.activeFlow?.scenes?.length"
@@ -1392,19 +1385,21 @@ onUnmounted(() => {
             class="empty-icon"
           />
           <h2>No Controls in Flow</h2>
-          <p>Control and monitor nodes appear here automatically. Add any of these in the editor:</p>
-          <ul>
-            <li>Slider, Knob, Trigger, XY Pad, LFO</li>
-            <li>Keyboard, Synth, Wavetable, Envelope</li>
-            <li>Monitor, Oscilloscope, Main Output</li>
-          </ul>
-          <p>Or expose any single control from a node's Properties panel (the crosshair button).</p>
-          <button
-            class="back-btn"
-            @click="goToEditor"
-          >
-            Go to Editor
-          </button>
+          <template v-if="!player">
+            <p>Control and monitor nodes appear here automatically. Add any of these in the editor:</p>
+            <ul>
+              <li>Slider, Knob, Trigger, XY Pad, LFO</li>
+              <li>Keyboard, Synth, Wavetable, Envelope</li>
+              <li>Monitor, Oscilloscope, Main Output</li>
+            </ul>
+            <p>Or expose any single control from a node's Properties panel (the crosshair button).</p>
+            <button
+              class="back-btn"
+              @click="goToEditor"
+            >
+              Go to Editor
+            </button>
+          </template>
         </div>
       </main>
 

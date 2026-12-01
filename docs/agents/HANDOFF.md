@@ -30,8 +30,12 @@ Maintainer: "audit and then continue. check plan, what more remains. keep going"
   60 fps, Stop; with a Function node the prompt shows player wording and "Play without code" plays;
   no new database appeared (the flow uses no storage); scratch flow deleted, 50 flows as before.
   Export Player File not clicked (it downloads into the maintainer's folder); unit-tested instead.
-- Next: a cold review of the player before 1.10 ships (security-sensitive); then the toolchain
-  branch onto release-1.10 once #15 is in.
+- Then: Start-here steps (9984803, decision 14's cheap form: `steps` on snippets, a card on the
+  canvas), **Duck** (20dd33e, sidechain at audio rate; checked in Chrome with a meter, no sound out:
+  −15.2 dB at Depth 0, −27.9 dB at 0.75), and the player's **cold review**: five findings, all fixed
+  (table in `AUDIT_2026-12-01_1.10.md`). Open for the maintainer: the player on its own origin.
+- Next: the toolchain branch onto release-1.10 once #15 is in; 1.10 Prepare when the maintainer
+  wants it (the player is the headline).
 
 ## 2026-12-01 (late night): 1.9.0 is PR #15; Timeline on `release-1.10`
 

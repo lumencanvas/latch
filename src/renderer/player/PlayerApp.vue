@@ -137,8 +137,9 @@ onUnmounted(() => {
             {{ codeCount === 1 ? 'it runs' : 'they run' }} when you press Start.
           </p>
           <p class="fine">
-            Your browser asks before anything uses your camera, microphone or other devices. Nothing is saved to your
-            LATCH library: this flow keeps its own storage in this browser.
+            Your browser asks before anything uses your camera, microphone or other devices, unless you've already
+            allowed this site. Without trusted code, this flow can't read or change your LATCH flows: it keeps its own
+            storage in this browser.
           </p>
           <button
             class="start-btn"

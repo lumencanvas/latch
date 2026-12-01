@@ -5,8 +5,9 @@
  */
 import { decodePayload, payloadHash, PayloadError } from '@/services/player/payload'
 import { scopeStorageToFlow } from '@/services/storageScope'
+import { prunePlayerStorage } from '@/services/player/prune'
 
-function showProblem(message: string): void {
+export function showProblem(message: string): void {
   const root = document.getElementById('app') ?? document.body
   root.replaceChildren()
   const box = document.createElement('main')
@@ -38,7 +39,8 @@ export async function bootPlayer(): Promise<void> {
   let json: string
   try {
     json = decodePayload(fragment)
-    scopeStorageToFlow(await payloadHash(fragment))
+    const name = scopeStorageToFlow(await payloadHash(fragment))
+    void prunePlayerStorage(name).catch(() => {})
   } catch (e) {
     showProblem(e instanceof PayloadError ? e.message : 'This link could not be read.')
     return

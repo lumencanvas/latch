@@ -5,6 +5,7 @@
  * flows store is in memory, and storage is scoped to the flow before this module loads.
  */
 import { useFlowsStore } from '@/stores/flows'
+import { useUIStore } from '@/stores/ui'
 import { useNodesStore } from '@/stores/nodes'
 import * as fileFormat from '@/services/fileFormat'
 import {
@@ -48,7 +49,8 @@ export function readPlayerFlow(json: string): PlayerFlow {
 
 /**
  * Load the flow to play: asks about code first when it has any (cancel → null). The flows store
- * then holds only this flow and its subflows, with code nodes off unless trusted.
+ * then holds only the link's flows (the one to play and its subflows), with code nodes off unless
+ * trusted, and the Control Panel shows what their author put on it.
  */
 export async function loadPlayerFlow(json: string, flow: PlayerFlow): Promise<{ codeRuns: boolean } | null> {
   let codePolicy: 'trust' | 'disable' = 'disable'
@@ -64,6 +66,10 @@ export async function loadPlayerFlow(json: string, flow: PlayerFlow): Promise<{ 
   if (!main) throw new Error("This link doesn't hold a LATCH flow.")
   flows.setActiveFlow(main.id)
   flows.syncSubflowInstances()
+  // The editor fills the panel from saved flows as it loads them; here, from the link's flows only
+  // (never the browser's old panel entries, which belong to the viewer's own flows).
+  const ui = useUIStore()
+  for (const f of flows.flows) ui.replaceControlPanelForFlow(f)
   return { codeRuns: codePolicy === 'trust' }
 }
 

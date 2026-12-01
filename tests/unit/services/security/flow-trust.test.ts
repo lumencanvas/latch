@@ -82,6 +82,20 @@ describe('flowTrust — summary', () => {
     expect(s.capabilities).toContain('Connect to 192.168.1.20, api.example.com, broker.hivemq.com, other.net, relay.example.org')
   })
 
+  it('says when an address is wired in (built while it runs), and when it saves files', () => {
+    const http = { inputs: [{ id: 'url' }, { id: 'body' }] }
+    const summary = (edges: Array<{ to: string }>, extra: Array<{ id: string; type: string }> = []) => summarizeFlowTrust(
+      [{ flow: { nodes: [{ id: 'k', type: 'key' }, { id: 'h', type: 'http' }, ...extra], edges } }],
+      (t) => (t === 'http' ? http : undefined),
+    ).capabilities
+    const built = 'Connect to addresses it builds while it runs (wired into a URL or host)'
+    expect(summary([{ to: 'h:url' }])).toContain(built)
+    expect(summary([{ to: 'h:body' }])).not.toContain(built) // data, not where it goes
+    expect(summary([{ to: 'k:url' }])).not.toContain(built) // a port its node doesn't have
+    expect(summary([], [{ id: 's', type: 'file-save' }])).toContain('Save files to your computer')
+    expect(summary([])).toEqual([])
+  })
+
   it('lists six hosts and counts the rest', () => {
     const nodes = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}`, type: 'x', controls: { url: `https://h${i}.example` } }))
     const s = summarizeFlowTrust([{ flow: { nodes } }], () => undefined)

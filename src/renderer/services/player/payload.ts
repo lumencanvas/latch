@@ -87,6 +87,8 @@ export function decodePayload(fragment: string): string {
 /** A hash of the payload (hex), which names the flow's own storage in the player. */
 export async function payloadHash(fragment: string): Promise<string> {
   const s = fragment.startsWith('#') ? fragment.slice(1) : fragment
+  // Browsers only offer it on secure pages: https, or localhost.
+  if (typeof crypto === 'undefined' || !crypto.subtle) throw new PayloadError('The player needs a secure page: open the link over https.')
   const digest = await crypto.subtle.digest('SHA-256', strToU8(s))
   return [...new Uint8Array(digest).slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }

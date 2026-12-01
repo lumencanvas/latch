@@ -62,14 +62,25 @@ export type ImportTrustDecision = 'trust' | 'disable' | 'cancel'
 
 /** Structural subset of a v2 flow document we need (no fileFormat import → no cycles). */
 interface DocLike {
-  flow: { name?: string; nodes: ReadonlyArray<{ id: string; type: string; controls?: Record<string, unknown> }> }
+  flow: {
+    name?: string
+    nodes: ReadonlyArray<{ id: string; type: string; controls?: Record<string, unknown> }>
+    /** `"node:port"` endpoints, as in the file format. */
+    edges?: ReadonlyArray<{ to: string }>
+  }
 }
 
 /** What summarizeFlowTrust reads from a definition (its capabilities, and its controls' defaults). */
 export type TrustDefLike = CapabilityManifestLike & {
   name?: string
   controls?: ReadonlyArray<{ id: string; default?: unknown }>
+  inputs?: ReadonlyArray<{ id: string }>
 }
+
+/** An input that takes where to connect: wired, the address is built while the flow runs. */
+const ADDRESS_INPUT = /^(?:url|host|hostname|address|endpoint|server|broker)$/i
+/** Nodes that write files to the computer (a download, or a file the viewer picks). */
+const SAVES_FILES = new Set(['file-save', 'record-audio', 'record-video', 'midi-file-recorder'])
 
 /** A URL with a network scheme anywhere in a setting. */
 const URL_HOST = /\b(?:https?|wss?|mqtts?|tcp|udp|rtsp|osc(?:\.udp|\.tcp)?):\/\/(?:[^\s/?#@"'<>]*@)?(\[[0-9a-f:.]+\]|[^\s/?#:"'<>]+)/gi
@@ -122,7 +133,16 @@ export function summarizeFlowTrust(
   const caps = new Set<string>()
   const hosts = new Set<string>()
   const seenTypes = new Set<string>()
+  let builtAddress = false
+  let savesFiles = false
   for (const doc of docs) {
+    const typeOf = new Map((doc.flow.nodes ?? []).map((n) => [n.id, n.type]))
+    for (const e of doc.flow.edges ?? []) {
+      const at = e.to.lastIndexOf(':')
+      const port = e.to.slice(at + 1)
+      const type = typeOf.get(e.to.slice(0, at))
+      if (type && ADDRESS_INPUT.test(port) && getDef(type)?.inputs?.some((i) => i.id === port)) builtAddress = true
+    }
     for (const n of doc.flow.nodes ?? []) {
       // Hosts: in what was saved, and in the defaults (flows don't save a setting left at its default).
       // A code node's own source isn't scanned: code can reach anywhere, which its prompt says.
@@ -146,6 +166,7 @@ export function summarizeFlowTrust(
           })
         }
       }
+      if (SAVES_FILES.has(n.type)) savesFiles = true
       if (seenTypes.has(n.type)) continue
       seenTypes.add(n.type)
       if (n.type === 'shader') caps.add('Run custom GLSL shaders on your GPU')
@@ -155,6 +176,8 @@ export function summarizeFlowTrust(
   }
   const hostList = [...hosts].sort()
   if (hostList.length) caps.add(hostsLine(hostList))
+  if (builtAddress) caps.add('Connect to addresses it builds while it runs (wired into a URL or host)')
+  if (savesFiles) caps.add('Save files to your computer')
   return { codeNodes, capabilities: [...caps], hosts: hostList }
 }
 

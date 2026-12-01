@@ -12,9 +12,11 @@
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow
   travels inside the link and is never uploaded. Nothing runs until the viewer presses Start, code
-  nodes stay off unless they choose Trust and run, passwords and keys are always left out, and the
+  nodes stay off unless they choose Trust and run, passwords and keys are left out (in their
+  settings, and logins, key parameters and headers in addresses; code travels as written), and the
   player keeps its own storage for each flow, apart from the viewer's library.
-- The import prompt (and the player) lists the websites a flow connects to.
+- The import prompt (and the player) lists the websites a flow names, and says when it builds
+  addresses as it runs or saves files.
 - "Start here" examples say what to try: a short numbered card beside the example once it's on the
   canvas, until you close it.
 
