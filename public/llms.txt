@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 359 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 361 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -366,6 +366,8 @@ the full reference.
 
 - `ble`: Bluetooth Low Energy communication (Web Bluetooth API)
 - `http-request`: Make HTTP/REST API requests with optional template support
+- `midi-file-player`: Plays a MIDI file (.mid): its notes and controllers drive LATCH, and can play a synth over MIDI.
+- `midi-file-recorder`: Records what you play on a MIDI controller, or notes from the flow, to a MIDI file (.mid).
 - `midi-output`: Plays notes and sends knobs, pitch bend and program changes to MIDI synths and software.
 - `mqtt`: MQTT pub/sub messaging using ConnectionManager
 - `osc`: Open Sound Control over WebSocket

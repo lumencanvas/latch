@@ -84,3 +84,17 @@ describe('MIDI ports', () => {
     expect([await midiPortNames('input'), await midiPortNames('output')]).toEqual([['Keys'], ['Synth']])
   })
 })
+
+describe('MIDI access listeners (review 1.8.1)', () => {
+  it('tells listeners when the page gets access', async () => {
+    const { onMidiAccess, getMidiAccess, __setMidiAccessForTest } = await import('@/services/midi/midi')
+    const { FakeAccess } = await import('../../../helpers/fakeMidi')
+    __setMidiAccessForTest(async () => new FakeAccess() as never)
+    let heard = 0
+    const off = onMidiAccess(() => { heard++ })
+    await getMidiAccess()
+    expect(heard).toBe(1)
+    off()
+    __setMidiAccessForTest(null)
+  })
+})

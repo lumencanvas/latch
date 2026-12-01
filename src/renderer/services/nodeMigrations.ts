@@ -37,3 +37,14 @@ export function nodeMigrate(type: string): NodeMigrationSpec['migrate'] {
 export function savedVersion(v: unknown): number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : 1
 }
+
+/**
+ * The version to stamp on a node being saved. A placeholder keeps the version its data was written
+ * at (`_savedVersion`); so does a node whose data came from a newer LATCH than this one (it was
+ * never migrated here, and stamping it down would have that newer LATCH migrate it again).
+ */
+export function versionToSave(type: string, data: Record<string, unknown>): number {
+  const saved = savedVersion(data._savedVersion)
+  if (data._unknownType === true || !type) return saved
+  return Math.max(currentNodeVersion(type), data._savedVersion === undefined ? 1 : saved)
+}

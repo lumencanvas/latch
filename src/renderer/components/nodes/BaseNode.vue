@@ -655,6 +655,8 @@ function onLabelKeydown(e: KeyboardEvent) {
             v-for="control in shownInlineControls"
             :key="control.id"
             class="inline-control"
+            :data-bind-node="id"
+            :data-bind-control="control.id"
           >
             <label
               class="control-label"

@@ -2,12 +2,13 @@
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useUIStore } from '@/stores/ui'
 import { useNodesStore, categoryMeta, paletteCategoriesOf, withEssentialsFirst, type NodeDefinition } from '@/stores/nodes'
-import { Search, PanelLeftClose, PanelLeft, ChevronDown, ChevronRight, Brain, Download, Blocks, FolderOpen, Plug, Workflow, Star } from 'lucide-vue-next'
+import { Search, PanelLeftClose, PanelLeft, ChevronDown, ChevronRight, Brain, Download, Blocks, FolderOpen, Plug, Workflow, Star, SlidersHorizontal } from 'lucide-vue-next'
 import { getCategoryIcon } from '@/utils/categoryIcons'
 import { aiInference } from '@/services/ai/AIInference'
 import AssetBrowser from '@/components/assets/AssetBrowser.vue'
 import FlowLibrary from '@/components/flows/FlowLibrary.vue'
 import ConnectionSidebar from '@/components/connections/ConnectionSidebar.vue'
+import MappingsPanel from '@/components/controls/MappingsPanel.vue'
 import { useConnectionsStore } from '@/stores/connections'
 
 const uiStore = useUIStore()
@@ -25,6 +26,7 @@ const SIDEBAR_TABS = [
   { id: 'flows', label: 'Flows', icon: Workflow },
   { id: 'assets', label: 'Assets', icon: FolderOpen },
   { id: 'connections', label: 'Links', icon: Plug },
+  { id: 'mappings', label: 'Mappings', icon: SlidersHorizontal },
 ] as const
 
 // All categories collapsed by default
@@ -265,7 +267,7 @@ function onSelectConnection(connectionId: string) {
           class="sidebar-tabs"
           role="tablist"
         >
-          <!-- Only the active tab shows its label, so four fit in a narrow sidebar. -->
+          <!-- Only the active tab shows its label, so five fit in a narrow sidebar. -->
           <button
             v-for="t in SIDEBAR_TABS"
             :key="t.id"
@@ -298,6 +300,9 @@ function onSelectConnection(connectionId: string) {
 
       <!-- Assets Tab -->
       <AssetBrowser v-else-if="activeTab === 'assets'" />
+
+      <!-- Mappings Tab (MIDI learn / key mapping) -->
+      <MappingsPanel v-else-if="activeTab === 'mappings'" />
 
       <!-- Connections Tab -->
       <ConnectionSidebar

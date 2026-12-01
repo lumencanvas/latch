@@ -109,7 +109,7 @@ interface UIState {
   // Left sidebar (node palette)
   sidebarOpen: boolean
   /** Which sidebar panel is showing. */
-  sidebarTab: 'nodes' | 'flows' | 'assets' | 'connections'
+  sidebarTab: 'nodes' | 'flows' | 'assets' | 'connections' | 'mappings'
   sidebarWidth: number
 
   // Right panel (properties)
@@ -325,7 +325,7 @@ export const useUIStore = defineStore('ui', {
       this.placingSnippetId = null
     },
     /** Show a sidebar panel (opening the sidebar if it is collapsed). */
-    openSidebarTab(tab: 'nodes' | 'flows' | 'assets' | 'connections') {
+    openSidebarTab(tab: 'nodes' | 'flows' | 'assets' | 'connections' | 'mappings') {
       this.sidebarTab = tab
       this.sidebarOpen = true
     },

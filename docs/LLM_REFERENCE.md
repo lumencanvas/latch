@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 359 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 361 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -63,7 +63,7 @@ Rules:
 - A wired input replaces the control of the same id where one exists, every frame.
 - `layout.nodes` places each node on the canvas (pixels). About 320 px between columns and 200–400
   px between rows keeps nodes from overlapping. A `label` there renames a node on the canvas.
-- `version` is 1 for every built-in node.
+- `version` is the node's data version: 1, unless the node's entry below gives another.
 - Unknown node types are kept as placeholders and wires to unknown ports are dropped, so check every
   id against this reference.
 
@@ -1158,7 +1158,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `instances-3d`, `material-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
-- **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
+- **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
 - **Subflows** (`subflows`): `subflow-input`, `subflow-output`
@@ -7925,6 +7925,78 @@ Makes HTTP and REST API requests with support for all standard methods and optio
   - Connect a trigger node to control when the request fires rather than letting it run on every input change.
   - Check the Loading output to show a spinner or disable controls while a request is in flight.
 
+### `midi-file-player` (MIDI File Player)
+
+Plays a Standard MIDI File (.mid): every note and controller in it comes out as the same outputs MIDI In gives (Note, Velocity, Note hit, Held notes, CC), in time, so a song can drive an instrument, a visual or anything else in LATCH. It can also send the file to a MIDI device to play a hardware or software synth. Choose the file's tempo or your own BPM, loop it, and pick one track or channel.
+
+Also listed under `audio`, `timing` in the palette.
+
+- Inputs:
+  - `play` trigger: From the top
+  - `stop` trigger
+  - `bpm` number: Overrides the BPM control (with Tempo set to BPM)
+- Outputs:
+  - `note` number: The last note played (60 = middle C)
+  - `velocity` number: 0–1; 0 once the note is released
+  - `hit` trigger: Fires for every note played
+  - `noteOn` boolean: On while any note is held (into an instrument's Gate)
+  - `held` array: Every note sounding now, lowest first
+  - `cc` number: The last controller moved
+  - `ccValue` number: 0–1
+  - `beat` number: Position in quarter notes
+  - `progress` number: 0–1 through the file
+  - `playing` boolean
+  - `ended` trigger: Fires when the file ends (not when looping)
+  - `bpm` number: The tempo it plays at
+  - `tracks` array: The file's track names
+- Controls:
+  - `file` (asset-picker; default —): A .mid file from your assets
+  - `url` (text; default `""`): A .mid file on the web (used instead of the asset)
+  - `tempo` (select; default `file`; one of `file` (From the file), `bpm` (BPM)): The file's own tempo, or a BPM (tempo changes in the file keep their proportions)
+  - `bpm` (number; default `120`; 20 to 300; used when tempo = bpm): Tempo when Tempo is BPM
+  - `loop` (toggle; default `true`): Start again at the end
+  - `autoPlay` (toggle; default `true`): Start as soon as the flow plays and the file is loaded
+  - `track` (number; default `0`; 0 to 64): 0 = every track; 1, 2… = only that track
+  - `channel` (number; default `0`; 0 to 16): 0 = every channel; 1–16 = only that one
+  - `output` (select; default `none`; one of `none` (Outputs only), `midi` (Also to a MIDI device)): Also play the file on a MIDI device (a synth, a DAW)
+  - `outDevice` (select; default `""`; used when output = midi): Which device plays it
+- Tips:
+  - Note and Note hit into a Bellows Instrument or SoundFont play the file with LATCH's own sounds; Held notes into Notes plays chords.
+  - Track and Channel pick one part: a drum track to drive visuals, the melody to an instrument.
+  - MIDI File Recorder makes files this can play (turn on Add to assets there).
+  - Progress into a timeline or a colour ramp shows where in the song you are.
+
+### `midi-file-recorder` (MIDI File Recorder)
+
+Records a performance to a Standard MIDI File (.mid): what you play on a MIDI controller (notes, knobs, pitch bend, aftertouch), and notes from the flow through Note and Gate (a generative melody, a sequencer). Record and Stop with the buttons or triggers; the take is written when it ends (also on Stop of the flow, or deleting the node) and downloaded, kept for Save, or added to your assets. Open it in any DAW, or play it back with MIDI File Player.
+
+Also listed under `outputs` in the palette.
+
+- Inputs:
+  - `note` number: A note from the flow, recorded while Gate is on (0–127)
+  - `velocity` number: 0–1 (or 1–127); 0.8 when not wired
+  - `gate` boolean: Holds Note: on starts it, off ends it
+  - `record` trigger
+  - `stop` trigger
+- Outputs:
+  - `recording` boolean
+  - `seconds` number
+  - `events` number: Notes and controller moves recorded so far
+  - `file` string: The last file's name
+  - `done` trigger: Fires when a take has been written
+  - `status` string
+- Controls:
+  - `source` (select; default `midi`; one of `midi` (MIDI input and wired notes), `wired` (Wired notes only)): A MIDI controller, or only the notes wired in
+  - `inDevice` (select; default `""`; used when source = midi): Which MIDI device to record
+  - `bpm` (number; default `120`; 20 to 300): The tempo written in the file, so beats line up in a DAW
+  - `filename` (text; default `latch-midi-{date}-{time}`): {date} and {time} are filled in; .mid is added
+  - `autoDownload` (toggle; default `true`): Save each take when it ends; off keeps it until you press Save
+  - `toAssets` (toggle; default `false`): Also keep each take in the asset library (a MIDI File Player can then play it)
+- Tips:
+  - Wire a Melody Walk or Arpeggiator's Note and Gate in to keep a generative take you liked.
+  - Set BPM to the tempo you played at so the notes land on the DAW's grid.
+  - Add to assets, then pick the file in a MIDI File Player to loop what you just played.
+
 ### `midi-output` (MIDI Output)
 
 Sends MIDI to synths, drum machines, lighting desks and other software. Notes play from Send (for Length) or are held while Gate is on; CC, pitch bend and aftertouch go out whenever their value changes; program changes when the number changes or on Send. Pick a Device, or send to the first one.
@@ -8749,7 +8821,7 @@ Needs a serial device (USB) and the desktop app or a browser with Web Serial.
 
 Connects to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB. Press Choose board… once; after that Play connects by itself. Wire its Board output into the CONDUYT nodes, one per thing you want the board to do: Digital Out / In, PWM Out, Analog In, Servo, NeoPixel, OLED Text, DHT, Encoder, Stepper and Datastream. They share this one connection. Firmware and Modules say what the board supports. Needs Chrome, Edge or the desktop app.
 
-Needs a serial device (USB) and the desktop app or a browser with Web Serial. Also listed under `connectivity` in the palette.
+Needs a serial device (USB) and the desktop app or a browser with Web Serial. Also listed under `connectivity` in the palette. Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
 
 - Inputs:
   - `out` number: Value for the output pin: on/off (digital) or 0–255 (PWM)

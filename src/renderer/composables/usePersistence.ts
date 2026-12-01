@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { useFlowsStore, migrateStoredNode, type FlowState } from '@/stores/flows'
-import { currentNodeVersion, savedVersion } from '@/services/nodeMigrations'
+import { savedVersion, versionToSave } from '@/services/nodeMigrations'
+import { useNodesStore } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
 import { useConnectionsStore } from '@/stores/connections'
 import { useHistoryStore } from '@/stores/history'
@@ -8,6 +9,7 @@ import { flowStorage, settingsStorage, initializeDatabase, type PersistedFlow } 
 import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
 import type { Node, Edge } from '@vue-flow/core'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
+import { sanitizeBindings } from '@/services/input/bindings'
 import { announceFlowChange, onFlowChangeElsewhere, type FlowChange } from '@/services/crossTab'
 
 /**
@@ -20,13 +22,59 @@ import { announceFlowChange, onFlowChangeElsewhere, type FlowChange } from '@/se
  */
 export const PERSISTENCE_SPECIAL_NODE_TYPES = CUSTOM_NODE_TYPE_IDS
 
-// Debounce helper
-function debounce<T extends (...args: unknown[]) => unknown>(fn: T, ms: number): T {
+// Debounce helper; `ms` is read at each call, so the wait can change (autosave backs off).
+function debounce<T extends (...args: unknown[]) => unknown>(fn: T, ms: () => number): T {
   let timeoutId: ReturnType<typeof setTimeout> | null = null
   return ((...args: unknown[]) => {
     if (timeoutId) clearTimeout(timeoutId)
-    timeoutId = setTimeout(() => fn(...args), ms)
+    timeoutId = setTimeout(() => fn(...args), ms())
   }) as T
+}
+
+/**
+ * Save status, one for the app (every usePersistence() caller shares it, so the status bar sees
+ * what autosave and Save ran into). `saveFailures` counts writes failed in a row; any write that
+ * succeeds resets it.
+ */
+const saveError = ref<string | null>(null)
+const saveFailures = ref(0)
+
+export const AUTOSAVE_MS = 2000
+export const AUTOSAVE_MAX_MS = 60_000
+
+/** Autosave's wait: 2 s, doubling with each failed save in a row (disk full), up to a minute. */
+export function autosaveDelay(failures: number): number {
+  return failures ? Math.min(AUTOSAVE_MAX_MS, AUTOSAVE_MS * 2 ** failures) : AUTOSAVE_MS
+}
+
+function noteSaved(): void {
+  saveError.value = null
+  saveFailures.value = 0
+}
+
+function noteSaveFailed(error: unknown): void {
+  saveError.value = error instanceof Error && error.message ? error.message : 'Failed to save flow'
+  // Say so once per run of failures; the status bar keeps showing it until a save succeeds.
+  if (saveFailures.value === 0) useUIStore().notify(`Couldn't save your changes: ${saveError.value}. LATCH will keep trying.`, 'error')
+  saveFailures.value++
+}
+
+/**
+ * Changes from other tabs, per flow, counted as they arrive: a reload that awaited IndexedDB is
+ * dropped if another change to that flow (a delete) was handled meanwhile.
+ */
+const changeSeq = new Map<string, number>()
+/** Flows deleted in this tab, by id, with their names: if another tab saves one, it comes back with a note. */
+const deletedHere = new Map<string, string>()
+
+/** The shared save status, for the status bar. */
+export function useSaveStatus() {
+  return { saveError, saveFailures }
+}
+
+/** Tests: forget the save status. */
+export function __resetSaveStatusForTest(): void {
+  noteSaved()
 }
 
 /**
@@ -36,8 +84,7 @@ function debounce<T extends (...args: unknown[]) => unknown>(fn: T, ms: number):
 function stampNodeVersion(node: Node): Node & { nodeVersion: number } {
   const data = (node.data ?? {}) as Record<string, unknown>
   const type = typeof data.nodeType === 'string' ? data.nodeType : ''
-  const nodeVersion = data._unknownType === true || !type ? savedVersion(data._savedVersion) : currentNodeVersion(type)
-  return { ...node, nodeVersion }
+  return { ...node, nodeVersion: versionToSave(type, data) }
 }
 
 export function usePersistence() {
@@ -47,7 +94,6 @@ export function usePersistence() {
   const isLoading = ref(false)
   const isSaving = ref(false)
   const lastSaveTime = ref<Date | null>(null)
-  const saveError = ref<string | null>(null)
 
   /**
    * Convert FlowState to PersistedFlow (includes all properties)
@@ -76,6 +122,7 @@ export function usePersistence() {
       ...(flow.controlPanel ? { controlPanel: JSON.parse(JSON.stringify(flow.controlPanel)) } : {}),
       ...(flow.presets && Object.keys(flow.presets).length ? { presets: JSON.parse(JSON.stringify(flow.presets)) } : {}),
       ...(flow.scenes?.length ? { scenes: JSON.parse(JSON.stringify(flow.scenes)) } : {}),
+      ...(flow.bindings?.length ? { bindings: JSON.parse(JSON.stringify(flow.bindings)) } : {}),
     } as PersistedFlow
   }
 
@@ -87,8 +134,11 @@ export function usePersistence() {
 
     // Migrate nodes - ensure special nodes have correct Vue Flow type
     const savedVersionById = new Map(persisted.nodes.map((n) => [n.id, savedVersion((n as { nodeVersion?: unknown }).nodeVersion)]))
-    const migratedNodes = persisted.nodes.map(migrateStoredNode).map(node => {
-      const nodeType = node.data?.nodeType as string | undefined
+    const getDef = useNodesStore().getDefinition
+    // nodeType first (nodes saved long ago have only `node.type`), then migrate: migration reads it.
+    const typedNodes = persisted.nodes.map(node => {
+      const nodeType = (node.data?.nodeType as string | undefined)
+        ?? (node.type && node.type !== 'custom' && node.type !== 'default' ? node.type : undefined)
 
       // If nodeType is a special type, ensure Vue Flow type matches
       if (nodeType && specialNodeTypes.includes(nodeType)) {
@@ -116,6 +166,7 @@ export function usePersistence() {
 
       return node
     })
+    const migratedNodes = typedNodes.map((node) => migrateStoredNode(node, getDef))
 
     return {
       id: persisted.id,
@@ -137,6 +188,7 @@ export function usePersistence() {
       ...(persisted.controlPanel ? { controlPanel: persisted.controlPanel as FlowState['controlPanel'] } : {}),
       ...(persisted.presets ? { presets: persisted.presets as FlowState['presets'] } : {}),
       ...(persisted.scenes ? { scenes: persisted.scenes as FlowState['scenes'] } : {}),
+      ...(persisted.bindings?.length ? { bindings: sanitizeBindings(persisted.bindings) } : {}),
     }
   }
 
@@ -195,7 +247,6 @@ export function usePersistence() {
     if (!flow) return
 
     isSaving.value = true
-    saveError.value = null
 
     // Clean as of the snapshot: an edit during the write marks it dirty again (and autosave runs).
     const persisted = toPersistedFlow(flow)
@@ -204,9 +255,10 @@ export function usePersistence() {
       await flowStorage.save(persisted)
       announceFlowChange({ kind: 'saved', flowId })
       lastSaveTime.value = new Date()
+      noteSaved()
     } catch (error) {
       flow.dirty = true // not saved: keep it for the next save
-      saveError.value = error instanceof Error ? error.message : 'Failed to save flow'
+      noteSaveFailed(error)
       console.error('Failed to save flow:', error)
     } finally {
       isSaving.value = false
@@ -221,7 +273,6 @@ export function usePersistence() {
    */
   async function saveChangedFlows(): Promise<void> {
     isSaving.value = true
-    saveError.value = null
     try {
       await saveDirtyFlows()
     } finally {
@@ -242,6 +293,8 @@ export function usePersistence() {
    * Delete a flow from database
    */
   async function deleteFlow(flowId: string): Promise<void> {
+    const name = flowsStore.getFlowById(flowId)?.name
+    if (name !== undefined) deletedHere.set(flowId, name)
     await flowStorage.delete(flowId)
     announceFlowChange({ kind: 'deleted', flowId })
   }
@@ -251,8 +304,11 @@ export function usePersistence() {
    * here is kept as it is (with a note), so nothing typed in this tab is thrown away.
    */
   async function applyFlowChangeElsewhere(change: FlowChange): Promise<void> {
-    const local = flowsStore.getFlowById(change.flowId)
+    const seq = (changeSeq.get(change.flowId) ?? 0) + 1
+    changeSeq.set(change.flowId, seq)
     if (change.kind === 'deleted') {
+      deletedHere.delete(change.flowId)
+      const local = flowsStore.getFlowById(change.flowId)
       if (!local) return
       if (local.dirty) {
         uiStore.notify(`"${local.name}" was deleted in another tab. It stays here because it has unsaved changes; saving keeps it.`, 'warning')
@@ -264,15 +320,25 @@ export function usePersistence() {
       return
     }
     const persisted = await flowStorage.getById(change.flowId)
+    // A later change to this flow (a delete) was handled while this read was waiting: it wins.
+    if (changeSeq.get(change.flowId) !== seq) return
     if (!persisted) return
+    const local = flowsStore.getFlowById(change.flowId)
     if (local?.dirty) {
       uiStore.notify(`"${local.name}" was changed in another tab too. Saving here replaces that version.`, 'warning')
       return
     }
     const next = toFlowState(persisted)
     const i = flowsStore.flows.findIndex((f) => f.id === change.flowId)
-    if (i === -1) flowsStore.flows.push(next)
-    else {
+    if (i === -1) {
+      flowsStore.flows.push(next)
+      // Deleted here, but another tab had unsaved changes and saved them (it said it would).
+      const name = deletedHere.get(change.flowId)
+      if (name !== undefined) {
+        deletedHere.delete(change.flowId)
+        uiStore.notify(`"${name}", deleted here, is back: another tab had unsaved changes to it and saved them.`, 'warning')
+      }
+    } else {
       // Keep this tab's choice of open tabs; take everything else from the saved copy.
       next.open = flowsStore.flows[i].open
       flowsStore.flows.splice(i, 1, next)
@@ -318,7 +384,10 @@ export function usePersistence() {
    * the ones in the live connections store (the active flow, or the one just switched away from);
    * the others keep their stored connections, as in saveAllFlows.
    */
-  async function saveDirtyFlows(liveConnectionsFor: string | null = flowsStore.activeFlowId): Promise<void> {
+  async function saveDirtyFlows(liveConnectionsFor: string | null = flowsStore.activeFlowId): Promise<boolean> {
+    let failed: unknown = null
+    let ok = true
+    let wrote = false
     for (const flow of flowsStore.flows) {
       if (!flow.dirty) continue
       // Clean as of the snapshot: an edit during the write marks it dirty again (and autosave runs).
@@ -332,20 +401,29 @@ export function usePersistence() {
         await flowStorage.save(persisted)
         announceFlowChange({ kind: 'saved', flowId: flow.id })
         lastSaveTime.value = new Date()
+        wrote = true
       } catch (error) {
         flow.dirty = true // not saved: keep it for the next save
-        saveError.value = error instanceof Error ? error.message : 'Failed to save flow'
+        ok = false
+        failed = error
         console.error('Failed to save flow:', flow.id, error)
       }
     }
+    // One pass is one try, however many flows failed in it.
+    if (!ok) noteSaveFailed(failed)
+    // Nothing failed and nothing is left unsaved (a failed flow may since have been deleted).
+    else if (wrote || !flowsStore.flows.some((f) => f.dirty)) noteSaved()
+    return ok
   }
 
   // Debounced auto-save. Saves every dirty flow, not only the active one: an edit followed by a
   // tab switch within the debounce (an AI agent building several flows, or a quick person) was
-  // otherwise never written and vanished on reload.
+  // otherwise never written and vanished on reload. A failed write leaves its flow dirty, which
+  // schedules the next try: the wait doubles with each failure in a row, so a full disk isn't
+  // hammered every 2 s.
   const debouncedSave = debounce(async () => {
     await saveDirtyFlows()
-  }, 2000)
+  }, () => autosaveDelay(saveFailures.value))
 
   /**
    * Start auto-save watching
@@ -416,9 +494,8 @@ export function usePersistence() {
     // copy into them; it can touch any flow, and autosave only fires on the active flow's edits,
     // so save every dirty flow now and only then mark the import done.
     const { importedLegacy } = uiStore.syncControlPanelFromFlows()
-    saveError.value = null
-    await saveDirtyFlows()
-    if (importedLegacy && !saveError.value) uiStore.markControlPanelImported()
+    const saved = await saveDirtyFlows()
+    if (importedLegacy && saved) uiStore.markControlPanelImported()
     // A flow that arrives later (import, paste, duplicate, example) brings its panel with it.
     watch(
       () => flowsStore.flows.map((f) => f.id).join('|'),

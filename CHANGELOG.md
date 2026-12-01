@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+## 1.8.1: MIDI learn and key mapping, MIDI files, 1.8.0 audit fixes; 361 nodes
+
+- **New nodes: MIDI File Player and MIDI File Recorder.** The player plays a .mid file (an asset or
+  a URL) as the same outputs MIDI In gives, in time, at the file's tempo or your BPM, looped, one
+  track or channel at a time, and can also play it on a MIDI device. The recorder records a MIDI
+  controller and/or notes wired in through Gate, and downloads the .mid, keeps it for Save, or adds
+  it to your assets for a player. New example: **MIDI File Song**. 361 nodes.
+- **MIDI learn and key mapping.** Right-click a control (or a node's button, like Schedule's Fire now)
+  on the canvas, in Properties or in the Control Panel → **Learn MIDI** or **Learn key**, then move a
+  knob, hit a pad or press a key. Knobs and faders sweep the control's range; keys, notes and pads
+  toggle it, hold it while pressed, step a choice or press the button. Mappings are saved with the
+  flow (with the MIDI device's name) and listed in the new **Mappings** sidebar tab, where another
+  controller can be chosen. Opening a flow never asks for MIDI access; Learn MIDI does.
+- MIDI Clock: Start right after a Start or Stop no longer lets a device count the old run's last
+  ticks as the new one's (they're dropped where the browser can, otherwise Start waits for them).
+- When saving fails (a full disk, blocked storage), the status bar now says **Not saved** with a
+  Try again button, and autosave retries less and less often instead of every 2 seconds.
+- Saved node data versions: a missing node kept in the browser comes back as itself once its type
+  exists, nodes saved by much older LATCH versions are upgraded too, data saved by a newer LATCH
+  keeps its version, and the LLM reference gives each node's data version.
+- Tabs: a flow deleted in another tab no longer comes back when that tab saved it a moment before,
+  and a flow you deleted that another tab kept (it had unsaved edits) comes back with a note saying so.
+- Schedule at sunrise/sunset: with an offset that crosses midnight, Days now applies to the day it
+  fires, and a sunset shifted past midnight still fires that night.
+
 ## 1.8.0: Schedule, MIDI devices and clock, tabs in step, safer saves; 359 nodes
 
 - A flow reloaded from another tab now also takes that tab's Control Panel for it (and drops its

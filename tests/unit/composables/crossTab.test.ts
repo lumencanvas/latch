@@ -88,4 +88,42 @@ describe('flows between tabs', () => {
     expect(flows.getFlowById('A')?.name).toBe('Edited here')
     expect(notify).toHaveBeenCalledTimes(2)
   })
+
+  it("a delete that arrives while a save's reload is reading the store wins", async () => {
+    const { flowStorage } = await import('@/services/database')
+    const getById = flowStorage.getById
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    // The other tab saved B, then deleted it; this tab's read of B is slow.
+    flowStorage.getById = async (id: string) => { const copy = await getById(id); await gate; return copy }
+    try {
+      other.postMessage({ kind: 'saved', flowId: 'B' })
+      await settle()
+      db.delete('B')
+      other.postMessage({ kind: 'deleted', flowId: 'B' })
+      await settle()
+      expect(flows.getFlowById('B')).toBeUndefined()
+      release()
+      await settle()
+      expect(flows.getFlowById('B')).toBeUndefined() // the slow read doesn't bring it back
+    } finally {
+      flowStorage.getById = getById
+    }
+  })
+
+  it('says so when a flow deleted here comes back because another tab saved its unsaved edits', async () => {
+    const notify = vi.spyOn(useUIStore(), 'notify')
+    await persistence.deleteFlow('B')
+    flows.deleteFlow('B')
+    db.set('B', stored('B', 'Other, kept elsewhere')) // the other tab's autosave
+    await tell({ kind: 'saved', flowId: 'B' })
+    expect(flows.getFlowById('B')?.name).toBe('Other, kept elsewhere')
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(notify.mock.calls[0][0]).toContain('deleted here, is back')
+    // A flow merely new from the other tab gets no such note.
+    db.set('C', stored('C', 'New elsewhere'))
+    await tell({ kind: 'saved', flowId: 'C' })
+    expect(notify).toHaveBeenCalledTimes(1)
+  })
 })
+

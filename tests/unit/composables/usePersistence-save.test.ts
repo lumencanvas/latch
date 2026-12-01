@@ -22,7 +22,8 @@ vi.mock('@/services/database', () => ({
 }))
 
 import { useFlowsStore } from '@/stores/flows'
-import { usePersistence } from '@/composables/usePersistence'
+import { usePersistence, useSaveStatus, autosaveDelay, __resetSaveStatusForTest, AUTOSAVE_MAX_MS } from '@/composables/usePersistence'
+import { useUIStore } from '@/stores/ui'
 
 let flows: ReturnType<typeof useFlowsStore>
 
@@ -31,6 +32,7 @@ beforeEach(() => {
   Object.assign(io, { delay: 0, fail: false })
   setActivePinia(createPinia())
   flows = useFlowsStore()
+  __resetSaveStatusForTest()
 })
 
 // Two tabs on one origin each hold every flow in memory. Save in one tab must not write flows it
@@ -107,4 +109,95 @@ describe('Save writes only flows this tab changed', () => {
     await saveFlow(flow.id)
     expect(flows.getFlowById(flow.id)!.dirty).toBe(true)
   })
+})
+
+describe('a save that keeps failing', () => {
+  it('is shown to every caller (the status bar), once as a toast, until a save works', async () => {
+    const notify = vi.spyOn(useUIStore(), 'notify')
+    const { saveChangedFlows } = usePersistence()
+    const { saveError, saveFailures } = useSaveStatus() // what the status bar reads
+    flows.createFlow('A')
+    flows.createFlow('B')
+    for (const f of flows.flows) f.dirty = true
+    io.fail = true
+    await saveChangedFlows()
+    expect(saveError.value).toBe('disk full')
+    expect(saveFailures.value).toBe(1) // one pass is one try, however many flows failed
+    await saveChangedFlows()
+    expect(saveFailures.value).toBe(2)
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(notify.mock.calls[0][1]).toBe('error')
+
+    io.fail = false
+    await saveChangedFlows()
+    expect([saveError.value, saveFailures.value]).toEqual([null, 0])
+    expect(flows.flows.every((f) => !f.dirty)).toBe(true)
+  })
+
+  it('backs autosave off: 2 s, then doubling up to a minute', () => {
+    expect([0, 1, 2, 3].map(autosaveDelay)).toEqual([2000, 4000, 8000, 16000])
+    expect(autosaveDelay(20)).toBe(AUTOSAVE_MAX_MS)
+  })
+
+  it('autosave retries less often while it fails', async () => {
+    vi.useFakeTimers()
+    try {
+      const writes = vi.fn()
+      const { initialize } = usePersistence()
+      await initialize()
+      const flow = flows.createFlow('Full disk')
+      flows.setActiveFlow(flow.id)
+      await vi.advanceTimersByTimeAsync(2100) // the flow-added save
+      io.fail = true
+      const { flowStorage } = await import('@/services/database')
+      const save = flowStorage.save
+      flowStorage.save = async (f) => { writes(); return save(f) }
+      flows.renameFlow(flow.id, 'Edited')
+      flows.markDirty()
+      await vi.advanceTimersByTimeAsync(2100)
+      expect(writes).toHaveBeenCalledTimes(1) // first try after 2 s
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(writes).toHaveBeenCalledTimes(1) // the next waits 4 s, not 2
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(writes).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(7000)
+      expect(writes).toHaveBeenCalledTimes(2) // then 8 s
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(writes).toHaveBeenCalledTimes(3)
+      flowStorage.save = save
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('MIDI and key mappings in the browser store', () => {
+  it('are saved with the flow and come back, minus malformed ones', async () => {
+    const { saveFlow } = usePersistence()
+    const flow = flows.createFlow('Mapped')
+    const good = { id: 'b1', nodeId: 'n1', controlId: 'amount', source: { kind: 'key' as const, code: 'KeyF', label: 'F' } }
+    flow.bindings = [good]
+    await saveFlow(flow.id)
+    expect(db.get(flow.id)!.bindings).toEqual([good])
+    db.set(flow.id, { ...db.get(flow.id)!, bindings: [good, { id: 'b2', nodeId: 'n1', controlId: '_codeDisabled', source: good.source }] })
+    setActivePinia(createPinia())
+    flows = useFlowsStore()
+    await usePersistence().loadFlows()
+    expect(flows.getFlowById(flow.id)!.bindings).toEqual([good])
+  })
+
+describe('a failed save whose flow is gone (review 1.8.1)', () => {
+  it('stops saying Not saved once nothing is left unsaved', async () => {
+    const { saveChangedFlows } = usePersistence()
+    const flow = flows.createFlow('Doomed')
+    flow.dirty = true
+    io.fail = true
+    await saveChangedFlows()
+    expect(useSaveStatus().saveError.value).toBe('disk full')
+    flows.deleteFlow(flow.id)
+    for (const f of flows.flows) f.dirty = false
+    await saveChangedFlows()
+    expect(useSaveStatus().saveError.value).toBeNull()
+  })
+})
 })

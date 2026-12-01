@@ -6,9 +6,53 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-01 (latest): 1.8.0 released and audited
+## 2026-12-01 (latest): 1.8.1: audit fixes, MIDI learn, MIDI files (branch `release-1.8.1`, local, not pushed)
 
-**Resume here.** **1.8.0 = PR #13**, squash-merged to `main` (deploys latch.design) and tagged
+**Resume here.** Branch `release-1.8.1` from main (b3e4348). The 1.8.0 audit's items 4–8, one commit
+each, gates green (typecheck, lint 0 errors, 4049 tests):
+- efb6d56 MIDI Clock: Start/Stop vs ticks already queued. `MidiSender.clear()` where the browser has
+  `MIDIOutput.clear()` (Chrome doesn't); otherwise Start is timestamped after the last queued tick
+  and Stop never overtakes a delayed Start (`ClockSender.start(now, cleared)`, `stop(now)`).
+- f94a30b Save errors: save status is module-level (`useSaveStatus()`), status bar "Not saved · Try
+  again", one toast per failure run, autosave backs off 2 s → doubling → 60 s (`autosaveDelay`).
+- 211a2c7 Node versions: IndexedDB placeholders revive once their type exists
+  (`migrateStoredNode(node, getDef)`); nodeType filled before migrating; newer-version data keeps
+  its stamp (`versionToSave`, `_savedVersion` on known nodes); LLM reference gives data versions
+  (CONDUYT Board = 2); placeholder "Unknown: x" label no longer exported as a rename.
+- 6f1e4f5 Cross-tab: per-flow change counter drops a reload overtaken by a delete; a flow deleted
+  here and saved by another tab comes back with a note.
+- 1ea0afe Schedule sun mode: Days checked on the firing day; search starts a day earlier.
+- Chrome (dev): Schedule sunset +480 weekends shows "Next Sat 01:20"; MIDI Clock sends at 128 (no
+  device); play/stop clean, no console errors; test flow deleted (45 flows before and after).
+
+Then **2.4 parts 3–4** (2.4 is now complete; details in parity plan §5 2.4 "Done"):
+- 425eced **MIDI learn / key mapping**: `services/input/bindings.ts` (rules, `BindingEngine`),
+  `stores/bindings.ts` (learn, apply via E12 + commit at rest, flush on Stop/flow switch),
+  `ControlBindMenu.vue` (global right-click via `data-bind-node/-control/-action` on BaseNode,
+  NodeView, Properties, Control Panel), `MappingsPanel.vue` (sidebar tab 'mappings'). `flow.bindings`
+  through file, IndexedDB and cross-tab. `listenMidi` now passes the port name; `midiAllowed()`.
+- a4b09eb **MIDI File Player / Recorder** (`registry/connectivity/`), `services/midi/midiFile.ts`,
+  example **MIDI File Song** with `public/samples/pentatonic-loop.mid` (original, made with writeMidi).
+- Chrome (dev): right-click → Learn key (F → LFO Phase) and Learn MIDI (fake pad → Schedule Fire
+  now, fired while playing; CC → Frequency through the override, committed at rest); Mappings tab
+  reads well; MIDI File Song plays at 96 BPM, two players in step, 60 fps; Recorder recorded 17
+  events and wrote the file (auto-download and assets off). No console errors; 45 flows before and
+  after. MIDI permission in this Chrome profile is already "granted" (no prompt appeared).
+- Not verified on hardware: learn with a real controller, the player into a real synth, recording
+  a real keyboard.
+- Gates: typecheck clean, lint 0 errors (47 warnings, unchanged), 4083 tests.
+
+- Cold review: `AUDIT_2026-12-01_1.8.1.md`. 8 findings fixed in cf6abc4 (two High in key learning:
+  focus handed back to the control swallowed the learned key; a focused slider swallowed bound
+  keys; checked in Chrome after the fix). One open for the maintainer: two tabs both apply MIDI
+  mappings (item 9). 4091 tests.
+
+**Next:** 1.8.1 ships on the maintainer's word (version still 1.8.0 in package.json; bump + CHANGELOG
+title at ship time). 1.9.0 (subflow runtime, standalone player) only after asking.
+
+## 2026-12-01 (later still): 1.8.0 released and audited
+
+**(Superseded by the entry above.)** **1.8.0 = PR #13**, squash-merged to `main` (deploys latch.design) and tagged
 `v1.8.0`. It carries everything from `release-1.8` (per-node migration, cross-tab sync, the 1.7.1
 audit fixes, Schedule, port `when`, MIDI service + In/Out/Clock). `hotfix-1.7.2` (local only) is
 superseded by 1.8.0 and can be deleted.

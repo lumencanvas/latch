@@ -279,6 +279,9 @@ function onXy(w: UIWidget, data: XYValue): void {
           <div
             v-if="isVisible(w.when)"
             class="nv-widget"
+            :data-bind-node="nodeId || undefined"
+            :data-bind-control="w.bind"
+            :data-bind-action="w.type === 'button' ? '' : undefined"
             @mousedown.stop
           >
             <label

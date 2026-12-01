@@ -114,3 +114,46 @@ describe('per-node migration, in the browser store', () => {
     expect(migrateStoredNode({ data: { nodeType: 'mig-probe', label: 'Probe', old: 1 } }).data).toEqual({ nodeType: 'mig-probe', label: 'Probe', speed: 1 })
   })
 })
+
+describe('per-node migration, edge cases (1.8.0 audit item 6)', () => {
+  const stored = (nodes: unknown[]) => db.set('S', { id: 'S', name: 'Stored', description: '', edges: [], createdAt: new Date(), updatedAt: new Date(), nodes })
+
+  it('turns a stored placeholder back into its node once the type exists, migrating from its saved version', async () => {
+    stored([{
+      id: 'n1', type: 'custom', position: { x: 0, y: 0 }, nodeVersion: 1,
+      data: { nodeType: 'mig-probe', label: 'Unknown: mig-probe', _unknownType: true, _savedVersion: 1, _dynamicInputs: [{ id: 'x', type: 'any', label: 'x' }], old: 5 },
+    }])
+    await usePersistence().loadFlows()
+    expect(nodeData('S', 'n1')).toEqual({ nodeType: 'mig-probe', label: 'Probe', speed: 5 })
+    await usePersistence().saveFlow('S')
+    expect((db.get('S')!.nodes as Array<{ nodeVersion: number }>)[0].nodeVersion).toBe(2)
+  })
+
+  it('migrates a stored node that has only node.type (no data.nodeType)', async () => {
+    stored([{ id: 'n1', type: 'mig-probe', position: { x: 0, y: 0 }, data: { label: 'Probe', old: 4 } }])
+    await usePersistence().loadFlows()
+    expect(nodeData('S', 'n1')).toMatchObject({ nodeType: 'mig-probe', speed: 4 })
+    expect(nodeData('S', 'n1')).not.toHaveProperty('old')
+  })
+
+  it('keeps the version of data saved by a newer LATCH, in the store and in files', async () => {
+    stored([{ id: 'n1', type: 'custom', position: { x: 0, y: 0 }, nodeVersion: 3, data: { nodeType: 'mig-probe', label: 'Probe', speed: 2, fromTheFuture: true } }])
+    await usePersistence().loadFlows()
+    expect(migrate).not.toHaveBeenCalled()
+    flows.getFlowById('S')!.dirty = true
+    await usePersistence().saveFlow('S')
+    expect((db.get('S')!.nodes as Array<{ nodeVersion: number }>)[0].nodeVersion).toBe(3)
+    const n1 = JSON.parse(flows.exportFlow('S')).flow.nodes[0]
+    expect(n1.version).toBe(3)
+    expect(n1.controls).toEqual({ speed: 2, fromTheFuture: true }) // the version mark isn't a control
+
+    const id = flows.importFlows(JSON.stringify(v1Doc(3)), { codePolicy: 'trust' }).flowIds![0]
+    expect(JSON.parse(flows.exportFlow(id)).flow.nodes.find((n: { id: string }) => n.id === 'n1').version).toBe(3)
+  })
+
+  it("doesn't save a placeholder's \"Unknown: …\" label as a rename", () => {
+    const id = flows.importFlows(JSON.stringify(v1Doc(1)), { codePolicy: 'trust' }).flowIds![0]
+    expect(JSON.parse(flows.exportFlow(id)).layout.nodes.n2.label).toBeUndefined()
+  })
+})
+

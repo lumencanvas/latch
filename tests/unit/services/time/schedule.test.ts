@@ -32,6 +32,18 @@ describe('schedule times', () => {
     expect(arctic.getTime()).toBeGreaterThan(at(1, 12).getTime() + 30 * 86_400_000) // the sun's back in February
   })
 
+  it('applies Days to the day it fires when an offset crosses midnight', () => {
+    // A place on this zone's meridian, so the local sunset is near 17:00 wherever the test runs.
+    const here = { latitude: 33.45, longitude: -new Date(2026, 11, 1).getTimezoneOffset() / 4 }
+    const fireAt = (d: number) => Math.round((sunEventAt(at(d, 12), here.latitude, here.longitude, 'sunset')!.getTime() + 480 * 60_000) / 60_000) * 60_000
+    expect(new Date(fireAt(4)).getDate()).toBe(5) // Friday's sunset + 8 h fires early Saturday
+    const spec = { mode: 'sun' as const, event: 'sunset' as const, offsetMin: 480, ...here, days: 'weekends' as const }
+    expect(nextTime(spec, at(1, 12))!.getTime()).toBe(fireAt(4)) // Saturday, so it counts as a weekend
+    expect(nextTime({ ...spec, days: 'weekdays' }, at(5, 12))!.getTime()).toBe(fireAt(6)) // Sun's fires Monday
+    // Shortly after midnight, yesterday's sunset + 8 h is still to come today.
+    expect(nextTime({ ...spec, days: 'every' }, at(2, 0, 5))!.getTime()).toBe(fireAt(1))
+  })
+
   it('runs cron patterns, and says what is wrong with a bad one', () => {
     expect(nextTime({ mode: 'cron', pattern: '30 18 * * 1-5' }, at(1, 18, 29))).toEqual(at(1, 18, 30))
     expect(nextTime({ mode: 'cron', pattern: '*/10 * * * * *' }, at(1, 18, 29, 3))).toEqual(at(1, 18, 29, 10))

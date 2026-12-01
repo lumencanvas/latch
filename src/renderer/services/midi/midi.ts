@@ -111,7 +111,10 @@ export function getMidiAccess(): Promise<Access> {
   if (access) return access
   if (!midiSupported()) return Promise.reject(new Error('Web MIDI is not available in this browser (Safari has none): use Chrome, Edge, Firefox or the desktop app'))
   if (performance.now() - failedAt < RETRY_MS) return Promise.reject(new Error('MIDI access was refused'))
-  access = request().catch((e: unknown) => {
+  access = request().then((a) => {
+    for (const fn of [...accessListeners]) fn()
+    return a
+  }, (e: unknown) => {
     access = null
     failedAt = performance.now()
     const name = (e as Error)?.name
@@ -120,11 +123,33 @@ export function getMidiAccess(): Promise<Access> {
   return access
 }
 
+const accessListeners = new Set<() => void>()
+
+/** Run `fn` whenever this page gets MIDI access (a node or Learn asked). Returns an unsubscribe. */
+export function onMidiAccess(fn: () => void): () => void {
+  accessListeners.add(fn)
+  return () => accessListeners.delete(fn)
+}
+
 /** Tests: a fake requestMIDIAccess (null = the browser's), dropping the page's access. */
 export function __setMidiAccessForTest(fake: RequestAccess | null): void {
   request = fake ?? defaultRequest
   access = null
   failedAt = -Infinity
+}
+
+/**
+ * Is MIDI usable without asking? True once this page has access, or when the browser says MIDI is
+ * already allowed. Background listeners (mappings) use it so that opening a flow never prompts.
+ */
+export async function midiAllowed(): Promise<boolean> {
+  if (!midiSupported()) return false
+  if (access || request !== defaultRequest) return true
+  try {
+    return (await navigator.permissions?.query({ name: 'midi' as PermissionName }))?.state === 'granted'
+  } catch {
+    return false
+  }
 }
 
 /** Port names for a device picker, only if MIDI is already allowed (a panel opening must not prompt). */
@@ -160,7 +185,7 @@ export interface MidiListener {
 }
 
 /** Receive every message from the input named `device` ('' = all inputs) until close(). */
-export function listenMidi(device: string, onMessage: (m: MidiMessage, timeStamp: number) => void): MidiListener {
+export function listenMidi(device: string, onMessage: (m: MidiMessage, timeStamp: number, port: string) => void): MidiListener {
   const attached = new Set<MIDIInput>()
   let closed = false
   let error = ''
@@ -168,7 +193,7 @@ export function listenMidi(device: string, onMessage: (m: MidiMessage, timeStamp
   const handler = (e: Event) => {
     const data = (e as MIDIMessageEvent).data
     const m = data && parseMidi(data)
-    if (m) onMessage(m, (e as MIDIMessageEvent).timeStamp)
+    if (m) onMessage(m, (e as MIDIMessageEvent).timeStamp, (e.currentTarget as MIDIInput | null)?.name ?? '')
   }
   const sync = () => {
     if (!acc || closed) return
@@ -205,6 +230,8 @@ export interface MidiSender {
   readonly error: string
   /** Send now, or at `timestamp` (performance.now() time). False when there is no port. */
   send(bytes: number[], timestamp?: number): boolean
+  /** Drop what is queued but not yet sent, where the browser supports it (Chrome doesn't). */
+  clear(): boolean
   close(): void
 }
 
@@ -236,6 +263,16 @@ export function midiSender(device: string): MidiSender {
       } catch {
         port = null // unplugged mid-send: pick again on the next state change
         pick()
+        return false
+      }
+    },
+    clear() {
+      const c = (port as (MIDIOutput & { clear?: () => void }) | null)?.clear
+      if (!port || typeof c !== 'function') return false
+      try {
+        c.call(port)
+        return true
+      } catch {
         return false
       }
     },

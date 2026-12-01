@@ -31,6 +31,8 @@ export interface LlmRefNode {
   definition: NodeDefinition
   /** Capability requirements declared on the spec (`defineNode({ requires })`), merged with the definition's. */
   requires?: readonly string[]
+  /** The node's data version (the spec's `version`), when past 1. */
+  version?: number
 }
 
 export interface LlmRefExample {
@@ -122,6 +124,7 @@ function nodeBlock(n: LlmRefNode, requirements: LlmRefInput['requirements']): st
   if (d.alsoIn?.length) notes.push(`Also listed under ${d.alsoIn.map((c) => `\`${c}\``).join(', ')} in the palette.`)
   if (d.platforms.length === 1) notes.push(d.platforms[0] === 'electron' ? 'Desktop app only.' : 'Browser only (not in the desktop app).')
   if (d.connections?.length) notes.push('Uses a saved connection (set up in the Connection Manager; pick it in the node\'s connection control).')
+  if (n.version && n.version > 1) notes.push(`Data version ${n.version}: write \`"version": ${n.version}\` on this node (a lower one would have its controls converted as old data).`)
   if (notes.length) out.push('', notes.join(' '))
   out.push('')
   out.push(d.inputs.length ? `- Inputs:\n${d.inputs.map(portLine).join('\n')}` : '- Inputs: none')
@@ -206,7 +209,7 @@ Rules:
 - A wired input replaces the control of the same id where one exists, every frame.
 - \`layout.nodes\` places each node on the canvas (pixels). About 320 px between columns and 200–400
   px between rows keeps nodes from overlapping. A \`label\` there renames a node on the canvas.
-- \`version\` is 1 for every built-in node.
+- \`version\` is the node's data version: 1, unless the node's entry below gives another.
 - Unknown node types are kept as placeholders and wires to unknown ports are dropped, so check every
   id against this reference.
 
@@ -289,6 +292,8 @@ export function snippetToDoc(
     edges: ReadonlyArray<{ id: string; source: string; sourceHandle: string; target: string; targetHandle: string }>
   },
   formatVersion: number,
+  /** Each node type's data version (the spec's `version`); 1 when not given. */
+  versionOf: (type: string) => number = () => 1,
 ): Record<string, unknown> {
   const layout: Record<string, { x: number; y: number; label?: string }> = {}
   const nodes = snippet.nodes.map((n) => {
@@ -296,7 +301,7 @@ export function snippetToDoc(
     for (const [k, v] of Object.entries(n.data)) if (k !== 'label') controls[k] = v
     layout[n.id] = { x: n.position.x, y: n.position.y }
     if (typeof n.data.label === 'string') layout[n.id].label = n.data.label
-    return { id: n.id, type: n.type, version: 1, controls }
+    return { id: n.id, type: n.type, version: versionOf(n.type), controls }
   })
   return {
     format: 'latch-flow',

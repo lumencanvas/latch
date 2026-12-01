@@ -32,11 +32,18 @@ function letGo(st: ClockState): void {
   st.holding = false
 }
 
+/** Stop the clock, dropping queued ticks where the port can (Stop waits for a delayed Start). */
+function stopSending(st: ClockState): void {
+  if (!st.sender.running) return
+  if (st.out?.clear()) st.sender.cleared()
+  for (const m of st.sender.stop(performance.now())) st.out?.send(m.bytes, m.at)
+}
+
 const state = defineNodeState<ClockState>({
   label: 'midi-clock',
   dispose: (st) => {
     // Tell the devices following us that the clock stopped.
-    for (const m of st.sender.stop()) st.out?.send(m.bytes)
+    stopSending(st)
     st.out?.close()
     st.listener?.close()
     letGo(st)
@@ -103,7 +110,7 @@ const executor = (ctx: ExecutionContext) => {
   const mode = ctx.str('mode', 'follow') === 'send' ? 'send' : 'follow'
   const device = ctx.str(mode === 'send' ? 'outDevice' : 'inDevice', '')
   if (mode !== st.mode || device !== st.device) {
-    for (const m of st.sender.stop()) st.out?.send(m.bytes)
+    stopSending(st)
     st.out?.close()
     st.listener?.close()
     st.out = null
@@ -144,13 +151,14 @@ const executor = (ctx: ExecutionContext) => {
     // nothing would leave the device receiving ticks without ever having been started.
     const autoStart = !st.autoStarted && ctx.bool('autoStart', true) && !!st.out?.name
     if ((startIn && !st.startHigh) || autoStart) {
-      send(s.start(now))
+      // Ticks already queued for the old run must not reach the device after the new Start.
+      send(s.start(now, st.out?.clear() ?? false))
       st.autoStarted = true
       st.beats = 0
       started = true
     }
     if (stopIn && !st.stopHigh && s.running) {
-      send(s.stop())
+      stopSending(st)
       stopped = true
     }
     if (st.out?.name || !ctx.bool('autoStart', true)) st.autoStarted = true // starts by itself only once

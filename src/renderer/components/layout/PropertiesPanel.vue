@@ -616,6 +616,8 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
                 :key="control.id"
                 class="control-item"
                 :class="{ exposed: isExposed(control.id) }"
+                :data-bind-node="inspectedNode?.id"
+                :data-bind-control="control.id"
               >
                 <div class="control-header">
                   <label class="control-label">{{ control.label }}</label>

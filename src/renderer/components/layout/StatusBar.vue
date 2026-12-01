@@ -1,14 +1,25 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { Volume2, Moon } from 'lucide-vue-next'
+import { Volume2, Moon, AlertTriangle } from 'lucide-vue-next'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { audioManager } from '@/services/audio/AudioManager'
+import { usePersistence, useSaveStatus } from '@/composables/usePersistence'
 
 const runtimeStore = useRuntimeStore()
 const flowsStore = useFlowsStore()
 const uiStore = useUIStore()
+
+// A save that failed (disk full, storage blocked): shown until a save succeeds. Autosave keeps
+// trying, less often each time; the button tries now.
+const { saveError } = useSaveStatus()
+const { saveChangedFlows } = usePersistence()
+const retrying = ref(false)
+async function retrySave() {
+  retrying.value = true
+  try { await saveChangedFlows() } finally { retrying.value = false }
+}
 
 // Audio needs a user gesture to (re)start when suspended/interrupted (iOS, tab
 // inactivity, autoplay policy). Surface a button bound to audioManager.unlock().
@@ -96,6 +107,18 @@ const isElectron = computed(() => {
       >
         <span class="status-value error">{{ errorCount }}</span> errors
       </span>
+
+      <button
+        v-if="saveError"
+        type="button"
+        class="save-error-btn"
+        :disabled="retrying"
+        :title="`Your changes aren't saved: ${saveError}. LATCH keeps trying; click to try now. Export the flow to keep a copy.`"
+        @click="retrySave"
+      >
+        <AlertTriangle :size="13" />
+        <span>{{ retrying ? 'Saving…' : 'Not saved · Try again' }}</span>
+      </button>
 
       <button
         v-if="audioNeedsGesture"
@@ -186,7 +209,29 @@ const isElectron = computed(() => {
   border-color: var(--color-neutral-400);
 }
 
+.save-error-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 2px var(--space-2);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: #fff;
+  background: var(--color-error-700); /* white on error-700 clears AA; error-500 doesn't */
+  border: 1px solid var(--color-error-700);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.save-error-btn:disabled {
+  cursor: progress;
+  opacity: 0.8;
+}
+
 .background-toggle:focus-visible,
+.save-error-btn:focus-visible,
 .enable-audio-btn:focus-visible {
   outline: 2px solid var(--color-primary-400);
   outline-offset: 2px;
@@ -194,6 +239,7 @@ const isElectron = computed(() => {
 
 @media (pointer: coarse) {
   .enable-audio-btn,
+  .save-error-btn,
   .background-toggle {
     min-height: 32px;
     padding: 4px var(--space-3);
