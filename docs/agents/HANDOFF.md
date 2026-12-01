@@ -67,8 +67,11 @@ deploys latch.design and `v1.8.1` starts the desktop release, both on the mainta
   checked); 1133c48 **Camera 3D modes** orbit/follow/first person + shake (5.3, `@hackbuild/cameras` 0.1.3
   pinned, rigs write a recorder; Fixed default, no migration); 45333d9 **3D Model** (was GLTF Loader; OBJ, FBX,
   USD via lazy loaders, `services/visual/modelFormat.ts`) keeps animations + **Clip Player** (5.4/5.5;
-  `services/visual/animation.ts`). 369 nodes, 4168 tests. Left in 1.10.0: Text 3D (font licence), 5.8
-  particles, projection mapping (8.4); a Clip Player example needs an animated model file (asset decision).
+  `services/visual/animation.ts`); dbd3573 **Particles 3D** (5.8; three.quarks 0.18.0 pinned, imported on
+  first use into its own 40 KB gz chunk; steps only once inside a Scene, since quarks disposes an orphan
+  system; gravity recomputed per frame as world down in the emitter's frame; example Spark Fountain).
+  370 nodes, 4180 tests. Left in 1.10.0: Text 3D (font licence), projection mapping (8.4); a Clip Player
+  example needs an animated model file (asset decision).
 
 **Next / waiting on the maintainer:** merge + tag 1.8.1 (#14); the Replicator's behaviour (no design in
 any plan; proposal in the session summary); decision 8 (standalone player); audit 1.8.1 item 9 (two
