@@ -447,10 +447,15 @@ function normalizeV2Doc(raw: AnyObj): LatchFlowDoc {
   if (bindings) section.bindings = bindings
   if (isObj(flowRaw.ports)) {
     const p = flowRaw.ports as AnyObj
-    section.ports = {
-      inputs: Array.isArray(p.inputs) ? (p.inputs as PortRecord[]) : [],
-      outputs: Array.isArray(p.outputs) ? (p.outputs as PortRecord[]) : [],
-    }
+    // Untrusted: keep well-formed records only (a null or a number in here used to crash the
+    // subflow code that reads them).
+    const records = (list: unknown): PortRecord[] =>
+      Array.isArray(list)
+        ? list
+          .filter((r): r is AnyObj => isObj(r) && typeof r.id === 'string' && typeof r.nodeId === 'string')
+          .map((r) => ({ ...r, id: r.id as string, nodeId: r.nodeId as string, name: typeof r.name === 'string' ? r.name : String(r.id), type: typeof r.type === 'string' ? r.type : 'any' }) as PortRecord)
+        : []
+    section.ports = { inputs: records(p.inputs), outputs: records(p.outputs) }
   }
 
   const layoutNodes: Record<string, LayoutNode> = {}

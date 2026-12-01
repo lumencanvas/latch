@@ -1,3 +1,4 @@
+import { isSecretControl } from '@/utils/secretControls'
 import type { Node } from '@vue-flow/core'
 import * as THREE from 'three'
 import { useFlowsStore } from '@/stores/flows'
@@ -14,7 +15,6 @@ import { ToolError } from './types'
 
 // Same rule as connection configs (redactSecrets.ts), applied to node controls: the CLASP
 // Connection node keeps its `token` in node data.
-const SECRET_ID_RE = /pass(word|phrase)|token|secret|api[-_]?key|private[-_]?key/i
 
 export interface EffectivePort { id: string; type: DataType; label: string; multiple?: boolean; required?: boolean; dynamic?: boolean }
 
@@ -44,9 +44,7 @@ export function effectiveControls(def: NodeDefinition | undefined, data: Record<
   return out
 }
 
-export function isSecretControl(c: Pick<ControlDefinition, 'id' | 'props'>): boolean {
-  return SECRET_ID_RE.test(c.id) || (c.props as { type?: string } | undefined)?.type === 'password'
-}
+export { isSecretControl }
 
 /** Where a node sends things: control or input ids that name a server, URL or address. */
 const DESTINATION_RE = /url|uri|host|endpoint|server|broker|address|webhook/i
@@ -78,19 +76,33 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
   return out
 }
 
-/** Mask secret-looking control values in a v2 document's node records, in place. */
-type RedactableFlow = { nodes?: Array<{ type: string; controls?: Record<string, unknown> }> }
+type RedactableFlow = {
+  nodes?: Array<{ id?: string; type: string; controls?: Record<string, unknown> }>
+  presets?: Record<string, Array<{ values?: Record<string, unknown> }>>
+  scenes?: Array<{ values?: Record<string, Record<string, unknown>> }>
+}
 
-/** Mask secrets in a flow file: a single document, or every flow of a multi-flow file (a flow with its subflows). */
+/**
+ * Mask secrets in a flow file, in place: a single document or every flow of a multi-flow file (a
+ * flow with its subflows), in node controls and in presets and scenes (saved values of controls).
+ */
 export function redactDocSecrets(doc: { flow?: RedactableFlow; exportedFlows?: Array<{ flow?: RedactableFlow }> }) {
   const getDef = useNodesStore().getDefinition
-  const nodes = [doc.flow, ...(doc.exportedFlows ?? []).map((d) => d?.flow)].flatMap((f) => f?.nodes ?? [])
-  for (const n of nodes) {
-    if (!n.controls) continue
-    const def = getDef(n.type)
-    for (const key of Object.keys(n.controls)) {
+  const mask = (values: Record<string, unknown> | undefined, type: string | undefined) => {
+    if (!values || typeof values !== 'object') return
+    const def = type ? getDef(type) : undefined
+    for (const key of Object.keys(values)) {
       const c = def?.controls.find((d) => d.id === key) ?? { id: key }
-      if (isSecretControl(c) && n.controls[key] !== '' && n.controls[key] != null) n.controls[key] = REDACTED_SECRET
+      if (isSecretControl(c) && values[key] !== '' && values[key] != null) values[key] = REDACTED_SECRET
+    }
+  }
+  for (const flow of [doc.flow, ...(doc.exportedFlows ?? []).map((d) => d?.flow)]) {
+    if (!flow) continue
+    const typeOf = new Map((flow.nodes ?? []).map((n) => [n.id, n.type]))
+    for (const n of flow.nodes ?? []) mask(n.controls, n.type)
+    for (const [type, list] of Object.entries(flow.presets ?? {})) for (const p of Array.isArray(list) ? list : []) mask(p?.values, type)
+    for (const sc of Array.isArray(flow.scenes) ? flow.scenes : []) {
+      for (const [nodeId, row] of Object.entries(sc?.values ?? {})) mask(row, typeOf.get(nodeId))
     }
   }
 }

@@ -15,12 +15,16 @@ const flows = useFlowsStore()
 const uiStore = useUIStore()
 
 const current = computed(() => (flows.activeFlow?.isSubflow ? flows.activeFlow : null))
-const path = computed(() => flows.editStack.map((id, index) => ({ index, id, name: flows.getFlowById(id)?.name ?? 'Flow' })))
+const path = computed(() => flows.editPath.map((id, index) => ({ index, id, name: flows.getFlowById(id)?.name ?? 'Flow' })))
 const backTo = computed(() => path.value.at(-1)?.name ?? flows.openFlows[0]?.name ?? '')
 
 function onKey(e: KeyboardEvent): void {
   if (e.key !== 'Escape' || e.defaultPrevented || !current.value || isTypingTarget(e.target)) return
-  if (uiStore.selectedNodes.length || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+  if (uiStore.selectedNodes.length || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
+  // Only Esc meant for the canvas (focus on it, or on nothing): not one closing a header menu or a
+  // sidebar drag, which don't all mark it handled.
+  const focus = document.activeElement
+  if (focus && focus !== document.body && !focus.closest('#flow-canvas-panel')) return
   e.preventDefault()
   flows.exitSubflow()
 }

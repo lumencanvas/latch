@@ -208,6 +208,83 @@ export function migrateStoredNode<N extends { data?: Record<string, unknown>; no
   return { ...node, data: next, nodeVersion: current }
 }
 
+/**
+ * Write control values into a node of `flow` (the one write path for node data). A user who EDITS a
+ * disabled code node's source has seen it: editing re-enables it. Only a real change counts (an
+ * editor echoing the same text back must not).
+ */
+function applyNodeData(flow: FlowState, nodeId: string, data: Record<string, unknown>): void {
+  const node = flow.nodes.find((n) => n.id === nodeId)
+  if (!node) return
+  const next = { ...node.data, ...data }
+  const code = typeof next.nodeType === 'string' && isCodeNodeType(next.nodeType)
+    ? CODE_NODE_TYPES[next.nodeType].codeKey
+    : null
+  if (
+    code && next[CODE_DISABLED_KEY] && !(CODE_DISABLED_KEY in data) &&
+    code in data && data[code] !== (node.data as Record<string, unknown>)?.[code]
+  ) {
+    delete next[CODE_DISABLED_KEY]
+  }
+  node.data = next
+  flow.updatedAt = new Date()
+  flow.dirty = true
+}
+
+/**
+ * A subflow's ports come from its Subflow Input and Output nodes: one port per node, named and typed
+ * by the node's Port Name and Type, in the order they had (new ones by height on the canvas). A
+ * port node dropped in by hand gets its port here; a deleted one takes its port with it (and
+ * syncSubflowInstances then drops wires to it). Port records from a file are rebuilt, never trusted.
+ * Returns whether anything changed (the flow is then marked changed).
+ */
+export function syncSubflowPorts(flow: FlowState): boolean {
+  let changed = false
+  const rebuild = (list: unknown, type: 'subflow-input' | 'subflow-output'): SubflowPort[] => {
+    const old = Array.isArray(list) ? list.filter((p): p is SubflowPort => !!p && typeof p.id === 'string') : []
+    const nodes = flow.nodes.filter((n) => n.data?.nodeType === type).sort((a, b) => a.position.y - b.position.y)
+    const seen = new Set<string>()
+    for (const n of nodes) {
+      let pid = n.data.portId
+      // A node without a port id (dropped in by hand), or a copy sharing one, gets its own.
+      if (typeof pid !== 'string' || !pid || seen.has(pid)) {
+        pid = old.find((p) => p.nodeId === n.id && !seen.has(p.id))?.id ?? nanoid()
+        n.data = { ...n.data, portId: pid }
+        changed = true
+      }
+      seen.add(pid as string)
+    }
+    const fallback = type === 'subflow-input' ? 'input' : 'output'
+    const portOf = (n: Node): SubflowPort => ({
+      id: n.data.portId as string,
+      name: String(n.data.portName || n.data.label || fallback),
+      type: String(n.data.portType || 'any'),
+      nodeId: n.id,
+    })
+    const byPort = new Map(nodes.map((n) => [n.data.portId as string, n]))
+    const next: SubflowPort[] = []
+    for (const p of old) {
+      const n = byPort.get(p.id)
+      if (n) {
+        next.push(portOf(n))
+        byPort.delete(p.id)
+      }
+    }
+    for (const n of byPort.values()) next.push(portOf(n))
+    if (JSON.stringify(next) !== JSON.stringify(list)) changed = true
+    return next
+  }
+  const inputs = rebuild(flow.subflowInputs, 'subflow-input')
+  const outputs = rebuild(flow.subflowOutputs, 'subflow-output')
+  if (changed) {
+    flow.subflowInputs = inputs
+    flow.subflowOutputs = outputs
+    flow.dirty = true
+    flow.updatedAt = new Date()
+  }
+  return changed
+}
+
 /** A file's presets, if shaped right (values are only applied through the presettable filter). */
 function isPresetMap(v: unknown): v is Record<string, NodePreset[]> {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false
@@ -387,6 +464,8 @@ interface FlowsStoreState {
    * subflow, outermost first (the breadcrumb). Not saved; any other switch of flow clears it.
    */
   editStack: string[]
+  /** The subflow that path leads to: if another flow became active some other way, the path is stale. */
+  editTarget: string | null
 }
 
 export const useFlowsStore = defineStore('flows', {
@@ -394,6 +473,7 @@ export const useFlowsStore = defineStore('flows', {
     flows: [],
     activeFlowId: null,
     editStack: [],
+    editTarget: null,
   }),
 
   getters: {
@@ -428,7 +508,14 @@ export const useFlowsStore = defineStore('flows', {
     subflowPortsSignature: (state): string => {
       const parts: string[] = []
       for (const f of state.flows) {
-        if (f.isSubflow) parts.push(`${f.id}=${JSON.stringify([f.subflowInputs, f.subflowOutputs])}`)
+        if (f.isSubflow) {
+          parts.push(`${f.id}=${JSON.stringify([f.subflowInputs, f.subflowOutputs])}`)
+          // The port nodes are what the ports come from (adding, renaming or deleting one inside).
+          for (const n of f.nodes) {
+            const t = n.data?.nodeType
+            if (t === 'subflow-input' || t === 'subflow-output') parts.push(`${f.id}:${n.id}:${t}:${String(n.data.portId ?? '')}:${String(n.data.portName ?? '')}:${String(n.data.portType ?? '')}`)
+          }
+        }
         for (const n of f.nodes) if (n.data?.nodeType === 'subflow') parts.push(`${f.id}/${n.id}>${String(n.data.subflowId ?? '')}`)
       }
       return parts.join('|')
@@ -447,6 +534,9 @@ export const useFlowsStore = defineStore('flows', {
     mainFlows: (state): FlowState[] => {
       return state.flows.filter((f) => !f.isSubflow)
     },
+
+    /** The breadcrumb into the active subflow ([] unless it was reached by stepping in). */
+    editPath: (state): string[] => (state.editTarget && state.editTarget === state.activeFlowId ? state.editStack : []),
 
     /** Main flows shown as tabs (closed flows stay in the library). */
     openFlows: (state): FlowState[] => {
@@ -511,9 +601,10 @@ export const useFlowsStore = defineStore('flows', {
       const sub = this.flows.find((f) => f.id === subflowId && f.isSubflow)
       const from = this.activeFlowId
       if (!sub || !from || from === subflowId) return false
-      const stack = [...this.editStack, from]
+      const stack = [...this.editPath, from]
       this.setActiveFlow(subflowId)
       this.editStack = stack
+      this.editTarget = subflowId
       return true
     },
 
@@ -522,13 +613,14 @@ export const useFlowsStore = defineStore('flows', {
      * subflow opened from the library), back to the first open flow.
      */
     exitSubflow(index?: number): void {
-      const stack = this.editStack
+      const stack = this.editPath
       const at = index ?? stack.length - 1
       const target = stack[at] ?? this.openFlows[0]?.id
       if (!target) return
       const rest = stack.slice(0, Math.max(0, at))
       this.setActiveFlow(target)
       this.editStack = rest
+      this.editTarget = rest.length ? target : null
     },
 
     /** Open a library flow as a tab and switch to it. */
@@ -727,26 +819,13 @@ export const useFlowsStore = defineStore('flows', {
     },
 
     updateNodeData(nodeId: string, data: Record<string, unknown>) {
-      if (!this.activeFlow) return
+      if (this.activeFlow) applyNodeData(this.activeFlow, nodeId, data)
+    },
 
-      const node = this.activeFlow.nodes.find((n) => n.id === nodeId)
-      if (node) {
-        const next = { ...node.data, ...data }
-        // A user who EDITS a disabled code node's source has seen it: editing re-enables it.
-        // Only a real change counts (an editor echoing the same text back must not).
-        const code = typeof next.nodeType === 'string' && isCodeNodeType(next.nodeType)
-          ? CODE_NODE_TYPES[next.nodeType].codeKey
-          : null
-        if (
-          code && next[CODE_DISABLED_KEY] && !(CODE_DISABLED_KEY in data) &&
-          code in data && data[code] !== (node.data as Record<string, unknown>)?.[code]
-        ) {
-          delete next[CODE_DISABLED_KEY]
-        }
-        node.data = next
-        this.activeFlow.updatedAt = new Date()
-        this.activeFlow.dirty = true
-      }
+    /** updateNodeData for a node in any flow (the engine writing back to a node inside a subflow). */
+    updateNodeDataInFlow(flowId: string, nodeId: string, data: Record<string, unknown>) {
+      const flow = this.flows.find((f) => f.id === flowId)
+      if (flow) applyNodeData(flow, nodeId, data)
     },
 
     /**
@@ -1197,6 +1276,7 @@ export const useFlowsStore = defineStore('flows', {
     syncSubflowInstances(): { updated: number; pruned: number } {
       let updated = 0
       let pruned = 0
+      for (const flow of this.flows) if (flow.isSubflow) syncSubflowPorts(flow)
       const toPorts = (list: SubflowPort[]) => list.map((p) => ({ id: p.id, type: p.type || 'any', label: p.name }))
       for (const flow of this.flows) {
         for (const node of flow.nodes) {
@@ -1512,12 +1592,10 @@ export const useFlowsStore = defineStore('flows', {
         // Find which input port this was connected to
         const inputPort = subflow.subflowInputs.find((p) => p.id === edge.targetHandle)
         if (inputPort) {
-          // Find what the input node was connected to inside the subflow
-          const internalEdge = subflow.edges.find(
-            (e) => e.source === inputPort.nodeId
-          )
-          const newTarget = internalEdge ? nodeIdMap.get(internalEdge.target) : undefined
-          if (internalEdge && newTarget) {
+          // Everything the input node fed inside the subflow (a port can feed several nodes)
+          for (const internalEdge of subflow.edges.filter((e) => e.source === inputPort.nodeId)) {
+            const newTarget = nodeIdMap.get(internalEdge.target)
+            if (!newTarget) continue
             flow.edges.push({
               id: nanoid(),
               source: edge.source,
