@@ -96,9 +96,28 @@ export function useExecutionEngine() {
     registerBuiltinExecutors()
   })
 
-  // Watch for flow changes and sync to engine
+  /** The subflows the active flow runs (nested ones too): editing one changes what runs. */
+  function referencedSubflows(): unknown[] {
+    const seen = new Set<string>()
+    const out: unknown[] = []
+    const visit = (nodes: Array<{ data?: Record<string, unknown> }> | undefined) => {
+      for (const n of nodes ?? []) {
+        const id = n.data?.nodeType === 'subflow' ? n.data.subflowId : undefined
+        if (typeof id !== 'string' || seen.has(id)) continue
+        seen.add(id)
+        const sub = flowsStore.getFlowById(id)
+        if (!sub) continue
+        out.push(sub.nodes, sub.edges, sub.subflowInputs, sub.subflowOutputs)
+        visit(sub.nodes)
+      }
+    }
+    visit(flowsStore.activeFlow?.nodes)
+    return out
+  }
+
+  // Watch for flow changes (and changes inside the subflows it runs) and sync to engine
   watch(
-    () => [flowsStore.activeFlow?.nodes, flowsStore.activeFlow?.edges],
+    () => [flowsStore.activeFlow?.nodes, flowsStore.activeFlow?.edges, ...referencedSubflows()],
     () => {
       if (runtimeStore.isRunning || runtimeStore.isPaused) {
         syncGraph()

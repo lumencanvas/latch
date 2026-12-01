@@ -413,6 +413,19 @@ export const useFlowsStore = defineStore('flows', {
     },
 
     /**
+     * Changes whenever a subflow's ports or any instance's choice of subflow change: what
+     * `syncSubflowInstances` depends on (App watches it).
+     */
+    subflowPortsSignature: (state): string => {
+      const parts: string[] = []
+      for (const f of state.flows) {
+        if (f.isSubflow) parts.push(`${f.id}=${JSON.stringify([f.subflowInputs, f.subflowOutputs])}`)
+        for (const n of f.nodes) if (n.data?.nodeType === 'subflow') parts.push(`${f.id}/${n.id}>${String(n.data.subflowId ?? '')}`)
+      }
+      return parts.join('|')
+    },
+
+    /**
      * Get all subflows (flows that can be used as nodes)
      */
     subflows: (state): FlowState[] => {
@@ -1112,6 +1125,42 @@ export const useFlowsStore = defineStore('flows', {
     },
 
     /**
+     * Give every subflow instance the ports of the subflow it runs (`_dynamicInputs` /
+     * `_dynamicOutputs`, typed, as BaseNode, wiring and the engine read them), and drop wires to
+     * ports the subflow no longer has. An instance whose subflow is missing is left as it is (its
+     * wires too), so a subflow that comes back later finds them. Returns what changed.
+     */
+    syncSubflowInstances(): { updated: number; pruned: number } {
+      let updated = 0
+      let pruned = 0
+      const toPorts = (list: SubflowPort[]) => list.map((p) => ({ id: p.id, type: p.type || 'any', label: p.name }))
+      for (const flow of this.flows) {
+        for (const node of flow.nodes) {
+          if (node.data?.nodeType !== 'subflow') continue
+          const sub = typeof node.data.subflowId === 'string' ? this.flows.find((f) => f.id === node.data.subflowId && f.isSubflow) : undefined
+          if (!sub) continue
+          const ins = toPorts(sub.subflowInputs)
+          const outs = toPorts(sub.subflowOutputs)
+          if (JSON.stringify(node.data._dynamicInputs ?? []) !== JSON.stringify(ins) || JSON.stringify(node.data._dynamicOutputs ?? []) !== JSON.stringify(outs)) {
+            node.data = { ...node.data, _dynamicInputs: ins, _dynamicOutputs: outs }
+            updated++
+          }
+          const inIds = new Set(ins.map((p) => p.id))
+          const outIds = new Set(outs.map((p) => p.id))
+          const kept = flow.edges.filter((e) =>
+            !(e.target === node.id && !inIds.has(e.targetHandle ?? '')) && !(e.source === node.id && !outIds.has(e.sourceHandle ?? '')))
+          if (kept.length !== flow.edges.length) {
+            pruned += flow.edges.length - kept.length
+            flow.edges = kept
+            flow.dirty = true
+            flow.updatedAt = new Date()
+          }
+        }
+      }
+      return { updated, pruned }
+    },
+
+    /**
      * Create a subflow from selected nodes in the active flow
      * Returns the new subflow and replaces selected nodes with a subflow instance
      */
@@ -1182,12 +1231,26 @@ export const useFlowsStore = defineStore('flows', {
         subflow.edges.push(newEdge)
       }
 
+      // Ports take the type and name of the inside port they connect to (not 'any'), so the
+      // instance's ports are type-checked like any node's.
+      const getDef = useNodesStore().getDefinition
+      const portOf = (nodeId: string, handle: string | null | undefined, dir: 'inputs' | 'outputs') => {
+        const n = selectedNodes.find((x) => x.id === nodeId)
+        const type = n?.data?.nodeType as string | undefined
+        const dyn = (n?.data?.[dir === 'inputs' ? '_dynamicInputs' : '_dynamicOutputs'] as Array<{ id: string; type: string; label?: string; multiple?: boolean }> | undefined) ?? []
+        return (type ? getDef(type)?.[dir].find((p) => p.id === handle) : undefined) ?? dyn.find((p) => p.id === handle)
+      }
+      // One input port per inside port; but every wire into a `multiple` input (a 3D scene's
+      // objects) gets its own, or all but one would be lost.
+      const inKey = (edge: Edge) => (portOf(edge.target, edge.targetHandle, 'inputs')?.multiple ? edge.id : `${edge.target}:${edge.targetHandle}`)
+
       // Create subflow inputs for incoming connections
-      const inputPortMap = new Map<string, SubflowPort>() // "targetNodeId:targetHandle" -> port
+      const inputPortMap = new Map<string, SubflowPort>() // inKey -> port
       for (const edge of incomingEdges) {
-        const key = `${edge.target}:${edge.targetHandle}`
+        const key = inKey(edge)
         if (!inputPortMap.has(key)) {
-          const port = this.addSubflowInput(subflow.id, edge.targetHandle ?? 'input', 'any')
+          const inside = portOf(edge.target, edge.targetHandle, 'inputs')
+          const port = this.addSubflowInput(subflow.id, inside?.label ?? edge.targetHandle ?? 'input', inside?.type ?? 'any')
           if (port) {
             inputPortMap.set(key, port)
 
@@ -1211,7 +1274,8 @@ export const useFlowsStore = defineStore('flows', {
       for (const edge of outgoingEdges) {
         const key = `${edge.source}:${edge.sourceHandle}`
         if (!outputPortMap.has(key)) {
-          const port = this.addSubflowOutput(subflow.id, edge.sourceHandle ?? 'output', 'any')
+          const inside = portOf(edge.source, edge.sourceHandle, 'outputs')
+          const port = this.addSubflowOutput(subflow.id, inside?.label ?? edge.sourceHandle ?? 'output', inside?.type ?? 'any')
           if (port) {
             outputPortMap.set(key, port)
 
@@ -1256,8 +1320,7 @@ export const useFlowsStore = defineStore('flows', {
 
       // Reconnect incoming edges to the subflow instance
       for (const edge of incomingEdges) {
-        const key = `${edge.target}:${edge.targetHandle}`
-        const port = inputPortMap.get(key)
+        const port = inputPortMap.get(inKey(edge))
         if (port) {
           sourceFlow.edges.push({
             id: nanoid(),
@@ -1286,6 +1349,8 @@ export const useFlowsStore = defineStore('flows', {
 
       sourceFlow.updatedAt = new Date()
       sourceFlow.dirty = true
+      // The instance's ports, typed, straight away.
+      this.syncSubflowInstances()
 
       // Switch back to source flow
       this.activeFlowId = sourceFlow.id

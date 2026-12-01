@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, provide } from 'vue'
+import { ref, computed, onMounted, onUnmounted, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PanelLeft, PanelRight } from 'lucide-vue-next'
 import { useUIStore } from './stores/ui'
@@ -40,6 +40,12 @@ usePresetsStore().connect()
 // MIDI and key mappings (2.4): applied in every view, for the active flow.
 onUnmounted(useBindingsStore().start())
 const flowsStore = useFlowsStore()
+// Subflow instances carry their subflow's ports; keep them in step however the ports change
+// (editing the subflow, a load, an import, another tab), and say so when wires had to go.
+watch(() => flowsStore.subflowPortsSignature, () => {
+  const { pruned } = flowsStore.syncSubflowInstances()
+  if (pruned) uiStore.notify(`${pruned} wire${pruned > 1 ? 's' : ''} to a subflow port that no longer exists ${pruned > 1 ? 'were' : 'was'} removed.`, 'warning')
+}, { immediate: true })
 const { initialize, isLoading, saveActiveFlow } = usePersistence()
 
 // Guard against losing unsaved edits on reload/close/crash. Autosave is debounced

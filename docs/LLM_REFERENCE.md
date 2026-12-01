@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 361 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 362 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1161,7 +1161,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
-- **Subflows** (`subflows`): `subflow-input`, `subflow-output`
+- **Subflows** (`subflows`): `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
@@ -8530,6 +8530,20 @@ Broadcasts a video or texture source to a CLASP relay room so other clients can 
   - The Stream Address field auto-fills when broadcasting starts. You can customize it to use a specific address.
 
 ## Subflows nodes (`subflows`)
+
+### `subflow` (Subflow)
+
+A subflow is part of a flow packed into one reusable node. Select some nodes and press Ctrl+G (Cmd+G on a Mac) to make one: the wires that crossed the selection become its ports. Open it with Ctrl+E to change what is inside; every Subflow node using it follows. Drop more Subflow nodes and pick the same subflow to reuse it: each runs separately, with its own state (two LFOs inside run independently).
+
+- Inputs: none
+- Outputs: none
+- Controls:
+  - `subflowId` (select; default `""`; one of the id of a subflow in the same file (a flow with `"kind": "subflow"`)): Which subflow this node runs. Each node runs its own copy, with its own state.
+- Tips:
+  - Add ports inside the subflow with Subflow Input and Subflow Output nodes; give them names and types.
+  - A Subflow Input left unwired gives its Default, or nothing, so the node it feeds keeps its own setting.
+  - Ctrl+Shift+G unpacks a Subflow node back into its nodes.
+  - Errors inside a subflow show on the Subflow node, with the name of the node that failed.
 
 ### `subflow-input` (Subflow Input)
 

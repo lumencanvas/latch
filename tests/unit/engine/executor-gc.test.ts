@@ -34,12 +34,6 @@ const disposeAllDebugState = () => debugStores.forEach((s) => s.disposeAll())
 const gcDebugState = (ids: Set<string>) => debugStores.forEach((s) => s.gc(ids))
 import { gcClaspState } from '@/engine/executors/clasp'
 import { changedExecutor, changedPrevValue } from '@/engine/executors/utility'
-import {
-  subflowOutputExecutor,
-  gcSubflowState,
-  clearAllSubflowContexts,
-  subflowContextCount,
-} from '@/engine/executors/subflow'
 import { springExecutor, springState } from '@/engine/executors/spring'
 import { sendExecutor, gcMessagingState, disposeAllMessagingState } from '@/engine/executors/messaging'
 import { messageBus } from '@/services/messaging/MessageBus'
@@ -164,28 +158,8 @@ describe('gcMessagingState', () => {
   })
 })
 
-describe('gcSubflowState / clearAllSubflowContexts', () => {
-  beforeEach(() => clearAllSubflowContexts())
-
-  // A subflow instance's context is keyed by its node id; subflow-output writes
-  // into that context, creating it. gc must drop contexts for deleted instances.
-  it('drops contexts for removed subflow instances but keeps valid ones', () => {
-    subflowOutputExecutor(ctx('outA', { value: 1 }, { _subflowInstanceId: 'A', portId: 'p' }))
-    subflowOutputExecutor(ctx('outB', { value: 2 }, { _subflowInstanceId: 'B', portId: 'p' }))
-    expect(subflowContextCount()).toBe(2)
-
-    gcSubflowState(new Set(['A'])) // 'B' instance removed
-    expect(subflowContextCount()).toBe(1)
-
-    clearAllSubflowContexts() // stop() teardown
-    expect(subflowContextCount()).toBe(0)
-  })
-
-  it('is a no-op when nothing leaked', () => {
-    expect(() => gcSubflowState(new Set(['x']))).not.toThrow()
-    expect(subflowContextCount()).toBe(0)
-  })
-})
+// Subflows keep no state of their own any more: their nodes run expanded, with qualified ids,
+// and are collected like any node (tests/unit/engine/subflow-runtime.test.ts).
 
 describe('springState gc (defineNodeState)', () => {
   beforeEach(() => springState.disposeAll())

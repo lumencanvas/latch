@@ -10,7 +10,6 @@ import { disposeClaspNode, disposeAllClaspConnections, getClaspConnectionStatus 
 import { disposeMqttNode, disposeAllMqttNodes, gcMqttState } from './mqtt'
 import { disposeWebSocketNode, disposeAllWebSocketNodes, gcWebSocketState } from './websocket'
 import { disposeHttpNode, disposeAllHttpNodes, gcHttpState } from './http'
-import { subflowExecutors } from './subflow'
 import { gcEmulationState, disposeAllEmulationNodes } from './emulation'
 import { colocatedExecutors } from '@/registry/nodeRegistry'
 
@@ -44,9 +43,7 @@ export * from './webllm'
 export const builtinExecutors: Record<string, NodeExecutorFn> = {
   // Every built-in node (all 241) is co-located at registry/<cat>/<node>/node.ts and
   // registers its executor here via the glob (Phase 6 complete).
+  // The subflow instance (`registry/subflows/subflow`) included: expansion replaces it before
+  // the engine runs, so its executor only reports why an instance couldn't be expanded.
   ...colocatedExecutors,
-
-  // The ONE exception: the `subflow` instance node is dynamically instantiated and has no
-  // NodeDefinition (so it isn't glob-discovered) — it stays keyed in the subflow module's map.
-  ...subflowExecutors,
 }

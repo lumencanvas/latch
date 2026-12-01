@@ -11,6 +11,7 @@
 
 import { useDeviceEnumeration, refreshMidiDevices, type DeviceType, type DeviceOption } from './useDeviceEnumeration'
 import type { WhenSchema } from '@/stores/nodes'
+import { useFlowsStore } from '@/stores/flows'
 
 export type { DeviceOption, DeviceType }
 
@@ -107,6 +108,15 @@ export function useControlSelectOptions() {
           refreshMidiDevices()
           return midiOutputDevices.value
       }
+    }
+    // The project's subflows (the Subflow node's picker), except the one being edited (a subflow
+    // can't contain itself).
+    if (control.props?.optionsFrom === 'subflows') {
+      const flows = useFlowsStore()
+      return [
+        { value: '', label: 'Choose a subflow…' },
+        ...flows.subflows.filter((f) => f.id !== flows.activeFlowId).map((f) => ({ value: f.id, label: f.name })),
+      ] as DeviceOption[]
     }
     return (control.props?.options as string[] | DeviceOption[]) ?? []
   }

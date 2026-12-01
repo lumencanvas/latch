@@ -57,7 +57,7 @@ export const BINDABLE_CONTROL_TYPES: ReadonlySet<string> = new Set(['slider', 'n
  */
 export function isBindableControl(c: Pick<ControlDefinition, 'id' | 'type' | 'bindable' | 'props'>, nodeType: string | undefined): boolean {
   if (c.bindable === false || !BINDABLE_CONTROL_TYPES.has(c.type)) return false
-  if (c.type === 'select' && c.props?.deviceType) return false
+  if (c.type === 'select' && (c.props?.deviceType || c.props?.optionsFrom)) return false
   return isPresettable(c, nodeType)
 }
 

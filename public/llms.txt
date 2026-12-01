@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 361 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 362 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -398,6 +398,7 @@ the full reference.
 
 ### Subflows
 
+- `subflow`: Runs one of your subflows as a single node: its Subflow Inputs and Outputs become this node's ports.
 - `subflow-input`: Input port for a subflow
 - `subflow-output`: Output port for a subflow
 

@@ -11,6 +11,46 @@ Subflows allow you to encapsulate groups of nodes into reusable components. Subf
 
 <!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
+## Subflow
+
+Runs one of your subflows as a single node: its Subflow Inputs and Outputs become this node's ports.
+
+### Info
+
+A subflow is part of a flow packed into one reusable node. Select some nodes and press Ctrl+G (Cmd+G on a Mac) to make one: the wires that crossed the selection become its ports. Open it with Ctrl+E to change what is inside; every Subflow node using it follows. Drop more Subflow nodes and pick the same subflow to reuse it: each runs separately, with its own state (two LFOs inside run independently).
+
+**Tips:**
+- Add ports inside the subflow with Subflow Input and Subflow Output nodes; give them names and types.
+- A Subflow Input left unwired gives its Default, or nothing, so the node it feeds keeps its own setting.
+- Ctrl+Shift+G unpacks a Subflow node back into its nodes.
+- Errors inside a subflow show on the Subflow node, with the name of the node that failed.
+
+**Works well with:** [Subflow Input](#subflow-input), [Subflow Output](#subflow-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `subflow` |
+| **Icon** | `layers` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | subflow, group, macro, reuse, module, abstraction, patcher, subpatch, bpatcher, encapsulate, component |
+
+### Inputs
+
+None.
+
+### Outputs
+
+None.
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `subflowId` | `select` | `""` |  | Subflow: Which subflow this node runs. Each node runs its own copy, with its own state. |
+
+---
+
 ## Subflow Input
 
 Input port for a subflow

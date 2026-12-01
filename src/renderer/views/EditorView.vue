@@ -732,7 +732,6 @@ function handleKeyDown(event: KeyboardEvent) {
     return
   }
 
-
   // Edit Subflow: Ctrl/Cmd + E (when a subflow instance is selected)
   if (modifier && event.key === 'e') {
     event.preventDefault()
@@ -969,7 +968,7 @@ function confirmSubflowName() {
   if (result) {
     uiStore.clearSelection()
     uiStore.selectNodes([result.instanceNodeId])
-    showConnectionError(`Created subflow "${name}"`) // Reusing the toast for feedback
+    uiStore.notify(`Made subflow "${name}": Ctrl+E (⌘E on a Mac) opens it, and a Subflow node from the palette reuses it.`, 'success')
     endBatch(before, `Create subflow "${name}"`)
   } else {
     showConnectionError('Failed to create subflow')

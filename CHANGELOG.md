@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Subflows run.** A subflow (select nodes, Ctrl+G) now runs as one node, inside the flow's normal
+  loop: timing, async nodes and state work inside it as outside, and each Subflow node keeps its own
+  state. Its ports take the types of the ports inside. Editing the subflow updates every node using
+  it while playing. Drop a **Subflow** node from the palette and pick a subflow to reuse it. Errors
+  inside show on the Subflow node. A subflow that contains itself, or is missing, says so instead of
+  failing. 362 nodes.
 - Ctrl+Shift+G (Cmd+Shift+G) unpacks a subflow on a Mac too; it opened the "Name the subflow" dialog.
 - Wires from ports a node adds itself (a subflow's, a shader's uniforms) show their type's colour.
 - Renaming a node in Properties can be undone.
