@@ -32,7 +32,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
-| [3D](./3d.md) | 26 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
+| [3D](./3d.md) | 27 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
@@ -42,7 +42,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 373 nodes in 21 categories.**
+**Total: 374 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -424,6 +424,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Scene 3D](./3d.md#scene-3d) | Container for 3D objects |
 | [Sphere 3D](./3d.md#sphere-3d) | Create a sphere mesh |
 | [Spot Light](./3d.md#spot-light) | Cone-shaped light like a spotlight |
+| [Text 3D](./3d.md#text-3d) | Words as solid 3D letters, in the built-in font or any TTF, OTF or WOFF. |
 | [Torus 3D](./3d.md#torus-3d) | Create a torus (donut) mesh |
 | [Transform 3D](./3d.md#transform-3d) | Apply position, rotation, and scale |
 

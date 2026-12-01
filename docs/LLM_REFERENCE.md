@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 373 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 374 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -8118,6 +8118,33 @@ Projects a cone of light from a point toward a target, like a stage spotlight or
   - Increase penumbra toward 1 for a soft-edged falloff at the cone boundary.
   - Narrow the angle to create a tight, focused beam for dramatic highlights.
   - Aim the target position at the object you want to emphasize in the scene.
+
+### `text-3d` (Text 3D)
+
+Turns words into solid 3D letters you can light, spin and fly through: titles, logos, lyrics, numbers that change. Size is the height of the letters, Depth how thick they are, and Bevel rounds their edges. The built-in font is JetBrains Mono; put the URL of any TTF, OTF or WOFF file in Font URL to use another. Wire a String into Text to change the words live.
+
+- Inputs:
+  - `text` string: Overrides the Text control
+  - `material` material3d
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+- Controls:
+  - `text` (text; default `LATCH`): The words; a new line starts another row
+  - `size` (number; default `0.5`; 0.01 to 100)
+  - `depth` (number; default `0.12`; 0 to 100): How thick the letters are
+  - `align` (select; default `center`; one of `left` (Left), `center` (Center), `right` (Right))
+  - `bevel` (toggle; default `false`): Round the edges of the letters
+  - `curveSegments` (number; default `6`; 1 to 32): Steps along each curve: more is rounder and heavier
+  - `font` (text; default `""`): A TTF, OTF or WOFF file to use instead of the built-in JetBrains Mono
+  - `color` (color; default `#e8e8e8`)
+- Tips:
+  - Wire a counter or a clock through a Format node into Text for a 3D scoreboard or countdown.
+  - A new line in the text starts another row; Align lines them up left, centre or right.
+  - Changing the words rebuilds the letters: fine a few times a second, heavy every frame for long text.
+  - Free fonts to try: Google Fonts lets you download TTF files (check each font's licence).
 
 ### `torus-3d` (Torus 3D)
 

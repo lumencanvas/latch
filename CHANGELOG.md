@@ -18,6 +18,9 @@
   Saved Workstations keep their parts, as tracks. Like the workbench strips, a track can have its
   own rhythm (Hits spread over the bar, Rotate; on Drums, the hats) with a lamp row showing it,
   a delay send in time with the song, and its instrument's own settings (cutoff, damping, decay …).
+- **New node: Text 3D:** words as solid 3D letters with depth and bevel, in the built-in JetBrains Mono
+  or any TTF, OTF or WOFF by URL (loaded only when used). New examples: **Title in 3D**, and
+  **Animated Model**, which plays a small animated model made for LATCH through Clip Player. 374 nodes.
 - **Copy flow, Export and Export all ask first when a flow holds secrets** (passwords, tokens, API keys
   typed into nodes) and leave them out unless you choose to include them. Left out, they're empty in the copy.
 - **MIDI mappings with two LATCH tabs open** are applied once, by the tab you used last (they were

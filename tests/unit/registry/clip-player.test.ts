@@ -95,3 +95,30 @@ describe('Clip Player review fixes', () => {
     expect(box.position.y).toBeCloseTo(5) // Rise alone, not averaged with the held move
   })
 })
+
+describe('the example model', () => {
+  it('public/samples/clip-demo.gltf loads with three and has its three clips', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
+    const json = readFileSync('public/samples/clip-demo.gltf', 'utf8')
+    // Browsers fetch data: URLs; the test DOM doesn't, so decode the embedded buffer here.
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (req: string | Request, init?: RequestInit) => {
+      const url = typeof req === 'string' ? req : req.url
+      if (!url.startsWith('data:')) return realFetch(req, init)
+      const bytes = Buffer.from(url.split(',')[1], 'base64')
+      return new Response(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+    })
+    const gltf = await new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>((res, rej) => new GLTFLoader().parse(json, '', res as never, rej))
+    expect(gltf.animations.map((a) => a.name)).toEqual(['Bounce', 'Spin', 'Nod'])
+    const hat = gltf.scene.getObjectByName('Hat')
+    expect(hat).toBeDefined()
+    gltf.scene.animations = gltf.animations
+    // Clip Player plays it: Nod tips the hat.
+    resetNodeState()
+    step({ object: gltf.scene }, { clip: 'nod', fade: 0 }, 0)
+    step({ object: gltf.scene }, { clip: 'nod', fade: 0 }, 0.3)
+    expect(Math.abs(new THREE.Euler().setFromQuaternion(hat!.quaternion).x)).toBeGreaterThan(0.3)
+    vi.unstubAllGlobals()
+  })
+})

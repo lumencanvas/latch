@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 373 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 374 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -370,6 +370,7 @@ the full reference.
 - `scene-3d`: Container for 3D objects
 - `sphere-3d`: Create a sphere mesh
 - `spot-light-3d`: Cone-shaped light like a spotlight
+- `text-3d`: Words as solid 3D letters, in the built-in font or any TTF, OTF or WOFF.
 - `torus-3d`: Create a torus (donut) mesh
 - `transform-3d`: Apply position, rotation, and scale
 
