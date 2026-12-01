@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 368 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 369 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -346,11 +346,12 @@ the full reference.
 - `ambient-light-3d`: Uniform lighting from all directions
 - `box-3d`: Create a box/cube mesh
 - `camera-3d`: Perspective or orthographic camera
+- `clip-player`: Plays a 3D model's animations (a walk, a wave, an idle), with speed, looping and crossfades.
 - `collide-3d`: Detects when a point (a player) touches any of a list of positions: hit trigger, contact, nearest distance
 - `cylinder-3d`: Create a cylinder mesh
 - `directional-light-3d`: Light from a specific direction (like sun)
 - `environment-3d`: Light a 3D scene from a studio, a sky or an HDRI, and show it behind
-- `gltf-loader`: Load 3D models in GLTF/GLB format
+- `gltf-loader`: Loads a 3D model from a URL: glTF/GLB, OBJ, FBX or USD/USDZ, with its animations
 - `group-3d`: Combine multiple objects into a group
 - `heightfield-3d`: A surface lifted by a texture's brightness: terrain from an image, a camera, a shader or noise.
 - `instances-3d`: Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data

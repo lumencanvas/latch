@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 368 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 369 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -7469,6 +7469,34 @@ Defines the viewpoint used to render a 3D scene, in perspective (with foreshorte
   - Animate the position inputs with an LFO or time node to create camera sweeps.
   - Turn on Audio listener so 3D Panner sounds are heard from where the camera is, facing where it looks.
 
+### `clip-player` (Clip Player)
+
+Plays the animations that come with a 3D model, such as a character's walk, run or wave. Wire a 3D Model into Object and its Object output on to Scene 3D. Clip picks an animation by name or number (the 3D Model's Clips output lists them); changing it crossfades. Play and Stop control it, Speed changes the pace (negative plays backwards), and Done fires when a clip that doesn't loop finishes.
+
+- Inputs:
+  - `object` object3d: A model with animations (from 3D Model)
+  - `play` trigger: From the start
+  - `stop` trigger
+  - `speed` number: Overrides the Speed control
+  - `clip` any: A clip's name or number; overrides the Clip control
+- Outputs:
+  - `object` object3d: The model, animated: on to Scene 3D
+  - `time` number: Seconds into the clip
+  - `done` trigger: Fires when a clip that doesn't loop reaches its end
+  - `playing` boolean
+  - `clipName` string
+  - `clips` array: Every clip the model has
+- Controls:
+  - `clip` (text; default `""`): A clip's name or number (0 is the first); empty plays the first
+  - `speed` (number; default `1`; -10 to 10): 1 is as made; negative plays backwards
+  - `loop` (toggle; default `true`)
+  - `autoPlay` (toggle; default `true`)
+  - `fade` (number; default `0.3`; 0 to 5): Blend time when the clip changes
+- Tips:
+  - A Switch or a Cue List into Clip changes a character from idle to walk on a cue, blended by Crossfade.
+  - Turn Loop off and chain Done into the next Play for one-shot moves.
+  - Speed from an audio level makes a character dance faster with the music.
+
 ### `collide-3d` (Collide 3D)
 
 Tests one point against every position in Targets, as spheres: the player’s Radius plus half of each target’s size. Touching is true while overlapping; Hit fires once when a new contact starts (then waits Cooldown seconds), and Hit Count adds them up. Nearest Distance is the gap to the closest target, handy for near-miss sounds or a proximity glow.
@@ -7583,9 +7611,9 @@ Lights a scene the way the world does: from every direction at once, so shiny an
   - Pair with Render 3D's Tone Mapping (ACES or AgX): skies and HDRIs are brighter than a screen can show.
   - Free HDRIs: polyhaven.com (CC0). Pick one with Open File and wire its URL in.
 
-### `gltf-loader` (GLTF Loader)
+### `gltf-loader` (3D Model)
 
-Loads external 3D models in GLTF or GLB format from a URL and outputs them as scene objects. This is the primary way to bring complex, pre-built assets into the scene. The loading output lets you show progress feedback.
+Loads a 3D model from a URL and outputs it as a scene object: glTF or GLB (the best choice), OBJ, FBX or USD/USDZ. Format Auto reads the type from the end of the URL. Models with animations list them in Clips; a Clip Player plays them. Loading is true while it downloads, and Error says what went wrong.
 
 - Inputs:
   - `url` string
@@ -7596,15 +7624,17 @@ Loads external 3D models in GLTF or GLB format from a URL and outputs them as sc
   - `object` object3d
   - `loading` boolean
   - `error` string
+  - `clips` array: The names of the model's animations (for a Clip Player)
 - Controls:
   - `url` (text; default `""`)
+  - `format` (select; default `auto`; one of `auto` (Auto), `gltf` (glTF / GLB), `obj` (OBJ), `fbx` (FBX), `usd` (USD / USDZ)): Auto reads it from the end of the URL (.glb, .gltf, .obj, .fbx, .usdz); choose one when the URL doesn't say
   - `posX` (number; default `0`)
   - `posY` (number; default `0`)
   - `posZ` (number; default `0`)
   - `scale` (number; default `1`; 0.001 to 100)
 - Tips:
   - Use the scale control to normalize models that were exported at different unit scales.
-  - Check the error output to catch missing or malformed URLs early.
+  - Clips into a Clip Player's Clip picks an animation by name; wire the Object through the Clip Player to Scene 3D.
   - Host GLB files on a CORS-enabled server or use local file paths in Electron.
 
 ### `group-3d` (Group 3D)

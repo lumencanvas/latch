@@ -32,7 +32,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
-| [3D](./3d.md) | 24 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
+| [3D](./3d.md) | 25 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
@@ -42,7 +42,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 368 nodes in 21 categories.**
+**Total: 369 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -397,14 +397,15 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 | Node | Description |
 |------|-------------|
+| [3D Model](./3d.md#3d-model) | Loads a 3D model from a URL: glTF/GLB, OBJ, FBX or USD/USDZ, with its animations |
 | [Ambient Light](./3d.md#ambient-light) | Uniform lighting from all directions |
 | [Box 3D](./3d.md#box-3d) | Create a box/cube mesh |
 | [Camera 3D](./3d.md#camera-3d) | Perspective or orthographic camera |
+| [Clip Player](./3d.md#clip-player) | Plays a 3D model's animations (a walk, a wave, an idle), with speed, looping and crossfades. |
 | [Collide 3D](./3d.md#collide-3d) | Detects when a point (a player) touches any of a list of positions: hit trigger, contact, nearest distance |
 | [Cylinder 3D](./3d.md#cylinder-3d) | Create a cylinder mesh |
 | [Directional Light](./3d.md#directional-light) | Light from a specific direction (like sun) |
 | [Environment](./3d.md#environment) | Light a 3D scene from a studio, a sky or an HDRI, and show it behind |
-| [GLTF Loader](./3d.md#gltf-loader) | Load 3D models in GLTF/GLB format |
 | [Group 3D](./3d.md#group-3d) | Combine multiple objects into a group |
 | [Heightfield 3D](./3d.md#heightfield-3d) | A surface lifted by a texture's brightness: terrain from an image, a camera, a shader or noise. |
 | [Instances 3D](./3d.md#instances-3d) | Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data |

@@ -27,6 +27,8 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
       return s
     },
     loadGLTF: vi.fn(),
+    // 3D Model loads through loadModel; a glTF goes to loadGLTF, the spy these tests drive.
+    loadModel: (url: string) => (stub.loadGLTF as (u: string) => unknown)(url),
     disposeNode: vi.fn(),
   })
   return { THREE: T, getThreeRenderer: () => stub, peekThreeRenderer: () => null }

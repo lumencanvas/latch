@@ -2,13 +2,16 @@
 
 ## Unreleased
 
+- **3D Model** (was GLTF Loader) also opens OBJ, FBX and USD/USDZ files, and keeps a model's
+  animations, listed in Clips. **New node: Clip Player** plays them: by name or number, with speed,
+  looping, crossfades between clips, and Done at the end. 369 nodes.
 - **Camera 3D modes:** Orbit (around Target by Yaw, Pitch and Distance, with Auto-rotate for a
   turntable), Follow (trails behind a wired object, turning with it), First person (from Position by
   Yaw and Pitch), and a Shake trigger that jolts the view and dies away. Fixed is still the default,
   so saved flows don't change.
 - **New node: Pick 3D.** Finds the 3D object under a point of the camera's view (a Pointer's X and
   Y): Hit, Object, Name, Point and Normal on its surface, Distance, and Changed as you move between
-  objects, for hover and click on 3D scenes. New example: **Point at It**. 368 nodes.
+  objects, for hover and click on 3D scenes. New example: **Point at It**.
 - **New nodes: Lathe 3D and Line 3D.** Lathe spins a profile of points into a solid (vases, bottles,
   columns); Line draws a path through points, thin or as a tube with a thickness, straight or
   smooth, open or closed. Both take their points from a wire too, to animate them. New example:
