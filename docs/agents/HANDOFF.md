@@ -44,6 +44,12 @@ deploys latch.design and `v1.8.1` starts the desktop release, both on the mainta
 - PR #14's Netlify preview smoke-tested in Chrome: boots with 361 nodes, MIDI File Song plays at 60 fps,
   both players in step, no console errors (test flow removed from the preview's storage).
 - Gates: typecheck, lint 0 errors (47 warnings), 4123 tests.
+- f361ea5 **audio modulation inputs** (June Phase 5): Delay feedback/wet, Reverb/Distortion/Bitcrusher
+  mix, Filter Q, Compressor ratio as ports, read via `ctx.num`, clamped (delay feedback ≤ 0.95).
+  Sidechain left (Tone's Compressor has none).
+- b112081 **Lathe 3D, Line 3D** (parity 5.6; `registry/3d/points.ts` parser; Line thin ↔ tube frees what
+  it replaces; `dispose3DNode` frees line geometry). Example **Vase and Ring** (checked in Chrome: renders,
+  60 fps, no errors). 366 nodes. Text 3D needs a font decision; Heightfield needs the texture paths.
 
 **Next / waiting on the maintainer:** merge + tag 1.8.1 (#14); the Replicator's behaviour (no design in
 any plan; proposal in the session summary); decision 8 (standalone player); audit 1.8.1 item 9 (two
