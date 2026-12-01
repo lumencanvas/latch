@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-01 (latest): 1.8.1 audit fixes (branch `release-1.8.1`, local, not pushed)
+## 2026-12-01 (latest): 1.8.1: audit fixes, MIDI learn, MIDI files (branch `release-1.8.1`, local, not pushed)
 
 **Resume here.** Branch `release-1.8.1` from main (b3e4348). The 1.8.0 audit's items 4–8, one commit
 each, gates green (typecheck, lint 0 errors, 4049 tests):
@@ -25,7 +25,25 @@ each, gates green (typecheck, lint 0 errors, 4049 tests):
 - Chrome (dev): Schedule sunset +480 weekends shows "Next Sat 01:20"; MIDI Clock sends at 128 (no
   device); play/stop clean, no console errors; test flow deleted (45 flows before and after).
 
-**Next:** 2.4 part 3 (MIDI learn + key mapping + Mappings panel), then part 4 (MIDI files).
+Then **2.4 parts 3–4** (2.4 is now complete; details in parity plan §5 2.4 "Done"):
+- 425eced **MIDI learn / key mapping**: `services/input/bindings.ts` (rules, `BindingEngine`),
+  `stores/bindings.ts` (learn, apply via E12 + commit at rest, flush on Stop/flow switch),
+  `ControlBindMenu.vue` (global right-click via `data-bind-node/-control/-action` on BaseNode,
+  NodeView, Properties, Control Panel), `MappingsPanel.vue` (sidebar tab 'mappings'). `flow.bindings`
+  through file, IndexedDB and cross-tab. `listenMidi` now passes the port name; `midiAllowed()`.
+- a4b09eb **MIDI File Player / Recorder** (`registry/connectivity/`), `services/midi/midiFile.ts`,
+  example **MIDI File Song** with `public/samples/pentatonic-loop.mid` (original, made with writeMidi).
+- Chrome (dev): right-click → Learn key (F → LFO Phase) and Learn MIDI (fake pad → Schedule Fire
+  now, fired while playing; CC → Frequency through the override, committed at rest); Mappings tab
+  reads well; MIDI File Song plays at 96 BPM, two players in step, 60 fps; Recorder recorded 17
+  events and wrote the file (auto-download and assets off). No console errors; 45 flows before and
+  after. MIDI permission in this Chrome profile is already "granted" (no prompt appeared).
+- Not verified on hardware: learn with a real controller, the player into a real synth, recording
+  a real keyboard.
+- Gates: typecheck clean, lint 0 errors (47 warnings, unchanged), 4083 tests.
+
+**Next:** a cold review of `release-1.8.1`, then 1.8.1 ships on the maintainer's word. 1.9.0
+(subflow runtime, standalone player) only after asking.
 
 ## 2026-12-01 (later still): 1.8.0 released and audited
 

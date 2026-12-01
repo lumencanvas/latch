@@ -432,6 +432,17 @@ E11–E13 can slip to the phase that first needs them (Phases 3, 2 and 4).
   - Applied through E12. Listed in a Mappings panel.
   - Lives in `services/input/bindings.ts`.
 - Effort: **M–L**.
+- **Done (2026-12-01).** Parts 1–2 in 1.8.0 (MIDI service, In/Out, Clock). Part 3 (425eced): the
+  `bindable` flag is honoured as an opt-out (sliders, numbers, toggles and non-device selects take a
+  binding by default; code, `_` keys and code-node sources never), node buttons (E5 actions) can be
+  bound too, a key press is a gesture so gated actions work from keys. Bindings are `flow.bindings`
+  (file + IndexedDB, sanitised), applied through E12 while playing and committed when the control
+  rests (400 ms), on Stop or a flow switch; written directly while stopped. MIDI is listened to only
+  when already allowed (`midiAllowed`); Learn MIDI asks in the click. Right-click menu
+  (`ControlBindMenu`, via `data-bind-*` attributes on every control surface) and a Mappings sidebar
+  tab. Part 4 (a4b09eb): `services/midi/midiFile.ts`, MIDI File Player and Recorder, example MIDI
+  File Song with an original file in `public/samples`. Differs from this plan: player outputs follow
+  MIDI In's names (`note`, `velocity`, `hit`, `noteOn`, `held`), not `trigger`/`notes`; MPE not done.
 
 **2.5 Scheduler** (Node-RED `inject` + cron).
 
@@ -970,7 +981,7 @@ The order follows the dependencies:
 | 2.1 | Recording | `record-video` (incl. PNG sequence), `record-audio`, Main Output record, video-player audio routing | 2 | **done** |
 | 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | **done** |
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | **done** |
-| 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | todo |
+| 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | done (1.8.0 + `release-1.8.1`) |
 | 2.5 | Scheduler | `schedule` | 2 | todo |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11); audited 2026-11-30, 14 fixes (`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`) |
 | 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | 4.1–4.5, 4.7 done; 4.8 first nodes done; 4.6 skipped (maintainer) |
