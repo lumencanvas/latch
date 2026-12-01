@@ -23,7 +23,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
 | [Inputs](./inputs.md) | 20 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 8 | Final output and display nodes in LATCH. |
-| [Timing](./timing.md) | 23 | Time-based nodes, oscillators, and clock sources in LATCH. |
+| [Timing](./timing.md) | 24 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
@@ -42,7 +42,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 376 nodes in 21 categories.**
+**Total: 377 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -120,6 +120,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Step Sequencer](./timing.md#step-sequencer) | Step-based pattern sequencer for rhythm and automation |
 | [Tap Tempo](./timing.md#tap-tempo) | Derive BPM by tapping a trigger in time with the beat. |
 | [Time](./timing.md#time) | Current time and frame info |
+| [Timeline](./timing.md#timeline) | Tracks of values drawn over time, played start to end: fades, camera moves, cues, builds. |
 | [Timer](./timing.md#timer) | Stopwatch timer with start/stop/reset |
 
 ### [Math](./math.md)

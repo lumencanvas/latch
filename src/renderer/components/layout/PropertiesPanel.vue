@@ -57,7 +57,9 @@ watch(() => uiStore.inspectedNode, (nodeId) => {
 
 // Primitive control types the shared <ControlRenderer> owns (panel context). Non-primitive
 // types (connection/template-select/asset-picker/code) keep their bespoke panel delegates.
-const RENDERER_TYPES = new Set(['number', 'slider', 'toggle', 'select', 'text', 'color'])
+// (gradient and curve are E5 controls ControlRenderer draws too; without them here the panel showed
+// only their labels.)
+const RENDERER_TYPES = new Set(['number', 'slider', 'toggle', 'select', 'text', 'color', 'gradient', 'curve'])
 function usesRenderer(type: string): boolean {
   return RENDERER_TYPES.has(type)
 }

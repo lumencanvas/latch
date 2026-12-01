@@ -1176,6 +1176,77 @@ Uses the execution engine's timing system:
 
 ---
 
+## Timeline
+
+Tracks of values drawn over time, played start to end: fades, camera moves, cues, builds.
+
+### Info
+
+Draws values over time and plays them back: each track is a curve from the start of the timeline to its end, and its output follows the curve as the playhead moves, scaled from the track's Min to its Max. Use it for anything timed: a fade over eight seconds, a camera sweep, lights that build through a song, a scene that changes on cue. Loop plays it round again; Play, Stop and Restart drive it from triggers, and a number wired into Time scrubs it by hand.
+
+**Tips:**
+- Click empty space on a curve to add a point, drag to move it, double-click to remove it.
+- End fires when it reaches the end: chain timelines, or step a Cue List.
+- Wire a Slider into Time to scrub through it while you design.
+- Speed -1 plays it backwards; with Loop on it goes round the other way.
+
+**Works well with:** [Cue List](#cue-list), [Camera 3D](./3d.md#camera-3d), [Transform 2D](./visual.md#transform-2d), [Metronome](#metronome), [Slider](./inputs.md#slider)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `timeline` |
+| **Icon** | `gantt-chart` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | timeline, keyframes, automation, curve, envelope, sequence, cue, fade, animation, tween, score, show control |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `play` | `trigger` | Play: Plays from where it is (from the start if it had ended) |
+| `stop` | `trigger` | Stop: Pauses where it is |
+| `restart` | `trigger` | Restart: Back to the start, playing |
+| `time` | `number` | Time: Seconds: wired, it sets the playhead instead of the clock (scrub) |
+| `speed` | `number` | Speed: Overrides the Speed control |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `track1` | `number` | Track 1 |
+| `track2` | `number` | Track 2 |
+| `track3` | `number` | Track 3 |
+| `track4` | `number` | Track 4 |
+| `time` | `number` | Time: Seconds from the start |
+| `progress` | `number` | Progress: 0 at the start, 1 at the end |
+| `playing` | `boolean` | Playing |
+| `end` | `trigger` | End: Fires each time it reaches the end |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `duration` | `number` | `8` | 0.1 – 3600, step 0.1 | Length (s) |
+| `loop` | `toggle` | `true` |  | Loop |
+| `autoPlay` | `toggle` | `true` |  | Play on start |
+| `speed` | `number` | `1` | -10 – 10, step 0.05 | Speed: 2 plays twice as fast, -1 backwards |
+| `tracks` | `select` | `2` | `1`, `2`, `3`, `4` | Tracks |
+| `curve1` | `curve` | `[[0,0],[1,1]]` |  | Track 1: Across is time, start to end; up is the value, Min to Max Shown when `tracks` is `1` or `2` or `3` or `4`. |
+| `min1` | `number` | `0` |  | Track 1 min Shown when `tracks` is `1` or `2` or `3` or `4`. |
+| `max1` | `number` | `1` |  | Track 1 max Shown when `tracks` is `1` or `2` or `3` or `4`. |
+| `curve2` | `curve` | `[[0,0],[0.5,1],[1,0]]` |  | Track 2: Across is time, start to end; up is the value, Min to Max Shown when `tracks` is `2` or `3` or `4`. |
+| `min2` | `number` | `0` |  | Track 2 min Shown when `tracks` is `2` or `3` or `4`. |
+| `max2` | `number` | `1` |  | Track 2 max Shown when `tracks` is `2` or `3` or `4`. |
+| `curve3` | `curve` | `[[0,1],[1,0]]` |  | Track 3: Across is time, start to end; up is the value, Min to Max Shown when `tracks` is `3` or `4`. |
+| `min3` | `number` | `0` |  | Track 3 min Shown when `tracks` is `3` or `4`. |
+| `max3` | `number` | `1` |  | Track 3 max Shown when `tracks` is `3` or `4`. |
+| `curve4` | `curve` | `[[0,0],[0.25,1],[0.75,1],[1,0]]` |  | Track 4: Across is time, start to end; up is the value, Min to Max Shown when `tracks` is `4`. |
+| `min4` | `number` | `0` |  | Track 4 min Shown when `tracks` is `4`. |
+| `max4` | `number` | `1` |  | Track 4 max Shown when `tracks` is `4`. |
+
+---
+
 ## Timer
 
 Stopwatch timer with start/stop/reset

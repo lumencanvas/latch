@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 376 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 377 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -84,6 +84,7 @@ the full reference.
 - `step-sequencer`: Step-based pattern sequencer for rhythm and automation
 - `tap-tempo`: Derive BPM by tapping a trigger in time with the beat.
 - `time`: Current time and frame info
+- `timeline`: Tracks of values drawn over time, played start to end: fades, camera moves, cues, builds.
 - `timer`: Stopwatch timer with start/stop/reset
 
 ### Math

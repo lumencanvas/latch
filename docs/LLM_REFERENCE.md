@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 376 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 377 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1148,7 +1148,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
 - **Outputs** (`outputs`): `corner-pin`, `edge-blend`, `file-save`, `main-output`, `mesh-warp`, `output-window`, `record-audio`, `record-video`
-- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
+- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timeline`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `edge`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
 - **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
@@ -2328,6 +2328,49 @@ Outputs the current elapsed time in seconds, the delta time between frames, and 
   - Use the delta output to make animations frame-rate independent by multiplying movement values by it.
   - The time output grows without bound, so use modulo via an expression node if you need a repeating cycle.
   - Feed the frame output into a modulo expression to trigger something every Nth frame.
+
+### `timeline` (Timeline)
+
+Draws values over time and plays them back: each track is a curve from the start of the timeline to its end, and its output follows the curve as the playhead moves, scaled from the track's Min to its Max. Use it for anything timed: a fade over eight seconds, a camera sweep, lights that build through a song, a scene that changes on cue. Loop plays it round again; Play, Stop and Restart drive it from triggers, and a number wired into Time scrubs it by hand.
+
+- Inputs:
+  - `play` trigger: Plays from where it is (from the start if it had ended)
+  - `stop` trigger: Pauses where it is
+  - `restart` trigger: Back to the start, playing
+  - `time` number: Seconds: wired, it sets the playhead instead of the clock (scrub)
+  - `speed` number: Overrides the Speed control
+- Outputs:
+  - `track1` number
+  - `track2` number
+  - `track3` number
+  - `track4` number
+  - `time` number: Seconds from the start
+  - `progress` number: 0 at the start, 1 at the end
+  - `playing` boolean
+  - `end` trigger: Fires each time it reaches the end
+- Controls:
+  - `duration` (number; default `8`; 0.1 to 3600)
+  - `loop` (toggle; default `true`)
+  - `autoPlay` (toggle; default `true`)
+  - `speed` (number; default `1`; -10 to 10): 2 plays twice as fast, -1 backwards
+  - `tracks` (select; default `2`; one of `1`, `2`, `3`, `4`)
+  - `curve1` (curve; default `[[0,0],[1,1]]`; used when tracks is 1 or 2 or 3 or 4): Across is time, start to end; up is the value, Min to Max
+  - `min1` (number; default `0`; used when tracks is 1 or 2 or 3 or 4)
+  - `max1` (number; default `1`; used when tracks is 1 or 2 or 3 or 4)
+  - `curve2` (curve; default `[[0,0],[0.5,1],[1,0]]`; used when tracks is 2 or 3 or 4): Across is time, start to end; up is the value, Min to Max
+  - `min2` (number; default `0`; used when tracks is 2 or 3 or 4)
+  - `max2` (number; default `1`; used when tracks is 2 or 3 or 4)
+  - `curve3` (curve; default `[[0,1],[1,0]]`; used when tracks is 3 or 4): Across is time, start to end; up is the value, Min to Max
+  - `min3` (number; default `0`; used when tracks is 3 or 4)
+  - `max3` (number; default `1`; used when tracks is 3 or 4)
+  - `curve4` (curve; default `[[0,0],[0.25,1],[0.75,1],[1,0]]`; used when tracks is 4): Across is time, start to end; up is the value, Min to Max
+  - `min4` (number; default `0`; used when tracks is 4)
+  - `max4` (number; default `1`; used when tracks is 4)
+- Tips:
+  - Click empty space on a curve to add a point, drag to move it, double-click to remove it.
+  - End fires when it reaches the end: chain timelines, or step a Cue List.
+  - Wire a Slider into Time to scrub through it while you design.
+  - Speed -1 plays it backwards; with Loop on it goes round the other way.
 
 ### `timer` (Timer)
 

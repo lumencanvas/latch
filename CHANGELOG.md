@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New node: Timeline.** Up to four tracks, each a curve drawn over the timeline's length and scaled
+  to its own range, played start to end (looped, backwards, or scrubbed from a number): fades, camera
+  moves, cues, builds. Play, Stop, Restart and End for chaining. 377 nodes.
+- Curve and gradient controls show their editors in the Properties panel (they showed only a label).
+
 ## 1.9.0: subflows run, Replicator, 3D for creative coders, projection mapping, Workstation tracks, record motion; 376 nodes
 
 - **3D Model** (was GLTF Loader) also opens OBJ, FBX and USD/USDZ files, and keeps a model's
