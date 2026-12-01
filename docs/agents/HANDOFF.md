@@ -6,6 +6,32 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-01 (1.9.0 shipped): audit, branches moved onto main
+
+Maintainer: "ship it. ultrathink audit then update handoff then continue".
+- **1.9.0 shipped:** PR #15 squash-merged (a5669e7 "Release 1.9.0 (#15)", tree identical to
+  `release-1.9`), annotated tag `v1.9.0` pushed (the release workflow's macOS notarization will fail
+  as for every tag since 1.4.3, until Apple's agreement is accepted). latch.design served it within
+  minutes: "All Categories (376)", no console errors on a fresh load (read-only, own tab, closed).
+- `release-1.10` rebased onto main (`--onto main release-1.9`, identical tree; built in a worktree
+  and moved with `reset --keep`, so the dev server's files never changed; backup
+  `release-1.10-pre-rebase`). `toolchain-vite8` rebased onto it (only CHANGELOG and HANDOFF
+  conflicted, both sides kept; backup `toolchain-vite8-pre-rebase`): gates under Vite 8 OK (390
+  files, 4328 tests, lint 0 errors), the production build keeps the player's split (3.5 KB entry that
+  only picks a chunk; no Dexie in the entry, boot or payload chunks), and a player link played on
+  `vite preview` at 61 fps with no console errors (its localStorage key removed afterwards).
+- **Audit, the player on latch.design's origin:** script runs only through the three code-node types
+  (`function`, `expression`, `audio-code`), all behind the trust prompt. No `v-html` or `innerHTML`
+  takes flow data; the custom-node compiler isn't reachable from a flow; the Emulator's loader script
+  is pinned to the EmulatorJS CDN or the same origin; `DOMParser` documents are inert. Cross-tab
+  messages carry only flow ids, and the player never saves or announces (no `usePersistence`), so it
+  can't change an open editor's flows. So "Play without code" keeps the library out of reach; with
+  trusted code it's the open own-origin question (8″).
+- `toolchain-vite8` stays one commit on top of `release-1.10` (the dev server on :5173 runs Vite 5
+  `node_modules`); fast-forward at 1.10's Prepare, then `npm ci`.
+- Next: 1.11 characters on a branch of its own (`release-1.11`, from release-1.10), so 1.10 can
+  ship as it is on the maintainer's word: 6.1 Avatar first.
+
 ## 2026-12-01 (after the audit): Timeline fixes and the standalone player (`release-1.10`, local)
 
 Maintainer: "audit and then continue. check plan, what more remains. keep going".

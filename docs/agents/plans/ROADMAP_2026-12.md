@@ -14,6 +14,12 @@ what is left, in what order, and what the maintainer has to decide.
 
 Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
 
+> **Status (2026-12-01, 1.9.0 shipped):** **1.9.0 released** (PR #15 squash-merged as a5669e7, tag
+> `v1.9.0`, live on latch.design). `release-1.10` (local, rebased onto main): Timeline and its fixes,
+> the standalone player (cold-reviewed), Start-here steps, Duck; ready for Prepare on the
+> maintainer's word, with `toolchain-vite8` (one commit on top) fast-forwarded in. Next: 1.11
+> characters on `release-1.11`.
+>
 > **Status (2026-12-01, after 1.9.0's PR):** 1.9.0 is PR #15 (green), waiting for the maintainer to
 > listen to the Workstation. Local `release-1.10`: Timeline (8.2) and its audit fixes, the curve and
 > gradient controls in the Properties panel, and the **standalone player** (1.9.0 item 2, decisions
@@ -376,6 +382,6 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 8″ | Standalone player, how it's built (2026-12-01, under "decide what's best") | The **player file** is a small HTML page with no script (its policy allows none) that opens the `latch.design/play#…` link: the flow is inside it, and it needs latch.design to play. A self-contained offline page isn't possible as one file (the runtime is ~100 MB with lazy WASM), and a zip of the build is a later option if anyone asks. **Storage** (8′e): the player opens a database of its own per flow (`latch-play-<SHA-256 of the link, 128 bits>`), chosen before any app code loads; opening storage before that throws, so it can never fall back to the library. The player never loads saved flows, settings or connections, and installs no agent tools. Links made in the desktop app point at latch.design. The player's Start overlay lists what the flow can reach (declared devices and models, the hosts named in its settings, defaults included, addresses wired into URL/host inputs, file saving); the import prompt lists them too. Player links also lose credentials found in text (logins in URLs, key parameters, webhooks, auth headers); code travels as written. Built on `release-1.10`; cold-reviewed (`AUDIT_2026-12-01_1.10.md`). **Open:** its own origin (`play.latch.design`) so trusted code can't reach the library: the maintainer's call (DNS, Netlify). |
 | 8′ | Standalone player, security rules (revisited 2026-12-01; building it is a later L item) | (a) Two forms: an exported single HTML file with the flow inside, and `latch.design/play#…` with the flow in the URL fragment (never sent to the server). No `?src=` remote loading in v1, so latch.design never hosts someone else's payload. (b) Code nodes stay off unless the viewer chooses "Trust and run" in the import trust prompt, which also lists what the flow can reach (network endpoints, camera, microphone, MIDI, serial, Bluetooth, HID, files). (c) Secrets never travel: player exports always blank them (decision 18's helper). (d) Nothing starts before a click: a Start overlay is the gesture for audio and permission prompts. (e) No editor, no agent access (WebMCP off), and storage scoped to the flow (no access to the viewer's LATCH library). (f) Same CSP and COEP as the app. |
 
-**Still needs the maintainer (2026-12-01):** the word to merge and tag 1.9.0 (after listening to the
-Workstation); whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);
+**Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped);
+whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);
 whether to send the CONDUYT note upstream; the hardware hand tests.
