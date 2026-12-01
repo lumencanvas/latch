@@ -76,6 +76,14 @@ deploys latch.design and `v1.8.1` starts the desktop release, both on the mainta
   math in `services/output/warp.ts`); example Map a Surface. Known gap: a Corner Pin inside a subflow
   can't commit a drag (qualified id), it keeps the override until Stop. 373 nodes, 4203 tests. Left in
   1.10.0: Text 3D (font licence); a Clip Player example needs an animated model file (asset decision).
+- Maintainer asks (2026-12-01): be2784c **Bellows Workstation tracks** (up to 8; role + any preset/engine
+  + level/pan/octave/density/reverb/mute/solo + activity light; Pad and Harmony roles; level inlet per
+  track, Style + Tracks inputs, Track Activity output; node data v2 with migrate; new optional
+  `NodeSpec.initialData` applied in `flows.addNode`; widget `tracks` → `TrackListEditor.vue`; model in
+  `services/audio/workstation/tracks.ts`). dd26d7e **Envelope Editor** rework (per-stage log shares in
+  `utils/envelopeLayout.ts`, release handle, pointer events, value fields, no wheel, fills the panel).
+  Not done from the workbench: per-track Euclidean hits/rotation and engine macros (the composer writes
+  the rhythms; a later step if wanted).
 - Flow count note: 4 flows appeared 2026-12-01 08:08 (two Untitled, Seed Band, Generative Melody) from
   the maintainer's own tab; browser checks now return to 49.
 
