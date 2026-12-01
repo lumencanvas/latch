@@ -4175,13 +4175,17 @@ The articulatory singing voice as a keyboard instrument. In Lyrics mode, type a 
 
 ### `bellows-workstation` (Bellows Workstation)
 
-A whole piece of music from one seed. The seed picks a key, mode, tempo and song form (intro, verses, choruses, a break, an outro). Each section gets a chord progression from a Markov chain of functional harmony, a melody built from short motifs that repeat, vary and answer (a Markov chain over melodic steps, landing on chord tones), and Euclidean grooves for drums and bass. Several bellows instruments play it, chosen by the style. It keeps going: each pass through the form keeps the song and varies the details. The outputs follow the music, so visuals can move with the kick, the chords and the sections.
+A whole piece of music from one seed. The seed picks a key, mode, tempo and song form (intro, verses, choruses, a break, an outro). Each section gets a chord progression from a Markov chain of functional harmony, a melody built from short motifs that repeat, vary and answer (a Markov chain over melodic steps, landing on chord tones), and Euclidean grooves for drums and bass. The band is a list of tracks: each takes a role (Drums, Bass, Chords, Pad, Lead, Harmony a third under the lead, Arpeggio) and plays it on the style's instrument or any of bellows' 50 instruments and engines, with its own level, pan, octave, density and reverb, mute and solo. Add up to eight; two tracks can share a role (a lead doubled an octave up). Each track gets a level inlet. It keeps going: each pass through the form keeps the song and varies the details. The outputs follow the music, so visuals can move with the kick, the chords and the sections.
+
+Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
 
 - Inputs:
   - `seed` string
   - `playing` boolean
   - `energy` number
   - `next` trigger
+  - `style` string: A style id or name (lofi, House …); overrides the Style control
+  - `tracks` data: A list of tracks, replacing the panel's while wired: role names ("drums", "lead") or objects {role, sound, level, pan, octave, density, reverb, mute, solo}
 - Outputs:
   - `audio` audio
   - `kick` trigger
@@ -4197,6 +4201,7 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
   - `intensity` number
   - `song` string
   - `seedOut` string
+  - `activity` array: One number per track, 1 as it plays and falling back to 0
 - Controls:
   - `seed` (text; default `latch`): Any words. The same seed always plays the same song; share a song by sharing its seed.
   - `style` (select; default `lofi`; one of `lofi` (Lo-fi), `house` (House), `synthwave` (Synthwave), `ambient` (Ambient), `folk` (Folk), `techno` (Techno), `ember` (Ember (bellows)), `draw` (Draw (bellows)), `temper` (Temper (bellows)), `billow` (Billow (bellows)), `quench` (Quench (bellows)), `strike` (Strike (bellows)))
@@ -4206,16 +4211,15 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
   - `playing` (toggle; default `true`)
   - `energy` (slider; default `0`; -1 to 1): Shifts the arrangement: up brings in drums, arpeggios and fills sooner; down strips it back.
   - `level` (slider; default `0.8`; 0 to 1.5)
-  - `drums` (toggle; default `true`)
-  - `bassOn` (toggle; default `true`)
-  - `chordsOn` (toggle; default `true`)
-  - `leadOn` (toggle; default `true`)
-  - `arpOn` (toggle; default `true`)
+  - `tracks` (tracks; default *(5 items)*): The band: up to 8 tracks, each a role (drums, bass, chords, pad, lead, harmony, arpeggio) on an instrument, with its own level, pan, octave, density and reverb.
 - Tips:
   - Type any words as the seed. Same seed, same song: write it down to come back to one you like.
   - Energy shapes the arrangement live. Wire an Audio Analyzer, a slider or a hand tracker into it.
   - New Seed moves to a fresh song (seed, seed+1, seed+2 …); the Seed output shows the one playing.
   - Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.
+  - Every track has a level inlet: wire sliders, a MIDI controller or an LFO in to mix the band live. Track Activity gives one pulse per track for visuals.
+  - Density thins a track out: 50% plays half its notes, the same half every pass. A Harmony track at Density 60% sounds like a second player joining in now and then.
+  - The Tracks input takes the whole band from the flow, e.g. a JSON list ["drums", "bass", {"role": "lead", "sound": "trumpet"}].
   - Export WAV renders one pass of the song from the top, offline and faster than real time (bellows' own sound; effects after the Audio output aren't in it: use Record Audio for those).
 
 ### `envelope` (Envelope (ADSR))

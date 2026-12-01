@@ -1537,17 +1537,20 @@ The articulatory singing voice as a keyboard instrument. In Lyrics mode, type a 
 
 ## Bellows Workstation
 
-A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, several instruments
+A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, on tracks you choose
 
 ### Info
 
-A whole piece of music from one seed. The seed picks a key, mode, tempo and song form (intro, verses, choruses, a break, an outro). Each section gets a chord progression from a Markov chain of functional harmony, a melody built from short motifs that repeat, vary and answer (a Markov chain over melodic steps, landing on chord tones), and Euclidean grooves for drums and bass. Several bellows instruments play it, chosen by the style. It keeps going: each pass through the form keeps the song and varies the details. The outputs follow the music, so visuals can move with the kick, the chords and the sections.
+A whole piece of music from one seed. The seed picks a key, mode, tempo and song form (intro, verses, choruses, a break, an outro). Each section gets a chord progression from a Markov chain of functional harmony, a melody built from short motifs that repeat, vary and answer (a Markov chain over melodic steps, landing on chord tones), and Euclidean grooves for drums and bass. The band is a list of tracks: each takes a role (Drums, Bass, Chords, Pad, Lead, Harmony a third under the lead, Arpeggio) and plays it on the style's instrument or any of bellows' 50 instruments and engines, with its own level, pan, octave, density and reverb, mute and solo. Add up to eight; two tracks can share a role (a lead doubled an octave up). Each track gets a level inlet. It keeps going: each pass through the form keeps the song and varies the details. The outputs follow the music, so visuals can move with the kick, the chords and the sections.
 
 **Tips:**
 - Type any words as the seed. Same seed, same song: write it down to come back to one you like.
 - Energy shapes the arrangement live. Wire an Audio Analyzer, a slider or a hand tracker into it.
 - New Seed moves to a fresh song (seed, seed+1, seed+2 …); the Seed output shows the one playing.
 - Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.
+- Every track has a level inlet: wire sliders, a MIDI controller or an LFO in to mix the band live. Track Activity gives one pulse per track for visuals.
+- Density thins a track out: 50% plays half its notes, the same half every pass. A Harmony track at Density 60% sounds like a second player joining in now and then.
+- The Tracks input takes the whole band from the flow, e.g. a JSON list ["drums", "bass", {"role": "lead", "sound": "trumpet"}].
 - Export WAV renders one pass of the song from the top, offline and faster than real time (bellows' own sound; effects after the Audio output aren't in it: use Record Audio for those).
 
 **Works well with:** [Audio Output](#audio-output), [Bellows Reverb](#bellows-reverb), [Audio Analyzer](#audio-analyzer), [Shader](./visual.md#shader), [XY Pad](./inputs.md#xy-pad)
@@ -1556,9 +1559,9 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
 |----------|-------|
 | **ID** | `bellows-workstation` |
 | **Icon** | `music` |
-| **Version** | 1.0.0 |
+| **Version** | 1.1.0 |
 | **Platforms** | web, electron |
-| **Tags** | bellows, generative, music, markov, euclidean, seed, song, band, workstation, procedural, audio |
+| **Tags** | bellows, generative, music, markov, euclidean, seed, song, band, workstation, procedural, tracks, mixer, instruments, audio |
 
 ### Inputs
 
@@ -1568,6 +1571,8 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
 | `playing` | `boolean` | Play |
 | `energy` | `number` | Energy |
 | `next` | `trigger` | New Seed |
+| `style` | `string` | Style: A style id or name (lofi, House …); overrides the Style control |
+| `tracks` | `data` | Tracks: A list of tracks, replacing the panel's while wired: role names ("drums", "lead") or objects {role, sound, level, pan, octave, density, reverb, mute, solo} |
 
 ### Outputs
 
@@ -1587,6 +1592,7 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
 | `intensity` | `number` | Intensity |
 | `song` | `string` | Song |
 | `seedOut` | `string` | Seed |
+| `activity` | `array` | Track Activity: One number per track, 1 as it plays and falling back to 0 |
 
 ### Controls
 
@@ -1600,11 +1606,7 @@ A whole piece of music from one seed. The seed picks a key, mode, tempo and song
 | `playing` | `toggle` | `true` |  | Play |
 | `energy` | `slider` | `0` | -1 – 1, step 0.01 | Energy: Shifts the arrangement: up brings in drums, arpeggios and fills sooner; down strips it back. |
 | `level` | `slider` | `0.8` | 0 – 1.5, step 0.01 | Level |
-| `drums` | `toggle` | `true` |  | Drums |
-| `bassOn` | `toggle` | `true` |  | Bass |
-| `chordsOn` | `toggle` | `true` |  | Chords |
-| `leadOn` | `toggle` | `true` |  | Lead |
-| `arpOn` | `toggle` | `true` |  | Arpeggio |
+| `tracks` | `tracks` | *(5 items)* |  | Tracks: The band: up to 8 tracks, each a role (drums, bass, chords, pad, lead, harmony, arpeggio) on an instrument, with its own level, pan, octave, density and reverb. |
 
 ---
 

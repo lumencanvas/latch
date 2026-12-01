@@ -14,6 +14,8 @@
 export interface NodeMigrationSpec {
   readonly version?: number
   readonly migrate?: (data: Record<string, unknown>, from: number) => Record<string, unknown>
+  /** Data a new node of the type starts with (e.g. ports that follow its data). */
+  readonly initialData?: () => Record<string, unknown>
 }
 
 let source: (type: string) => NodeMigrationSpec | undefined = () => undefined
@@ -28,6 +30,14 @@ export function currentNodeVersion(type: string): number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : 1
 }
 
+/** What a new node of `type` starts with, before the caller's own data (empty for most). */
+export function nodeInitialData(type: string): Record<string, unknown> {
+  try {
+    return source(type)?.initialData?.() ?? {}
+  } catch {
+    return {}
+  }
+}
 /** The node type's `migrate()`, if it has one. */
 export function nodeMigrate(type: string): NodeMigrationSpec['migrate'] {
   return source(type)?.migrate

@@ -28,9 +28,10 @@ vi.mock('@/registry/audio/bellows-instrument/bellowsManager', () => ({
 
 import { configureWorkstation, exportWorkstation, readWorkstation, pieceSeconds, __resetWorkstationsForTest, type WorkstationConfig } from '@/services/audio/workstation/workstationManager'
 import { compose } from '@/services/audio/workstation/composer'
+import { defaultTracks } from '@/services/audio/workstation/tracks'
 
 const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)) }
-const cfg = (playing: boolean, extra: Partial<WorkstationConfig> = {}): WorkstationConfig => ({ seed: 'export', style: 'lofi', key: 'auto', scale: 'auto', bpm: 0, playing, energy: 1, mutes: {}, level: 0.8, reverb: 0.3, ...extra })
+const cfg = (playing: boolean, extra: Partial<WorkstationConfig> = {}): WorkstationConfig => ({ seed: 'export', style: 'lofi', key: 'auto', scale: 'auto', bpm: 0, playing, energy: 1, tracks: defaultTracks(), level: 0.8, reverb: 0.3, ...extra })
 const liveTicks = (n: number) => { for (let i = 0; i < n; i++) for (const cb of [...h.cbs]) cb(100 + i) }
 
 beforeEach(() => {

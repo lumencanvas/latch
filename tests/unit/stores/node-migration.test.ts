@@ -157,3 +157,19 @@ describe('per-node migration, edge cases (1.8.0 audit item 6)', () => {
   })
 })
 
+
+describe('initial data for new nodes', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  afterEach(() => setNodeMigrationSource(null))
+
+  it("starts a new node with its type's initial data, under what its creator passes", () => {
+    setNodeMigrationSource((type) => (type === 'seeded' ? { initialData: () => ({ list: [1, 2], mode: 'a' }) } : undefined))
+    const flows = useFlowsStore()
+    flows.createFlow('Init')
+    const a = flows.addNode('seeded', { x: 0, y: 0 }, { mode: 'b' })!
+    expect(a.data).toMatchObject({ list: [1, 2], mode: 'b', nodeType: 'seeded' })
+    const b = flows.addNode('seeded', { x: 0, y: 0 })!
+    expect(b.data.list).not.toBe(a.data.list) // each node its own copy
+    expect(flows.addNode('plain', { x: 0, y: 0 })!.data).toEqual({ nodeType: 'plain' })
+  })
+})

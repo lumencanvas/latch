@@ -11,6 +11,11 @@
   for curved surfaces) and **Edge Blend** (soft edges where projectors overlap). Turn on Edit and drag
   the handles on the projected image itself, in an Output Window or on Main Output; each drag is one
   undo step. New example: **Map a Surface**. 373 nodes.
+- **Bellows Workstation has tracks.** Up to eight, each a role (Drums, Bass, Chords, Pad, Lead,
+  Harmony a third under the lead, Arpeggio) on the style's instrument or any of bellows' 50 instruments
+  and engines, with level, pan, octave, density, reverb, mute, solo and a light that flashes as it
+  plays. Every track gets a level inlet; new Style and Tracks inputs and a Track Activity output.
+  Saved Workstations keep their parts, as tracks.
 - **Camera 3D modes:** Orbit (around Target by Yaw, Pitch and Distance, with Auto-rotate for a
   turntable), Follow (trails behind a wired object, turning with it), First person (from Position by
   Yaw and Pitch), and a Shake trigger that jolts the view and dies away. Fixed is still the default,

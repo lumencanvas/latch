@@ -175,7 +175,7 @@ the full reference.
 - `bellows-spectral`: Pitch shift, spectral freeze, blur, robotize, whisper and denoise from bellowsjs
 - `bellows-tuning`: Retunes every bellows instrument: any equal division of the octave (19-EDO, 24-EDO quarter tones…), just intonation, or a Scala .scl tuning
 - `bellows-vocal-keys`: Play the singing voice like an instrument: hold a vowel on each key, or step through lyrics one syllable per key
-- `bellows-workstation`: A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, several instruments
+- `bellows-workstation`: A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, on tracks you choose
 - `envelope`: ADSR amplitude envelope
 - `envelope-visual`: Visual ADSR envelope with draggable curve control points
 - `filter`: Filter audio frequencies

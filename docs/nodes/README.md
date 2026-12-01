@@ -212,7 +212,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Bellows Spectral](./audio.md#bellows-spectral) | Pitch shift, spectral freeze, blur, robotize, whisper and denoise from bellowsjs |
 | [Bellows Tuning](./audio.md#bellows-tuning) | Retunes every bellows instrument: any equal division of the octave (19-EDO, 24-EDO quarter tones…), just intonation, or a Scala .scl tuning |
 | [Bellows Voice Keys](./audio.md#bellows-voice-keys) | Play the singing voice like an instrument: hold a vowel on each key, or step through lyrics one syllable per key |
-| [Bellows Workstation](./audio.md#bellows-workstation) | A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, several instruments |
+| [Bellows Workstation](./audio.md#bellows-workstation) | A generative band from a seed: song form, Markov chords and melodies, Euclidean drums and bass, on tracks you choose |
 | [Bitcrusher](./audio.md#bitcrusher) | Bit-depth reduction for lo-fi, crunchy digital distortion. |
 | [Compressor](./audio.md#compressor) | Dynamic-range compressor / limiter — tames peaks and evens out levels. |
 | [Delay](./audio.md#delay) | Add delay/echo effect |

@@ -34,6 +34,11 @@ export interface NodeSpec {
   readonly version?: number
   /** Upgrade saved control data created at `from` to the current schema. */
   readonly migrate?: (data: Record<string, unknown>, from: number) => Record<string, unknown>
+  /**
+   * Data a new node starts with, under whatever its creator passes: for data the panel and the
+   * ports both read from the start (the Workstation's tracks and their level inlets).
+   */
+  readonly initialData?: () => Record<string, unknown>
   /** Pure (no side effects / state) → safe to skip in dirty mode. Replaces `PURE_NODE_TYPES`. */
   readonly pure?: boolean
   /** Fire-and-latch async (don't block the frame). Replaces `setDeferredNodeTypes`. */

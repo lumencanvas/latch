@@ -7,7 +7,7 @@ import { useHistoryStore } from './history'
 import { useNodesStore, type NodeDefinition } from './nodes'
 import * as fileFormat from '@/services/fileFormat'
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
-import { currentNodeVersion, nodeMigrate, savedVersion, versionToSave } from '@/services/nodeMigrations'
+import { currentNodeVersion, nodeInitialData, nodeMigrate, savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
@@ -769,6 +769,7 @@ export const useFlowsStore = defineStore('flows', {
         // consumed by the canvas keyboard-navigation announcements and AT.
         ariaLabel: `${(data.label as string) || nodeType} node`,
         data: {
+          ...nodeInitialData(nodeType),
           ...data,
           nodeType,
         },
