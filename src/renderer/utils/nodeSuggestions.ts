@@ -1,3 +1,4 @@
+import { evaluateWhen } from '@/composables/useControlHelpers'
 import type { DataType, NodeDefinition } from '@/stores/nodes'
 
 export interface SuggestionPort {
@@ -33,7 +34,10 @@ export function suggestNodesForPort(
   const suggestions: NodeSuggestion[] = []
 
   for (const def of definitions) {
-    const candidatePorts = origin.direction === 'source' ? def.inputs : def.outputs
+    // Only ports a freshly added node shows: one its default mode hides (`when`) would take a wire
+    // that does nothing.
+    const defaults = Object.fromEntries((def.controls ?? []).map((c) => [c.id, c.default]))
+    const candidatePorts = (origin.direction === 'source' ? def.inputs : def.outputs).filter((p) => !p.when || evaluateWhen(p.when, defaults))
     const match = candidatePorts.find(port =>
       origin.direction === 'source'
         ? isCompatible(origin.type, port.type) // origin OUTPUT → candidate INPUT

@@ -53,6 +53,15 @@ describe('midi-output', () => {
     expect(bytes().at(-1)).toEqual([0x80, 62, 0])
   })
 
+  it('releases a held note where it was played when Channel or Send changes', async () => {
+    await ready()
+    await frame({ note: 60, gate: true }, { device: 'Synth', channel: 0 })
+    await frame({ note: 60, gate: true }, { device: 'Synth', channel: 3 })
+    expect(bytes().slice(0, 2)).toEqual([[0x90, 60, 102], [0x80, 60, 0]]) // off on channel 0, where it was played
+    await frame({ note: 60, gate: true, value: 0.5 }, { device: 'Synth', channel: 3, messages: 'cc' })
+    expect(bytes().at(-2)).toEqual([0x83, 60, 0])
+  })
+
   it('sends CC, pitch bend, aftertouch and program changes when they change', async () => {
     await ready({ messages: 'cc', controller: 74 })
     for (const value of [0.5, 0.5, 1]) await frame({ value }, { device: 'Synth', messages: 'cc', controller: 74 })

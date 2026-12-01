@@ -4,6 +4,9 @@
 
 ## 1.8.0: Schedule, MIDI devices and clock, tabs in step, safer saves; 359 nodes
 
+- A flow reloaded from another tab now also takes that tab's Control Panel for it (and drops its
+  undo history here), so two tabs no longer undo each other's exposed controls.
+- Wire suggestions and keyboard wiring no longer offer ports a node's current mode hides.
 - **New node: MIDI Clock.** Follows the tempo and Start/Stop of a DAW, drum machine or DJ software
   (BPM, Beat, Beat #, Phase; wire it into a Metronome to keep LATCH's patterns in time), or sends
   MIDI clock at its BPM, timed ahead for steady timing and kept running with the window hidden.
@@ -12,7 +15,7 @@
   controller. **MIDI In** gains a Note hit trigger and a Messages choice that adds pitch bend,
   program change, aftertouch, held notes or everything. **MIDI Out** sends notes (from Send for a
   Length, or held by Gate), CC, pitch bend, program change and aftertouch; a note can no longer be
-  left hanging by Stop.
+  left hanging by Stop, by changing Channel or Device, or by switching what it sends.
 - Nodes with modes can show only the ports the current mode uses (a wired port always shows). The
   CONDUYT Board's five built-in-pin ports now show only with Built-in pins on.
 - **New node: Schedule.** Fires at set times while the flow plays: every day at one or more times

@@ -67,3 +67,17 @@ describe('suggestNodesForPort', () => {
     expect(never).toHaveBeenCalled()
   })
 })
+
+describe('suggestNodesForPort skips ports the default mode hides', () => {
+  it('only offers ports a freshly added node shows', () => {
+    const modal = {
+      id: 'modal', inputs: [
+        { id: 'hidden', type: 'number', when: { mode: 'send' } },
+        { id: 'shown', type: 'number', when: { mode: 'follow' } },
+      ], outputs: [], controls: [{ id: 'mode', type: 'select', default: 'follow' }],
+    } as unknown as NodeDefinition
+    const onlyHidden = { ...modal, id: 'only-hidden', inputs: [modal.inputs[0]] } as NodeDefinition
+    const result = suggestNodesForPort({ type: 'number', direction: 'source' }, [modal, onlyHidden], () => true)
+    expect(result).toEqual([{ nodeType: 'modal', port: { id: 'shown', type: 'number' } }])
+  })
+})

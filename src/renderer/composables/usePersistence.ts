@@ -3,6 +3,7 @@ import { useFlowsStore, migrateStoredNode, type FlowState } from '@/stores/flows
 import { currentNodeVersion, savedVersion } from '@/services/nodeMigrations'
 import { useUIStore } from '@/stores/ui'
 import { useConnectionsStore } from '@/stores/connections'
+import { useHistoryStore } from '@/stores/history'
 import { flowStorage, settingsStorage, initializeDatabase, type PersistedFlow } from '@/services/database'
 import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
 import type { Node, Edge } from '@vue-flow/core'
@@ -275,6 +276,10 @@ export function usePersistence() {
       // Keep this tab's choice of open tabs; take everything else from the saved copy.
       next.open = flowsStore.flows[i].open
       flowsStore.flows.splice(i, 1, next)
+      uiStore.replaceControlPanelForFlow(next)
+      // Undo here would bring back this tab's older copy and save it over the other tab's.
+      useHistoryStore().clearHistory(next.id)
+      if (flowsStore.activeFlowId === next.id) useConnectionsStore().replaceConnections(persisted.connections ?? [])
     }
   }
 

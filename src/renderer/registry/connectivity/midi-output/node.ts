@@ -11,17 +11,24 @@ interface MidiOutState {
   /** Last trigger / gate level, for edges. */
   trig: boolean
   gate: boolean
-  /** The note the gate holds down, if any. */
+  /** The note the gate holds down, if any, and the channel it went out on. */
   gatedNote: number | null
+  gatedChannel: number
   /** What was last sent per message kind, so values go out only when they change. */
   last: Map<string, number>
+}
+
+/** Let go of a note the gate holds, on the port and channel it was played on (or it rings on the synth). */
+function releaseGated(st: MidiOutState): void {
+  if (st.gatedNote !== null) st.sender?.send(encodeMidi({ type: 'noteoff', channel: st.gatedChannel, note: st.gatedNote, velocity: 0 }))
+  st.gatedNote = null
+  st.gate = false
 }
 
 const state = defineNodeState<MidiOutState>({
   label: 'midi-output',
   dispose: (st) => {
-    // Let go of a note the gate still holds, or it rings on the synth.
-    if (st.gatedNote !== null) st.sender?.send(encodeMidi({ type: 'noteoff', channel: st.channel, note: st.gatedNote, velocity: 0 }))
+    releaseGated(st)
     st.sender?.close()
   },
 })
@@ -87,9 +94,10 @@ const b7 = (v: unknown, fallback = 0) => {
 const isHigh = (v: unknown) => v === true || (typeof v === 'number' && v > 0)
 
 const executor = (ctx: ExecutionContext) => {
-  const st = state.getOrCreate(ctx.nodeId, () => ({ device: null, sender: null, channel: 0, trig: false, gate: false, gatedNote: null, last: new Map() }))
+  const st = state.getOrCreate(ctx.nodeId, () => ({ device: null, sender: null, channel: 0, trig: false, gate: false, gatedNote: null, gatedChannel: 0, last: new Map() }))
   const device = ctx.str('device', '')
   if (device !== st.device) {
+    releaseGated(st)
     st.sender?.close()
     st.sender = midiSupported() ? midiSender(device) : null
     st.device = device
@@ -97,6 +105,8 @@ const executor = (ctx: ExecutionContext) => {
   }
   const out = st.sender
   const channel = Math.max(0, Math.min(15, Math.floor(ctx.num('channel', 0)) || 0))
+  const messages = ctx.str('messages', 'note')
+  if (st.gatedNote !== null && (channel !== st.gatedChannel || messages !== 'note')) releaseGated(st)
   st.channel = channel
   const send = (bytes: number[], at?: number) => out?.send(bytes, at) ?? false
   /** Send `key`'s value only when it changed since it was last sent (and was sent). */
@@ -109,7 +119,7 @@ const executor = (ctx: ExecutionContext) => {
   const rising = trig && !st.trig
   st.trig = trig
 
-  switch (ctx.str('messages', 'note')) {
+  switch (messages) {
     case 'note': {
       const noteIn = ctx.inputs.get('note')
       const note = typeof noteIn === 'number' && Number.isFinite(noteIn) ? b7(noteIn) : null
@@ -121,12 +131,12 @@ const executor = (ctx: ExecutionContext) => {
       }
       const gate = isHigh(ctx.inputs.get('gate'))
       if (gate && note !== null && (!st.gate || note !== st.gatedNote)) {
-        if (st.gatedNote !== null) send(encodeMidi({ type: 'noteoff', channel, note: st.gatedNote, velocity: 0 }))
+        if (st.gatedNote !== null) send(encodeMidi({ type: 'noteoff', channel: st.gatedChannel, note: st.gatedNote, velocity: 0 }))
         send(encodeMidi({ type: 'noteon', channel, note, velocity }))
         st.gatedNote = note
+        st.gatedChannel = channel
       } else if (!gate && st.gatedNote !== null) {
-        send(encodeMidi({ type: 'noteoff', channel, note: st.gatedNote, velocity: 0 }))
-        st.gatedNote = null
+        releaseGated(st)
       }
       st.gate = gate
       break

@@ -34,7 +34,8 @@ beforeEach(async () => {
   flows = useFlowsStore()
   heard = []
   other = new BroadcastChannel('latch-flows')
-  other.onmessage = (e) => heard.push(e.data)
+  // Only this test's flows: BroadcastChannel also reaches other test files' workers in this process.
+  other.onmessage = (e) => { if (['A', 'B'].includes(e.data?.flowId)) heard.push(e.data) }
   db.set('A', stored('A', 'Shared'))
   db.set('B', stored('B', 'Other'))
   persistence = usePersistence()
@@ -63,6 +64,15 @@ describe('flows between tabs', () => {
     db.delete('B')
     await tell({ kind: 'deleted', flowId: 'B' })
     expect(flows.getFlowById('B')).toBeUndefined()
+  })
+
+  it("takes the other tab's Control Panel for a flow it reloads (no flip-flopping exposures)", async () => {
+    const { useUIStore: ui } = await import('@/stores/ui')
+    const stored = db.get('A')!
+    db.set('A', { ...stored, nodes: [{ id: 'n1', type: 'custom', position: { x: 0, y: 0 }, data: { nodeType: 'lfo' } }], controlPanel: { exposed: [], layout: [] } })
+    ui().exposedControls = [{ id: 'x', nodeId: 'n1', controlId: 'frequency', label: 'F' } as never]
+    await tell({ kind: 'saved', flowId: 'A' })
+    expect(ui().exposedControls).toEqual([])
   })
 
   it('keeps unsaved edits here, and says why', async () => {

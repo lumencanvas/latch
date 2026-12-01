@@ -6,9 +6,28 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-01 (latest): 1.8.0 released and audited
+
+**Resume here.** **1.8.0 = PR #13**, squash-merged to `main` (deploys latch.design) and tagged
+`v1.8.0`. It carries everything from `release-1.8` (per-node migration, cross-tab sync, the 1.7.1
+audit fixes, Schedule, port `when`, MIDI service + In/Out/Clock). `hotfix-1.7.2` (local only) is
+superseded by 1.8.0 and can be deleted.
+- Audit before merging: `docs/agents/AUDIT_2026-12-01_1.8.0.md`. No high findings; three fixed in the
+  release (cross-tab Control Panel flip-flop + undo + connections, wire suggestions onto hidden
+  ports, MIDI Out gate note-offs); items 4–9 open for 1.8.x.
+- Desktop: the `v1.7.1` and `v1.8.0` release runs fail macOS notarization until the maintainer
+  accepts Apple's developer agreement; then `gh run rerun <run> --failed` for each tag (Linux and
+  Windows build; the GitHub release page is created only when all pass).
+- Issue #1 is answered and closed. No open issues.
+- Test note: BroadcastChannel reaches other vitest workers in the same process; cross-tab tests
+  filter to their own flow ids.
+
+**Next (fresh session):** 1.8.x audit items 4–8, then 2.4 part 3 (MIDI learn + key mapping +
+Mappings panel), part 4 (MIDI files), then 1.9.0 (subflow runtime, standalone player). Roadmap §4.
+
 ## 2026-12-01 (later): Schedule, port `when`, MIDI rebuilt + MIDI Clock; issue #1 closed
 
-**Resume here.** Branch `release-1.8` (local, not pushed; all gates green, 4033 tests). Still waiting
+**(Superseded by the entry above.)** Branch `release-1.8` (all gates green, 4033 tests). Still waiting
 on the maintainer: the go for `hotfix-1.7.2`, and accepting Apple's developer agreement (then
 `gh run rerun 46535251551 --failed`). Issue #1: reply posted and closed on the maintainer's request
 (lockfile on main re-checked: nothing required excludes Android).
