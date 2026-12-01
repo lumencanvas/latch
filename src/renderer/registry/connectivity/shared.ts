@@ -15,23 +15,9 @@ import { defineLifecycle } from '@/engine/nodeState'
 import { BleAdapter, type BleServiceInfo, type BleCharacteristicProperties } from '@/services/connections/adapters/BleAdapter'
 
 
-// MIDI state
-export const midiInputs = new Map<string, MIDIInput>()
-export const midiOutputs = new Map<string, MIDIOutput>()
+// MIDI nodes keep their own state now (services/midi/midi.ts + defineNodeState); this cache
+// stays for getCached / setCached callers.
 export const midiState = new Map<string, unknown>()
-/** Scheduled Note Offs per node. `flush` sends the Note Off now — teardown calls it instead of
- *  just clearing the timer, which left the note STUCK ON at the synth on delete/Stop. */
-export interface PendingNoteOff { id: ReturnType<typeof setTimeout>; flush: () => void }
-export const midiNoteOffTimeouts = new Map<string, PendingNoteOff[]>()
-
-/** Clear each pending Note Off timer and send its Note Off immediately. */
-export function flushNoteOffs(pending: PendingNoteOff[]): void {
-  for (const p of pending) {
-    clearTimeout(p.id)
-    try { p.flush() } catch { /* port may be gone */ }
-  }
-  pending.length = 0
-}
 
 /**
  * Helper to get cached value
@@ -310,24 +296,6 @@ export function disposeConnectivityNode(nodeId: string): void {
     serialPorts.delete(serialKey)
   }
 
-  // Clear MIDI note-off timeouts
-  const midiTimeouts = midiNoteOffTimeouts.get(nodeId)
-  if (midiTimeouts) {
-    flushNoteOffs(midiTimeouts)
-    midiNoteOffTimeouts.delete(nodeId)
-  }
-
-  // Remove MIDI input listener
-  const midiKey = `${nodeId}:midi`
-  const midiInput = midiInputs.get(midiKey)
-  if (midiInput) {
-    midiInput.onmidimessage = null
-    midiInputs.delete(midiKey)
-  }
-
-  // Remove MIDI output reference
-  midiOutputs.delete(midiKey)
-
   // Clean up BLE characteristic event listener before disconnect
   const bleCharHandler = bleCharacteristicHandlers.get(nodeId)
   if (bleCharHandler) {
@@ -391,19 +359,6 @@ export function disposeAllConnectivityNodes(): void {
   serialPorts.forEach(conn => closeSerialConnection(conn))
   serialPorts.clear()
 
-  // Clear all MIDI note-off timeouts
-  midiNoteOffTimeouts.forEach(timeouts => {
-    flushNoteOffs(timeouts)
-  })
-  midiNoteOffTimeouts.clear()
-
-  // Clear MIDI input listeners
-  midiInputs.forEach(input => {
-    input.onmidimessage = null
-  })
-  midiInputs.clear()
-  midiOutputs.clear()
-
   // Clean up all BLE characteristic handlers before disconnect
   bleCharacteristicHandlers.forEach(({ characteristic, handler }) => {
     try {
@@ -463,32 +418,6 @@ export function gcConnectivityState(validNodeIds: Set<string>): void {
     }
   }
 
-  // Clean MIDI note-off timeouts
-  for (const nodeId of midiNoteOffTimeouts.keys()) {
-    if (!validNodeIds.has(nodeId)) {
-      const timeouts = midiNoteOffTimeouts.get(nodeId)
-      if (timeouts) {
-        flushNoteOffs(timeouts)
-      }
-      midiNoteOffTimeouts.delete(nodeId)
-    }
-  }
-
-  // Clean MIDI inputs - remove listeners
-  for (const key of midiInputs.keys()) {
-    if (!validNodeIds.has(getNodeId(key))) {
-      const input = midiInputs.get(key)
-      if (input) input.onmidimessage = null
-      midiInputs.delete(key)
-    }
-  }
-
-  // Clean MIDI outputs
-  for (const key of midiOutputs.keys()) {
-    if (!validNodeIds.has(getNodeId(key))) {
-      midiOutputs.delete(key)
-    }
-  }
 
   // Clean BLE adapters
   for (const nodeId of bleAdapters.keys()) {

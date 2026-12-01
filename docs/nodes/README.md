@@ -68,7 +68,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Keyboard](./inputs.md#keyboard) | Virtual piano keyboard for MIDI note input |
 | [Knob](./inputs.md#knob) | Rotary knob control (0-1) |
 | [Location](./inputs.md#location) | Where this device is: latitude, longitude and how accurate that is. |
-| [MIDI Input](./inputs.md#midi-input) | Receive MIDI messages from devices |
+| [MIDI Input](./inputs.md#midi-input) | Notes, knobs and more from MIDI keyboards and controllers. |
 | [Mouse & Touch](./inputs.md#mouse--touch) | The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches. |
 | [Open File](./inputs.md#open-file) | Opens a file from your computer as text, JSON, bytes or a URL. |
 | [Phone Motion](./inputs.md#phone-motion) | How a phone or tablet is tilted, turned and shaken. |
@@ -421,7 +421,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |------|-------------|
 | [Bluetooth LE](./connectivity.md#bluetooth-le) | Bluetooth Low Energy communication (Web Bluetooth API) |
 | [HTTP Request](./connectivity.md#http-request) | Make HTTP/REST API requests with optional template support |
-| [MIDI Output](./connectivity.md#midi-output) | Send MIDI messages to devices |
+| [MIDI Output](./connectivity.md#midi-output) | Plays notes and sends knobs, pitch bend and program changes to MIDI synths and software. |
 | [MQTT](./connectivity.md#mqtt) | MQTT pub/sub messaging using ConnectionManager |
 | [OSC](./connectivity.md#osc) | Open Sound Control over WebSocket |
 | [Serial Port](./connectivity.md#serial-port) | Serial port communication (Web Serial API) |

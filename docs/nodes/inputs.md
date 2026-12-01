@@ -412,19 +412,19 @@ None.
 
 ## MIDI Input
 
-Receive MIDI messages from devices
+Notes, knobs and more from MIDI keyboards and controllers.
 
 ### Info
 
-Receives MIDI messages from connected hardware or virtual MIDI devices. Outputs include note number, velocity, note on/off state, and control change values. Set the channel to -1 to listen on all channels at once.
+Receives MIDI from keyboards, pad controllers, knob boxes and other software. Notes give Note, Velocity, Note On and a Note hit trigger; knobs and faders give CC Number and CC Value. Messages adds pitch bend, program change, aftertouch or everything. Pick a Device to listen to one controller, or listen to them all.
 
 **Tips:**
-- Set the channel to -1 to receive messages from all MIDI channels simultaneously. Channels are zero-based (0 = "Channel 1" on most hardware).
-- Web MIDI is unavailable in Safari — use Chrome, Edge, Firefox or the desktop app.
-- Use the CC Value output to map hardware knobs and faders to parameters in your flow.
-- Pair with a MIDI Output node to build MIDI processing chains.
+- Note hit into an Envelope or a Sampler plays a sound per key; Velocity scales how loud.
+- CC Value into a Map Range drives any control; turn one knob and watch CC Number to see which it is.
+- Channel is zero-based (0 = "Channel 1" on most hardware); -1 listens to all.
+- Web MIDI is unavailable in Safari: use Chrome, Edge, Firefox or the desktop app.
 
-**Works well with:** [MIDI Output](./connectivity.md#midi-output), [Gain](./audio.md#gain), [Oscillator](./audio.md#oscillator), [Expression](./code.md#expression), [Monitor](./debug.md#monitor)
+**Works well with:** [MIDI Output](./connectivity.md#midi-output), [Map Range](./math.md#map-range), [Envelope (ADSR)](./audio.md#envelope-adsr), [Audio Player / Sampler](./audio.md#audio-player--sampler), [Bellows Instrument](./audio.md#bellows-instrument)
 
 | Property | Value |
 |----------|-------|
@@ -434,7 +434,7 @@ Receives MIDI messages from connected hardware or virtual MIDI devices. Outputs 
 | **Platforms** | web, electron |
 | **Also listed in** | [connectivity](./connectivity.md) |
 | **Requires** | `midi` |
-| **Tags** | midi, input, controller, cc, notes, music, hardware |
+| **Tags** | midi, input, controller, keyboard, cc, notes, pitch bend, aftertouch, program change, midiin, notein, ctlin, midi in chop, music, hardware |
 
 ### Inputs
 
@@ -444,19 +444,28 @@ None.
 
 | Port | Type | Description |
 |------|------|-------------|
-| `note` | `number` | Note |
-| `velocity` | `number` | Velocity |
-| `noteOn` | `boolean` | Note On |
-| `cc` | `number` | CC Number |
-| `ccValue` | `number` | CC Value |
-| `connected` | `boolean` | Connected |
+| `note` | `number` | Note: The last note played (60 = middle C) |
+| `velocity` | `number` | Velocity: 0–1; 0 once the note is released |
+| `noteOn` | `boolean` | Note On: On while any note is held |
+| `hit` | `trigger` | Note hit: Fires for every note played |
+| `cc` | `number` | CC Number: The last knob or fader moved |
+| `ccValue` | `number` | CC Value: 0–1 |
+| `bend` | `number` | Pitch bend: −1…1, 0 at rest Shown when `messages` is `bend` or `all`. |
+| `program` | `number` | Program: The last program change, 0–127 Shown when `messages` is `program` or `all`. |
+| `pressure` | `number` | Pressure: Aftertouch, 0–1 Shown when `messages` is `pressure` or `all`. |
+| `held` | `array` | Held notes: Every note held now, lowest first Shown when `messages` is `all`. |
+| `channel` | `number` | Channel: Of the last message, 0–15 Shown when `messages` is `all`. |
+| `message` | `data` | Message: The last message: { type, channel, … } Shown when `messages` is `all`. |
+| `connected` | `boolean` | Connected: A matching device is plugged in |
 
 ### Controls
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `enabled` | `toggle` | `true` |  | Enabled |
+| `device` | `select` | `""` |  | Device: Which controller to listen to; All MIDI inputs listens to every one |
 | `channel` | `number` | `-1` | -1 – 15, step 1 | Channel (0–15, -1 = all) |
+| `messages` | `select` | `notes` | `notes`, `bend`, `program`, `pressure`, `all` | Messages: Which outputs show (beyond notes and CC) |
 
 <!-- notes: midi-input -->
 ### Implementation

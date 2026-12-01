@@ -9,7 +9,7 @@
  * differ per component), so behavior is preserved exactly.
  */
 
-import { useDeviceEnumeration, type DeviceType, type DeviceOption } from './useDeviceEnumeration'
+import { useDeviceEnumeration, refreshMidiDevices, type DeviceType, type DeviceOption } from './useDeviceEnumeration'
 import type { WhenSchema } from '@/stores/nodes'
 
 export type { DeviceOption, DeviceType }
@@ -88,7 +88,7 @@ export function clampControlNumber(
  * it reads the reactive device lists.
  */
 export function useControlSelectOptions() {
-  const { audioInputDevices, audioOutputDevices, videoInputDevices } = useDeviceEnumeration()
+  const { audioInputDevices, audioOutputDevices, videoInputDevices, midiInputDevices, midiOutputDevices } = useDeviceEnumeration()
 
   function getSelectOptions(control: { props?: Record<string, unknown> }): DeviceOption[] | string[] {
     const deviceType = control.props?.deviceType as DeviceType | undefined
@@ -100,6 +100,12 @@ export function useControlSelectOptions() {
           return audioOutputDevices.value
         case 'video-input':
           return videoInputDevices.value
+        case 'midi-input':
+          refreshMidiDevices()
+          return midiInputDevices.value
+        case 'midi-output':
+          refreshMidiDevices()
+          return midiOutputDevices.value
       }
     }
     return (control.props?.options as string[] | DeviceOption[]) ?? []

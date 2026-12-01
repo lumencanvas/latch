@@ -143,20 +143,19 @@ Uses `fetch()` API with AbortController for timeout support. Automatically parse
 
 ## MIDI Output
 
-Send MIDI messages to devices
+Plays notes and sends knobs, pitch bend and program changes to MIDI synths and software.
 
 ### Info
 
-Sends MIDI note messages to connected hardware or virtual MIDI devices. Provide a note number and velocity, then trigger the send. Useful for controlling synthesizers, lighting rigs, or any MIDI-compatible equipment from a flow.
+Sends MIDI to synths, drum machines, lighting desks and other software. Notes play from Send (for Length) or are held while Gate is on; CC, pitch bend and aftertouch go out whenever their value changes; program changes when the number changes or on Send. Pick a Device, or send to the first one.
 
 **Tips:**
-- Connect a trigger node to control the exact timing of note events.
-- Velocity is normalized 0–1 (scaled to MIDI 0–127); note is a MIDI note number 0–127 (60 = middle C).
+- A Step Sequencer or Euclidean into Send and a Scale Quantize into Note plays a hardware synth.
+- An LFO into Value with Send set to CC sweeps a synth's filter (CC 74 on many synths).
 - Channel is zero-based: 0 here is "Channel 1" on most hardware.
-- Web MIDI is unavailable in Safari — use Chrome, Edge, Firefox or the desktop app.
-- Combine with a MIDI Input node to create MIDI filtering or remapping flows.
+- Web MIDI is unavailable in Safari: use Chrome, Edge, Firefox or the desktop app.
 
-**Works well with:** [MIDI Input](./inputs.md#midi-input), [Trigger](./inputs.md#trigger), [Expression](./code.md#expression), [Oscillator](./audio.md#oscillator), [Function](./code.md#function)
+**Works well with:** [MIDI Input](./inputs.md#midi-input), [Step Sequencer](./timing.md#step-sequencer), [Scale Quantize](./timing.md#scale-quantize), [LFO](./timing.md#lfo), [Euclidean Rhythm](./timing.md#euclidean-rhythm)
 
 | Property | Value |
 |----------|-------|
@@ -166,27 +165,36 @@ Sends MIDI note messages to connected hardware or virtual MIDI devices. Provide 
 | **Platforms** | web, electron |
 | **Also listed in** | [outputs](./outputs.md) |
 | **Requires** | `midi` |
-| **Tags** | midi, output, send, cc, notes, music, hardware |
+| **Tags** | midi, output, send, synth, cc, notes, pitch bend, program change, aftertouch, midiout, noteout, ctlout, midi out chop, music, hardware |
 
 ### Inputs
 
 | Port | Type | Description |
 |------|------|-------------|
-| `note` | `number` | Note |
-| `velocity` | `number` | Velocity |
-| `trigger` | `trigger` | Send |
+| `note` | `number` | Note: MIDI note, 0–127 (60 = middle C) Shown when `messages` is `note`. |
+| `velocity` | `number` | Velocity: 0–1 (0.8 when not wired) Shown when `messages` is `note`. |
+| `trigger` | `trigger` | Send: Plays the note for Length; for Program, sends it now Shown when `messages` is `note` or `program`. |
+| `gate` | `boolean` | Gate: Holds the note down while on Shown when `messages` is `note`. |
+| `value` | `number` | Value: 0–1, sent when it changes Shown when `messages` is `cc` or `pressure`. |
+| `bend` | `number` | Pitch bend: −1…1, sent when it changes Shown when `messages` is `bend`. |
+| `program` | `number` | Program: 0–127, sent when it changes Shown when `messages` is `program`. |
 
 ### Outputs
 
 | Port | Type | Description |
 |------|------|-------------|
-| `connected` | `boolean` | Connected |
+| `connected` | `boolean` | Connected: A matching device is plugged in |
+| `device` | `string` | Sending to: The device's name |
 
 ### Controls
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
+| `device` | `select` | `""` |  | Device: Which synth or app to send to; First MIDI output takes the first one |
 | `channel` | `number` | `0` | 0 – 15, step 1 | Channel (0–15) |
+| `messages` | `select` | `note` | `note`, `cc`, `bend`, `program`, `pressure` | Send: What to send |
+| `length` | `number` | `100` | 1 – 60000, step 1 | Length (ms): How long Send holds a note Shown when `messages` is `note`. |
+| `controller` | `number` | `1` | 0 – 127, step 1 | CC number: 0–127 (1 = mod wheel, 7 = volume, 74 = brightness) Shown when `messages` is `cc`. |
 
 <!-- notes: midi-output -->
 ### Implementation

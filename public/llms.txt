@@ -39,7 +39,7 @@ the full reference.
 - `keyboard`: Virtual piano keyboard for MIDI note input
 - `knob`: Rotary knob control (0-1)
 - `location`: Where this device is: latitude, longitude and how accurate that is.
-- `midi-input`: Receive MIDI messages from devices
+- `midi-input`: Notes, knobs and more from MIDI keyboards and controllers.
 - `pointer`: The mouse, pen or fingers over the output (or the whole window): position, buttons, pressure, wheel and touches.
 - `screen-capture`: A screen, window or browser tab as live video, with its sound where the browser shares it.
 - `slider`: Slider control (0-1)
@@ -365,7 +365,7 @@ the full reference.
 
 - `ble`: Bluetooth Low Energy communication (Web Bluetooth API)
 - `http-request`: Make HTTP/REST API requests with optional template support
-- `midi-output`: Send MIDI messages to devices
+- `midi-output`: Plays notes and sends knobs, pitch bend and program changes to MIDI synths and software.
 - `mqtt`: MQTT pub/sub messaging using ConnectionManager
 - `osc`: Open Sound Control over WebSocket
 - `serial`: Serial port communication (Web Serial API)

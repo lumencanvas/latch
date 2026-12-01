@@ -1471,26 +1471,35 @@ Needs permission to use the device's location (browser only). Browser only (not 
 
 ### `midi-input` (MIDI Input)
 
-Receives MIDI messages from connected hardware or virtual MIDI devices. Outputs include note number, velocity, note on/off state, and control change values. Set the channel to -1 to listen on all channels at once.
+Receives MIDI from keyboards, pad controllers, knob boxes and other software. Notes give Note, Velocity, Note On and a Note hit trigger; knobs and faders give CC Number and CC Value. Messages adds pitch bend, program change, aftertouch or everything. Pick a Device to listen to one controller, or listen to them all.
 
 Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed under `connectivity` in the palette.
 
 - Inputs: none
 - Outputs:
-  - `note` number
-  - `velocity` number
-  - `noteOn` boolean
-  - `cc` number
-  - `ccValue` number
-  - `connected` boolean
+  - `note` number: The last note played (60 = middle C)
+  - `velocity` number: 0–1; 0 once the note is released
+  - `noteOn` boolean: On while any note is held
+  - `hit` trigger: Fires for every note played
+  - `cc` number: The last knob or fader moved
+  - `ccValue` number: 0–1
+  - `bend` number: −1…1, 0 at rest
+  - `program` number: The last program change, 0–127
+  - `pressure` number: Aftertouch, 0–1
+  - `held` array: Every note held now, lowest first
+  - `channel` number: Of the last message, 0–15
+  - `message` data: The last message: { type, channel, … }
+  - `connected` boolean: A matching device is plugged in
 - Controls:
   - `enabled` (toggle; default `true`)
+  - `device` (select; default `""`): Which controller to listen to; All MIDI inputs listens to every one
   - `channel` (number; default `-1`; -1 to 15)
+  - `messages` (select; default `notes`; one of `notes` (Notes and CC), `bend` (+ Pitch bend), `program` (+ Program change), `pressure` (+ Aftertouch), `all` (Everything)): Which outputs show (beyond notes and CC)
 - Tips:
-  - Set the channel to -1 to receive messages from all MIDI channels simultaneously. Channels are zero-based (0 = "Channel 1" on most hardware).
-  - Web MIDI is unavailable in Safari — use Chrome, Edge, Firefox or the desktop app.
-  - Use the CC Value output to map hardware knobs and faders to parameters in your flow.
-  - Pair with a MIDI Output node to build MIDI processing chains.
+  - Note hit into an Envelope or a Sampler plays a sound per key; Velocity scales how loud.
+  - CC Value into a Map Range drives any control; turn one knob and watch CC Number to see which it is.
+  - Channel is zero-based (0 = "Channel 1" on most hardware); -1 listens to all.
+  - Web MIDI is unavailable in Safari: use Chrome, Edge, Firefox or the desktop app.
 
 ### `pointer` (Mouse & Touch)
 
@@ -7888,24 +7897,32 @@ Makes HTTP and REST API requests with support for all standard methods and optio
 
 ### `midi-output` (MIDI Output)
 
-Sends MIDI note messages to connected hardware or virtual MIDI devices. Provide a note number and velocity, then trigger the send. Useful for controlling synthesizers, lighting rigs, or any MIDI-compatible equipment from a flow.
+Sends MIDI to synths, drum machines, lighting desks and other software. Notes play from Send (for Length) or are held while Gate is on; CC, pitch bend and aftertouch go out whenever their value changes; program changes when the number changes or on Send. Pick a Device, or send to the first one.
 
 Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed under `outputs` in the palette.
 
 - Inputs:
-  - `note` number
-  - `velocity` number
-  - `trigger` trigger
+  - `note` number: MIDI note, 0–127 (60 = middle C)
+  - `velocity` number: 0–1 (0.8 when not wired)
+  - `trigger` trigger: Plays the note for Length; for Program, sends it now
+  - `gate` boolean: Holds the note down while on
+  - `value` number: 0–1, sent when it changes
+  - `bend` number: −1…1, sent when it changes
+  - `program` number: 0–127, sent when it changes
 - Outputs:
-  - `connected` boolean
+  - `connected` boolean: A matching device is plugged in
+  - `device` string: The device's name
 - Controls:
+  - `device` (select; default `""`): Which synth or app to send to; First MIDI output takes the first one
   - `channel` (number; default `0`; 0 to 15)
+  - `messages` (select; default `note`; one of `note` (Notes), `cc` (CC (knob or fader)), `bend` (Pitch bend), `program` (Program change), `pressure` (Aftertouch)): What to send
+  - `length` (number; default `100`; 1 to 60000; used when messages = note): How long Send holds a note
+  - `controller` (number; default `1`; 0 to 127; used when messages = cc): 0–127 (1 = mod wheel, 7 = volume, 74 = brightness)
 - Tips:
-  - Connect a trigger node to control the exact timing of note events.
-  - Velocity is normalized 0–1 (scaled to MIDI 0–127); note is a MIDI note number 0–127 (60 = middle C).
+  - A Step Sequencer or Euclidean into Send and a Scale Quantize into Note plays a hardware synth.
+  - An LFO into Value with Send set to CC sweeps a synth's filter (CC 74 on many synths).
   - Channel is zero-based: 0 here is "Channel 1" on most hardware.
-  - Web MIDI is unavailable in Safari — use Chrome, Edge, Firefox or the desktop app.
-  - Combine with a MIDI Input node to create MIDI filtering or remapping flows.
+  - Web MIDI is unavailable in Safari: use Chrome, Edge, Firefox or the desktop app.
 
 ### `mqtt` (MQTT)
 

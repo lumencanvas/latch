@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **MIDI In and MIDI Out choose their device** (or listen to every input / send to the first
+  output), follow it when it's unplugged and plugged back, and any number of nodes can share one
+  controller. **MIDI In** gains a Note hit trigger and a Messages choice that adds pitch bend,
+  program change, aftertouch, held notes or everything. **MIDI Out** sends notes (from Send for a
+  Length, or held by Gate), CC, pitch bend, program change and aftertouch; a note can no longer be
+  left hanging by Stop.
 - Nodes with modes can show only the ports the current mode uses (a wired port always shows). The
   CONDUYT Board's five built-in-pin ports now show only with Built-in pins on.
 - **New node: Schedule.** Fires at set times while the flow plays: every day at one or more times

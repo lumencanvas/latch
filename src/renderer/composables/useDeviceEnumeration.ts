@@ -8,18 +8,39 @@
 import { ref, onMounted } from 'vue'
 import { audioManager } from '@/services/audio/AudioManager'
 import { webcamCapture } from '@/services/visual/WebcamCapture'
+import { midiPortNames } from '@/services/midi/midi'
 
 export interface DeviceOption {
   value: string
   label: string
 }
 
-export type DeviceType = 'audio-input' | 'audio-output' | 'video-input'
+export type DeviceType = 'audio-input' | 'audio-output' | 'video-input' | 'midi-input' | 'midi-output'
 
 // Shared reactive state for all components
 const audioInputDevices = ref<DeviceOption[]>([{ value: 'default', label: 'Default Microphone' }])
 const audioOutputDevices = ref<DeviceOption[]>([{ value: 'default', label: 'Default Speakers' }])
 const videoInputDevices = ref<DeviceOption[]>([{ value: 'default', label: 'Default Camera' }])
+// MIDI ports go by name ('' = every input / the first output); see services/midi/midi.ts.
+const MIDI_IN_ANY = { value: '', label: 'All MIDI inputs' }
+const MIDI_OUT_ANY = { value: '', label: 'First MIDI output' }
+const midiInputDevices = ref<DeviceOption[]>([MIDI_IN_ANY])
+const midiOutputDevices = ref<DeviceOption[]>([MIDI_OUT_ANY])
+let midiRefreshedAt = -Infinity
+
+/**
+ * Refresh the MIDI port names (at most every 2 s). Lists only once MIDI is allowed: a picker opening
+ * must not show the browser's permission prompt.
+ */
+export function refreshMidiDevices(): void {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  if (now - midiRefreshedAt < 2000) return
+  midiRefreshedAt = now
+  void Promise.all([midiPortNames('input'), midiPortNames('output')]).then(([ins, outs]) => {
+    midiInputDevices.value = [MIDI_IN_ANY, ...ins.map((n) => ({ value: n, label: n }))]
+    midiOutputDevices.value = [MIDI_OUT_ANY, ...outs.map((n) => ({ value: n, label: n }))]
+  })
+}
 
 let isInitialized = false
 
@@ -127,6 +148,8 @@ export function useDeviceEnumeration() {
     audioInputDevices,
     audioOutputDevices,
     videoInputDevices,
+    midiInputDevices,
+    midiOutputDevices,
     refreshDevices,
   }
 }
@@ -148,6 +171,12 @@ export function getDeviceOptions(deviceType: DeviceType): DeviceOption[] {
       return audioOutputDevices.value
     case 'video-input':
       return videoInputDevices.value
+    case 'midi-input':
+      refreshMidiDevices()
+      return midiInputDevices.value
+    case 'midi-output':
+      refreshMidiDevices()
+      return midiOutputDevices.value
     default:
       return []
   }
@@ -167,6 +196,12 @@ export function getDeviceOptionsRef(deviceType: DeviceType) {
       return audioInputDevices
     case 'audio-output':
       return audioOutputDevices
+    case 'midi-input':
+      refreshMidiDevices()
+      return midiInputDevices
+    case 'midi-output':
+      refreshMidiDevices()
+      return midiOutputDevices
     case 'video-input':
       return videoInputDevices
     default:
