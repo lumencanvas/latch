@@ -57,6 +57,12 @@ describe('subflow instances', () => {
     expect(inst.data._dynamicInputs).toEqual([{ id: made.subflow.subflowInputs[0].id, type: 'number', label: 'A' }])
     expect(inst.data._dynamicOutputs).toEqual([{ id: made.subflow.subflowOutputs[0].id, type: 'number', label: 'Result' }])
 
+    // The port nodes sit beside the nodes they connect to, not on top of them.
+    const xs = (type: string) => made.subflow.nodes.filter((n) => n.data?.nodeType === type).map((n) => n.position.x)
+    const inner = made.subflow.nodes.filter((n) => !String(n.data?.nodeType).startsWith('subflow-')).map((n) => n.position.x)
+    expect(Math.max(...xs('subflow-input')) + 300).toBeLessThanOrEqual(Math.min(...inner))
+    expect(Math.min(...xs('subflow-output'))).toBeGreaterThanOrEqual(Math.max(...inner) + 300)
+
     const after = await runActive()
     expect(after.getNodeOutputs(out.id)?.get('result')).toBe(21)
     expect(after.getNodeOutputs(made.instanceNodeId)?.get(made.subflow.subflowOutputs[0].id)).toBe(21)

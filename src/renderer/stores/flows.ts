@@ -325,6 +325,9 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
 /**
  * Port definition for subflow inputs/outputs
  */
+/** Room between a subflow's port nodes and the nodes they connect to (wider than a node). */
+const SUBFLOW_PORT_GAP = 340
+
 export interface SubflowPort {
   id: string
   name: string
@@ -1353,6 +1356,24 @@ export const useFlowsStore = defineStore('flows', {
             }
           }
         }
+      }
+
+      // Lay the port nodes out around the copied nodes, inputs to the left and outputs to the right
+      // (they were put at fixed spots, on top of the nodes they connect to).
+      const copied = new Set(nodeIdMap.values())
+      const content = subflow.nodes.filter((n) => copied.has(n.id))
+      if (content.length) {
+        const left = Math.min(...content.map((n) => n.position.x))
+        const right = Math.max(...content.map((n) => n.position.x))
+        const top = Math.min(...content.map((n) => n.position.y))
+        subflow.subflowInputs.forEach((port, i) => {
+          const n = subflow.nodes.find((x) => x.id === port.nodeId)
+          if (n) n.position = { x: left - SUBFLOW_PORT_GAP, y: top + i * 140 }
+        })
+        subflow.subflowOutputs.forEach((port, i) => {
+          const n = subflow.nodes.find((x) => x.id === port.nodeId)
+          if (n) n.position = { x: right + SUBFLOW_PORT_GAP, y: top + i * 140 }
+        })
       }
 
       // Calculate center position of selected nodes for subflow instance placement

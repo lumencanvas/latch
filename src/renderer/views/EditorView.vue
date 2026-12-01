@@ -578,6 +578,16 @@ async function openStarterFlow() {
   }
 }
 
+// Stepping into or out of a subflow shows the whole of it: the canvas keeps one viewport for every
+// flow, so a subflow would otherwise open wherever the parent was panned to.
+watch(
+  () => flowsStore.activeFlowId,
+  (id, prev) => {
+    const subflow = (fid: string | null | undefined) => !!fid && !!flowsStore.getFlowById(fid)?.isSubflow
+    if (subflow(id) || subflow(prev)) setTimeout(() => fitView({ padding: 0.3, duration: 150 }), 60)
+  },
+)
+
 // Sync zoom with UI store
 watch(
   () => uiStore.zoom,

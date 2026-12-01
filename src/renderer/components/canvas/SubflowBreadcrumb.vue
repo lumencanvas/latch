@@ -56,7 +56,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       class="crumb current"
       aria-current="page"
     >{{ current.name }}</span>
-    <span class="note">runs on its own here: unwired inputs give their Default</span>
+    <span
+      class="note"
+      title="While a subflow is open it runs by itself: each Subflow Input gives its Default"
+    >runs on its own</span>
     <button
       v-if="backTo"
       type="button"
@@ -77,10 +80,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   left: var(--space-3);
   z-index: 5;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-1);
   max-width: calc(100% - 2 * var(--space-3) - 220px);
+  white-space: nowrap;
   padding: var(--space-1) var(--space-2);
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
@@ -92,6 +96,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 }
 
 .crumb {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 2px var(--space-1);
   font: inherit;
   color: var(--color-primary-700);

@@ -20,7 +20,9 @@
   failing. A flow saved or copied on its own takes the subflows it uses with it, and
   importing it twice keeps the copies apart.
 - Inside a subflow (Ctrl+E, or double-click a Subflow node), a bar over the canvas shows the path
-  back (`Main › Scale`); click a step, Back, or Esc to step out.
+  back (`Main › Scale`); click a step, Back, or Esc to step out. Stepping in or out shows the whole
+  subflow, and Ctrl+G lays a new subflow out with its inputs on the left and outputs on the right
+  (they used to sit on top of the nodes they connect to).
 - Ctrl+Shift+G (Cmd+Shift+G) unpacks a subflow on a Mac too; it opened the "Name the subflow" dialog.
 - Wires from ports a node adds itself (a subflow's, a shader's uniforms) show their type's colour.
 - Renaming a node in Properties can be undone.
