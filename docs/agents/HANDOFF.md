@@ -70,8 +70,14 @@ deploys latch.design and `v1.8.1` starts the desktop release, both on the mainta
   `services/visual/animation.ts`); dbd3573 **Particles 3D** (5.8; three.quarks 0.18.0 pinned, imported on
   first use into its own 40 KB gz chunk; steps only once inside a Scene, since quarks disposes an orphan
   system; gravity recomputed per frame as world down in the emitter's frame; example Spark Fountain).
-  370 nodes, 4180 tests. Left in 1.10.0: Text 3D (font licence), projection mapping (8.4); a Clip Player
-  example needs an animated model file (asset decision).
+  904cd6b **projection mapping** (8.4): Corner Pin, Mesh Warp (2–5 grid, points in node data, resampled
+  on resize), Edge Blend; edited by dragging handles on the output via the shared output pointer, with
+  overrides while dragging and one commit + one undo step on release (`services/output/handleDrag.ts`,
+  math in `services/output/warp.ts`); example Map a Surface. Known gap: a Corner Pin inside a subflow
+  can't commit a drag (qualified id), it keeps the override until Stop. 373 nodes, 4203 tests. Left in
+  1.10.0: Text 3D (font licence); a Clip Player example needs an animated model file (asset decision).
+- Flow count note: 4 flows appeared 2026-12-01 08:08 (two Untitled, Seed Band, Generative Melody) from
+  the maintainer's own tab; browser checks now return to 49.
 
 **Next / waiting on the maintainer:** merge + tag 1.8.1 (#14); the Replicator's behaviour (no design in
 any plan; proposal in the session summary); decision 8 (standalone player); audit 1.8.1 item 9 (two
