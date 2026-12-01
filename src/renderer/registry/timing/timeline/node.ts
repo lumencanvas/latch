@@ -43,7 +43,11 @@ const definition: NodeDefinition = {
     { id: 'speed', type: 'number', label: 'Speed', description: 'Overrides the Speed control' },
   ],
   outputs: [
-    ...Array.from({ length: MAX_TRACKS }, (_, k) => ({ id: `track${k + 1}`, type: 'number' as const, label: `Track ${k + 1}` })),
+    // Shown with their controls (a wired one always shows, and every track is played either way).
+    ...Array.from({ length: MAX_TRACKS }, (_, k) => ({
+      id: `track${k + 1}`, type: 'number' as const, label: `Track ${k + 1}`,
+      ...(k > 0 ? { when: { tracks: { in: SHOWN[k + 1] } } } : {}),
+    })),
     { id: 'time', type: 'number', label: 'Time', description: 'Seconds from the start' },
     { id: 'progress', type: 'number', label: 'Progress', description: '0 at the start, 1 at the end' },
     { id: 'playing', type: 'boolean', label: 'Playing' },
@@ -86,9 +90,12 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     c.started = true
     c.playing = ctx.bool('autoPlay', true)
   }
-  if (ctx.trig('restart')) { c.t = 0; c.playing = true }
+  const speed = ctx.num('speed', 1)
+  const back = speed < 0 // played backwards, the start is the end
+  c.t = Math.min(c.t, duration) // Length made shorter
+  if (ctx.trig('restart')) { c.t = back ? duration : 0; c.playing = true }
   if (ctx.trig('play')) {
-    if (!loop && c.t >= duration) c.t = 0
+    if (!loop && (back ? c.t <= 0 : c.t >= duration)) c.t = back ? duration : 0
     c.playing = true
   }
   if (ctx.trig('stop')) c.playing = false
@@ -98,7 +105,6 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   if (typeof scrub === 'number' && Number.isFinite(scrub)) {
     c.t = Math.min(duration, Math.max(0, scrub))
   } else if (c.playing) {
-    const speed = ctx.num('speed', 1)
     let t = c.t + Math.max(0, ctx.deltaTime) * speed // the engine already caps a frame's step
     if (t >= duration || t < 0) {
       ended = true
@@ -115,9 +121,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const out = new Map<string, unknown>([
     ['time', c.t], ['progress', progress], ['playing', c.playing], ['end', ended ? TRIGGER : 0],
   ])
-  const shown = Math.min(MAX_TRACKS, Math.max(1, Number(ctx.str('tracks', '2')) || 2))
   for (let i = 1; i <= MAX_TRACKS; i++) {
-    if (i > shown) continue
     const v = evaluateCurve(normalizeCurve(ctx.controls.get(`curve${i}`) ?? defaults[i - 1]), progress)
     const lo = ctx.num(`min${i}`, 0)
     const hi = ctx.num(`max${i}`, 1)

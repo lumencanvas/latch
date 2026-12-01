@@ -1215,9 +1215,9 @@ Draws values over time and plays them back: each track is a curve from the start
 | Port | Type | Description |
 |------|------|-------------|
 | `track1` | `number` | Track 1 |
-| `track2` | `number` | Track 2 |
-| `track3` | `number` | Track 3 |
-| `track4` | `number` | Track 4 |
+| `track2` | `number` | Track 2 Shown when `tracks` is `2` or `3` or `4`. |
+| `track3` | `number` | Track 3 Shown when `tracks` is `3` or `4`. |
+| `track4` | `number` | Track 4 Shown when `tracks` is `4`. |
 | `time` | `number` | Time: Seconds from the start |
 | `progress` | `number` | Progress: 0 at the start, 1 at the end |
 | `playing` | `boolean` | Playing |

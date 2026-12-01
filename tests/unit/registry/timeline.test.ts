@@ -17,7 +17,29 @@ describe('Timeline', () => {
     expect(o.get('progress')).toBeCloseTo(0.25)
     expect(o.get('track1')).toBeCloseTo(0.25) // a straight ramp
     expect(o.get('track2')).toBeCloseTo(15) // half way up the rise to the middle
-    expect(o.has('track3')).toBe(false) // only the tracks shown
+    // A track past Tracks is hidden but still played, so a wire left on it keeps getting values.
+    expect(o.get('track3')).toBeCloseTo(0.75) // falling from 1 to 0
+    const ports = Object.fromEntries(timeline.definition.outputs.map((p) => [p.id, p.when]))
+    expect(ports.track1).toBeUndefined()
+    expect(ports.track3).toEqual({ tracks: { in: ['3', '4'] } }) // shown with the controls
+  })
+
+  it('backwards, Restart and Play start from the end', () => {
+    step({ speed: -1, loop: false }, {}, 0)
+    let o = step({ speed: -1, loop: false }, { restart: TRIGGER }, 1)
+    expect([o.get('time'), o.get('playing')]).toEqual([3, true])
+    o = step({ speed: -1, loop: false }, {}, 5) // past the start: ended
+    expect([o.get('time'), o.get('playing'), o.get('end')]).toEqual([0, false, TRIGGER])
+    o = step({ speed: -1, loop: false }, { play: TRIGGER }, 1)
+    expect([o.get('time'), o.get('playing')]).toEqual([3, true])
+  })
+
+  it('a shorter Length while paused moves the playhead to the new end', () => {
+    step({}, {}, 0)
+    step({}, {}, 3)
+    step({}, { stop: TRIGGER }, 0)
+    const o = step({ duration: 2 }, {}, 1)
+    expect([o.get('time'), o.get('progress')]).toEqual([2, 1])
   })
 
   it('loops with End at the wrap; without Loop it stops at the end, and Play starts it again', () => {
