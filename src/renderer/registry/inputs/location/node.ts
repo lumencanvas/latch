@@ -85,7 +85,6 @@ const executor = (ctx: ExecutionContext) => {
     // Changing Precise restarts the watch with the new setting, keeping the last fix meanwhile.
     const fix = s.fix
     locationState.delete(ctx.nodeId)
-    s = undefined
     locationState.set(ctx.nodeId, (s = { watchId: null, precise, fix, fixes: 0, reported: 0, error: null }))
     startWatch(s)
   }

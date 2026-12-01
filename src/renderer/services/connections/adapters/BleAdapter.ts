@@ -713,19 +713,22 @@ export class BleAdapter extends BaseAdapter {
       case 'int8':
         buffer = new ArrayBuffer(1)
         view = new DataView(buffer)
-        format === 'uint8' ? view.setUint8(0, data) : view.setInt8(0, data)
+        if (format === 'uint8') view.setUint8(0, data)
+        else view.setInt8(0, data)
         break
       case 'uint16':
       case 'int16':
         buffer = new ArrayBuffer(2)
         view = new DataView(buffer)
-        format === 'uint16' ? view.setUint16(0, data, true) : view.setInt16(0, data, true)
+        if (format === 'uint16') view.setUint16(0, data, true)
+        else view.setInt16(0, data, true)
         break
       case 'uint32':
       case 'int32':
         buffer = new ArrayBuffer(4)
         view = new DataView(buffer)
-        format === 'uint32' ? view.setUint32(0, data, true) : view.setInt32(0, data, true)
+        if (format === 'uint32') view.setUint32(0, data, true)
+        else view.setInt32(0, data, true)
         break
       case 'float32':
         buffer = new ArrayBuffer(4)

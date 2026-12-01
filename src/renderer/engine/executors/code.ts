@@ -34,7 +34,7 @@ function codeDisabled(ctx: ExecutionContext): boolean {
 // the auto-registered gc keeps entries for live nodes. defineNodeState wires the
 // gc/dispose path into the engine's generic lifecycle loop.
 const codeKeyToNodeId = (k: string) => k.split(':')[0]
-// eslint-disable-next-line @typescript-eslint/ban-types
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
 const compiledFunctions = defineNodeState<Function>({ label: 'code-fn', keyToNodeId: codeKeyToNodeId })
 const nodeState = defineNodeState<unknown>({ label: 'code-state', keyToNodeId: codeKeyToNodeId })
 

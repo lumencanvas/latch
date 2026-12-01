@@ -37,7 +37,7 @@ export const gamepadExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const deadzone = (ctx.controls.get('deadzone') as number) ?? 0.08
   const pads = readGamepads()
 
-  let gp: Gamepad | null = null
+  let gp: Gamepad | null
   if (padSel === 'auto') {
     gp = pads.find((p): p is Gamepad => !!p && p.connected) ?? null
   } else {

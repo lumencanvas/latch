@@ -430,7 +430,7 @@ function runtimeState(limit: number) {
   for (const [id, m] of runtime.nodeMetrics) {
     if (m.lastError && flow?.nodes.some((n) => n.id === id)) failing.push({ nodeId: id, label: nameOf(id), error: m.lastError })
   }
-  let audioSuspended: boolean | null = null
+  let audioSuspended: boolean | null
   try {
     const a = audioManager.getState()
     audioSuspended = a.initialized ? a.state !== 'running' || a.needsUserGesture : null

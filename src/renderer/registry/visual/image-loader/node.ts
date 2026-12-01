@@ -69,8 +69,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     imageLoaderState.set(ctx.nodeId, state)
   }
 
-  // Determine the URL to use: asset takes priority over URL input
-  let url = ''
+  // Asset takes priority over the URL input (the asset branch returns above the URL fallback).
   // RISING edge: a held-high trigger re-fetched + re-created the texture every frame the
   // previous load finished (asset branch) / every frame outright. One reload per press.
   const hasTrigger = risingEdge(ctx.nodeId, 'trigger', trigger)
@@ -148,7 +147,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   }
 
   // Fall back to URL input/control
-  url = urlInput ?? urlControl ?? ''
+  const url = urlInput ?? urlControl ?? ''
 
   if (!url) {
     outputs.set('texture', null)

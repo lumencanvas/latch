@@ -271,22 +271,6 @@ describe('Assets Store Logic', () => {
   })
 
   describe('Selection', () => {
-    it('selects asset', () => {
-      let selectedAssetId: string | null = null
-
-      selectedAssetId = 'asset-1'
-
-      expect(selectedAssetId).toBe('asset-1')
-    })
-
-    it('clears selection', () => {
-      let selectedAssetId: string | null = 'asset-1'
-
-      selectedAssetId = null
-
-      expect(selectedAssetId).toBeNull()
-    })
-
     it('finds selected asset', () => {
       const assets = [
         { id: 'asset-1', name: 'Photo 1' },
@@ -354,42 +338,6 @@ describe('Assets Store Logic', () => {
       }
 
       expect(selectedAssetId).toBeNull()
-    })
-  })
-
-  describe('Error Handling', () => {
-    it('stores error message', () => {
-      let error: string | null = null
-
-      try {
-        throw new Error('Upload failed')
-      } catch (e) {
-        error = e instanceof Error ? e.message : 'Unknown error'
-      }
-
-      expect(error).toBe('Upload failed')
-    })
-
-    it('clears error', () => {
-      let error: string | null = 'Previous error'
-
-      error = null
-
-      expect(error).toBeNull()
-    })
-  })
-
-  describe('Loading State', () => {
-    it('tracks loading state', () => {
-      let loading = false
-
-      // Start loading
-      loading = true
-      expect(loading).toBe(true)
-
-      // End loading
-      loading = false
-      expect(loading).toBe(false)
     })
   })
 

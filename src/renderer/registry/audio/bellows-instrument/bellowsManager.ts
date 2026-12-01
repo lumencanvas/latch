@@ -598,7 +598,7 @@ function acquireOutputPort(nodeId: string, b: Bellows): DirectPort | null {
     console.warn('[bellows] direct output unavailable:', e)
     return null
   }
-  let keepAlive: Tone.Signal | null = null
+  let keepAlive: Tone.Signal | null
   try { keepAlive = new Tone.Signal(0).connect(tone) } catch { keepAlive = null }
   const port: DirectPort = { k, gen: kernelGen, tone, keepAlive }
   outPorts.set(nodeId, port)
@@ -658,7 +658,7 @@ export function acquireInputPort(nodeId: string, b: Bellows): DirectPort | null 
     console.warn('[bellows] direct input unavailable:', e)
     return null
   }
-  let keepAlive: Tone.Signal | null = null
+  let keepAlive: Tone.Signal | null
   try { keepAlive = new Tone.Signal(0).connect(tone) } catch { keepAlive = null }
   const port: DirectPort = { k, gen: kernelGen, tone, keepAlive }
   inPorts.set(nodeId, port)
