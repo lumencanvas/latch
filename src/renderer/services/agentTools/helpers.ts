@@ -79,9 +79,13 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
 }
 
 /** Mask secret-looking control values in a v2 document's node records, in place. */
-export function redactDocSecrets(doc: { flow?: { nodes?: Array<{ type: string; controls?: Record<string, unknown> }> } }) {
+type RedactableFlow = { nodes?: Array<{ type: string; controls?: Record<string, unknown> }> }
+
+/** Mask secrets in a flow file: a single document, or every flow of a multi-flow file (a flow with its subflows). */
+export function redactDocSecrets(doc: { flow?: RedactableFlow; exportedFlows?: Array<{ flow?: RedactableFlow }> }) {
   const getDef = useNodesStore().getDefinition
-  for (const n of doc.flow?.nodes ?? []) {
+  const nodes = [doc.flow, ...(doc.exportedFlows ?? []).map((d) => d?.flow)].flatMap((f) => f?.nodes ?? [])
+  for (const n of nodes) {
     if (!n.controls) continue
     const def = getDef(n.type)
     for (const key of Object.keys(n.controls)) {

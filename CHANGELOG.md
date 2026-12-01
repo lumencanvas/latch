@@ -7,7 +7,8 @@
   state. Its ports take the types of the ports inside. Editing the subflow updates every node using
   it while playing. Drop a **Subflow** node from the palette and pick a subflow to reuse it. Errors
   inside show on the Subflow node. A subflow that contains itself, or is missing, says so instead of
-  failing. 362 nodes.
+  failing. 362 nodes. A flow saved or copied on its own takes the subflows it uses with it, and
+  importing it twice keeps the copies apart.
 - Ctrl+Shift+G (Cmd+Shift+G) unpacks a subflow on a Mac too; it opened the "Name the subflow" dialog.
 - Wires from ports a node adds itself (a subflow's, a shader's uniforms) show their type's colour.
 - Renaming a node in Properties can be undone.

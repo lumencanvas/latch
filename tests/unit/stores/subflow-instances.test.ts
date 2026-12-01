@@ -100,4 +100,32 @@ describe('subflow instances', () => {
     const inner = made.subflow.edges.filter((e) => e.targetHandle === 'objects')
     expect(inner).toHaveLength(2)
   })
+
+  it('a flow is exported with the subflows it uses, and imports twice without the copies crossing', async () => {
+    const plain = flows.createFlow('Plain')
+    expect(JSON.parse(flows.exportFlow(plain.id)).flow?.name).toBe('Plain') // no subflows: a single document
+
+    flows.setActiveFlow(flows.flows[0].id)
+    const { add, mul } = buildChain()
+    const made = flows.createSubflowFromSelection([add.id, mul.id], 'Scale')!
+    const main = flows.activeFlow!
+    const file = JSON.parse(flows.exportFlow(main.id))
+    expect(file.exportedFlows.map((d: { flow: { name: string; kind: string } }) => [d.flow.name, d.flow.kind])).toEqual([['Main', 'main'], ['Scale', 'subflow']])
+
+    const r1 = flows.importFlows(JSON.stringify(file), { codePolicy: 'trust' }) // same ids: re-id'd
+    const r2 = flows.importFlows(JSON.stringify(file), { codePolicy: 'trust' })
+    const subOf = (flowId: string) => flows.getFlowById(flowId)!.nodes.find((n) => n.data?.nodeType === 'subflow')!.data.subflowId
+    const [m1, s1] = r1.flowIds!
+    const [m2, s2] = r2.flowIds!
+    expect([subOf(m1), subOf(m2)]).toEqual([s1, s2])
+    expect(new Set([made.subflow.id, s1, s2]).size).toBe(3)
+
+    flows.setActiveFlow(m2)
+    flows.syncSubflowInstances()
+    const engine = await runActive()
+    const out = flows.activeFlow!.nodes.find((n) => n.data?.nodeType === 'add' && n.data.b === 0)!
+    expect(engine.getNodeOutputs(out.id)?.get('result')).toBe(21)
+    engine.stop()
+  })
 })
+

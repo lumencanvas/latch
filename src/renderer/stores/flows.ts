@@ -951,11 +951,40 @@ export const useFlowsStore = defineStore('flows', {
 
     // Serialization — writes the `.latch` v2 format (FILE_FORMAT_SPEC). Legacy
     // v1.0 / v1.0.0 files remain readable via migrateToExport on import.
+    /**
+     * One flow as a file. A flow that uses subflows is written with them (every subflow it reaches,
+     * nested ones too) as a multi-flow file, so it runs where it's opened; any other flow is a
+     * single document, as before.
+     */
     exportFlow(flowId?: string): string {
       const flow = flowId ? this.flows.find((f) => f.id === flowId) : this.activeFlow
       if (!flow) return '{}'
       const getDef = useNodesStore().getDefinition
-      return fileFormat.serializeDocument(flowStateToDoc(flow, getDef))
+      const subflows = this.subflowsUsedBy(flow)
+      if (!subflows.length) return fileFormat.serializeDocument(flowStateToDoc(flow, getDef))
+      return fileFormat.serializeExport({
+        format: fileFormat.FORMAT,
+        formatVersion: fileFormat.FORMAT_VERSION,
+        activeFlowId: flow.id,
+        exportedFlows: [flow, ...subflows].map((f) => flowStateToDoc(f, getDef)),
+      })
+    },
+
+    /** The subflows a flow runs, nested ones included (each once; never the flow itself). */
+    subflowsUsedBy(flow: FlowState): FlowState[] {
+      const found = new Map<string, FlowState>()
+      const visit = (f: FlowState) => {
+        for (const n of f.nodes) {
+          const id = n.data?.nodeType === 'subflow' ? n.data.subflowId : undefined
+          if (typeof id !== 'string' || id === flow.id || found.has(id)) continue
+          const sub = this.flows.find((x) => x.id === id && x.isSubflow)
+          if (!sub) continue
+          found.set(id, sub)
+          visit(sub)
+        }
+      }
+      visit(flow)
+      return [...found.values()]
     },
 
     importFlow(json: string, options: { codePolicy?: ImportCodePolicy } = {}): FlowState | null {
@@ -1536,12 +1565,24 @@ export const useFlowsStore = defineStore('flows', {
         } else {
           // Merge: add imported flows, re-id duplicates.
           const existingIds = new Set(this.flows.map((f) => f.id))
+          const newId = new Map<string, string>()
           for (const flow of importedFlows) {
             if (existingIds.has(flow.id)) {
-              flow.id = nanoid()
+              const id = nanoid()
+              newId.set(flow.id, id)
+              flow.id = id
               flow.name = `${flow.name} (imported)`
             }
             this.flows.push(flow)
+          }
+          // Subflow nodes in the file run the file's subflows, under their new ids.
+          if (newId.size) {
+            for (const flow of importedFlows) {
+              for (const n of flow.nodes) {
+                const id = n.data?.nodeType === 'subflow' ? newId.get(n.data.subflowId as string) : undefined
+                if (id) n.data = { ...n.data, subflowId: id }
+              }
+            }
           }
         }
 
