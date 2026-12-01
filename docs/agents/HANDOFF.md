@@ -51,6 +51,18 @@ deploys latch.design and `v1.8.1` starts the desktop release, both on the mainta
   it replaces; `dispose3DNode` frees line geometry). Example **Vase and Ring** (checked in Chrome: renders,
   60 fps, no errors). 366 nodes. Text 3D needs a font decision; Heightfield needs the texture paths.
 
+- **Cold review of release-1.9** (`AUDIT_2026-12-01_1.9.md`): 9 findings fixed in 61032bd. Ports now
+  come from port nodes (`syncSubflowPorts`); expansion budget `MAX_EXPANDED_NODES` 5000 (a 64-node file
+  made 2M nodes); `expandGraph` returns `origin` → engine write-backs (`updateNodeDataInFlow`) and
+  `flowOfNode.setExpandedOrigins`; ports sanitised; presets skip secrets (`utils/secretControls.ts`),
+  agent export masks presets/scenes; Unpack keeps every wire; resolver subflows only; `editPath`.
+  Open: connections inside subflows (which flow's list), masking on the user's own export.
+- ab7d7fd subflow port nodes laid out around the content; fit view on step in/out; one-line breadcrumb.
+- 3c751d4 **Heightfield 3D** (GPU displacement, own material; example Neon Hills, checked live). 367 nodes.
+- 9faf2a5 **ESLint 10** flat config (`eslint.config.js`; typescript-eslint 8, eslint-plugin-vue 10);
+  warnings unchanged at 47; tautological tests fixed/removed. Production build checked.
+- Dev-only: Vite HMR of the registry glob once hit a SynthNode circular import; a full load is fine.
+
 **Next / waiting on the maintainer:** merge + tag 1.8.1 (#14); the Replicator's behaviour (no design in
 any plan; proposal in the session summary); decision 8 (standalone player); audit 1.8.1 item 9 (two
 tabs both apply MIDI mappings). Without those: subflow previews/parameters, June Phase 5's audio

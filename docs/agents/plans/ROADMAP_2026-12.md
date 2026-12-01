@@ -20,7 +20,8 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > plan docs checked (§2.4); **1.9.0 item 1: subflows run** (569a2cd, expansion per
 > SUBFLOW_RUNTIME §4–5, last hand-wired lifecycle deleted; 46fc4b3 export with subflows; 976f990
 > breadcrumb navigation); Ramp and Edge (51bdbcd, June Phase 5). Waiting on the maintainer: the
-> Replicator's behaviour (no design yet), decision 8 (player), merging #14.
+> Replicator's behaviour (no design yet), decision 8 (player), merging #14. Since: cold review fixed
+> (61032bd), audio modulation inputs, Lathe/Line/Heightfield 3D (5.6 less Text 3D), ESLint 10.
 >
 > **Status (2026-12-01, 1.8.1):** branch `release-1.8.1` (local, not pushed): the 1.8.0 audit's items
 > 4–8 fixed (efb6d56, f94a30b, 211a2c7, 6f1e4f5, 1ea0afe; item 9, monaco's DOMPurify, stays open),
