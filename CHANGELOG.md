@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Wires from ports a node adds itself (a subflow's, a shader's uniforms) show their type's colour.
 - Renaming a node in Properties can be undone.
 ## 1.8.1: MIDI learn and key mapping, MIDI files, 1.8.0 audit fixes; 361 nodes
 

@@ -27,10 +27,10 @@ const edgeDataType = computed((): DataType => {
   const nodeType = props.sourceNode?.data?.nodeType as string
   if (!nodeType) return 'any'
 
+  // Static ports first, then the node's own (a subflow's ports, a shader's uniforms).
   const nodeDef = nodesStore.getDefinition(nodeType)
-  if (!nodeDef) return 'any'
-
-  const outputPort = nodeDef.outputs.find(o => o.id === props.sourceHandleId)
+  const dynamic = (props.sourceNode?.data?._dynamicOutputs as Array<{ id: string; type?: string }> | undefined) ?? []
+  const outputPort = nodeDef?.outputs.find(o => o.id === props.sourceHandleId) ?? dynamic.find(o => o.id === props.sourceHandleId)
   return (outputPort?.type as DataType) ?? 'any'
 })
 
