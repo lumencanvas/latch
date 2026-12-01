@@ -42,8 +42,13 @@ Then **2.4 parts 3–4** (2.4 is now complete; details in parity plan §5 2.4 "D
   a real keyboard.
 - Gates: typecheck clean, lint 0 errors (47 warnings, unchanged), 4083 tests.
 
-**Next:** a cold review of `release-1.8.1`, then 1.8.1 ships on the maintainer's word. 1.9.0
-(subflow runtime, standalone player) only after asking.
+- Cold review: `AUDIT_2026-12-01_1.8.1.md`. 8 findings fixed in cf6abc4 (two High in key learning:
+  focus handed back to the control swallowed the learned key; a focused slider swallowed bound
+  keys; checked in Chrome after the fix). One open for the maintainer: two tabs both apply MIDI
+  mappings (item 9). 4091 tests.
+
+**Next:** 1.8.1 ships on the maintainer's word (version still 1.8.0 in package.json; bump + CHANGELOG
+title at ship time). 1.9.0 (subflow runtime, standalone player) only after asking.
 
 ## 2026-12-01 (later still): 1.8.0 released and audited
 
