@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New nodes: MIDI File Player and MIDI File Recorder.** The player plays a .mid file (an asset or
+  a URL) as the same outputs MIDI In gives, in time, at the file's tempo or your BPM, looped, one
+  track or channel at a time, and can also play it on a MIDI device. The recorder records a MIDI
+  controller and/or notes wired in through Gate, and downloads the .mid, keeps it for Save, or adds
+  it to your assets for a player. New example: **MIDI File Song**. 361 nodes.
 - **MIDI learn and key mapping.** Right-click a control (or a node's button, like Schedule's Fire now)
   on the canvas, in Properties or in the Control Panel → **Learn MIDI** or **Learn key**, then move a
   knob, hit a pad or press a key. Knobs and faders sweep the control's range; keys, notes and pads

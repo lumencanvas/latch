@@ -141,6 +141,132 @@ Uses `fetch()` API with AbortController for timeout support. Automatically parse
 
 ---
 
+## MIDI File Player
+
+Plays a MIDI file (.mid): its notes and controllers drive LATCH, and can play a synth over MIDI.
+
+### Info
+
+Plays a Standard MIDI File (.mid): every note and controller in it comes out as the same outputs MIDI In gives (Note, Velocity, Note hit, Held notes, CC), in time, so a song can drive an instrument, a visual or anything else in LATCH. It can also send the file to a MIDI device to play a hardware or software synth. Choose the file's tempo or your own BPM, loop it, and pick one track or channel.
+
+**Tips:**
+- Note and Note hit into a Bellows Instrument or SoundFont play the file with LATCH's own sounds; Held notes into Notes plays chords.
+- Track and Channel pick one part: a drum track to drive visuals, the melody to an instrument.
+- MIDI File Recorder makes files this can play (turn on Add to assets there).
+- Progress into a timeline or a colour ramp shows where in the song you are.
+
+**Works well with:** [Bellows Instrument](./audio.md#bellows-instrument), [Bellows SoundFont](./audio.md#bellows-soundfont), [MIDI Output](#midi-output), [MIDI File Recorder](#midi-file-recorder), [MIDI Clock](./timing.md#midi-clock)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `midi-file-player` |
+| **Icon** | `file-music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [audio](./audio.md), [timing](./timing.md) |
+| **Tags** | midi, midi file, .mid, smf, sequencer, song, playback, player, score, piano roll, midi player, ableton, daw, karaoke |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `play` | `trigger` | Play: From the top |
+| `stop` | `trigger` | Stop |
+| `bpm` | `number` | BPM: Overrides the BPM control (with Tempo set to BPM) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note: The last note played (60 = middle C) |
+| `velocity` | `number` | Velocity: 0–1; 0 once the note is released |
+| `hit` | `trigger` | Note hit: Fires for every note played |
+| `noteOn` | `boolean` | Note On: On while any note is held (into an instrument's Gate) |
+| `held` | `array` | Held notes: Every note sounding now, lowest first |
+| `cc` | `number` | CC Number: The last controller moved |
+| `ccValue` | `number` | CC Value: 0–1 |
+| `beat` | `number` | Beat: Position in quarter notes |
+| `progress` | `number` | Progress: 0–1 through the file |
+| `playing` | `boolean` | Playing |
+| `ended` | `trigger` | Ended: Fires when the file ends (not when looping) |
+| `bpm` | `number` | BPM: The tempo it plays at |
+| `tracks` | `array` | Tracks: The file's track names |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | MIDI file: A .mid file from your assets |
+| `url` | `text` | `""` |  | or URL: A .mid file on the web (used instead of the asset) |
+| `tempo` | `select` | `file` | `file`, `bpm` | Tempo: The file's own tempo, or a BPM (tempo changes in the file keep their proportions) |
+| `bpm` | `number` | `120` | 20 – 300, step 0.1 | BPM: Tempo when Tempo is BPM Shown when `tempo` is `bpm`. |
+| `loop` | `toggle` | `true` |  | Loop: Start again at the end |
+| `autoPlay` | `toggle` | `true` |  | Play on start: Start as soon as the flow plays and the file is loaded |
+| `track` | `number` | `0` | 0 – 64, step 1 | Track: 0 = every track; 1, 2… = only that track |
+| `channel` | `number` | `0` | 0 – 16, step 1 | Channel: 0 = every channel; 1–16 = only that one |
+| `output` | `select` | `none` | `none`, `midi` | Send: Also play the file on a MIDI device (a synth, a DAW) |
+| `outDevice` | `select` | `""` |  | To: Which device plays it Shown when `output` is `midi`. |
+
+---
+
+## MIDI File Recorder
+
+Records what you play on a MIDI controller, or notes from the flow, to a MIDI file (.mid).
+
+### Info
+
+Records a performance to a Standard MIDI File (.mid): what you play on a MIDI controller (notes, knobs, pitch bend, aftertouch), and notes from the flow through Note and Gate (a generative melody, a sequencer). Record and Stop with the buttons or triggers; the take is written when it ends (also on Stop of the flow, or deleting the node) and downloaded, kept for Save, or added to your assets. Open it in any DAW, or play it back with MIDI File Player.
+
+**Tips:**
+- Wire a Melody Walk or Arpeggiator's Note and Gate in to keep a generative take you liked.
+- Set BPM to the tempo you played at so the notes land on the DAW's grid.
+- Add to assets, then pick the file in a MIDI File Player to loop what you just played.
+
+**Works well with:** [MIDI Input](./inputs.md#midi-input), [MIDI File Player](#midi-file-player), [Melody Walk](./timing.md#melody-walk), [Arpeggiator](./timing.md#arpeggiator), [Step Sequencer](./timing.md#step-sequencer)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `midi-file-recorder` |
+| **Icon** | `disc` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [outputs](./outputs.md) |
+| **Tags** | midi, midi file, .mid, smf, record, recording, capture, export, sequencer, midi recorder, daw, performance |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `note` | `number` | Note: A note from the flow, recorded while Gate is on (0–127) |
+| `velocity` | `number` | Velocity: 0–1 (or 1–127); 0.8 when not wired |
+| `gate` | `boolean` | Gate: Holds Note: on starts it, off ends it |
+| `record` | `trigger` | Record |
+| `stop` | `trigger` | Stop |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `recording` | `boolean` | Recording |
+| `seconds` | `number` | Seconds |
+| `events` | `number` | Events: Notes and controller moves recorded so far |
+| `file` | `string` | File: The last file's name |
+| `done` | `trigger` | Done: Fires when a take has been written |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `source` | `select` | `midi` | `midi`, `wired` | Record: A MIDI controller, or only the notes wired in |
+| `inDevice` | `select` | `""` |  | From: Which MIDI device to record Shown when `source` is `midi`. |
+| `bpm` | `number` | `120` | 20 – 300, step 0.1 | BPM: The tempo written in the file, so beats line up in a DAW |
+| `filename` | `text` | `latch-midi-{date}-{time}` |  | File name: {date} and {time} are filled in; .mid is added |
+| `autoDownload` | `toggle` | `true` |  | Auto-download: Save each take when it ends; off keeps it until you press Save |
+| `toAssets` | `toggle` | `false` |  | Add to assets: Also keep each take in the asset library (a MIDI File Player can then play it) |
+
+---
+
 ## MIDI Output
 
 Plays notes and sends knobs, pitch bend and program changes to MIDI synths and software.

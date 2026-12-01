@@ -33,7 +33,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 20 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
-| [Connectivity](./connectivity.md) | 7 | Network and device communication protocols in LATCH. |
+| [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
 | [Subflows](./subflows.md) | 2 | Create reusable node groups with custom inputs and outputs in LATCH. |
@@ -42,7 +42,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 359 nodes in 21 categories.**
+**Total: 361 nodes in 21 categories.**
 
 ## Node Categories
 
@@ -422,6 +422,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |------|-------------|
 | [Bluetooth LE](./connectivity.md#bluetooth-le) | Bluetooth Low Energy communication (Web Bluetooth API) |
 | [HTTP Request](./connectivity.md#http-request) | Make HTTP/REST API requests with optional template support |
+| [MIDI File Player](./connectivity.md#midi-file-player) | Plays a MIDI file (.mid): its notes and controllers drive LATCH, and can play a synth over MIDI. |
+| [MIDI File Recorder](./connectivity.md#midi-file-recorder) | Records what you play on a MIDI controller, or notes from the flow, to a MIDI file (.mid). |
 | [MIDI Output](./connectivity.md#midi-output) | Plays notes and sends knobs, pitch bend and program changes to MIDI synths and software. |
 | [MQTT](./connectivity.md#mqtt) | MQTT pub/sub messaging using ConnectionManager |
 | [OSC](./connectivity.md#osc) | Open Sound Control over WebSocket |
