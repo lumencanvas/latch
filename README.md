@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <em>Status: Active development · 369 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
+  <em>Status: Active development · 370 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
 </p>
 
 <p align="center">
@@ -272,7 +272,7 @@ Plans, audits and session notes for maintainers and coding agents are in [docs/a
 
 ## Node Categories
 
-369 built-in nodes in 21 categories: Debug, Inputs, Outputs, Timing, Math, Logic, Audio, Visual,
+370 built-in nodes in 21 categories: Debug, Inputs, Outputs, Timing, Math, Logic, Audio, Visual,
 OpenCV, Data, AI (Local), Code, 3D, Connectivity, Devices, CLASP, CONDUYT, FFmpeg, Subflows, String
 and Messaging.
 Browse them all, with ports, controls and tips, in the [node reference](docs/nodes/README.md).

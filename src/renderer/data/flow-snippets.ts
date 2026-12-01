@@ -401,6 +401,29 @@ export const flowSnippets: FlowSnippet[] = [
 
   // ── 3D ───────────────────────────────────────────────────────────────────────
   {
+    id: 'spark-fountain-3d',
+    name: 'Spark Fountain',
+    description: 'Particles 3D throws a jet of glowing sparks that fall back under gravity, with an extra burst on every beat',
+    category: '3d',
+    persona: '3D & games',
+    relatedNodes: ['particles-3d', 'metronome', 'scene-3d', 'camera-3d', 'render-3d', 'main-output'],
+    nodes: [
+      { id: 'sn-1', type: 'metronome', position: { x: 0, y: 0 }, data: { bpm: 90 } },
+      { id: 'sn-2', type: 'particles-3d', position: { x: 300, y: 0 }, data: { shape: 'cone', rate: 120, burstCount: 150, lifetime: 1.6, speed: 4, spread: 18, size: 0.08, endSize: 0.3, startColor: '#fff1b0', endColor: '#ff3b1f', gravity: 4, glow: true } },
+      { id: 'sn-3', type: 'scene-3d', position: { x: 600, y: 0 }, data: { backgroundColor: '#07070c' } },
+      { id: 'sn-4', type: 'camera-3d', position: { x: 600, y: 220 }, data: { posY: 1.5, posZ: 5, targetY: 1.2 } },
+      { id: 'sn-5', type: 'render-3d', position: { x: 900, y: 0 }, data: {} },
+      { id: 'sn-6', type: 'main-output', position: { x: 1200, y: 0 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'beat', target: 'sn-2', targetHandle: 'burst' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'object', target: 'sn-3', targetHandle: 'objects' },
+      { id: 'se-3', source: 'sn-3', sourceHandle: 'scene', target: 'sn-5', targetHandle: 'scene' },
+      { id: 'se-4', source: 'sn-4', sourceHandle: 'camera', target: 'sn-5', targetHandle: 'camera' },
+      { id: 'se-5', source: 'sn-5', sourceHandle: 'texture', target: 'sn-6', targetHandle: 'texture' },
+    ],
+  },
+  {
     id: 'neon-hills-3d',
     name: 'Neon Hills',
     description: 'A Noise Texture lifts a Heightfield 3D into a rolling wireframe landscape that never stops moving',

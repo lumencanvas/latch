@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 369 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 370 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -7789,6 +7789,38 @@ Creates a PBR (physically based rendering) material that controls how surfaces l
   - Set metalness to 1 and roughness near 0 for a mirror-like chrome finish.
   - Use the physical type for the most accurate PBR response to lighting.
   - Connect texture maps to the color, normal, or roughness inputs for realistic detail without extra geometry.
+
+### `particles-3d` (Particles 3D)
+
+Throws out particles that live a while, drift, change colour and fade: sparks, embers, smoke, snow, fountains. Shape picks a jet (Cone), all directions (Sphere) or a Point; Rate is how many a second, Lifetime how long each lives, Speed how fast they leave. Colour and size go from Start to End over each particle's life, and Gravity pulls them down (or up, negative). Burst throws out a batch at once, for hits and beats. Put it in Scene 3D like any object.
+
+- Inputs:
+  - `rate` number: Particles a second; overrides the Rate control
+  - `burst` trigger: Throws out Burst count particles at once
+  - `posX` number
+  - `posY` number
+  - `posZ` number
+- Outputs:
+  - `object` object3d
+  - `count` number: Particles alive now
+- Controls:
+  - `shape` (select; default `cone`; one of `cone` (Cone (a jet)), `sphere` (Sphere (all ways)), `point` (Point)): Where particles start and which way they go
+  - `rate` (number; default `40`; 0 to 5000): Particles a second; 0 for bursts only
+  - `burstCount` (number; default `100`; 1 to 5000)
+  - `lifetime` (number; default `2`; 0.05 to 60)
+  - `speed` (number; default `2`; 0 to 100)
+  - `spread` (number; default `25`; 0 to 90): Cone: how wide the jet opens
+  - `size` (number; default `0.15`; 0.001 to 10)
+  - `endSize` (number; default `0.2`; 0 to 5): Size at the end of life, as a share of Size
+  - `startColor` (color; default `#ffd27a`)
+  - `endColor` (color; default `#ff3b1f`)
+  - `gravity` (number; default `0`; -50 to 50): Downward pull (negative floats up, like smoke)
+  - `glow` (toggle; default `true`): Particles add up into light (sparks, fire); off for smoke and snow
+- Tips:
+  - Sparks: Cone, Glow on, Gravity 3, short Lifetime. Smoke: Glow off, grey colours, Gravity −0.5, a big End size.
+  - Rate 0 and Burst from an Edge on the audio level gives a puff of particles on every beat.
+  - Snow: Sphere around the scene, white, Glow off, Gravity 0.5, slow Speed and a long Lifetime.
+  - A Transform 3D after it moves and turns the whole emitter.
 
 ### `pick-3d` (Pick 3D)
 

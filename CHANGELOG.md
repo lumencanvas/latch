@@ -4,7 +4,10 @@
 
 - **3D Model** (was GLTF Loader) also opens OBJ, FBX and USD/USDZ files, and keeps a model's
   animations, listed in Clips. **New node: Clip Player** plays them: by name or number, with speed,
-  looping, crossfades between clips, and Done at the end. 369 nodes.
+  looping, crossfades between clips, and Done at the end.
+- **New node: Particles 3D** (three.quarks): sparks, embers, smoke, snow and fountains, with Burst
+  for beats and Gravity that stays down when the emitter is turned. New example: **Spark Fountain**.
+  370 nodes.
 - **Camera 3D modes:** Orbit (around Target by Yaw, Pitch and Distance, with Auto-rotate for a
   turntable), Follow (trails behind a wired object, turning with it), First person (from Position by
   Yaw and Pitch), and a Shake trigger that jolts the view and dies away. Fixed is still the default,
