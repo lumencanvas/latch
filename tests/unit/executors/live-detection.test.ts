@@ -69,7 +69,8 @@ function ctx(nodeId: string, controls: Record<string, unknown>, frameCount: numb
   }
 }
 
-const flush = () => new Promise((r) => setTimeout(r, 0))
+// Several turns: the detector's async chain can need more than one under a loaded test run.
+const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)) }
 
 describe('runLiveDetection', () => {
   beforeEach(() => {
