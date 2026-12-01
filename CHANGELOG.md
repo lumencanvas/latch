@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Nodes with modes can show only the ports the current mode uses (a wired port always shows). The
+  CONDUYT Board's five built-in-pin ports now show only with Built-in pins on.
 - **New node: Schedule.** Fires at set times while the flow plays: every day at one or more times
   (weekdays or weekends only if you like), at sunrise or sunset shifted by minutes, or on a cron
   pattern. It shows when it fires next, has a Fire now button to try it, and keeps firing with the

@@ -89,9 +89,9 @@ Connects to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT 
 
 | Port | Type | Description |
 |------|------|-------------|
-| `out` | `number` | Output: Value for the output pin: on/off (digital) or 0–255 (PWM) |
-| `angle` | `number` | Servo angle: 0–180 degrees |
-| `colors` | `any` | Pixel colors: One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values |
+| `out` | `number` | Output: Value for the output pin: on/off (digital) or 0–255 (PWM) Shown when `legacyPins` is `true`. |
+| `angle` | `number` | Servo angle: 0–180 degrees Shown when `legacyPins` is `true`. |
+| `colors` | `any` | Pixel colors: One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values Shown when `legacyPins` is `true`. |
 
 ### Outputs
 
@@ -103,8 +103,8 @@ Connects to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT 
 | `modules` | `array` | Modules: What the firmware can drive (servo, neopixel …) |
 | `datastreams` | `array` | Datastreams: Named values the firmware declares (for the Datastream node) |
 | `error` | `string` | Error |
-| `in` | `number` | Input: Built-in pins (older flows): the input pin, 0/1 digital, 0–1023 analog |
-| `inNorm` | `number` | Input 0–1: Built-in pins (older flows): analog input scaled to 0–1 |
+| `in` | `number` | Input: Built-in pins (older flows): the input pin, 0/1 digital, 0–1023 analog Shown when `legacyPins` is `true`. |
+| `inNorm` | `number` | Input 0–1: Built-in pins (older flows): analog input scaled to 0–1 Shown when `legacyPins` is `true`. |
 
 ### Controls
 

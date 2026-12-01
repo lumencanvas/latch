@@ -414,3 +414,46 @@ describe('BaseNode in-node control auto-layout', () => {
     expect(collapsed.find('.node-body').exists()).toBe(false)
   })
 })
+
+describe('BaseNode ports shown by mode (`when`)', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  function mountModal(mode: string) {
+    useNodesStore().register({
+      id: 'test-modal', name: 'Modal', version: '1.0.0', category: 'data', description: '', icon: 'box', platforms: ['web', 'electron'],
+      inputs: [],
+      outputs: [
+        { id: 'always', label: 'Always', type: 'number' },
+        { id: 'bend', label: 'Bend', type: 'number', when: { mode: { in: ['bend', 'all'] } } },
+        { id: 'program', label: 'Program', type: 'number', when: { mode: 'all' } },
+      ],
+      controls: [{ id: 'mode', type: 'select', label: 'Mode', default: 'notes', props: { options: ['notes', 'bend', 'all'] } }],
+    })
+    const flows = useFlowsStore()
+    flows.createFlow('Ports')
+    return mount(BaseNode as unknown as Record<string, unknown>, {
+      props: {
+        id: 'node-1', type: 'test-modal', data: { nodeType: 'test-modal', mode },
+        selected: false, connectable: true, position: { x: 0, y: 0 },
+        dimensions: { width: 100, height: 50 }, dragging: false, resizing: false, zIndex: 0, events: {},
+      },
+      global: { stubs: { Handle: true, NodeConnectionStatus: true } },
+    })
+  }
+  const labels = (w: ReturnType<typeof mountModal>) => w.findAll('.port-label-right').map((l) => l.text().replace(/^\W+\s*/, ''))
+
+  it("shows only the ports the node's mode uses", () => {
+    expect(labels(mountModal('notes')).join()).toMatch(/^Always[^,]*$/)
+    expect(labels(mountModal('bend'))).toHaveLength(2)
+    expect(labels(mountModal('all'))).toHaveLength(3)
+  })
+
+  it('keeps showing a hidden port while it is wired', () => {
+    const w = mountModal('notes')
+    useFlowsStore().activeFlow!.edges.push({ id: 'e1', source: 'node-1', sourceHandle: 'program', target: 'x', targetHandle: 'in' } as never)
+    return w.vm.$nextTick().then(() => {
+      expect(labels(w)).toHaveLength(2)
+      expect(labels(w).join()).toContain('Program')
+    })
+  })
+})
