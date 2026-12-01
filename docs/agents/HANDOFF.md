@@ -6,9 +6,30 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-01 (latest): 1.8.0 released and audited
+## 2026-12-01 (latest): 1.8.1 audit fixes (branch `release-1.8.1`, local, not pushed)
 
-**Resume here.** **1.8.0 = PR #13**, squash-merged to `main` (deploys latch.design) and tagged
+**Resume here.** Branch `release-1.8.1` from main (b3e4348). The 1.8.0 audit's items 4–8, one commit
+each, gates green (typecheck, lint 0 errors, 4049 tests):
+- efb6d56 MIDI Clock: Start/Stop vs ticks already queued. `MidiSender.clear()` where the browser has
+  `MIDIOutput.clear()` (Chrome doesn't); otherwise Start is timestamped after the last queued tick
+  and Stop never overtakes a delayed Start (`ClockSender.start(now, cleared)`, `stop(now)`).
+- f94a30b Save errors: save status is module-level (`useSaveStatus()`), status bar "Not saved · Try
+  again", one toast per failure run, autosave backs off 2 s → doubling → 60 s (`autosaveDelay`).
+- 211a2c7 Node versions: IndexedDB placeholders revive once their type exists
+  (`migrateStoredNode(node, getDef)`); nodeType filled before migrating; newer-version data keeps
+  its stamp (`versionToSave`, `_savedVersion` on known nodes); LLM reference gives data versions
+  (CONDUYT Board = 2); placeholder "Unknown: x" label no longer exported as a rename.
+- 6f1e4f5 Cross-tab: per-flow change counter drops a reload overtaken by a delete; a flow deleted
+  here and saved by another tab comes back with a note.
+- 1ea0afe Schedule sun mode: Days checked on the firing day; search starts a day earlier.
+- Chrome (dev): Schedule sunset +480 weekends shows "Next Sat 01:20"; MIDI Clock sends at 128 (no
+  device); play/stop clean, no console errors; test flow deleted (45 flows before and after).
+
+**Next:** 2.4 part 3 (MIDI learn + key mapping + Mappings panel), then part 4 (MIDI files).
+
+## 2026-12-01 (later still): 1.8.0 released and audited
+
+**(Superseded by the entry above.)** **1.8.0 = PR #13**, squash-merged to `main` (deploys latch.design) and tagged
 `v1.8.0`. It carries everything from `release-1.8` (per-node migration, cross-tab sync, the 1.7.1
 audit fixes, Schedule, port `when`, MIDI service + In/Out/Clock). `hotfix-1.7.2` (local only) is
 superseded by 1.8.0 and can be deleted.

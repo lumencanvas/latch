@@ -14,7 +14,11 @@ what is left, in what order, and what the maintainer has to decide.
 
 Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
 
-> **Status (2026-12-01, latest):** **1.8.0 released** (PR #13, tag `v1.8.0`); audit in
+> **Status (2026-12-01, 1.8.1):** branch `release-1.8.1` (local): the 1.8.0 audit's items 4–8 fixed
+> (efb6d56, f94a30b, 211a2c7, 6f1e4f5, 1ea0afe). Item 9 (monaco's DOMPurify) stays open. Next: 2.4
+> part 3, MIDI learn.
+>
+> **Status (2026-12-01, earlier):** **1.8.0 released** (PR #13, tag `v1.8.0`); audit in
 > `AUDIT_2026-12-01_1.8.0.md` (items 4–8 open for 1.8.x). Next: those, then MIDI learn (2.4 part 3).
 >
 > **Status (2026-12-01, later):** issue #1 answered and closed (maintainer's request). `release-1.8`
