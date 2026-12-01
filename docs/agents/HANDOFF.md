@@ -6,6 +6,20 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-01 (late night): 1.9.0 is PR #15; Timeline on `release-1.10`
+
+- PR #15 (Release 1.9.0) green after re-running mac-arm64 (an expired GitHub asset link while
+  downloading Electron, not the code). Preview smoke-tested on the production build (376 nodes,
+  Animated Model and Title in 3D run, fonts lazy, no console errors). **Merge waits for the
+  maintainer** to listen to the Workstation (decision 16); then tag `v1.9.0`.
+- New local branch `release-1.10` (from release-1.9, not pushed): a370791 **Timeline** (8.2; four
+  curve tracks with ranges, loop, speed, scrub, Play/Stop/Restart/End) and the Properties panel now
+  renders curve and gradient controls (it showed only their labels). 377 nodes.
+- When #15 merges (squash): rebase with `git rebase --onto main release-1.9 release-1.10`.
+- Next without decisions: the standalone player per decision 8′ (L, security-sensitive: build behind
+  the rules as written, cold review before shipping), or the toolchain step (Vite 8 + vitest 5 +
+  happy-dom 21).
+
 ## 2026-12-01 (night): 1.8.1 shipped; the open decisions taken and built (branch `release-1.9`)
 
 Maintainer: "merge and tag, then think thru the rest … decide what's best and do that".

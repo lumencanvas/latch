@@ -24,7 +24,7 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > (61032bd), audio modulation inputs, Lathe/Line/Heightfield 3D (5.6 less Text 3D), ESLint 10, and
 > 1.10.0's 5.3 camera modes, 5.4 clips, 5.5 formats, 5.7 Pick 3D, 5.8 particles, 8.4 projection mapping.
 > Left in 1.10.0: Text 3D (font licence). Also done on request: Workstation tracks (+ workbench strip controls), Envelope Editor rework. 8.3
-> record motion done (after MIDI learn, as planned).
+> record motion done (after MIDI learn, as planned). 8.2 Timeline done on `release-1.10`.
 >
 > **Status (2026-12-01, 1.8.1):** branch `release-1.8.1` (local, not pushed): the 1.8.0 audit's items
 > 4–8 fixed (efb6d56, f94a30b, 211a2c7, 6f1e4f5, 1ea0afe; item 9, monaco's DOMPurify, stays open),
