@@ -161,6 +161,7 @@ describe('the node', () => {
   it('turns a 1.0 node\'s part switches into tracks, muting the parts that were off', () => {
     const out = migrate({ seed: 'x', drums: false, bassOn: true, leadOn: false }, 1)
     expect((out.tracks as Track[]).map((x) => [x.role, x.mute])).toEqual([['drums', true], ['bass', false], ['chords', false], ['lead', true], ['arp', false]])
+    expect((out.tracks as Track[]).map((x) => [x.delay, x.reverb])).toEqual([[0, 0.2], [0, 0], [0, 0.35], [0, 0.35], [0, 0.2]]) // the 1.0 mix
     expect(out).not.toHaveProperty('drums')
     expect(out).not.toHaveProperty('leadOn')
     expect(out._dynamicInputs).toEqual(trackPorts(out.tracks as Track[]))

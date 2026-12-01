@@ -167,7 +167,10 @@ export function migrate(data: Record<string, unknown>, from: number): Record<str
   if (from >= 2) return data
   const { drums, bassOn, chordsOn, leadOn, arpOn, ...rest } = data
   const off: Record<string, unknown> = { drums, bass: bassOn, chords: chordsOn, lead: leadOn, arp: arpOn }
-  const tracks = defaultTracks().map((t) => ({ ...t, mute: off[t.role] === false }))
+  // The 1.0 band's own mix, so an old flow sounds as it did: no delay (1.0 had none), its reverb
+  // sends (chords and lead 0.35, arpeggio and the drums 0.2, bass none).
+  const reverb: Record<string, number> = { drums: 0.2, bass: 0, chords: 0.35, lead: 0.35, arp: 0.2 }
+  const tracks = defaultTracks().map((t) => ({ ...t, mute: off[t.role] === false, delay: 0, reverb: reverb[t.role] ?? t.reverb }))
   return { ...rest, tracks, _dynamicInputs: trackPorts(tracks) }
 }
 
