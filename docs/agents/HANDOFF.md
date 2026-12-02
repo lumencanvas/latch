@@ -6,6 +6,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (late morning): subflows in the palette; filter curves
+
+- Subflow **navigation (spec phase 3) had already shipped in 1.9.0** (`SubflowBreadcrumb.vue`, Back,
+  Esc, double-click, Ctrl+E); the roadmap table was stale (fixed).
+- **cb2b1a7, phase 4 reuse + previews:** the palette's Subflows section lists your subflows with a
+  `FlowPreview` thumbnail and port count; drag or tap gives a Subflow node already running it (the ui
+  store's add/drop queue now carries starting `data`). The open subflow and its parents aren't offered.
+  `SubflowPreview.vue` (a `NODE_PREVIEWS` entry) puts the thumbnail on Subflow and Replicator nodes.
+- **Filter / SVF Filter response curves:** `utils/biquadResponse.ts` (Web Audio biquad formulas, Q in
+  dB for LP/HP), equal to Chrome's `getFrequencyResponse` to 0.0001 dB; `FilterResponsePreview.vue`.
+  June's Phase 5 list is closed.
+- Scratch-flow check pattern that works: build via stores, the real Play button, delete with
+  `usePersistence().deleteFlow`. Edits to `src` trigger a Vite reload that kills an in-flight
+  `javascript_tool` call ("Promise was collected"): reload first, then build.
+- **Next:** subflow phase 6, instance parameters (`SUBFLOW_REBUILD_SPEC`; read it first).
+
 ## 2026-12-04 (mid-morning): June's Phase 5 leftovers, D5
 
 - **45dc2f7.** Checked each against the code first: Ramp *is* the phasor (tagged `phasor~`), Edge and

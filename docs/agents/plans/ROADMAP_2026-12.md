@@ -19,6 +19,10 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-04, late morning):** subflow reuse from the palette with thumbnails (cb2b1a7;
+> navigation had shipped in 1.9.0) and Filter/SVF response curves (June's list now closed). Next:
+> subflow phase 6, instance parameters.
+>
 > **Status (2026-12-04, mid-morning):** Phase 5 leftovers and D5 closed (45dc2f7): 3D colour ports, LFO
 > Phase, Gain's unit stated. Only Filter/SVF's response curve is left of June's list. Next: subflow
 > phase 3 (navigation, previews).
@@ -259,7 +263,7 @@ Several headers are stale ("awaiting sign-off", "not started") for work that shi
 | POLICIES | partly | no a11y lint gate; no published durability/governance statement (§3) |
 | POLISH_AND_ARCHITECTURE | mostly | Stream 2: canvas toolbar (select/pan tools), trackpad pan, zoom buttons; Stream 5 = subflows |
 | SECURITY_MODEL, SECURITY_MODEL_IMPL | done for what can be built | community-node worker sandbox waits for a way to distribute community nodes |
-| SUBFLOW_REBUILD_SPEC, SUBFLOW_RUNTIME_2026-11 | runtime done (`release-1.9`, 569a2cd): spec phases 1, 2, 5 and a simple 4 (palette picker) | phase 3 navigation (breadcrumbs), previews, phase 6 instance parameters |
+| SUBFLOW_REBUILD_SPEC, SUBFLOW_RUNTIME_2026-11 | runtime done (`release-1.9`, 569a2cd): phases 1, 2, 5; navigation (phase 3) shipped in 1.9.0; palette reuse + thumbnails (phase 4, cb2b1a7) | phase 6 instance parameters |
 | WEBMCP_PLAN | phases 0–2 done, 3 dropped | phase 4: highlight agent changes, flow-dependent tools, end-to-end `capture_output` on Electron |
 
 ---
