@@ -1,4 +1,5 @@
 import type { Node, Edge } from '@vue-flow/core'
+import { takePress } from './nodePresses'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
@@ -179,7 +180,10 @@ export function createExecutionContext(
       return fallback
     },
     trig(id) {
-      return risingEdge(data.nodeId, id, read(id))
+      // The input's rising edge, or a press of the node's button of the same name (nodePresses).
+      // Both are read every frame, so the edge state stays current while a button is used.
+      const edge = risingEdge(data.nodeId, id, read(id))
+      return takePress(data.nodeId, id) || edge
     },
     level(id) {
       return isHigh(read(id))
@@ -569,8 +573,9 @@ export class ExecutionEngine {
     const controlMap = new Map(controlEntries)
     if (node.data) {
       for (const [key, value] of Object.entries(node.data)) {
-        // Exclude metadata fields
-        if (key !== 'label' && key !== 'nodeType' && key !== 'definition') {
+        // Exclude metadata fields. An unset value (an emptied number field) leaves the default in
+        // place, as it would after a save and reload (JSON drops undefined).
+        if (value !== undefined && key !== 'label' && key !== 'nodeType' && key !== 'definition') {
           controlMap.set(key, value)
         }
       }

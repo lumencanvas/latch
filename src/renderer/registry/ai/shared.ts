@@ -48,6 +48,30 @@ export function disposeLiveDetectNode(nodeId: string): void {
   }
 }
 
+// Requests to an AI Endpoint (7.9), one per node: aborted on Stop and delete, or when no answer comes.
+const endpointAborts = new Map<string, AbortController>()
+export const ENDPOINT_TIMEOUT_MS = 120_000
+
+/** Runs a node's request to an AI Endpoint with a signal that Stop, delete or the timeout aborts. */
+export function endpointRequest<T>(nodeId: string, run: (signal: AbortSignal) => Promise<T>, ms = ENDPOINT_TIMEOUT_MS): Promise<T> {
+  endpointAborts.get(nodeId)?.abort()
+  const c = new AbortController()
+  endpointAborts.set(nodeId, c)
+  const timer = setTimeout(() => c.abort(new Error(`no answer from the endpoint in ${Math.round(ms / 1000)} s`)), ms)
+  return run(c.signal).finally(() => {
+    clearTimeout(timer)
+    if (endpointAborts.get(nodeId) === c) endpointAborts.delete(nodeId)
+  })
+}
+
+function abortEndpoint(nodeId?: string): void {
+  for (const [id, c] of endpointAborts) {
+    if (nodeId !== undefined && id !== nodeId) continue
+    c.abort()
+    endpointAborts.delete(id)
+  }
+}
+
 // Check if a node has been disposed (for use in async callbacks)
 export function isNodeDisposed(nodeId: string): boolean {
   return disposedNodes.has(nodeId)
@@ -136,6 +160,8 @@ export function runModelInference<T>(
     shouldRun: boolean
     /** Overrides the default 'Model not loaded…' error text (e.g. a task-specific hint). */
     notLoadedMessage?: string
+    /** The node runs on an AI Endpoint (7.9), not a model in the tab: no local model to wait for. */
+    remote?: boolean
   },
 ): InferenceOutcome<T> {
   const nodeId = ctx.nodeId
@@ -159,7 +185,7 @@ export function runModelInference<T>(
   // Model isn't ready. Distinguish two cases (per §3): a model actively downloading
   // (e.g. from the Model Manager) is a transient — show the spinner, no error; an
   // unloaded model is a needs-user-action error (matches the prior `_error`).
-  if (!aiInference.isModelLoaded(opts.task, modelId)) {
+  if (!opts.remote && !aiInference.isModelLoaded(opts.task, modelId)) {
     reportModelNeed(nodeId, opts.task, modelId)
     const downloading = aiInference.getModelInfo(opts.task, modelId)?.state === 'loading'
     emit(downloading, downloading ? null : (opts.notLoadedMessage ?? 'Model not loaded. Open AI Model Manager to load.'))
@@ -402,10 +428,12 @@ export function imageForInference(
   /** This frame's triggerFired() result — a press that lands before the model is loaded is
    *  re-queued (the same `_trigQueued` flag triggerFired drains) instead of being lost. */
   fired = false,
+  /** On an AI Endpoint: no local model to wait for. */
+  remote = false,
 ): ImageData | null {
   if (!due || !imageInput) return null
   if (pendingOperations.has(ctx.nodeId)) return null
-  if (!aiInference.isModelLoaded(task, ctx.controls.get('model') as string | undefined)) {
+  if (!remote && !aiInference.isModelLoaded(task, ctx.controls.get('model') as string | undefined)) {
     if (fired) nodeCache.set(`${ctx.nodeId}:_trigQueued`, true)
     return null
   }
@@ -994,6 +1022,8 @@ export function disposeAudioClassifierNode(nodeId: string): void {
 export interface TTSState {
   lastText: string
   lastTriggerHigh: boolean
+  /** Stop was high last frame (Stop acts on its rising edge). */
+  lastStopHigh?: boolean
   speaking: boolean
   utterance: SpeechSynthesisUtterance | null
 }
@@ -1023,6 +1053,7 @@ export function disposeAINode(nodeId: string): void {
   const keys = Array.from(nodeCache.keys()).filter(k => k.startsWith(nodeId))
   keys.forEach(k => nodeCache.delete(k))
   pendingOperations.delete(nodeId)
+  abortEndpoint(nodeId)
 
   // Disconnect STT audio service before deleting
   const stt = sttState.get(nodeId)
@@ -1095,6 +1126,7 @@ export function disposeAllAINodes(): void {
 
   nodeCache.clear()
   pendingOperations.clear()
+  abortEndpoint()
   sttState.clear()
   audioClassifierState.clear()
 }

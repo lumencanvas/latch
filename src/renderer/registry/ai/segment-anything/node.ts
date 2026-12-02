@@ -95,9 +95,12 @@ export const segmentAnythingExecutor: NodeExecutorFn = (ctx: ExecutionContext) =
   const point = `${x.toFixed(3)},${y.toFixed(3)}`
   const pointMoved = point !== lastPoint
   if (!pendingOperations.has(ctx.nodeId) && liveRunDue(ctx.nodeId, imageDue || pointMoved, ctx.deltaTime)) {
-    const imageData = convertToImageData(source)
+    // A moved point alone decodes against the picture that was encoded (and cuts that one out).
+    const encoded = getCached<ImageData | null>(`${ctx.nodeId}:encoded`, null)
+    const reuse = !imageDue && !!encoded
+    const imageData = reuse ? encoded : convertToImageData(source)
     if (imageData) {
-      const reuse = !imageDue
+      if (!reuse) setCached(`${ctx.nodeId}:encoded`, imageData)
       if (imageDue) setCached(`${ctx.nodeId}:lastFrame`, ctx.frameCount)
       setCached(`${ctx.nodeId}:point`, point)
       liveRunStarted(ctx.nodeId)
@@ -105,7 +108,7 @@ export const segmentAnythingExecutor: NodeExecutorFn = (ctx: ExecutionContext) =
       const op = (async () => {
         try {
           // The worker gets a copy: its pixels are transferred (zero-copy) and the original is kept for the cut-out.
-          const res = await aiInference.segment(new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height), [{ x, y, label: 1 }], { modelId: model, reuseEmbedding: reuse })
+          const res = await aiInference.segment(new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height), [{ x, y, label: 1 }], { modelId: model, reuseEmbedding: reuse, key: ctx.nodeId })
           liveRunFinished(ctx.nodeId, performance.now() - startedAt)
           if (isNodeDisposed(ctx.nodeId)) return
           setCached(`${ctx.nodeId}:result`, { res, image: imageData })

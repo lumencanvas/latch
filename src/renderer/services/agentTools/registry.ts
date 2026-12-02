@@ -116,6 +116,15 @@ function normalize(raw: unknown): ToolResult {
   return result
 }
 
+/** A node's data (less its embedded definition, which never changes) and position, one string per id. */
+function nodeFingerprints(nodes: ReadonlyArray<{ id: string; data?: Record<string, unknown>; position?: unknown }>): Map<string, string> {
+  return new Map(nodes.map((n) => {
+    const { definition: _def, ...data } = n.data ?? {}
+    void _def
+    return [n.id, JSON.stringify([data, n.position ?? null])]
+  }))
+}
+
 export class AgentToolRegistry {
   private tools = new Map<string, AgentTool>()
   private queue: Promise<unknown> = Promise.resolve()
@@ -125,6 +134,8 @@ export class AgentToolRegistry {
   private env: ToolEnv = {}
   /** The running tool's own promise, which can outlive a timeout. */
   private settling: Promise<unknown> = Promise.resolve()
+  /** What the last call created or changed, for its activity entry (set by `execute`). */
+  private lastTouched: { flowId: string; nodeIds: string[] } | null = null
 
   register(...tools: AgentTool<never>[]) {
     for (const t of tools) {
@@ -161,7 +172,10 @@ export class AgentToolRegistry {
     const args = truncateJSON(input)
 
     const finish = (result: ToolResult, error?: string): ToolResult => {
+      const touched = this.lastTouched
+      this.lastTouched = null
       agent.record({
+        ...(touched?.nodeIds.length ? { nodeIds: touched.nodeIds, flowId: touched.flowId } : {}),
         ts: Date.now(),
         tool: name,
         title: tool?.title ?? name,
@@ -226,6 +240,11 @@ export class AgentToolRegistry {
     if (opts.signal?.aborted) throw new ToolError('Cancelled by the agent.')
 
     const mutating = isMutating(tool.tier)
+    this.lastTouched = null
+    // Each node as it was (data and place), to find what the call created or changed: they glow on
+    // the canvas and the activity entry can show them (WebMCP phase 4, visual attribution).
+    let before: Map<string, string> | null = null
+    const beforeFlowId = flows.activeFlow?.id
     let checkpoint: { flowId: string; snap: ReturnType<typeof createSnapshot> } | null = null
     if (mutating) {
       // A person's in-flight slider burst commits as its own undo step first.
@@ -233,6 +252,8 @@ export class AgentToolRegistry {
       const flow = flows.activeFlow
       if (flow && tool.tier === 'edit' && tool.touchesGraph !== false) {
         if (flow.nodes.length > MAX_FLOW_NODES) throw new ToolError(`This flow has over ${MAX_FLOW_NODES} nodes; agents can't edit it.`)
+        // Only graph edits: a run-tier call (Play) lets the engine write to nodes, which isn't the agent's.
+        before = nodeFingerprints(flow.nodes)
         // Snapshot now, keep it only if the call changes the flow (see below).
         if (!agent.hasCheckpoint(flow.id)) checkpoint = { flowId: flow.id, snap: createSnapshot(flow.nodes, flow.edges) }
       }
@@ -254,6 +275,15 @@ export class AgentToolRegistry {
       const result = normalize(raw)
       if (mutating && !result.isError) {
         agent.noteChange()
+        const now = flows.activeFlow
+        if (before && now && now.id === beforeFlowId) {
+          const after = nodeFingerprints(now.nodes)
+          const nodeIds = [...after].filter(([id, fp]) => before.get(id) !== fp).map(([id]) => id)
+          if (nodeIds.length) {
+            this.lastTouched = { flowId: now.id, nodeIds }
+            agent.markTouched(nodeIds)
+          }
+        }
         const flow = checkpoint && flows.getFlowById(checkpoint.flowId)
         if (checkpoint && flow && JSON.stringify([flow.nodes, flow.edges]) !== JSON.stringify([checkpoint.snap.nodes, checkpoint.snap.edges])) {
           agent.checkpoint(checkpoint.flowId, checkpoint.snap)

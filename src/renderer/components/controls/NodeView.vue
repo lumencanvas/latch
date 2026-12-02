@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SampleKind } from '@/services/assets/samples'
 /**
  * NodeView — the single interpreter for the declarative `ui` schema (Phase 3 bullet 2). Renders a
  * node's `ui.rows` on either surface, evaluating the same `when` as everything else and delegating
@@ -23,6 +24,7 @@ import WaveformEditor, { type WaveformData } from '@/components/controls/Wavefor
 import XYPad, { type XYValue } from '@/components/controls/XYPad.vue'
 import TrackListEditor from '@/components/controls/TrackListEditor.vue'
 import { useFlowsStore } from '@/stores/flows'
+import { useUIStore } from '@/stores/ui'
 import { normalizeTracks, trackPorts, type Track } from '@/services/audio/workstation/tracks'
 
 const props = defineProps<{
@@ -83,14 +85,29 @@ function imageSrc(w: UIWidget): string | null {
 
 const controlContext = computed(() => (props.surface === 'node' ? 'canvas' : 'panel'))
 
-/** The rows visible on this surface (schema-level `surfaces` gate). */
+/** The rows visible on this surface (the schema's `surfaces`, then each row's). */
 const rows = computed(() => {
   const ui = props.definition.ui
   if (!ui) return []
   const surfaces = ui.surfaces ?? ['node', 'panel']
   if (!surfaces.includes(props.surface)) return []
-  return ui.rows
+  return ui.rows.filter((r) => !r.surfaces || r.surfaces.includes(props.surface))
 })
+
+// The Properties panel's "expose to Control Panel", for the widgets bound to a control (auto-layout
+// nodes have it on every control; a `ui` node lost it when its panel became this view).
+const uiStore = useUIStore()
+function exposable(w: UIWidget): boolean {
+  // Values a Control Panel widget can hold (primitives and knobs), not editors of whole structures.
+  return props.surface === 'panel' && !!props.nodeId && w.source !== 'output' && (PRIMITIVES.has(w.type) || w.type === 'knob') && !!controlFor(w.bind)
+}
+function isExposed(w: UIWidget): boolean {
+  return uiStore.isControlExposed(props.nodeId, w.bind)
+}
+function toggleExposed(w: UIWidget): void {
+  if (isExposed(w)) uiStore.unexposeControl(props.nodeId, w.bind)
+  else uiStore.exposeControl(props.nodeId, w.bind, w.label ?? controlFor(w.bind)?.label ?? w.bind)
+}
 
 function controlFor(bind: string): ControlDefinition | undefined {
   return props.definition.controls.find((c) => c.id === bind)
@@ -138,6 +155,13 @@ function connectionValue(w: UIWidget): string | undefined {
   const v = props.values[w.bind]
   return typeof v === 'string' ? v : undefined
 }
+/** The samples (S1) an asset widget offers, from its `samples` prop. */
+function sampleKind(w: UIWidget): SampleKind | undefined {
+  // The widget's own prop, else the bound control's (one place to say it, both surfaces show it).
+  const own = str(w, 'samples', '') || (controlFor(w.bind)?.props?.samples as string | undefined)
+  return (own || undefined) as SampleKind | undefined
+}
+
 function assetType(w: UIWidget): 'image' | 'video' | 'audio' | 'all' {
   const t = str(w, 'assetType', 'all')
   return t === 'image' || t === 'video' || t === 'audio' ? t : 'all'
@@ -312,6 +336,18 @@ function onTracks(w: UIWidget, list: Track[]): void {
               v-if="w.label && w.type !== 'button'"
               class="nv-label"
             >{{ w.label }}</label>
+            <button
+              v-if="exposable(w)"
+              type="button"
+              class="nv-expose"
+              :class="{ active: isExposed(w) }"
+              :aria-pressed="isExposed(w)"
+              :title="isExposed(w) ? 'Remove from Control Panel' : 'Expose to Control Panel'"
+              :aria-label="`${isExposed(w) ? 'Remove' : 'Expose'} ${w.label ?? w.bind} ${isExposed(w) ? 'from' : 'to'} the Control Panel`"
+              @click="toggleExposed(w)"
+            >
+              {{ isExposed(w) ? '✓' : '+' }}
+            </button>
 
             <!-- Primitives → reuse <ControlRenderer> -->
             <ControlRenderer
@@ -338,6 +374,7 @@ function onTracks(w: UIWidget, list: Track[]): void {
               v-else-if="w.type === 'asset'"
               :model-value="assetValue(w)"
               :asset-type="assetType(w)"
+              :samples="sampleKind(w)"
               @update:model-value="(v) => emit('update', w.bind, v)"
             />
 
@@ -469,11 +506,49 @@ function onTracks(w: UIWidget, list: Track[]): void {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  min-width: 0;
+}
+
+.nv-panel .nv-widget > :not(.nv-label):not(.nv-expose) {
+  min-width: 0;
 }
 
 /* A button's message or error goes on the line below it. */
 .nv-widget:has(> .nv-button) {
   flex-wrap: wrap;
+}
+
+/* After the control, at the row's end, so it never pushes the control out of the panel. */
+.nv-expose {
+  order: 99;
+  flex-shrink: 0;
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  line-height: 16px;
+  font-size: 11px;
+  background: var(--color-neutral-100);
+  border: 1px solid var(--color-neutral-200);
+  border-radius: var(--radius-xs);
+  color: var(--color-neutral-500);
+  cursor: pointer;
+}
+
+.nv-expose:hover {
+  background: var(--color-neutral-200);
+  color: var(--color-neutral-700);
+}
+
+.nv-expose.active {
+  background: var(--color-primary-500);
+  border-color: var(--color-primary-500);
+  color: white;
+}
+
+.nv-expose:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 2px;
 }
 
 .nv-row-label,

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { markRaw, type Raw } from 'vue'
 import type { AgentMode, AuditEntry, ToolTier } from '@/services/agentTools/types'
-import type { FlowSnapshot } from './history'
+import { useHistoryStore, type FlowSnapshot } from './history'
 
 /**
  * AI agent access for this tab: the mode the person chose, whether the desktop relay is on,
@@ -15,6 +15,10 @@ import type { FlowSnapshot } from './history'
 const MODE_KEY = 'latch.agent.mode'
 const RELAY_KEY = 'latch.agent.relay'
 const AUDIT_MAX = 200
+/** Undo steps kept: more while agents may edit, so their calls don't push the person's out (WebMCP phase 4). */
+export const HISTORY_STEPS = { person: 20, agentSession: 100 } as const
+/** How long a node an agent changed glows on the canvas. */
+export const TOUCH_GLOW_MS = 4000
 const MODES: AgentMode[] = ['off', 'read', 'ask', 'edit']
 
 function readSession(key: string): string | null {
@@ -47,9 +51,13 @@ interface AgentState {
   /** The relay widget's state, as far as the page can tell. */
   relayStatus: 'off' | 'connecting' | 'on' | 'error'
   relayError: string | null
+  /** Nodes an agent just created or changed: they glow briefly (never saved). */
+  touched: Set<string>
 }
 
 let nextAuditId = 1
+/** Each node's latest glow (a newer touch outlives an older timer). */
+const glowGen = new Map<string, number>()
 
 export const useAgentStore = defineStore('agent', {
   state: (): AgentState => ({
@@ -63,6 +71,7 @@ export const useAgentStore = defineStore('agent', {
     runtime: null,
     relayStatus: 'off',
     relayError: null,
+    touched: new Set(),
   }),
 
   getters: {
@@ -76,6 +85,7 @@ export const useAgentStore = defineStore('agent', {
       if (!MODES.includes(mode)) return
       this.mode = mode
       writeSession(MODE_KEY, mode === 'off' ? null : mode)
+      this.applyHistoryDepth()
       if (mode === 'off') {
         this.endSession()
       }
@@ -101,6 +111,33 @@ export const useAgentStore = defineStore('agent', {
 
     noteChange() {
       this.changeCount++
+    },
+
+    /** Undo depth for the mode (also for a mode restored after a reload: the agent menu calls it on mount). */
+    applyHistoryDepth() {
+      useHistoryStore().maxHistorySize = this.mode === 'edit' || this.mode === 'ask' ? HISTORY_STEPS.agentSession : HISTORY_STEPS.person
+    },
+
+    /**
+     * Make nodes glow for a moment: an agent just created or changed them (or Show). Touched again,
+     * a node glows afresh: its class comes off for a frame so the animation restarts, and only its
+     * latest timer ends it.
+     */
+    markTouched(nodeIds: readonly string[]) {
+      const ids = [...nodeIds]
+      for (const id of ids) {
+        this.touched.delete(id)
+        const gen = (glowGen.get(id) ?? 0) + 1
+        glowGen.set(id, gen)
+        setTimeout(() => {
+          if (glowGen.get(id) !== gen) return
+          this.touched.delete(id)
+          glowGen.delete(id)
+        }, TOUCH_GLOW_MS)
+      }
+      const add = () => { for (const id of ids) this.touched.add(id) }
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(add)
+      else add()
     },
 
     /** Keep the first pre-agent snapshot of a flow (later ones would lose the person's version). */

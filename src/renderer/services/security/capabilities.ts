@@ -32,7 +32,17 @@ const HARDWARE_LABEL: Record<string, string> = {
   midi: 'access MIDI devices',
   bluetooth: 'access Bluetooth devices',
   webgpu: 'use the GPU (WebGPU)',
-  camera: 'access your camera',
+  // `camera` is media capture (getUserMedia): Audio Input declares it for the microphone.
+  camera: 'access your camera or microphone',
+  deviceMotion: "read your device's motion sensors",
+  screenCapture: 'capture your screen',
+  windowManagement: 'place windows on your screens',
+  webHid: 'access HID devices (such as a Stream Deck)',
+  webXr: 'use a VR or AR headset',
+  fileSystemAccess: 'read or write files you choose',
+  mediaRecorder: 'record video or audio',
+  wakeLock: 'keep your screen awake',
+  geolocation: 'know your location',
 }
 
 /** Structured capability lists a node declares — the raw material for disclosure. */

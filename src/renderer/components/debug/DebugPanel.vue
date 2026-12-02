@@ -11,6 +11,7 @@ import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
+import PerformanceSection from './PerformanceSection.vue'
 
 const runtimeStore = useRuntimeStore()
 const flowsStore = useFlowsStore()
@@ -222,6 +223,8 @@ const warnCount = computed(() => {
         <span>{{ errorCount }}</span>
       </div>
     </div>
+
+    <PerformanceSection />
 
     <!-- Console Messages -->
     <div class="section">

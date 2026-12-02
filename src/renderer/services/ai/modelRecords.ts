@@ -68,7 +68,7 @@ export function commercialOf(licence: string | undefined): boolean | 'unknown' {
   if (!l) return 'unknown'
   if (/research|non-?commercial|cc-by-nc|agpl/.test(l)) return false
   if (/lfm/.test(l)) return 'unknown' // allowed below a revenue threshold: read the licence
-  if (/apache|mit|bsd|llama|gemma|openrail|cc-by(?!-nc)/.test(l)) return true
+  if (/apache|mit|bsd|llama|gemma|deepseek|openrail|cc-by(?!-nc)/.test(l)) return true // DeepSeek Model License: commercial use allowed, with use restrictions
   return 'unknown'
 }
 
@@ -78,7 +78,7 @@ export function licenceBadge(licence: string | undefined): string | null {
   if (/research|non-?commercial|cc-by-nc/.test(l)) return 'non-commercial'
   if (/lfm/.test(l)) return 'commercial use limited'
   if (/agpl|gpl/.test(l)) return 'copyleft'
-  if (/llama|gemma/.test(l)) return 'terms apply'
+  if (/llama|gemma|deepseek/.test(l)) return 'terms apply'
   return null
 }
 

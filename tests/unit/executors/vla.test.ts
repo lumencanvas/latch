@@ -38,7 +38,8 @@ describe('vlaNode definition', () => {
     // '' = the task default (SmolVLM-256M unless changed in AI Models).
     expect(model?.default).toBe('')
     expect(options[0].label).toMatch(/SmolVLM-256M/)
-    expect(options.slice(1).every((o) => /SmolVLM|LFM2-VL/.test(o.value))).toBe(true)
+    expect(options.slice(1).every((o) => /SmolVLM|LFM2-VL|Qwen3\.5|gemma-4|Janus/.test(o.value))).toBe(true)
+    expect(options.map((o) => o.value)).toEqual(expect.arrayContaining(['onnx-community/Qwen3.5-0.8B-ONNX-OPT', 'onnx-community/Qwen3.5-2B-ONNX', 'onnx-community/gemma-4-E2B-it-ONNX', 'onnx-community/Janus-Pro-1B-ONNX']))
   })
 })
 

@@ -16,6 +16,8 @@ import { resolveNodeRequirement } from '@/utils/platform'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useUIStore } from '@/stores/ui'
+import { useAgentStore } from '@/stores/agent'
+import { formatMs } from '@/services/perf/nodeCosts'
 import { formatPortValue } from '@/utils/formatPortValue'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { getExecutionEngine } from '@/engine/ExecutionEngine'
@@ -25,6 +27,8 @@ import EasingPreview from '@/components/preview/EasingPreview.vue'
 import EuclideanPreview from '@/components/preview/EuclideanPreview.vue'
 import NoisePreview from '@/components/preview/NoisePreview.vue'
 import SpringPreview from '@/components/preview/SpringPreview.vue'
+import SubflowPreview from '@/components/preview/SubflowPreview.vue'
+import FilterResponsePreview from '@/components/preview/FilterResponsePreview.vue'
 
 /**
  * Node types that render a small live preview of their output in the node body
@@ -38,6 +42,10 @@ const NODE_PREVIEWS: Record<string, Component> = {
   euclidean: EuclideanPreview,
   noise: NoisePreview,
   spring: SpringPreview,
+  filter: FilterResponsePreview,
+  'svf-filter': FilterResponsePreview,
+  subflow: SubflowPreview,
+  replicator: SubflowPreview,
 }
 import NodeConnectionStatus from '@/components/connections/NodeConnectionStatus.vue'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
@@ -48,6 +56,9 @@ const flowsStore = useFlowsStore()
 const nodesStore = useNodesStore()
 const runtimeStore = useRuntimeStore()
 const uiStore = useUIStore()
+const agentStore = useAgentStore()
+/** An AI agent just created or changed this node: it glows for a moment (WebMCP phase 4). */
+const agentTouched = computed(() => agentStore.touched.has(props.id))
 const { recordParamEdit } = useFlowHistory()
 
 // Keyboard-wiring (Theme F inc 3): glow the exact source/target handle of an
@@ -75,6 +86,12 @@ const nodeError = computed<string | null>(
 // On-wire debugging: when the "show values" mode is on and the graph is running,
 // each output port shows its live value (from the same reactive runtime metrics).
 const showValuesActive = computed(() => uiStore.showPortValues && runtimeStore.isRunning)
+// The Performance view's "On nodes" (plan P1): this node's time per frame, when it's worth a look.
+const timingText = computed(() => {
+  if (!uiStore.showNodeTimings || !runtimeStore.isRunning) return null
+  const ms = runtimeStore.getNodeMetrics(props.id)?.executionTime ?? 0
+  return ms >= 0.5 ? formatMs(ms) : null
+})
 function portValue(portId: string): string {
   return formatPortValue(runtimeStore.getNodeMetrics(props.id)?.outputValues?.[portId])
 }
@@ -283,6 +300,9 @@ const hasInlineControls = computed(() => {
 const inlineControls = computed(() => {
   return controls.value.filter(c => {
     if (c.type === 'code') return false
+    // A control with an input port of the same id gives way to the wire (the wire wins in the
+    // executor), so it isn't shown while that port is wired: Subflow node parameters, Metalness…
+    if (wiredPorts.value.has(`in:${c.id}`)) return false
     const when = c.when ?? (c.visibleWhen ? { [c.visibleWhen.controlId]: c.visibleWhen.value } : undefined)
     return evaluateWhen(when, controlValues.value)
   })
@@ -413,6 +433,7 @@ function onLabelKeydown(e: KeyboardEvent) {
       'simple-node': isSimpleNode && !isCollapsed,
       'compact-node': isCompactNode && !isCollapsed,
       'has-preview': hasTextureOutput || !!nodePreview,
+      'agent-touched': agentTouched,
       'has-error': !!nodeError,
     }"
     :style="{
@@ -534,6 +555,11 @@ function onLabelKeydown(e: KeyboardEvent) {
           :size="12"
           class="loading-indicator"
         />
+        <span
+          v-if="timingText"
+          class="node-timing"
+          :title="`${timingText} per frame in this node's own step`"
+        >{{ timingText }}</span>
         <AlertTriangle
           v-if="nodeError"
           :size="12"
@@ -998,7 +1024,21 @@ function onLabelKeydown(e: KeyboardEvent) {
   padding-top: 0;
 }
 
-/* For collapsed nodes - show only header */
+/* The Performance view's per-node time (Debug → Performance → On nodes). */
+.node-timing {
+  flex-shrink: 0;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 14px;
+  color: var(--color-warning-ink);
+  background: var(--color-warning-100);
+  border-radius: var(--radius-xs);
+}
+
+/* For collapsed nodes - show only header. The port-count min-height on .base-node is for the
+   expanded body: collapsed, the handles stack on the header, so it would leave an empty box. */
+.base-node.collapsed,
 .base-node.collapsed .node-content {
   min-height: auto;
 }
@@ -1158,5 +1198,22 @@ function onLabelKeydown(e: KeyboardEvent) {
   right: calc(var(--node-port-size, 10px) / -2) !important;
   top: 50% !important;
   transform: translateY(-50%) !important;
+}
+
+/* An AI agent just made or changed this node (WebMCP phase 4): a ring that fades. */
+.base-node.agent-touched {
+  animation: agent-touch 4s ease-out;
+}
+
+@keyframes agent-touch {
+  0%, 30% { box-shadow: 0 0 0 3px var(--color-primary-400), 0 0 14px var(--color-primary-400); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .base-node.agent-touched {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--color-primary-400);
+  }
 }
 </style>

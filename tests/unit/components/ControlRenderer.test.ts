@@ -30,14 +30,26 @@ describe('ControlRenderer', () => {
     expect(w.emitted('update')?.at(-1)).toEqual([false])
   })
 
-  it('number: binds min/max, emits parseFloat||0 on input, clamps on blur', async () => {
-    const w = render({ id: 'n', type: 'number', props: { min: 0, max: 10 } }, 5)
+  it('number: binds min/max, left empty goes back to unset (its default) on blur, clamps on blur', async () => {
+    const w = render({ id: 'n', type: 'number', props: { min: 0, max: 10 }, default: 4 }, 5)
     const input = w.get('input[type="number"]')
+    const el = input.element as HTMLInputElement
     expect(input.attributes('min')).toBe('0')
     expect(input.attributes('max')).toBe('10')
-    ;(input.element as HTMLInputElement).value = '' // empty → parseFloat('')||0 = 0
+    el.value = '' // emptied while typing: nothing yet, so the field isn't refilled mid-edit
     await input.trigger('input')
-    expect(w.emitted('update')?.at(-1)).toEqual([0])
+    expect(w.emitted('update')).toBeUndefined()
+    await input.trigger('blur') // left empty → undefined: the control's default applies
+    expect(w.emitted('update')?.at(-1)).toEqual([undefined])
+    await w.setProps({ modelValue: 4 }) // the parent resolves it to the default…
+    expect(el.value).toBe('4') // …and the field shows it
+    el.value = ''
+    await input.trigger('blur') // already at the default: the field still shows it again
+    await w.vm.$nextTick()
+    expect(el.value).toBe('4')
+    ;(input.element as HTMLInputElement).value = '3x' // a typed number still reads as before
+    await input.trigger('input')
+    expect(w.emitted('update')?.at(-1)).toEqual([3])
     ;(input.element as HTMLInputElement).value = '99'
     await input.trigger('blur') // clamps to max
     expect(w.emitted('update')?.at(-1)).toEqual([10])
@@ -221,5 +233,12 @@ describe('ControlRenderer number drag-to-scrub', () => {
     } finally {
       window.removeEventListener = orig
     }
+  })
+
+  it('number: no value shows blank with its placeholder (a Subflow parameter left to the inner node)', () => {
+    const w = render({ id: 'p', type: 'number', props: { placeholder: "inner node's own" } }, undefined)
+    const input = w.get('input[type="number"]')
+    expect((input.element as HTMLInputElement).value).toBe('')
+    expect(input.attributes('placeholder')).toBe("inner node's own")
   })
 })

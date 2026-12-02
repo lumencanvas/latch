@@ -102,7 +102,7 @@ export const useHistoryStore = defineStore('history', {
 
       // Trim if exceeds max size
       if (undoStack.length > this.maxHistorySize) {
-        undoStack.shift()
+        undoStack.splice(0, undoStack.length - this.maxHistorySize) // also after the limit drops
       }
 
       // Clear redo stack on new change

@@ -28,6 +28,11 @@ export interface FlowSnippet {
   requires?: SnippetRequirement[]
   /** One line of setup the flow can't do for itself (e.g. pick a saved connection). */
   setup?: string
+  /**
+   * "Start here" examples: what to try once it's on the canvas (roadmap decision 14, the cheap form
+   * of a tutorial), shown in a card beside the flow until closed. Name controls by their labels.
+   */
+  steps?: string[]
   relatedNodes: string[]
   nodes: Array<{
     id: string
@@ -69,6 +74,12 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'An LFO, mapped to an angle, slowly turns a kaleidoscope over a plasma shader — modulation in five nodes',
     category: 'timing',
     persona: 'Start here',
+    steps: [
+      'Press Play at the top: the kaleidoscope turns.',
+      'On the LFO, raise Frequency (Hz): it turns faster.',
+      'Try another number of Segments on the Kaleidoscope FX, or another Preset on the Shader.',
+      'Drag from an output dot to an input dot to add a wire of your own.',
+    ],
     relatedNodes: ['lfo', 'map-range', 'shader', 'image-fx-kaleidoscope', 'main-output', 'monitor'],
     nodes: [
       { id: 'sn-1', type: 'shader', position: { x: 0, y: 0 }, data: { preset: 'plasma' } },
@@ -92,6 +103,10 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Watch a low-frequency oscillator sweep on a live scope — the basis of modulation',
     category: 'timing',
     persona: 'Start here',
+    steps: [
+      "Press Play: the Oscilloscope draws the LFO's wave.",
+      "Change the LFO's Waveform and Frequency (Hz) and watch the shape change.",
+    ],
     relatedNodes: ['lfo', 'oscilloscope'],
     nodes: [
       { id: 'sn-1', type: 'lfo', position: { x: 0, y: 0 }, data: { frequency: 0.5, waveform: 'sine' } },
@@ -107,6 +122,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'A Ramp climbs 0 to 1 every two seconds; an Edge fires each time it passes 0.9, and a Counter counts the laps',
     category: 'logic',
     persona: 'Start here',
+    steps: [
+      'Press Play: the Ramp climbs from 0 to 1, and Laps counts each time it passes 0.9.',
+      "Set the Ramp's Rate (Hz) to 2: the laps come four times as fast.",
+      "Change the Edge's Threshold and see when it fires.",
+    ],
     relatedNodes: ['ramp', 'edge', 'counter', 'monitor'],
     nodes: [
       { id: 'sn-1', type: 'ramp', position: { x: 0, y: 0 }, data: { mode: 'loop', rate: 0.5 } },
@@ -128,6 +148,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Drag the slider: a Compare decides whether the Switch passes the value or a fallback 0',
     category: 'logic',
     persona: 'Start here',
+    steps: [
+      'Press Play, then drag the Slider above and below 0.5.',
+      "The monitor shows the value while it's 0.5 or more, and 0 below.",
+      "Change the Compare's Op or B to move the line.",
+    ],
     relatedNodes: ['slider', 'compare', 'switch', 'constant', 'monitor'],
     nodes: [
       { id: 'sn-1', type: 'slider', position: { x: 0, y: 0 }, data: { value: 0.7 } },
@@ -463,6 +488,137 @@ export const flowSnippets: FlowSnippet[] = [
       { id: 'se-3', source: 'sn-3', sourceHandle: 'scene', target: 'sn-5', targetHandle: 'scene' },
       { id: 'se-4', source: 'sn-4', sourceHandle: 'camera', target: 'sn-5', targetHandle: 'camera' },
       { id: 'se-5', source: 'sn-5', sourceHandle: 'texture', target: 'sn-6', targetHandle: 'texture' },
+    ],
+  },
+  {
+    id: 'reach-for-the-ball',
+    name: 'Reach for the Ball',
+    description: 'Boxy, a little character, watches a ball drift in front of it and reaches out to touch it: an avatar brought to life with no animation files',
+    category: 'characters',
+    persona: '3D & games',
+    relatedNodes: ['avatar', 'avatar-presence', 'look-at', 'reach', 'sphere-3d', 'lfo', 'constant'],
+    nodes: [
+      { id: 'sn-1', type: 'avatar', position: { x: 0, y: 0 }, data: { url: '/samples/avatar-demo.vrm' } },
+      { id: 'sn-2', type: 'avatar-presence', position: { x: 320, y: 0 }, data: { look: false } },
+      { id: 'sn-3', type: 'look-at', position: { x: 640, y: 0 }, data: {} },
+      { id: 'sn-4', type: 'reach', position: { x: 960, y: 0 }, data: { arm: 'right' } },
+      { id: 'sn-5', type: 'lfo', position: { x: 0, y: 460 }, data: { frequency: 0.2, amplitude: 0.15, offset: -0.35 } },
+      { id: 'sn-6', type: 'lfo', position: { x: 0, y: 680 }, data: { frequency: 0.2, amplitude: 0.12, offset: 1.3, phase: 0.25 } },
+      { id: 'sn-7', type: 'sphere-3d', position: { x: 320, y: 460 }, data: { radius: 0.05, color: '#ffcc33' } },
+      { id: 'sn-12', type: 'constant', position: { x: 0, y: 900 }, data: { value: 0.35 } },
+      { id: 'sn-8', type: 'scene-3d', position: { x: 1280, y: 0 }, data: { backgroundColor: '#14161c' } },
+      { id: 'sn-9', type: 'camera-3d', position: { x: 1280, y: 260 }, data: { mode: 'orbit', distance: 2.2, pitch: 5, autoRotate: 8, targetY: 1.15 } },
+      { id: 'sn-10', type: 'render-3d', position: { x: 1600, y: 0 }, data: {} },
+      { id: 'sn-11', type: 'main-output', position: { x: 1920, y: 0 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'object', target: 'sn-2', targetHandle: 'object' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'object', target: 'sn-3', targetHandle: 'object' },
+      { id: 'se-3', source: 'sn-3', sourceHandle: 'object', target: 'sn-4', targetHandle: 'object' },
+      { id: 'se-4', source: 'sn-5', sourceHandle: 'value', target: 'sn-7', targetHandle: 'posX' },
+      { id: 'se-5', source: 'sn-6', sourceHandle: 'value', target: 'sn-7', targetHandle: 'posY' },
+      { id: 'se-13', source: 'sn-12', sourceHandle: 'value', target: 'sn-7', targetHandle: 'posZ' },
+      { id: 'se-6', source: 'sn-7', sourceHandle: 'object', target: 'sn-3', targetHandle: 'target' },
+      { id: 'se-7', source: 'sn-7', sourceHandle: 'object', target: 'sn-4', targetHandle: 'target' },
+      { id: 'se-8', source: 'sn-4', sourceHandle: 'object', target: 'sn-8', targetHandle: 'objects' },
+      { id: 'se-9', source: 'sn-7', sourceHandle: 'object', target: 'sn-8', targetHandle: 'objects' },
+      { id: 'se-10', source: 'sn-8', sourceHandle: 'scene', target: 'sn-10', targetHandle: 'scene' },
+      { id: 'se-11', source: 'sn-9', sourceHandle: 'camera', target: 'sn-10', targetHandle: 'camera' },
+      { id: 'se-12', source: 'sn-10', sourceHandle: 'texture', target: 'sn-11', targetHandle: 'texture' },
+    ],
+  },
+  {
+    id: 'boxy-waves',
+    name: 'Boxy Waves',
+    description: 'A motion file played on an avatar: Boxy waves hello from a BVH made for LATCH, breathing and blinking as it goes; swap in any BVH, VMD, VRMA or Mixamo FBX',
+    category: 'characters',
+    persona: '3D & games',
+    relatedNodes: ['avatar', 'avatar-motion', 'avatar-presence', 'scene-3d'],
+    nodes: [
+      { id: 'sn-1', type: 'avatar', position: { x: 0, y: 0 }, data: { url: '/samples/avatar-demo.vrm' } },
+      { id: 'sn-2', type: 'avatar-motion', position: { x: 320, y: 0 }, data: { url: '/samples/wave.bvh' } },
+      { id: 'sn-3', type: 'avatar-presence', position: { x: 640, y: 0 }, data: { armsDown: false } },
+      { id: 'sn-4', type: 'scene-3d', position: { x: 960, y: 0 }, data: { backgroundColor: '#14161c' } },
+      { id: 'sn-5', type: 'camera-3d', position: { x: 960, y: 260 }, data: { mode: 'orbit', distance: 2.4, pitch: 5, autoRotate: 10, targetY: 1.15 } },
+      { id: 'sn-6', type: 'render-3d', position: { x: 1280, y: 0 }, data: {} },
+      { id: 'sn-7', type: 'main-output', position: { x: 1600, y: 0 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'object', target: 'sn-2', targetHandle: 'object' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'object', target: 'sn-3', targetHandle: 'object' },
+      { id: 'se-3', source: 'sn-3', sourceHandle: 'object', target: 'sn-4', targetHandle: 'objects' },
+      { id: 'se-4', source: 'sn-4', sourceHandle: 'scene', target: 'sn-6', targetHandle: 'scene' },
+      { id: 'se-5', source: 'sn-5', sourceHandle: 'camera', target: 'sn-6', targetHandle: 'camera' },
+      { id: 'se-6', source: 'sn-6', sourceHandle: 'texture', target: 'sn-7', targetHandle: 'texture' },
+    ],
+  },
+  {
+    id: 'talking-head',
+    name: 'Talking Head',
+    description: 'Type a line and Boxy says it, its mouth following every word the voice makes, blinking and breathing between: wire an AI chat\'s reply into the text for a character you can talk to',
+    category: 'characters',
+    persona: 'AI & voice',
+    relatedNodes: ['avatar', 'avatar-presence', 'lip-sync', 'bellows-speak', 'textbox', 'trigger'],
+    nodes: [
+      { id: 'sn-1', type: 'avatar', position: { x: 0, y: 0 }, data: { url: '/samples/avatar-demo.vrm' } },
+      { id: 'sn-2', type: 'avatar-presence', position: { x: 320, y: 0 }, data: { lookX: 0, lookY: 1.55, lookZ: 2 } },
+      { id: 'sn-3', type: 'lip-sync', position: { x: 640, y: 0 }, data: {} },
+      { id: 'sn-4', type: 'textbox', position: { x: 0, y: 460 }, data: { text: 'Hello! I am Boxy. Every word you give me, I say out loud, and my mouth follows the voice.' } },
+      { id: 'sn-5', type: 'trigger', position: { x: 0, y: 720 }, data: {} },
+      { id: 'sn-6', type: 'bellows-speak', position: { x: 320, y: 460 }, data: {} },
+      { id: 'sn-7', type: 'audio-output', position: { x: 640, y: 460 }, data: {} },
+      { id: 'sn-8', type: 'scene-3d', position: { x: 960, y: 0 }, data: { backgroundColor: '#14161c' } },
+      { id: 'sn-9', type: 'camera-3d', position: { x: 960, y: 260 }, data: { mode: 'orbit', distance: 0.9, pitch: 0, autoRotate: 0, targetY: 1.55 } },
+      { id: 'sn-10', type: 'render-3d', position: { x: 1280, y: 0 }, data: {} },
+      { id: 'sn-11', type: 'main-output', position: { x: 1600, y: 0 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'object', target: 'sn-2', targetHandle: 'object' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'object', target: 'sn-3', targetHandle: 'object' },
+      { id: 'se-3', source: 'sn-4', sourceHandle: 'text', target: 'sn-6', targetHandle: 'text' },
+      { id: 'se-4', source: 'sn-5', sourceHandle: 'trigger', target: 'sn-6', targetHandle: 'trigger' },
+      { id: 'se-5', source: 'sn-6', sourceHandle: 'audio', target: 'sn-3', targetHandle: 'audio' },
+      { id: 'se-6', source: 'sn-6', sourceHandle: 'audio', target: 'sn-7', targetHandle: 'audio' },
+      { id: 'se-7', source: 'sn-3', sourceHandle: 'object', target: 'sn-8', targetHandle: 'objects' },
+      { id: 'se-8', source: 'sn-8', sourceHandle: 'scene', target: 'sn-10', targetHandle: 'scene' },
+      { id: 'se-9', source: 'sn-9', sourceHandle: 'camera', target: 'sn-10', targetHandle: 'camera' },
+      { id: 'se-10', source: 'sn-10', sourceHandle: 'texture', target: 'sn-11', targetHandle: 'texture' },
+    ],
+  },
+  {
+    id: 'mirror-me',
+    name: 'Mirror Me',
+    description: 'Boxy copies you from the webcam: your body moves its body, and your smile, winks, mouth and head turns its face, VTuber style',
+    category: 'characters',
+    persona: 'Camera & tracking',
+    requires: ['camera'],
+    relatedNodes: ['webcam', 'mediapipe-pose', 'mediapipe-face', 'avatar-pose', 'avatar-face', 'avatar', 'avatar-presence'],
+    nodes: [
+      { id: 'sn-1', type: 'webcam', position: { x: 0, y: 520 }, data: {} },
+      { id: 'sn-2', type: 'mediapipe-face', position: { x: 320, y: 1100 }, data: {} },
+      { id: 'sn-10', type: 'mediapipe-pose', position: { x: 320, y: 420 }, data: {} },
+      { id: 'sn-3', type: 'avatar', position: { x: 0, y: 0 }, data: { url: '/samples/avatar-demo.vrm' } },
+      { id: 'sn-11', type: 'avatar-pose', position: { x: 320, y: 0 }, data: { head: false } },
+      { id: 'sn-4', type: 'avatar-presence', position: { x: 640, y: 0 }, data: { blink: false, look: false, armsDown: false } },
+      { id: 'sn-5', type: 'avatar-face', position: { x: 960, y: 0 }, data: {} },
+      { id: 'sn-6', type: 'scene-3d', position: { x: 1280, y: 0 }, data: { backgroundColor: '#14161c' } },
+      { id: 'sn-7', type: 'camera-3d', position: { x: 1280, y: 260 }, data: { mode: 'orbit', distance: 2.6, pitch: 0, autoRotate: 0, targetY: 1.05 } },
+      { id: 'sn-8', type: 'render-3d', position: { x: 1600, y: 0 }, data: {} },
+      { id: 'sn-9', type: 'main-output', position: { x: 1920, y: 0 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'video', target: 'sn-2', targetHandle: 'video' },
+      { id: 'se-10', source: 'sn-1', sourceHandle: 'video', target: 'sn-10', targetHandle: 'video' },
+      { id: 'se-2', source: 'sn-3', sourceHandle: 'object', target: 'sn-11', targetHandle: 'object' },
+      { id: 'se-11', source: 'sn-10', sourceHandle: 'worldLandmarks', target: 'sn-11', targetHandle: 'worldLandmarks' },
+      { id: 'se-12', source: 'sn-11', sourceHandle: 'object', target: 'sn-4', targetHandle: 'object' },
+      { id: 'se-3', source: 'sn-4', sourceHandle: 'object', target: 'sn-5', targetHandle: 'object' },
+      { id: 'se-4', source: 'sn-2', sourceHandle: 'blendshapes', target: 'sn-5', targetHandle: 'blendshapes' },
+      { id: 'se-5', source: 'sn-2', sourceHandle: 'headRotation', target: 'sn-5', targetHandle: 'headRotation' },
+      { id: 'se-6', source: 'sn-5', sourceHandle: 'object', target: 'sn-6', targetHandle: 'objects' },
+      { id: 'se-7', source: 'sn-6', sourceHandle: 'scene', target: 'sn-8', targetHandle: 'scene' },
+      { id: 'se-8', source: 'sn-7', sourceHandle: 'camera', target: 'sn-8', targetHandle: 'camera' },
+      { id: 'se-9', source: 'sn-8', sourceHandle: 'texture', target: 'sn-9', targetHandle: 'texture' },
     ],
   },
   {
@@ -972,6 +1128,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'The smallest flow that makes a sound: press Play, then click the Trigger button to pluck a kalimba',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play at the top.',
+      "Click the Trigger's button: the kalimba plays.",
+      'Pick another Preset on the Bellows Instrument and click again.',
+    ],
     relatedNodes: ['trigger', 'bellows-instrument', 'audio-output'],
     nodes: [
       { id: 'sn-1', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
@@ -989,6 +1150,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Play an electric piano from the on-screen keys (or your computer keyboard), with a little reverb',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play.',
+      'Click the on-screen keys, or play the letter keys of your computer keyboard.',
+      'Pick another Preset on the Bellows Instrument.',
+    ],
     relatedNodes: ['keyboard', 'bellows-instrument', 'bellows-reverb', 'audio-output'],
     nodes: [
       { id: 'sn-1', type: 'keyboard', position: { x: 0, y: 0 }, data: {} },
@@ -1010,6 +1176,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Type a sentence, click Speak, and a physically modelled voice says it out loud',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play.',
+      'Type a sentence into the Textbox.',
+      "Click the Trigger's button to hear it; try the Speed and Pitch on Bellows Speak.",
+    ],
     relatedNodes: ['textbox', 'trigger', 'bellows-speak', 'audio-output'],
     nodes: [
       { id: 'sn-1', type: 'textbox', position: { x: 0, y: 0 }, data: { text: 'Hello! I am a voice made of physics, running in your browser.' } },
@@ -1029,6 +1200,10 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'Talk, sing or clap and watch the sound as a spectrum and a waveform',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play, and allow the microphone when your browser asks.',
+      'Talk, sing or clap: the Equalizer shows the spectrum, the Oscilloscope the wave.',
+    ],
     requires: ['microphone'],
     relatedNodes: ['audio-input', 'equalizer', 'oscilloscope'],
     nodes: [
@@ -1047,6 +1222,11 @@ export const flowSnippets: FlowSnippet[] = [
     description: 'A melody that writes itself: a random walk through a scale plays a vibraphone through a tape echo, forever different',
     category: 'audio',
     persona: 'Start here',
+    steps: [
+      'Press Play: the melody starts by itself.',
+      "Change the Melody Walk's Scale or Root.",
+      "Speed it up or slow it down with the Metronome's BPM.",
+    ],
     relatedNodes: ['metronome', 'melody-walk', 'bellows-instrument', 'bellows-delay', 'audio-output'],
     nodes: [
       { id: 'sn-1', type: 'metronome', position: { x: 0, y: 0 }, data: { bpm: 100, subdivision: '1/2' } },

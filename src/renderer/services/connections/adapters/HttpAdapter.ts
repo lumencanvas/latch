@@ -12,6 +12,7 @@ import type {
   HttpEndpointTemplate,
   ConnectionTypeDefinition,
   SendOptions,
+  BaseConnectionConfig,
 } from '../types'
 
 export interface HttpRequestOptions {
@@ -31,6 +32,15 @@ export class HttpAdapterImpl extends BaseAdapter {
     this.httpConfig = config
     // HTTP doesn't buffer messages - each request is independent
     this.bufferEnabled = false
+  }
+
+  /**
+   * An edited connection (broker, URL, host, token…) applies from the next connect; the manager
+   * reconnects one that is up. Without this the adapter kept its first settings until a reload.
+   */
+  reconfigure(config: BaseConnectionConfig): void {
+    this.config = config
+    this.httpConfig = config as HttpConnectionConfig
   }
 
   protected async doConnect(): Promise<void> {

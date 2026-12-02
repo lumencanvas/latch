@@ -202,7 +202,7 @@ function routeAIWorkerMessage(data: unknown, ops: MessageOps): void {
  * until a caption finished. They get their own worker (same script), spawned on first use, so
  * depth, detection and the rest never queue behind a generation.
  */
-const GENERATIVE_TASKS = new Set(['text-generation', 'text2text-generation', 'image-text-to-text', 'image-to-text'])
+const GENERATIVE_TASKS = new Set(['text-generation', 'text2text-generation', 'image-text-to-text', 'image-to-text', 'text-to-image', 'stems', 'audio-to-midi'])
 
 class GenerativeLane extends WorkerFacade {
   protected createWorker(): Worker {
@@ -231,6 +231,9 @@ class GenerativeLane extends WorkerFacade {
     this.terminate(reason)
   }
 }
+
+/** A note found in audio: start and length in seconds, MIDI note, velocity 0–1, and the drum for a hit. */
+export interface TranscribedNote { t: number; dur: number; m: number; v: number; drum?: string }
 
 class AIInferenceService extends WorkerFacade {
   private generative = new GenerativeLane({ defaultTimeout: DEFAULT_REQUEST_TIMEOUT })
@@ -804,16 +807,53 @@ class AIInferenceService extends WorkerFacade {
    * include, 0 = exclude). `reuseEmbedding` skips the image encoder when the image hasn't changed
    * (moving the point on a still image is then cheap).
    */
+  /**
+   * Text to image (Janus-Pro): a 384×384 RGBA picture for a prompt. The first call downloads the
+   * model (about 2.4 GB), hence the long timeout; each picture takes seconds on a GPU.
+   */
+  async generateImage(
+    prompt: string,
+    modelId?: string,
+    onProgress?: ProgressCallback,
+  ): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
+    const model = modelId || this.getDefaultModel('text-to-image')
+    if (!this._loadedModels.has(`text-to-image:${model}`)) await this.loadModel('text-to-image', model)
+    // onProgress: 0–100 as the picture's image tokens are made.
+    return this.sendToWorker({ type: 'infer', task: 'text-to-image', model, method: 'generateImage', args: [prompt] }, onProgress, 600000)
+  }
+
   async segment(
     image: ImageData,
     points: Array<{ x: number; y: number; label?: number }>,
-    options: { modelId?: string; reuseEmbedding?: boolean } = {},
+    options: { modelId?: string; reuseEmbedding?: boolean; key?: string } = {},
   ): Promise<{ width: number; height: number; data: Uint8Array; score: number }> {
     const model = options.modelId || this.getDefaultModel('mask-generation')
     if (!this._loadedModels.has(`mask-generation:${model}`)) await this.loadModel('mask-generation', model)
     const imageData = this.imageToSerializable(image)
+    // `key` (the node's id): the worker's cached image embedding is reused only by its own node.
     return this.sendToWorker(
-      { type: 'infer', task: 'mask-generation', model, method: 'segment', args: [imageData, points, !!options.reuseEmbedding] },
+      { type: 'infer', task: 'mask-generation', model, method: 'segment', args: [imageData, points, !!options.reuseEmbedding, options.key] },
+      undefined,
+      300000,
+    )
+  }
+
+  /**
+   * Segment Everything (parity 7.4) on the same SlimSAM: a grid of point prompts, the masks
+   * filtered by SAM's scores and de-duplicated (`services/ai/segmentEverything.ts`). Returns a label
+   * map (0 = none, k + 1 = segments[k], largest first), each segment's whole mask as a bitset, and
+   * its score, area (0–1) and box (0–1, [x0, y0, x1, y1]). Sized to the picture that was encoded.
+   */
+  async segmentEverything(
+    image: ImageData,
+    options: { perSide: number; minScore: number; minArea: number; maxSegments: number; modelId?: string; reuseEmbedding?: boolean; key?: string },
+  ): Promise<{ width: number; height: number; labels: Uint8Array; masks: Uint8Array[]; segments: Array<{ score: number; area: number; box: [number, number, number, number] }> }> {
+    const model = options.modelId || this.getDefaultModel('mask-generation')
+    if (!this._loadedModels.has(`mask-generation:${model}`)) await this.loadModel('mask-generation', model)
+    const imageData = this.imageToSerializable(image)
+    const { perSide, minScore, minArea, maxSegments } = options
+    return this.sendToWorker(
+      { type: 'infer', task: 'mask-generation', model, method: 'segmentEverything', args: [imageData, { perSide, minScore, minArea, maxSegments }, !!options.reuseEmbedding, options.key] },
       undefined,
       300000,
     )
@@ -871,6 +911,49 @@ class AIInferenceService extends WorkerFacade {
       method: 'transcribe',
       args: [audioData],
     })
+  }
+
+  /**
+   * Stems (plan 7.2): htdemucs splits a 44.1 kHz stereo mix into drums, bass, other and vocals, each
+   * [left, right]. `quality` "fast" (fp16 weights, 166 MB, 10 % overlap) or "best" (fp32, 316 MB,
+   * 40 %). onProgress: 0–50 downloading the model the first time, 50–100 separating. Runs in the
+   * generative lane, so YOLO and voice detection keep going meanwhile.
+   */
+  separateStems(left: Float32Array, right: Float32Array, quality: 'fast' | 'best', onProgress?: ProgressCallback, signal?: AbortSignal): Promise<Float32Array[][]> {
+    // The worker checks the token between segments: aborting stops the work, not only the wait.
+    const token = `stems-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    signal?.addEventListener('abort', () => {
+      this.sendToWorker({ type: 'infer', task: 'stems', method: 'cancelStems', args: [token] }).catch(() => {})
+    }, { once: true })
+    // An hour: the first run also downloads the model (166 or 316 MB).
+    return this.sendToWorker({ type: 'infer', task: 'stems', model: `htdemucs-${quality}`, method: 'separateStems', args: [left, right, quality, token] }, onProgress, 60 * 60 * 1000)
+  }
+
+  /**
+   * Audio to MIDI (plan 7.3): Basic Pitch notes and drum hits from mono audio at 22.05 kHz, the tempo
+   * (yours when `tempo` > 0, else found), and a .mid with a Notes and a Drums track. onProgress 0–90
+   * while listening for notes.
+   */
+  audioToMidi(
+    mono: Float32Array,
+    opts: { detail: 'tight' | 'normal' | 'loose'; melody: boolean; drums: boolean; tempo: number },
+    onProgress?: ProgressCallback,
+  ): Promise<{ notes: TranscribedNote[]; drums: TranscribedNote[]; bpm: number; midi: Uint8Array }> {
+    return this.sendToWorker({ type: 'infer', task: 'audio-to-midi', model: 'basic-pitch', method: 'audioToMidi', args: [mono, opts] }, onProgress, 10 * 60 * 1000)
+  }
+
+  /**
+   * Silero VAD: the speech probability of each 512-sample frame (16 kHz) in `frames`, for stream
+   * `key` (one per node: Silero carries its state between frames). The first call downloads the
+   * 2.2 MB model. `frames` is sent as is (and may be transferred): pass a copy you don't need.
+   */
+  vadProbs(key: string, frames: Float32Array): Promise<number[]> {
+    return this.sendToWorker<number[]>({ type: 'infer', task: 'vad', model: 'silero-vad-v5', method: 'vadProbs', args: [key, frames] }, undefined, 120000)
+  }
+
+  /** Free stream `key`'s Silero state. */
+  releaseVad(key: string): void {
+    this.sendToWorker({ type: 'infer', task: 'vad', model: 'silero-vad-v5', method: 'vadRelease', args: [key, null] }).catch(() => {})
   }
 
   async analyzeSentiment(

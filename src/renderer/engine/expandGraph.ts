@@ -24,6 +24,7 @@
  *
  * Pure: runs when the graph changes, never per frame; the same input gives the same output.
  */
+import { PARAM_PORT_TYPES } from '@/utils/subflowDefault'
 import type { Node, Edge } from '@vue-flow/core'
 
 export const SUBFLOW_INSTANCE_TYPE = 'subflow'
@@ -87,6 +88,28 @@ function expandError(subflowId: unknown, flow: SubflowSource | undefined, path: 
   return ''
 }
 
+/**
+ * Subflow node parameters (spec phase 6): the values set on an instance for its unwired input ports,
+ * keyed by the Subflow Input node that makes each port. Only the ones set (a value in the instance's
+ * data under the port's id).
+ */
+function instanceValues(n: Node, flow: { subflowInputs?: unknown }): Map<string, unknown> {
+  const out = new Map<string, unknown>()
+  const types = new Map((Array.isArray(flow.subflowInputs) ? flow.subflowInputs : []).map((p: { id?: unknown; type?: unknown }) => [p?.id, p?.type]))
+  for (const p of goodPorts(flow.subflowInputs)) {
+    // Only ports that have the control: a value left from when the port had another type isn't used.
+    if (!PARAM_PORT_TYPES.has(String(types.get(p.id) ?? ''))) continue
+    const v = n.data?.[p.id]
+    if (v !== undefined && v !== null && v !== '') out.set(p.nodeId, v)
+  }
+  return out
+}
+
+/** A Subflow Input copy carries its instance's value for the port (`_instanceValue`). */
+function withInstanceValue(m: Node, own: Map<string, unknown>): Node['data'] {
+  return m.data?.nodeType === 'subflow-input' && own.has(m.id) ? { ...m.data, _instanceValue: own.get(m.id) } : m.data
+}
+
 export function expandGraph(
   nodes: Node[],
   edges: Edge[],
@@ -132,10 +155,11 @@ export function expandGraph(
     const inner = expandGraph(flow.nodes, flow.edges, getSubflow, [...path, flow.id], budget)
     const q = (id: string) => `${n.id}/${id}`
     const innerIds = new Set<string>()
+    const own = instanceValues(n, flow)
     for (const m of inner.nodes) {
       const id = q(m.id)
       innerIds.add(id)
-      outNodes.push({ ...m, id })
+      outNodes.push({ ...m, id, data: withInstanceValue(m, own) })
       owner.set(id, n.id)
       origin.set(id, inner.origin.get(m.id) ?? { flowId: flow.id, nodeId: m.id })
     }
@@ -164,6 +188,7 @@ export function expandGraph(
     if (error || !flow) return
     const spread = n.data?.spread !== false
     const inPortNodes = new Set(goodPorts(flow.subflowInputs).map((p) => p.nodeId))
+    const own = instanceValues(n, flow)
     const ins = new Map<string, string[]>()
     for (let k = 0; k < count; k++) {
       const inner = expandGraph(flow.nodes, flow.edges, getSubflow, [...path, flow.id], budget)
@@ -172,7 +197,7 @@ export function expandGraph(
       for (const m of inner.nodes) {
         const id = q(m.id)
         ids.add(id)
-        let data = m.data
+        let data = withInstanceValue(m, own)
         if (data?.nodeType === COPY_INDEX_TYPE && data._copyIndex === undefined) data = { ...data, _copyIndex: k, _copyCount: count }
         if (spread && data?.nodeType === 'subflow-input' && inPortNodes.has(m.id)) data = { ...data, _spreadIndex: k }
         outNodes.push({ ...m, id, data })

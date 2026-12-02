@@ -138,7 +138,7 @@ const executor = (ctx: ExecutionContext) => {
     return typeof v === 'number' ? v : (v[0] ?? 0)
   })
   const master = Math.max(0, ctx.num('master', 1))
-  if (s.out.gain.value !== master) s.out.gain.value = master
+  setParam(s.out.gain, master)
 
   return new Map<string, unknown>([['audio', s.out], ['levels', levels]])
 }

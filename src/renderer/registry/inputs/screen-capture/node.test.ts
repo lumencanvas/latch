@@ -29,10 +29,11 @@ function fakeTrack(kind: string, label = '') {
 function fakeStream(withAudio = false) {
   const video = fakeTrack('video', 'Window: Notes')
   const audio = withAudio ? [fakeTrack('audio')] : []
-  return {
+  // A MediaStream to the DOM (happy-dom checks what goes into srcObject), with fake tracks.
+  return Object.setPrototypeOf({
     video, audio,
     getTracks: () => [video, ...audio], getVideoTracks: () => [video], getAudioTracks: () => audio,
-  }
+  }, MediaStream.prototype) as { video: typeof video; audio: typeof audio } & MediaStream
 }
 function stubDisplayMedia(impl: () => Promise<unknown>) {
   const getDisplayMedia = vi.fn(impl)

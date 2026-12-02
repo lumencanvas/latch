@@ -39,6 +39,7 @@ const TYPE_LABELS: Record<string, string> = {
   number: 'float',
   string: 'str',
   texture: 'tex',
+  buffer: 'buf',
   audio: 'audio',
   data: 'data',
   scene3d: 'scene',

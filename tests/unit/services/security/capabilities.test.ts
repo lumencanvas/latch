@@ -34,7 +34,7 @@ describe('capability disclosure', () => {
       models: [{ task: 'sentiment-analysis' }],
     })
     expect(lines).toContain('Use your MQTT connections')
-    expect(lines).toContain('Access your camera')
+    expect(lines).toContain('Access your camera or microphone')
     expect(lines).toContain('Access serial (USB) devices')
     expect(lines).toContain('Use the GPU (WebGPU)')
     expect(lines).toContain('Download and run the sentiment-analysis model')

@@ -173,6 +173,7 @@ Plays a Standard MIDI File (.mid): every note and controller in it comes out as 
 | `play` | `trigger` | Play: From the top |
 | `stop` | `trigger` | Stop |
 | `bpm` | `number` | BPM: Overrides the BPM control (with Tempo set to BPM) |
+| `file` | `string` | File: A MIDI file asset or URL, used instead of the controls (from Audio to MIDI) |
 
 ### Outputs
 
@@ -196,7 +197,7 @@ Plays a Standard MIDI File (.mid): every note and controller in it comes out as 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `file` | `asset-picker` | — |  | MIDI file: A .mid file from your assets |
+| `file` | `asset-picker` | — |  | MIDI file: A .mid file from your assets, or a sample |
 | `url` | `text` | `""` |  | or URL: A .mid file on the web (used instead of the asset) |
 | `tempo` | `select` | `file` | `file`, `bpm` | Tempo: The file's own tempo, or a BPM (tempo changes in the file keep their proportions) |
 | `bpm` | `number` | `120` | 20 – 300, step 0.1 | BPM: Tempo when Tempo is BPM Shown when `tempo` is `bpm`. |
@@ -367,6 +368,9 @@ Publishes and subscribes to MQTT topics using a shared connection. Incoming mess
 |------|------|-------------|
 | `message` | `data` | Message |
 | `topic` | `string` | Topic |
+| `received` | `trigger` | Received: Pulses for each message delivered (in Latest, when any arrived; never two frames running, so each pulse counts) |
+| `messages` | `array` | Messages: Everything that arrived since the last frame, oldest first |
+| `dropped` | `number` | Dropped: Messages lost because the queue was full (Every message) |
 | `connected` | `boolean` | Connected |
 | `error` | `string` | Error |
 
@@ -377,6 +381,7 @@ Publishes and subscribes to MQTT topics using a shared connection. Incoming mess
 | `connectionId` | `connection` | `""` |  | Connection |
 | `topic` | `text` | `clasp/data` |  | Topic |
 | `qos` | `select` | `0` | `0`, `1`, `2` | QoS |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses). |
 
 <!-- notes: mqtt -->
 ### Implementation
@@ -424,6 +429,9 @@ Sends and receives Open Sound Control messages over a WebSocket bridge. You spec
 | `address` | `string` | Address |
 | `args` | `data` | Arguments |
 | `value` | `number` | Value |
+| `received` | `trigger` | Received: Pulses for each message delivered (in Latest, when any arrived; never two frames running, so each pulse counts) |
+| `messages` | `array` | Messages: Everything that arrived since the last frame, oldest first |
+| `dropped` | `number` | Dropped: Messages lost because the queue was full (Every message) |
 | `connected` | `boolean` | Connected |
 | `error` | `string` | Error |
 
@@ -434,6 +442,7 @@ Sends and receives Open Sound Control messages over a WebSocket bridge. You spec
 | `host` | `text` | `localhost` |  | Host |
 | `port` | `number` | `8080` | 1 – 65535 | Port |
 | `address` | `text` | `/clasp` |  | Address |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses). |
 | `connect` | `toggle` | `true` |  | Connect |
 
 <!-- notes: osc -->
@@ -478,8 +487,11 @@ Communicates with hardware over a serial port using the Web Serial API. Received
 | Port | Type | Description |
 |------|------|-------------|
 | `data` | `string` | Raw Data |
-| `line` | `string` | Last Line |
+| `line` | `string` | Line: The line delivered this frame (Deliver: the latest, or every line in turn) |
 | `value` | `number` | Value |
+| `received` | `trigger` | Received: Pulses for each line delivered (in Latest, once a frame when any arrived) |
+| `lines` | `array` | Lines: Every complete line since the last frame, oldest first |
+| `dropped` | `number` | Dropped: Lines lost because the queue was full (Every message) |
 | `connected` | `boolean` | Connected |
 | `error` | `string` | Error |
 
@@ -489,6 +501,7 @@ Communicates with hardware over a serial port using the Web Serial API. Received
 |---------|------|---------|-----------------|-------------|
 | `baudRate` | `select` | `9600` | `9600`, `19200`, `38400`, `57600`, `115200` | Baud Rate |
 | `connect` | `toggle` | `false` |  | Connect |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses). |
 
 <!-- notes: serial -->
 ### Implementation
@@ -533,6 +546,9 @@ Opens a persistent WebSocket connection for real-time bidirectional messaging. U
 | Port | Type | Description |
 |------|------|-------------|
 | `message` | `data` | Message |
+| `received` | `trigger` | Received: Pulses for each message delivered (in Latest, when any arrived; never two frames running, so each pulse counts) |
+| `messages` | `array` | Messages: Everything that arrived since the last frame, oldest first |
+| `dropped` | `number` | Dropped: Messages lost because the queue was full (Every message) |
 | `connected` | `boolean` | Connected |
 | `error` | `string` | Error |
 
@@ -541,6 +557,7 @@ Opens a persistent WebSocket connection for real-time bidirectional messaging. U
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `connectionId` | `connection` | `""` |  | Connection |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses). |
 
 <!-- notes: websocket -->
 ### Implementation

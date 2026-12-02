@@ -37,6 +37,9 @@ import * as THREE from 'three'
 import spec from './node'
 import { readPostFx, passPlan, hasEffects, withToneMapping } from '@/services/visual/postfx'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+import { registerAvatar, unregisterAvatar } from '@/services/visual/avatars'
+import { collectedLifecycles } from '@/engine/nodeState'
+import type { Avatar } from '@hackbuild/avatar/three'
 
 const inputs = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() }
 
@@ -110,5 +113,20 @@ describe('render-3d', () => {
     const out = await runFrames(spec, [{ inputs, controls: { includeDepth: true } }], 'r1')
     expect(h.calls).toEqual(['target'])
     expect(out.at(-1)?.get('texture')).toBe('tex')
+  })
+
+  it('applies avatars before it draws, once a frame', async () => {
+    const order: string[] = []
+    const update = vi.fn(() => order.push('avatar'))
+    const handle = registerAvatar({ root: new THREE.Group(), update, dispose() {} } as unknown as Avatar)
+    h.calls = []
+    for (const l of collectedLifecycles()) l.beginFrame?.()
+    await runFrames(spec, [{ inputs }, { inputs }], 'r-av') // two draws in one frame
+    for (const l of collectedLifecycles()) l.endFrame?.()
+    expect(update).toHaveBeenCalledTimes(1)
+    for (const l of collectedLifecycles()) l.beginFrame?.()
+    await runFrames(spec, [{ inputs }], 'r-av')
+    expect(update).toHaveBeenCalledTimes(2)
+    unregisterAvatar(handle)
   })
 })

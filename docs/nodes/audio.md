@@ -334,6 +334,66 @@ Uses `fetch()` to load audio, `AudioContext.decodeAudioData()` to decode, and `A
 
 ---
 
+## Audio to MIDI
+
+Hears the notes (and drum hits) in a recording and writes them as MIDI, on your machine
+
+### Info
+
+Listens to a recording and writes down what it hears as MIDI: the notes (Spotify's Basic Pitch, running on your machine; a 230 KB model fetched once), the drum hits (kick, snare, hat), or both, with the tempo. Pick a recording (or a URL) and press Convert. The notes come out as an array and as a .mid file, added to your files (File goes straight into MIDI File Player) or downloaded. Works best on one instrument at a time: run a song through Split Stems first and save a stem, or record a part with Audio Player.
+
+**Tips:**
+- Wire File into MIDI File Player and press its Play: hear the notes on a synth, or send them to a MIDI device.
+- Listen for Drums on a drum part (Split Stems' Drums, saved): on other sounds it hears hits in every attack.
+- Hummed or sung melodies work: set Detail to Tight to skip breaths and slides.
+- Set Tempo when you know it: the .mid lines up with your DAW's grid.
+
+**Works well with:** [MIDI File Player](./connectivity.md#midi-file-player), [Split Stems](#split-stems), [Audio Player / Sampler](#audio-player--sampler), [Synth](#synth), [MIDI Output](./connectivity.md#midi-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-to-midi` |
+| **Icon** | `file-music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [ai](./ai.md) |
+| **Tags** | audio to midi, transcribe, transcription, basic pitch, pitch, notes, melody, drums, midi, convert, ai, music |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `url` | `string` | URL: An audio file on the web; overrides the file |
+| `convert` | `trigger` | Convert |
+| `save` | `trigger` | Save: Download the last .mid |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `notes` | `array` | Notes: Each note: time and duration in seconds, note (60 = middle C), velocity 0–1 |
+| `drums` | `array` | Drums: Each hit, as Notes, with drum: kick, snare, hat or tom |
+| `file` | `string` | File: The .mid in your files (into MIDI File Player's File) |
+| `bpm` | `number` | BPM: The tempo found (or the one you set) |
+| `progress` | `number` | Progress |
+| `done` | `trigger` | Done |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | Recording |
+| `url` | `text` | `""` |  | or URL |
+| `listen` | `select` | `notes` | `notes`, `drums`, `both` | Listen for |
+| `detail` | `select` | `normal` | `tight`, `normal`, `loose` | Detail: Tight keeps only clear notes; Loose catches quiet and quick ones (and more mistakes) |
+| `tempo` | `number` | `0` | 0 – 300, step 1 | Tempo: BPM for the file's grid; 0 finds it |
+| `toAssets` | `toggle` | `true` |  | Add to my files |
+| `autoDownload` | `toggle` | `false` |  | Download |
+| `name` | `text` | `""` |  | File name |
+
+---
+
 ## Beat Detect
 
 Detect beats and estimate BPM
@@ -1805,6 +1865,55 @@ Adds harmonic distortion by waveshaping the signal. Amount controls how hard it 
 
 ---
 
+## Duck
+
+Sidechain ducking: the music drops while another sound (a voice, a kick) plays.
+
+### Info
+
+Turns the music down while another sound plays, and back up when it stops: a voice over a backing track, a DJ talking over a mix, or a kick drum that makes pads pump. Wire the music into Audio and the sound that should win into Key. Depth is how far the music drops, Threshold how loud the key must be, Release how quickly the music comes back.
+
+**Tips:**
+- For a voice over music, Depth 0.6–0.8 and Release 0.3 keep it natural.
+- For the pumping dance sound, key it with a kick, Depth 0.9 and Release 0.15.
+- Amount tells you how far it is ducked: wire it into a visual to make it pulse with the key.
+- The key is only listened to: send it to an Audio Output too if you want to hear it.
+
+**Works well with:** [Audio Input](./inputs.md#audio-input), [Audio Output](#audio-output), [Compressor](#compressor), [Mixer](#mixer), [Bellows Speak](#bellows-speak)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-duck` |
+| **Icon** | `chevrons-down` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | duck, ducking, sidechain, side-chain, pump, compressor, voice over, podcast, dynamics, audio, effect |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio: The music to duck |
+| `key` | `audio` | Key: The sound that pushes the music down (sidechain) |
+| `depth` | `number` | Depth: Overrides the Depth control, 0–1 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `audio` | `audio` | Audio |
+| `amount` | `number` | Amount: How far it is ducked now, 0–1 |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `depth` | `slider` | `0.75` | 0 – 1, step 0.01 | Depth: How far the music drops: 0.5 halves it, 1 silences it |
+| `threshold` | `slider` | `-30` | -60 – 0, step 1 | Threshold (dB): How loud the key must be to start ducking; the full depth is 12 dB above |
+| `release` | `slider` | `0.2` | 0.01 – 2, step 0.01 | Release (s): How smoothly it follows the key: longer comes back slower |
+
+---
+
 ## Envelope (ADSR)
 
 ADSR amplitude envelope
@@ -1962,7 +2071,7 @@ Adjust audio volume
 
 ### Info
 
-Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain.
+Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain. Gain is a multiplier, so an envelope or LFO wired into it shapes the sound directly; the Volume controls on players and oscillators are in decibels instead.
 
 **Tips:**
 - Connect an envelope output to the gain input for amplitude modulation.
@@ -1984,7 +2093,7 @@ Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audi
 | Port | Type | Description |
 |------|------|-------------|
 | `audio` | `audio` | Audio |
-| `gain` | `number` | Gain |
+| `gain` | `number` | Gain (×): Times the signal: 1 unchanged, 0.5 half, 0 silent |
 
 ### Outputs
 
@@ -1996,7 +2105,7 @@ Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audi
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `gain` | `number` | `1` |  | Gain |
+| `gain` | `slider` | `1` | 0 – 4, step 0.01 | Gain (×): Times the signal, not decibels (Volume on players and oscillators is in dB): 1 unchanged, 0.5 half, 2 double, 0 silent |
 
 <!-- notes: gain -->
 ### Implementation
@@ -2895,6 +3004,64 @@ Plays a sample instrument in the open SFZ format: a text file mapping recordings
 | `file` | `text` | `""` |  | .sfz in folder: Which .sfz in the picked folder (the first when empty) |
 | `gain` | `slider` | `0.8` | 0 – 2, step 0.01 | Level |
 | `pan` | `slider` | `0` | -1 – 1, step 0.01 | Pan |
+
+---
+
+## Split Stems
+
+Splits a song into drums, bass, other and vocals (htdemucs, on your machine) and plays them together
+
+### Info
+
+Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and vocals, with Meta's htdemucs model running on your machine, then plays them together from four audio outputs. Mute the vocals for karaoke, put the drums through an effect, drive visuals from the bass alone. Pick a song from your library (or a URL) and press Separate: the model downloads once (166 MB, or 316 MB for Best), and a song takes a while (minutes on a laptop; Progress counts it, and Speed says how fast it went: above 1 is faster than real time). Songs up to 10 minutes.
+
+**Tips:**
+- Wire Vocals and the rest into a Mixer to balance the stems live, or leave Vocals unwired for a karaoke track.
+- Feed Drums into Beat Detect or an Audio Analyzer: it hears the beat without the rest of the band.
+- Best takes longer and gives cleaner edges between instruments; try Fast first.
+
+**Works well with:** [Mixer](#mixer), [Audio Output](#audio-output), [Beat Detect](#beat-detect), [Audio Analyzer](#audio-analyzer), [Record Audio](./outputs.md#record-audio)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `stem-split` |
+| **Icon** | `split` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | stems, stem separation, demucs, htdemucs, vocals, drums, bass, karaoke, remix, isolate, unmix, ai, audio |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `url` | `string` | URL: An audio file on the web; overrides the file |
+| `separate` | `trigger` | Separate |
+| `play` | `trigger` | Play |
+| `stop` | `trigger` | Stop |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `drums` | `audio` | Drums |
+| `bass` | `audio` | Bass |
+| `other` | `audio` | Other |
+| `vocals` | `audio` | Vocals |
+| `progress` | `number` | Progress: 0 to 1 through the separation |
+| `ready` | `boolean` | Ready |
+| `done` | `trigger` | Done: Pulses when the stems are ready |
+| `speed` | `number` | Speed: How many times faster than real time the last separation ran (above 1 is faster) |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | Song |
+| `url` | `text` | `""` |  | or URL |
+| `quality` | `select` | `fast` | `fast`, `best` | Quality: Fast: 166 MB model, quicker. Best: 316 MB, cleaner edges, slower |
+| `autoPlay` | `toggle` | `true` |  | Play when ready |
+| `loop` | `toggle` | `true` |  | Loop |
 
 ---
 

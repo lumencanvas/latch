@@ -6,6 +6,565 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (late night): "do whatever you think is best": 7.4, fixes, G1 into 1.13, Vite 8 rebased
+
+Decisions taken under the maintainer's delegation are roadmap §6 rows 23–27; nothing pushed, merged
+or tagged; no security widening (TSL not taken; no auto-connect).
+- **7.4 done without FastSAM** (989ac40): **Segment Everything** on SlimSAM (Apache-2.0, Segment
+  Anything's model): grid prompts on one embedding, SAM's scores, NMS, label map + whole-mask bitsets,
+  list shaped like detections. Real model in Chrome: 4 shapes + background found, ~4 s fresh / 1.6 s
+  settings-only on an M1 (WebGPU). Also fixed: two Segment nodes shared one cached embedding.
+- **Connection edits apply live** (83c8dbd) for MQTT/WebSocket/OSC/HTTP/CLASP; BLE family not.
+- **R7** Store values deleted with their flow (f865908); **R5** PNG zips streamed (c8d7c65).
+- **Third cold review** of all that: 7 findings, 6 fixed (cd0cea7), 1 kept (table in the 1.12 audit).
+  392 nodes; gates OK (439 files, 4,596 tests); `vite build` OK.
+- **`release-1.13`** (local, rebased on 1.12): G1 GPU Particles + Points 3D from the spike, WGSL only,
+  394 nodes; gates OK. Not yet cold-reviewed; Windows/Linux GPUs and the packaged app unchecked.
+- **`toolchain-vite8-1.12`** (local): the Vite 8 / vitest 5 / happy-dom 21 commit on 1.12, plus three
+  newer tests fitted to it (a mock class must be a function for `new`; no `window.confirm` in
+  happy-dom 21; a busy check needs a pending promise). Gates OK, `vite build` OK (6.5 s vs 57 s).
+  Old `toolchain-vite8` and `spike-g1` left as they were.
+- Worktrees in the session scratchpad: `wt-113` (release-1.13), `wt-tool12` (toolchain-vite8-1.12),
+  and an older `wt-tool` (toolchain-vite8); `git worktree prune` after the scratchpad is cleared.
+- **Waiting on the maintainer:** the word to ship 1.10 → 1.11 → 1.12 (then the toolchain, then 1.13);
+  presets/scenes for subflow parameters (import guard); subflow agent tools; K1 with the kiosk
+  decision; G1 on Windows/Linux and in the packaged app; anything in §6 23–27 to overturn.
+- **1.13 cold review done** (on `release-1.13`, `AUDIT_2026-12-04_1.13.md`): 6 findings, all fixed
+  (Points 3D GL-buffer leak on count changes, lost-device rebuild loop for a hanging custom kernel,
+  error scopes, version repeats); checked in Chrome from the worktree (200k–500k particles, 60 fps).
+- **Nothing autonomous left.** Everything above waits on the maintainer.
+
+## 2026-12-04 (night): follow-up audit of the review fixes
+
+- Own audit of the second review's fixes and the filter/subflow previews. **Fix 6 was incomplete**
+  (an emptied number field stored `undefined`, which the engine passed over the control's default;
+  the field also refilled mid-typing). Fixed: `ExecutionEngine` skips unset values; `ControlRenderer`
+  unsets on blur only and shows what applies. Filter curve clamps Q like the executor. Details in
+  `AUDIT_2026-12-02_1.12.md` ("Follow-up audit"). Gates OK (4,567 tests); checked in the app.
+- Nothing autonomous left; the maintainer's list below is unchanged. No continuation scheduled.
+
+## 2026-12-04 (evening): second 1.12 review, fixed; nothing autonomous left
+
+- One cold reviewer over `5ee1f4e..release-1.12`; 8 findings, all verified; 7 fixed with tests, Gain's
+  binding range kept and noted (table in `AUDIT_2026-12-02_1.12.md`, "Second cold review"). Notable
+  behaviour change: an emptied number field now goes back to the control's default (it set 0).
+- **1.12 is reviewed twice and green: it waits on the maintainer's word**, like everything else left:
+  7.4 FastSAM (AGPL); shipping 1.10 → 1.11 → 1.12; G1 (ship? release? WGSL-only or TSL?); other
+  protocols' `reconfigure` + auto-connecting never-connected connections; presets/scenes for subflow
+  parameters (import guard); subflow agent tools; `toolchain-vite8` order; K1 with the kiosk decision.
+- No continuation scheduled: there's nothing left to do without one of those answers.
+
+## 2026-12-04 (afternoon): WebMCP phase 4; the maintainer's list
+
+- **2785c63.** `AgentToolRegistry.execute` fingerprints the open flow's nodes (data + position)
+  before/after each successful editing call: changed/new ids → `agent.markTouched` (BaseNode
+  `.agent-touched` glow, 4 s, reduced-motion aware; memory only) and the audit entry's
+  `nodeIds`/`flowId` → **Show** in the robot menu (`ui.requestFocusNode`). Undo depth 100 in Ask/Edit,
+  20 otherwise (`HISTORY_STEPS`; a mode restored from sessionStorage keeps 20 until changed). User docs:
+  "Seeing what an agent did" in `docs/AGENT_ACCESS.md`. No tool or permission changed; agent access
+  stayed off in the browser (glow checked via the store).
+- Not done, recorded in `WEBMCP_PLAN.md`: the toolchange-aware tool set (spec event unsettled), subflow
+  tools (new editing tools: ask the maintainer).
+- **Waiting on the maintainer (all of it):** 7.4 FastSAM (AGPL); ship 1.12 (and 1.10/1.11 under it);
+  G1 (ship? which release? WGSL only or TSL?); other protocols' `reconfigure` and auto-connecting
+  never-connected connections; presets/scenes for subflow parameters (import guard); subflow agent
+  tools; `toolchain-vite8` order; K1 with the kiosk decision.
+- **Next (autonomous):** one cold reviewer over `5ee1f4e..release-1.12` (what 1.12 gained since its
+  review), fix what's real, then stop and report.
+
+## 2026-12-04 (noon): subflow instance parameters
+
+- **0e887fd, spec phase 6.** Each Number/String/Boolean input port is a `_dynamicControls` entry on
+  every Subflow/Replicator node (id = port id; `subflowParamControls` in `stores/flows.ts`, default =
+  the subflow's Default). `expandGraph` gives each Subflow Input copy `_instanceValue`; the executor
+  takes wire → instance value → Default. Unset changes nothing for old flows (no migration). Default
+  is in `subflowPortsSignature` now. `subflowDefault` → `utils/subflowDefault.ts` (leaf; the store
+  imports it).
+- BaseNode: **a control with a same-id input port hides while that port is wired** (all nodes; June
+  audit P2). PropertiesPanel shows `_dynamicControls` (Shader uniforms too).
+- Verified in the app: two instances → 11 / 42; live edit → 100; wired Constant wins (8) and hides it.
+- **For the maintainer:** presets and scenes don't capture these: `presetValues`/`safeSceneRow`
+  (the R1 import guard) only know a type's static controls; widening them to node-declared controls
+  is a security call.
+- **Next:** WebMCP phase 4 (`plans/WEBMCP_PLAN.md`): highlight agent changes, flow-dependent tools.
+
+## 2026-12-04 (late morning): subflows in the palette; filter curves
+
+- Subflow **navigation (spec phase 3) had already shipped in 1.9.0** (`SubflowBreadcrumb.vue`, Back,
+  Esc, double-click, Ctrl+E); the roadmap table was stale (fixed).
+- **cb2b1a7, phase 4 reuse + previews:** the palette's Subflows section lists your subflows with a
+  `FlowPreview` thumbnail and port count; drag or tap gives a Subflow node already running it (the ui
+  store's add/drop queue now carries starting `data`). The open subflow and its parents aren't offered.
+  `SubflowPreview.vue` (a `NODE_PREVIEWS` entry) puts the thumbnail on Subflow and Replicator nodes.
+- **Filter / SVF Filter response curves:** `utils/biquadResponse.ts` (Web Audio biquad formulas, Q in
+  dB for LP/HP), equal to Chrome's `getFrequencyResponse` to 0.0001 dB; `FilterResponsePreview.vue`.
+  June's Phase 5 list is closed.
+- Scratch-flow check pattern that works: build via stores, the real Play button, delete with
+  `usePersistence().deleteFlow`. Edits to `src` trigger a Vite reload that kills an in-flight
+  `javascript_tool` call ("Promise was collected"): reload first, then build.
+- **Next:** subflow phase 6, instance parameters (`SUBFLOW_REBUILD_SPEC`; read it first).
+
+## 2026-12-04 (mid-morning): June's Phase 5 leftovers, D5
+
+- **45dc2f7.** Checked each against the code first: Ramp *is* the phasor (tagged `phasor~`), Edge and
+  Feedback exist, Blur's Passes is honoured, audio nodes already had wet/feedback/Q/ratio inputs,
+  Duck is the sidechain. Done here: **Material 3D Color/Emissive/Emissive Intensity and all four
+  lights' Color as inputs** (`wiredColorHex` in `registry/3d/shared.ts`: [r,g,b] 0–1 or 0–255,
+  {r,g,b}, hex); **LFO Phase output**; the dead `lfoExecutor` in `executors/input.ts` removed (the
+  tests now run the real one); **Gain labelled ×** with a 0–4 slider (left linear on purpose:
+  envelopes/tremolo need it; no saved-meaning change, no migration).
+- **D5 closed:** `setParam` already diffed; TTS's Kokoro volume (every frame), Mixer master and Video
+  Player's routed volume (read-back compares) now use it. `tests/unit/registry/audio-param-writes.test.ts`
+  fails on any node assigning a Tone param `.value` directly.
+- Left of June's list: a response curve on Filter / SVF Filter (Parametric EQ has one: `EQEditor.vue`).
+- Roadmap §3 #11 (label rename undo) was already fixed. **Next:** subflow phase 3 (navigation /
+  breadcrumbs, previews) per `SUBFLOW_REBUILD_SPEC`.
+
+## 2026-12-04 (morning): G1 spike
+
+- **faa81c8** (release-1.12): `plans/G1_BUFFERS_GPU_COMPUTE_2026-12.md`, written from measurements in
+  Chrome (M1): compute + readback into WebGL is 2.5 ms/frame at 100k synchronously; a WebGPU canvas
+  copies into a WebGL texture in 0.01 ms at 1080p, so **the texture-bridge blocker is crossable**.
+  Decision: Route A (compute on WebGPU, draw in the WebGL scene) first; Route B (all-WebGPU layer) later.
+- **2dc555e on local branch `spike-g1`** (off release-1.12, not merged): `buffer` port type, GPU
+  Particles, Points 3D, `services/gpu/compute.ts`. **1M particles at 60 fps** in the real app via
+  double-buffered readback. Spike result and the maintainer's calls (ship? which release? chains;
+  TSL = code-running; other GPUs/Electron) at the end of the G1 note.
+- Agent access was off in the tab; flows were built through the stores instead (not switched on).
+- Scratch flows: `flowsStore.deleteFlow` doesn't remove the saved copy; use
+  `usePersistence().deleteFlow(id)`.
+
+## 2026-12-04 (early): 7.9 finished; the 1.12 cold review
+
+- **d63b3cf**: Caption Image and Vision-Language-Action have an Engine (On this device, default; Your
+  endpoint) + Endpoint connection; the picture goes through the AI Endpoint handle's `ask`.
+  `runModelInference`/`imageForInference` take `remote` (skip local-model checks, same result/done/
+  error contract, one request in flight). `ModelRequirement.when` → the derived Model select's `when`.
+  Verified in Chrome through the real broker against the local stand-in (key only in the auth header).
+  Phase 7 is done except 7.4 (FastSAM, AGPL: the maintainer's call).
+- **Cold review of `release-1.11..release-1.12` done, fixed in 5ee1f4e** (table in
+  `AUDIT_2026-12-02_1.12.md`). Biggest: E1's Received pulsed on consecutive frames, so trigger
+  inputs counted a burst once; now a low frame follows every pulse (Every message = one every other
+  frame). Edited AI Endpoints apply without reload (`reconfigure`). Endpoint/stems/MIDI requests
+  stop on Stop. Key handling, CSP, pins: fine.
+- **For the maintainer:** (a) 7.4 FastSAM (AGPL); (b) other protocols' adapters still keep their
+  first config until reload (MQTT broker URL…), and nodes don't connect a never-connected
+  connection: both pre-existing, both change behaviour for every protocol; (c) **1.12 is ready for
+  Prepare on your word** (stacked on local 1.10 + 1.11; `toolchain-vite8` still waits on the order).
+- **Next (autonomous):** G1 spike, buffers and GPU compute (roadmap "From the comparison review"):
+  a design note first in `docs/agents/plans/`, then a prototype on a local `spike-g1` branch off
+  release-1.12.
+
+## 2026-12-04 (small hours): 7.2 Split Stems, 7.3 Audio to MIDI
+
+- **d911e16 + 0e9a640, 7.2 `stem-split` "Split Stems"** (391 nodes now): htdemucs via `@hackbuild/stems`
+  0.1.7 in `ai.worker.ts` (`handleStems`, generative lane), pinned + SHA-256 through the weight store
+  (fast 166 MB fp16 / best 316 MB). **The session must be built with `graphOptimizationLevel:
+  'disabled'`**: at basic/all it dies with std::bad_alloc (Chrome and Node alike). WebGPU first, WASM
+  fallback. Node outputs four stable `Tone.Gain`s fed by per-stem players (rewire-safe), Speed (×
+  real time). Chrome: ~6 s per 7.8 s segment once cached; stems sum back to the mix (err 0.001).
+  Unchecked: StemSplitio's export terms (weights MIT); a full-length song's memory on a small laptop.
+- **0e9a640, 7.3 `audio-to-midi`**: Basic Pitch from **Spotify's own ONNX export** (nmp.onnx, 230 KB,
+  Apache-2.0, pinned to basic-pitch fa5997a + SHA-256) on the worker's ort, *not* bundled tfjs as the
+  parity plan said (same model, no second runtime). Output names per Basic Pitch's inference.py (:1
+  notes, :2 onsets). `@hackbuild/notes` 0.1.6 decodes/refines, drums + tempo on audio-dsp's wasm
+  (`?url`, own asset). Tempo = `estimateTempo` first (grid-fit drifted to 122 on a 120 test). Gives
+  notes/drums arrays + a .mid added to files (id on **File**) and/or downloaded. **MIDI File Player
+  gained a File input** (wins over its controls). Chrome: test melody → exact notes, 120 BPM. The drum
+  finder fires on every attack of non-drum audio (153 hits in Glass Cloud), so Listen for defaults to
+  Notes; worth raising with hackbuild (a sensitivity/gate option on `drumNotes`).
+- **Build trap:** `ai.worker.ts` builds as one IIFE: no dynamic `import()` in it (Rollup refuses to
+  code-split). Gates don't run `vite build`; run it after worker changes.
+- **Next:** 7.9's remainder: the AI Endpoint for **Image Captioning / Vision-Language** (only LLM's
+  Image input uses it so far); then the single cold review of 1.12. **7.4 FastSAM waits on the
+  maintainer** (AGPL upstream).
+
+## 2026-12-03 (night): 7.9 LLM engines
+
+- **fc99eb9 7.9**: LLM and LLM → JSON have an Engine: This GPU (WebLLM), Chrome's built-in (Prompt API,
+  `@hackbuild/chat/prompt-api`), Your endpoint, a new **AI Endpoint** connection type
+  (`adapters/AiEndpointAdapter.ts`, `protocols/ai-endpoint`): OpenAI-style (Ollama, llama-server, LM
+  Studio, vLLM) or Anthropic. Key = the connection's password field, same storage and redaction as
+  MQTT's password (that's the plan's "browser storage, never in flows"); handle exposes stream/ask
+  only; errors scrubbed of the key. LLM's **Image** input → the endpoint's vision model (Janus-Pro 7B
+  on llama-server, gemma4:e4b, qwen3.5:9b). Runs in `services/ai/chatRuns.ts`; engine plumbing in
+  `engine/executors/chatEngines.ts`. LLM nodes no longer `requires: ['webgpu']`. Verified in Chrome
+  against a local OpenAI-style stand-in (stream, image_url, json_schema, auth header); no real Ollama
+  on this machine. **Deferred:** wllama (GGUF in the tab), Anthropic images.
+- Note for Ollama users: start it with `OLLAMA_ORIGINS` set to LATCH's origin (CORS), as the
+  connection's URL field says.
+- **Next, 7.2 stems**: `@hackbuild/stems` 0.1.7 = htdemucs ONNX (StemSplitio/htdemucs-onnx pinned,
+  fp16 166 MB, MIT; the export's own terms unchecked), onnxruntime-web → fits ai.worker (ort is there);
+  a node taking an audio file, giving four stems as audio. **7.3 audio to MIDI**: `@hackbuild/notes`
+  0.1.6 = Basic Pitch (Apache-2.0) on **tfjs 3.21**, which LATCH doesn't have: add tfjs (lazy chunk)
+  or look for Basic Pitch's ONNX export (nmp.onnx) on ort. Neither run in a browser by hackbuild.
+  7.4 FastSAM: ask the maintainer (AGPL upstream).
+
+## 2026-12-03 (evening): hackbuild's new releases; E1 and P1 done
+
+- **f2d5899**: the maintainer had another agent add Janus-Pro, Gemma 4 and Qwen 3.5 to hackbuild
+  (vision/imagegen 0.3.0, models 0.2.5; real runs on an Apple M1 in browser-ai's CHANGELOG). LATCH
+  follows those records: Qwen 3.5 0.8B on WebLLM is **q4f32** (q4f16 answered nonsense, measured);
+  Qwen 3.5 vision is the **-ONNX-OPT** export, GPU only, pictures capped at **768 px** (tokens by
+  area); Qwen 3.5 2B and **Janus-Pro 1B read pictures** too (Captioning, Vision-Language; janus branch
+  in ai.worker); Janus drawing has one rung (needs shader-f16) and a **Progress** output. Janus-Pro 7B,
+  Gemma 4 E4B, Qwen 3.5 9B via your own endpoint went into plan 7.9. Updated chat/structured 0.1.4
+  (web-llm override removed), listen 0.1.8, speak 0.1.7, avatar 0.1.9, rig 0.1.5, retarget 0.3.2,
+  presence 0.1.6, lipsync 0.1.8 (its bellows override removed), models 0.2.5. Chrome: robot still
+  dances through Motion → Alive.
+- **722d8b7 E1**: `engine/inbox.ts`; MQTT, WebSocket, OSC, Serial (every line, unfinished tail kept),
+  CLASP Subscribe get Received / Messages / Dropped + Deliver (Latest | Every message). Burst tests.
+- **ce9df5b P1**: Debug → Performance (`services/perf/nodeCosts.ts`, `PerformanceSection.vue`), On
+  nodes badge in BaseNode (`ui.showNodeTimings`, > 0.5 ms).
+- Next: 7.9 (chat backends + own endpoints: security-relevant, per plan: key in browser storage,
+  never in flows), 7.2 stems, 7.3 audio to MIDI, 7.4 segment everything (note: hackbuild's FastSAM is
+  AGPL upstream, commercial false: needs the maintainer's call before shipping it).
+
+## 2026-12-03 (later): U1 node UI pass and U2 Workstation done
+
+- **95ae4ec U1**: every node since 1.9 looked at in Chrome, collapsed and expanded, at 100 % beside
+  older nodes. **Collapsed nodes kept an empty box** as tall as their ports (BaseNode's port-count
+  min-height applied when collapsed): fixed for every node. **Run buttons** on the face via
+  `engine/nodePresses.ts` (`press()` from an action; `ctx.trig` counts a press as a firing; nodes with
+  their own edge detection OR in `takePress`): LLM, LLM → JSON, Text to Image, Text to Speech, Motion,
+  Timeline. NodeView: row-level `surfaces` (setup rows panel-only) and the **expose button** on the
+  panel (ui nodes had lost it). Asset widgets fall back to the control's `samples`. Speech to Text
+  `when`-gates its mode settings; Timeline shows every track (`ui` rows). Checklist in
+  `docs/agents/NODE_UI_CHECKLIST.md`; NODE_SPEC updated (button renders now).
+- **91a4b44 U2**: Workstation face is one line per track (instrument + settings under ▸); Properties
+  strips fold (Show all details); New seed + Export WAV buttons; "auto" hits, 0.00 levels.
+- Next: E1 (every message counts), P1 (performance view), then 7.4, 7.2, 7.3, 7.9.
+
+## 2026-12-03 (small hours): self-audit of 1.12, the comparison review
+
+- **a225871** fixes the self-audit (`AUDIT_2026-12-02_1.12.md`): Kokoro now plays into the **master
+  bus** (it had bypassed the recorders' tap; verified in Chrome with `speak`'s stub engine), Rate/voice
+  change in place, Voice mode hears before a speech model loads, and a test keeps the web-llm
+  override equal to its dependency (EOVERRIDE otherwise).
+- The maintainer passed on a ChatGPT comparison with Pd/Max/TD/Node-RED. Checked in
+  `strategy/COMPARISON_REVIEW_2026-12-02.md`: mostly accurate; confirmed that MQTT/WebSocket/OSC keep
+  only the last message with no per-message pulse, and that per-node timings are measured but not
+  shown. New plan items **E1** (every message counts), **P1** (performance view), **G1** (buffers +
+  GPU compute spike), **K1** (unattended runs, with kiosk). Order: U1, U2, E1, P1, Phase 7's rest.
+- Gotcha: importing `tone` from the console via `/@id/tone` loads a second copy; nodes from the two
+  can't connect ("A value with the given key could not be found"). Take the context from LATCH's own
+  nodes (`audioManager.getMasterOutput().context.rawContext`).
+
+## 2026-12-02 (late): S1 sample library and M1 new models done
+
+- **d682dbb S1**: `services/assets/samples.ts` catalog (`sample:` ids) over `public/samples`; asset
+  pickers take `props.samples` (avatar/model/motion/audio/midi) and list fitting samples under the
+  library; picking keeps one in the library (`assetsStore.addSample`); `getAssetUrl` falls back to
+  the site for an unkept sample, so shared flows work. Asset Browser has a Samples section. 3D Model
+  (gltf-loader) gained a `file` picker. The robot is ARBOR's placeholder (Quaternius UAL mannequin,
+  CC0), rebuilt by `scripts/make-robot-sample.mjs "~/Downloads/arbor (3).html"`; moheeb.glb and
+  dog.glb copied from dog-simulator/app/assets. Chrome: the robot dances (Motion, its own clips)
+  beside the dog.
+- **becb0da M1**: Gemma 4 E2B + Qwen 3.5 0.8B–9B in the WebLLM catalog (LLM, LLM → JSON); Qwen 3.5
+  0.8B and Gemma 4 E2B in Image Captioning / Vision-Language (`IMAGE_TEXT_RE` in ai.worker); Janus-Pro
+  1B in a **new Text to Image node** (7.1; `generateImage` in the generative lane). 389 nodes.
+  **None of the new models run yet** (2–6 GB downloads): worth one real run each, Qwen 3.5 0.8B
+  vision (650 MB) first, then Janus.
+- Next: U1 (node UI/UX pass, new nodes first) and U2 (Workstation node + Properties panel).
+
+## 2026-12-02 (night): 7.5 voices; S1, U1, U2 added to the plan
+
+- **42dcad6** Speech to Text: Voice mode (`@hackbuild/listen` VAD machine on Silero VAD v5 in the AI
+  worker, sharing YOLO's onnxruntime run queue; or the level), Talking input / Barge In / Speech
+  Start, Moonshine Tiny and Base. `AudioBufferService.takeTap()` is a seamless 16 kHz stream (a test
+  caught a sample slipping at read seams). Chrome: real Silero ran (silence and a −17 dB music loop:
+  no speech; a bellows-voice sentence: found within its span). Moonshine not run in a browser.
+- **75c622a** Text to Speech: Kokoro engine, opt in (maintainer's call: CDN, never bundled;
+  memory `kokoro-optin-decision`). kokoro-js 1.2.1 web build fetched in its own worker, SHA-256
+  checked, run from blob:; agreement per browser, keyed to the pin, behind a confirm with the notice.
+  Plays through Tone's master (recordable), Level and Status outputs. Electron CSP: + the pinned
+  transformers 3.5.1 dist path. Not run against the real model (agreeing is the maintainer's step).
+- Maintainer added **S1** (sample library: his likeness, the dog, the pink/black robot, all loaded
+  only when picked), **U1** (node UI/UX pass, new nodes first, esp. uncollapsed) and **U2**
+  (Workstation node + Properties panel) to 1.12; ROADMAP has them. Robot candidate needs his
+  confirmation (`mf robot` VRM, licence "Other").
+- Library is 57 flows now (the maintainer added some).
+
+## 2026-12-02 (after the cold review): 1.12 started, LLM → JSON
+
+New local branch `release-1.12` on `release-1.11`. **7.6 LLM → JSON** (40da884): one JSON object from a
+local WebGPU model, shaped by an example object or a JSON Schema; WebLLM's grammar (`response_format`
+with the schema, sanitized by `@hackbuild/structured`) and a fallback to asking in words when the
+runtime refuses it (now in `WebLLMService`, any caller can pass `schema`). Valid/Error check the reply
+(`llm-json/shape.ts`); JSON holds only whole objects. Deps: `@hackbuild/chat` and `structured` 0.1.3,
+with an `overrides` entry pinning `@mlc-ai/web-llm` to `^0.2.89` (chat pins 0.2.84 as a peer; npm
+can't resolve a `$` reference to a scoped package, hence the explicit range). Tests drive a real
+WebLLMService over a scripted engine; 6 mutants caught. Chrome: node renders, broken shape and empty
+prompt reported; **not run against a real model** (none cached; ~1 GB download) — worth one run
+with Llama 3.2 1B to see XGrammar take a schema. Gates: 406 files, 4440 tests. Next: 7.5 voices.
+
+## 2026-12-02 (late night): cold review of 1.11 done, all findings fixed
+
+Table in `AUDIT_2026-12-02_1.11.md` (cold review). Two serious: **VRM 0.x avatars faced the wrong way
+for every character node** (2a7340a; VRoid Hub's 0.x models) and **Body → Avatar's smoothing
+multiplied later additions** (f177299). Also dd54918 (unwire/arm-switch release, Alive's stance on a
+turned avatar, Motion's Play-on-start, upload types, parsed-scene free) and 1b26173 (avatars applied
+before Render 3D draws: a frame less latency). Gates: 404 files, 4427 tests. Chrome: a 0.x Boxy
+(served for the check only) waves its right arm. 387 nodes. Next: Prepare 1.10 on the maintainer's
+word, then 1.11 (CHANGELOG split, toolchain lock); the maintainer's camera checks.
+
+## 2026-12-02 (night, after Body → Avatar): LUT FX; cold review of 1.11 running
+
+- 0ca9977 **LUT FX** (`image-fx-lut`, `services/visual/lut.ts`, `fx/lut.ts`): `.cube` (library/URL) or
+  built-in looks made in code; N² × N RGBA texture, trilinear in the shader, bound as iChannel1 like
+  Feedback; per-node texture freed on Stop/delete/new table; 1D and > 65 refused. Tests: parser,
+  layout via a CPU copy of the lookup; Chrome: colour bars grey / unchanged / teal-orange. 387 nodes.
+  Closes the last item of the November parity list (`PARITY_CHECK_2026-12-02.md`).
+- A single cold reviewer is reading `release-1.10..release-1.11` (Characters); findings and fixes go
+  in `AUDIT_2026-12-02_1.11.md`.
+
+## 2026-12-02 (night, after Motion): 6.7 spike and Body → Avatar (`release-1.11`, local)
+
+Maintainer: "ultrathink continue". Spike in `plans/POSE_SOLVER_SPIKE_2026-12-02.md`: round trip
+(posed test skeleton → MediaPipe world landmarks → solve → compare). Ours: limbs and head exact
+(0.00°), hips/chest 5.5°/3.5° (4-point torso ambiguity), mean < 6° at 1 cm noise. kalidokit 1.1.5
+(installed in the scratchpad only, bundled build): best of 8 mappings 50° mean limb error, 34.5° hips;
+no Node ESM import; last published 2022-05. **Decision: our own solver.**
+- 65eee48 **Body → Avatar** (`avatar-pose`, `solve.ts`): hips/chest
+  frames from hip and shoulder lines, head from ears and nose, limbs aimed along landmark segments in
+  the parent's current frame; MediaPipe world (y down, z away) → avatar space by a 180° turn about X;
+  Mirror swaps sides and reflects. Visibility gate, smoothing, eases to rest when lost, restores on
+  removal. Mirror Me now: Pose → Body → Avatar (head off) → Alive (arms/blink/look off) → Face → Avatar.
+  Helpers `tests/helpers/poseLandmarks.ts`; skeleton helper has legs, toes, middle-finger bases.
+- Chrome: loads at 61 fps, no errors, Boxy untouched with no camera. **The live axes and Mirror Me
+  are the maintainer's to try (camera).** 386 nodes.
+- Left in Phase 6: wardrobe UI, MMD, VMD/VRMA face tracks. Next: Speech Actions (needs the word-timing
+  choice) or the cold review of 1.11 (everything in Characters is built).
+
+## 2026-12-02 (night, last): 6.6 Motion (`release-1.11`, local)
+
+Maintainer: "ultrathink continue". f97c7e2 **Motion** (`avatar-motion`, `@hackbuild/retarget` 0.3.1):
+BVH/VMD/VRMA/FBX/GLB from library or URL, or the avatar's own clips (handles now carry `source`; the
+file is reloaded raw). Everything becomes `HumanoidMotion` (local rotations in the normalized space,
+identity rest; confirmed in retarget's types), written straight onto `avatar.bones` (now the same
+for every rig), hip travel optional (`Travel`, off by default), `restForRetarget` for odd rests.
+Clip/Speed/Loop/Done/Stop-holds, crossfade from any showing pose, a clip change is a new start
+(Play on start plays it). Clip Player refuses avatars (their normalized copy undid the mixer).
+`public/samples/wave.bvh` (CC0, `scripts/make-motion-demo.mjs`), Boxy builder `clips: true`
+(Raise, Hands down on the rolled rig). Tests on the real library, mutation-checked; Chrome via the
+Examples panel (new **Boxy Waves**): elbow 0.26 m over the shoulder, hand sweeping, 60 fps; flow
+deleted. 385 nodes. The maintainer had opened "Map a Surface" and another empty "Untitled Flow"
+(53 flows): theirs, untouched.
+- Not yet: VMD/VRMA face tracks onto expressions; a VMD/VRMA/FBX file test (BVH and GLB tested).
+- Next: Speech Actions (`@hackbuild/act`), then 6.7's spike.
+
+## 2026-12-02 (night, later): parity check and new hackbuild packages
+
+`plans/PARITY_CHECK_2026-12-02.md`: the parity plan's November gap list is closed except physics
+(5.11), splats (5.10), depth mesh (5.9), WebXR (5.12) and a LUT node; per tool, what's left is
+platform (Node-RED: server I/O, ecosystem, headless; Max: multichannel, externals; TouchDesigner:
+geometry pipeline, physics, native video I/O). Eleven new `@hackbuild` packages placed; top picks
+`act` (speech-timed gestures) and `live2d` (needs the maintainer's licence call). Order proposed:
+6.6 → speech actions → 6.7 spike → Live2D → Phase 7.
+
+## 2026-12-02 (night): hackbuild libraries updated
+
+Maintainer: "check hackbuild libraries for latest versions". d661cd6: avatar 0.1.7 → 0.1.8, lipsync
+0.1.5 → 0.1.6 (both only re-pin rig), rig 0.1.3 → 0.1.4 (VRM 1.0 finger names mapped on non-VRM
+rigs), models 0.2.3 → 0.2.4 (sdxl-turbo and sd-1.5 pinned with SHA-256), weights 0.1.3 → 0.1.4 (file
+split, same exports). Already current: ai-env 0.1.2, cameras 0.1.3, ik 0.1.4, media 0.1.2, presence
+0.1.4, organic 0.1.3. Gates green (400 files, 4392 tests, incl. the real-library avatar tests). lipsync
+still pins bellowsjs 0.5.0 exactly (overrides stay; the upstream fix is a `^`). For 6.6: retarget is
+at **0.3.1** (adds `restFromPose`/`restForRetarget` for files that rest in no standing pose).
+
+## 2026-12-02 (later): second audit of the characters work
+
+Maintainer: "ultrathink audit, update handoff, continue". 3b63253: Face → Avatar owns the face while
+tracking (relaxed and blink held at 0) and lets its channels go once the face is lost; Lip Sync lets
+go of the mouth between words; Avatar's Clip Player tip narrowed (VRM and cm-scale FBX clips need 6.6).
+Table in `AUDIT_2026-12-02_1.11.md` (second pass). Also checked: three-vrm's look-at stays idle
+without a target; the characters pass under the Vite 8 toolchain (run in the worktree, then reset).
+- The "Untitled Flow" was created at 18:12 local; no browser action of these sessions falls between
+  17:21 and 18:18, so it is most likely the maintainer's. Left alone.
+- When 1.10 ships: release-1.11's CHANGELOG "Unreleased" also holds the 1.10 lines (move the 1.11
+  ones under a new Unreleased after the rebase), and its package-lock needs regenerating on top of
+  the Vite 8 lock (toolchain-vite8), in a worktree.
+- 2483c3c **GLB and FBX avatars get the normalized skeleton** (`unifyRig` → `toVrm`): every character
+  node turns bones in the body's frame, which a Mixamo/Blender rig's own bones aren't in (along the
+  limbs, rolled), so a nod tilted the head. The avatar's object is now the group holding model and
+  normalized skeleton; expressions come from the morph names via a VRM expression manager (a full
+  smile blends blinks away, by toVrm's design). `scripts/avatar-glb.mjs` builds Boxy as bytes: the
+  shipped VRM (identical) or a Mixamo-style rig (bones along limbs, spine roll, cm under a 0.01
+  Armature); `avatar/rigs.test.ts` proves the bug on raw bones and the fix. **Clips on avatars now
+  wait for 6.6 on every format** (the normalized copy overwrites raw clip bones, as on VRM before).
+- b3c11a0: the Mixamo test rig's inverse binds were scaled 1/100 instead of 100 (skin collapsed on
+  the GPU, bones fine; caught by loading it in the editor); a rigid-bind test guards it. Chrome,
+  served for the check only: draws like the VRM, Alive's arms-down reaches the Mixamo bones, 60 fps.
+- Next: 6.6, now that every avatar has the same normalized skeleton: play `HumanoidMotion` onto it
+  (BVH/VMD/VRMA through `@hackbuild/retarget`; an avatar's own GLB/FBX clips through
+  `sampleAnimationClip` → `RetargetRig.toHumanoid`), likely by letting Clip Player recognise an
+  avatar. Then 6.7's pose-solver spike, then the cold review of 1.11.
+
+## 2026-12-02: audit of the characters work (`release-1.11`, local)
+
+Maintainer: "ultrathink audit and continue". Findings and fixes in `AUDIT_2026-12-02_1.11.md`;
+17d122e: two adders on one bone piled up (now one shared record per bone, first adder per frame
+takes last frame's additions off), Lip Sync stuck silent on voices without mouth readouts, the
+upload dialog refused model/MIDI/SoundFont files, Avatar wording. Live re-check: chest steady, hand
+on the point.
+- Outside the branch: v1.9.0's release run failed only on macOS notarization (Apple agreement;
+  Create Release skipped, as before). Dependabot PR #16 (14 minor/patch bumps) fails one test:
+  `@mediapipe/tasks-*` 0.10.35 vs the WASM CDN pin 0.10.32 (the pin needs the same bump). It also
+  moves onnxruntime-common 1.24 → 1.31 and monaco 0.55 → 0.58: worth a look before merging.
+- An empty "Untitled Flow" (created 2026-12-02 01:12 UTC) appeared in the dev library; not made by
+  these checks as far as can be told, so left alone (51 flows now).
+- b6207a5 **Face → Avatar** (6.2): ARKit blendshapes → VRM presets solved jointly (`FaceSolver`:
+  bounded least squares over `@hackbuild/rig`'s `ARKIT_COMPOSITES`, warm-started; one by one an open
+  jaw lit every vowel), `relaxed` not tracked (a smaller happy; closes VRoid eyes), Perfect Sync
+  passes ARKit names through; head rotation (Face Mesh degrees) over neck/head 0.4/0.6 via
+  PoseLayer; Mirror (swaps L/R names and turn direction), Flip up/down, Smoothing; a lost face eases
+  back. `@hackbuild/rig` now a direct dependency. **The camera path is unchecked here** (permission
+  prompt): Mirror/Flip exist because the signs couldn't be seen. Chrome: runs at 60 fps with no face,
+  passes the avatar, head untouched.
+- f80d698 examples (6.8): Reach for the Ball (no devices; checked via the Examples panel's Open as
+  new: hand exactly on the moving ball, chest within ±0.15 rad, 60 fps; flow deleted), Talking Head
+  (Textbox → Speak → Lip Sync + Audio Output), Mirror Me (camera). Boxy: BlinkL/BlinkR, O and E
+  mouth shapes (ih/ou/ee/oh bound). 384 nodes.
+- Left in Phase 6: 6.6 clips on avatars (`@hackbuild/retarget`, M), 6.7 body → avatar after the
+  pose-solver spike (kalidokit vs rig+ik), MMD (needs its folder of textures), a richer wardrobe UI.
+  Then the cold review of 1.11.
+
+## 2026-12-01 (later still): 1.11 characters started (`release-1.11`, local, from release-1.10)
+
+- 9a917b4 **Avatar** + drop-in category **Characters** (parity 6.1; decision 15). `@hackbuild/avatar`
+  0.1.7 + `@pixiv/three-vrm` 3.6.1 (MIT, pinned; all 17 added packages MIT), loaded lazily with the
+  first Avatar. VRM/GLB/glTF/FBX from the library (asset picker) or a URL; expression + amount
+  (input overrides), Hide parts (wardrobe by name), clips handed to Clip Player (put on the root),
+  status and licence readouts (VRM meta via `checkRedistribution`). `services/visual/avatars.ts`:
+  avatars by root `Object3D`; `updateAvatars` runs at the end of each frame (the node state's
+  `endFrame`), so later character nodes override the Avatar's own expression. MMD left out (needs its
+  folder of textures; three-mmd is a beta). 379 nodes, 22 categories.
+- `public/samples/avatar-demo.vrm` ("Boxy", CC0, 43 KB) from `scripts/make-avatar-demo.mjs`: VRM 1.0,
+  17 humanoid bones, a mesh per part (Body, Skin, Shoes, Eyes, Mouth, Hat, Antenna), aa/happy/blink
+  bound to morphs, a spring antenna. `demo.test.ts` loads it through the real libraries (format,
+  bones, Hat part, licence verdict, happy → Smile morph). The package README says no real model had
+  been loaded in a browser before: this is the first; **a real VRoid VRM is still untested** (the
+  maintainer's to try).
+- Chrome (dev, own tab): scratch flow Avatar → Scene 3D → Render 3D → Main Output at 60 fps, status
+  and licence on the node, Happy moved the Smile morph to 1, "hat" hid the Hat, Stop detached the
+  model, no console errors. Scratch flow deleted (store, IndexedDB, and a `deleted` broadcast for
+  the other tab): 50 flows. Note: `flows.deleteFlow` alone leaves the DB row; use the library's path.
+- 69ccd6b **Alive** (6.3, `@hackbuild/presence` 0.1.4 + organic): arms down (`restStanceFromThree`, read
+  at setup), breath on the chest, gaze toward Look X/Y/Z (avatar-root space) with presence's
+  aversions, blink and mood through presence's `Face` (owns moods and the lid; rests at happy 0.25 /
+  relaxed 0.3). Breath and gaze are additive: Alive keeps the pose under its addition and what it
+  left, and takes its addition off next frame only where the bone still holds what it wrote (so a
+  Clip Player before it keeps animating). Removing it restores arms, chest, head and face. Tests run
+  the real library on a skeleton; mutation-checked.
+- c073920 **Lip Sync** (6.4, `@hackbuild/lipsync` 0.1.5): one Voice wire. `routeSinger` registers each
+  bellows voice's audio output with its articulator frame (`services/audio/voiceMouths.ts`), so Lip
+  Sync maps the real jaw/lips/tongue (`articulatoryFrame`) to aa/ih/ou/ee/oh; other audio goes
+  through an AnalyserNode into `LipSync` level mode (Sensitivity = its gain). Overrides entry points
+  lipsync's exact bellows peers at LATCH's copies (it pins bellowsjs 0.5.0; LATCH has 0.5.2).
+- Chrome (dev, own tabs, scratch flows deleted each time, 50 flows): Boxy → Alive at 61 fps, arms
+  1.18 rad down, head turned, blinks to 0.83, breath cycling; Speak (Metronome 12 bpm) → Lip Sync:
+  source "voice" 75/80 samples, all five vowels, Mouth "A" morph to 0.97, no console errors. Each new
+  package made Vite re-optimize and reload every :5173 tab once (the maintainer's too).
+- e0fdd67 **Look At** + **Reach** (6.5, `@hackbuild/ik` 0.1.4, wasm inlined; `registry/characters/ikLib.ts`).
+  Look At: any object's +Z toward a point/target (slerp by Amount); an avatar's chest/neck/head via
+  `lookAtChain` (shares 0.15/0.35/0.5, `DEFAULT_LOOK_LIMITS`, Behind output). Reach: `solveTwoBone`
+  on upper/lower/hand, point in avatar space (root.localToWorld) or a target object, pole down-back
+  in the avatar's frame, Weight. `services/visual/poseLayer.ts` = Alive's take-off logic, shared by
+  all three. Chrome: elbow below, head yaw −0.48 toward the point, 60 fps, no errors; the hand 3 cm
+  off was put down to frame order, but was the chest spinning (fixed next, 17d122e).
+- 383 nodes. Next: 6.2 Face → Avatar (camera: the maintainer answers the permission prompt, so its
+  live check is theirs), 6.6 clips via retarget, 6.7 after the pose-solver spike, 6.8 examples
+  ("Mirror Me", "Talking Head"). Before 1.11 ships: a cold review of the characters work.
+
+## 2026-12-01 (1.9.0 shipped): audit, branches moved onto main
+
+Maintainer: "ship it. ultrathink audit then update handoff then continue".
+- **1.9.0 shipped:** PR #15 squash-merged (a5669e7 "Release 1.9.0 (#15)", tree identical to
+  `release-1.9`), annotated tag `v1.9.0` pushed (the release workflow's macOS notarization will fail
+  as for every tag since 1.4.3, until Apple's agreement is accepted). latch.design served it within
+  minutes: "All Categories (376)", no console errors on a fresh load (read-only, own tab, closed).
+- `release-1.10` rebased onto main (`--onto main release-1.9`, identical tree; built in a worktree
+  and moved with `reset --keep`, so the dev server's files never changed; backup
+  `release-1.10-pre-rebase`). `toolchain-vite8` rebased onto it (only CHANGELOG and HANDOFF
+  conflicted, both sides kept; backup `toolchain-vite8-pre-rebase`): gates under Vite 8 OK (390
+  files, 4328 tests, lint 0 errors), the production build keeps the player's split (3.5 KB entry that
+  only picks a chunk; no Dexie in the entry, boot or payload chunks), and a player link played on
+  `vite preview` at 61 fps with no console errors (its localStorage key removed afterwards).
+- **Audit, the player on latch.design's origin:** script runs only through the three code-node types
+  (`function`, `expression`, `audio-code`), all behind the trust prompt. No `v-html` or `innerHTML`
+  takes flow data; the custom-node compiler isn't reachable from a flow; the Emulator's loader script
+  is pinned to the EmulatorJS CDN or the same origin; `DOMParser` documents are inert. Cross-tab
+  messages carry only flow ids, and the player never saves or announces (no `usePersistence`), so it
+  can't change an open editor's flows. So "Play without code" keeps the library out of reach; with
+  trusted code it's the open own-origin question (8″).
+- `toolchain-vite8` stays one commit on top of `release-1.10` (the dev server on :5173 runs Vite 5
+  `node_modules`); fast-forward at 1.10's Prepare, then `npm ci`.
+- Next: 1.11 characters on a branch of its own (`release-1.11`, from release-1.10), so 1.10 can
+  ship as it is on the maintainer's word: 6.1 Avatar first.
+
+## 2026-12-01 (after the audit): Timeline fixes and the standalone player (`release-1.10`, local)
+
+Maintainer: "audit and then continue. check plan, what more remains. keep going".
+- **Audit** of the post-1.9.0 work: the toolchain lockfile changes no runtime package (only `entities`
+  7.0.1 hoisted); Timeline fixed (be606d9): track outputs 2–4 show with their controls and every track
+  plays (a wire on a hidden one keeps its values), Restart/Play with negative Speed start from the
+  end, a shorter Length moves a paused playhead.
+- **Standalone player** (1.9.0 item 2; rules 8′, build choices 8″ in the roadmap): `main.ts` picks the
+  editor (`appMain.ts`) or the player (`player/boot.ts`) before anything else loads. The player
+  decodes `/play#1.<base64url DEFLATE>` (`services/player/payload.ts`: fflate, 20 MB unpack cap),
+  scopes IndexedDB to `latch-play-<hash>` (`services/storageScope.ts`; `database.ts` takes its name
+  from there and throws if opened first), then mounts `player/PlayerApp.vue`: a Start overlay (what
+  the flow can reach), the import trust prompt in `mode="play"` when it has code, then
+  `ControlPanelView` with `player` (no layout editing or editor link, Escape only leaves fullscreen,
+  a Fullscreen button, scenes recall-only). Sharing (`services/player/share.ts`): Copy Player Link
+  and Export Player File in a flow tab's menu; secrets always removed; warns about library files and
+  a missing Main Output; the file is script-free HTML with a meta refresh.
+- `summarizeFlowTrust` now finds hosts (URLs anywhere, host-like settings, unsaved defaults) and
+  lists them; more capability labels (camera = camera or microphone, as the requirement means).
+  README's "sandboxed" claim for code nodes corrected.
+- Checked in Chrome on :5173: link copied from a scratch flow (1 KB), player overlay, Start plays at
+  60 fps, Stop; with a Function node the prompt shows player wording and "Play without code" plays;
+  no new database appeared (the flow uses no storage); scratch flow deleted, 50 flows as before.
+  Export Player File not clicked (it downloads into the maintainer's folder); unit-tested instead.
+- Then: Start-here steps (9984803, decision 14's cheap form: `steps` on snippets, a card on the
+  canvas), **Duck** (20dd33e, sidechain at audio rate; checked in Chrome with a meter, no sound out:
+  −15.2 dB at Depth 0, −27.9 dB at 0.75), and the player's **cold review**: five findings, all fixed
+  (table in `AUDIT_2026-12-01_1.10.md`). Open for the maintainer: the player on its own origin.
+- Next: the toolchain branch onto release-1.10 once #15 is in; 1.10 Prepare when the maintainer
+  wants it (the player is the headline).
+
+## 2026-12-01 (after Timeline): Vite 8 toolchain step (branch `toolchain-vite8`, local)
+
+- Branched from `release-1.10` and built in a separate worktree, so the dev server on :5173 kept its
+  Vite 5 `node_modules`. Vite 8.4, vitest 5.1, @vitest/coverage-v8 5.1, happy-dom 21, @vitejs/plugin-vue
+  6.1, electron-vite 6; `@types/node` 20 → 22 (vitest 5 peer). Netlify pinned to Node 24 (Vite 8 needs
+  20.19+/22.12+; CI already uses 24).
+- Three test incompatibilities, none in app code: happy-dom 21 has a `getContext` that returns null
+  (setup's 2D mock now installs when it does), checks `srcObject` is a MediaStream (Screen Capture's fake
+  stream gets its prototype), and vitest 5's `vi.fn` arrow mocks can't be `new`ed (STT test).
+- Checked: gates (384 files, 4292 tests; lint 47 warnings, as before), `vite build` (licences file
+  lists the same packages plus @babel/runtime, MIT), `electron-vite build` (main imports and the CJS
+  preload unchanged), dev server on :5174 (377 nodes; Title in 3D plays at 60 fps, no console errors).
+  The desktop app itself wasn't launched; CI's four desktop builds cover packaging.
+- Vite warns that `vite.config.ts` uses `__dirname` and an extensionless import, which its future
+  native config loader won't support. Harmless now.
+- Ships with 1.10 (merge `toolchain-vite8` into `release-1.10` once #15 is in), or on its own.
+- Next toolchain step: the pinia and vue-router majors with `@lucide/vue`, then TS 6.
+
+## 2026-12-01 (late night): 1.9.0 is PR #15; Timeline on `release-1.10`
+
+- PR #15 (Release 1.9.0) green after re-running mac-arm64 (an expired GitHub asset link while
+  downloading Electron, not the code). Preview smoke-tested on the production build (376 nodes,
+  Animated Model and Title in 3D run, fonts lazy, no console errors). **Merge waits for the
+  maintainer** to listen to the Workstation (decision 16); then tag `v1.9.0`.
+- New local branch `release-1.10` (from release-1.9, not pushed): a370791 **Timeline** (8.2; four
+  curve tracks with ranges, loop, speed, scrub, Play/Stop/Restart/End) and the Properties panel now
+  renders curve and gradient controls (it showed only their labels). 377 nodes.
+- When #15 merges (squash): rebase with `git rebase --onto main release-1.9 release-1.10`.
+- Next without decisions: the standalone player per decision 8′ (L, security-sensitive: build behind
+  the rules as written, cold review before shipping), or the toolchain step (Vite 8 + vitest 5 +
+  happy-dom 21).
+
 ## 2026-12-01 (night): 1.8.1 shipped; the open decisions taken and built (branch `release-1.9`)
 
 Maintainer: "merge and tag, then think thru the rest … decide what's best and do that".

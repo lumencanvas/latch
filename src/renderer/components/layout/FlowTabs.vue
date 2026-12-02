@@ -6,6 +6,7 @@ import { useUIStore } from '@/stores/ui'
 import { usePersistence } from '@/composables/usePersistence'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { copyFlow, exportFlowFile } from '@/services/security/exportSecrets'
+import { copyPlayerLink, exportPlayerFile } from '@/services/player/share'
 
 const flowsStore = useFlowsStore()
 const uiStore = useUIStore()
@@ -256,6 +257,24 @@ async function copyFlowFromMenu() {
   if (flowId) await copyFlow(flowId)
 }
 
+// The standalone player (decision 8′): a link or file anyone can play, secrets always left out.
+const menuFlowPlayable = computed(() => {
+  const id = contextMenu.value.flowId
+  return !!id && !flowsStore.getFlowById(id)?.isSubflow
+})
+
+async function copyPlayerLinkFromMenu() {
+  const flowId = contextMenu.value.flowId
+  contextMenu.value.visible = false
+  if (flowId) await copyPlayerLink(flowId)
+}
+
+function exportPlayerFileFromMenu() {
+  const flowId = contextMenu.value.flowId
+  contextMenu.value.visible = false
+  if (flowId) exportPlayerFile(flowId)
+}
+
 function deleteFlowFromMenu() {
   const flowId = contextMenu.value.flowId
   // Close the menu first (restores focus to the tab), then open the modal next
@@ -422,6 +441,22 @@ const { onKeydown: onContextMenuKeydown } = useDialogA11y({
         >
           Copy Flow JSON
         </button>
+        <template v-if="menuFlowPlayable">
+          <button
+            class="menu-item"
+            title="A link that plays this flow without the editor (passwords and keys left out)"
+            @click="copyPlayerLinkFromMenu"
+          >
+            Copy Player Link
+          </button>
+          <button
+            class="menu-item"
+            title="A small web page that plays this flow at latch.design (passwords and keys left out)"
+            @click="exportPlayerFileFromMenu"
+          >
+            Export Player File…
+          </button>
+        </template>
         <div class="menu-divider" />
         <button
           class="menu-item"

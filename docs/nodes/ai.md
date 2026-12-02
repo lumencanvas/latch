@@ -82,7 +82,7 @@ Generate captions for images
 
 ### Info
 
-Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams.
+Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
 
 **Tips:**
 - Increase the frame interval when processing live video to reduce CPU and memory usage.
@@ -96,7 +96,7 @@ Generates a natural language description of an image using a vision-language mod
 | **Icon** | `image` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | image captioning, caption, describe, vision, smolvlm, ai |
+| **Tags** | image captioning, caption, describe, vision, smolvlm, endpoint, ollama, janus, ai |
 
 ### Inputs
 
@@ -119,8 +119,10 @@ Generates a natural language description of an image using a vision-language mod
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
+| `engine` | `select` | `local` | `local`, `endpoint` | Engine: On this device runs a small model in the tab. Your endpoint sends the picture to an AI Endpoint connection (a vision model on Ollama or llama-server, such as Janus-Pro 7B, Gemma 4 or Qwen 3.5): one request at a time, each frame interval or trigger |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
 | `interval` | `number` | `60` | 1 – 300 | Frame Interval |
-| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `Xenova/trocr-base-handwritten` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX-OPT`, `onnx-community/Qwen3.5-2B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `onnx-community/Janus-Pro-1B-ONNX`, `Xenova/trocr-base-handwritten` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). Shown when `engine` is `local`. |
 
 <!-- notes: image-captioning -->
 ### Implementation
@@ -583,11 +585,11 @@ Tracks hand landmarks in real time from a video feed using MediaPipe. Outputs 21
 
 ## LLM (Streaming)
 
-Stream text from a local WebGPU LLM (WebLLM / MLC)
+Stream text from an LLM: on your GPU (WebLLM), Chrome's built-in model, or your own endpoint
 
 ### Info
 
-Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). Pulse Generate to stream tokens into the Text output in real time. Requires WebGPU (Chrome/Edge desktop, or other WebGPU-capable browsers); without it the Supported output is false. Weights download once (~1–4 GB) and are cached.
+Streams text from a chat LLM into the Text output as it writes. Engine picks where it runs: on your GPU via WebLLM (MLC; weights download once), Chrome's built-in model, or your own endpoint (an AI Endpoint connection: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab such as Janus-Pro 7B, Gemma 4 E4B or Qwen 3.5 9B; wire an Image in to ask its vision model about a picture). Press Generate or pulse the Generate input. This GPU needs WebGPU (Chrome/Edge desktop, or other WebGPU-capable browsers); without it, or without Chrome's built-in model, the Supported output is false. Weights download once (~1–4 GB) and are cached.
 
 **Tips:**
 - Start with Llama 3.2 1B — it is the smallest/fastest; larger models need more VRAM.
@@ -602,7 +604,6 @@ Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). 
 | **Icon** | `sparkles` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Requires** | `webgpu` |
 | **Tags** | llm, language model, chat, webllm, gpt, generate, ai |
 
 ### Inputs
@@ -612,6 +613,7 @@ Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). 
 | `prompt` | `string` | Prompt |
 | `system` | `string` | System |
 | `trigger` | `trigger` | Generate |
+| `image` | `texture` | Image: With Engine: Your endpoint, a picture for its vision model to answer about (Janus-Pro 7B, Gemma 4, Qwen 3.5…) |
 
 ### Outputs
 
@@ -626,7 +628,9 @@ Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, `Qwen3-1.7B-q4f16_1-MLC`, … (24) | Model |
+| `engine` | `select` | `gpu` | `gpu`, `chrome`, `endpoint` | Engine: This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model Shown when `engine` is `gpu`. |
 | `prompt` | `text` | `""` |  | Prompt |
 | `system` | `text` | `""` |  | System Prompt |
 | `maxTokens` | `number` | `512` | 16 – 4096 | Max Tokens |
@@ -636,6 +640,66 @@ Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). 
 ### Implementation
 Backed by `services/ai/WebLLMService.ts` (one shared engine + per-node streaming state) and a dedicated `webllm.worker.ts`. `@mlc-ai/web-llm` is dynamic-imported (kept out of the main bundle) and WebGPU-gated via `services/ai/webgpu.ts`. Generation is fire-and-latch: the executor starts it without awaiting and reads accumulated tokens each frame. OpenAI-compatible streaming API under the hood.
 <!-- /notes -->
+
+---
+
+## LLM → JSON
+
+Asks a local WebGPU LLM for one JSON object of the shape you give: a schema or an example
+
+### Info
+
+Turns words into data you can wire: a local LLM answers with one JSON object of the shape you give, so its fields can drive colours, speeds, scenes or messages. Give the shape as an example object ({"mood": "calm", "speed": 0.5}) or as a JSON Schema (for choices, use "enum"). The model is held to the shape as it writes; Valid says whether every field came back with the right type. Runs on your GPU through WebLLM (WebGPU); weights download once and are cached.
+
+**Tips:**
+- Wire JSON into Object Get to pull out one field.
+- For a fixed set of answers, use a schema: {"type":"object","properties":{"mood":{"enum":["calm","wild","sad"]}},"required":["mood"]}.
+- A low Temperature (0–0.3) gives steadier answers; raise Max Tokens if Valid is false because the reply was cut off.
+- Feed Speech Recognition into the Prompt to turn spoken requests into settings.
+
+**Works well with:** [LLM (Streaming)](#llm-streaming), [Object Get](./data.md#object-get), [Router](./data.md#router), [Speech to Text](#speech-to-text), [Template](./code.md#template)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `llm-json` |
+| **Icon** | `braces` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | llm, json, structured output, schema, json schema, extract, classify, webllm, ai, grammar |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `prompt` | `string` | Prompt |
+| `system` | `string` | System |
+| `shape` | `any` | Shape: A JSON Schema or an example object (text or object); overrides the control |
+| `trigger` | `trigger` | Generate |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `json` | `any` | JSON |
+| `valid` | `boolean` | Valid |
+| `text` | `string` | Text |
+| `error` | `string` | Error |
+| `generating` | `boolean` | Generating |
+| `done` | `trigger` | Done |
+| `supported` | `boolean` | Supported |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `engine` | `select` | `gpu` | `gpu`, `chrome`, `endpoint` | Engine: This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model Shown when `engine` is `gpu`. |
+| `prompt` | `text` | `""` |  | Prompt |
+| `shape` | `text` | *(long text)* |  | Shape |
+| `system` | `text` | `""` |  | System Prompt |
+| `maxTokens` | `number` | `256` | 16 – 4096 | Max Tokens |
+| `temperature` | `slider` | `0.3` | 0 – 2, step 0.1 | Temperature |
 
 ---
 
@@ -863,6 +927,67 @@ Point at something in an image or video and this cuts it out. Segment Anything (
 
 ---
 
+## Segment Everything
+
+Finds every object in a picture: a coloured map of the segments, their list, and any one as a mask (SlimSAM, on-device).
+
+### Info
+
+Finds every object in an image or video frame without being told where to look. It asks Segment Anything (SlimSAM, ~40 MB, the same model as the Segment Anything node) about a grid of points, keeps the confident answers and drops the duplicates. Outputs a coloured map of the segments, the picture with them laid over it, one segment as a mask, and the list (each with its box, score and size).
+
+**Tips:**
+- Segments are numbered by size: Mask Index 0 is the largest. Wire a counter or a Cue List into Mask Index to step through them.
+- More points per side finds smaller things: 8 asks 64 questions, 16 asks 256 (each new picture is about 2–3 s more on top, on a laptop GPU).
+- It is slow on video (seconds per run on most machines): raise Frame Interval, or run it on Trigger.
+- The Segment List works where object detections do: each item has a label, a score and a box in pixels.
+
+**Works well with:** [Segment Anything](#segment-anything), [Blend](./visual.md#blend), [Image Loader](./visual.md#image-loader), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `segment-everything` |
+| **Icon** | `shapes` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | segment, segmentation, everything, sam, slimsam, automatic mask, objects, mask, regions, ai, vision |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `index` | `number` | Mask Index |
+| `trigger` | `trigger` | Trigger |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `segments` | `texture` | Segments |
+| `overlay` | `texture` | Overlay |
+| `mask` | `texture` | Mask |
+| `list` | `data` | Segment List |
+| `count` | `number` | Count |
+| `loading` | `boolean` | Loading |
+| `error` | `string` | Error |
+| `progress` | `number` | Progress |
+| `done` | `trigger` | Done |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `perSide` | `number` | `8` | 2 – 16, step 1 | Points per side: A grid of this many points across and down asks the model what is under each: more finds smaller things, but takes longer |
+| `minScore` | `slider` | `0.8` | 0.5 – 1, step 0.01 | Min Confidence |
+| `minSize` | `slider` | `0.5` | 0 – 20, step 0.1 | Min Size (%): Leave out segments smaller than this share of the picture |
+| `maxSegments` | `number` | `32` | 1 – 64, step 1 | Max Segments |
+| `index` | `number` | `0` | 0 – 63, step 1 | Mask Index: Which segment the Mask output shows: 0 is the largest |
+| `opacity` | `slider` | `0.5` | 0 – 1, step 0.01 | Overlay Opacity |
+| `interval` | `number` | `60` | 1 – 600, step 1 | Frame Interval: Look at the picture again every this many frames (a still one is only run again when it changes; Trigger runs it now) |
+| `model` | `select` | `""` | `` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+
+---
+
 ## Selfie Segmentation
 
 Segment person from background using MediaPipe
@@ -973,17 +1098,19 @@ Uses distilled BERT model for binary sentiment classification. Returns both the 
 
 ## Speech to Text
 
-Transcribe audio to text using Whisper with manual, continuous, or VAD modes
+Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in
 
 ### Info
 
-Transcribes audio to text using the Whisper model. Supports three modes: manual transcription on trigger, continuous auto-chunking, and voice activity detection (VAD) that listens for speech and transcribes automatically. Runs entirely in the browser.
+Transcribes audio to text in the browser, with Whisper or Moonshine (pick the model; Moonshine Tiny is quick enough for live talk). Manual transcribes on a trigger, Continuous in chunks, VAD when the level drops after speech, and Voice transcribes each whole thing someone says, found by Silero voice detection (or the level), and supports barge-in: wire your voice node's Speaking into Talking and Barge In into its Stop, and it stops talking when someone talks over it.
 
 **Tips:**
-- Use VAD mode for hands-free transcription that only processes audio when someone is speaking.
+- Voice mode is the one for conversations: it waits for the end of a sentence (Pause) and ignores clicks, music and noise that the level-based VAD mode would hear.
+- Speech Start pulses as soon as someone starts talking: use it to show the character listening.
 - Increase the buffer duration in continuous mode to get longer, more coherent transcription chunks.
+- Use headphones or a microphone with echo cancellation, so the voice coming from the speakers is not heard as a person.
 
-**Works well with:** [Audio Input](./inputs.md#audio-input), [Sentiment](#sentiment), [Text Generate](#text-generate), [String Template](./string.md#string-template)
+**Works well with:** [Audio Input](./inputs.md#audio-input), [Bellows Speak](./audio.md#bellows-speak), [Text to Speech](#text-to-speech), [LLM → JSON](#llm--json), [Text Generate](#text-generate)
 
 | Property | Value |
 |----------|-------|
@@ -999,6 +1126,7 @@ Transcribes audio to text using the Whisper model. Supports three modes: manual 
 |------|------|-------------|
 | `audio` | `audio` | Audio |
 | `trigger` | `trigger` | Transcribe |
+| `talking` | `boolean` | Talking: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In |
 
 ### Outputs
 
@@ -1009,6 +1137,8 @@ Transcribes audio to text using the Whisper model. Supports three modes: manual 
 | `speaking` | `boolean` | Speaking |
 | `loading` | `boolean` | Loading |
 | `error` | `string` | Error |
+| `speechStart` | `trigger` | Speech Start |
+| `bargeIn` | `trigger` | Barge In |
 | `progress` | `number` | Progress |
 | `done` | `trigger` | Done |
 
@@ -1016,12 +1146,13 @@ Transcribes audio to text using the Whisper model. Supports three modes: manual 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `mode` | `select` | `manual` | `manual`, `continuous`, `vad` | Mode |
-| `bufferDuration` | `number` | `5` | 1 – 30, step 1 | Buffer Duration (s) |
-| `vadThreshold` | `number` | `0.01` | 0.001 – 0.1, step 0.001 | VAD Threshold |
-| `vadSilenceDuration` | `number` | `500` | 100 – 2000, step 50 | Silence Duration (ms) |
-| `chunkInterval` | `number` | `3000` | 1000 – 10000, step 500 | Chunk Interval (ms) |
-| `model` | `select` | `""` | ``, `onnx-community/whisper-base.en`, `onnx-community/whisper-small.en` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `mode` | `select` | `manual` | `manual`, `continuous`, `vad`, `voice` | Mode |
+| `detector` | `select` | `silero` | `silero`, `level` | Detector: Silero hears speech, not music or noise (a 2 MB download); Level needs none Shown when `mode` is `voice`. |
+| `bufferDuration` | `number` | `5` | 1 – 30, step 1 | Buffer (s): How much audio to keep for one transcription Shown when `mode` is `manual` or `continuous` or `vad`. |
+| `vadThreshold` | `number` | `0.01` | 0.001 – 0.1, step 0.001 | Level threshold: How loud counts as speech in VAD mode Shown when `mode` is `vad`. |
+| `vadSilenceDuration` | `number` | `500` | 100 – 2000, step 50 | Pause (ms): The quiet that ends what someone says Shown when `mode` is `vad` or `voice`. |
+| `chunkInterval` | `number` | `3000` | 1000 – 10000, step 500 | Chunk (ms): How often Continuous mode transcribes Shown when `mode` is `continuous`. |
+| `model` | `select` | `""` | ``, `onnx-community/whisper-base.en`, `onnx-community/whisper-small.en`, `onnx-community/moonshine-tiny-ONNX`, `onnx-community/moonshine-base-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
 
 <!-- notes: speech-recognition -->
 ### Implementation
@@ -1141,20 +1272,73 @@ Uses Transformers.js text generation pipeline. Higher temperature produces more 
 
 ---
 
-## Text to Speech
+## Text to Image
 
-Speak text aloud with the browser speech synthesizer — offline, no model download.
+A picture from a prompt, made on your GPU (Janus-Pro)
 
 ### Info
 
-Speaks text aloud using the browser Web Speech API. Runs on the main thread with no model download and works offline. Trigger to speak once, or enable Auto Speak to read the text whenever it changes. Leave Voice empty for the system default, or type part of a voice name to pick one.
+Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press Generate and the image appears on the output, 384 by 384 pixels (about half a minute on an Apple M1), with Progress counting up as it draws. Each press gives a new picture for the same prompt. The model downloads once (about 2.4 GB) through the AI Model Manager and is cached. Janus-Pro 7B is not offered: it has no in-browser build and would not fit a tab. Its weights are under the DeepSeek Model License (commercial use allowed, with use restrictions).
 
 **Tips:**
-- Pair with Speech to Text or Text Generate for a full voice loop.
+- Wire an LLM (or LLM → JSON) into the Prompt to have a model write prompts for you.
+- Feed the Image into Image FX, LUT FX or a Feedback loop, or onto a 3D material.
+- Short, concrete prompts work best: a subject, a setting and a style ("…, watercolour").
+
+**Works well with:** [LLM (Streaming)](#llm-streaming), [LUT FX](./visual.md#lut-fx), [Main Output](./outputs.md#main-output), [Material 3D](./3d.md#material-3d), [Speech to Text](#speech-to-text)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `text-to-image` |
+| **Icon** | `image-plus` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Requires** | `webgpu` |
+| **Tags** | text to image, image generation, janus, janus-pro, generate, ai art, diffusion, picture, ai |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `prompt` | `string` | Prompt |
+| `trigger` | `trigger` | Generate |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Image |
+| `generating` | `boolean` | Generating |
+| `progress` | `number` | Progress: 0 to 1 through the picture being made |
+| `done` | `trigger` | Done |
+| `error` | `string` | Error |
+| `loading` | `boolean` | Loading |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `prompt` | `text` | *(long text)* |  | Prompt |
+| `model` | `select` | `""` | `` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+
+---
+
+## Text to Speech
+
+Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in)
+
+### Info
+
+Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it in this browser (about 92 MB, once). Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
+
+**Tips:**
+- Pair with Speech to Text or LLM for a full voice loop.
 - Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.
 - Some browsers require a user interaction on the page before audio will play.
+- For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
+- Kokoro runs in its own worker, so a long sentence never stalls the visuals.
 
-**Works well with:** [Text Generate](#text-generate), [Speech to Text](#speech-to-text), [String Template](./string.md#string-template), [Trigger](./inputs.md#trigger)
+**Works well with:** [Speech to Text](#speech-to-text), [LLM (Streaming)](#llm-streaming), [LLM → JSON](#llm--json), [Record Audio](./outputs.md#record-audio), [String Template](./string.md#string-template)
 
 | Property | Value |
 |----------|-------|
@@ -1162,7 +1346,7 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
 | **Icon** | `volume-2` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | text to speech, tts, speech, voice, synthesis, speak, ai, audio |
+| **Tags** | text to speech, tts, speech, voice, synthesis, speak, ai, audio, kokoro |
 
 ### Inputs
 
@@ -1170,12 +1354,15 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
 |------|------|-------------|
 | `text` | `string` | Text |
 | `trigger` | `trigger` | Speak |
+| `stop` | `trigger` | Stop: Stops speaking at once: wire Speech to Text's Barge In here |
 
 ### Outputs
 
 | Port | Type | Description |
 |------|------|-------------|
 | `speaking` | `boolean` | Speaking |
+| `level` | `number` | Level: The voice's loudness, 0–1, for a mouth or a light (Kokoro) |
+| `status` | `string` | Status |
 
 ### Controls
 
@@ -1183,9 +1370,11 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
 |---------|------|---------|-----------------|-------------|
 | `text` | `text` | `""` |  | Text |
 | `autoSpeak` | `toggle` | `false` |  | Auto Speak |
-| `voice` | `text` | `""` |  | Voice (name match) |
+| `engine` | `select` | `system` | `system`, `kokoro` | Engine: The system voice is offline with no download, but recordings can't hear it; Kokoro is natural-sounding, plays through the master and is opt in (92 MB, once) |
+| `voice` | `text` | `""` |  | Voice (name match) Shown when `engine` is `system`. |
+| `kokoroVoice` | `select` | `af_heart` | `af_heart`, `af_bella`, `af_nicole`, `af_aoede`, `af_kore`, `af_sarah`, `am_fenrir`, `am_michael`, … (13) | Voice Shown when `engine` is `kokoro`. |
 | `rate` | `slider` | `1` | 0.1 – 2, step 0.05 | Rate |
-| `pitch` | `slider` | `1` | 0 – 2, step 0.05 | Pitch |
+| `pitch` | `slider` | `1` | 0 – 2, step 0.05 | Pitch Shown when `engine` is `system`. |
 | `volume` | `slider` | `1` | 0 – 1, step 0.05 | Volume |
 
 ---
@@ -1313,7 +1502,7 @@ Image + instruction → an action/answer, in-browser (SmolVLM)
 
 ### Info
 
-Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in.
+Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in. Set Engine to Your endpoint for a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B, Gemma 4, Qwen 3.5).
 
 **Tips:**
 - Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.
@@ -1329,7 +1518,7 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
 | **Icon** | `bot` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | vla, vision language, smolvlm, multimodal, vision, ai |
+| **Tags** | vla, vision language, smolvlm, multimodal, vision, endpoint, ollama, janus, ai |
 
 ### Inputs
 
@@ -1353,10 +1542,12 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
+| `engine` | `select` | `local` | `local`, `endpoint` | Engine: On this device runs a small model in the tab. Your endpoint sends the picture to an AI Endpoint connection (a vision model on Ollama or llama-server, such as Janus-Pro 7B, Gemma 4 or Qwen 3.5): one request at a time, each frame interval or trigger |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
 | `instruction` | `text` | *(long text)* |  | Instruction |
 | `maxTokens` | `number` | `64` | 8 – 256 | Max Tokens |
 | `interval` | `number` | `120` | 1 – 600 | Frame Interval |
-| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX-OPT`, `onnx-community/Qwen3.5-2B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `onnx-community/Janus-Pro-1B-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). Shown when `engine` is `local`. |
 
 <!-- notes: vla -->
 ### Implementation

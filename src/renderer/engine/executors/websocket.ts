@@ -9,10 +9,13 @@ import type { ExecutionContext, NodeExecutorFn } from '../ExecutionEngine'
 import type { WebSocketHandle } from '@/services/connections/ConnectionHandle'
 import { defineNodeState } from '../nodeState'
 import { risingEdge } from '../trigger'
+import { deliver, newInbox, receive, type Deliver, type Inbox } from '../inbox'
 
 // Per-node received-message cache. Auto-gc'd via the engine's generic lifecycle loop.
 export const wsState = defineNodeState<{
   lastMessage: unknown
+  /** What arrived between frames (every message counts, plan E1). */
+  inbox: Inbox<unknown>
 }>({ label: 'websocket' })
 
 // Active message listener per node. The dispose callback unsubscribes — that IS the
@@ -35,9 +38,12 @@ export const websocketExecutor: NodeExecutorFn = async (ctx: ExecutionContext) =
 
   // Initialize state for this node
   if (!wsState.has(ctx.nodeId)) {
-    wsState.set(ctx.nodeId, { lastMessage: null })
+    wsState.set(ctx.nodeId, { lastMessage: null, inbox: newInbox() })
   }
   const state = wsState.get(ctx.nodeId)!
+  outputs.set('received', false)
+  outputs.set('messages', [])
+  outputs.set('dropped', state.inbox.dropped)
 
   // Skip if no connection selected
   if (!connectionId) {
@@ -80,9 +86,7 @@ export const websocketExecutor: NodeExecutorFn = async (ctx: ExecutionContext) =
     // Set up new message listener
     const unsubscribe = conn.onMessage((message) => {
       const nodeState = wsState.get(ctx.nodeId)
-      if (nodeState) {
-        nodeState.lastMessage = message.data
-      }
+      if (nodeState) receive(nodeState.inbox, message.data)
     })
 
     nodeListeners.set(ctx.nodeId, { connectionId, unsubscribe })
@@ -98,7 +102,12 @@ export const websocketExecutor: NodeExecutorFn = async (ctx: ExecutionContext) =
     }
   }
 
+  const got = deliver(state.inbox, (ctx.controls.get('deliver') as Deliver) ?? 'latest')
+  if (got.received) state.lastMessage = got.item
   outputs.set('message', state.lastMessage)
+  outputs.set('received', got.received)
+  outputs.set('messages', got.batch)
+  outputs.set('dropped', got.dropped)
   outputs.set('connected', isConnected)
   outputs.set('error', null)
 

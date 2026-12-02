@@ -37,6 +37,8 @@ describe('model records', () => {
     expect(commercialOf('')).toBe('unknown')
     expect(licenceBadge('qwen-research')).toBe('non-commercial')
     expect(licenceBadge('llama3.2')).toBe('terms apply')
+    expect(licenceBadge('deepseek')).toBe('terms apply') // Janus-Pro: the DeepSeek Model License
+    expect(commercialOf('deepseek')).toBe(true)
     expect(licenceBadge('mit')).toBeNull()
   })
 

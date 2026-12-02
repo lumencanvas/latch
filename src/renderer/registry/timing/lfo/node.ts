@@ -17,7 +17,10 @@ const definition: NodeDefinition = {
     { id: 'offset', type: 'number', label: 'Offset' },
     { id: 'reset', type: 'trigger', label: 'Reset' },
   ],
-  outputs: [{ id: 'value', type: 'number', label: 'Value' }],
+  outputs: [
+    { id: 'value', type: 'number', label: 'Value' },
+    { id: 'phase', type: 'number', label: 'Phase', description: '0–1 through the cycle (Phase offset included): drive other things in step' },
+  ],
   controls: [
     { id: 'frequency', type: 'number', label: 'Frequency (Hz)', default: 1, props: { step: 0.01 } },
     { id: 'amplitude', type: 'number', label: 'Amplitude', default: 1, props: { step: 0.01 } },
@@ -84,7 +87,10 @@ export const lfoExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
       value = Math.sin(p * Math.PI * 2)
   }
 
-  return new Map([['value', value * amplitude + offset]])
+  return new Map([
+    ['value', value * amplitude + offset],
+    ['phase', p],
+  ])
 }
 
 export default defineNode({ definition, executor: lfoExecutor })

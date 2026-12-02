@@ -5,6 +5,7 @@ import { THREE } from '@/services/visual/ThreeRenderer'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
 import { clipsOf, pickClip } from '@/services/visual/animation'
+import { avatarOf } from '@/services/visual/avatars'
 
 /**
  * Clip Player (parity plan 5.4): plays a model's animation clips (a 3D Model's walk, wave or
@@ -73,6 +74,12 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const obj = ctx.inputs.get('object')
   const out = new Map<string, unknown>([['object', null], ['time', 0], ['done', 0], ['playing', false], ['clipName', ''], ['clips', []]])
+  if (avatarOf(obj)) {
+    // An avatar's bones follow its normalized skeleton every frame, which would undo a mixer's work.
+    out.set('object', obj)
+    out.set('_error', 'This is an avatar: play its clips (or any motion file) with a Motion node')
+    return out
+  }
   let rig = clipRigs.get(ctx.nodeId)
   if (!(obj instanceof THREE.Object3D)) {
     if (rig) clipRigs.delete(ctx.nodeId)

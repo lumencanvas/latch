@@ -16,6 +16,7 @@ import type {
   OscConnectionConfig,
   ConnectionTypeDefinition,
   SendOptions,
+  BaseConnectionConfig,
 } from '../types'
 
 export class OscAdapterImpl extends BaseAdapter {
@@ -25,6 +26,15 @@ export class OscAdapterImpl extends BaseAdapter {
   constructor(config: OscConnectionConfig) {
     super(config.id, 'osc', config)
     this.oscConfig = config
+  }
+
+  /**
+   * An edited connection (broker, URL, host, token…) applies from the next connect; the manager
+   * reconnects one that is up. Without this the adapter kept its first settings until a reload.
+   */
+  reconfigure(config: BaseConnectionConfig): void {
+    this.config = config
+    this.oscConfig = config as OscConnectionConfig
   }
 
   protected async doConnect(): Promise<void> {
@@ -68,6 +78,9 @@ export class OscAdapterImpl extends BaseAdapter {
 
         osc.on('close', () => {
           clearTimeout(timeout)
+          // osc-js reports close later, from the socket: an old client (closed for a reconnect
+          // after an edit) must not clear or disconnect the one that replaced it.
+          if (this.osc !== osc) return
           this.osc = null
 
           if (!this._disposed) {

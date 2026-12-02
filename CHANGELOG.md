@@ -1,6 +1,176 @@
 # Changelog
 
-## Unreleased
+## 1.10.0: characters and avatars, AI voices and models, Segment Everything, GPU Particles, Timeline, the player; 394 nodes
+
+What was planned as 1.10 to 1.13, shipped together.
+
+- **GPU Particles and Points 3D.** Up to a million particles moved on the GPU each frame by a WGSL
+  kernel (Swirl, Fountain, Orbit, or your own, like the Shader node's GLSL), drawn in the 3D scene by
+  Points 3D through a new **Buffer** port type, lit and filmed like any other object. Needs WebGPU;
+  elsewhere the presets run on the CPU, up to 20,000. 394 nodes.
+- **New node: Timeline.** Up to four tracks, each a curve drawn over the timeline's length and scaled
+  to its own range, played start to end (looped, backwards, or scrubbed from a number): fades, camera
+  moves, cues, builds. Play, Stop, Restart and End for chaining. 377 nodes.
+- **New node: Duck.** Sidechain ducking: the music drops while another sound plays (a voice over a
+  backing track, a kick that makes pads pump), at audio rate, with Depth, Threshold and Release, and
+  an Amount output to drive visuals. 378 nodes.
+- **New category, Characters; new node: Avatar.** A character from a VRM, GLB or FBX file (your
+  library or a URL), brought to one standing pose and size so later character nodes work on any of
+  them, with an expression and its strength, parts to hide (glasses, a hat), its clips for a Clip
+  Player, and what a VRM file says about its licence. 379 nodes.
+- **New node: Alive.** Makes an avatar look present with no animation files: arms down from the T
+  pose, breathing, blinking, eyes and head toward a point with natural glances away, and a face that
+  rests at a slight smile or eases into a mood. It adds to a clip's pose rather than replacing it.
+  380 nodes.
+- **New node: Lip Sync.** An avatar's mouth moves with a voice: with Speak, Singer, Vocal Keys or
+  Beatbox it follows the jaw, lips and tongue the voice is sounding; with any other audio (a
+  microphone, a file) it reads the level and vowel colour. 381 nodes.
+- **New nodes: Look At and Reach.** Look At turns anything toward a point or a moving object: a
+  model or a light turns its front, an avatar turns its head within a person's limits. Reach puts an
+  avatar's hand on a point or an object, elbow bending as an arm does, with a Weight to ease it in.
+  Both add to the pose (a clip, Alive) instead of replacing it. 383 nodes.
+- **New node: Face → Avatar.** Puppet an avatar with your face, VTuber style: Face Mesh's
+  blendshapes become its expressions (smiles, brows, winks, mouth shapes, solved together into the
+  VRM presets, or passed through one by one for Perfect Sync avatars) and your head turns its head.
+  Mirror, smoothing, and an easy return to rest when your face leaves the camera. 384 nodes.
+- New examples with Boxy, a small character made for LATCH: **Reach for the Ball** (it watches a
+  drifting ball and touches it), **Talking Head** (type a line and it says it, lips in sync) and
+  **Mirror Me** (it copies your face from the webcam). Boxy now has each eye's blink and the five
+  vowel shapes.
+- Updated the hackbuild libraries: avatar 0.1.8, lipsync 0.1.6 and rig 0.1.4 (finger bones with VRM
+  style names are mapped on any rig), models 0.2.4 (the Stable Diffusion image models load from
+  checked, pinned files) and weights 0.1.4.
+- **New node: Motion.** Plays motion on an avatar, whatever skeleton it was made for: BVH (motion
+  capture), VMD (MikuMikuDance), VRMA (VRM animation), FBX and GLB (Mixamo and the like), or the
+  avatar's own clips; Clip, Speed, Loop, Crossfade, Travel. New example **Boxy Waves** with a wave made
+  for LATCH. Clip Player now says to use Motion when given an avatar. 385 nodes.
+- **New node: Body → Avatar.** Your body moves an avatar from the webcam (Pose's world
+  landmarks): torso, head, arms and legs, mirrored like a reflection, with what the camera can't see
+  left as it is. Our own solver, chosen over kalidokit in a measured spike. **Mirror Me** now copies
+  your body as well as your face. 386 nodes.
+- **New node: LUT FX.** Colour grading through a 3D lookup table: a .cube file from a colourist or
+  camera maker (library or URL), or a built-in look (teal and orange, warm, cool, film, black and
+  white, sepia), with Mix. 387 nodes.
+- **New node: LLM → JSON.** A local WebGPU model answers with one JSON object of the shape you give,
+  an example object or a JSON Schema (choices with `enum`), so its fields can drive the flow. The
+  model is held to the shape as it writes; Valid and Error say whether every field came back right,
+  and JSON only ever holds a whole object. 388 nodes.
+- **Speech to Text: Voice mode, barge-in, Moonshine.** Voice mode transcribes each whole thing
+  someone says, found by Silero voice detection (2 MB; it hears speech, not music or noise) or the
+  level. Wire a voice's Speaking into the new Talking input: while it talks, only clear speech
+  counts, and that fires Barge In; wire it to Speak's or Text to Speech's (new) Stop, and the
+  character stops when someone talks over it. Speech Start pulses as someone starts. Two Moonshine
+  models join Whisper in the model picker (English, made for live speech).
+- **Text to Speech: Kokoro voices.** A natural-sounding voice model as a second engine, with 13
+  voices. It plays through LATCH's master (its volume, mute and recordings hear it) and gives a
+  Level for a mouth.
+  Opt in: its text-to-sound step (eSpeak NG) is GPL-licensed, so LATCH doesn't include it; Allow
+  Kokoro… shows what it loads and, once you agree, fetches kokoro-js 1.2.1 from jsDelivr (refused
+  unless it matches a known fingerprint) and its weights (about 92 MB) in that browser only. It
+  runs in its own worker, so speaking never stalls the visuals.
+- **Samples.** Models, motions and sounds to try, listed in the asset library and in the file
+  pickers that take them, each with its licence and credit, downloaded only when picked (or when a
+  flow uses one, so shared flows with samples just work): a pink and black robot with 21 moves (the
+  Quaternius mannequin, CC0), Moheeb (LATCH's maker), his dog, Boxy, a wave motion, a pad sound
+  and a MIDI loop. 3D Model gains a file picker, so it loads from the library and the samples too.
+- **New models: Gemma 4, Qwen 3.5, Janus-Pro.** Gemma 4 E2B and Qwen 3.5 (0.8B to 9B) in LLM and
+  LLM → JSON; Qwen 3.5 (0.8B, 2B), Gemma 4 E2B and Janus-Pro 1B in Image Captioning and
+  Vision-Language, where they read images. Janus-Pro 1B also makes pictures in a **new node, Text
+  to Image** (a prompt to a 384×384 image on your GPU, with progress; about 2.4 GB, once).
+  Precisions follow what hackbuild ran on an Apple M1 (Qwen 3.5 0.8B as q4f32: q4f16 answered
+  nonsense there). Janus-Pro 7B has no in-browser build. 389 nodes.
+- **Collapsed nodes are just their header.** A collapsed node kept an empty box as tall as its
+  ports; it now folds to the header, its wires meeting there.
+- **Buttons on nodes that run on a trigger:** Generate and Stop on LLM, LLM → JSON and Text to
+  Image, Speak and Stop on Text to Speech, Play and Stop on Motion, Play, Stop and Restart on
+  Timeline. Each does what wiring a trigger does.
+- Tidier node faces: Speech to Text shows only the settings its mode uses; LLM and LLM → JSON keep
+  their system prompt and limits in Properties; Timeline shows every track's curve (the second was
+  hidden); shorter labels throughout. In Properties, controls of nodes with their own layout can be
+  exposed to the Control Panel again.
+- The asset library's ROMs tab is now Files (models, motions, MIDI, LUTs and ROMs).
+- **Every message counts.** MQTT, WebSocket, OSC, Serial and CLASP Subscribe kept only the last
+  message each frame: a burst within one frame came out as its last message, and the same message
+  twice in a row as nothing. They now have a **Received** pulse for every message, a **Messages**
+  list of everything that arrived since the last frame (Lines on Serial, Changes on CLASP), and a
+  **Deliver** setting: Latest (as before) or Every message, which queues them and gives one every
+  other frame (a trigger needs a low frame between pulses, so each one counts), in order, with a
+  Dropped count if the queue overflows.
+- **Performance view.** Debug → Performance lists the nodes that take the most of each frame, their
+  times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
+  time on each node that takes more than half a millisecond. (It counts each node's own step, not
+  work handed to a worker or the GPU.)
+- **Fixes from the 1.12 review.** A colour wired from Color past 1 (an LFO on a channel) saturates
+  instead of turning near-black. Unpacking a Subflow node keeps what its unwired ports gave (a
+  Constant or Textbox with the node's value, or the subflow's Default). A subflow parameter left from
+  when its port had another type isn't used. A parameter with no Default starts empty. A number field
+  left empty now goes back to the control's default when you leave it (it used to set 0). The palette no longer offers
+  a subflow that contains the one you're in. Gain is a 0–4 slider, so a MIDI knob or key bound to it
+  now sweeps 0–4 (it swept 0–127).
+- **See what an AI agent changed.** Nodes an agent adds or changes glow for a few seconds; the
+  robot menu's Activity has Show, which pans to them. Undo keeps 100 steps while agents may edit.
+- **Subflow parameters.** Each Number, Text or On/off input of a subflow is also a setting on every
+  Subflow node using it, so two copies can differ without wiring a Constant into each: the wire wins,
+  then the node's own value, then the subflow's Default. It changes live while playing. Any control
+  whose port is wired now steps aside on the node face, and the Properties panel shows a node's own
+  controls too (a Shader's uniforms).
+- **Filter response curves.** Filter shows the curve of its settings, and SVF Filter its four (low,
+  high, band, notch), computed exactly as the Web Audio filter they run.
+- **Your subflows in the palette.** The Subflows section lists the subflows you've made, each with a
+  thumbnail of what's inside: drag one onto the canvas, or tap it, for a Subflow node already running
+  it. A Subflow (or Replicator) node shows the same thumbnail.
+- **Colours you can wire, an LFO phase, and quieter audio.** Material 3D takes Color, Emissive and
+  Emissive Intensity from wires, and the four lights take Color (from Color, Color Ramp or a hex
+  string). LFO gains a Phase output (0–1 through the cycle). Gain says it multiplies (×, a 0–4
+  slider), since Volume elsewhere is in dB. Text to Speech's Kokoro volume, Mixer's master and Video
+  Player's routed volume are written only when they change, and a test keeps every node to that.
+- **Caption Image and Vision-Language-Action on your endpoint.** Both gain an Engine: On this device
+  (as before) or Your endpoint, which sends the picture to an AI Endpoint connection's vision model
+  (Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama), one request at a time.
+- **New node: Segment Everything.** Finds every object in a picture without being told where to
+  look: a coloured map of the segments, the picture with them laid over it, any one as a mask (by
+  size, 0 = largest) and the list, each with its box in pixels, score and share of the picture (it
+  works where object detections do). It runs on Segment Anything's own model (SlimSAM, Apache-2.0),
+  asking it about a grid of points. A few seconds a picture, so on video it runs every 60 frames or on
+  Trigger. Two Segment Anything nodes on different pictures no longer mix them up when one moves its
+  point. 392 nodes.
+- **Edited connections apply straight away.** Changing an MQTT broker, a WebSocket or CLASP
+  address, an OSC host or an HTTP base URL used to keep the old settings until a reload; now a
+  connected one reconnects with the new settings, and the next connect uses them.
+- Deleting a flow now also deletes the values its Store nodes kept for This flow (values shared by
+  all flows stay). Before, they outlived it and came back if a flow with the same id was imported.
+- A PNG sequence recorded to a zip now takes about as much memory as its frames; finishing a long one
+  used to need about three times that.
+- **Audio to MIDI.** Hears the notes in a recording (Spotify's Basic Pitch, its own 230 KB ONNX
+  model, Apache-2.0, run on your machine), drum hits too, and the tempo; gives the notes as an array
+  and a .mid added to your files and/or downloaded. MIDI File Player gains a **File** input, so
+  Audio to MIDI's File plays straight away.
+- **Split Stems: a song into drums, bass, other and vocals.** htdemucs (MIT weights, pinned and
+  checksummed, 166 MB or 316 MB for Best) runs on your machine in the AI worker; the four stems play
+  together from four audio outputs, to mix, effect or analyse each on its own. Speed says how many
+  times faster than real time it ran.
+- **LLM engines: your GPU, Chrome's built-in model, or your own endpoint.** LLM and LLM → JSON gain
+  an Engine choice. **Your endpoint** is a new **AI Endpoint** connection: an OpenAI-style server
+  (Ollama, llama-server, LM Studio, vLLM) or Anthropic's API, for models too big for a tab:
+  Janus-Pro 7B, Gemma 4 E4B, Qwen 3.5 9B. Its key stays in the connection (hidden from flows,
+  exports and agent tools). Wire an **Image** into LLM to ask the endpoint's vision model about a
+  picture; LLM → JSON sends its shape as a JSON schema. Generate and Stop work the same on all three.
+- **Bellows Workstation, tidier.** New seed and Export WAV are buttons at the top. On the node each
+  track is one line (role, mute, solo, level), its instrument and settings under ▸; in Properties
+  the tracks fold the same way (Show all details opens them), instead of a sixty-row list. Hits read
+  "auto" when they follow the song, levels read alike (0.80, 1.00), and BPM says 0 follows the style.
+- Curve and gradient controls show their editors in the Properties panel (they showed only a label).
+- **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
+  Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow
+  travels inside the link and is never uploaded. Nothing runs until the viewer presses Start, code
+  nodes stay off unless they choose Trust and run, passwords and keys are left out (in their
+  settings, and logins, key parameters and headers in addresses; code travels as written), and the
+  player keeps its own storage for each flow, apart from the viewer's library.
+- The import prompt (and the player) lists the websites a flow names, and says when it builds
+  addresses as it runs or saves files.
+- "Start here" examples say what to try: a short numbered card beside the example once it's on the
+  canvas, until you close it.
+- Build tools: Vite 8, vitest 5, happy-dom 21, electron-vite 6 (Netlify builds on Node 24).
 
 ## 1.9.0: subflows run, Replicator, 3D for creative coders, projection mapping, Workstation tracks, record motion; 376 nodes
 

@@ -21,6 +21,9 @@ vi.mock('@/services/database', () => ({
   initializeDatabase: async () => {},
 }))
 
+const { forget } = vi.hoisted(() => ({ forget: vi.fn(async () => {}) }))
+vi.mock('@/services/data/store', async (orig) => ({ ...(await orig<object>()), forgetFlowValues: forget }))
+
 import { useFlowsStore } from '@/stores/flows'
 import { usePersistence, useSaveStatus, autosaveDelay, __resetSaveStatusForTest, AUTOSAVE_MAX_MS } from '@/composables/usePersistence'
 import { useUIStore } from '@/stores/ui'
@@ -200,4 +203,26 @@ describe('a failed save whose flow is gone (review 1.8.1)', () => {
     expect(useSaveStatus().saveError.value).toBeNull()
   })
 })
+})
+
+describe('deleting a flow', () => {
+  it('takes its Store values with it (R7)', async () => {
+    const { saveFlow, deleteFlow } = usePersistence()
+    const flow = flows.createFlow('Going')
+    await saveFlow(flow.id)
+    forget.mockClear()
+    await deleteFlow(flow.id)
+    expect(db.has(flow.id)).toBe(false)
+    expect(forget).toHaveBeenCalledWith(flow.id)
+  })
+
+  it('takes the flow out of memory first, so its nodes cannot write those values back meanwhile', async () => {
+    const { saveFlow, deleteFlow } = usePersistence()
+    const flow = flows.createFlow('Going too')
+    await saveFlow(flow.id)
+    let stillThere: boolean | null = null
+    forget.mockImplementationOnce(async () => { stillThere = !!flows.getFlowById(flow.id) })
+    await deleteFlow(flow.id)
+    expect(stillThere).toBe(false)
+  })
 })

@@ -22,6 +22,13 @@ import { attachPointerSurface } from '@/services/input/pointer'
 import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/services/output/surface'
 import { fitRect } from '@/services/output/windows'
 import { useRouter } from 'vue-router'
+import { showOutputFullscreen } from '@/services/output/fullscreen'
+
+/**
+ * `player`: the standalone player (roadmap decision 8′) shows this view without the editor: no
+ * layout editing, no way back to an editor, and Escape only leaves fullscreen.
+ */
+const props = withDefaults(defineProps<{ player?: boolean }>(), { player: false })
 
 const uiStore = useUIStore()
 const flowsStore = useFlowsStore()
@@ -462,8 +469,9 @@ function getControlSize(nodeId: string, layout: ControlLayout) {
 }
 
 // View switching. (Setting the view mode alone didn't navigate: the views are routes.)
-const router = useRouter()
+const router = props.player ? null : useRouter()
 function goToEditor() {
+  if (!router) return
   uiStore.setViewMode('editor')
   void router.push({ name: 'editor' })
 }
@@ -507,13 +515,14 @@ function setUpPerform(): void {
   observer.observe(pane)
   const detachPointer = attachPointerSurface(canvas, 'control-panel')
   // Capture phase, so tile shortcuts that use Escape don't swallow it first.
+  // The player has nowhere to return to: there Escape just leaves fullscreen (the browser's own).
   const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape') return
+    if (e.key !== 'Escape' || props.player) return
     e.stopPropagation()
     exitPerform()
   }
   const onFullscreenChange = () => {
-    if (!document.fullscreenElement) exitPerform()
+    if (!document.fullscreenElement && !props.player) exitPerform()
   }
   window.addEventListener('keydown', onKey, true)
   document.addEventListener('fullscreenchange', onFullscreenChange)
@@ -819,12 +828,21 @@ onUnmounted(() => {
         aria-label="Output"
       />
       <p
+        v-if="!player"
         class="perform-hint"
         :class="{ hidden: performHintHidden }"
         role="status"
       >
         Perform mode. Press Escape to return to the editor.
       </p>
+      <button
+        v-else
+        class="perform-fullscreen"
+        title="Fill the screen with the output (Escape leaves)"
+        @click="showOutputFullscreen(performId)"
+      >
+        Fullscreen
+      </button>
     </div>
 
     <!-- Header -->
@@ -839,7 +857,10 @@ onUnmounted(() => {
           class="running-indicator"
         >LIVE</span>
       </div>
-      <div class="header-right">
+      <div
+        v-if="!player"
+        class="header-right"
+      >
         <button
           v-if="editMode || isReflowed"
           class="auto-layout-btn"
@@ -871,7 +892,10 @@ onUnmounted(() => {
     <!-- Body: the grid and its status strip (the right column in perform mode) -->
     <div class="cp-body">
       <!-- Scenes (2.3): save, recall and morph the exposed controls -->
-      <ScenesBar />
+      <ScenesBar
+        v-if="!player || flowsStore.activeFlow?.scenes?.length"
+        :player="player"
+      />
       <!-- Grid Area -->
       <main
         ref="containerRef"
@@ -1361,19 +1385,21 @@ onUnmounted(() => {
             class="empty-icon"
           />
           <h2>No Controls in Flow</h2>
-          <p>Control and monitor nodes appear here automatically. Add any of these in the editor:</p>
-          <ul>
-            <li>Slider, Knob, Trigger, XY Pad, LFO</li>
-            <li>Keyboard, Synth, Wavetable, Envelope</li>
-            <li>Monitor, Oscilloscope, Main Output</li>
-          </ul>
-          <p>Or expose any single control from a node's Properties panel (the crosshair button).</p>
-          <button
-            class="back-btn"
-            @click="goToEditor"
-          >
-            Go to Editor
-          </button>
+          <template v-if="!player">
+            <p>Control and monitor nodes appear here automatically. Add any of these in the editor:</p>
+            <ul>
+              <li>Slider, Knob, Trigger, XY Pad, LFO</li>
+              <li>Keyboard, Synth, Wavetable, Envelope</li>
+              <li>Monitor, Oscilloscope, Main Output</li>
+            </ul>
+            <p>Or expose any single control from a node's Properties panel (the crosshair button).</p>
+            <button
+              class="back-btn"
+              @click="goToEditor"
+            >
+              Go to Editor
+            </button>
+          </template>
         </div>
       </main>
 
@@ -1466,6 +1492,27 @@ onUnmounted(() => {
 
 .perform-hint.hidden {
   opacity: 0;
+}
+
+.perform-fullscreen {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 6px 12px;
+  border: 1px solid #444;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  color: #ddd;
+  background: rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+
+.perform-fullscreen:hover,
+.perform-fullscreen:focus-visible {
+  opacity: 1;
 }
 
 /* Header */

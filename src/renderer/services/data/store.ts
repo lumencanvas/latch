@@ -141,19 +141,49 @@ function queue(scope: string, key: string, value: unknown, remove: boolean): voi
   flushTimer ??= setTimeout(() => void flushStore(), WRITE_DELAY_MS)
 }
 
+/** The flushes still writing (a flow's values are forgotten only after they land). */
+const inFlight = new Set<Promise<void>>()
+
 /** Write every pending change now. */
 export async function flushStore(): Promise<void> {
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = null
   const writes = [...pending.entries()]
   pending.clear()
-  for (const [id, w] of writes) {
-    try {
-      if (w.remove) await db.store.delete(id)
-      else await db.store.put({ id, scope: w.scope, key: w.key, value: w.value, updatedAt: new Date() })
-    } catch (e) {
-      console.warn('[store] could not save', w.key, e)
+  const run = (async () => {
+    for (const [id, w] of writes) {
+      try {
+        if (w.remove) await db.store.delete(id)
+        else await db.store.put({ id, scope: w.scope, key: w.key, value: w.value, updatedAt: new Date() })
+      } catch (e) {
+        console.warn('[store] could not save', w.key, e)
+      }
     }
+  })()
+  inFlight.add(run)
+  try {
+    await run
+  } finally {
+    inFlight.delete(run)
+  }
+}
+
+/**
+ * A deleted flow's values (Store nodes set to This flow) go with it: from memory, from the writes
+ * still waiting, and from the database. Call it once the flow is out of the flows store: its nodes
+ * then have no flow, so a frame still running can't write under its id again. Otherwise they outlived it and came back for a flow imported
+ * later with the same id (roadmap R7). Values shared by all flows stay.
+ */
+export async function forgetFlowValues(flowId: string): Promise<void> {
+  if (!flowId || flowId === '*') return
+  const prefix = idOf(flowId, '')
+  for (const id of [...pending.keys()]) if (id.startsWith(prefix)) pending.delete(id)
+  for (const id of [...cache.keys()]) if (id.startsWith(prefix)) cache.delete(id)
+  while (inFlight.size) await Promise.all([...inFlight])
+  try {
+    await db.store.where('scope').equals(flowId).delete()
+  } catch {
+    /* no database (private mode): nothing was kept */
   }
 }
 
@@ -168,6 +198,7 @@ if (typeof window !== 'undefined') {
 export function __resetStoreForTest(): void {
   cache.clear()
   pending.clear()
+  inFlight.clear()
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = null
 }

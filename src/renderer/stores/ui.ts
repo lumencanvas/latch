@@ -123,9 +123,9 @@ interface UIState {
   // places each at the canvas center (the palette is outside the Vue Flow tree,
   // so it can't project itself). A queue (vs a single value) so multiple requests
   // in one tick aren't coalesced/lost.
-  pendingNodeAdds: string[]
+  pendingNodeAdds: Array<string | { nodeType: string; data: Record<string, unknown> }>
   /** Nodes dragged from the sidebar and released over the canvas, at their client point. */
-  pendingNodeDrops: { nodeType: string; clientX: number; clientY: number }[]
+  pendingNodeDrops: { nodeType: string; clientX: number; clientY: number; data?: Record<string, unknown> }[]
   nodeAddNonce: number
 
   // Shader editor modal
@@ -147,6 +147,8 @@ interface UIState {
   placingSnippetId: string | null
   /** Example flow to open in a new tab (nonce re-fires the same id). */
   openSnippetRequest: { id: string; nonce: number } | null
+  /** A "Start here" example's steps, shown beside the flow it went into until closed (decision 14). */
+  snippetSteps: { flowId: string; name: string; steps: string[] } | null
   /** Ask the editor to select a node and pan to it (nonce re-fires the same id). */
   focusNodeRequest: { id: string; nonce: number } | null
 
@@ -167,6 +169,8 @@ interface UIState {
   selectedNodes: string[]
   hoveredNode: string | null
   inspectedNode: string | null
+  /** The Performance view's "On nodes": each slow node shows its time per frame. */
+  showNodeTimings: boolean
   // Keyboard navigation cursor on the canvas (roved by arrow keys; distinct
   // from selection — a node can be under the cursor without being selected).
   canvasCursor: string | null
@@ -239,6 +243,7 @@ export const useUIStore = defineStore('ui', {
     nodeExplorerTab: 'nodes',
     placingSnippetId: null,
     openSnippetRequest: null,
+    snippetSteps: null,
     focusNodeRequest: null,
 
     // Add Bluetooth Device modal
@@ -256,6 +261,7 @@ export const useUIStore = defineStore('ui', {
     selectedNodes: [],
     hoveredNode: null,
     inspectedNode: null,
+    showNodeTimings: false,
     canvasCursor: null,
     wireDraft: null,
 
@@ -310,8 +316,9 @@ export const useUIStore = defineStore('ui', {
     // Tap-to-add: ask the editor to drop a node at the canvas center. Works on
     // touch (where the palette's HTML5 drag-and-drop doesn't) and as click-to-add
     // on desktop. On mobile, close the overlay palette so the new node is visible.
-    requestNodeAdd(nodeType: string) {
-      this.pendingNodeAdds.push(nodeType)
+    /** `data` starts the node with settings (a Subflow node with its subflow chosen). */
+    requestNodeAdd(nodeType: string, data?: Record<string, unknown>) {
+      this.pendingNodeAdds.push(data ? { nodeType, data } : nodeType)
       this.nodeAddNonce++
       if (this.isMobile) this.sidebarOpen = false
     },
@@ -333,12 +340,19 @@ export const useUIStore = defineStore('ui', {
     requestFocusNode(id: string) {
       this.focusNodeRequest = { id, nonce: (this.focusNodeRequest?.nonce ?? 0) + 1 }
     },
+    /** Show an example's steps beside flow `flowId` (nothing when it has none). */
+    showSnippetSteps(flowId: string | null, snippet: { name: string; steps?: string[] }) {
+      this.snippetSteps = flowId && snippet.steps?.length ? { flowId, name: snippet.name, steps: [...snippet.steps] } : null
+    },
+    dismissSnippetSteps() {
+      this.snippetSteps = null
+    },
     /** Open an example flow as a new flow tab. */
     requestOpenSnippet(id: string) {
       this.openSnippetRequest = { id, nonce: (this.openSnippetRequest?.nonce ?? 0) + 1 }
     },
-    requestNodeDrop(nodeType: string, clientX: number, clientY: number) {
-      this.pendingNodeDrops.push({ nodeType, clientX, clientY })
+    requestNodeDrop(nodeType: string, clientX: number, clientY: number, data?: Record<string, unknown>) {
+      this.pendingNodeDrops.push({ nodeType, clientX, clientY, ...(data ? { data } : {}) })
       this.nodeAddNonce++
     },
 

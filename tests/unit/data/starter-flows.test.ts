@@ -176,6 +176,17 @@ describe('starter flows — structural drift guard', () => {
     if (['mqtt', 'websocket', 'http-request', 'clasp-connection'].some(needs)) expect(s.requires).toContain('network')
   })
 
+  it('every "Start here" example says what to try (decision 14), in a few short steps', () => {
+    const startHere = flowSnippets.filter((s) => s.persona === 'Start here')
+    expect(startHere.length).toBeGreaterThan(0)
+    for (const s of startHere) {
+      expect(s.steps?.length, s.id).toBeGreaterThanOrEqual(2)
+      expect(s.steps!.length, s.id).toBeLessThanOrEqual(4)
+      expect(s.steps![0], s.id).toMatch(/^Press Play/) // nothing happens until Play
+      for (const step of s.steps!) expect(step.length < 120 && /[.!]$/.test(step), `${s.id}: ${step}`).toBe(true)
+    }
+  })
+
   it('every curated empty-canvas starter id resolves to a snippet', () => {
     expect(STARTER_FLOW_IDS.length).toBeGreaterThanOrEqual(4)
     expect(STARTER_FLOW_IDS.length).toBeLessThanOrEqual(6)

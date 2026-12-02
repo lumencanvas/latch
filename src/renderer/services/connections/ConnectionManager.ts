@@ -160,9 +160,11 @@ class ConnectionManagerImpl implements IConnectionManager {
     this.#connections.set(connectionId, updated)
     this.emit('connection-updated', redactConfig(updated, typeDef))
 
-    // If adapter exists and key config changed, reconnect
+    // An adapter that can take the edit gets it; then reconnect one that was up, or that failed
+    // (perhaps on what was just fixed).
     const adapter = this.adapters.get(connectionId)
-    if (adapter && adapter.status === 'connected') {
+    adapter?.reconfigure?.(updated)
+    if (adapter && (adapter.status === 'connected' || adapter.status === 'error')) {
       // Reconnect with new config
       this.disconnect(connectionId).then(() => {
         this.connect(connectionId).catch((error) => {

@@ -133,5 +133,52 @@ describe('subflow instances', () => {
     expect(engine.getNodeOutputs(out.id)?.get('result')).toBe(21)
     engine.stop()
   })
-})
 
+  it('number, text and on/off ports become the instance\'s own controls (phase 6); others don\'t', async () => {
+    const sub = flows.createSubflow('Params')
+    const num = flows.addSubflowInput(sub.id, 'Gain', 'number')!
+    const txt = flows.addSubflowInput(sub.id, 'Label', 'string')!
+    flows.addSubflowInput(sub.id, 'On', 'boolean')
+    flows.addSubflowInput(sub.id, 'Picture', 'texture')
+    // The subflow's Default for Gain is 2.5.
+    const gainNode = sub.nodes.find((n) => n.data?.portId === num.id)!
+    gainNode.data = { ...gainNode.data, defaultValue: '2.5' }
+    const inst = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: sub.id })!
+    flows.syncSubflowInstances()
+    const node = flows.activeFlow!.nodes.find((n) => n.id === inst.id)!
+    const ctl = node.data._dynamicControls as Array<{ id: string; type: string; label: string; default: unknown }>
+    expect(ctl.map((c) => [c.label, c.type, c.default])).toEqual([['Gain', 'number', 2.5], ['Label', 'text', ''], ['On', 'toggle', false]])
+    expect(ctl.map((c) => c.id)).toEqual([num.id, txt.id, expect.any(String)]) // keyed by the port, like the input
+  })
+
+  it('a parameter with no Default starts empty, not at a 0 it doesn\'t use', () => {
+    const sub = flows.createSubflow('NoDefault')
+    flows.addSubflowInput(sub.id, 'Speed', 'number')
+    const inst = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: sub.id })!
+    flows.syncSubflowInstances()
+    const c = (flows.activeFlow!.nodes.find((n) => n.id === inst.id)!.data._dynamicControls as Array<{ default: unknown; props?: { placeholder?: string } }>)[0]
+    expect(c.default).toBeUndefined()
+    expect(c.props?.placeholder).toBe("inner node's own")
+  })
+
+  it('unpacking keeps what an unwired port gave: the instance\'s value, else the Default', async () => {
+    const { add, mul, out } = buildChain()
+    const before = (await runActive(2)).getNodeOutputs(out.id)?.get('result')
+    // Pack add + mul: the wire from the Constant becomes the instance's input port.
+    const r = flows.createSubflowFromSelection([add.id, mul.id], 'Chain')!
+    const sub = flows.getFlowById(r.subflow.id)!
+    const port = sub.subflowInputs[0]
+    flows.syncSubflowInstances()
+    // Unwire the port and give the instance its own value instead (5, as the Constant gave).
+    const flow = flows.activeFlow!
+    flow.edges = flow.edges.filter((e) => !(e.target === r.instanceNodeId && e.targetHandle === port.id))
+    const inst = flow.nodes.find((n) => n.id === r.instanceNodeId)!
+    inst.data = { ...inst.data, [port.id]: 5 }
+    expect(port.type).toBe('number')
+    expect((await runActive(2)).getNodeOutputs(out.id)?.get('result')).toBe(before)
+    flows.unpackSubflowInstance(r.instanceNodeId)
+    const k = flows.activeFlow!.nodes.find((n) => n.data?.nodeType === 'constant' && n.data?.label === port.name)
+    expect(k?.data.value).toBe(5)
+    expect((await runActive(2)).getNodeOutputs(out.id)?.get('result')).toBe(before) // (5 + 2) × 3 + 0 = 21
+  })
+})

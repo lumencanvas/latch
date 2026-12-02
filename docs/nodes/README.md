@@ -23,26 +23,27 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
 | [Inputs](./inputs.md) | 20 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 8 | Final output and display nodes in LATCH. |
-| [Timing](./timing.md) | 23 | Time-based nodes, oscillators, and clock sources in LATCH. |
+| [Timing](./timing.md) | 24 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
-| [Audio](./audio.md) | 49 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
-| [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
+| [Audio](./audio.md) | 52 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
+| [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
-| [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
+| [AI (Local)](./ai.md) | 27 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
-| [3D](./3d.md) | 27 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
+| [3D](./3d.md) | 29 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
 | [Subflows](./subflows.md) | 5 | Create reusable node groups with custom inputs and outputs in LATCH. |
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
+| [Characters](./characters.md) | 8 | Characters nodes in LATCH. |
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 376 nodes in 21 categories.**
+**Total: 394 nodes in 22 categories.**
 
 ## Node Categories
 
@@ -120,6 +121,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Step Sequencer](./timing.md#step-sequencer) | Step-based pattern sequencer for rhythm and automation |
 | [Tap Tempo](./timing.md#tap-tempo) | Derive BPM by tapping a trigger in time with the beat. |
 | [Time](./timing.md#time) | Current time and frame info |
+| [Timeline](./timing.md#timeline) | Tracks of values drawn over time, played start to end: fades, camera moves, cues, builds. |
 | [Timer](./timing.md#timer) | Stopwatch timer with start/stop/reset |
 
 ### [Math](./math.md)
@@ -195,6 +197,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Audio Features](./audio.md#audio-features) | Measures how a sound sounds: bright or dark, tone or noise, and when each new hit lands. |
 | [Audio Output](./audio.md#audio-output) | Output audio to speakers |
 | [Audio Player / Sampler](./audio.md#audio-player--sampler) | Plays a sound file, or records from an input, with loop points, reverse, scrubbing and pitch. |
+| [Audio to MIDI](./audio.md#audio-to-midi) | Hears the notes (and drum hits) in a recording and writes them as MIDI, on your machine |
 | [Beat Detect](./audio.md#beat-detect) | Detect beats and estimate BPM |
 | [Bellows Beatbox](./audio.md#bellows-beatbox) | A human beatboxer from a physical model of the mouth: kicks, snares, hats, clicks and hummed bass from a step pattern |
 | [Bellows Delay](./audio.md#bellows-delay) | Stereo, tape (wow, flutter, saturation, hiss) and four-tap delays from bellowsjs |
@@ -217,6 +220,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Compressor](./audio.md#compressor) | Dynamic-range compressor / limiter — tames peaks and evens out levels. |
 | [Delay](./audio.md#delay) | Add delay/echo effect |
 | [Distortion](./audio.md#distortion) | Waveshaping distortion / overdrive. |
+| [Duck](./audio.md#duck) | Sidechain ducking: the music drops while another sound (a voice, a kick) plays. |
 | [Envelope (ADSR)](./audio.md#envelope-adsr) | ADSR amplitude envelope |
 | [Envelope Editor](./audio.md#envelope-editor) | Visual ADSR envelope with draggable curve control points |
 | [Filter](./audio.md#filter) | Filter audio frequencies |
@@ -235,6 +239,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Poly Voice](./audio.md#poly-voice) | Plays a chord — a MIDI-note array — as simultaneous bellowsjs voices |
 | [Reverb](./audio.md#reverb) | Add reverb effect |
 | [SFZ Instrument](./audio.md#sfz-instrument) | Plays an SFZ sample instrument from a folder or a URL. |
+| [Split Stems](./audio.md#split-stems) | Splits a song into drums, bass, other and vocals (htdemucs, on your machine) and plays them together |
 | [SVF Filter](./audio.md#svf-filter) | State Variable Filter with multiple outputs |
 | [Synth](./audio.md#synth) | Easy synthesizer: pick an instrument and play it with notes (bellows engine) |
 | [Wavetable](./audio.md#wavetable) | Wavetable oscillator with drawable/editable waveform |
@@ -270,6 +275,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Lens FX](./visual.md#lens-fx) | Bends the image like a lens: barrel (fisheye) or pincushion. |
 | [Levels FX](./visual.md#levels-fx) | Sets black and white points and gamma, like Levels in a photo editor. |
 | [Luma Key FX](./visual.md#luma-key-fx) | Makes dark (or bright) areas transparent so layers show through. |
+| [LUT FX](./visual.md#lut-fx) | Colour grades through a 3D LUT: a .cube file from a colourist or camera maker, or a built-in look. |
 | [Mirror FX](./visual.md#mirror-fx) | Reflects one half of the image onto the other half, or one quarter onto all four. |
 | [Noise Texture](./visual.md#noise-texture) | Animated smooth noise, for organic movement, masks and displacement. |
 | [Normal Map FX](./visual.md#normal-map-fx) | Turns brightness into a normal map for lighting 3D materials. |
@@ -370,17 +376,20 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Face Mesh](./ai.md#face-mesh) | Detect face landmarks and blendshapes using MediaPipe |
 | [Gesture Recognition](./ai.md#gesture-recognition) | Recognize hand gestures using MediaPipe |
 | [Hand Tracking](./ai.md#hand-tracking) | Detect and track hand landmarks using MediaPipe |
-| [LLM (Streaming)](./ai.md#llm-streaming) | Stream text from a local WebGPU LLM (WebLLM / MLC) |
+| [LLM (Streaming)](./ai.md#llm-streaming) | Stream text from an LLM: on your GPU (WebLLM), Chrome's built-in model, or your own endpoint |
+| [LLM → JSON](./ai.md#llm--json) | Asks a local WebGPU LLM for one JSON object of the shape you give: a schema or an example |
 | [Object Detection (MediaPipe)](./ai.md#object-detection-mediapipe) | Detect objects in video using MediaPipe EfficientDet |
 | [Pose Estimation](./ai.md#pose-estimation) | Detect body pose landmarks using MediaPipe |
 | [Retrieve](./ai.md#retrieve) | Rank pre-embedded documents by similarity to a query embedding (RAG) |
 | [Segment Anything](./ai.md#segment-anything) | Cut out whatever is under a point: outputs its mask and the cut-out (SlimSAM, on-device). |
+| [Segment Everything](./ai.md#segment-everything) | Finds every object in a picture: a coloured map of the segments, their list, and any one as a mask (SlimSAM, on-device). |
 | [Selfie Segmentation](./ai.md#selfie-segmentation) | Segment person from background using MediaPipe |
 | [Sentiment](./ai.md#sentiment) | Analyze text sentiment (positive/negative) |
-| [Speech to Text](./ai.md#speech-to-text) | Transcribe audio to text using Whisper with manual, continuous, or VAD modes |
+| [Speech to Text](./ai.md#speech-to-text) | Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in |
 | [Text Embed](./ai.md#text-embed) | Convert text to embedding vectors |
 | [Text Generate](./ai.md#text-generate) | Generate text using local language models |
-| [Text to Speech](./ai.md#text-to-speech) | Speak text aloud with the browser speech synthesizer — offline, no model download. |
+| [Text to Image](./ai.md#text-to-image) | A picture from a prompt, made on your GPU (Janus-Pro) |
+| [Text to Speech](./ai.md#text-to-speech) | Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in) |
 | [Text Transform](./ai.md#text-transform) | Transform text - summarize, translate, or rewrite using T5/Flan models |
 | [Vector Memory](./ai.md#vector-memory) | Build a RAG corpus incrementally — store embeddings + text over time |
 | [Vision-Language-Action](./ai.md#vision-language-action) | Image + instruction → an action/answer, in-browser (SmolVLM) |
@@ -409,6 +418,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Cylinder 3D](./3d.md#cylinder-3d) | Create a cylinder mesh |
 | [Directional Light](./3d.md#directional-light) | Light from a specific direction (like sun) |
 | [Environment](./3d.md#environment) | Light a 3D scene from a studio, a sky or an HDRI, and show it behind |
+| [GPU Particles](./3d.md#gpu-particles) | Up to a million particles moved on the GPU each frame (WGSL), as Positions for Points 3D |
 | [Group 3D](./3d.md#group-3d) | Combine multiple objects into a group |
 | [Heightfield 3D](./3d.md#heightfield-3d) | A surface lifted by a texture's brightness: terrain from an image, a camera, a shader or noise. |
 | [Instances 3D](./3d.md#instances-3d) | Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data |
@@ -420,6 +430,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Plane 3D](./3d.md#plane-3d) | Create a plane mesh |
 | [Point Light](./3d.md#point-light) | Light that radiates in all directions from a point |
 | [Point Stream 3D](./3d.md#point-stream-3d) | Endless stream of points flowing past the camera (asteroids, stars, rain): positions for Instances 3D |
+| [Points 3D](./3d.md#points-3d) | Many points in one draw: from GPU Particles' Positions or a list of points |
 | [Render 3D](./3d.md#render-3d) | Render 3D scene to texture |
 | [Scene 3D](./3d.md#scene-3d) | Container for 3D objects |
 | [Sphere 3D](./3d.md#sphere-3d) | Create a sphere mesh |
@@ -501,6 +512,19 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 |------|-------------|
 | [Receive](./messaging.md#receive) | Receive values from a named channel |
 | [Send](./messaging.md#send) | Send values to a named channel |
+
+### [Characters](./characters.md)
+
+| Node | Description |
+|------|-------------|
+| [Alive](./characters.md#alive) | Makes an avatar look present: arms down, breathing, blinking, looking around, a mood on its face |
+| [Avatar](./characters.md#avatar) | A character from a VRM, GLB or FBX file, ready to pose and animate, with its expressions |
+| [Body → Avatar](./characters.md#body--avatar) | A tracked body moves an avatar: torso, head, arms and legs from Pose |
+| [Face → Avatar](./characters.md#face--avatar) | A tracked face drives an avatar: its expressions, blinks, mouth and head turn |
+| [Lip Sync](./characters.md#lip-sync) | Moves an avatar's mouth with a voice: the exact mouth of a bellows voice, or any sound by its level |
+| [Look At](./characters.md#look-at) | Turns an object, or an avatar's head, toward a point or another object |
+| [Motion](./characters.md#motion) | Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar's own clips |
+| [Reach](./characters.md#reach) | An avatar's arm reaches for a point or an object |
 
 ### [CONDUYT](./conduyt.md)
 

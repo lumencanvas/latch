@@ -12,6 +12,7 @@ import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import { sanitizeBindings } from '@/services/input/bindings'
 import { sanitizeMotions } from '@/services/input/recordMotion'
 import { announceFlowChange, onFlowChangeElsewhere, type FlowChange } from '@/services/crossTab'
+import { forgetFlowValues } from '@/services/data/store'
 
 /**
  * Node types with their own bespoke Vue component, used by `toFlowState` to keep the Vue Flow `type`
@@ -299,6 +300,10 @@ export function usePersistence() {
     const name = flowsStore.getFlowById(flowId)?.name
     if (name !== undefined) deletedHere.set(flowId, name)
     await flowStorage.delete(flowId)
+    // Out of memory before its Store values are forgotten, so its nodes can't write them back
+    // meanwhile (callers' own deleteFlow after this is then a no-op).
+    flowsStore.deleteFlow(flowId)
+    await forgetFlowValues(flowId)
     announceFlowChange({ kind: 'deleted', flowId })
   }
 
@@ -319,6 +324,7 @@ export function usePersistence() {
       }
       const wasActive = flowsStore.activeFlowId === local.id
       flowsStore.deleteFlow(local.id)
+      void forgetFlowValues(local.id) // this tab's copies of its Store values
       if (wasActive && flowsStore.openFlows.length) flowsStore.setActiveFlow(flowsStore.openFlows[0].id)
       return
     }

@@ -6,7 +6,7 @@ import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 const licenses = thirdPartyLicenses(__dirname)
 
 export default defineConfig({
-  // electron-vite 5 externalizes package.json `dependencies` by default
+  // electron-vite 5+ externalizes package.json `dependencies` by default
   // (build.externalizeDeps). Main/preload only import `electron`, node builtins and
   // the devDependency @electron-toolkit/utils (bundled), so the packaged app ships
   // no node_modules at all (see forge.config.ts `ignore`).

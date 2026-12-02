@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 376 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 394 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -84,6 +84,7 @@ the full reference.
 - `step-sequencer`: Step-based pattern sequencer for rhythm and automation
 - `tap-tempo`: Derive BPM by tapping a trigger in time with the beat.
 - `time`: Current time and frame info
+- `timeline`: Tracks of values drawn over time, played start to end: fades, camera moves, cues, builds.
 - `timer`: Stopwatch timer with start/stop/reset
 
 ### Math
@@ -153,10 +154,12 @@ the full reference.
 - `audio-compressor`: Dynamic-range compressor / limiter — tames peaks and evens out levels.
 - `audio-delay`: Add delay/echo effect
 - `audio-distortion`: Waveshaping distortion / overdrive.
+- `audio-duck`: Sidechain ducking: the music drops while another sound (a voice, a kick) plays.
 - `audio-features`: Measures how a sound sounds: bright or dark, tone or noise, and when each new hit lands.
 - `audio-noise`: White, pink or brown noise: a sound source for wind, surf, hi-hats and risers.
 - `audio-output`: Output audio to speakers
 - `audio-player`: Plays a sound file, or records from an input, with loop points, reverse, scrubbing and pitch.
+- `audio-to-midi`: Hears the notes (and drum hits) in a recording and writes them as MIDI, on your machine
 - `beat-detect`: Detect beats and estimate BPM
 - `bellows-beatbox`: A human beatboxer from a physical model of the mouth: kicks, snares, hats, clicks and hummed bass from a step pattern
 - `bellows-delay`: Stereo, tape (wow, flutter, saturation, hiss) and four-tap delays from bellowsjs
@@ -193,6 +196,7 @@ the full reference.
 - `poly-voice`: Plays a chord — a MIDI-note array — as simultaneous bellowsjs voices
 - `reverb`: Add reverb effect
 - `sfz-instrument`: Plays an SFZ sample instrument from a folder or a URL.
+- `stem-split`: Splits a song into drums, bass, other and vocals (htdemucs, on your machine) and plays them together
 - `svf-filter`: State Variable Filter with multiple outputs
 - `synth`: Easy synthesizer: pick an instrument and play it with notes (bellows engine)
 - `wavetable`: Wavetable oscillator with drawable/editable waveform
@@ -225,6 +229,7 @@ the full reference.
 - `image-fx-lens`: Bends the image like a lens: barrel (fisheye) or pincushion.
 - `image-fx-levels`: Sets black and white points and gamma, like Levels in a photo editor.
 - `image-fx-luma-key`: Makes dark (or bright) areas transparent so layers show through.
+- `image-fx-lut`: Colour grades through a 3D LUT: a .cube file from a colourist or camera maker, or a built-in look.
 - `image-fx-mirror`: Reflects one half of the image onto the other half, or one quarter onto all four.
 - `image-fx-normal-map`: Turns brightness into a normal map for lighting 3D materials.
 - `image-fx-painterly`: Turns the image into flat, brush-like patches while keeping edges sharp.
@@ -314,7 +319,8 @@ the full reference.
 - `feature-extraction`: Convert text to embedding vectors
 - `image-captioning`: Generate captions for images
 - `image-classification`: Classify images using Vision Transformer
-- `llm`: Stream text from a local WebGPU LLM (WebLLM / MLC)
+- `llm`: Stream text from an LLM: on your GPU (WebLLM), Chrome's built-in model, or your own endpoint
+- `llm-json`: Asks a local WebGPU LLM for one JSON object of the shape you give: a schema or an example
 - `mediapipe-audio`: Classify audio using MediaPipe YamNet model
 - `mediapipe-face`: Detect face landmarks and blendshapes using MediaPipe
 - `mediapipe-gesture`: Recognize hand gestures using MediaPipe
@@ -327,10 +333,12 @@ the full reference.
 - `object-detection-yolo`: Live object detection with a raw YOLOv8/v9/v10 ONNX model via onnxruntime-web
 - `retrieve`: Rank pre-embedded documents by similarity to a query embedding (RAG)
 - `segment-anything`: Cut out whatever is under a point: outputs its mask and the cut-out (SlimSAM, on-device).
+- `segment-everything`: Finds every object in a picture: a coloured map of the segments, their list, and any one as a mask (SlimSAM, on-device).
 - `sentiment-analysis`: Analyze text sentiment (positive/negative)
-- `speech-recognition`: Transcribe audio to text using Whisper with manual, continuous, or VAD modes
+- `speech-recognition`: Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in
 - `text-generation`: Generate text using local language models
-- `text-to-speech`: Speak text aloud with the browser speech synthesizer — offline, no model download.
+- `text-to-image`: A picture from a prompt, made on your GPU (Janus-Pro)
+- `text-to-speech`: Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in)
 - `text-transformation`: Transform text - summarize, translate, or rewrite using T5/Flan models
 - `vector-memory`: Build a RAG corpus incrementally — store embeddings + text over time
 - `vla`: Image + instruction → an action/answer, in-browser (SmolVLM)
@@ -355,6 +363,7 @@ the full reference.
 - `directional-light-3d`: Light from a specific direction (like sun)
 - `environment-3d`: Light a 3D scene from a studio, a sky or an HDRI, and show it behind
 - `gltf-loader`: Loads a 3D model from a URL: glTF/GLB, OBJ, FBX or USD/USDZ, with its animations
+- `gpu-particles`: Up to a million particles moved on the GPU each frame (WGSL), as Positions for Points 3D
 - `group-3d`: Combine multiple objects into a group
 - `heightfield-3d`: A surface lifted by a texture's brightness: terrain from an image, a camera, a shader or noise.
 - `instances-3d`: Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data
@@ -366,6 +375,7 @@ the full reference.
 - `plane-3d`: Create a plane mesh
 - `point-light-3d`: Light that radiates in all directions from a point
 - `point-stream-3d`: Endless stream of points flowing past the camera (asteroids, stars, rain): positions for Instances 3D
+- `points-3d`: Many points in one draw: from GPU Particles' Positions or a list of points
 - `render-3d`: Render 3D scene to texture
 - `scene-3d`: Container for 3D objects
 - `sphere-3d`: Create a sphere mesh
@@ -435,6 +445,17 @@ the full reference.
 
 - `receive`: Receive values from a named channel
 - `send`: Send values to a named channel
+
+### Characters
+
+- `avatar`: A character from a VRM, GLB or FBX file, ready to pose and animate, with its expressions
+- `avatar-face`: A tracked face drives an avatar: its expressions, blinks, mouth and head turn
+- `avatar-motion`: Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar's own clips
+- `avatar-pose`: A tracked body moves an avatar: torso, head, arms and legs from Pose
+- `avatar-presence`: Makes an avatar look present: arms down, breathing, blinking, looking around, a mood on its face
+- `lip-sync`: Moves an avatar's mouth with a voice: the exact mouth of a bellows voice, or any sound by its level
+- `look-at`: Turns an object, or an avatar's head, toward a point or another object
+- `reach`: An avatar's arm reaches for a point or an object
 
 ### CONDUYT
 

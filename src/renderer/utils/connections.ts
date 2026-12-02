@@ -9,7 +9,7 @@ import { dataTypeMeta } from '@/stores/nodes'
 const compatibilityMatrix: Record<DataType, DataType[]> = {
   // 'any' can connect to/from anything
   any: [
-    'any', 'trigger', 'number', 'string', 'boolean', 'audio', 'video', 'texture', 'data', 'array',
+    'any', 'trigger', 'number', 'string', 'boolean', 'audio', 'video', 'texture', 'data', 'array', 'buffer',
     'scene3d', 'object3d', 'geometry3d', 'material3d', 'camera3d', 'light3d', 'transform3d', 'device',
   ],
 
@@ -33,6 +33,8 @@ const compatibilityMatrix: Record<DataType, DataType[]> = {
   // Data types
   data: ['data', 'string', 'any'],
   array: ['array', 'data', 'any'],
+  // Many items of a few floats (G1): strict, like the media types
+  buffer: ['buffer', 'any'],
 
   // 3D types - scene3d only connects to scene3d
   scene3d: ['scene3d', 'any'],

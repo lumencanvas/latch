@@ -56,6 +56,8 @@ export type DataType =
   | 'data'
   | 'array'
   | 'any'
+  // A typed numeric buffer (G1): many items of a few floats each, e.g. GPU particle positions
+  | 'buffer'
   // 3D types
   | 'scene3d'
   | 'object3d'
@@ -142,6 +144,11 @@ export interface UIWidget {
 export interface UIRow {
   label?: string
   when?: WhenSchema
+  /**
+   * The surfaces this row shows on (default both): `['panel']` keeps a setting off the node's face
+   * but in the Properties panel, as auto-layout nodes do past their inline limit.
+   */
+  surfaces?: Surface[]
   widgets: UIWidget[]
   /** Lay the widgets side by side (wrapping when narrow), e.g. a mixer channel strip. */
   inline?: boolean
@@ -422,6 +429,7 @@ export const dataTypeMeta: Record<DataType, { label: string; color: string; line
   data: { label: 'Data', color: '#6B7280', lineStyle: 'solid', glyph: '{' },
   array: { label: 'Array', color: '#0EA5E9', lineStyle: 'solid', glyph: '[' },
   any: { label: 'Any', color: '#D4D4D4', lineStyle: 'dotted', glyph: '*' },
+  buffer: { label: 'Buffer', color: '#84CC16', lineStyle: 'dashed', glyph: '≡' },
   // 3D types
   scene3d: { label: 'Scene 3D', color: '#0EA5E9', lineStyle: 'solid', glyph: 'S' },
   object3d: { label: 'Object 3D', color: '#38BDF8', lineStyle: 'solid', glyph: 'O' },

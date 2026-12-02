@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 376 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 394 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1148,22 +1148,23 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
 - **Outputs** (`outputs`): `corner-pin`, `edge-blend`, `file-save`, `main-output`, `mesh-warp`, `output-window`, `record-audio`, `record-video`
-- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timer`
+- **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timeline`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `edge`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
-- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `svf-filter`, `synth`, `wavetable`
-- **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
+- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-duck`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `audio-to-midi`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `stem-split`, `svf-filter`, `synth`, `wavetable`
+- **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-lut`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
-- **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
+- **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
+- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -1805,7 +1806,7 @@ Also listed under `audio` in the palette.
 
 ### `record-video` (Record Video)
 
-Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech; Bellows Speak can) and the emulator's.
+Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech's System voice; its Kokoro voice and Bellows Speak can) and the emulator's.
 
 Also listed under `visual` in the palette.
 
@@ -2017,6 +2018,7 @@ Generates a continuous oscillating value (offset ± amplitude) at a given freque
   - `reset` trigger
 - Outputs:
   - `value` number
+  - `phase` number: 0–1 through the cycle (Phase offset included): drive other things in step
 - Controls:
   - `frequency` (number; default `1`)
   - `amplitude` (number; default `1`)
@@ -2328,6 +2330,49 @@ Outputs the current elapsed time in seconds, the delta time between frames, and 
   - Use the delta output to make animations frame-rate independent by multiplying movement values by it.
   - The time output grows without bound, so use modulo via an expression node if you need a repeating cycle.
   - Feed the frame output into a modulo expression to trigger something every Nth frame.
+
+### `timeline` (Timeline)
+
+Draws values over time and plays them back: each track is a curve from the start of the timeline to its end, and its output follows the curve as the playhead moves, scaled from the track's Min to its Max. Use it for anything timed: a fade over eight seconds, a camera sweep, lights that build through a song, a scene that changes on cue. Loop plays it round again; Play, Stop and Restart drive it from triggers, and a number wired into Time scrubs it by hand.
+
+- Inputs:
+  - `play` trigger: Plays from where it is (from the start if it had ended)
+  - `stop` trigger: Pauses where it is
+  - `restart` trigger: Back to the start, playing
+  - `time` number: Seconds: wired, it sets the playhead instead of the clock (scrub)
+  - `speed` number: Overrides the Speed control
+- Outputs:
+  - `track1` number
+  - `track2` number
+  - `track3` number
+  - `track4` number
+  - `time` number: Seconds from the start
+  - `progress` number: 0 at the start, 1 at the end
+  - `playing` boolean
+  - `end` trigger: Fires each time it reaches the end
+- Controls:
+  - `duration` (number; default `8`; 0.1 to 3600)
+  - `loop` (toggle; default `true`)
+  - `autoPlay` (toggle; default `true`)
+  - `speed` (number; default `1`; -10 to 10): 2 plays twice as fast, -1 backwards
+  - `tracks` (select; default `2`; one of `1`, `2`, `3`, `4`)
+  - `curve1` (curve; default `[[0,0],[1,1]]`; used when tracks is 1 or 2 or 3 or 4): Across is time, start to end; up is the value, Min to Max
+  - `min1` (number; default `0`; used when tracks is 1 or 2 or 3 or 4)
+  - `max1` (number; default `1`; used when tracks is 1 or 2 or 3 or 4)
+  - `curve2` (curve; default `[[0,0],[0.5,1],[1,0]]`; used when tracks is 2 or 3 or 4): Across is time, start to end; up is the value, Min to Max
+  - `min2` (number; default `0`; used when tracks is 2 or 3 or 4)
+  - `max2` (number; default `1`; used when tracks is 2 or 3 or 4)
+  - `curve3` (curve; default `[[0,1],[1,0]]`; used when tracks is 3 or 4): Across is time, start to end; up is the value, Min to Max
+  - `min3` (number; default `0`; used when tracks is 3 or 4)
+  - `max3` (number; default `1`; used when tracks is 3 or 4)
+  - `curve4` (curve; default `[[0,0],[0.25,1],[0.75,1],[1,0]]`; used when tracks is 4): Across is time, start to end; up is the value, Min to Max
+  - `min4` (number; default `0`; used when tracks is 4)
+  - `max4` (number; default `1`; used when tracks is 4)
+- Tips:
+  - Click empty space on a curve to add a point, drag to move it, double-click to remove it.
+  - End fires when it reaches the end: chain timelines, or step a Cue List.
+  - Wire a Slider into Time to scrub through it while you design.
+  - Speed -1 plays it backwards; with Loop on it goes round the other way.
 
 ### `timer` (Timer)
 
@@ -3322,6 +3367,27 @@ Adds harmonic distortion by waveshaping the signal. Amount controls how hard it 
   - Drive Amount from an envelope or LFO for evolving grit.
   - Lower the Mix for parallel distortion that keeps the original punch.
 
+### `audio-duck` (Duck)
+
+Turns the music down while another sound plays, and back up when it stops: a voice over a backing track, a DJ talking over a mix, or a kick drum that makes pads pump. Wire the music into Audio and the sound that should win into Key. Depth is how far the music drops, Threshold how loud the key must be, Release how quickly the music comes back.
+
+- Inputs:
+  - `audio` audio: The music to duck
+  - `key` audio: The sound that pushes the music down (sidechain)
+  - `depth` number: Overrides the Depth control, 0–1
+- Outputs:
+  - `audio` audio
+  - `amount` number: How far it is ducked now, 0–1
+- Controls:
+  - `depth` (slider; default `0.75`; 0 to 1): How far the music drops: 0.5 halves it, 1 silences it
+  - `threshold` (slider; default `-30`; -60 to 0): How loud the key must be to start ducking; the full depth is 12 dB above
+  - `release` (slider; default `0.2`; 0.01 to 2): How smoothly it follows the key: longer comes back slower
+- Tips:
+  - For a voice over music, Depth 0.6–0.8 and Release 0.3 keep it natural.
+  - For the pumping dance sound, key it with a kick, Depth 0.9 and Release 0.15.
+  - Amount tells you how far it is ducked: wire it into a visual to make it pulse with the key.
+  - The key is only listened to: send it to an Audio Output too if you want to hear it.
+
 ### `audio-features` (Audio Features)
 
 Listens to a sound and describes it, sample-accurately: Brightness (where its energy sits, in Hz), Noisiness (tone versus hiss), Rolloff, Zero crossings, a Timbre fingerprint (MFCC) for classifiers, and an Onset trigger on each new hit or note. Unlike Audio Analyzer's bands, these follow what the sound is like rather than how loud it is.
@@ -3412,6 +3478,39 @@ Also listed under `inputs` in the palette.
   - An LFO into Position scratches through the clip.
   - Use the playing and duration outputs to synchronize other nodes with the audio timeline.
   - Check the error output to detect broken URLs or unsupported formats.
+
+### `audio-to-midi` (Audio to MIDI)
+
+Listens to a recording and writes down what it hears as MIDI: the notes (Spotify's Basic Pitch, running on your machine; a 230 KB model fetched once), the drum hits (kick, snare, hat), or both, with the tempo. Pick a recording (or a URL) and press Convert. The notes come out as an array and as a .mid file, added to your files (File goes straight into MIDI File Player) or downloaded. Works best on one instrument at a time: run a song through Split Stems first and save a stem, or record a part with Audio Player.
+
+Also listed under `ai` in the palette.
+
+- Inputs:
+  - `url` string: An audio file on the web; overrides the file
+  - `convert` trigger
+  - `save` trigger: Download the last .mid
+- Outputs:
+  - `notes` array: Each note: time and duration in seconds, note (60 = middle C), velocity 0–1
+  - `drums` array: Each hit, as Notes, with drum: kick, snare, hat or tom
+  - `file` string: The .mid in your files (into MIDI File Player's File)
+  - `bpm` number: The tempo found (or the one you set)
+  - `progress` number
+  - `done` trigger
+  - `status` string
+- Controls:
+  - `file` (asset-picker; default —)
+  - `url` (text; default `""`)
+  - `listen` (select; default `notes`; one of `notes` (Notes), `drums` (Drums), `both` (Both))
+  - `detail` (select; default `normal`; one of `tight` (Tight), `normal` (Normal), `loose` (Loose)): Tight keeps only clear notes; Loose catches quiet and quick ones (and more mistakes)
+  - `tempo` (number; default `0`; 0 to 300): BPM for the file's grid; 0 finds it
+  - `toAssets` (toggle; default `true`)
+  - `autoDownload` (toggle; default `false`)
+  - `name` (text; default `""`)
+- Tips:
+  - Wire File into MIDI File Player and press its Play: hear the notes on a synth, or send them to a MIDI device.
+  - Listen for Drums on a drum part (Split Stems' Drums, saved): on other sounds it hears hits in every attack.
+  - Hummed or sung melodies work: set Detail to Tight to skip breaths and slides.
+  - Set Tempo when you know it: the .mid lines up with your DAW's grid.
 
 ### `beat-detect` (Beat Detect)
 
@@ -4286,15 +4385,15 @@ A standard biquad filter that removes or emphasizes frequencies in the audio sig
 
 ### `gain` (Gain)
 
-Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain.
+Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain. Gain is a multiplier, so an envelope or LFO wired into it shapes the sound directly; the Volume controls on players and oscillators are in decibels instead.
 
 - Inputs:
   - `audio` audio
-  - `gain` number
+  - `gain` number: Times the signal: 1 unchanged, 0.5 half, 0 silent
 - Outputs:
   - `audio` audio
 - Controls:
-  - `gain` (number; default `1`)
+  - `gain` (slider; default `1`; 0 to 4): Times the signal, not decibels (Volume on players and oscillators is in dB): 1 unchanged, 0.5 half, 2 double, 0 silent
 - Tips:
   - Connect an envelope output to the gain input for amplitude modulation.
   - Place a gain node right before audio output as a master volume control.
@@ -4737,6 +4836,36 @@ Plays a sample instrument in the open SFZ format: a text file mapping recordings
   - A folder with several .sfz files: type which one into ".sfz in folder".
   - Wire Audio into an Audio Output, or through Reverb and the Mixer first.
   - Big instruments take a moment to decode; Loading is high meanwhile.
+
+### `stem-split` (Split Stems)
+
+Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and vocals, with Meta's htdemucs model running on your machine, then plays them together from four audio outputs. Mute the vocals for karaoke, put the drums through an effect, drive visuals from the bass alone. Pick a song from your library (or a URL) and press Separate: the model downloads once (166 MB, or 316 MB for Best), and a song takes a while (minutes on a laptop; Progress counts it, and Speed says how fast it went: above 1 is faster than real time). Songs up to 10 minutes.
+
+- Inputs:
+  - `url` string: An audio file on the web; overrides the file
+  - `separate` trigger
+  - `play` trigger
+  - `stop` trigger
+- Outputs:
+  - `drums` audio
+  - `bass` audio
+  - `other` audio
+  - `vocals` audio
+  - `progress` number: 0 to 1 through the separation
+  - `ready` boolean
+  - `done` trigger: Pulses when the stems are ready
+  - `speed` number: How many times faster than real time the last separation ran (above 1 is faster)
+  - `status` string
+- Controls:
+  - `file` (asset-picker; default —)
+  - `url` (text; default `""`)
+  - `quality` (select; default `fast`; one of `fast` (Fast), `best` (Best)): Fast: 166 MB model, quicker. Best: 316 MB, cleaner edges, slower
+  - `autoPlay` (toggle; default `true`)
+  - `loop` (toggle; default `true`)
+- Tips:
+  - Wire Vocals and the rest into a Mixer to balance the stems live, or leave Vocals unwired for a karaoke track.
+  - Feed Drums into Beat Detect or an Audio Analyzer: it hears the beat without the rest of the band.
+  - Best takes longer and gives cleaner edges between instruments; try Fast first.
 
 ### `svf-filter` (SVF Filter)
 
@@ -5348,6 +5477,26 @@ Keys out by brightness: pixels darker than Threshold become transparent (or brig
 - Tips:
   - Key the black background off a shader so only its shapes sit over the webcam.
   - For a green screen use Chroma Key FX instead.
+
+### `image-fx-lut` (LUT FX)
+
+Colour grades an image or video through a 3D lookup table, the format colourists, editors and camera makers share as .cube files. Pick a built-in look (teal and orange, warm, cool, film, black and white, sepia) or a .cube file from your library or the web. Mix blends between the original and the graded picture.
+
+- Inputs:
+  - `source` texture
+  - `u_mix` number
+  - `url` string: A .cube file on the web; overrides the file
+- Outputs:
+  - `texture` texture
+- Controls:
+  - `look` (select; default `teal-orange`; one of `teal-orange` (Teal and orange), `warm` (Warm), `cool` (Cool), `film` (Film (soft contrast, muted)), `mono` (Black and white), `sepia` (Sepia), `identity` (None (identity)), `file` (A .cube file…))
+  - `file` (asset-picker; default —; used when look = file)
+  - `url` (text; default `""`; used when look = file)
+  - `u_mix` (slider; default `1`; 0 to 1)
+- Tips:
+  - Camera makers publish LUTs that turn their log footage into normal colour: load one for a webcam or a log recording.
+  - Mix below 1 gives a subtler grade; animate it for a look that fades in.
+  - Chain it after Color Correction: fix exposure first, then grade.
 
 ### `image-fx-mirror` (Mirror FX)
 
@@ -6793,7 +6942,7 @@ Converts text into a numeric embedding vector using a transformer model. The res
 
 ### `image-captioning` (Caption Image)
 
-Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams.
+Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
 
 - Inputs:
   - `image` data
@@ -6805,8 +6954,10 @@ Generates a natural language description of an image using a vision-language mod
   - `done` trigger
   - `error` string
 - Controls:
+  - `engine` (select; default `local`; one of `local` (On this device), `endpoint` (Your endpoint)): On this device runs a small model in the tab. Your endpoint sends the picture to an AI Endpoint connection (a vision model on Ollama or llama-server, such as Janus-Pro 7B, Gemma 4 or Qwen 3.5): one request at a time, each frame interval or trigger
+  - `endpoint` (connection; default `""`; used when engine = endpoint)
   - `interval` (number; default `60`; 1 to 300)
-  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `Xenova/trocr-base-handwritten` (TrOCR Handwritten (~1.2 GB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu)), `Xenova/trocr-base-handwritten` (TrOCR Handwritten (~1.2 GB) · slow here (CPU)); used when engine = local): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
   - Increase the frame interval when processing live video to reduce CPU and memory usage.
   - Feed the caption output into Text Generate or Sentiment Analysis for further language processing.
@@ -6836,21 +6987,22 @@ Classifies images using a Vision Transformer model and returns ranked labels wit
 
 ### `llm` (LLM (Streaming))
 
-Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). Pulse Generate to stream tokens into the Text output in real time. Requires WebGPU (Chrome/Edge desktop, or other WebGPU-capable browsers); without it the Supported output is false. Weights download once (~1–4 GB) and are cached.
-
-Needs WebGPU (Chrome, Edge, or the desktop app).
+Streams text from a chat LLM into the Text output as it writes. Engine picks where it runs: on your GPU via WebLLM (MLC; weights download once), Chrome's built-in model, or your own endpoint (an AI Endpoint connection: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab such as Janus-Pro 7B, Gemma 4 E4B or Qwen 3.5 9B; wire an Image in to ask its vision model about a picture). Press Generate or pulse the Generate input. This GPU needs WebGPU (Chrome/Edge desktop, or other WebGPU-capable browsers); without it, or without Chrome's built-in model, the Supported output is false. Weights download once (~1–4 GB) and are cached.
 
 - Inputs:
   - `prompt` string
   - `system` string
   - `trigger` trigger
+  - `image` texture: With Engine: Your endpoint, a picture for its vision model to answer about (Janus-Pro 7B, Gemma 4, Qwen 3.5…)
 - Outputs:
   - `text` string
   - `generating` boolean
   - `done` trigger
   - `supported` boolean
 - Controls:
-  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), `Qwen3-4B-q4f16_1-MLC` (Qwen3 4B (~3.3 GB)), `Phi-3.5-mini-instruct-q4f16_1-MLC` (Phi-3.5 Mini (~3.7 GB)), `Phi-4-mini-instruct-q4f16_1-MLC` (Phi-4 Mini (~3.7 GB)), and 8 more (see the control in the app))
+  - `engine` (select; default `gpu`; one of `gpu` (This GPU), `chrome` (Chrome's built-in), `endpoint` (Your endpoint)): This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab
+  - `endpoint` (connection; default `""`; used when engine = endpoint)
+  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f32_1-MLC` (Qwen 3.5 0.8B (~1.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app); used when engine = gpu)
   - `prompt` (text; default `""`)
   - `system` (text; default `""`)
   - `maxTokens` (number; default `512`; 16 to 4096)
@@ -6859,6 +7011,38 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
   - Start with Llama 3.2 1B — it is the smallest/fastest; larger models need more VRAM.
   - Wire a Retrieve node’s Context into the Prompt (or System) to ground answers in your own documents (RAG).
   - Watch the Generating output to drive a "thinking" indicator; Done pulses when the stream finishes.
+
+### `llm-json` (LLM → JSON)
+
+Turns words into data you can wire: a local LLM answers with one JSON object of the shape you give, so its fields can drive colours, speeds, scenes or messages. Give the shape as an example object ({"mood": "calm", "speed": 0.5}) or as a JSON Schema (for choices, use "enum"). The model is held to the shape as it writes; Valid says whether every field came back with the right type. Runs on your GPU through WebLLM (WebGPU); weights download once and are cached.
+
+- Inputs:
+  - `prompt` string
+  - `system` string
+  - `shape` any: A JSON Schema or an example object (text or object); overrides the control
+  - `trigger` trigger
+- Outputs:
+  - `json` any
+  - `valid` boolean
+  - `text` string
+  - `error` string
+  - `generating` boolean
+  - `done` trigger
+  - `supported` boolean
+- Controls:
+  - `engine` (select; default `gpu`; one of `gpu` (This GPU), `chrome` (Chrome's built-in), `endpoint` (Your endpoint)): This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab
+  - `endpoint` (connection; default `""`; used when engine = endpoint)
+  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f32_1-MLC` (Qwen 3.5 0.8B (~1.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app); used when engine = gpu)
+  - `prompt` (text; default `""`; multi-line)
+  - `shape` (text; default *(long text)*; multi-line)
+  - `system` (text; default `""`; multi-line)
+  - `maxTokens` (number; default `256`; 16 to 4096)
+  - `temperature` (slider; default `0.3`; 0 to 2)
+- Tips:
+  - Wire JSON into Object Get to pull out one field.
+  - For a fixed set of answers, use a schema: {"type":"object","properties":{"mood":{"enum":["calm","wild","sad"]}},"required":["mood"]}.
+  - A low Temperature (0–0.3) gives steadier answers; raise Max Tokens if Valid is false because the reply was cut off.
+  - Feed Speech Recognition into the Prompt to turn spoken requests into settings.
 
 ### `mediapipe-audio` (Audio Classifier)
 
@@ -7178,6 +7362,39 @@ Point at something in an image or video and this cuts it out. Segment Anything (
   - On a still image, moving the point is fast: the image is only encoded again when it changes or on Trigger.
   - Feed the Mask into Blend or a Shader to composite the object over something else.
 
+### `segment-everything` (Segment Everything)
+
+Finds every object in an image or video frame without being told where to look. It asks Segment Anything (SlimSAM, ~40 MB, the same model as the Segment Anything node) about a grid of points, keeps the confident answers and drops the duplicates. Outputs a coloured map of the segments, the picture with them laid over it, one segment as a mask, and the list (each with its box, score and size).
+
+- Inputs:
+  - `source` texture
+  - `index` number
+  - `trigger` trigger
+- Outputs:
+  - `segments` texture
+  - `overlay` texture
+  - `mask` texture
+  - `list` data
+  - `count` number
+  - `loading` boolean
+  - `error` string
+  - `progress` number
+  - `done` trigger
+- Controls:
+  - `perSide` (number; default `8`; 2 to 16): A grid of this many points across and down asks the model what is under each: more finds smaller things, but takes longer
+  - `minScore` (slider; default `0.8`; 0.5 to 1)
+  - `minSize` (slider; default `0.5`; 0 to 20): Leave out segments smaller than this share of the picture
+  - `maxSegments` (number; default `32`; 1 to 64)
+  - `index` (number; default `0`; 0 to 63): Which segment the Mask output shows: 0 is the largest
+  - `opacity` (slider; default `0.5`; 0 to 1)
+  - `interval` (number; default `60`; 1 to 600): Look at the picture again every this many frames (a still one is only run again when it changes; Trigger runs it now)
+  - `model` (select; default `""`; one of `` (Default — slimsam-77-uniform (~40 MB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+- Tips:
+  - Segments are numbered by size: Mask Index 0 is the largest. Wire a counter or a Cue List into Mask Index to step through them.
+  - More points per side finds smaller things: 8 asks 64 questions, 16 asks 256 (each new picture is about 2–3 s more on top, on a laptop GPU).
+  - It is slow on video (seconds per run on most machines): raise Frame Interval, or run it on Trigger.
+  - The Segment List works where object detections do: each item has a label, a score and a box in pixels.
+
 ### `sentiment-analysis` (Sentiment)
 
 Analyzes text and classifies it as positive or negative, outputting both a label and numeric scores. Returns separate positive and negative confidence values. Useful for monitoring tone in chat messages, reviews, or transcribed speech.
@@ -7202,29 +7419,35 @@ Analyzes text and classifies it as positive or negative, outputting both a label
 
 ### `speech-recognition` (Speech to Text)
 
-Transcribes audio to text using the Whisper model. Supports three modes: manual transcription on trigger, continuous auto-chunking, and voice activity detection (VAD) that listens for speech and transcribes automatically. Runs entirely in the browser.
+Transcribes audio to text in the browser, with Whisper or Moonshine (pick the model; Moonshine Tiny is quick enough for live talk). Manual transcribes on a trigger, Continuous in chunks, VAD when the level drops after speech, and Voice transcribes each whole thing someone says, found by Silero voice detection (or the level), and supports barge-in: wire your voice node's Speaking into Talking and Barge In into its Stop, and it stops talking when someone talks over it.
 
 - Inputs:
   - `audio` audio
   - `trigger` trigger
+  - `talking` boolean: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In
 - Outputs:
   - `text` string
   - `partial` string
   - `speaking` boolean
   - `loading` boolean
   - `error` string
+  - `speechStart` trigger
+  - `bargeIn` trigger
   - `progress` number
   - `done` trigger
 - Controls:
-  - `mode` (select; default `manual`; one of `manual` (Manual (on trigger)), `continuous` (Continuous (auto-chunk)), `vad` (VAD (voice detection)))
-  - `bufferDuration` (number; default `5`; 1 to 30)
-  - `vadThreshold` (number; default `0.01`; 0.001 to 0.1)
-  - `vadSilenceDuration` (number; default `500`; 100 to 2000)
-  - `chunkInterval` (number; default `3000`; 1000 to 10000)
-  - `model` (select; default `""`; one of `` (Default — whisper-tiny.en (~150 MB) · slow here (CPU)), `onnx-community/whisper-base.en` (Whisper Base (~145 MB) · slow here (CPU)), `onnx-community/whisper-small.en` (Whisper Small (~480 MB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `mode` (select; default `manual`; one of `manual` (Manual (on trigger)), `continuous` (Continuous (auto-chunk)), `vad` (VAD (voice detection)), `voice` (Voice (barge-in)))
+  - `detector` (select; default `silero`; one of `silero` (Silero (2 MB)), `level` (Level (no download)); used when mode = voice): Silero hears speech, not music or noise (a 2 MB download); Level needs none
+  - `bufferDuration` (number; default `5`; 1 to 30; used when mode is manual or continuous or vad): How much audio to keep for one transcription
+  - `vadThreshold` (number; default `0.01`; 0.001 to 0.1; used when mode = vad): How loud counts as speech in VAD mode
+  - `vadSilenceDuration` (number; default `500`; 100 to 2000; used when mode is vad or voice): The quiet that ends what someone says
+  - `chunkInterval` (number; default `3000`; 1000 to 10000; used when mode = continuous): How often Continuous mode transcribes
+  - `model` (select; default `""`; one of `` (Default — whisper-tiny.en (~150 MB) · slow here (CPU)), `onnx-community/whisper-base.en` (Whisper Base (~145 MB) · slow here (CPU)), `onnx-community/whisper-small.en` (Whisper Small (~480 MB) · slow here (CPU)), `onnx-community/moonshine-tiny-ONNX` (Moonshine Tiny · English, quick (~76 MB) · slow here (CPU)), `onnx-community/moonshine-base-ONNX` (Moonshine Base · English (~155 MB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
-  - Use VAD mode for hands-free transcription that only processes audio when someone is speaking.
+  - Voice mode is the one for conversations: it waits for the end of a sentence (Pause) and ignores clicks, music and noise that the level-based VAD mode would hear.
+  - Speech Start pulses as soon as someone starts talking: use it to show the character listening.
   - Increase the buffer duration in continuous mode to get longer, more coherent transcription chunks.
+  - Use headphones or a microphone with echo cancellation, so the voice coming from the speakers is not heard as a person.
 
 ### `text-generation` (Text Generate)
 
@@ -7248,26 +7471,57 @@ Generates text using a local language model running in the browser. Takes a prom
   - Lower the temperature toward 0.1 for more predictable, deterministic outputs.
   - Use String Template to build structured prompts from multiple inputs before feeding them in.
 
+### `text-to-image` (Text to Image)
+
+Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press Generate and the image appears on the output, 384 by 384 pixels (about half a minute on an Apple M1), with Progress counting up as it draws. Each press gives a new picture for the same prompt. The model downloads once (about 2.4 GB) through the AI Model Manager and is cached. Janus-Pro 7B is not offered: it has no in-browser build and would not fit a tab. Its weights are under the DeepSeek Model License (commercial use allowed, with use restrictions).
+
+Needs WebGPU (Chrome, Edge, or the desktop app).
+
+- Inputs:
+  - `prompt` string
+  - `trigger` trigger
+- Outputs:
+  - `texture` texture
+  - `generating` boolean
+  - `progress` number: 0 to 1 through the picture being made
+  - `done` trigger
+  - `error` string
+  - `loading` boolean
+- Controls:
+  - `prompt` (text; default *(long text)*; multi-line)
+  - `model` (select; default `""`; one of `` (Default — Janus-Pro-1B-ONNX (~2.4 GB) · won't run here (needs webgpu))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+- Tips:
+  - Wire an LLM (or LLM → JSON) into the Prompt to have a model write prompts for you.
+  - Feed the Image into Image FX, LUT FX or a Feedback loop, or onto a 3D material.
+  - Short, concrete prompts work best: a subject, a setting and a style ("…, watercolour").
+
 ### `text-to-speech` (Text to Speech)
 
-Speaks text aloud using the browser Web Speech API. Runs on the main thread with no model download and works offline. Trigger to speak once, or enable Auto Speak to read the text whenever it changes. Leave Voice empty for the system default, or type part of a voice name to pick one.
+Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it in this browser (about 92 MB, once). Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
 
 - Inputs:
   - `text` string
   - `trigger` trigger
+  - `stop` trigger: Stops speaking at once: wire Speech to Text's Barge In here
 - Outputs:
   - `speaking` boolean
+  - `level` number: The voice's loudness, 0–1, for a mouth or a light (Kokoro)
+  - `status` string
 - Controls:
   - `text` (text; default `""`)
   - `autoSpeak` (toggle; default `false`)
-  - `voice` (text; default `""`)
+  - `engine` (select; default `system`; one of `system` (System voice), `kokoro` (Kokoro (92 MB))): The system voice is offline with no download, but recordings can't hear it; Kokoro is natural-sounding, plays through the master and is opt in (92 MB, once)
+  - `voice` (text; default `""`; used when engine = system)
+  - `kokoroVoice` (select; default `af_heart`; one of `af_heart` (Heart (US, female)), `af_bella` (Bella (US, female)), `af_nicole` (Nicole (US, female, soft)), `af_aoede` (Aoede (US, female)), `af_kore` (Kore (US, female)), `af_sarah` (Sarah (US, female)), `am_fenrir` (Fenrir (US, male)), `am_michael` (Michael (US, male)), `am_puck` (Puck (US, male)), `bf_emma` (Emma (UK, female)), `bf_isabella` (Isabella (UK, female)), `bm_george` (George (UK, male)), `bm_fable` (Fable (UK, male)); used when engine = kokoro)
   - `rate` (slider; default `1`; 0.1 to 2)
-  - `pitch` (slider; default `1`; 0 to 2)
+  - `pitch` (slider; default `1`; 0 to 2; used when engine = system)
   - `volume` (slider; default `1`; 0 to 1)
 - Tips:
-  - Pair with Speech to Text or Text Generate for a full voice loop.
+  - Pair with Speech to Text or LLM for a full voice loop.
   - Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.
   - Some browsers require a user interaction on the page before audio will play.
+  - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
+  - Kokoro runs in its own worker, so a long sentence never stalls the visuals.
 
 ### `text-transformation` (Text Transform)
 
@@ -7313,7 +7567,7 @@ A stateful, incrementally-built RAG corpus. Pulse Add to store the current Vecto
 
 ### `vla` (Vision-Language-Action)
 
-Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in.
+Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in. Set Engine to Your endpoint for a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B, Gemma 4, Qwen 3.5).
 
 - Inputs:
   - `image` data
@@ -7326,10 +7580,12 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
   - `done` trigger
   - `error` string
 - Controls:
+  - `engine` (select; default `local`; one of `local` (On this device), `endpoint` (Your endpoint)): On this device runs a small model in the tab. Your endpoint sends the picture to an AI Endpoint connection (a vision model on Ollama or llama-server, such as Janus-Pro 7B, Gemma 4 or Qwen 3.5): one request at a time, each frame interval or trigger
+  - `endpoint` (connection; default `""`; used when engine = endpoint)
   - `instruction` (text; default *(long text)*)
   - `maxTokens` (number; default `64`; 8 to 256)
   - `interval` (number; default `120`; 1 to 600)
-  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu)); used when engine = local): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
   - Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.
   - Phrase the Instruction to constrain the output, e.g. "Reply with exactly one of: left, right, forward, stop."
@@ -7462,6 +7718,7 @@ Adds a base layer of uniform light that illuminates all objects equally regardle
 
 - Inputs:
   - `intensity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
 - Outputs:
   - `light` light3d
   - `object` object3d
@@ -7632,6 +7889,7 @@ Emits parallel light rays from a given direction, simulating a distant source li
 
 - Inputs:
   - `intensity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
   - `posX` number
   - `posY` number
   - `posZ` number
@@ -7687,7 +7945,7 @@ Lights a scene the way the world does: from every direction at once, so shiny an
 
 ### `gltf-loader` (3D Model)
 
-Loads a 3D model from a URL and outputs it as a scene object: glTF or GLB (the best choice), OBJ, FBX or USD/USDZ. Format Auto reads the type from the end of the URL. Models with animations list them in Clips; a Clip Player plays them. Loading is true while it downloads, and Error says what went wrong.
+Loads a 3D model from a URL, your library or the samples (a robot, a dog, Boxy…) and outputs it as a scene object: glTF or GLB (the best choice), OBJ, FBX or USD/USDZ. Format Auto reads the type from the end of the URL. Models with animations list them in Clips; a Clip Player plays them. Loading is true while it downloads, and Error says what went wrong.
 
 - Inputs:
   - `url` string
@@ -7701,6 +7959,7 @@ Loads a 3D model from a URL and outputs it as a scene object: glTF or GLB (the b
   - `clips` array: The names of the model's animations (for a Clip Player)
 - Controls:
   - `url` (text; default `""`)
+  - `file` (asset-picker; default —): A model from your library, or a sample (the robot, the dog…); a URL overrides it
   - `format` (select; default `auto`; one of `auto` (Auto), `gltf` (glTF / GLB), `obj` (OBJ), `fbx` (FBX), `usd` (USD / USDZ)): Auto reads it from the end of the URL (.glb, .gltf, .obj, .fbx, .usdz); choose one when the URL doesn't say
   - `posX` (number; default `0`)
   - `posY` (number; default `0`)
@@ -7710,6 +7969,35 @@ Loads a 3D model from a URL and outputs it as a scene object: glTF or GLB (the b
   - Use the scale control to normalize models that were exported at different unit scales.
   - Clips into a Clip Player's Clip picks an animation by name; wire the Object through the Clip Player to Scene 3D.
   - Host GLB files on a CORS-enabled server or use local file paths in Electron.
+
+### `gpu-particles` (GPU Particles)
+
+Moves up to a million particles on the GPU each frame and gives their positions as a buffer: wire Positions into Points 3D and that into Scene 3D. Pick a motion (Swirl, a Fountain, an Orbit) and steer it with A–D, or choose Custom and write the step yourself in WGSL: you get each particle's p (position) and v (velocity), its index fi, time t and dt, A–D and hash(x) for randomness, like the Shader node's GLSL. Needs WebGPU for the GPU (Chrome or Edge on desktop, Safari 26); elsewhere the presets run on the CPU, up to 20,000.
+
+- Inputs:
+  - `a` number
+  - `b` number
+  - `c` number
+  - `d` number
+  - `reset` trigger
+- Outputs:
+  - `positions` buffer: x, y, z, 1 per particle (into Points 3D)
+  - `count` number
+  - `status` string
+- Controls:
+  - `kernel` (select; default `swirl`; one of `swirl` (Swirl), `fountain` (Fountain), `orbit` (Orbit), `custom` (Custom (WGSL)))
+  - `count` (number; default `50000`; 1 to 1000000)
+  - `speed` (slider; default `1`; 0 to 4)
+  - `a` (slider; default `0.5`; 0 to 1)
+  - `b` (slider; default `0.5`; 0 to 1)
+  - `c` (slider; default `0.5`; 0 to 1)
+  - `d` (slider; default `0.5`; 0 to 1)
+  - `seed` (number; default `1`; 0 to 9999)
+  - `code` (code; default (4-line text; see the app); used when kernel = custom)
+- Tips:
+  - Wire an Audio Analyzer level into A: the swirl gets wilder with the music.
+  - In Custom, `if (length(p) > 3.0) { p = p * 0.1; }` keeps particles near the middle.
+  - Count changes restart the system; A–D change it live.
 
 ### `group-3d` (Group 3D)
 
@@ -7847,6 +8135,9 @@ Creates a PBR (physically based rendering) material that controls how surfaces l
   - `metalness` number
   - `roughness` number
   - `opacity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
+  - `emissive` data: The glow colour, as Color
+  - `emissiveIntensity` number
 - Outputs:
   - `material` material3d
 - Controls:
@@ -7950,6 +8241,7 @@ Emits light equally in all directions from a single point in space, similar to a
 
 - Inputs:
   - `intensity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
   - `posX` number
   - `posY` number
   - `posZ` number
@@ -8012,6 +8304,27 @@ Keeps Count points flowing along the stream and respawns each one at the far end
   - Collide 3D takes the same Positions to test a player against every point.
   - Speed Up Per Point Passed makes a game harder as you score; wire Current Speed into other streams (floor dashes, stars) so they keep pace.
   - For a dodge game wire the player’s position into Player X / Y / Z: Player Hit fires on contact, the point that hit is sent back, and the speed-up starts over. (A separate Collide 3D cannot reset the stream: that would loop the graph.)
+
+### `points-3d` (Points 3D)
+
+Draws many points at once (one draw call): wire GPU Particles' Positions in for a GPU-moved swarm of up to a million, or a list of points (from Point Stream 3D, a data array) for a smaller cloud. Out comes an object for Scene 3D, so it's lit, moved and filmed like any other. Glow adds overlapping points together, bright where they bunch up.
+
+- Inputs:
+  - `positions` buffer: x, y, z, w per point (GPU Particles)
+  - `points` data: Or a list: [x, y, z] items, {x, y, z}, or numbers in threes
+  - `size` number
+- Outputs:
+  - `object` object3d
+  - `count` number
+- Controls:
+  - `size` (slider; default `0.03`; 0.001 to 0.5)
+  - `color` (color; default `#7dd3fc`)
+  - `opacity` (slider; default `0.8`; 0 to 1)
+  - `glow` (toggle; default `true`)
+  - `scaleWithDistance` (toggle; default `true`)
+- Tips:
+  - Keep Size small (0.01–0.05) for big counts; turn Glow off for solid dots.
+  - Put a Transform 3D after it to spin the whole cloud.
 
 ### `render-3d` (Render 3D)
 
@@ -8094,6 +8407,7 @@ Projects a cone of light from a point toward a target, like a stage spotlight or
 
 - Inputs:
   - `intensity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
   - `posX` number
   - `posY` number
   - `posZ` number
@@ -8266,6 +8580,7 @@ Also listed under `audio`, `timing` in the palette.
   - `play` trigger: From the top
   - `stop` trigger
   - `bpm` number: Overrides the BPM control (with Tempo set to BPM)
+  - `file` string: A MIDI file asset or URL, used instead of the controls (from Audio to MIDI)
 - Outputs:
   - `note` number: The last note played (60 = middle C)
   - `velocity` number: 0–1; 0 once the note is released
@@ -8281,7 +8596,7 @@ Also listed under `audio`, `timing` in the palette.
   - `bpm` number: The tempo it plays at
   - `tracks` array: The file's track names
 - Controls:
-  - `file` (asset-picker; default —): A .mid file from your assets
+  - `file` (asset-picker; default —): A .mid file from your assets, or a sample
   - `url` (text; default `""`): A .mid file on the web (used instead of the asset)
   - `tempo` (select; default `file`; one of `file` (From the file), `bpm` (BPM)): The file's own tempo, or a BPM (tempo changes in the file keep their proportions)
   - `bpm` (number; default `120`; 20 to 300; used when tempo = bpm): Tempo when Tempo is BPM
@@ -8369,12 +8684,16 @@ Publishes and subscribes to MQTT topics using a shared connection. Incoming mess
 - Outputs:
   - `message` data
   - `topic` string
+  - `received` trigger: Pulses for each message delivered (in Latest, when any arrived; never two frames running, so each pulse counts)
+  - `messages` array: Everything that arrived since the last frame, oldest first
+  - `dropped` number: Messages lost because the queue was full (Every message)
   - `connected` boolean
   - `error` string
 - Controls:
   - `connectionId` (connection; default `""`)
   - `topic` (text; default `clasp/data`)
   - `qos` (select; default `0`; one of `undefined`, `undefined`, `undefined`)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses).
 - Tips:
   - Use QoS 0 for high-throughput sensor data where occasional lost messages are acceptable.
   - Use QoS 2 when every message must be delivered exactly once.
@@ -8393,12 +8712,16 @@ Sends and receives Open Sound Control messages over a WebSocket bridge. You spec
   - `address` string
   - `args` data
   - `value` number
+  - `received` trigger: Pulses for each message delivered (in Latest, when any arrived; never two frames running, so each pulse counts)
+  - `messages` array: Everything that arrived since the last frame, oldest first
+  - `dropped` number: Messages lost because the queue was full (Every message)
   - `connected` boolean
   - `error` string
 - Controls:
   - `host` (text; default `localhost`)
   - `port` (number; default `8080`; 1 to 65535)
   - `address` (text; default `/clasp`)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses).
   - `connect` (toggle; default `true`)
 - Tips:
   - Make sure an OSC-to-WebSocket bridge is running on the target host and port.
@@ -8415,13 +8738,17 @@ Needs a serial device (USB) and the desktop app or a browser with Web Serial.
   - `send` string
 - Outputs:
   - `data` string
-  - `line` string
+  - `line` string: The line delivered this frame (Deliver: the latest, or every line in turn)
   - `value` number
+  - `received` trigger: Pulses for each line delivered (in Latest, once a frame when any arrived)
+  - `lines` array: Every complete line since the last frame, oldest first
+  - `dropped` number: Lines lost because the queue was full (Every message)
   - `connected` boolean
   - `error` string
 - Controls:
   - `baudRate` (select; default `9600`; one of `undefined`, `undefined`, `undefined`, `undefined`, `undefined`)
   - `connect` (toggle; default `false`)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses).
 - Tips:
   - Select 115200 baud when working with modern Arduino boards that default to that speed.
   - Use the Last Line output for line-delimited protocols like those from many sensor boards.
@@ -8437,10 +8764,14 @@ Opens a persistent WebSocket connection for real-time bidirectional messaging. U
   - `trigger` trigger
 - Outputs:
   - `message` data
+  - `received` trigger: Pulses for each message delivered (in Latest, when any arrived; never two frames running, so each pulse counts)
+  - `messages` array: Everything that arrived since the last frame, oldest first
+  - `dropped` number: Messages lost because the queue was full (Every message)
   - `connected` boolean
   - `error` string
 - Controls:
   - `connectionId` (connection; default `""`)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses).
 - Tips:
   - Use a shared connection ID to let multiple WebSocket nodes share a single socket.
   - Connect a trigger to the Send Trigger input to control when outgoing messages are dispatched.
@@ -8788,17 +9119,21 @@ Subscribes to one or more CLASP addresses using glob-style patterns and outputs 
   - `type` string
   - `revision` number
   - `subscribed` boolean
-  - `updated` boolean
+  - `updated` boolean: True on a frame a change is delivered (in Every message, once per change)
+  - `messages` array: Every change since the last frame, oldest first, as { address, value }
+  - `dropped` number: Changes lost because the queue was full (Every message)
 - Controls:
   - `connectionId` (connection; default `""`)
   - `pattern` (text; default `/**`)
   - `types` (select; default `all`; one of `all`, `param`, `event`, `stream`, `gesture`)
   - `maxRate` (number; default `0`; 0 to 120)
   - `epsilon` (number; default `0`; 0 to 1)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses).
 - Tips:
   - Use wildcard patterns like /lights/** to subscribe to an entire address subtree.
   - Set a Max Rate to throttle high-frequency updates and reduce CPU load.
   - Use the Change Threshold (epsilon) to ignore updates smaller than a given delta.
+  - With a wildcard pattern, several addresses can change in one frame: Changes lists them all, and Deliver: Every message gives them one at a time on Value and Address.
 
 ### `clasp-video-receive` (CLASP Video Receive)
 
@@ -9167,6 +9502,227 @@ Publishes a value to a named channel that any Receive node can pick up. Use it t
 - Tips:
   - Disable "Send on Change" and use the trigger input when you need precise control over timing.
   - Pair with multiple Receive nodes to broadcast one value to many places at once.
+
+## Characters nodes (`characters`)
+
+### `avatar` (Avatar)
+
+Loads a character from a file in your library or a URL: VRM (VRoid and most VTuber avatars), GLB or glTF (Blender and most 3D tools) or FBX (Mixamo). Every character is brought to the same standing pose and size, facing the camera with its feet on the floor, so the other Characters nodes work on any of them. Wire Object into Scene 3D. Expression sets a face (happy, sad, surprised, a mouth shape…) with Amount; Hide parts takes off glasses, a hat or anything the Parts output lists. A VRM file says who made it and whether it may be shared: the node shows it.
+
+- Inputs:
+  - `url` string: Overrides the file and the URL control
+  - `expression` string: An expression name (happy, sad, aa, blink…); overrides the control
+  - `amount` number: How strong the expression is, 0–1
+- Outputs:
+  - `object` object3d: The character: on to Scene 3D, a Clip Player or a Transform 3D
+  - `ready` boolean
+  - `status` string: The format and rig, Loading…, or what went wrong
+  - `licence` string: What a VRM file says about using and sharing it
+  - `warnings` string
+  - `clips` array: The animations in the file (a Motion node plays them)
+  - `parts` array: Its wardrobe parts (hair, top, shoes…), by name
+- Controls:
+  - `file` (asset-picker; default —): A .vrm, .glb or .fbx from your library, or a sample
+  - `url` (text; default `""`): A model on the web (used instead of the file)
+  - `expression` (select; default `neutral`; one of `neutral` (Neutral), `happy` (Happy), `angry` (Angry), `sad` (Sad), `relaxed` (Relaxed), `surprised` (Surprised), `blink` (Blink), `aa` (Mouth aa), `ih` (Mouth ih), `ou` (Mouth ou), `ee` (Mouth ee), `oh` (Mouth oh))
+  - `amount` (slider; default `1`; 0 to 1)
+  - `hide` (text; default `""`): Part names to hide, separated by commas (the Parts output lists them)
+- Tips:
+  - To try it, pick a sample in Model file: the pink and black robot (with 21 moves for Motion), Moheeb (LATCH's maker) or Boxy, a small VRM with a Hat part and happy, aa and blink expressions.
+  - VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
+  - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
+  - A Motion node after it plays the clips in its file, or any BVH, VMD, VRMA, FBX or GLB motion: try /samples/wave.bvh.
+  - For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.
+
+### `avatar-face` (Face → Avatar)
+
+Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, its Blendshapes and Head Rotation into this, and an Avatar into Avatar. Your smile, frown, raised brows, blinks, winks and mouth shapes become the avatar's expressions, and your head turns its head. Mirror makes it move like your reflection. Perfect Sync drives avatars that carry all 52 ARKit face shapes one by one, for the finest detail. Smoothing steadies the tracking; when your face leaves the camera, it eases back to rest.
+
+- Inputs:
+  - `object` object3d: From an Avatar (or Alive)
+  - `blendshapes` data: From Face Mesh
+  - `headRotation` data: From Face Mesh
+- Outputs:
+  - `object` object3d: The same avatar: on to Scene 3D
+  - `detected` boolean: A face is being followed
+- Controls:
+  - `face` (toggle; default `true`): Smiles, brows, blinks, mouth and eyes
+  - `perfectSync` (toggle; default `false`): For avatars with all 52 ARKit shapes: drive them one by one instead of the VRM expressions
+  - `head` (toggle; default `true`)
+  - `turn` (slider; default `1`; 0 to 1.5): How far the head follows yours
+  - `mirror` (toggle; default `true`): Move like your reflection: turn off if it turns and winks the other way
+  - `flipPitch` (toggle; default `false`): If it looks up when you look down
+  - `smoothing` (slider; default `0.5`; 0 to 0.95): Steadier but slower: 0 follows every jitter
+- Tips:
+  - While it follows your face it owns the avatar's face: Alive's mood and blink and the Avatar's Expression come back when you leave the camera.
+  - Lip Sync after it moves the mouth with your voice instead, which reads better than a camera at a distance.
+  - If the avatar turns or winks the opposite way, toggle Mirror; if it nods the wrong way, Flip up/down.
+
+### `avatar-motion` (Motion)
+
+Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.
+
+- Inputs:
+  - `object` object3d: From an Avatar
+  - `play` trigger: From the start
+  - `stop` trigger
+  - `clip` any: A clip's name or number; overrides the Clip control
+  - `speed` number: Overrides the Speed control
+  - `url` string: Overrides the file and the URL control
+- Outputs:
+  - `object` object3d: The same avatar, moving: on to Alive, Look At or Scene 3D
+  - `time` number: Seconds into the clip
+  - `duration` number
+  - `done` trigger: Fires when a clip that doesn't loop reaches its end
+  - `playing` boolean
+  - `clipName` string
+  - `clips` array: Every clip in the file
+  - `status` string
+- Controls:
+  - `file` (asset-picker; default —): A .bvh, .vmd, .vrma, .fbx or .glb from your library; empty plays the avatar's own clips
+  - `url` (text; default `""`)
+  - `clip` (text; default `""`): A clip's name or number (0 is the first); empty plays the first
+  - `speed` (number; default `1`; -4 to 4): 1 is as made; negative plays backwards
+  - `loop` (toggle; default `true`)
+  - `autoPlay` (toggle; default `true`): Play as soon as the file has loaded or the clip changes; off waits for Play
+  - `fade` (number; default `0.3`; 0 to 5): Blend time when the clip changes
+  - `travel` (toggle; default `false`): Let the hips move across the floor as in the file; off keeps it on its spot
+- Tips:
+  - To try it, pick the Wave sample in File, or put the Robot sample in Avatar and leave File empty: it has 21 moves of its own (Clip: Dance, Walk, Idle…).
+  - Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
+  - A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
+  - Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.
+
+### `avatar-pose` (Body → Avatar)
+
+Moves an avatar with your body from a webcam: wire a Webcam into Pose, its World Landmarks in here, and an Avatar into Avatar. Your torso, head, arms and legs drive its skeleton; Mirror makes it move like your reflection. What the camera can't see (your legs at a desk) stays as it is, and when you step away it eases back to rest.
+
+- Inputs:
+  - `object` object3d: From an Avatar
+  - `worldLandmarks` data: From Pose
+- Outputs:
+  - `object` object3d: The same avatar, posed: on to Alive, Face → Avatar or Scene 3D
+  - `detected` boolean: A body is being followed
+- Controls:
+  - `mirror` (toggle; default `true`): Move like your reflection: turn off if it lifts the wrong arm
+  - `torso` (toggle; default `true`)
+  - `head` (toggle; default `true`): Turn off when a Face → Avatar after it turns the head
+  - `arms` (toggle; default `true`)
+  - `legs` (toggle; default `true`): Legs out of view (sitting at a desk) stay as they are either way
+  - `minVisibility` (slider; default `0.5`; 0 to 1): How sure Pose must be of a point before it moves a bone
+  - `smoothing` (slider; default `0.5`; 0 to 0.95): Steadier but slower: 0 follows every jitter
+- Tips:
+  - Put it right after the Avatar. Alive after it (Arms down off) adds breathing and blinking; Face → Avatar adds your expressions.
+  - With Face → Avatar too, turn Head off here and let the face turn the head: it reads the head more finely.
+  - Raise Min visibility if limbs flicker when you're half out of frame; raise Smoothing for steadier movement.
+
+### `avatar-presence` (Alive)
+
+Brings an avatar to life without any animation files: its arms come down from the T pose, its chest breathes, it blinks, and its eyes and head turn toward the Look point with the small glances away people make (more often in Talk and Think mode). Its face rests at a slight smile, or eases into the Mood you choose. Wire an Avatar into it and its output on to Scene 3D.
+
+- Inputs:
+  - `object` object3d: From an Avatar node
+  - `lookX` number
+  - `lookY` number
+  - `lookZ` number
+  - `mood` string: happy, sad, angry, relaxed, surprised or neutral; overrides the control
+  - `amount` number: How strong the mood is, 0–1
+  - `mode` string: listen, talk or think; overrides the control
+- Outputs:
+  - `object` object3d: The same avatar: on to Scene 3D
+  - `blink` number: How closed the eyes are, 0–1
+  - `breath` number: How full the lungs are, 0–1
+  - `averted` boolean
+- Controls:
+  - `armsDown` (toggle; default `true`): Out of the T pose; turn off when a Clip Player moves the arms
+  - `breathe` (toggle; default `true`)
+  - `blink` (toggle; default `true`)
+  - `look` (toggle; default `true`): Eyes and head toward the Look point, with small glances away
+  - `lookX` (number; default `0`): Where it looks, in metres from its feet: sideways (its left is +X)
+  - `lookY` (number; default `1.4`): Height
+  - `lookZ` (number; default `2`): In front of it
+  - `mode` (select; default `listen`; one of `listen` (Listen), `talk` (Talk), `think` (Think)): How often it looks away: least when listening, most when thinking
+  - `mood` (select; default `neutral`; one of `neutral` (Neutral), `happy` (Happy), `sad` (Sad), `angry` (Angry), `relaxed` (Relaxed), `surprised` (Surprised)): Neutral rests at a slight smile
+  - `amount` (slider; default `0.7`; 0 to 1)
+- Tips:
+  - Wire a webcam face position or a moving object into Look X/Y/Z so it follows someone.
+  - Alive owns the face's moods and blink: set the mood here. The Avatar's Expression still works for mouth shapes (aa, oh…).
+  - With a Clip Player before Alive, turn Arms down off; breathing and looking still play on top of the clip.
+  - Blink and Breath are outputs too: drive a light or a sound from them.
+
+### `lip-sync` (Lip Sync)
+
+Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice. A bellows voice (Speak, Singer, Vocal Keys, Beatbox) gives the exact mouth it is sounding, jaw, lips and tongue; any other sound (a microphone, a music file, text to speech) moves the mouth by its loudness and vowel colour, with Sensitivity for quiet sources. The mouth shapes are the five every VRM has (aa, ih, ou, ee, oh); other avatars map them.
+
+- Inputs:
+  - `object` object3d: From an Avatar (or Alive)
+  - `audio` audio: Speak, Singer, Vocal Keys or Beatbox for an exact mouth; any audio by its level
+  - `strength` number: Overrides the control, 0–1
+- Outputs:
+  - `object` object3d: The same avatar: on to Scene 3D
+  - `open` number: How open the mouth is, 0–1
+  - `vowel` string: The strongest mouth shape now: aa, ih, ou, ee, oh, or empty when closed
+  - `source` string: voice (a bellows voice's own mouth), level (read from the sound) or silent
+- Controls:
+  - `strength` (slider; default `1`; 0 to 1): How far the mouth moves
+  - `mode` (select; default `auto`; one of `auto` (Auto), `level` (Level only)): Auto follows a bellows voice's mouth when the audio is one, and the level otherwise
+  - `sensitivity` (slider; default `4`; 0.5 to 20): Level mode: how much a quiet sound opens the mouth
+- Tips:
+  - Speak → Lip Sync for a talking head: the mouth matches every word, because it reads the voice itself.
+  - The Voice wire only listens: send the voice to an Audio Output too to hear it.
+  - Open and Vowel are outputs: light a mouth LED or drive a shader with them.
+  - Works with Alive: its face keeps the mood while Lip Sync moves the mouth. Between words Lip Sync lets go of the mouth, so a Face → Avatar or the Avatar's Expression shows.
+
+### `look-at` (Look At)
+
+Turns something toward a point or another object, every frame. A 3D model, a light or a camera turns its front toward it; an avatar turns its head, shared between chest, neck and head and never further than a person can turn, and Behind says when the point has gone behind it. Give the point with X/Y/Z in scene metres, or wire an object into Target to follow it.
+
+- Inputs:
+  - `object` object3d: What turns: any 3D object, or an avatar (its head turns)
+  - `target` object3d: Look at this object (instead of X/Y/Z)
+  - `x` number
+  - `y` number
+  - `z` number
+  - `amount` number: Overrides the control, 0–1
+- Outputs:
+  - `object` object3d: The same object, turned: on to Scene 3D
+  - `yaw` number: Radians to the left (+) or right (−)
+  - `pitch` number: Radians up (+) or down (−)
+  - `behind` boolean: The point is behind the avatar: past where a head can turn
+- Controls:
+  - `x` (number; default `0`): The point to look at, in the scene (metres)
+  - `y` (number; default `1.5`)
+  - `z` (number; default `3`)
+  - `amount` (slider; default `1`; 0 to 1): How far it turns: 0 not at all, 1 all the way
+- Tips:
+  - Wire a moving object (a Particles emitter, a ball from Physics) into Target to follow it.
+  - Use Alive's own Look for an avatar that looks around by itself; Look At is for one that tracks something exactly.
+  - Amount from an Envelope eases a turn in and out.
+
+### `reach` (Reach)
+
+Makes an avatar reach out with one arm: for a point given in metres from its feet (X sideways, its left being +X; Y up; Z in front), or for an object wired into Target, which it follows. The elbow bends down and back as a person's does. Weight blends from the arm's pose to the reach, so an Envelope into Weight makes a reach ease in and out. Reached is false when the point is too far for the arm.
+
+- Inputs:
+  - `object` object3d: From an Avatar (or Alive)
+  - `target` object3d: Reach for this object (instead of X/Y/Z)
+  - `x` number
+  - `y` number
+  - `z` number
+  - `weight` number: Overrides the control, 0–1
+- Outputs:
+  - `object` object3d: The same avatar: on to Scene 3D
+  - `reached` boolean: The hand gets there (false when it is out of reach)
+- Controls:
+  - `arm` (select; default `right`; one of `right` (Right), `left` (Left))
+  - `x` (number; default `-0.25`): Where to reach, in metres from its feet: sideways (its left is +X)
+  - `y` (number; default `1.3`): Height
+  - `z` (number; default `0.4`): In front of it
+  - `weight` (slider; default `1`; 0 to 1): How far it goes from its pose to the reach
+- Tips:
+  - A Mouse 3D or hand-tracking point into X/Y/Z makes the avatar reach where you point.
+  - Two Reach nodes, one per arm, for both hands.
+  - Put Reach last in the chain, after Alive and Look At: anything that turns the chest after it moves the hand off the point.
 
 ## CONDUYT nodes (`conduyt`)
 

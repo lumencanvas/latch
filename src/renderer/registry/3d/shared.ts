@@ -127,6 +127,32 @@ export function getOrCreateLight<T extends THREE.Light>(
 }
 
 /** Apply the common light params in place (only touching what changed). */
+/**
+ * A colour from a wire, as '#rrggbb': [r, g, b(, a)] or {r, g, b} at 0–1 (Color, Color Ramp; out of
+ * range is clamped, so an LFO driving a channel past 1 just saturates), or 0–255 when every part is a
+ * whole number and one is over 1, or a hex string. Null when nothing usable is wired, so the
+ * node's own colour control applies.
+ */
+export function wiredColorHex(v: unknown): string | null {
+  if (typeof v === 'string') {
+    const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v.trim())
+    if (!m) return null
+    const h = m[1].length === 3 ? m[1].split('').map((c) => c + c).join('') : m[1]
+    return `#${h.toLowerCase()}`
+  }
+  let rgb: unknown[] | null = null
+  if (Array.isArray(v) && v.length >= 3) rgb = v.slice(0, 3)
+  else if (v && typeof v === 'object' && 'r' in v && 'g' in v && 'b' in v) {
+    const o = v as { r: unknown; g: unknown; b: unknown }
+    rgb = [o.r, o.g, o.b]
+  }
+  if (!rgb) return null
+  const n = rgb.map(Number)
+  if (n.some((x) => !Number.isFinite(x))) return null
+  const scale = n.some((x) => x > 1) && n.every((x) => Number.isInteger(x)) ? 1 : 255
+  return `#${n.map((x) => Math.round(Math.max(0, Math.min(255, x * scale))).toString(16).padStart(2, '0')).join('')}`
+}
+
 export function updateLight(light: THREE.Light, colorHex: string, intensity: number): void {
   if (light.userData.colorHex !== colorHex) {
     light.color.set(colorHex)

@@ -1,0 +1,164 @@
+/**
+ * AI endpoint adapter (plan 7.9): a language or vision model you run or rent, reached over HTTP: any
+ * OpenAI-style chat completions server (Ollama, llama.cpp's llama-server, LM Studio, vLLM, a hosted
+ * API) or Anthropic's Messages API. For models too big for a tab: Janus-Pro 7B (llama-server with
+ * its vision projector), Gemma 4 E4B and Qwen 3.5 9B (Ollama), as hackbuild's vision 0.3.0 lists.
+ *
+ * Like every connection, the broker holds the config, the API key included (a password field, so
+ * it's redacted for agents and left out of exported and shared flows); nodes get a handle with
+ * `stream` and `ask`, never the key. The key is sent only in the request's auth header and never
+ * appears in an error message.
+ */
+import { BaseAdapter } from './BaseAdapter'
+import type { BaseConnectionConfig, ConnectionTypeDefinition } from '../types'
+import type { ChatEngine, ChatEvent, ChatMessage, ChatResult, StreamOptions } from '@hackbuild/chat'
+
+const OLLAMA = 'http://localhost:11434/v1'
+
+export interface AiEndpointConfig extends BaseConnectionConfig {
+  protocol: 'ai-endpoint'
+  api: 'openai' | 'anthropic'
+  /** Up to and including /v1, e.g. http://localhost:11434/v1 (Ollama). */
+  baseUrl: string
+  apiKey?: string
+  model: string
+}
+
+/** Anthropic's library adds /v1/messages itself: a URL typed "up to and including /v1" loses it. */
+export function anthropicBase(url: string): string {
+  return url.replace(/\/+$/, '').replace(/\/v1$/, '')
+}
+
+/** Removes the key from text that might echo a request (a proxy's error page). */
+export function scrub(text: string, key: string | undefined): string {
+  return key ? text.split(key).join('••••') : text
+}
+
+export class AiEndpointAdapterImpl extends BaseAdapter {
+  private cfg: AiEndpointConfig
+  private engine: Promise<ChatEngine> | null = null
+
+  constructor(config: AiEndpointConfig) {
+    super(config.id, 'ai-endpoint', config)
+    this.cfg = config
+    this.bufferEnabled = false
+  }
+
+  /** Request/response: there's nothing to hold open, so it is ready once configured. */
+  protected async doConnect(): Promise<void> {
+    if (!this.cfg.baseUrl) throw new Error('Set the endpoint URL')
+    if (!this.cfg.model) throw new Error('Set the model name')
+  }
+
+  protected async doDisconnect(): Promise<void> {
+    const e = this.engine
+    this.engine = null
+    if (e) await e.then((x) => x.dispose()).catch(() => {})
+  }
+
+  protected async doSend(): Promise<void> {
+    throw new Error('An AI endpoint is used through an LLM node, not Send')
+  }
+
+  /** An edited model, key or URL applies to the next request. */
+  reconfigure(config: BaseConnectionConfig): void {
+    this.cfg = config as AiEndpointConfig
+    this.config = config
+    const e = this.engine
+    this.engine = null
+    if (e) void e.then((x) => x.dispose()).catch(() => {})
+  }
+
+  get model(): string {
+    return this.cfg.model
+  }
+
+  private chat(): Promise<ChatEngine> {
+    if (!this.engine) {
+      const { api, baseUrl, apiKey, model } = this.cfg
+      this.engine = import('@hackbuild/chat/remote').then((r) =>
+        api === 'anthropic'
+          ? // The form's default URL is Ollama's: for Anthropic, left as is, the library's own default applies.
+            r.anthropicMessages({ model, apiKey, ...(baseUrl && baseUrl !== OLLAMA ? { base: anthropicBase(baseUrl) } : {}) })
+          : r.openaiCompatible({ base: baseUrl, model, apiKey }),
+      )
+      this.engine.catch(() => { this.engine = null })
+    }
+    return this.engine
+  }
+
+  /** Streams a reply; errors come back without the key in them. */
+  async *stream(messages: readonly ChatMessage[], opts?: StreamOptions): AsyncGenerator<ChatEvent, ChatResult> {
+    try {
+      const engine = await this.chat()
+      return yield* engine.stream(messages, opts)
+    } catch (e) {
+      // The original is not attached as `cause`: its message (and a proxy's echo) may hold the key.
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error(scrub(e instanceof Error ? e.message : String(e), this.cfg.apiKey))
+    }
+  }
+
+  /**
+   * Asks the endpoint's vision model about an image (a data URL), OpenAI-style `image_url` parts.
+   * Anthropic's API takes images differently and isn't offered here.
+   */
+  async ask(imageUrl: string, question: string, opts: { maxTokens?: number; signal?: AbortSignal; system?: string; temperature?: number } = {}): Promise<string> {
+    if (this.cfg.api !== 'openai') throw new Error('Images go to OpenAI-style endpoints (Ollama, llama-server, LM Studio, vLLM)')
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    if (this.cfg.apiKey) headers.authorization = `Bearer ${this.cfg.apiKey}`
+    const body = {
+      model: this.cfg.model,
+      stream: false,
+      max_tokens: opts.maxTokens ?? 256,
+      ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
+      messages: [
+        ...(opts.system ? [{ role: 'system', content: opts.system }] : []),
+        { role: 'user', content: [{ type: 'text', text: question }, { type: 'image_url', image_url: { url: imageUrl } }] },
+      ],
+    }
+    const res = await fetch(`${this.cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      ...(opts.signal ? { signal: opts.signal } : {}),
+    })
+    if (!res.ok) throw new Error(scrub(`The endpoint answered ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`, this.cfg.apiKey))
+    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> }
+    return (json.choices?.[0]?.message?.content ?? '').trim()
+  }
+}
+
+export const aiEndpointConnectionType: ConnectionTypeDefinition<AiEndpointConfig> = {
+  id: 'ai-endpoint',
+  name: 'AI Endpoint',
+  icon: 'sparkles',
+  color: '#8B5CF6',
+  category: 'cloud',
+  description: 'A language or vision model on a server: your own (Ollama, llama-server, LM Studio) or a hosted API. For models too big for the browser, such as Janus-Pro 7B, Gemma 4 E4B or Qwen 3.5 9B.',
+  platforms: ['web', 'electron'],
+  configControls: [
+    {
+      id: 'api',
+      type: 'select',
+      label: 'API',
+      default: 'openai',
+      props: { options: [{ value: 'openai', label: 'OpenAI-style (Ollama, llama-server, LM Studio, vLLM…)' }, { value: 'anthropic', label: 'Anthropic Messages' }] },
+    },
+    { id: 'baseUrl', type: 'text', label: 'Endpoint URL', description: 'Up to and including /v1. Ollama: http://localhost:11434/v1 (start it with OLLAMA_ORIGINS set to this page\'s origin)', default: OLLAMA },
+    { id: 'model', type: 'text', label: 'Model', description: 'As the server names it, e.g. gemma4:e4b, qwen3.5:9b, or Janus-Pro-7B on llama-server', default: '' },
+    { id: 'apiKey', type: 'text', label: 'API key', description: 'Only if the server needs one. Kept with this connection, never in flows', default: '', props: { type: 'password' } },
+    { id: 'autoConnect', type: 'checkbox', label: 'Auto Connect', default: true },
+  ],
+  defaultConfig: {
+    api: 'openai',
+    baseUrl: OLLAMA,
+    model: '',
+    apiKey: '',
+    autoConnect: true,
+    autoReconnect: false,
+    reconnectDelay: 5000,
+    maxReconnectAttempts: 0,
+  },
+  createAdapter: (config) => new AiEndpointAdapterImpl(config),
+}

@@ -18,6 +18,7 @@ import type { Bellows, BusHandle } from 'bellowsjs'
 import type { Singer, ArticulatorProbe, ArticulatorFrame, SingNote, SingResult } from 'bellows-voice'
 import type { PronouncingDictionary } from 'bellows-voice/text'
 import { defineLifecycle } from '@/engine/nodeState'
+import { registerVoiceOutput } from '@/services/audio/voiceMouths'
 import { loopNotesToFit, improviseMelody } from './voiceNodeShared'
 import {
   loadVoicePlugin,
@@ -594,7 +595,10 @@ export function vocalShape(nodeId: string, phoneme: number | null, params: Recor
 /** Route the node's voice to its wired Audio output (or master); the Tone node for the port. */
 export function routeSinger(nodeId: string, wired: boolean) {
   const rec = recs.get(nodeId)
-  return routeChannel(nodeId, rec?.singer?.instrument ?? null, wired)
+  const out = routeChannel(nodeId, rec?.singer?.instrument ?? null, wired)
+  // Lip Sync, given this audio, reads the mouth the voice is sounding (frame kept by readSinger).
+  registerVoiceOutput(out, () => recs.get(nodeId)?.frame ?? null)
+  return out
 }
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────

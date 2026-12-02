@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import type { SampleKind } from '@/services/assets/samples'
 import { computed, ref, watch, nextTick } from 'vue'
 import { X, Code, ChevronRight, Crosshair, Check, Trash2, Pencil, Settings, Bug, Info } from 'lucide-vue-next'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
-import { useNodesStore, categoryMeta, type NodeDefinition, type WhenSchema } from '@/stores/nodes'
+import { useNodesStore, categoryMeta, type NodeDefinition, type WhenSchema, type ControlDefinition } from '@/stores/nodes'
 import { useConnectionsStore } from '@/stores/connections'
 import { useRuntimeStore } from '@/stores/runtime'
 import TexturePreview from '@/components/preview/TexturePreview.vue'
@@ -57,7 +58,9 @@ watch(() => uiStore.inspectedNode, (nodeId) => {
 
 // Primitive control types the shared <ControlRenderer> owns (panel context). Non-primitive
 // types (connection/template-select/asset-picker/code) keep their bespoke panel delegates.
-const RENDERER_TYPES = new Set(['number', 'slider', 'toggle', 'select', 'text', 'color'])
+// (gradient and curve are E5 controls ControlRenderer draws too; without them here the panel showed
+// only their labels.)
+const RENDERER_TYPES = new Set(['number', 'slider', 'toggle', 'select', 'text', 'color', 'gradient', 'curve'])
 function usesRenderer(type: string): boolean {
   return RENDERER_TYPES.has(type)
 }
@@ -73,6 +76,17 @@ const nodeDefinition = computed<NodeDefinition | null>(() => {
   if (!inspectedNode.value) return null
   const nodeType = inspectedNode.value.data?.nodeType as string
   return nodesStore.getDefinition(nodeType) ?? null
+})
+
+/**
+ * The definition's controls plus the node's own (`_dynamicControls`: a Shader's uniforms, a Subflow
+ * node's parameters), as the node face shows them.
+ */
+const panelControls = computed<ControlDefinition[]>(() => {
+  const own = (inspectedNode.value?.data?._dynamicControls as ControlDefinition[] | undefined) ?? []
+  const base = nodeDefinition.value?.controls ?? []
+  const ids = new Set(base.map((c) => c.id))
+  return [...base, ...own.filter((c) => !ids.has(c.id))]
 })
 
 // Get category metadata
@@ -114,7 +128,7 @@ function syncControlValues() {
     const definition = nodeDefinition.value
     if (definition) {
       const values: Record<string, unknown> = {}
-      for (const control of definition.controls) {
+      for (const control of panelControls.value) {
         values[control.id] = node.data[control.id] ?? control.default
       }
       controlValues.value = values
@@ -590,7 +604,7 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
 
           <!-- Controls Section -->
           <div
-            v-if="nodeDefinition && nodeDefinition.controls.length > 0"
+            v-if="nodeDefinition && panelControls.length > 0"
             class="controls-section"
           >
             <div class="section-header">
@@ -613,7 +627,7 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
               class="controls-list"
             >
               <div
-                v-for="control in nodeDefinition.controls"
+                v-for="control in panelControls"
                 v-show="shouldShowControl(control)"
                 :key="control.id"
                 class="control-item"
@@ -675,6 +689,7 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
                   v-else-if="control.type === 'asset-picker'"
                   :model-value="(controlValues[control.id] as string | null)"
                   :asset-type="(control.props?.assetType as 'image' | 'video' | 'audio' | 'all')"
+                  :samples="(control.props?.samples as SampleKind | undefined)"
                   @update:model-value="updateControl(control.id, $event)"
                 />
 

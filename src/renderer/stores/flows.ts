@@ -5,7 +5,8 @@ import type { Node, Edge, XYPosition } from '@vue-flow/core'
 import type { Raw } from 'vue'
 import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
-import { useNodesStore, type NodeDefinition } from './nodes'
+import { useNodesStore, type NodeDefinition, type ControlDefinition } from './nodes'
+import { subflowDefault, PARAM_PORT_TYPES } from '@/utils/subflowDefault'
 import * as fileFormat from '@/services/fileFormat'
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
 import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
@@ -96,6 +97,27 @@ function isControlKey(key: string): boolean {
 const DYNAMIC_PORT_KEYS = new Set(['_dynamicInputs', '_dynamicOutputs', '_dynamicControls'])
 
 type DynPort = { id: string; type: string; label: string }
+
+/**
+ * Subflow node parameters (SUBFLOW_REBUILD_SPEC phase 6): a control on the instance for each
+ * Number, String or Boolean input port, keyed by the port's id, so each instance can set its own
+ * value when the port isn't wired (wire, then this, then the subflow's Default: expandGraph.ts).
+ * Left as it is, the subflow's Default applies.
+ */
+function subflowParamControls(sub: FlowState): ControlDefinition[] {
+  const out: ControlDefinition[] = []
+  for (const p of sub.subflowInputs) {
+    const portNode = sub.nodes.find((n) => n.data?.portId === p.id)
+    const def = subflowDefault(portNode?.data?.defaultValue, p.type)
+    const description = 'This Subflow node\'s own value when the port isn\'t wired; left empty, the subflow\'s Default'
+    if (!PARAM_PORT_TYPES.has(p.type)) continue
+    // No Default: the control starts empty (the inner node keeps its own setting), not at a 0 it doesn't use.
+    if (p.type === 'number') out.push({ id: p.id, type: 'number', label: p.name, default: typeof def === 'number' ? def : undefined, description, ...(typeof def === 'number' ? {} : { props: { placeholder: 'inner node\'s own' } }) })
+    else if (p.type === 'boolean') out.push({ id: p.id, type: 'toggle', label: p.name, default: def === true, description })
+    else if (p.type === 'string') out.push({ id: p.id, type: 'text', label: p.name, default: typeof def === 'string' ? def : '', description })
+  }
+  return out
+}
 
 /**
  * Convert an in-memory `FlowState` (Vue Flow nodes/edges) into a v2 document:
@@ -525,7 +547,7 @@ export const useFlowsStore = defineStore('flows', {
           // The port nodes are what the ports come from (adding, renaming or deleting one inside).
           for (const n of f.nodes) {
             const t = n.data?.nodeType
-            if (t === 'subflow-input' || t === 'subflow-output') parts.push(`${f.id}:${n.id}:${t}:${String(n.data.portId ?? '')}:${String(n.data.portName ?? '')}:${String(n.data.portType ?? '')}`)
+            if (t === 'subflow-input' || t === 'subflow-output') parts.push(`${f.id}:${n.id}:${t}:${String(n.data.portId ?? '')}:${String(n.data.portName ?? '')}:${String(n.data.portType ?? '')}:${String(n.data.defaultValue ?? '')}`)
           }
         }
         for (const n of f.nodes) if (hostsSubflow(n.data?.nodeType)) parts.push(`${f.id}/${n.id}>${String(n.data?.subflowId ?? '')}`)
@@ -1316,8 +1338,13 @@ export const useFlowsStore = defineStore('flows', {
           const outs = node.data.nodeType === 'replicator'
             ? sub.subflowOutputs.map((p) => ({ id: p.id, type: 'any', label: `${p.name} (list)` }))
             : toPorts(sub.subflowOutputs)
-          if (JSON.stringify(node.data._dynamicInputs ?? []) !== JSON.stringify(ins) || JSON.stringify(node.data._dynamicOutputs ?? []) !== JSON.stringify(outs)) {
-            node.data = { ...node.data, _dynamicInputs: ins, _dynamicOutputs: outs }
+          const params = subflowParamControls(sub)
+          if (
+            JSON.stringify(node.data._dynamicInputs ?? []) !== JSON.stringify(ins) ||
+            JSON.stringify(node.data._dynamicOutputs ?? []) !== JSON.stringify(outs) ||
+            JSON.stringify(node.data._dynamicControls ?? []) !== JSON.stringify(params)
+          ) {
+            node.data = { ...node.data, _dynamicInputs: ins, _dynamicOutputs: outs, _dynamicControls: params }
             updated++
           }
           const inIds = new Set(ins.map((p) => p.id))
@@ -1635,6 +1662,32 @@ export const useFlowsStore = defineStore('flows', {
               targetHandle: internalEdge.targetHandle,
             })
           }
+        }
+      }
+
+      // An unwired input gave the inner nodes the instance's own value, else the subflow's Default:
+      // unpacked, a Constant (or Textbox for text) gives it to them, so the flow computes the same.
+      for (const port of subflow.subflowInputs) {
+        if (incomingEdges.some((e) => e.targetHandle === port.id)) continue
+        const portNode = subflow.nodes.find((n) => n.id === port.nodeId)
+        const own = PARAM_PORT_TYPES.has(port.type) ? instanceNode.data?.[port.id] : undefined
+        const value = own !== undefined && own !== null && own !== '' ? own : subflowDefault(portNode?.data?.defaultValue, port.type)
+        if (value === undefined) continue
+        const targets = subflow.edges
+          .filter((e) => e.source === port.nodeId)
+          .map((e) => [nodeIdMap.get(e.target), e.targetHandle] as const)
+          .filter((t): t is readonly [string, string | null | undefined] => !!t[0])
+        if (!targets.length) continue
+        const text = typeof value === 'string'
+        if (!text && typeof value !== 'number' && typeof value !== 'boolean') continue
+        const position = { x: instanceNode.position.x - 260, y: instanceNode.position.y + 80 * subflow.subflowInputs.indexOf(port) }
+        const source = text
+          ? this.addNode('textbox', position, { label: port.name, text: value })
+          : this.addNode('constant', position, { label: port.name, value: typeof value === 'boolean' ? (value ? 1 : 0) : value })
+        if (!source) continue
+        newNodeIds.push(source.id)
+        for (const [target, handle] of targets) {
+          flow.edges.push({ id: nanoid(), source: source.id, sourceHandle: text ? 'text' : 'value', target, targetHandle: handle ?? undefined })
         }
       }
 

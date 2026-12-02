@@ -6,6 +6,7 @@
  */
 
 import { assetStorage, type Asset, type AssetType } from '../database'
+import { isSampleId, sampleById, sampleUrl } from './samples'
 
 // Detect if running in Electron
 const isElectron = (): boolean => {
@@ -232,6 +233,35 @@ class AssetStorageManager {
   }
 
   /**
+   * Keep a sample in the library (picked from a Samples list): its file is fetched from the site
+   * once and stored under its `sample:` id, so flows that name it find it offline too.
+   */
+  async addSample(id: string): Promise<Asset> {
+    const had = await assetStorage.getById(id)
+    if (had) return had
+    const sample = sampleById(id)
+    if (!sample) throw new Error(`no sample ${id}`)
+    const res = await fetch(sampleUrl(sample))
+    if (!res.ok) throw new Error(`the sample didn't download (${res.status})`)
+    const file = new File([await res.blob()], sample.file, { type: sample.mimeType })
+    const now = new Date()
+    const asset: Asset = {
+      id,
+      name: sample.file,
+      type: sample.type,
+      mimeType: sample.mimeType,
+      size: file.size,
+      createdAt: now,
+      updatedAt: now,
+      tags: ['sample', ...sample.kinds],
+    }
+    if (isElectron()) asset.path = await this.saveToFilesystem(file, id.replace(':', '_'))
+    else asset.data = file
+    await assetStorage.save(asset)
+    return asset
+  }
+
+  /**
    * Upload from URL (data URL or blob URL)
    */
   async uploadFromUrl(url: string, name: string): Promise<Asset> {
@@ -251,7 +281,11 @@ class AssetStorageManager {
     }
 
     const asset = await assetStorage.getById(assetId)
-    if (!asset) return null
+    if (!asset) {
+      // A sample this browser hasn't kept yet (a shared flow, an example): read it from the site.
+      const sample = isSampleId(assetId) ? sampleById(assetId) : undefined
+      return sample ? sampleUrl(sample) : null
+    }
 
     let url: string
 

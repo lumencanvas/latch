@@ -1,11 +1,13 @@
 import { describe, it, expect, vi } from 'vitest'
 
-const { isModelLoaded } = vi.hoisted(() => ({ isModelLoaded: vi.fn(() => false) }))
+const { isModelLoaded, segment } = vi.hoisted(() => ({ isModelLoaded: vi.fn(() => false), segment: vi.fn() }))
 vi.mock('@/services/ai/AIInference', () => ({
-  aiInference: { isModelLoaded, getModelInfo: () => undefined, getDefaultModel: () => 'Xenova/slimsam-77-uniform', segment: vi.fn() },
+  aiInference: { isModelLoaded, getModelInfo: () => undefined, getDefaultModel: () => 'Xenova/slimsam-77-uniform', segment },
 }))
 
-import { easedBoxes, setCached } from '@/registry/ai/shared'
+vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ createTexture: () => ({ dispose() {} }), updateTexture() {} }) }))
+
+import { easedBoxes, setCached, pendingOperations } from '@/registry/ai/shared'
 import segmentSpec, { segmentAnythingExecutor } from '@/registry/ai/segment-anything/node'
 import { modelNeeds } from '@/services/ai/modelNeeds'
 
@@ -37,5 +39,34 @@ describe('Segment Anything node', () => {
     } as never) as Map<string, unknown>
     expect(out.get('error')).toMatch(/Model not loaded/)
     expect(modelNeeds.get('seg-1')?.task).toBe('mask-generation')
+  })
+  it("asks for the image embedding by its own node id, so two Segment nodes don't share one picture", () => {
+    isModelLoaded.mockReturnValueOnce(true)
+    segment.mockResolvedValue({ width: 1, height: 1, data: new Uint8Array(1), score: 1 })
+    const px = new ImageData(new Uint8ClampedArray(4), 1, 1)
+    segmentAnythingExecutor({
+      nodeId: 'seg-2', inputs: new Map<string, unknown>([['source', px]]), controls: new Map(), frameCount: 0, deltaTime: 1 / 60,
+    } as never)
+    expect(segment).toHaveBeenCalledTimes(1)
+    expect(segment.mock.calls[0][2]).toMatchObject({ key: 'seg-2' })
+  })
+
+  it('a moved point decodes against the picture that was encoded, not a newer frame', async () => {
+    isModelLoaded.mockReturnValue(true)
+    segment.mockClear()
+    segment.mockResolvedValue({ width: 1, height: 1, data: new Uint8Array(1), score: 1 })
+    const a = new ImageData(new Uint8ClampedArray([9, 9, 9, 255]), 1, 1)
+    const b = new ImageData(new Uint8ClampedArray([1, 1, 1, 255, 1, 1, 1, 255]), 2, 1)
+    const run = async (source: ImageData, x: number, frameCount: number) => {
+      segmentAnythingExecutor({ nodeId: 'seg-3', inputs: new Map<string, unknown>([['source', source], ['x', x]]), controls: new Map(), frameCount, deltaTime: 1 / 60 } as never)
+      await pendingOperations.get('seg-3')
+      setCached('seg-3:liveLatency', 0)
+    }
+    await run(a, 0.5, 1)
+    await run(b, 0.7, 2) // same interval, the point moved, the source now shows something else
+    expect(segment).toHaveBeenCalledTimes(2)
+    const [sent, , opts] = segment.mock.calls[1]
+    expect([sent.width, sent.data[0], opts.reuseEmbedding]).toEqual([1, 9, true])
+    isModelLoaded.mockReturnValue(false)
   })
 })

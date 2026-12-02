@@ -107,6 +107,8 @@ export const TASK_CATALOG: readonly TaskCatalogEntry[] = [
     alternates: [
       'onnx-community/whisper-base.en',
       'onnx-community/whisper-small.en',
+      'onnx-community/moonshine-tiny-ONNX',
+      'onnx-community/moonshine-base-ONNX',
     ],
   },
   {
@@ -148,6 +150,10 @@ export const TASK_CATALOG: readonly TaskCatalogEntry[] = [
     alternates: [
       'HuggingFaceTB/SmolVLM-500M-Instruct',
       'onnx-community/LFM2-VL-450M-ONNX',
+      'onnx-community/Qwen3.5-0.8B-ONNX-OPT',
+      'onnx-community/Qwen3.5-2B-ONNX',
+      'onnx-community/gemma-4-E2B-it-ONNX',
+      'onnx-community/Janus-Pro-1B-ONNX',
       'Xenova/trocr-base-handwritten',
     ],
   },
@@ -162,6 +168,10 @@ export const TASK_CATALOG: readonly TaskCatalogEntry[] = [
     alternates: [
       'HuggingFaceTB/SmolVLM-500M-Instruct',
       'onnx-community/LFM2-VL-450M-ONNX',
+      'onnx-community/Qwen3.5-0.8B-ONNX-OPT',
+      'onnx-community/Qwen3.5-2B-ONNX',
+      'onnx-community/gemma-4-E2B-it-ONNX',
+      'onnx-community/Janus-Pro-1B-ONNX',
     ],
   },
   {
@@ -172,6 +182,16 @@ export const TASK_CATALOG: readonly TaskCatalogEntry[] = [
     category: 'vision',
     supportsWebGPU: true,
     defaultModel: 'Xenova/slimsam-77-uniform',
+    alternates: [],
+  },
+  {
+    id: 'text-to-image',
+    name: 'Text to Image',
+    task: 'text-to-image',
+    description: 'A picture from a prompt (Janus-Pro), made on your GPU',
+    category: 'multimodal',
+    supportsWebGPU: true,
+    defaultModel: 'onnx-community/Janus-Pro-1B-ONNX',
     alternates: [],
   },
 ]

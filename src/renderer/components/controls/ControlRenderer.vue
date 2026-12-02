@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { guardedStep, snapClamp } from '@/utils/controlValue'
-import { computed, ref, onUnmounted } from 'vue'
+import { computed, ref, onUnmounted, nextTick } from 'vue'
 import type { ControlDefinition } from '@/stores/nodes'
 import GradientEditor from '@/components/controls/GradientEditor.vue'
 import CurveEditor from '@/components/controls/CurveEditor.vue'
@@ -67,7 +67,24 @@ function onControlMousedown(e: MouseEvent) {
  * per keystroke (that breaks typing intermediate values, e.g. "1" before "10").
  * Controls without a min/max stay unbounded.
  */
-function clampNumberControl(control: ControlDefinition, raw: string) {
+/** A number typed in. Emptied, it goes back to unset (its default, or a Subflow parameter's "the inner node's own"). */
+function onNumberInput(raw: string) {
+  // Emptied while typing: wait for blur, so the field doesn't refill with the default mid-edit.
+  if (raw.trim() === '') return
+  emit('update', parseFloat(raw) || 0)
+}
+
+function clampNumberControl(control: ControlDefinition, el: HTMLInputElement) {
+  const raw = el.value
+  if (raw.trim() === '') {
+    // Left empty: unset, so the control's default applies. Show what now applies (the default, or
+    // blank with its placeholder) even when that didn't change the value and nothing re-renders.
+    if (props.modelValue !== undefined) emit('update', undefined)
+    void nextTick(() => {
+      el.value = props.modelValue == null ? '' : String(props.modelValue)
+    })
+    return
+  }
   const fallback = (props.modelValue as number) ?? (control.default as number) ?? 0
   emit('update', clampControlNumber(raw, { min: control.props?.min, max: control.props?.max, fallback }))
 }
@@ -209,12 +226,13 @@ onUnmounted(() => {
     class="control-number"
     :class="[ctxClass, { scrubbing: isScrubbing }]"
     :aria-label="control.label"
-    :value="(modelValue as number) ?? 0"
+    :value="(modelValue as number) ?? ''"
+    :placeholder="(control.props?.placeholder as string) || undefined"
     :min="control.props?.min as number"
     :max="control.props?.max as number"
     :step="(control.props?.step as number) ?? 1"
-    @input="emit('update', parseFloat(($event.target as HTMLInputElement).value) || 0)"
-    @blur="clampNumberControl(control, ($event.target as HTMLInputElement).value)"
+    @input="onNumberInput(($event.target as HTMLInputElement).value)"
+    @blur="clampNumberControl(control, ($event.target as HTMLInputElement))"
     @mousedown="onNumberMousedown($event, control)"
   >
 

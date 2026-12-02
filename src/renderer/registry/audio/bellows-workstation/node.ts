@@ -1,4 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
+import { press } from '@/engine/nodePresses'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { Tone } from '@/services/audio/AudioManager'
@@ -57,15 +58,15 @@ const definition: NodeDefinition = {
   ],
   ui: {
     rows: [
+      { widgets: [{ type: 'button', bind: 'newSeed', label: 'New seed' }, { type: 'button', bind: 'exportWav', label: 'Export WAV' }] },
       { widgets: [{ type: 'text', bind: 'seed', label: 'Seed' }] },
       { widgets: [{ type: 'select', bind: 'style', label: 'Style' }] },
       { inline: true, widgets: [{ type: 'select', bind: 'key', label: 'Key' }, { type: 'select', bind: 'scale', label: 'Mode' }] },
-      { inline: true, widgets: [{ type: 'number', bind: 'bpm', label: 'BPM' }, { type: 'toggle', bind: 'playing', label: 'Play' }] },
+      { inline: true, widgets: [{ type: 'number', bind: 'bpm', label: 'BPM (0 = style)' }, { type: 'toggle', bind: 'playing', label: 'Play' }] },
       { widgets: [{ type: 'slider', bind: 'energy', label: 'Energy' }] },
       { widgets: [{ type: 'slider', bind: 'level', label: 'Level' }] },
       { widgets: [{ type: 'tracks', bind: 'tracks' }] },
       { widgets: [{ type: 'readout', bind: 'song', source: 'output', label: 'Song' }] },
-      { widgets: [{ type: 'button', bind: 'exportWav', label: 'Export WAV' }] },
     ],
   },
   info: {
@@ -184,6 +185,7 @@ export default defineNode({
     return { tracks, _dynamicInputs: trackPorts(tracks) }
   },
   actions: {
+    newSeed: (nodeId) => press(nodeId, 'next'),
     exportWav: async (nodeId) => {
       const { wav, seconds, song } = await exportWorkstation(nodeId)
       const name = `workstation-${song.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}.wav`

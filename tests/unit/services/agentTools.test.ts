@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, beforeAll, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, beforeAll, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 // Load the SFC component map before '@/registry' (circular-init hazard under happy-dom).
 import '@/registry/components'
@@ -302,5 +302,77 @@ describe('agent tools: audit regressions', () => {
     const added = flows.flows.find((f) => !before.has(f.id))!
     const fn = added.nodes.find((n) => (n.data as Record<string, unknown>).nodeType === 'function')!
     expect((fn.data as Record<string, unknown>)[CODE_DISABLED_KEY]).toBe(true)
+  })
+})
+
+describe('WebMCP phase 4: what agents changed shows, and undo has room', () => {
+  it('a call that adds or changes nodes marks them (they glow) and its activity entry lists them', async () => {
+    const agent = useAgentStore()
+    const flows = useFlowsStore()
+    const mine = flows.addNode('constant', { x: 0, y: 0 })!
+    const add = json(await call('latch_add_node', { type: 'lfo' })) as { nodeId: string }
+    let entry = agent.audit.at(-1)!
+    expect(entry.nodeIds).toEqual([add.nodeId]) // only the new one, not the person's node
+    expect(entry.flowId).toBe(flows.activeFlowId)
+    await new Promise((r) => requestAnimationFrame(() => r(null))) // the glow starts on the next frame
+    expect(agent.touched.has(add.nodeId)).toBe(true)
+    expect(agent.touched.has(mine.id)).toBe(false)
+
+    await call('latch_set_controls', { nodeId: mine.id, values: { value: 3 } })
+    entry = agent.audit.at(-1)!
+    expect(entry.nodeIds).toEqual([mine.id])
+
+    await call('latch_get_flow', {}) // a read changes nothing
+    expect(agent.audit.at(-1)!.nodeIds).toBeUndefined()
+    // A refused call lists nothing either.
+    await call('latch_set_controls', { nodeId: mine.id, values: { nope: 1 } })
+    expect(agent.audit.at(-1)!.nodeIds).toBeUndefined()
+  })
+
+  it('a mode restored after a reload gets its undo depth too (the agent menu applies it on mount)', () => {
+    const agent = useAgentStore()
+    const history = useHistoryStore()
+    agent.setMode('off')
+    agent.$patch({ mode: 'edit' }) // as restored from the tab's session, without setMode
+    expect(history.maxHistorySize).toBe(20)
+    agent.applyHistoryDepth()
+    expect(history.maxHistorySize).toBe(100)
+  })
+
+  it('a run-tier call (Play) marks nothing: what the engine writes isn\'t the agent\'s', async () => {
+    const agent = useAgentStore()
+    await call('latch_set_transport', { action: 'play' })
+    expect(agent.audit.at(-1)!.tool).toBe('latch_set_transport')
+    expect(agent.audit.at(-1)!.nodeIds).toBeUndefined()
+  })
+
+  it('touched again within the glow, a node glows afresh: an old timer doesn\'t end the new glow', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame'] })
+    const agent = useAgentStore()
+    agent.touched.clear()
+    agent.markTouched(['n1'])
+    vi.advanceTimersByTime(16)
+    expect(agent.touched.has('n1')).toBe(true)
+    vi.advanceTimersByTime(3000)
+    agent.markTouched(['n1']) // again, 3 s in
+    vi.advanceTimersByTime(16)
+    vi.advanceTimersByTime(1500) // the first timer (4 s) has passed
+    expect(agent.touched.has('n1')).toBe(true)
+    vi.advanceTimersByTime(3000)
+    expect(agent.touched.has('n1')).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('undo keeps 100 steps while agents may change things, 20 otherwise', () => {
+    const agent = useAgentStore()
+    const history = useHistoryStore()
+    agent.setMode('edit')
+    expect(history.maxHistorySize).toBe(100)
+    agent.setMode('read')
+    expect(history.maxHistorySize).toBe(20)
+    agent.setMode('ask')
+    expect(history.maxHistorySize).toBe(100)
+    agent.setMode('off')
+    expect(history.maxHistorySize).toBe(20)
   })
 })

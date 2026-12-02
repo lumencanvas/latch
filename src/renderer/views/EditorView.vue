@@ -27,6 +27,7 @@ import FlowPreview from '@/components/preview/FlowPreview.vue'
 import AnimatedEdge from '@/components/edges/AnimatedEdge.vue'
 import WireSuggestionPopover, { type SuggestionItem } from '@/components/canvas/WireSuggestionPopover.vue'
 import SubflowBreadcrumb from '@/components/canvas/SubflowBreadcrumb.vue'
+import SnippetSteps from '@/components/canvas/SnippetSteps.vue'
 import { validateConnection, getPortType, areTypesCompatible } from '@/utils/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { setAgentEditorEnv } from '@/services/agentTools'
@@ -343,7 +344,7 @@ function onDrop(event: DragEvent) {
 
 // Add a node at a client (viewport) point over the canvas: sidebar drags (pointer-driven, see
 // AppSidebar) and any HTML5 drop land here.
-function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number) {
+function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number, extra: Record<string, unknown> = {}) {
   const definition = nodesStore.getDefinition(nodeType)
   if (!definition) return
   const canvas = document.querySelector('.flow-canvas')
@@ -355,6 +356,7 @@ function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number
     label: definition.name,
     nodeType: nodeType,
     definition: definition,
+    ...extra,
   })
   endBatch(before, `Add ${definition.name} node`)
 }
@@ -363,7 +365,7 @@ function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number
 // (the palette is outside the Vue Flow tree, so it can't project coordinates).
 // Successive adds cascade diagonally so they don't stack on the exact center.
 let tapAddCascade = 0
-function addNodeAtCenter(nodeType: string) {
+function addNodeAtCenter(nodeType: string, extra: Record<string, unknown> = {}) {
   const definition = nodesStore.getDefinition(nodeType)
   if (!definition) return
   const pane = document.querySelector('.vue-flow__pane') as HTMLElement | null
@@ -379,6 +381,7 @@ function addNodeAtCenter(nodeType: string) {
     label: definition.name,
     nodeType,
     definition,
+    ...extra,
   })
   endBatch(before, `Add ${definition.name} node`)
 }
@@ -388,11 +391,14 @@ watch(
   () => {
     const drops = [...uiStore.pendingNodeDrops]
     uiStore.pendingNodeDrops = []
-    for (const d of drops) addNodeAtClientPoint(d.nodeType, d.clientX, d.clientY)
+    for (const d of drops) addNodeAtClientPoint(d.nodeType, d.clientX, d.clientY, d.data)
     if (uiStore.pendingNodeAdds.length === 0) return
     const types = [...uiStore.pendingNodeAdds]
     uiStore.pendingNodeAdds = []
-    types.forEach(addNodeAtCenter)
+    for (const t of types) {
+      if (typeof t === 'string') addNodeAtCenter(t)
+      else addNodeAtCenter(t.nodeType, t.data)
+    }
   }
 )
 
@@ -430,6 +436,7 @@ function insertStarterTemplate(snippetId: string) {
   if (nodeIds.length === 0) return
   endBatch(before, `Insert ${snippet.name}`)
   uiStore.selectNodes(nodeIds)
+  uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
   // The nodes are inserted at world coordinates that may fall outside the empty
   // canvas's viewport, so frame them — but only once Vue Flow has ingested the
   // v-model:nodes change and measured them (a bare nextTick fires too early, before
@@ -491,6 +498,7 @@ function placeSnippetAt(clientX: number, clientY: number) {
   if (nodeIds.length === 0) return
   endBatch(before, `Insert ${snippet.name}`)
   uiStore.selectNodes(nodeIds)
+  uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
 }
 
 function onPlaceMove(e: PointerEvent) { placePointer.value = { x: e.clientX, y: e.clientY } }
@@ -551,6 +559,7 @@ watch(
     const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
     const { nodeIds } = flowsStore.insertSubgraph(nodes, snippet.edges, { x: 0, y: 0 })
     if (nodeIds.length === 0) return
+    uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
     // Frame from the stored positions: with only-render-visible-elements, nodes outside the view
     // are never measured, so fitView would frame only what is already on screen.
     const xs = nodes.map((n) => n.position.x)
@@ -1142,6 +1151,7 @@ onUnmounted(() => {
       aria-live="polite"
     >{{ canvasAnnounce }}</span>
     <SubflowBreadcrumb />
+    <SnippetSteps />
     <VueFlow
       v-if="flowsStore.activeFlow"
       v-model:nodes="flowsStore.activeFlow.nodes"

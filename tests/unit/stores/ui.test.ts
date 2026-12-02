@@ -40,6 +40,18 @@ describe('UI Store', () => {
     expect(store.sidebarOpen).toBe(false)
   })
 
+  it('a tap or drop can start the node with settings (a Subflow node with its subflow chosen)', () => {
+    const store = useUIStore()
+    store.requestNodeAdd('subflow', { subflowId: 'sf1', label: 'Scale' })
+    expect(store.pendingNodeAdds).toEqual([{ nodeType: 'subflow', data: { subflowId: 'sf1', label: 'Scale' } }])
+    store.requestNodeDrop('subflow', 10, 20, { subflowId: 'sf1' })
+    store.requestNodeDrop('add', 1, 2)
+    expect(store.pendingNodeDrops).toEqual([
+      { nodeType: 'subflow', clientX: 10, clientY: 20, data: { subflowId: 'sf1' } },
+      { nodeType: 'add', clientX: 1, clientY: 2 },
+    ])
+  })
+
   it('should toggle sidebar', () => {
     const store = useUIStore()
 

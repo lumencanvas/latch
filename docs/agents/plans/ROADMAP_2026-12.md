@@ -14,6 +14,86 @@ what is left, in what order, and what the maintainer has to decide.
 
 Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2 weeks.
 
+> **Parity check (2026-12-02):** `PARITY_CHECK_2026-12-02.md`. The November gap list is closed except
+> physics, splats, depth mesh, WebXR and LUTs. New hackbuild packages proposed: `live2d` (needs the
+> maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
+> `mover`; `motion-net` skipped (CC BY-NC weights).
+>
+> **Status (2026-12-04, late night, "do whatever you think is best"):** 7.4 done on SlimSAM, no FastSAM
+> (989ac40); connection edits live, R5, R7; third 1.12 review fixed (cd0cea7). G1 (WGSL only) is on local
+> `release-1.13`; Vite 8 rebased as `toolchain-vite8-1.12`. Decisions in §6 rows 23–27. 1.12 waits on the
+> word; next autonomous: a cold review of 1.13.
+>
+> **Status (2026-12-04, evening):** second cold review of 1.12 fixed. 1.12 waits on the maintainer's word;
+> every open item now needs a maintainer decision (HANDOFF, 2026-12-04 evening).
+>
+> **Status (2026-12-04, afternoon):** WebMCP phase 4 done as planned (2785c63): attribution glow, Show,
+> undo 100 in agent sessions. Next: a cold review of what 1.12 gained since its review (5ee1f4e..). Then
+> everything left waits on the maintainer (see HANDOFF's list).
+>
+> **Status (2026-12-04, noon):** subflow phase 6 done (0e887fd): each Subflow node has its own values
+> for Number/Text/On-off inputs. Subflows are complete except presets/scenes of those (maintainer's call).
+> Next: WebMCP phase 4.
+>
+> **Status (2026-12-04, late morning):** subflow reuse from the palette with thumbnails (cb2b1a7;
+> navigation had shipped in 1.9.0) and Filter/SVF response curves (June's list now closed). Next:
+> subflow phase 6, instance parameters.
+>
+> **Status (2026-12-04, mid-morning):** Phase 5 leftovers and D5 closed (45dc2f7): 3D colour ports, LFO
+> Phase, Gain's unit stated. Only Filter/SVF's response curve is left of June's list. Next: subflow
+> phase 3 (navigation, previews).
+>
+> **Status (2026-12-04, morning):** G1 spike done on local `spike-g1` (2dc555e): Route A works, 1M
+> particles at 60 fps on an M1; the texture bridge is crossable. Shipping it is the maintainer's call.
+>
+> **Status (2026-12-04, later):** 7.9 finished (d63b3cf); 1.12 cold review fixed (5ee1f4e). 1.12 waits
+> on the maintainer's word (and 7.4's licence call). Next: the G1 spike.
+>
+> **Status (2026-12-04):** 7.2 Split Stems (d911e16) and 7.3 Audio to MIDI (0e9a640) done, 391 nodes.
+> Next: the endpoint in Image Captioning / Vision-Language (rest of 7.9), then the 1.12 cold review.
+> 7.4 FastSAM waits on the maintainer (AGPL upstream).
+>
+> **Status (2026-12-03, night):** 7.9 LLM engines done (fc99eb9): Chrome's built-in model and the AI
+> Endpoint connection (your own server; Janus-Pro 7B, Gemma 4 E4B, Qwen 3.5 9B). Next 7.2, 7.3.
+>
+> **Status (2026-12-03, evening):** hackbuild's new releases taken in (f2d5899); E1 (722d8b7) and P1
+> (ce9df5b) done. Next: 7.9, 7.2, 7.3, 7.4 (FastSAM is AGPL upstream: the maintainer's call).
+>
+> **Status (2026-12-03):** U1 (95ae4ec) and U2 (91a4b44) done. Next E1, P1, then Phase 7's rest.
+>
+> **Status (2026-12-02, later still):** self-audit of 1.12 fixed (a225871,
+> `AUDIT_2026-12-02_1.12.md`); the comparison review added E1, P1, G1, K1. Now U1, U2, then E1, P1.
+>
+> **Status (2026-12-02, late):** S1 sample library (d682dbb) and M1 new models with Text to Image
+> (becb0da; also 7.1) done, 389 nodes. Next U1, U2, then the rest of Phase 7 (7.4, 7.2, 7.3, 7.9).
+>
+> **Status (2026-12-02, later):** 7.5 voices done: Speech to Text's Voice mode (Silero VAD,
+> barge-in, Moonshine; 42dcad6) and Kokoro in Text to Speech, opt in from a pinned CDN build (75c622a;
+> the maintainer's call). The maintainer added S1 (sample library), U1 (node UI/UX pass) and U2
+> (Workstation UI) to 1.12, below.
+>
+> **Status (2026-12-02, 1.12 started):** the cold review of 1.11 is done and its findings fixed
+> (`AUDIT_2026-12-02_1.11.md`). Local `release-1.12` (on `release-1.11`): **7.6 LLM → JSON** done
+> (40da884; 388 nodes). Next in 1.12's order: 7.5 voices (Kokoro TTS, Moonshine STT), 7.1, 7.4, 7.2,
+> 7.3, 7.9. Shipping 1.10 and 1.11 waits on the maintainer's word.
+>
+> **Status (2026-12-01, 1.9.0 shipped):** **1.9.0 released** (PR #15 squash-merged as a5669e7, tag
+> `v1.9.0`, live on latch.design). `release-1.10` (local, rebased onto main): Timeline and its fixes,
+> the standalone player (cold-reviewed), Start-here steps, Duck; ready for Prepare on the
+> maintainer's word, with `toolchain-vite8` (one commit on top) fast-forwarded in. Next: 1.11
+> characters on `release-1.11`: 6.1 Avatar + the Characters category (9a917b4), 6.3 Alive (69ccd6b),
+> 6.4 Lip Sync (c073920), 6.5 Look At + Reach (e0fdd67), 6.2 Face → Avatar (b6207a5), 6.8 examples
+> (f80d698; Mirror Me face-only until 6.7); audit fixes 17d122e, 3b63253; GLB/FBX avatars on the
+> normalized skeleton (2483c3c); 6.6 Motion (f97c7e2); 6.7 spike → our own solver, Body → Avatar. 386
+> nodes. Phase 6 built; next: the cold review of 1.11. Proposed: Speech Actions (`act`), Live2D.
+>
+> **Status (2026-12-01, after 1.9.0's PR):** 1.9.0 is PR #15 (green), waiting for the maintainer to
+> listen to the Workstation. Local `release-1.10`: Timeline (8.2) and its audit fixes, the curve and
+> gradient controls in the Properties panel, and the **standalone player** (1.9.0 item 2, decisions
+> 8′/8″). Local `toolchain-vite8` (from release-1.10): Vite 8, vitest 5, happy-dom 21. Left from the
+> plan: kiosk mode (decision 9, needs the maintainer), 1.11 characters (pose-solver spike first),
+> 1.12 AI, the rest of the toolchain (pinia/router/`@lucide/vue`, TS 6), Electron auto-update.
+>
 > **Status (2026-12-01, latest):** **1.8.1 is PR #14** (all checks green; not merged: merging
 > deploys latch.design and the `v1.8.1` tag starts the desktop builds, both on the maintainer's word).
 > Branch `release-1.9` (local): 1.8.0 item 6's small fixes (cadbe72, c4f0ff8, e5a7946); the other
@@ -24,7 +104,7 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > (61032bd), audio modulation inputs, Lathe/Line/Heightfield 3D (5.6 less Text 3D), ESLint 10, and
 > 1.10.0's 5.3 camera modes, 5.4 clips, 5.5 formats, 5.7 Pick 3D, 5.8 particles, 8.4 projection mapping.
 > Left in 1.10.0: Text 3D (font licence). Also done on request: Workstation tracks (+ workbench strip controls), Envelope Editor rework. 8.3
-> record motion done (after MIDI learn, as planned).
+> record motion done (after MIDI learn, as planned). 8.2 Timeline done on `release-1.10`.
 >
 > **Status (2026-12-01, 1.8.1):** branch `release-1.8.1` (local, not pushed): the 1.8.0 audit's items
 > 4–8 fixed (efb6d56, f94a30b, 211a2c7, 6f1e4f5, 1ea0afe; item 9, monaco's DOMPurify, stays open),
@@ -123,9 +203,9 @@ file access tokens, Catch Errors, recorders, output surfaces. 1.7.0's own diff w
 | Dark/light theme | done | `assets/styles/tokens.css` |
 | Accessibility | done (ongoing) | keyboard wiring (`composables/useCanvasKeyboard.ts:21-36`), focus rings (1.3.0), a11y audits |
 | Flow export/import | done | `.latch` v2 (`services/fileFormat.ts`), Flows library (1.4.3), import trust prompt (1.3.0) |
-| **Standalone runtime export** | **missing** | no player/embed build or export path anywhere in `src/` |
+| Standalone runtime export | done on `release-1.10` (2026-12-01) | the player at `/play#…` (`src/renderer/player/`, `services/player/`), per decision 8′/8″ |
 | Example flows library | done | `data/flow-snippets-gallery.ts`, grouped examples (1.5.0) |
-| **Tutorial system** | **missing** | no tour/tutorial code; onboarding is the empty-canvas starters + Help |
+| Tutorial system | cheap form done on `release-1.10` (decision 14) | "Start here" examples carry `steps`, shown in a card on the canvas (`components/canvas/SnippetSteps.vue`); no guided tour |
 | User documentation | done | `docs/nodes/` (generated), `docs/LLM_REFERENCE.md`, llms.txt |
 | Landing page | done | latch.design |
 | CI multi-platform builds | done | `release.yml` matrix, macOS signed |
@@ -142,7 +222,7 @@ file access tokens, Catch Errors, recorders, output surfaces. 1.7.0's own diff w
 | 2 Register-once subsystems | done | `services/connections/defineProtocol.ts`, `protocolRegistry.ts`; `runModelInference` in AI nodes; trust tier + import trust prompt |
 | 3 Control system + declarative UI | done | `components/controls/NodeView.vue`, one `when`; `visibleWhen`/`showWhen` remain only as legacy reads in `BaseNode.vue` / `useControlHelpers.ts`. Bespoke SFC → `ui` migration: optional, deferred |
 | 4 Canvas, onboarding, a11y | mostly done | keyboard wiring, wire-drop suggestions (`canvas/WireSuggestionPopover.vue`), shift-drag selection (`EditorView.vue:1138`), example starters. **Left:** on-wire value preview / freeze-frame debugging (only the Monitor node shows values) |
-| 5 Modulation gap | mostly done | image-fx ports, `atan2`/`min`/`max`, feedback + frame delay (1.6), LFO `phase`/`reset` (`lfo/node.ts:18,25`), `blur.passes` (wired earlier), Ramp + Edge (`release-1.9`, 51bdbcd). **Left:** audio `wet`/`Q`/sidechain ports, gain unit unification (all S) |
+| 5 Modulation gap | mostly done | image-fx ports, `atan2`/`min`/`max`, feedback + frame delay (1.6), LFO `phase`/`reset` (`lfo/node.ts:18,25`), `blur.passes` (wired earlier), Ramp + Edge (`release-1.9`, 51bdbcd), audio mix/feedback/Q/ratio inputs (1.9.0), sidechain as the Duck node (`release-1.10`). **Left:** gain unit unification (changes saved values: needs a migrate per node and a choice of unit) |
 | 6 Per-node co-location | done | 100% co-located, `npm run new-node` scaffold |
 | 7 Subflow rebuild | **not started** | `engine/executors/subflow.ts:139,152` still read `_getSubflow`/`_executeNode` that nothing injects; `registry/subflows/` has only `subflow-input`/`-output` (no instance definition); `stores/flows.ts:1043` still creates instances |
 | 8 Live/VJ + installation | **partial** | done: perform/fullscreen, output windows, keep awake, run-when-hidden, presets/scenes/morph, Cue List. **Left:** global transport/BPM, MIDI/OSC learn + mappings, MIDI clock, kiosk mode (autostart / restart on crash / schedule), atomic crash-safe autosave, headless replay, soak tests |
@@ -155,10 +235,10 @@ Jul-23 / Nov-23 audit leftovers, re-checked:
 | Nov-23 §2 security (trust prompt, Electron bridge, sandbox, MediaPipe pin) | **closed** in 1.3.0 |
 | Nov-23 §4 focus rings, envelope sustain, material-3d per frame, held-trigger storms | **closed** in 1.3.0 |
 | Nov-23 §7 CI: Node 24, gh-pages jobs, `lint:check` | closed (`ci.yml:19`, `package.json:24`); **Dependabot/Renovate still missing** |
-| Nov-23 §6 toolchain | **open**: vite 5, vitest 1, happy-dom 14, ESLint 8 (EOL), TS 5.4, pinia 2, vue-router 4, monaco 0.55, `lucide-vue-next` (deprecated) |
+| Nov-23 §6 toolchain | ESLint 10 flat config done; Vite 8 + vitest 5 + happy-dom 21 + electron-vite 6 done (branch `toolchain-vite8`, 2026-12-01). **Open**: TS 5.4 → 6, pinia 2, vue-router 4, monaco 0.55, `lucide-vue-next` (deprecated) → `@lucide/vue` |
 | Jul-23 D1 ~45 stateless nodes not `pure` | **open** (0 of 54 `data`/`string` nodes marked `pure`); needs sign-off, semantics change |
 | Jul-23 D2 image-fx texture per frame | closed (cached, `registry/visual/shared.ts:71,444`) |
-| Jul-23 D5 audio params pushed every frame | open (perf only) |
+| Jul-23 D5 audio params pushed every frame | ✅ 45dc2f7 (the last three writes; a test guards it) |
 | Jul-23 D6–D8 BLE dispose order, refcount, masked drops | D7 closed (`BleAdapter.ts:354`); D6/D8 unverified, need hardware |
 | Jul-23 D9 CLASP subscribers | closed (`executors/clasp.ts:136-141`) |
 | Jul-23 D12 label rename bypasses undo | **open** (`PropertiesPanel.vue:254`) |
@@ -199,7 +279,7 @@ Several headers are stale ("awaiting sign-off", "not started") for work that shi
 | POLICIES | partly | no a11y lint gate; no published durability/governance statement (§3) |
 | POLISH_AND_ARCHITECTURE | mostly | Stream 2: canvas toolbar (select/pan tools), trackpad pan, zoom buttons; Stream 5 = subflows |
 | SECURITY_MODEL, SECURITY_MODEL_IMPL | done for what can be built | community-node worker sandbox waits for a way to distribute community nodes |
-| SUBFLOW_REBUILD_SPEC, SUBFLOW_RUNTIME_2026-11 | runtime done (`release-1.9`, 569a2cd): spec phases 1, 2, 5 and a simple 4 (palette picker) | phase 3 navigation (breadcrumbs), previews, phase 6 instance parameters |
+| SUBFLOW_REBUILD_SPEC, SUBFLOW_RUNTIME_2026-11 | runtime done (`release-1.9`, 569a2cd): phases 1, 2, 5; navigation (phase 3) shipped in 1.9.0; palette reuse + thumbnails (phase 4, cb2b1a7) | ✅ phase 6 instance parameters (0e887fd); presets/scenes for them wait on the maintainer (import guard) |
 | WEBMCP_PLAN | phases 0–2 done, 3 dropped | phase 4: highlight agent changes, flow-dependent tools, end-to-end `capture_output` on Electron |
 
 ---
@@ -222,7 +302,7 @@ work; then what the audience uses most; then breadth.
 | 8 | ✅ 1.7.1 (97628d0; Datastream now also keeps the values the firmware pushes). CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
 | 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
 | 10 | Desktop app stuck at 1.5.0 (no tags since). | distribution | XS (tags) | `release.yml` |
-| 11 | Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
+| 11 | ✅ (found fixed 2026-12-04: `withHistory`). Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
 | 12 | Toolchain drift; ESLint 8 is EOL. | maintenance, blocker later | M–L | `package.json` |
 | 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
 | 14 | Tab switch while playing releases the previous flow (R4): by design today; see §5 "several flows playing". | design | — | `ExecutionEngine.ts:349-365` |
@@ -300,8 +380,79 @@ Parity Phase 6 as written (6.1–6.8), after the pose-solver spike. Needs decisi
 
 ### 1.12.0: AI (~3 weeks)
 
-Parity Phase 7, ordered by audience: 7.5 voices (recordable TTS, better STT), 7.6 LLM → JSON,
+7.9 now includes **your own endpoint for the bigger models** (hackbuild vision 0.3.0's `endpointVlm` and
+`ENDPOINT_RECORDS`): Janus-Pro 7B (llama-server with its vision projector; reading only, no drawing),
+Gemma 4 E4B and Qwen 3.5 9B (Ollama), for Image Captioning / Vision-Language and LLM, the key in browser
+storage, never in flows (the maintainer asked for Janus-Pro 7B, 2026-12-02).
+
+Parity Phase 7, ordered by audience: 7.5 voices (recordable TTS, better STT), 7.6 LLM → JSON (done, 40da884),
 7.1 text to image, 7.4 segment everything, 7.2 stems, 7.3 audio to MIDI, 7.9 more chat backends.
+
+### Added by the maintainer, 2026-12-02 (1.12)
+
+**S1 Sample library: models and media you pick, loaded only then.**
+- *Architecture:* a catalog (`samples` manifest: id, name, kind, size, licence, credit, file) shown as
+  a **Samples** section in the Asset Browser, and in each asset picker that takes that kind (Avatar,
+  3D Model, Motion, Audio Player, LUT FX…). Nothing is in the app bundle or downloaded up front:
+  picking a sample fetches its file once from the site (`/samples/…`, or a pinned URL for big ones)
+  into the asset library (IndexedDB), so flows reference it like any asset and it works offline after.
+  Each card says its licence and credit before it loads. Examples can name samples; the import
+  prompt lists them like other sites.
+- *First entries:* the maintainer's likeness (`dog-simulator/app/assets/human.glb`, 0.6 MB, the
+  reduced form of the `moheeb.fbx` that FERRULE and ARBOR embed) and the dog (`dog.glb`, 5.5 MB,
+  animated), both the maintainer's own and his to include (the dog-simulator LICENCES say reuse asks
+  him; he asked); the pink and black robot humanoid: **ARBOR's placeholder body** (the maintainer's
+  pick, 2026-12-02), the Quaternius Universal Animation Library mannequin (CC0) coloured per vertex
+  `#2b2b2e` / `#fe0386`, stored as `bodyData` JSON in `~/Downloads/arbor (3).html` (7,622 vertices,
+  65 bones, 22 clips, 1.5 MB) and rebuilt by its `I_()`: a script turns it into a skinned GLB with
+  its clips; CC0 motion clips (Quaternius Universal Animation Library, in dog-simulator's
+  `assets-local`); the existing `public/samples` files (Boxy, the wave, glass-cloud, the MIDI loop,
+  clip-demo).
+- Copies come from the hackbuild repos without changing them.
+
+**U1 Node UI/UX pass, new nodes first.** Go over every node added since 1.9 (Timeline, Duck, the
+Characters, Motion, Body → Avatar, LUT FX, LLM → JSON, and the changed Speech to Text and Text to
+Speech) against LATCH's node patterns (`docs/architecture/NODE_SPEC.md`, the `ui` rows, the
+Properties panel): collapsed and expanded faces, what shows when uncollapsed, ports grouped and
+labelled, `when` hiding what a mode doesn't use, readouts, sizes, a11y. Then the older AI nodes.
+Fix as found; a short checklist in docs/agents for later nodes.
+
+**U2 Bellows Workstation: node face and Properties panel.** Its node UI and its Properties panel
+need work: layout, what each shows, how tracks, strips and macros read there.
+
+**M1 New models in the AI nodes (maintainer, 2026-12-02): Janus-Pro, Gemma 4, Qwen 3.5.** Both
+installed runtimes already know them (transformers.js 4.3.2: `gemma4`, `qwen3_5`,
+`multi_modality`; web-llm 0.2.89's prebuilt list has Gemma 4 E2B and Qwen 3.5 0.8B–9B).
+- *Gemma 4* (E2B, E4B; text, images, audio): LLM and LLM → JSON (WebLLM E2B), Text Generation and
+  the vision nodes (ONNX E2B/E4B, `image-text-to-text`).
+- *Qwen 3.5* (natively multimodal; there is no separate "VL"): LLM / LLM → JSON (WebLLM 0.8B–9B)
+  and the vision nodes (ONNX 0.8B/2B/4B).
+- *Janus-Pro*: only the 1B has a browser build (`onnx-community/Janus-Pro-1B-ONNX`); 7B has none and
+  wouldn't fit a tab. 1B gives text to image (plan 7.1) and image understanding; say 7B is out of reach.
+- Each as a `*.model.ts` spec with sizes from the repo listings, licences from the model cards, and
+  the dtype ladders hackbuild measured where it has; checked in Chrome on a small one.
+
+Order: S1 (done, see CHANGELOG), M1, then U1 and U2, all before the
+1.12 cold review.
+
+### From the comparison review, 2026-12-02 (1.12–1.13)
+
+`strategy/COMPARISON_REVIEW_2026-12-02.md` checks a ChatGPT comparison against the code and the
+other tools' docs. Taken into the plan:
+
+- **E1 Every message counts** (S–M, high): MQTT, WebSocket, OSC, Serial lines and CLASP Subscribe
+  get a Received pulse and Deliver: Latest (default) / Every message (in-order queue, one per frame,
+  bounded, Dropped count). Today they keep only the last message, with no per-message pulse.
+- **P1 Performance view** (S): show the per-node time the engine already measures (sorted list in
+  Debug, heat badge on slow nodes).
+- **G1 Buffers and GPU compute** (spike, L): a buffer port type and a Compute node (TSL/WGSL) into
+  instanced points/particles, through the dormant WebGPU renderer seam (answers TouchDesigner's POPs).
+- **K1 Unattended runs**: with kiosk (decision 9): a soak harness and a watchdog.
+- Deferred with reasons: a gen~-like visual DSP compiler, a multi-rate engine rewrite, a Node.js
+  headless runtime, public performance benchmarks.
+
+Order after U1/U2: E1, P1, then Phase 7's rest (7.4, 7.2, 7.3, 7.9); G1 in the 3D track; K1 with
+the kiosk decision.
 
 ### Maintenance track (interleave, ~1 week total)
 
@@ -312,7 +463,7 @@ desktop releases are regular again (decision 2).
 
 ### Ongoing / opportunistic
 
-June Phase 5 leftovers (`phasor`, `ramp`, `edge`, audio modulation ports, `blur.passes`), D5 audio
+✅ 45dc2f7: June Phase 5 leftovers (`phasor`, `ramp`, `edge`, audio modulation ports, `blur.passes`), D5 audio
 param diffing, later FFmpeg nodes, timeline (8.2) and record motion (8.3) after MIDI learn lands
 (they share the override layer).
 
@@ -357,7 +508,7 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 11 | `pure` flags on data/string nodes | Held: only with the dirty-equivalence golden extended to those nodes first. |
 | 12 | Electron auto-update | Yes, from GitHub releases, in the maintenance track once releases are tagged regularly. |
 | 13 | Leftover dev-browser flows | Left alone: some may be the maintainer's. |
-| 14 | Tutorial system | The cheap form later (step notes on "Start here" examples); no guided tour. |
+| 14 | Tutorial system | The cheap form later (step notes on "Start here" examples); no guided tour. Built on `release-1.10`. |
 | 15 | Kenney kits / Characters category | No hosting of kits for now; a "Characters" drop-in category when Phase 6 starts (parity plan default). |
 | 16 | Shipping `release-1.9` (2026-12-01, maintainer: "decide what's best") | One release, **1.9.0**: roadmap 1.9.0 plus nearly all of 1.10.0 (both already reviewed) and the items below. Pushed and PR'd with CI and a Netlify preview; the merge waits for the maintainer to listen (the Workstation's sound changed and no one has heard it). Later releases renumber from 1.10. |
 | 17 | Two tabs, MIDI mappings (1.8.1 audit 9) | The tab used last applies them: a BroadcastChannel claim on focus, a lone tab claims, a closing owner hands on; focus moving to an output window keeps the owner (installations). Built (66d73e1). |
@@ -366,7 +517,14 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 20 | Text 3D font | JetBrains Mono (OFL, the UI font) via `@fontsource`, plus any TTF/OTF/WOFF by URL; opentype.js bundled and pinned (three's TTFLoader imports it from a CDN at runtime: not shipped). Built (9d244c8). |
 | 21 | Clip Player example asset | A model generated by `scripts/make-clip-demo.mjs`; LATCH ships no third-party models. Built (9d244c8). |
 | 22 | Replicator | N copies of a subflow by the same inline expansion (`rep#k/inner`), lists split across copies (toggle), outputs gathered into lists (typed any), Copy Index inside; max 64 copies within the node budget. Built (cb28aae). |
+| 8″ | Standalone player, how it's built (2026-12-01, under "decide what's best") | The **player file** is a small HTML page with no script (its policy allows none) that opens the `latch.design/play#…` link: the flow is inside it, and it needs latch.design to play. A self-contained offline page isn't possible as one file (the runtime is ~100 MB with lazy WASM), and a zip of the build is a later option if anyone asks. **Storage** (8′e): the player opens a database of its own per flow (`latch-play-<SHA-256 of the link, 128 bits>`), chosen before any app code loads; opening storage before that throws, so it can never fall back to the library. The player never loads saved flows, settings or connections, and installs no agent tools. Links made in the desktop app point at latch.design. The player's Start overlay lists what the flow can reach (declared devices and models, the hosts named in its settings, defaults included, addresses wired into URL/host inputs, file saving); the import prompt lists them too. Player links also lose credentials found in text (logins in URLs, key parameters, webhooks, auth headers); code travels as written. Built on `release-1.10`; cold-reviewed (`AUDIT_2026-12-01_1.10.md`). **Open:** its own origin (`play.latch.design`) so trusted code can't reach the library: the maintainer's call (DNS, Netlify). |
 | 8′ | Standalone player, security rules (revisited 2026-12-01; building it is a later L item) | (a) Two forms: an exported single HTML file with the flow inside, and `latch.design/play#…` with the flow in the URL fragment (never sent to the server). No `?src=` remote loading in v1, so latch.design never hosts someone else's payload. (b) Code nodes stay off unless the viewer chooses "Trust and run" in the import trust prompt, which also lists what the flow can reach (network endpoints, camera, microphone, MIDI, serial, Bluetooth, HID, files). (c) Secrets never travel: player exports always blank them (decision 18's helper). (d) Nothing starts before a click: a Start overlay is the gesture for audio and permission prompts. (e) No editor, no agent access (WebMCP off), and storage scoped to the flow (no access to the viewer's LATCH library). (f) Same CSP and COEP as the app. |
+| 23 | 7.4 Segment everything (2026-12-04, "do whatever you think is best") | Not FastSAM (AGPL upstream): **Segment Everything runs on SlimSAM** (Apache-2.0, the model Segment Anything already loads), a grid of point prompts on one embedding, filtered by SAM's scores and de-duplicated. No new model, no licence question. Built (989ac40). FastSAM stays unshipped. |
+| 24 | Connections: edits and never-connected ones (same) | **Edits apply without a reload** for the network protocols (MQTT, WebSocket, OSC, HTTP, CLASP: `reconfigure`, then the manager's reconnect; 83c8dbd). Bluetooth devices (BLE, Muse, Buzz, printer) keep the device they were paired with: an edit there means pairing again. **Nodes still don't connect a connection nobody connected**: a connection opens when its owner connects it or turns on its Auto-connect; a flow (perhaps someone else's) shouldn't open network connections by itself. |
+| 25 | G1 (same) | **WGSL only** (GPU code, like the Shader node's GLSL; TSL would be JavaScript, a code node: not taken). **In 1.13**, the 3D track, on local `release-1.13` off `release-1.12` (41ede9a); `spike-g1` kept as it is. Shipping it still waits for the word, and Windows/Linux GPUs and the packaged app are unchecked. |
+| 26 | `toolchain-vite8` order (same) | Ship 1.10 → 1.11 → 1.12 as reviewed; the toolchain goes **on its own after 1.12** (rebased locally as `toolchain-vite8-1.12`), not inside a feature release, so a build problem points at one change. |
+| 27 | Store values of a deleted flow (R7) | Deleted with the flow (f865908); values shared by all flows stay. |
 
-**Still needs the maintainer:** the go to push, merge and tag 1.7.1; posting the issue #1 reply;
-whether to send the CONDUYT note upstream (or fix it there); kiosk mode; the hand tests above.
+**Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped); Live2D (Cubism Core licence);
+whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);
+whether to send the CONDUYT note upstream; the hardware hand tests.

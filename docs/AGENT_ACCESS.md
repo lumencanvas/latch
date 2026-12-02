@@ -45,6 +45,15 @@ Chrome may ask the page for local network access the first time. `--widget-origi
 relay refuse every other site. The relay has no other authentication, so keep it bound to
 loopback (the default).
 
+## Seeing what an agent did
+
+- Nodes an agent adds or changes glow green for a few seconds on the canvas.
+- In the robot menu's Activity list, **Show** on a change pans to the nodes it touched (in the open
+  flow) and makes them glow again.
+- While agents may change things (Ask or Allow changes), undo keeps 100 steps instead of 20, so an
+  agent's burst of edits doesn't push yours out. **Revert agent changes** puts a flow back the way it
+  was before an agent first changed it.
+
 ## Tips for agents
 
 - Custom Shader code: each `uniform float u_name;` becomes an input port as soon as the code is set,

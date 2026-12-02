@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import { Image, X, FolderOpen } from 'lucide-vue-next'
+import { Image, X, FolderOpen, Sparkles } from 'lucide-vue-next'
 import { useAssetsStore, type AssetFilter } from '@/stores/assets'
 import type { Asset, AssetType } from '@/services/database'
+import { formatBytes, sampleById, samplesFor, type Sample, type SampleKind } from '@/services/assets/samples'
 
 const props = defineProps<{
   modelValue: string | null // Asset ID
   assetType?: AssetType | 'all' // Filter by type
   label?: string
+  /** Also offer the samples of this kind (S1), downloaded only when picked. */
+  samples?: SampleKind
 }>()
 
 const emit = defineEmits<{
@@ -29,8 +32,27 @@ const filteredAssets = computed(() => {
 
 const selectedAsset = computed(() => {
   if (!props.modelValue) return null
-  return assetsStore.getAssetById(props.modelValue)
+  const asset = assetsStore.getAssetById(props.modelValue)
+  if (asset) return asset
+  // A sample not kept in this browser yet still reads as itself.
+  const sample = sampleById(props.modelValue)
+  return sample ? { id: sample.id, name: sample.name } : null
 })
+
+/** The samples that fit, apart from those already in the library (listed above with the rest). */
+const offeredSamples = computed<Sample[]>(() =>
+  props.samples ? samplesFor(props.samples).filter((s) => !assetsStore.getAssetById(s.id)) : [],
+)
+const sampleError = ref('')
+
+function selectSample(sample: Sample) {
+  emit('update:modelValue', sample.id) // works at once (read from the site); kept for offline below
+  showPicker.value = false
+  sampleError.value = ''
+  void assetsStore.addSample(sample.id).then((a) => {
+    if (!a) sampleError.value = `Couldn't keep ${sample.name} in your library: ${assetsStore.error ?? ''}`
+  })
+}
 
 // Load assets if not already loaded
 onMounted(async () => {
@@ -124,14 +146,14 @@ function togglePicker() {
       class="picker-dropdown"
     >
       <div
-        v-if="filteredAssets.length === 0"
+        v-if="filteredAssets.length === 0 && offeredSamples.length === 0"
         class="picker-empty"
       >
         No {{ filterType === 'all' ? 'assets' : filterType + 's' }} available
       </div>
 
       <div
-        v-else
+        v-if="filteredAssets.length"
         class="picker-list"
       >
         <button
@@ -150,7 +172,42 @@ function togglePicker() {
           </div>
         </button>
       </div>
+
+      <!-- Samples that fit: nothing downloads until one is picked -->
+      <div
+        v-if="offeredSamples.length"
+        class="picker-list picker-samples"
+        role="group"
+        aria-label="Samples"
+      >
+        <div class="picker-group">
+          Samples
+        </div>
+        <button
+          v-for="sample in offeredSamples"
+          :key="sample.id"
+          class="picker-item"
+          :class="{ selected: sample.id === modelValue }"
+          :title="`${sample.description}\nLicence: ${sample.licence}\nCredit: ${sample.credit}`"
+          @click="selectSample(sample)"
+        >
+          <div class="item-thumbnail">
+            <Sparkles :size="16" />
+          </div>
+          <div class="item-info">
+            <span class="item-name">{{ sample.name }}</span>
+            <span class="item-type">{{ formatBytes(sample.bytes) }} · {{ sample.licence }}</span>
+          </div>
+        </button>
+      </div>
     </div>
+    <p
+      v-if="sampleError"
+      class="picker-error"
+      role="alert"
+    >
+      {{ sampleError }}
+    </p>
 
     <!-- Backdrop -->
     <div
@@ -349,6 +406,29 @@ function togglePicker() {
   font-size: 10px;
   color: var(--color-neutral-400);
   text-transform: capitalize;
+}
+
+.picker-samples .item-type {
+  text-transform: none;
+}
+
+.picker-group {
+  padding: var(--space-1) var(--space-2);
+  font-size: 10px;
+  font-weight: var(--font-weight-medium);
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-wide);
+  color: var(--color-neutral-500);
+}
+
+.picker-samples {
+  border-top: 1px solid var(--color-neutral-200);
+}
+
+.picker-error {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-error-600);
 }
 
 .picker-backdrop {

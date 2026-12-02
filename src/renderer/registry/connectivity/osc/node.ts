@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getCached, setCached, oscConnections, oscState, encodeOSCMessage, decodeOSCMessage } from '../shared'
+import { DELIVER_CONTROL, INBOX_OUTPUTS, deliver, newInbox, receive, type Deliver, type Inbox } from '@/engine/inbox'
 
 const definition: NodeDefinition = {
   id: 'osc',
@@ -21,6 +22,7 @@ const definition: NodeDefinition = {
     { id: 'address', type: 'string', label: 'Address' },
     { id: 'args', type: 'data', label: 'Arguments' },
     { id: 'value', type: 'number', label: 'Value' },
+    ...INBOX_OUTPUTS,
     { id: 'connected', type: 'boolean', label: 'Connected' },
     { id: 'error', type: 'string', label: 'Error' },
   ],
@@ -28,6 +30,7 @@ const definition: NodeDefinition = {
     { id: 'host', type: 'text', label: 'Host', default: 'localhost' },
     { id: 'port', type: 'number', label: 'Port', default: 8080, props: { min: 1, max: 65535 } },
     { id: 'address', type: 'text', label: 'Address', default: '/clasp', props: { placeholder: '/path/to/param' } },
+    DELIVER_CONTROL,
     { id: 'connect', type: 'toggle', label: 'Connect', default: true },
   ],
   tags: ['osc', 'open sound control', 'udp', 'touchosc', 'network', 'control'],
@@ -50,6 +53,16 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const connect = (ctx.controls.get('connect') as boolean) ?? true
 
   const outputs = new Map<string, unknown>()
+
+  // What arrived between frames (every message counts, plan E1); kept with the node's other OSC
+  // state, so it goes when the node does.
+  const inboxKey = `${ctx.nodeId}:inbox`
+  let inbox = oscState.get(inboxKey) as Inbox<{ address: string; args: unknown[] }> | undefined
+  if (!inbox) {
+    inbox = newInbox()
+    oscState.set(inboxKey, inbox)
+  }
+  const box = inbox
 
   const oscKey = `${ctx.nodeId}:osc`
   const sendKey = `${ctx.nodeId}:lastSend`
@@ -87,11 +100,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
       ws.onmessage = (event) => {
         const data = new Uint8Array(event.data)
         const message = decodeOSCMessage(data)
-        if (message) {
-          setCached(oscState, `${ctx.nodeId}:address`, message.address)
-          setCached(oscState, `${ctx.nodeId}:args`, message.args)
-          setCached(oscState, `${ctx.nodeId}:value`, message.args[0] ?? null)
-        }
+        if (message) receive(box, { address: message.address, args: message.args })
       }
 
       ws.onerror = () => {
@@ -133,6 +142,15 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     }
   }
 
+  const got = deliver(box, (ctx.controls.get('deliver') as Deliver) ?? 'latest')
+  if (got.received && got.item) {
+    setCached(oscState, `${ctx.nodeId}:address`, got.item.address)
+    setCached(oscState, `${ctx.nodeId}:args`, got.item.args)
+    setCached(oscState, `${ctx.nodeId}:value`, got.item.args[0] ?? null)
+  }
+  outputs.set('received', got.received)
+  outputs.set('messages', got.batch)
+  outputs.set('dropped', got.dropped)
   outputs.set('address', getCached(`${ctx.nodeId}:address`, address))
   outputs.set('args', getCached(`${ctx.nodeId}:args`, []))
   outputs.set('value', getCached(`${ctx.nodeId}:value`, null))

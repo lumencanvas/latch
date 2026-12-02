@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
-import { getOrCreateLight, updateLight } from '../shared'
+import { getOrCreateLight, updateLight, wiredColorHex } from '../shared'
 
 const definition: NodeDefinition = {
   id: 'directional-light-3d',
@@ -14,6 +14,7 @@ const definition: NodeDefinition = {
   platforms: ['web', 'electron'],
   inputs: [
     { id: 'intensity', type: 'number', label: 'Intensity' },
+    { id: 'color', type: 'data', label: 'Color', description: 'A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"' },
     { id: 'posX', type: 'number', label: 'Pos X' },
     { id: 'posY', type: 'number', label: 'Pos Y' },
     { id: 'posZ', type: 'number', label: 'Pos Z' },
@@ -43,7 +44,7 @@ const definition: NodeDefinition = {
 }
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const colorHex = (ctx.controls.get('color') as string) ?? '#ffffff'
+  const colorHex = wiredColorHex(ctx.inputs.get('color')) ?? (ctx.controls.get('color') as string) ?? '#ffffff'
   const intensity = (ctx.inputs.get('intensity') as number) ?? (ctx.controls.get('intensity') as number) ?? 1
   const castShadow = (ctx.controls.get('castShadow') as boolean) ?? true
 

@@ -1,0 +1,469 @@
+# Characters Category
+
+> Characters nodes in LATCH.
+
+**Category Color:** `#F43F5E`
+**Icon:** `({ size, strokeWidth = 2, absoluteStrokeWidth, color, class: classes, ...props }, { attrs, slots }) => {
+  return vue.h(
+    "svg",
+    {
+      ...defaultAttributes,
+      width: size || defaultAttributes.width,
+      height: size || defaultAttributes.height,
+      stroke: color || defaultAttributes.stroke,
+      "stroke-width": absoluteStrokeWidth ? Number(strokeWidth) * 24 / Number(size) : strokeWidth,
+      ...attrs,
+      class: ["lucide", `lucide-${toKebabCase(iconName)}`],
+      ...props
+    },
+    [...iconNode.map((child) => vue.h(...child)), ...slots.default ? [slots.default()] : []]
+  );
+}`
+
+---
+
+<!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
+
+## Alive
+
+Makes an avatar look present: arms down, breathing, blinking, looking around, a mood on its face
+
+### Info
+
+Brings an avatar to life without any animation files: its arms come down from the T pose, its chest breathes, it blinks, and its eyes and head turn toward the Look point with the small glances away people make (more often in Talk and Think mode). Its face rests at a slight smile, or eases into the Mood you choose. Wire an Avatar into it and its output on to Scene 3D.
+
+**Tips:**
+- Wire a webcam face position or a moving object into Look X/Y/Z so it follows someone.
+- Alive owns the face's moods and blink: set the mood here. The Avatar's Expression still works for mouth shapes (aa, oh…).
+- With a Clip Player before Alive, turn Arms down off; breathing and looking still play on top of the clip.
+- Blink and Breath are outputs too: drive a light or a sound from them.
+
+**Works well with:** [Avatar](#avatar), [Scene 3D](./3d.md#scene-3d), [Clip Player](./3d.md#clip-player), [Face Mesh](./ai.md#face-mesh)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `avatar-presence` |
+| **Icon** | `heart-pulse` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | alive, presence, idle, blink, breathe, breathing, gaze, look at, eyes, mood, emotion, avatar, character, vtuber, npc |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar node |
+| `lookX` | `number` | Look X |
+| `lookY` | `number` | Look Y |
+| `lookZ` | `number` | Look Z |
+| `mood` | `string` | Mood: happy, sad, angry, relaxed, surprised or neutral; overrides the control |
+| `amount` | `number` | Amount: How strong the mood is, 0–1 |
+| `mode` | `string` | Mode: listen, talk or think; overrides the control |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
+| `blink` | `number` | Blink: How closed the eyes are, 0–1 |
+| `breath` | `number` | Breath: How full the lungs are, 0–1 |
+| `averted` | `boolean` | Looking away |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `armsDown` | `toggle` | `true` |  | Arms down: Out of the T pose; turn off when a Clip Player moves the arms |
+| `breathe` | `toggle` | `true` |  | Breathe |
+| `blink` | `toggle` | `true` |  | Blink |
+| `look` | `toggle` | `true` |  | Look around: Eyes and head toward the Look point, with small glances away |
+| `lookX` | `number` | `0` |  | Look X: Where it looks, in metres from its feet: sideways (its left is +X) |
+| `lookY` | `number` | `1.4` |  | Look Y: Height |
+| `lookZ` | `number` | `2` |  | Look Z: In front of it |
+| `mode` | `select` | `listen` | `listen`, `talk`, `think` | Mode: How often it looks away: least when listening, most when thinking |
+| `mood` | `select` | `neutral` | `neutral`, `happy`, `sad`, `angry`, `relaxed`, `surprised` | Mood: Neutral rests at a slight smile |
+| `amount` | `slider` | `0.7` | 0 – 1, step 0.01 | Amount |
+
+---
+
+## Avatar
+
+A character from a VRM, GLB or FBX file, ready to pose and animate, with its expressions
+
+### Info
+
+Loads a character from a file in your library or a URL: VRM (VRoid and most VTuber avatars), GLB or glTF (Blender and most 3D tools) or FBX (Mixamo). Every character is brought to the same standing pose and size, facing the camera with its feet on the floor, so the other Characters nodes work on any of them. Wire Object into Scene 3D. Expression sets a face (happy, sad, surprised, a mouth shape…) with Amount; Hide parts takes off glasses, a hat or anything the Parts output lists. A VRM file says who made it and whether it may be shared: the node shows it.
+
+**Tips:**
+- To try it, pick a sample in Model file: the pink and black robot (with 21 moves for Motion), Moheeb (LATCH's maker) or Boxy, a small VRM with a Hat part and happy, aa and blink expressions.
+- VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
+- A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
+- A Motion node after it plays the clips in its file, or any BVH, VMD, VRMA, FBX or GLB motion: try /samples/wave.bvh.
+- For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.
+
+**Works well with:** [Motion](#motion), [Alive](#alive), [Lip Sync](#lip-sync), [Look At](#look-at), [Reach](#reach), [Scene 3D](./3d.md#scene-3d)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `avatar` |
+| **Icon** | `person-standing` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | avatar, character, vrm, vroid, mixamo, humanoid, person, model, glb, fbx, expression, face, puppet, vtuber, 3d |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `url` | `string` | URL: Overrides the file and the URL control |
+| `expression` | `string` | Expression: An expression name (happy, sad, aa, blink…); overrides the control |
+| `amount` | `number` | Amount: How strong the expression is, 0–1 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Object: The character: on to Scene 3D, a Clip Player or a Transform 3D |
+| `ready` | `boolean` | Ready |
+| `status` | `string` | Status: The format and rig, Loading…, or what went wrong |
+| `licence` | `string` | Licence: What a VRM file says about using and sharing it |
+| `warnings` | `string` | Warnings |
+| `clips` | `array` | Clips: The animations in the file (a Motion node plays them) |
+| `parts` | `array` | Parts: Its wardrobe parts (hair, top, shoes…), by name |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | File: A .vrm, .glb or .fbx from your library, or a sample |
+| `url` | `text` | `""` |  | or URL: A model on the web (used instead of the file) |
+| `expression` | `select` | `neutral` | `neutral`, `happy`, `angry`, `sad`, `relaxed`, `surprised`, `blink`, `aa`, … (12) | Expression |
+| `amount` | `slider` | `1` | 0 – 1, step 0.01 | Amount |
+| `hide` | `text` | `""` |  | Hide parts: Part names to hide, separated by commas (the Parts output lists them) |
+
+---
+
+## Body → Avatar
+
+A tracked body moves an avatar: torso, head, arms and legs from Pose
+
+### Info
+
+Moves an avatar with your body from a webcam: wire a Webcam into Pose, its World Landmarks in here, and an Avatar into Avatar. Your torso, head, arms and legs drive its skeleton; Mirror makes it move like your reflection. What the camera can't see (your legs at a desk) stays as it is, and when you step away it eases back to rest.
+
+**Tips:**
+- Put it right after the Avatar. Alive after it (Arms down off) adds breathing and blinking; Face → Avatar adds your expressions.
+- With Face → Avatar too, turn Head off here and let the face turn the head: it reads the head more finely.
+- Raise Min visibility if limbs flicker when you're half out of frame; raise Smoothing for steadier movement.
+
+**Works well with:** [Pose Estimation](./ai.md#pose-estimation), [Avatar](#avatar), [Face → Avatar](#face--avatar), [Alive](#alive), [Webcam](./inputs.md#webcam)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `avatar-pose` |
+| **Icon** | `person-standing` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | body tracking, pose, mocap, motion capture, vtuber, puppet, avatar, character, mediapipe, skeleton, mirror |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar |
+| `worldLandmarks` | `data` | World Landmarks: From Pose |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar, posed: on to Alive, Face → Avatar or Scene 3D |
+| `detected` | `boolean` | Tracking: A body is being followed |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mirror` | `toggle` | `true` |  | Mirror: Move like your reflection: turn off if it lifts the wrong arm |
+| `torso` | `toggle` | `true` |  | Torso |
+| `head` | `toggle` | `true` |  | Head: Turn off when a Face → Avatar after it turns the head |
+| `arms` | `toggle` | `true` |  | Arms |
+| `legs` | `toggle` | `true` |  | Legs: Legs out of view (sitting at a desk) stay as they are either way |
+| `minVisibility` | `slider` | `0.5` | 0 – 1, step 0.05 | Min visibility: How sure Pose must be of a point before it moves a bone |
+| `smoothing` | `slider` | `0.5` | 0 – 0.95, step 0.05 | Smoothing: Steadier but slower: 0 follows every jitter |
+
+---
+
+## Face → Avatar
+
+A tracked face drives an avatar: its expressions, blinks, mouth and head turn
+
+### Info
+
+Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, its Blendshapes and Head Rotation into this, and an Avatar into Avatar. Your smile, frown, raised brows, blinks, winks and mouth shapes become the avatar's expressions, and your head turns its head. Mirror makes it move like your reflection. Perfect Sync drives avatars that carry all 52 ARKit face shapes one by one, for the finest detail. Smoothing steadies the tracking; when your face leaves the camera, it eases back to rest.
+
+**Tips:**
+- While it follows your face it owns the avatar's face: Alive's mood and blink and the Avatar's Expression come back when you leave the camera.
+- Lip Sync after it moves the mouth with your voice instead, which reads better than a camera at a distance.
+- If the avatar turns or winks the opposite way, toggle Mirror; if it nods the wrong way, Flip up/down.
+
+**Works well with:** [Face Mesh](./ai.md#face-mesh), [Avatar](#avatar), [Alive](#alive), [Lip Sync](#lip-sync), [Webcam](./inputs.md#webcam)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `avatar-face` |
+| **Icon** | `smile` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | face tracking, vtuber, avatar, puppet, blendshapes, arkit, perfect sync, expressions, head tracking, mirror, character, mediapipe |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar (or Alive) |
+| `blendshapes` | `data` | Blendshapes: From Face Mesh |
+| `headRotation` | `data` | Head Rotation: From Face Mesh |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
+| `detected` | `boolean` | Tracking: A face is being followed |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `face` | `toggle` | `true` |  | Expressions: Smiles, brows, blinks, mouth and eyes |
+| `perfectSync` | `toggle` | `false` |  | Perfect Sync: For avatars with all 52 ARKit shapes: drive them one by one instead of the VRM expressions |
+| `head` | `toggle` | `true` |  | Head turn |
+| `turn` | `slider` | `1` | 0 – 1.5, step 0.05 | Turn amount: How far the head follows yours |
+| `mirror` | `toggle` | `true` |  | Mirror: Move like your reflection: turn off if it turns and winks the other way |
+| `flipPitch` | `toggle` | `false` |  | Flip up/down: If it looks up when you look down |
+| `smoothing` | `slider` | `0.5` | 0 – 0.95, step 0.05 | Smoothing: Steadier but slower: 0 follows every jitter |
+
+---
+
+## Lip Sync
+
+Moves an avatar's mouth with a voice: the exact mouth of a bellows voice, or any sound by its level
+
+### Info
+
+Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice. A bellows voice (Speak, Singer, Vocal Keys, Beatbox) gives the exact mouth it is sounding, jaw, lips and tongue; any other sound (a microphone, a music file, text to speech) moves the mouth by its loudness and vowel colour, with Sensitivity for quiet sources. The mouth shapes are the five every VRM has (aa, ih, ou, ee, oh); other avatars map them.
+
+**Tips:**
+- Speak → Lip Sync for a talking head: the mouth matches every word, because it reads the voice itself.
+- The Voice wire only listens: send the voice to an Audio Output too to hear it.
+- Open and Vowel are outputs: light a mouth LED or drive a shader with them.
+- Works with Alive: its face keeps the mood while Lip Sync moves the mouth. Between words Lip Sync lets go of the mouth, so a Face → Avatar or the Avatar's Expression shows.
+
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Bellows Speak](./audio.md#bellows-speak), [Bellows Singer](./audio.md#bellows-singer), [Audio Input](./inputs.md#audio-input)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `lip-sync` |
+| **Icon** | `mic-vocal` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | lip sync, lipsync, mouth, visemes, talking, speech, avatar, character, vtuber, puppet, voice |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar (or Alive) |
+| `audio` | `audio` | Voice: Speak, Singer, Vocal Keys or Beatbox for an exact mouth; any audio by its level |
+| `strength` | `number` | Strength: Overrides the control, 0–1 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
+| `open` | `number` | Open: How open the mouth is, 0–1 |
+| `vowel` | `string` | Vowel: The strongest mouth shape now: aa, ih, ou, ee, oh, or empty when closed |
+| `source` | `string` | Source: voice (a bellows voice's own mouth), level (read from the sound) or silent |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `strength` | `slider` | `1` | 0 – 1, step 0.01 | Strength: How far the mouth moves |
+| `mode` | `select` | `auto` | `auto`, `level` | Read: Auto follows a bellows voice's mouth when the audio is one, and the level otherwise |
+| `sensitivity` | `slider` | `4` | 0.5 – 20, step 0.1 | Sensitivity: Level mode: how much a quiet sound opens the mouth |
+
+---
+
+## Look At
+
+Turns an object, or an avatar's head, toward a point or another object
+
+### Info
+
+Turns something toward a point or another object, every frame. A 3D model, a light or a camera turns its front toward it; an avatar turns its head, shared between chest, neck and head and never further than a person can turn, and Behind says when the point has gone behind it. Give the point with X/Y/Z in scene metres, or wire an object into Target to follow it.
+
+**Tips:**
+- Wire a moving object (a Particles emitter, a ball from Physics) into Target to follow it.
+- Use Alive's own Look for an avatar that looks around by itself; Look At is for one that tracks something exactly.
+- Amount from an Envelope eases a turn in and out.
+
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Transform 3D](./3d.md#transform-3d), [Scene 3D](./3d.md#scene-3d), [Spot Light](./3d.md#spot-light)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `look-at` |
+| **Icon** | `scan-eye` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | look at, aim, face, turn, track, follow, head, gaze, avatar, character, orient, point at |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Object: What turns: any 3D object, or an avatar (its head turns) |
+| `target` | `object3d` | Target: Look at this object (instead of X/Y/Z) |
+| `x` | `number` | X |
+| `y` | `number` | Y |
+| `z` | `number` | Z |
+| `amount` | `number` | Amount: Overrides the control, 0–1 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Object: The same object, turned: on to Scene 3D |
+| `yaw` | `number` | Yaw: Radians to the left (+) or right (−) |
+| `pitch` | `number` | Pitch: Radians up (+) or down (−) |
+| `behind` | `boolean` | Behind: The point is behind the avatar: past where a head can turn |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `x` | `number` | `0` |  | X: The point to look at, in the scene (metres) |
+| `y` | `number` | `1.5` |  | Y |
+| `z` | `number` | `3` |  | Z |
+| `amount` | `slider` | `1` | 0 – 1, step 0.01 | Amount: How far it turns: 0 not at all, 1 all the way |
+
+---
+
+## Motion
+
+Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar's own clips
+
+### Info
+
+Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.
+
+**Tips:**
+- To try it, pick the Wave sample in File, or put the Robot sample in Avatar and leave File empty: it has 21 moves of its own (Clip: Dance, Walk, Idle…).
+- Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
+- A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
+- Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.
+
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Look At](#look-at), [Cue List](./timing.md#cue-list), [Scene 3D](./3d.md#scene-3d)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `avatar-motion` |
+| **Icon** | `footprints` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | motion, animation, mocap, motion capture, bvh, vmd, mmd, vrma, mixamo, fbx, dance, retarget, clip, avatar, character |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar |
+| `play` | `trigger` | Play: From the start |
+| `stop` | `trigger` | Stop |
+| `clip` | `any` | Clip: A clip's name or number; overrides the Clip control |
+| `speed` | `number` | Speed: Overrides the Speed control |
+| `url` | `string` | URL: Overrides the file and the URL control |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar, moving: on to Alive, Look At or Scene 3D |
+| `time` | `number` | Time: Seconds into the clip |
+| `duration` | `number` | Duration |
+| `done` | `trigger` | Done: Fires when a clip that doesn't loop reaches its end |
+| `playing` | `boolean` | Playing |
+| `clipName` | `string` | Clip name |
+| `clips` | `array` | Clips: Every clip in the file |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | Motion file: A .bvh, .vmd, .vrma, .fbx or .glb from your library; empty plays the avatar's own clips |
+| `url` | `text` | `""` |  | or URL |
+| `clip` | `text` | `""` |  | Clip: A clip's name or number (0 is the first); empty plays the first |
+| `speed` | `number` | `1` | -4 – 4, step 0.05 | Speed: 1 is as made; negative plays backwards |
+| `loop` | `toggle` | `true` |  | Loop |
+| `autoPlay` | `toggle` | `true` |  | Play on start: Play as soon as the file has loaded or the clip changes; off waits for Play |
+| `fade` | `number` | `0.3` | 0 – 5, step 0.05 | Crossfade (s): Blend time when the clip changes |
+| `travel` | `toggle` | `false` |  | Travel: Let the hips move across the floor as in the file; off keeps it on its spot |
+
+---
+
+## Reach
+
+An avatar's arm reaches for a point or an object
+
+### Info
+
+Makes an avatar reach out with one arm: for a point given in metres from its feet (X sideways, its left being +X; Y up; Z in front), or for an object wired into Target, which it follows. The elbow bends down and back as a person's does. Weight blends from the arm's pose to the reach, so an Envelope into Weight makes a reach ease in and out. Reached is false when the point is too far for the arm.
+
+**Tips:**
+- A Mouse 3D or hand-tracking point into X/Y/Z makes the avatar reach where you point.
+- Two Reach nodes, one per arm, for both hands.
+- Put Reach last in the chain, after Alive and Look At: anything that turns the chest after it moves the hand off the point.
+
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Look At](#look-at), [Envelope (ADSR)](./audio.md#envelope-adsr), [Scene 3D](./3d.md#scene-3d)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `reach` |
+| **Icon** | `hand` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | reach, ik, inverse kinematics, arm, hand, grab, point, touch, avatar, character, wave |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar (or Alive) |
+| `target` | `object3d` | Target: Reach for this object (instead of X/Y/Z) |
+| `x` | `number` | X |
+| `y` | `number` | Y |
+| `z` | `number` | Z |
+| `weight` | `number` | Weight: Overrides the control, 0–1 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
+| `reached` | `boolean` | Reached: The hand gets there (false when it is out of reach) |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `arm` | `select` | `right` | `right`, `left` | Arm |
+| `x` | `number` | `-0.25` |  | X: Where to reach, in metres from its feet: sideways (its left is +X) |
+| `y` | `number` | `1.3` |  | Y: Height |
+| `z` | `number` | `0.4` |  | Z: In front of it |
+| `weight` | `slider` | `1` | 0 – 1, step 0.01 | Weight: How far it goes from its pose to the reach |
+
+---
+<!-- END GENERATED NODES -->

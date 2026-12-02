@@ -123,32 +123,3 @@ export const timeExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     ['frame', ctx.frameCount],
   ])
 }
-
-export const lfoExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const frequency = (ctx.controls.get('frequency') as number) ?? 1
-  const amplitude = (ctx.controls.get('amplitude') as number) ?? 1
-  const offset = (ctx.controls.get('offset') as number) ?? 0
-  const waveform = (ctx.controls.get('waveform') as string) ?? 'sine'
-
-  const phase = ctx.totalTime * frequency * Math.PI * 2
-  let value: number
-
-  switch (waveform) {
-    case 'sine':
-      value = Math.sin(phase)
-      break
-    case 'square':
-      value = Math.sin(phase) >= 0 ? 1 : -1
-      break
-    case 'triangle':
-      value = Math.asin(Math.sin(phase)) / (Math.PI / 2)
-      break
-    case 'sawtooth':
-      value = ((ctx.totalTime * frequency) % 1) * 2 - 1
-      break
-    default:
-      value = Math.sin(phase)
-  }
-
-  return new Map([['value', value * amplitude + offset]])
-}

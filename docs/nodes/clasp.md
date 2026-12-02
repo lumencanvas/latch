@@ -367,6 +367,7 @@ Subscribes to one or more CLASP addresses using glob-style patterns and outputs 
 - Use wildcard patterns like /lights/** to subscribe to an entire address subtree.
 - Set a Max Rate to throttle high-frequency updates and reduce CPU load.
 - Use the Change Threshold (epsilon) to ignore updates smaller than a given delta.
+- With a wildcard pattern, several addresses can change in one frame: Changes lists them all, and Deliver: Every message gives them one at a time on Value and Address.
 
 **Works well with:** [CLASP Connection](#clasp-connection), [CLASP Set](#clasp-set), [CLASP Emit](#clasp-emit), [Monitor](./debug.md#monitor), [JSON Parse](./data.md#json-parse)
 
@@ -394,7 +395,9 @@ Subscribes to one or more CLASP addresses using glob-style patterns and outputs 
 | `type` | `string` | Signal Type |
 | `revision` | `number` | Revision |
 | `subscribed` | `boolean` | Subscribed |
-| `updated` | `boolean` | Updated |
+| `updated` | `boolean` | Updated: True on a frame a change is delivered (in Every message, once per change) |
+| `messages` | `array` | Changes: Every change since the last frame, oldest first, as { address, value } |
+| `dropped` | `number` | Dropped: Changes lost because the queue was full (Every message) |
 
 ### Controls
 
@@ -405,6 +408,7 @@ Subscribes to one or more CLASP addresses using glob-style patterns and outputs 
 | `types` | `select` | `all` | `all`, `param`, `event`, `stream`, `gesture` | Signal Types |
 | `maxRate` | `number` | `0` | 0 – 120, step 1 | Max Rate (Hz) |
 | `epsilon` | `number` | `0` | 0 – 1, step 0.01 | Change Threshold |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses). |
 
 ---
 

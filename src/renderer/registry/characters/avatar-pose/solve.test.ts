@@ -1,0 +1,112 @@
+import { describe, it, expect } from 'vitest'
+import * as THREE from 'three'
+import { LM, solvePose, toAvatarSpace, type Landmark } from './solve'
+import { landmarks, pose } from '../../../../../tests/helpers/poseLandmarks'
+import { makeSkeletonAvatar } from '../../../../../tests/helpers/avatarSkeleton'
+import { unregisterAvatar } from '@/services/visual/avatars'
+
+/**
+ * Round trip (the pose-solver spike's measure): pose the skeleton, write the landmarks MediaPipe
+ * would report for it, reset, solve, and compare each bone's direction and the torso and head frames.
+ */
+type Skel = ReturnType<typeof makeSkeletonAvatar>
+const deg = (r: number) => (r * 180) / Math.PI
+
+function skeleton(): Skel {
+  const a = makeSkeletonAvatar()
+  unregisterAvatar(a.handle)
+  return a
+}
+
+const LIMBS: Array<[string, string]> = [
+  ['leftUpperArm', 'leftLowerArm'], ['leftLowerArm', 'leftHand'], ['leftHand', 'leftMiddleProximal'],
+  ['rightUpperArm', 'rightLowerArm'], ['rightLowerArm', 'rightHand'], ['rightHand', 'rightMiddleProximal'],
+  ['leftUpperLeg', 'leftLowerLeg'], ['leftLowerLeg', 'leftFoot'], ['leftFoot', 'leftToes'],
+  ['rightUpperLeg', 'rightLowerLeg'], ['rightLowerLeg', 'rightFoot'], ['rightFoot', 'rightToes'],
+]
+
+/** Each limb's world direction, the hips/chest/head world frames. */
+function snapshot(a: Skel) {
+  a.root.updateMatrixWorld(true)
+  const w = (n: string) => a.bones[n].getWorldPosition(new THREE.Vector3())
+  const q = (n: string) => a.bones[n].getWorldQuaternion(new THREE.Quaternion())
+  return {
+    dirs: LIMBS.map(([b, c]) => w(c).sub(w(b)).normalize()),
+    frames: ['hips', 'chest', 'head'].map(q),
+  }
+}
+
+function errors(x: ReturnType<typeof snapshot>, y: ReturnType<typeof snapshot>) {
+  return {
+    limbs: x.dirs.map((d, i) => deg(d.angleTo(y.dirs[i]))),
+    frames: x.frames.map((f, i) => deg(f.angleTo(y.frames[i]))),
+  }
+}
+
+const OPTS = { torso: true, head: true, arms: true, legs: true, minVisibility: 0.5, amount: 1 }
+
+describe('pose solver (spike measure)', () => {
+  it('maps MediaPipe axes to the avatar, and Mirror swaps the sides', () => {
+    const lms: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0 }))
+    lms[LM.leftWrist] = { x: 0.5, y: -0.4, z: -0.2 } // to its left, above the hips, toward the camera
+    const { p } = toAvatarSpace(lms, false)
+    expect(p[LM.leftWrist].toArray()).toEqual([0.5, 0.4, 0.2])
+    const mirrored = toAvatarSpace(lms, true)
+    expect(mirrored.p[LM.rightWrist].toArray()).toEqual([-0.5, 0.4, 0.2]) // the person's left drives its right
+  })
+
+  it('recovers a pose from its own landmarks: limbs and head exactly, the torso within its ambiguity', () => {
+    const a = skeleton()
+    pose(a)
+    const truth = snapshot(a)
+    const lms = landmarks(a)
+    for (const b of Object.values(a.bones)) b.quaternion.identity()
+    solvePose(a.bones, a.root, lms, false, OPTS)
+    const err = errors(truth, snapshot(a))
+    for (const x of err.limbs) expect(x).toBeLessThan(0.01)
+    expect(err.frames[2]).toBeLessThan(0.01) // the head, from the ears and nose
+    // Hips and shoulders give the torso's chord, not how a lean splits between pelvis and spine:
+    // the measured 5.5° (hips) and 3.5° (chest) on this pose are that ambiguity, not drift.
+    expect(err.frames[0]).toBeLessThan(8)
+    expect(err.frames[1]).toBeLessThan(8)
+  })
+
+  it('holds up with 1 cm of landmark noise (a few degrees)', () => {
+    const a = skeleton()
+    pose(a)
+    const truth = snapshot(a)
+    const lms = landmarks(a, 0.01)
+    for (const b of Object.values(a.bones)) b.quaternion.identity()
+    solvePose(a.bones, a.root, lms, false, OPTS)
+    const err = errors(truth, snapshot(a))
+    const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length
+    expect(mean(err.limbs)).toBeLessThan(6)
+    expect(Math.max(...err.frames)).toBeLessThan(12)
+  })
+
+  it('leaves alone what it cannot see (a seated person: legs out of frame)', () => {
+    const a = skeleton()
+    pose(a)
+    const lms = landmarks(a)
+    for (const i of [LM.leftHip, LM.rightHip, LM.leftKnee, LM.rightKnee, LM.leftAnkle, LM.rightAnkle, LM.leftFootIndex, LM.rightFootIndex]) lms[i].visibility = 0.1
+    for (const b of Object.values(a.bones)) b.quaternion.identity()
+    const touched = solvePose(a.bones, a.root, lms, false, OPTS)
+    for (const n of ['leftUpperLeg', 'leftLowerLeg', 'rightUpperLeg']) {
+      expect(touched.has(a.bones[n])).toBe(false)
+      expect(a.bones[n].quaternion.angleTo(new THREE.Quaternion())).toBe(0)
+    }
+    expect(touched.has(a.bones.leftUpperArm)).toBe(true)
+  })
+
+  it('moves part of the way when smoothing (amount < 1)', () => {
+    const a = skeleton()
+    pose(a)
+    const target = a.bones.leftUpperArm.quaternion.clone()
+    const lms = landmarks(a)
+    for (const b of Object.values(a.bones)) b.quaternion.identity()
+    solvePose(a.bones, a.root, lms, false, { ...OPTS, torso: false, head: false, amount: 0.5 })
+    const moved = a.bones.leftUpperArm.quaternion.angleTo(new THREE.Quaternion())
+    expect(moved).toBeGreaterThan(0.1)
+    expect(moved).toBeLessThan(target.angleTo(new THREE.Quaternion()) * 0.75)
+  })
+})

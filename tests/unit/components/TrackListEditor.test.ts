@@ -24,6 +24,7 @@ describe('TrackListEditor', () => {
 
   it('Delete on a macro slider puts the instrument\'s own value back', async () => {
     const w = mountEd()
+    await w.get('button[aria-label="More for Lead"]').trigger('click') // details fold in the panel too
     const cutoff = w.get('input[aria-label="Lead Cutoff"]')
     await cutoff.trigger('keydown', { key: 'Delete' })
     expect(last(w)?.find((t) => t.id === 't2')?.macros).toEqual({})
@@ -36,6 +37,17 @@ describe('TrackListEditor', () => {
     await w.get('button[aria-label="Remove Lead"]').trigger('click')
     await new Promise((r) => setTimeout(r, 0))
     expect((document.activeElement as HTMLSelectElement | null)?.getAttribute('aria-label')).toBe('Arpeggio: role')
+    w.unmount()
+  })
+
+  it('folds each strip\'s details in the panel, one by one or all at once', async () => {
+    const w = mountEd()
+    expect(w.find('input[aria-label="Lead Cutoff"]').exists()).toBe(false)
+    await w.get('button.toggle-all').trigger('click')
+    expect(w.find('input[aria-label="Lead Cutoff"]').exists()).toBe(true)
+    expect(w.get('button.toggle-all').text()).toBe('Hide all details')
+    await w.get('button.toggle-all').trigger('click')
+    expect(w.find('input[aria-label="Lead Cutoff"]').exists()).toBe(false)
     w.unmount()
   })
 })

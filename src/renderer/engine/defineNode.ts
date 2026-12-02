@@ -134,7 +134,8 @@ export function deriveModelDefinition(
   const hasModelControl = def.controls.some((c) => c.id === 'model')
   let controls = def.controls
   if (wantsSelect && !hasModelControl) {
-    const task = models.find((m) => m.selectable !== false)?.task
+    const req = models.find((m) => m.selectable !== false)
+    const task = req?.task
     const resolved = task && resolveModelSelect ? resolveModelSelect(task) : undefined
     // Defer the select entirely when it can't be populated yet — the registry re-derives once the
     // global resolver is wired, so we never bake an inert empty select that a later pass would skip.
@@ -147,6 +148,7 @@ export function deriveModelDefinition(
         // '' resolves to the task default at inference time; a non-empty pick overrides.
         default: resolved.default,
         props: { options: [...resolved.options] },
+        ...(req?.when ? { when: req.when } : {}),
       }
       controls = [...def.controls, modelControl]
     }

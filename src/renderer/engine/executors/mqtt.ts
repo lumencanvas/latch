@@ -9,11 +9,14 @@ import type { ExecutionContext, NodeExecutorFn } from '../ExecutionEngine'
 import type { MqttHandle } from '@/services/connections/ConnectionHandle'
 import { defineNodeState } from '../nodeState'
 import { risingEdge } from '../trigger'
+import { deliver, newInbox, receive, type Deliver, type Inbox } from '../inbox'
 
 // State cache for subscribed values per node. Auto-gc'd via the generic lifecycle loop.
 export const mqttState = defineNodeState<{
   lastMessage: unknown
   lastTopic: string | null
+  /** What arrived between frames (every message counts, plan E1). */
+  inbox: Inbox<{ data: unknown; topic: string | null }>
 }>({ label: 'mqtt' })
 
 // Active subscription per node. The dispose callback is the FULL teardown — release the
@@ -55,9 +58,13 @@ export const mqttExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
 
   // Initialize state for this node
   if (!mqttState.has(ctx.nodeId)) {
-    mqttState.set(ctx.nodeId, { lastMessage: null, lastTopic: null })
+    mqttState.set(ctx.nodeId, { lastMessage: null, lastTopic: null, inbox: newInbox() })
   }
   const state = mqttState.get(ctx.nodeId)!
+  // Before any early return, so a node that isn't connected still says what it has.
+  outputs.set('received', false)
+  outputs.set('messages', [])
+  outputs.set('dropped', state.inbox.dropped)
 
   // Skip if no connection selected
   if (!connectionId) {
@@ -112,10 +119,7 @@ export const mqttExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
         const matches = matchMqttTopic(topic, message.topic ?? '')
         if (matches) {
           const nodeState = mqttState.get(ctx.nodeId)
-          if (nodeState) {
-            nodeState.lastMessage = message.data
-            nodeState.lastTopic = message.topic ?? null
-          }
+          if (nodeState) receive(nodeState.inbox, { data: message.data, topic: message.topic ?? null })
         }
       }
     })
@@ -144,8 +148,16 @@ export const mqttExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     }
   }
 
+  const got = deliver(state.inbox, ((ctx.controls.get('deliver') as Deliver) ?? 'latest'))
+  if (got.received && got.item) {
+    state.lastMessage = got.item.data
+    state.lastTopic = got.item.topic
+  }
   outputs.set('message', state.lastMessage)
   outputs.set('topic', state.lastTopic)
+  outputs.set('received', got.received)
+  outputs.set('messages', got.batch.map((m) => m.data))
+  outputs.set('dropped', got.dropped)
   outputs.set('connected', isConnected)
   outputs.set('error', null)
 

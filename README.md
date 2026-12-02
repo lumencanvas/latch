@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <em>Status: Active development · 376 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
+  <em>Status: Active development · 394 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
 </p>
 
 <p align="center">
@@ -196,7 +196,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 - Grayscale, Canny edge detection, threshold, contours, corner detection, morphology — running in-browser via OpenCV.js
 
 ### Code Nodes
-- JavaScript function nodes with sandboxed execution
+- JavaScript function nodes (restricted, not a full sandbox: code in a flow someone sent you stays off until you trust it)
 - Expression evaluator for inline math
 - Template string node
 - Counter, Toggle, Sample & Hold, Value Delay utilities
@@ -204,6 +204,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 ### Advanced Features
 - **Subflows**: group nodes into one reusable node that runs like any other (Ctrl+G to create, Ctrl+E to edit, Ctrl+Shift+G to unpack); drop a Subflow node and pick one to reuse it, each copy with its own state
 - **Control Panel**: a panel of your flow's exposed controls and monitors
+- **Player**: share a flow as a link or a small HTML file that plays it without the editor (its output beside its Control Panel). Nothing runs until the viewer presses Start, code nodes stay off unless they choose to trust it, passwords and keys are left out (code travels as written), and the player keeps its storage apart from the viewer's own flows (trusted code isn't sandboxed)
 - **Multi-flow Tabs**: Work with multiple flows simultaneously
 
 ### Platform Support
@@ -272,9 +273,9 @@ Plans, audits and session notes for maintainers and coding agents are in [docs/a
 
 ## Node Categories
 
-376 built-in nodes in 21 categories: Debug, Inputs, Outputs, Timing, Math, Logic, Audio, Visual,
-OpenCV, Data, AI (Local), Code, 3D, Connectivity, Devices, CLASP, CONDUYT, FFmpeg, Subflows, String
-and Messaging.
+394 built-in nodes in 22 categories: Debug, Inputs, Outputs, Timing, Math, Logic, Audio, Visual,
+OpenCV, Data, AI (Local), Code, 3D, Characters, Connectivity, Devices, CLASP, CONDUYT, FFmpeg,
+Subflows, String and Messaging.
 Browse them all, with ports, controls and tips, in the [node reference](docs/nodes/README.md).
 
 ---
@@ -356,9 +357,10 @@ matching TouchDesigner, Max, Pd and Node-RED, is [docs/agents/plans/NODE_PARITY_
 Done: foundations; feedback, textures, inputs and control; recording, output windows and presets;
 audio; data, files, FFmpeg and hardware (1.6.0); 3D effects, environment light and the CONDUYT
 category (1.7.0); Schedule, MIDI devices and MIDI Clock, tabs in step and versioned node data
-(1.8.0); MIDI learn and key mapping, MIDI files (1.8.1); subflows that run (1.9.0, in progress). Still
-to come: a standalone player, the rest of 3D (camera modes, clips, formats, geometry, picking),
-characters, AI, and more platform work.
+(1.8.0); MIDI learn and key mapping, MIDI files (1.8.1); subflows that run, the Replicator, 3D for
+creative coders (camera modes, clips, formats, Text 3D, picking, particles) and projection mapping
+(1.9.0); the Timeline and the standalone player (1.10.0, in progress). Still to come: characters, AI,
+kiosk mode, and more platform work.
 
 ---
 

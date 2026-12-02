@@ -55,3 +55,31 @@ export function countDocSecrets(doc: SecretDoc, getDef: (type: string) => NodeDe
   eachSecret(doc, getDef, () => { n++; return undefined })
   return n
 }
+
+// ── Secrets inside text ──────────────────────────────────────────────────────
+
+/** `scheme://user:password@host`: the credentials part. */
+const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@"'<>]+@/gi
+/** A query parameter that carries a key (`?api_key=…`, `&token=…`, `&sig=…`). */
+const QUERY_SECRET = /([?&](?:api[-_]?key|apikey|key|token|access[-_]?token|auth|secret|client[-_]?secret|password|pass|pwd|sig|signature|appid)=)[^&#\s"'<>]+/gi
+/** Webhook addresses whose secret is the path itself (Slack, Discord). */
+const WEBHOOK = /\bhttps?:\/\/(?:hooks\.slack\.com\/services|(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks)\/[^\s"'<>]+/gi
+/** An Authorization header's value, or a bare bearer token. */
+const AUTH_HEADER = /(authorization["']?\s*[:=]\s*["']?)(?:(bearer|basic|token)\s+)?[^\s"',}]+/gi
+const BEARER = /\b(bearer\s+)[a-z0-9._~+/-]{8,}=*/gi
+
+/**
+ * Text with the credentials it carries taken out: logins in web addresses, key-like query
+ * parameters, webhook addresses, Authorization headers and bearer tokens. For what travels in a
+ * player link (decision 8′c), where a password field isn't the only place a key can be.
+ */
+export function scrubTextSecrets(text: string): { text: string; count: number } {
+  let count = 0
+  const out = text
+    .replace(WEBHOOK, (m) => { count++; return m.replace(/(services|webhooks)\/.*/i, '$1/') })
+    .replace(URL_USERINFO, (_m, scheme: string) => { count++; return scheme })
+    .replace(QUERY_SECRET, (_m, name: string) => { count++; return name })
+    .replace(AUTH_HEADER, (_m, name: string, kind?: string) => { count++; return `${name}${kind ? `${kind} ` : ''}` })
+    .replace(BEARER, (_m, b: string) => { count++; return b })
+  return { text: out, count }
+}
