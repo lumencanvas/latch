@@ -6,6 +6,23 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (night, last): 6.6 Motion (`release-1.11`, local)
+
+Maintainer: "ultrathink continue". f97c7e2 **Motion** (`avatar-motion`, `@hackbuild/retarget` 0.3.1):
+BVH/VMD/VRMA/FBX/GLB from library or URL, or the avatar's own clips (handles now carry `source`; the
+file is reloaded raw). Everything becomes `HumanoidMotion` (local rotations in the normalized space,
+identity rest; confirmed in retarget's types), written straight onto `avatar.bones` (now the same
+for every rig), hip travel optional (`Travel`, off by default), `restForRetarget` for odd rests.
+Clip/Speed/Loop/Done/Stop-holds, crossfade from any showing pose, a clip change is a new start
+(Play on start plays it). Clip Player refuses avatars (their normalized copy undid the mixer).
+`public/samples/wave.bvh` (CC0, `scripts/make-motion-demo.mjs`), Boxy builder `clips: true`
+(Raise, Hands down on the rolled rig). Tests on the real library, mutation-checked; Chrome via the
+Examples panel (new **Boxy Waves**): elbow 0.26 m over the shoulder, hand sweeping, 60 fps; flow
+deleted. 385 nodes. The maintainer had opened "Map a Surface" and another empty "Untitled Flow"
+(53 flows): theirs, untouched.
+- Not yet: VMD/VRMA face tracks onto expressions; a VMD/VRMA/FBX file test (BVH and GLB tested).
+- Next: Speech Actions (`@hackbuild/act`), then 6.7's spike.
+
 ## 2026-12-02 (night, later): parity check and new hackbuild packages
 
 `plans/PARITY_CHECK_2026-12-02.md`: the parity plan's November gap list is closed except physics
