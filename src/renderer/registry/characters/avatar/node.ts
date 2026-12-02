@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
+import type * as THREE from 'three'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { registerAvatar, unregisterAvatar, updateAvatars, type AvatarHandle } from '@/services/visual/avatars'
 import type { Avatar } from '@hackbuild/avatar/three'
@@ -34,7 +35,36 @@ interface AvatarLib {
  * in one group, which is the avatar's object from here on.
  */
 export function unifyRig(avatar: Avatar, lib: Pick<AvatarLib, 'toVrm' | 'vrmBones' | 'vrmExpressionSink'>): Avatar {
-  if (avatar.vrm) return avatar
+  if (avatar.vrm) {
+    if (String((avatar.vrm.meta as { metaVersion?: unknown } | null)?.metaVersion) !== '0') return avatar
+    // A VRM 0.x faces −Z in its file; three-vrm turns its scene 180° to face the camera, so its
+    // normalized bones face −Z (left at −X) in the avatar's own frame, the other way from every
+    // character node's. It gets a body-aligned normalized skeleton over its raw bones, as GLB and FBX
+    // rigs do, which drives them; its own copy is switched off, while its expressions, spring bones
+    // and look-at run as before.
+    const vrm0 = avatar.vrm.vrm as { humanoid: { autoUpdateHumanBones: boolean; getRawBoneNode(name: string): THREE.Object3D | null } }
+    const raw: Partial<Record<string, THREE.Object3D>> = {}
+    for (const name of Object.keys(avatar.bones)) {
+      const b = vrm0.humanoid.getRawBoneNode(name)
+      if (b) raw[name] = b
+    }
+    vrm0.humanoid.autoUpdateHumanBones = false
+    const rig = lib.toVrm({ root: avatar.root, bones: raw as Avatar['bones'], vrm: null })
+    const group = rig.scene
+    return {
+      ...avatar,
+      root: group,
+      bones: lib.vrmBones(rig),
+      update: (dt: number) => {
+        rig.humanoid.update()
+        avatar.update(dt)
+      },
+      dispose: () => {
+        avatar.dispose()
+        group.removeFromParent()
+      },
+    }
+  }
   const vrm = lib.toVrm(avatar)
   const group = vrm.scene
   return {

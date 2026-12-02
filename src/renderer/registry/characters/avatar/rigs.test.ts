@@ -2,10 +2,12 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import * as THREE from 'three'
 import { load } from '@hackbuild/avatar'
 import { loadAvatar } from '@hackbuild/avatar/three'
-import { toVrm, vrmBones, vrmExpressionSink } from '@hackbuild/avatar/vrm'
+import { toVrm, vrmBones, vrmExpressionSink, vrmHook } from '@hackbuild/avatar/vrm'
 import { buildBoxy } from '../../../../../scripts/avatar-glb.mjs'
 import { unifyRig } from './node'
 import face from '../avatar-face/node'
+import lookAt from '../look-at/node'
+import { loadIk } from '../ikLib'
 import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
@@ -85,4 +87,45 @@ describe('a Mixamo-style rig', () => {
     expect(morph('Eyes', 'Blink_R')).toBeLessThan(0.01)
     avatar.dispose()
   })
+
+
+describe('a VRM 0.x avatar (faces −Z in its file)', () => {
+  it('is turned to face +Z with its left at +X, so the nodes aim the right way', async () => {
+    await loadIk()
+    const raw = await loadAvatar(buildBoxy({ variant: 'vrm0' }), { name: 'boxy.vrm', vrm: vrmHook() })
+    expect(raw.format).toBe('vrm')
+    expect((raw.vrm?.meta as { metaVersion?: string }).metaVersion).toBe('0')
+    const avatar = unifyRig(raw, lib)
+    handles.push(registerAvatar(avatar))
+    avatar.root.updateMatrixWorld(true)
+    const inRoot = (n: string) => avatar.root.worldToLocal(avatar.bones[n as 'hips']!.getWorldPosition(new THREE.Vector3()))
+    expect(inRoot('leftUpperArm').x).toBeGreaterThan(0.1) // its left, at +X in its own frame
+    expect(avatar.bones.leftUpperArm!.quaternion.angleTo(new THREE.Quaternion())).toBeCloseTo(0, 6)
+
+    // Look at a point in front of it: not "behind", and the real head turns toward it.
+    let out = new Map<string, unknown>()
+    for (let k = 0; k < 3; k++) {
+      for (const l of collectedLifecycles()) l.beginFrame?.()
+      ;[out] = [await runNode(lookAt, { nodeId: 'look0', inputs: { object: avatar.root }, controls: { x: 1, y: 1.5, z: 3 } })]
+      avatar.update(1 / 60)
+    }
+    expect(out.get('behind')).toBe(false)
+    expect(out.get('yaw') as number).toBeGreaterThan(0.2) // to its left, where the point is
+    avatar.root.updateMatrixWorld(true)
+    const headFwd = new THREE.Vector3(0, 0, 1).applyQuaternion((raw.vrm!.vrm as { humanoid: { getRawBoneNode(n: string): THREE.Object3D } }).humanoid.getRawBoneNode('head').getWorldQuaternion(new THREE.Quaternion()))
+    const restFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(avatar.root.getWorldQuaternion(new THREE.Quaternion()))
+    expect(headFwd.angleTo(restFwd)).toBeGreaterThan(0.2) // the model's own head moved
+
+    // Its expressions still come from its own presets (joy → happy).
+    avatar.expressions.setValue('happy', 1)
+    avatar.update(1 / 60)
+    let smile = -1
+    avatar.root.traverse((o) => {
+      const m = o as unknown as { name: string; morphTargetInfluences?: number[]; morphTargetDictionary?: Record<string, number> }
+      if (m.name === 'Mouth' && m.morphTargetDictionary?.Smile !== undefined) smile = m.morphTargetInfluences![m.morphTargetDictionary.Smile]
+    })
+    expect(smile).toBeGreaterThan(0.5)
+    avatar.dispose()
+  })
+})
 })

@@ -35,9 +35,12 @@ const MIXAMO = {
   antenna1: 'Antenna1', antenna2: 'Antenna2', antennaTip: 'AntennaTip',
 }
 
-/** @param {{ variant?: 'vrm' | 'mixamo', clips?: boolean }} [opts] */
+/** @param {{ variant?: 'vrm' | 'vrm0' | 'mixamo', clips?: boolean }} [opts] */
 export function buildBoxy({ variant = 'vrm', clips = false } = {}) {
   const mixamo = variant === 'mixamo'
+  // VRM 0.x models face −Z in the file (their left at −X): the same body turned 180° about Y.
+  const vrm0 = variant === 'vrm0'
+  const turn = (arr) => (vrm0 ? arr.map((v, i) => (i % 3 === 1 ? v : -v)) : arr)
   const chunks = []
   let offset = 0
   const views = []
@@ -174,14 +177,14 @@ export function buildBoxy({ variant = 'vrm', clips = false } = {}) {
     }
     const primitive = {
       attributes: {
-        POSITION: add(new Float32Array(pos), { type: 'VEC3', componentType: FLOAT, target: 34962, minmax: true }),
-        NORMAL: add(new Float32Array(nrm), { type: 'VEC3', componentType: FLOAT, target: 34962 }),
+        POSITION: add(new Float32Array(turn(pos)), { type: 'VEC3', componentType: FLOAT, target: 34962, minmax: true }),
+        NORMAL: add(new Float32Array(turn(nrm)), { type: 'VEC3', componentType: FLOAT, target: 34962 }),
         JOINTS_0: add(new Uint16Array(joints), { type: 'VEC4', componentType: USHORT, target: 34962 }),
         WEIGHTS_0: add(new Float32Array(weights), { type: 'VEC4', componentType: FLOAT, target: 34962 }),
       },
       indices: add(new Uint16Array(idx), { type: 'SCALAR', componentType: USHORT, target: 34963 }),
       material: m,
-      ...(names.length ? { targets: deltas.map((d) => ({ POSITION: add(new Float32Array(d), { type: 'VEC3', componentType: FLOAT, target: 34962, minmax: true }) })) } : {}),
+      ...(names.length ? { targets: deltas.map((d) => ({ POSITION: add(new Float32Array(turn(d)), { type: 'VEC3', componentType: FLOAT, target: 34962, minmax: true }) })) } : {}),
     }
     return { name: mat, primitives: [primitive], ...(names.length ? { weights: names.map(() => 0), extras: { targetNames: names } } : {}) }
   })
@@ -203,7 +206,7 @@ export function buildBoxy({ variant = 'vrm', clips = false } = {}) {
     const pq = parent ? worldRot(parent) : [0, 0, 0, 1]
     const t = qRot(qConj(pq), world.map((c, i) => c - p[i])).map((c) => +(c * unit).toFixed(4))
     const r = qMul(qConj(pq), worldRot(name))
-    const node = { name: mixamo ? `mixamorig:${MIXAMO[name]}` : name, translation: t }
+    const node = { name: mixamo ? `mixamorig:${MIXAMO[name]}` : name, translation: turn(t) }
     if (r[3] < 0.999999) node.rotation = r.map((c) => +c.toFixed(7))
     return node
   })
@@ -212,7 +215,7 @@ export function buildBoxy({ variant = 'vrm', clips = false } = {}) {
     const n = nodes[boneIndex[parent]]
     ;(n.children ??= []).push(i)
   })
-  const ibm = new Float32Array(BONES.flatMap(([name, , p]) => inverseRigid(worldRot(name), p, unit)))
+  const ibm = new Float32Array(BONES.flatMap(([name, , p]) => inverseRigid(worldRot(name), turn(p), unit)))
   const IBM = add(ibm, { type: 'MAT4', componentType: FLOAT })
   const meshNode = {}
   MATERIAL_NAMES.forEach((name, i) => { meshNode[name] = nodes.length; nodes.push({ name, mesh: i, skin: 0 }) })
@@ -254,7 +257,7 @@ export function buildBoxy({ variant = 'vrm', clips = false } = {}) {
   const spring = { hitRadius: 0.02, stiffness: 0.5, gravityPower: 0.05, gravityDir: [0, -1, 0], dragForce: 0.25 }
   const json = {
     asset: { version: '2.0', generator: 'LATCH scripts/make-avatar-demo.mjs' },
-    ...(mixamo ? {} : { extensionsUsed: ['VRMC_vrm', 'VRMC_springBone'] }),
+    ...(mixamo ? {} : { extensionsUsed: vrm0 ? ['VRM'] : ['VRMC_vrm', 'VRMC_springBone'] }),
     scene: 0,
     scenes: [{ name: 'Boxy', nodes: [ROOT] }],
     nodes,
@@ -262,7 +265,27 @@ export function buildBoxy({ variant = 'vrm', clips = false } = {}) {
     skins: [{ name: 'Boxy', joints: BONES.map((_, i) => i), inverseBindMatrices: IBM, skeleton: boneIndex.hips }],
     ...(animations.length ? { animations } : {}),
     materials: MATERIAL_NAMES.map((name) => ({ name, pbrMetallicRoughness: { baseColorFactor: [...MATERIALS[name], 1], metallicFactor: 0, roughnessFactor: 0.75 } })),
-    extensions: mixamo ? undefined : {
+    extensions: mixamo ? undefined : vrm0 ? {
+      VRM: {
+        exporterVersion: 'LATCH scripts/avatar-glb.mjs',
+        specVersion: '0.0',
+        meta: {
+          title: 'Boxy', version: '1', author: 'LATCH', contactInformation: '', reference: '',
+          allowedUserName: 'Everyone', violentUssageName: 'Disallow', sexualUssageName: 'Disallow',
+          commercialUssageName: 'Allow', otherPermissionUrl: '', licenseName: 'CC0', otherLicenseUrl: '',
+        },
+        humanoid: { humanBones: HUMAN.map((bone) => ({ bone, node: boneIndex[bone], useDefaultValues: true })) },
+        blendShapeMaster: {
+          blendShapeGroups: [
+            ['Joy', 'joy', [['Mouth', 1]]], ['A', 'a', [['Mouth', 0]]], ['U', 'u', [['Mouth', 2]]], ['E', 'e', [['Mouth', 3]]],
+            ['Blink', 'blink', [['Eyes', 0]]], ['Blink_L', 'blink_l', [['Eyes', 1]]], ['Blink_R', 'blink_r', [['Eyes', 2]]],
+          ].map(([name, presetName, binds]) => ({ name, presetName, binds: binds.map(([mesh, index]) => ({ mesh: MATERIAL_NAMES.indexOf(mesh), index, weight: 100 })), materialValues: [] })),
+        },
+        firstPerson: { firstPersonBone: boneIndex.head, firstPersonBoneOffset: { x: 0, y: 0.06, z: 0 }, meshAnnotations: [], lookAtTypeName: 'Bone' },
+        secondaryAnimation: { boneGroups: [], colliderGroups: [] },
+        materialProperties: [],
+      },
+    } : {
       VRMC_vrm: {
         specVersion: '1.0',
         meta: {
