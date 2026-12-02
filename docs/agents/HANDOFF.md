@@ -6,6 +6,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (noon): subflow instance parameters
+
+- **0e887fd, spec phase 6.** Each Number/String/Boolean input port is a `_dynamicControls` entry on
+  every Subflow/Replicator node (id = port id; `subflowParamControls` in `stores/flows.ts`, default =
+  the subflow's Default). `expandGraph` gives each Subflow Input copy `_instanceValue`; the executor
+  takes wire → instance value → Default. Unset changes nothing for old flows (no migration). Default
+  is in `subflowPortsSignature` now. `subflowDefault` → `utils/subflowDefault.ts` (leaf; the store
+  imports it).
+- BaseNode: **a control with a same-id input port hides while that port is wired** (all nodes; June
+  audit P2). PropertiesPanel shows `_dynamicControls` (Shader uniforms too).
+- Verified in the app: two instances → 11 / 42; live edit → 100; wired Constant wins (8) and hides it.
+- **For the maintainer:** presets and scenes don't capture these: `presetValues`/`safeSceneRow`
+  (the R1 import guard) only know a type's static controls; widening them to node-declared controls
+  is a security call.
+- **Next:** WebMCP phase 4 (`plans/WEBMCP_PLAN.md`): highlight agent changes, flow-dependent tools.
+
 ## 2026-12-04 (late morning): subflows in the palette; filter curves
 
 - Subflow **navigation (spec phase 3) had already shipped in 1.9.0** (`SubflowBreadcrumb.vue`, Back,
