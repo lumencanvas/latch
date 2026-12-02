@@ -38,6 +38,10 @@
   capture), VMD (MikuMikuDance), VRMA (VRM animation), FBX and GLB (Mixamo and the like), or the
   avatar's own clips; Clip, Speed, Loop, Crossfade, Travel. New example **Boxy Waves** with a wave made
   for LATCH. Clip Player now says to use Motion when given an avatar. 385 nodes.
+- **New node: Body → Avatar.** Your body moves an avatar from the webcam (Pose's world
+  landmarks): torso, head, arms and legs, mirrored like a reflection, with what the camera can't see
+  left as it is. Our own solver, chosen over kalidokit in a measured spike. **Mirror Me** now copies
+  your body as well as your face. 386 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

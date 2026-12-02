@@ -33,7 +33,13 @@ export function makeSkeletonAvatar(): TestAvatar {
   for (const [side, s] of [['left', 1], ['right', -1]] as const) {
     const upper = bone(`${side}UpperArm`, chest, 0.2 * s, 0.19)
     const lower = bone(`${side}LowerArm`, upper, 0.26 * s, 0)
-    bone(`${side}Hand`, lower, 0.24 * s, 0)
+    const hand = bone(`${side}Hand`, lower, 0.24 * s, 0)
+    bone(`${side}MiddleProximal`, hand, 0.08 * s, 0) // the middle finger's base: the hand's direction
+    const thigh = bone(`${side}UpperLeg`, hips, 0.1 * s, -0.04)
+    const shin = bone(`${side}LowerLeg`, thigh, 0, -0.4)
+    const foot = bone(`${side}Foot`, shin, 0, -0.4)
+    const toes = bone(`${side}Toes`, foot, 0, -0.05)
+    toes.position.z = 0.12
   }
   root.updateMatrixWorld(true)
   const exprs = new Map<string, number>()

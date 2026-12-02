@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 385 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 386 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
+- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -9322,6 +9322,29 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
   - Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
   - A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
   - Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.
+
+### `avatar-pose` (Body → Avatar)
+
+Moves an avatar with your body from a webcam: wire a Webcam into Pose, its World Landmarks in here, and an Avatar into Avatar. Your torso, head, arms and legs drive its skeleton; Mirror makes it move like your reflection. What the camera can't see (your legs at a desk) stays as it is, and when you step away it eases back to rest.
+
+- Inputs:
+  - `object` object3d: From an Avatar
+  - `worldLandmarks` data: From Pose
+- Outputs:
+  - `object` object3d: The same avatar, posed: on to Alive, Face → Avatar or Scene 3D
+  - `detected` boolean: A body is being followed
+- Controls:
+  - `mirror` (toggle; default `true`): Move like your reflection: turn off if it lifts the wrong arm
+  - `torso` (toggle; default `true`)
+  - `head` (toggle; default `true`): Turn off when a Face → Avatar after it turns the head
+  - `arms` (toggle; default `true`)
+  - `legs` (toggle; default `true`): Legs out of view (sitting at a desk) stay as they are either way
+  - `minVisibility` (slider; default `0.5`; 0 to 1): How sure Pose must be of a point before it moves a bone
+  - `smoothing` (slider; default `0.5`; 0 to 0.95): Steadier but slower: 0 follows every jitter
+- Tips:
+  - Put it right after the Avatar. Alive after it (Arms down off) adds breathing and blinking; Face → Avatar adds your expressions.
+  - With Face → Avatar too, turn Head off here and let the face turn the head: it reads the head more finely.
+  - Raise Min visibility if limbs flicker when you're half out of frame; raise Smoothing for steadier movement.
 
 ### `avatar-presence` (Alive)
 

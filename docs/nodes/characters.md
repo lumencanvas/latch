@@ -143,6 +143,57 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 
 ---
 
+## Body → Avatar
+
+A tracked body moves an avatar: torso, head, arms and legs from Pose
+
+### Info
+
+Moves an avatar with your body from a webcam: wire a Webcam into Pose, its World Landmarks in here, and an Avatar into Avatar. Your torso, head, arms and legs drive its skeleton; Mirror makes it move like your reflection. What the camera can't see (your legs at a desk) stays as it is, and when you step away it eases back to rest.
+
+**Tips:**
+- Put it right after the Avatar. Alive after it (Arms down off) adds breathing and blinking; Face → Avatar adds your expressions.
+- With Face → Avatar too, turn Head off here and let the face turn the head: it reads the head more finely.
+- Raise Min visibility if limbs flicker when you're half out of frame; raise Smoothing for steadier movement.
+
+**Works well with:** [Pose Estimation](./ai.md#pose-estimation), [Avatar](#avatar), [Face → Avatar](#face--avatar), [Alive](#alive), [Webcam](./inputs.md#webcam)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `avatar-pose` |
+| **Icon** | `person-standing` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | body tracking, pose, mocap, motion capture, vtuber, puppet, avatar, character, mediapipe, skeleton, mirror |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar |
+| `worldLandmarks` | `data` | World Landmarks: From Pose |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar, posed: on to Alive, Face → Avatar or Scene 3D |
+| `detected` | `boolean` | Tracking: A body is being followed |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mirror` | `toggle` | `true` |  | Mirror: Move like your reflection: turn off if it lifts the wrong arm |
+| `torso` | `toggle` | `true` |  | Torso |
+| `head` | `toggle` | `true` |  | Head: Turn off when a Face → Avatar after it turns the head |
+| `arms` | `toggle` | `true` |  | Arms |
+| `legs` | `toggle` | `true` |  | Legs: Legs out of view (sitting at a desk) stay as they are either way |
+| `minVisibility` | `slider` | `0.5` | 0 – 1, step 0.05 | Min visibility: How sure Pose must be of a point before it moves a bone |
+| `smoothing` | `slider` | `0.5` | 0 – 0.95, step 0.05 | Smoothing: Steadier but slower: 0 follows every jitter |
+
+---
+
 ## Face → Avatar
 
 A tracked face drives an avatar: its expressions, blinks, mouth and head turn
