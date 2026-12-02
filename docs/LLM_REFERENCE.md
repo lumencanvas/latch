@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 383 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 384 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
+- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -9263,6 +9263,30 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
   - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
   - Wire Clips into a Clip Player to play the animations that came in the file.
   - For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.
+
+### `avatar-face` (Face → Avatar)
+
+Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, its Blendshapes and Head Rotation into this, and an Avatar into Avatar. Your smile, frown, raised brows, blinks, winks and mouth shapes become the avatar's expressions, and your head turns its head. Mirror makes it move like your reflection. Perfect Sync drives avatars that carry all 52 ARKit face shapes one by one, for the finest detail. Smoothing steadies the tracking; when your face leaves the camera, it eases back to rest.
+
+- Inputs:
+  - `object` object3d: From an Avatar (or Alive)
+  - `blendshapes` data: From Face Mesh
+  - `headRotation` data: From Face Mesh
+- Outputs:
+  - `object` object3d: The same avatar: on to Scene 3D
+  - `detected` boolean: A face is being followed
+- Controls:
+  - `face` (toggle; default `true`): Smiles, brows, blinks, mouth and eyes
+  - `perfectSync` (toggle; default `false`): For avatars with all 52 ARKit shapes: drive them one by one instead of the VRM expressions
+  - `head` (toggle; default `true`)
+  - `turn` (slider; default `1`; 0 to 1.5): How far the head follows yours
+  - `mirror` (toggle; default `true`): Move like your reflection: turn off if it turns and winks the other way
+  - `flipPitch` (toggle; default `false`): If it looks up when you look down
+  - `smoothing` (slider; default `0.5`; 0 to 0.95): Steadier but slower: 0 follows every jitter
+- Tips:
+  - With Alive before it, turn Alive's Blink off: your own blinks come through here.
+  - Lip Sync after it moves the mouth with your voice instead, which reads better than a camera at a distance.
+  - If the avatar turns or winks the opposite way, toggle Mirror; if it nods the wrong way, Flip up/down.
 
 ### `avatar-presence` (Alive)
 

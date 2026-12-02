@@ -23,6 +23,10 @@
   model or a light turns its front, an avatar turns its head within a person's limits. Reach puts an
   avatar's hand on a point or an object, elbow bending as an arm does, with a Weight to ease it in.
   Both add to the pose (a clip, Alive) instead of replacing it. 383 nodes.
+- **New node: Face → Avatar.** Puppet an avatar with your face, VTuber style: Face Mesh's
+  blendshapes become its expressions (smiles, brows, winks, mouth shapes, solved together into the
+  VRM presets, or passed through one by one for Perfect Sync avatars) and your head turns its head.
+  Mirror, smoothing, and an easy return to rest when your face leaves the camera. 384 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

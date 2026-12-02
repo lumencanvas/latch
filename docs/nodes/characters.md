@@ -143,6 +143,58 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 
 ---
 
+## Face → Avatar
+
+A tracked face drives an avatar: its expressions, blinks, mouth and head turn
+
+### Info
+
+Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, its Blendshapes and Head Rotation into this, and an Avatar into Avatar. Your smile, frown, raised brows, blinks, winks and mouth shapes become the avatar's expressions, and your head turns its head. Mirror makes it move like your reflection. Perfect Sync drives avatars that carry all 52 ARKit face shapes one by one, for the finest detail. Smoothing steadies the tracking; when your face leaves the camera, it eases back to rest.
+
+**Tips:**
+- With Alive before it, turn Alive's Blink off: your own blinks come through here.
+- Lip Sync after it moves the mouth with your voice instead, which reads better than a camera at a distance.
+- If the avatar turns or winks the opposite way, toggle Mirror; if it nods the wrong way, Flip up/down.
+
+**Works well with:** [Face Mesh](./ai.md#face-mesh), [Avatar](#avatar), [Alive](#alive), [Lip Sync](#lip-sync), [Webcam](./inputs.md#webcam)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `avatar-face` |
+| **Icon** | `smile` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | face tracking, vtuber, avatar, puppet, blendshapes, arkit, perfect sync, expressions, head tracking, mirror, character, mediapipe |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar (or Alive) |
+| `blendshapes` | `data` | Blendshapes: From Face Mesh |
+| `headRotation` | `data` | Head Rotation: From Face Mesh |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
+| `detected` | `boolean` | Tracking: A face is being followed |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `face` | `toggle` | `true` |  | Expressions: Smiles, brows, blinks, mouth and eyes |
+| `perfectSync` | `toggle` | `false` |  | Perfect Sync: For avatars with all 52 ARKit shapes: drive them one by one instead of the VRM expressions |
+| `head` | `toggle` | `true` |  | Head turn |
+| `turn` | `slider` | `1` | 0 – 1.5, step 0.05 | Turn amount: How far the head follows yours |
+| `mirror` | `toggle` | `true` |  | Mirror: Move like your reflection: turn off if it turns and winks the other way |
+| `flipPitch` | `toggle` | `false` |  | Flip up/down: If it looks up when you look down |
+| `smoothing` | `slider` | `0.5` | 0 – 0.95, step 0.05 | Smoothing: Steadier but slower: 0 follows every jitter |
+
+---
+
 ## Lip Sync
 
 Moves an avatar's mouth with a voice: the exact mouth of a bellows voice, or any sound by its level
