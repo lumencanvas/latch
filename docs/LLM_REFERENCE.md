@@ -1806,7 +1806,7 @@ Also listed under `audio` in the palette.
 
 ### `record-video` (Record Video)
 
-Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech; Bellows Speak can) and the emulator's.
+Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech's System voice; its Kokoro voice and Bellows Speak can) and the emulator's.
 
 Also listed under `visual` in the palette.
 
@@ -7336,15 +7336,15 @@ Transcribes audio to text in the browser, with Whisper or Moonshine (pick the mo
   - `progress` number
   - `done` trigger
 - Controls:
-  - `mode` (select; default `manual`; one of `manual` (Manual (on trigger)), `continuous` (Continuous (auto-chunk)), `vad` (VAD (voice detection)), `voice` (Voice (whole utterances, barge-in)))
-  - `detector` (select; default `silero`; one of `silero` (Silero (hears speech, not noise; 2 MB)), `level` (Level (no download)); used when mode = voice)
-  - `bufferDuration` (number; default `5`; 1 to 30)
-  - `vadThreshold` (number; default `0.01`; 0.001 to 0.1)
-  - `vadSilenceDuration` (number; default `500`; 100 to 2000)
-  - `chunkInterval` (number; default `3000`; 1000 to 10000)
+  - `mode` (select; default `manual`; one of `manual` (Manual (on trigger)), `continuous` (Continuous (auto-chunk)), `vad` (VAD (voice detection)), `voice` (Voice (barge-in)))
+  - `detector` (select; default `silero`; one of `silero` (Silero (2 MB)), `level` (Level (no download)); used when mode = voice): Silero hears speech, not music or noise (a 2 MB download); Level needs none
+  - `bufferDuration` (number; default `5`; 1 to 30; used when mode is manual or continuous or vad): How much audio to keep for one transcription
+  - `vadThreshold` (number; default `0.01`; 0.001 to 0.1; used when mode = vad): How loud counts as speech in VAD mode
+  - `vadSilenceDuration` (number; default `500`; 100 to 2000; used when mode is vad or voice): The quiet that ends what someone says
+  - `chunkInterval` (number; default `3000`; 1000 to 10000; used when mode = continuous): How often Continuous mode transcribes
   - `model` (select; default `""`; one of `` (Default — whisper-tiny.en (~150 MB) · slow here (CPU)), `onnx-community/whisper-base.en` (Whisper Base (~145 MB) · slow here (CPU)), `onnx-community/whisper-small.en` (Whisper Small (~480 MB) · slow here (CPU)), `onnx-community/moonshine-tiny-ONNX` (Moonshine Tiny · English, quick (~76 MB) · slow here (CPU)), `onnx-community/moonshine-base-ONNX` (Moonshine Base · English (~155 MB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
-  - Voice mode is the one for conversations: it waits for the end of a sentence (Silence Duration) and ignores clicks, music and noise that the level-based VAD mode would hear.
+  - Voice mode is the one for conversations: it waits for the end of a sentence (Pause) and ignores clicks, music and noise that the level-based VAD mode would hear.
   - Speech Start pulses as soon as someone starts talking: use it to show the character listening.
   - Increase the buffer duration in continuous mode to get longer, more coherent transcription chunks.
   - Use headphones or a microphone with echo cancellation, so the voice coming from the speakers is not heard as a person.
@@ -7410,7 +7410,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
 - Controls:
   - `text` (text; default `""`)
   - `autoSpeak` (toggle; default `false`)
-  - `engine` (select; default `system`; one of `system` (System voice (offline, no download)), `kokoro` (Kokoro (natural; 92 MB, opt in)))
+  - `engine` (select; default `system`; one of `system` (System voice), `kokoro` (Kokoro (92 MB))): The system voice is offline with no download, but recordings can't hear it; Kokoro is natural-sounding, plays through the master and is opt in (92 MB, once)
   - `voice` (text; default `""`; used when engine = system)
   - `kokoroVoice` (select; default `af_heart`; one of `af_heart` (Heart (US, female)), `af_bella` (Bella (US, female)), `af_nicole` (Nicole (US, female, soft)), `af_aoede` (Aoede (US, female)), `af_kore` (Kore (US, female)), `af_sarah` (Sarah (US, female)), `am_fenrir` (Fenrir (US, male)), `am_michael` (Michael (US, male)), `am_puck` (Puck (US, male)), `bf_emma` (Emma (UK, female)), `bf_isabella` (Isabella (UK, female)), `bm_george` (George (UK, male)), `bm_fable` (Fable (UK, male)); used when engine = kokoro)
   - `rate` (slider; default `1`; 0.1 to 2)
@@ -9408,7 +9408,7 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
   - `fade` (number; default `0.3`; 0 to 5): Blend time when the clip changes
   - `travel` (toggle; default `false`): Let the hips move across the floor as in the file; off keeps it on its spot
 - Tips:
-  - To try it, set the URL to /samples/wave.bvh: a wave made for LATCH.
+  - To try it, pick the Wave sample in File, or put the Robot sample in Avatar and leave File empty: it has 21 moves of its own (Clip: Dance, Walk, Idle…).
   - Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
   - A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
   - Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.

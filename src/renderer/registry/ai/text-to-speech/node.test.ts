@@ -77,6 +77,22 @@ describe('Text to Speech', () => {
     expect(h.speak).not.toHaveBeenCalled()
   })
 
+describe('Text to Speech buttons', () => {
+  it('Speak and Stop on the node do what the Speak and Stop inputs do', async () => {
+    const controls = { text: 'from the button' }
+    await spec.actions!.speak('b1')
+    await runNode(spec, { nodeId: 'b1', inputs: {}, controls })
+    expect(h.speak).toHaveBeenCalledTimes(1)
+    await runNode(spec, { nodeId: 'b1', inputs: {}, controls })
+    expect(h.speak).toHaveBeenCalledTimes(1) // one press, one sentence
+    h.cancel.mockClear()
+    await spec.actions!.stop('b1')
+    const out = await runNode(spec, { nodeId: 'b1', inputs: {}, controls })
+    expect(h.cancel).toHaveBeenCalledTimes(1)
+    expect(out.get('speaking')).toBe(false)
+  })
+})
+
 describe('Text to Speech with Kokoro', () => {
   const kokoro = { text: 'hello there', engine: 'kokoro', kokoroVoice: 'bm_george', rate: 1.1, volume: 0.5 }
 

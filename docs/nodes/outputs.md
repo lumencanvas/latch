@@ -343,7 +343,7 @@ Records the output (or a wired texture) and the sound to a video file or a PNG s
 
 ### Info
 
-Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech; Bellows Speak can) and the emulator's.
+Records what LATCH shows to a file. With nothing wired it records the output that drew last, with all of LATCH's sound; wire Texture or Audio to record something else. Video picks the best format the browser records (WebM in Chrome and Firefox, MP4 in Safari). PNG sequence saves every frame losslessly: click Record to choose a folder, or frames go into a zip. A take ends with Stop, the Stop trigger, stopping the flow, or deleting the node, and is saved then. Two sounds can't be recorded: the browser's built-in speech (Text to Speech's System voice; its Kokoro voice and Bellows Speak can) and the emulator's.
 
 **Tips:**
 - For one-click recording without wiring, use the Record button under Main Output instead.

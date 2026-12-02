@@ -998,7 +998,9 @@ function onLabelKeydown(e: KeyboardEvent) {
   padding-top: 0;
 }
 
-/* For collapsed nodes - show only header */
+/* For collapsed nodes - show only header. The port-count min-height on .base-node is for the
+   expanded body: collapsed, the handles stack on the header, so it would leave an empty box. */
+.base-node.collapsed,
 .base-node.collapsed .node-content {
   min-height: auto;
 }

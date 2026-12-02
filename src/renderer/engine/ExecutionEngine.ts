@@ -1,4 +1,5 @@
 import type { Node, Edge } from '@vue-flow/core'
+import { takePress } from './nodePresses'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
@@ -179,7 +180,10 @@ export function createExecutionContext(
       return fallback
     },
     trig(id) {
-      return risingEdge(data.nodeId, id, read(id))
+      // The input's rising edge, or a press of the node's button of the same name (nodePresses).
+      // Both are read every frame, so the edge state stays current while a button is used.
+      const edge = risingEdge(data.nodeId, id, read(id))
+      return takePress(data.nodeId, id) || edge
     },
     level(id) {
       return isHigh(read(id))

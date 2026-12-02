@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { useRuntimeStore } from '@/stores/runtime'
+import { useUIStore } from '@/stores/ui'
 import type { NodeDefinition, UISchema } from '@/stores/nodes'
 import NodeView from '@/components/controls/NodeView.vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
@@ -279,5 +280,25 @@ describe('NodeView (Tier A interpreter)', () => {
       global: { stubs: { RotaryKnob: true, AssetPickerControl: true, ConnectionSelect: true, XYPad: true } },
     })
     expect(w.findComponent(XYPad).props('modelValue')).toEqual({ x: 0.42, y: 0 })
+  })
+
+  it('shows a row only on the surfaces it names: the face stays lean, Properties has it all', () => {
+    const ui: UISchema = { rows: [{ widgets: [{ type: 'slider', bind: 'amount', label: 'Amount' }] }, { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'gain', label: 'Gain' }] }] }
+    expect(mountView(ui, {}, 'node').findAll('.nv-widget')).toHaveLength(1)
+    expect(mountView(ui, {}, 'panel').findAll('.nv-widget')).toHaveLength(2)
+  })
+
+  it('lets a control be exposed to the Control Panel from Properties, not from the node face', async () => {
+    const ui: UISchema = { rows: [{ widgets: [{ type: 'slider', bind: 'amount', label: 'Amount' }, { type: 'readout', bind: 'out', source: 'output', label: 'Out' }] }] }
+    expect(mountView(ui, {}, 'node').find('.nv-expose').exists()).toBe(false)
+    const w = mountView(ui, {}, 'panel')
+    const buttons = w.findAll('.nv-expose')
+    expect(buttons).toHaveLength(1) // not on the readout
+    await buttons[0].trigger('click')
+    const store = useUIStore()
+    expect(store.isControlExposed('n1', 'amount')).toBe(true)
+    expect(w.find('.nv-expose').classes()).toContain('active')
+    await w.find('.nv-expose').trigger('click')
+    expect(store.isControlExposed('n1', 'amount')).toBe(false)
   })
 })

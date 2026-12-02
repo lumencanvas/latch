@@ -1,6 +1,8 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { llmExecutor } from '@/engine/executors/webllm'
+import { press } from '@/engine/nodePresses'
+import { webLLMService } from '@/services/ai/WebLLMService'
 import { deriveWebllmCatalog } from '../../../services/ai/models/webllm/derive'
 
 /**
@@ -54,6 +56,16 @@ export const llmNode: NodeDefinition = {
     { id: 'maxTokens', type: 'number', label: 'Max Tokens', default: 512, props: { min: 16, max: 4096 } },
     { id: 'temperature', type: 'slider', label: 'Temperature', default: 0.7, props: { min: 0, max: 2, step: 0.1 } },
   ],
+  ui: {
+    rows: [
+      { widgets: [{ type: 'button', bind: 'generate', label: 'Generate' }, { type: 'button', bind: 'stop', label: 'Stop' }] },
+      { widgets: [{ type: 'select', bind: 'model', label: 'Model' }] },
+      { widgets: [{ type: 'text', bind: 'prompt', label: 'Prompt' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'system', label: 'System prompt' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'maxTokens', label: 'Max tokens' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'slider', bind: 'temperature', label: 'Temperature' }] },
+    ],
+  },
   tags: ['llm', 'language model', 'chat', 'webllm', 'gpt', 'generate', 'ai'],
   info: {
     overview:
@@ -67,4 +79,11 @@ export const llmNode: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition: llmNode, executor: llmExecutor })
+export default defineNode({
+  definition: llmNode,
+  executor: llmExecutor,
+  actions: {
+    generate: (nodeId) => press(nodeId, 'trigger'),
+    stop: (nodeId) => webLLMService.interrupt(nodeId),
+  },
+})

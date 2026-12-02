@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { Search, Upload, Image, Video, Music, Layers, Gamepad2, Sparkles, Plus } from 'lucide-vue-next'
+import { Search, Upload, Image, Video, Music, Layers, FileBox, Sparkles, Plus } from 'lucide-vue-next'
 import { SAMPLES, formatBytes, type Sample } from '@/services/assets/samples'
 import { useAssetsStore, type AssetFilter } from '@/stores/assets'
 import AssetCard from './AssetCard.vue'
@@ -16,7 +16,8 @@ const filterTabs: { id: AssetFilter; label: string; icon: typeof Layers }[] = [
   { id: 'image', label: 'Images', icon: Image },
   { id: 'video', label: 'Video', icon: Video },
   { id: 'audio', label: 'Audio', icon: Music },
-  { id: 'rom', label: 'ROMs', icon: Gamepad2 },
+  // Every file that isn't an image, video or sound: models, motions, MIDI, LUTs, ROMs…
+  { id: 'rom', label: 'Files', icon: FileBox },
 ]
 
 // Samples (S1): listed here, downloaded only when added (or when a node first uses one).

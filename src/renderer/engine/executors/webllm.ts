@@ -5,6 +5,7 @@
  */
 import type { ExecutionContext, NodeExecutorFn } from '../ExecutionEngine'
 import { defineNodeState, defineLifecycle } from '../nodeState'
+import { takePress } from '../nodePresses'
 import { webLLMService } from '../../services/ai/WebLLMService'
 // The default model is the head of the curated order list (a dependency-free leaf) — NOT
 // `DEFAULT_WEBLLM_MODEL` from registry/ai/llm/node.ts, which imports THIS module for its
@@ -36,7 +37,7 @@ defineLifecycle({
 export const llmExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const pressed = Boolean(ctx.inputs.get('trigger'))
   const prevPressed = llmTriggerPrev.get(ctx.nodeId) ?? false
-  if (pressed && !prevPressed) {
+  if ((pressed && !prevPressed) || takePress(ctx.nodeId, 'trigger')) {
     const prompt = String(ctx.inputs.get('prompt') ?? ctx.controls.get('prompt') ?? '')
     const system = String(ctx.inputs.get('system') ?? ctx.controls.get('system') ?? '')
     const model = (ctx.controls.get('model') as string) || DEFAULT_WEBLLM_MODEL

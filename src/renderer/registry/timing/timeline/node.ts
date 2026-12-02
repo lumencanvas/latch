@@ -1,5 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
-import type { NodeDefinition, ControlDefinition } from '@/stores/nodes'
+import type { NodeDefinition, ControlDefinition, UIRow } from '@/stores/nodes'
+import { press } from '@/engine/nodePresses'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
@@ -17,6 +18,8 @@ export const timelineClocks = defineNodeState<Clock>({ label: 'timeline' })
 
 const SHOWN: Record<number, string[]> = { 1: ['1', '2', '3', '4'], 2: ['2', '3', '4'], 3: ['3', '4'], 4: ['4'] }
 const trackControls: ControlDefinition[] = []
+/** The node's face: each shown track's curve; its Min and Max are in Properties. */
+const trackRows: UIRow[] = []
 const defaults: CurvePoint[][] = [[[0, 0], [1, 1]], [[0, 0], [0.5, 1], [1, 0]], [[0, 1], [1, 0]], [[0, 0], [0.25, 1], [0.75, 1], [1, 0]]]
 for (let i = 1; i <= MAX_TRACKS; i++) {
   const when = { tracks: { in: SHOWN[i] } }
@@ -24,6 +27,10 @@ for (let i = 1; i <= MAX_TRACKS; i++) {
     { id: `curve${i}`, type: 'curve', label: `Track ${i}`, default: defaults[i - 1], description: 'Across is time, start to end; up is the value, Min to Max', when },
     { id: `min${i}`, type: 'number', label: `Track ${i} min`, default: 0, when, props: { step: 0.01 } },
     { id: `max${i}`, type: 'number', label: `Track ${i} max`, default: 1, when, props: { step: 0.01 } },
+  )
+  trackRows.push(
+    { when, widgets: [{ type: 'curve', bind: `curve${i}`, label: `Track ${i}` }] },
+    { when, surfaces: ['panel'], widgets: [{ type: 'number', bind: `min${i}`, label: `Track ${i} min` }, { type: 'number', bind: `max${i}`, label: `Track ${i} max` }] },
   )
 }
 
@@ -64,6 +71,18 @@ const definition: NodeDefinition = {
     },
     ...trackControls,
   ],
+  // Every shown track's curve on the face (the auto layout cut off after eight controls, hiding
+  // Track 2 behind "more in properties"); Min and Max in Properties.
+  ui: {
+    rows: [
+      { widgets: [{ type: 'button', bind: 'play', label: 'Play' }, { type: 'button', bind: 'stop', label: 'Stop' }, { type: 'button', bind: 'restart', label: 'Restart' }] },
+      { widgets: [{ type: 'number', bind: 'duration', label: 'Length (s)' }, { type: 'select', bind: 'tracks', label: 'Tracks' }] },
+      { widgets: [{ type: 'toggle', bind: 'loop', label: 'Loop' }] },
+      { widgets: [{ type: 'toggle', bind: 'autoPlay', label: 'Play on start' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'speed', label: 'Speed' }] },
+      ...trackRows,
+    ],
+  },
   tags: ['timeline', 'keyframes', 'automation', 'curve', 'envelope', 'sequence', 'cue', 'fade', 'animation', 'tween', 'score', 'show control'],
   info: {
     overview:
@@ -130,4 +149,12 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return out
 }
 
-export default defineNode({ definition, executor })
+export default defineNode({
+  definition,
+  executor,
+  actions: {
+    play: (nodeId) => press(nodeId, 'play'),
+    stop: (nodeId) => press(nodeId, 'stop'),
+    restart: (nodeId) => press(nodeId, 'restart'),
+  },
+})

@@ -142,6 +142,11 @@ export interface UIWidget {
 export interface UIRow {
   label?: string
   when?: WhenSchema
+  /**
+   * The surfaces this row shows on (default both): `['panel']` keeps a setting off the node's face
+   * but in the Properties panel, as auto-layout nodes do past their inline limit.
+   */
+  surfaces?: Surface[]
   widgets: UIWidget[]
   /** Lay the widgets side by side (wrapping when narrow), e.g. a mixer channel strip. */
   inline?: boolean

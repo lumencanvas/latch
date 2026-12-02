@@ -244,7 +244,7 @@ const definition: NodeDefinition = {
     { id: 'parts', type: 'array', label: 'Parts', description: 'Its wardrobe parts (hair, top, shoes…), by name' },
   ],
   controls: [
-    { id: 'file', type: 'asset-picker', label: 'Model file', default: null, description: 'A .vrm, .glb or .fbx from your library, or a sample', props: { assetType: 'all', samples: 'avatar' } },
+    { id: 'file', type: 'asset-picker', label: 'File', default: null, description: 'A .vrm, .glb or .fbx from your library, or a sample', props: { assetType: 'all', samples: 'avatar' } },
     { id: 'url', type: 'text', label: 'or URL', default: '', description: 'A model on the web (used instead of the file)', props: { placeholder: 'https://…/character.vrm' } },
     {
       id: 'expression', type: 'select', label: 'Expression', default: 'neutral',
@@ -255,7 +255,7 @@ const definition: NodeDefinition = {
   ],
   ui: {
     rows: [
-      { widgets: [{ type: 'asset', bind: 'file', label: 'Model file', props: { assetType: 'all' } }] },
+      { widgets: [{ type: 'asset', bind: 'file', label: 'File', props: { assetType: 'all' } }] },
       { widgets: [{ type: 'text', bind: 'url', label: 'or URL' }] },
       { widgets: [{ type: 'select', bind: 'expression', label: 'Expression' }] },
       { widgets: [{ type: 'slider', bind: 'amount', label: 'Amount' }] },

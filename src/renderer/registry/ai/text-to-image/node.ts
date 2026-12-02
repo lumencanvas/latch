@@ -6,6 +6,7 @@ import { aiInference } from '@/services/ai/AIInference'
 import { reportModelNeed, clearModelNeed } from '@/services/ai/modelNeeds'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import type * as THREE from 'three'
+import { press, takePress } from '@/engine/nodePresses'
 
 /**
  * Text to Image (parity 7.1, with M1's Janus-Pro): a prompt becomes a 384×384 picture, made in the
@@ -56,6 +57,14 @@ const definition: NodeDefinition = {
   controls: [
     { id: 'prompt', type: 'text', label: 'Prompt', default: 'a lighthouse on a cliff at dusk, oil painting', props: { multiline: true } },
   ],
+  ui: {
+    rows: [
+      { widgets: [{ type: 'button', bind: 'generate', label: 'Generate' }] },
+      { widgets: [{ type: 'text', bind: 'prompt', label: 'Prompt' }] },
+      { widgets: [{ type: 'select', bind: 'model', label: 'Model' }] },
+      { widgets: [{ type: 'readout', bind: 'error', source: 'output', label: 'Status' }] },
+    ],
+  },
   tags: ['text to image', 'image generation', 'janus', 'janus-pro', 'generate', 'ai art', 'diffusion', 'picture', 'ai'],
   info: {
     overview:
@@ -86,7 +95,7 @@ const executor = (ctx: ExecutionContext) => {
   }
 
   const pressed = Boolean(ctx.inputs.get('trigger'))
-  const rising = pressed && !st.pressed
+  const rising = (pressed && !st.pressed) || takePress(ctx.nodeId, 'trigger')
   st.pressed = pressed
 
   if (!aiInference.isModelLoaded('text-to-image', model)) {
@@ -128,4 +137,9 @@ const executor = (ctx: ExecutionContext) => {
   return emit(st.error)
 }
 
-export default defineNode({ definition, executor, models: [{ task: 'text-to-image' }] })
+export default defineNode({
+  definition,
+  executor,
+  models: [{ task: 'text-to-image' }],
+  actions: { generate: (nodeId) => press(nodeId, 'trigger') },
+})

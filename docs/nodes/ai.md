@@ -1039,7 +1039,7 @@ Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or a
 Transcribes audio to text in the browser, with Whisper or Moonshine (pick the model; Moonshine Tiny is quick enough for live talk). Manual transcribes on a trigger, Continuous in chunks, VAD when the level drops after speech, and Voice transcribes each whole thing someone says, found by Silero voice detection (or the level), and supports barge-in: wire your voice node's Speaking into Talking and Barge In into its Stop, and it stops talking when someone talks over it.
 
 **Tips:**
-- Voice mode is the one for conversations: it waits for the end of a sentence (Silence Duration) and ignores clicks, music and noise that the level-based VAD mode would hear.
+- Voice mode is the one for conversations: it waits for the end of a sentence (Pause) and ignores clicks, music and noise that the level-based VAD mode would hear.
 - Speech Start pulses as soon as someone starts talking: use it to show the character listening.
 - Increase the buffer duration in continuous mode to get longer, more coherent transcription chunks.
 - Use headphones or a microphone with echo cancellation, so the voice coming from the speakers is not heard as a person.
@@ -1081,11 +1081,11 @@ Transcribes audio to text in the browser, with Whisper or Moonshine (pick the mo
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `mode` | `select` | `manual` | `manual`, `continuous`, `vad`, `voice` | Mode |
-| `detector` | `select` | `silero` | `silero`, `level` | Detector Shown when `mode` is `voice`. |
-| `bufferDuration` | `number` | `5` | 1 – 30, step 1 | Buffer Duration (s) |
-| `vadThreshold` | `number` | `0.01` | 0.001 – 0.1, step 0.001 | VAD Threshold |
-| `vadSilenceDuration` | `number` | `500` | 100 – 2000, step 50 | Silence Duration (ms) |
-| `chunkInterval` | `number` | `3000` | 1000 – 10000, step 500 | Chunk Interval (ms) |
+| `detector` | `select` | `silero` | `silero`, `level` | Detector: Silero hears speech, not music or noise (a 2 MB download); Level needs none Shown when `mode` is `voice`. |
+| `bufferDuration` | `number` | `5` | 1 – 30, step 1 | Buffer (s): How much audio to keep for one transcription Shown when `mode` is `manual` or `continuous` or `vad`. |
+| `vadThreshold` | `number` | `0.01` | 0.001 – 0.1, step 0.001 | Level threshold: How loud counts as speech in VAD mode Shown when `mode` is `vad`. |
+| `vadSilenceDuration` | `number` | `500` | 100 – 2000, step 50 | Pause (ms): The quiet that ends what someone says Shown when `mode` is `vad` or `voice`. |
+| `chunkInterval` | `number` | `3000` | 1000 – 10000, step 500 | Chunk (ms): How often Continuous mode transcribes Shown when `mode` is `continuous`. |
 | `model` | `select` | `""` | ``, `onnx-community/whisper-base.en`, `onnx-community/whisper-small.en`, `onnx-community/moonshine-tiny-ONNX`, `onnx-community/moonshine-base-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
 
 <!-- notes: speech-recognition -->
@@ -1304,7 +1304,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
 |---------|------|---------|-----------------|-------------|
 | `text` | `text` | `""` |  | Text |
 | `autoSpeak` | `toggle` | `false` |  | Auto Speak |
-| `engine` | `select` | `system` | `system`, `kokoro` | Engine |
+| `engine` | `select` | `system` | `system`, `kokoro` | Engine: The system voice is offline with no download, but recordings can't hear it; Kokoro is natural-sounding, plays through the master and is opt in (92 MB, once) |
 | `voice` | `text` | `""` |  | Voice (name match) Shown when `engine` is `system`. |
 | `kokoroVoice` | `select` | `af_heart` | `af_heart`, `af_bella`, `af_nicole`, `af_aoede`, `af_kore`, `af_sarah`, `am_fenrir`, `am_michael`, … (13) | Voice Shown when `engine` is `kokoro`. |
 | `rate` | `slider` | `1` | 0.1 – 2, step 0.05 | Rate |

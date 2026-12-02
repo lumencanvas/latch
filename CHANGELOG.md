@@ -71,6 +71,16 @@
   LLM → JSON; Qwen 3.5 0.8B and Gemma 4 E2B in Image Captioning and Vision-Language, where they read
   images. Janus-Pro 1B makes pictures in a **new node, Text to Image** (a prompt to a 384×384
   image on your GPU; about 2.4 GB, once). Janus-Pro 7B has no in-browser build. 389 nodes.
+- **Collapsed nodes are just their header.** A collapsed node kept an empty box as tall as its
+  ports; it now folds to the header, its wires meeting there.
+- **Buttons on nodes that run on a trigger:** Generate and Stop on LLM, LLM → JSON and Text to
+  Image, Speak and Stop on Text to Speech, Play and Stop on Motion, Play, Stop and Restart on
+  Timeline. Each does what wiring a trigger does.
+- Tidier node faces: Speech to Text shows only the settings its mode uses; LLM and LLM → JSON keep
+  their system prompt and limits in Properties; Timeline shows every track's curve (the second was
+  hidden); shorter labels throughout. In Properties, controls of nodes with their own layout can be
+  exposed to the Control Panel again.
+- The asset library's ROMs tab is now Files (models, motions, MIDI, LUTs and ROMs).
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

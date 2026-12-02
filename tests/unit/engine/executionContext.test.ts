@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { makeContext } from '../_helpers/executionContext'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
+import { press } from '@/engine/nodePresses'
 import type { ConnectionCapabilityContext } from '@/engine/connection'
 import type { NodeDefinition } from '@/stores/nodes'
 
@@ -80,6 +81,18 @@ describe('createExecutionContext typed accessors', () => {
       expect(ctx({ g: 1 }, {}, id).trig('g')).toBe(false) // held high
       expect(ctx({ g: 0 }, {}, id).trig('g')).toBe(false) // falling
       expect(ctx({ g: 1 }, {}, id).trig('g')).toBe(true) // rising again
+    })
+
+    it("fires once for a press of the node's button of the same name, and keeps tracking the input", () => {
+      const id = 'trig-press-test-node'
+      press(id, 'play')
+      expect(ctx({}, {}, id).trig('play')).toBe(true) // the button
+      expect(ctx({}, {}, id).trig('play')).toBe(false) // once
+      press(id, 'play')
+      expect(ctx({ play: 1 }, {}, id).trig('play')).toBe(true) // press and edge in one frame: one firing
+      expect(ctx({ play: 1 }, {}, id).trig('play')).toBe(false) // the edge was consumed too
+      press('another-node', 'play')
+      expect(ctx({}, {}, id).trig('play')).toBe(false) // presses are per node
     })
   })
 })

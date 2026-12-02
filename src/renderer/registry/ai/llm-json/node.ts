@@ -8,6 +8,7 @@ import { schemaInstruction } from '@hackbuild/chat'
 // (llm/node brings in the WebLLM service's clean-up: generations dropped on delete, stopped on Stop.)
 import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL } from '../llm/node'
 import { problems, toSchema, type Schema } from './shape'
+import { press, takePress } from '@/engine/nodePresses'
 
 /**
  * LLM → JSON (parity 7.6): a local WebGPU model answers with one JSON object of a given shape, a
@@ -66,6 +67,19 @@ const definition: NodeDefinition = {
     { id: 'maxTokens', type: 'number', label: 'Max Tokens', default: 256, props: { min: 16, max: 4096 } },
     { id: 'temperature', type: 'slider', label: 'Temperature', default: 0.3, props: { min: 0, max: 2, step: 0.1 } },
   ],
+  ui: {
+    rows: [
+      { widgets: [{ type: 'button', bind: 'generate', label: 'Generate' }, { type: 'button', bind: 'stop', label: 'Stop' }] },
+      { widgets: [{ type: 'select', bind: 'model', label: 'Model' }] },
+      { widgets: [{ type: 'text', bind: 'prompt', label: 'Prompt' }] },
+      { widgets: [{ type: 'text', bind: 'shape', label: 'Shape' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'system', label: 'System prompt' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'maxTokens', label: 'Max tokens' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'slider', bind: 'temperature', label: 'Temperature' }] },
+      { widgets: [{ type: 'readout', bind: 'valid', source: 'output', label: 'Valid' }] },
+      { widgets: [{ type: 'readout', bind: 'error', source: 'output', label: 'Error' }] },
+    ],
+  },
   tags: ['llm', 'json', 'structured output', 'schema', 'json schema', 'extract', 'classify', 'webllm', 'ai', 'grammar'],
   info: {
     overview:
@@ -83,7 +97,7 @@ const definition: NodeDefinition = {
 const executor = (ctx: ExecutionContext) => {
   const st = jsonStates.getOrCreate(ctx.nodeId, () => ({ pressed: false, status: 'idle', schema: null, json: null, valid: false, error: '' }))
   const pressed = Boolean(ctx.inputs.get('trigger'))
-  if (pressed && !st.pressed) {
+  if ((pressed && !st.pressed) || takePress(ctx.nodeId, 'trigger')) {
     const prompt = ctx.str('prompt', '')
     const wired = ctx.inputs.get('shape')
     try {
@@ -136,4 +150,11 @@ const executor = (ctx: ExecutionContext) => {
   ])
 }
 
-export default defineNode({ definition, executor })
+export default defineNode({
+  definition,
+  executor,
+  actions: {
+    generate: (nodeId) => press(nodeId, 'trigger'),
+    stop: (nodeId) => webLLMService.interrupt(nodeId),
+  },
+})

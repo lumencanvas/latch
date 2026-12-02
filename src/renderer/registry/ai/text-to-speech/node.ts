@@ -5,6 +5,7 @@ import { textToSpeechService } from '@/services/ai/TextToSpeechService'
 import { KOKORO_NOTICE, KOKORO_VOICES, agreeToKokoro, kokoroAgreed } from '@/services/ai/kokoro'
 import { isNodeDisposed, hasTriggerValue, ttsState } from '../shared'
 import { kokoroFor, kokoroStates } from './kokoroVoice'
+import { press, takePress } from '@/engine/nodePresses'
 
 const definition: NodeDefinition = {
   id: 'text-to-speech',
@@ -32,10 +33,11 @@ const definition: NodeDefinition = {
       type: 'select',
       label: 'Engine',
       default: 'system',
+      description: "The system voice is offline with no download, but recordings can't hear it; Kokoro is natural-sounding, plays through the master and is opt in (92 MB, once)",
       props: {
         options: [
-          { value: 'system', label: "System voice (offline, no download)" },
-          { value: 'kokoro', label: 'Kokoro (natural; 92 MB, opt in)' },
+          { value: 'system', label: 'System voice' },
+          { value: 'kokoro', label: 'Kokoro (92 MB)' },
         ],
       },
     },
@@ -47,6 +49,7 @@ const definition: NodeDefinition = {
   ],
   ui: {
     rows: [
+      { widgets: [{ type: 'button', bind: 'speak', label: 'Speak' }, { type: 'button', bind: 'stop', label: 'Stop' }] },
       { widgets: [{ type: 'text', bind: 'text', label: 'Text' }] },
       { widgets: [{ type: 'select', bind: 'engine', label: 'Engine' }] },
       { widgets: [{ type: 'text', bind: 'voice', label: 'Voice' }], when: { engine: 'system' } },
@@ -93,13 +96,13 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   // Speak on a rising-edge trigger, or (when Auto Speak) whenever text changes.
   const triggerHigh = hasTriggerValue(trigger)
-  const risingTrigger = triggerHigh && !state.lastTriggerHigh
+  const risingTrigger = (triggerHigh && !state.lastTriggerHigh) || takePress(ctx.nodeId, 'trigger')
   state.lastTriggerHigh = triggerHigh
   const shouldSpeak =
     text.trim().length > 0 && (risingTrigger || (autoSpeak && text !== state.lastText))
   // Stop (a barge-in): silence the voice now. Auto Speak doesn't start the same text again.
   const stopHigh = hasTriggerValue(ctx.inputs.get('stop'))
-  const stopped = stopHigh && !state.lastStopHigh
+  const stopped = (stopHigh && !state.lastStopHigh) || takePress(ctx.nodeId, 'stop')
   state.lastStopHigh = stopHigh
   state.lastText = text
 
@@ -171,6 +174,8 @@ export default defineNode({
   definition,
   executor: textToSpeechExecutor,
   actions: {
+    speak: (nodeId) => press(nodeId, 'trigger'),
+    stop: (nodeId) => press(nodeId, 'stop'),
     // The notice is shown, and agreed to, before anything of kokoro-js is fetched.
     allowKokoro: () => {
       if (kokoroAgreed()) return 'Kokoro is allowed in this browser'

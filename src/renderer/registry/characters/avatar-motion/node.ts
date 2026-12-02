@@ -1,4 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
+import { press } from '@/engine/nodePresses'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
@@ -187,11 +188,14 @@ const definition: NodeDefinition = {
   ],
   ui: {
     rows: [
-      { widgets: [{ type: 'asset', bind: 'file', label: 'Motion file', props: { assetType: 'all' } }] },
+      { widgets: [{ type: 'button', bind: 'play', label: 'Play' }, { type: 'button', bind: 'stop', label: 'Stop' }] },
+      { widgets: [{ type: 'asset', bind: 'file', label: 'File', props: { assetType: 'all' } }] },
       { widgets: [{ type: 'text', bind: 'url', label: 'or URL' }] },
       { widgets: [{ type: 'text', bind: 'clip', label: 'Clip' }] },
       { widgets: [{ type: 'number', bind: 'speed', label: 'Speed' }] },
-      { inline: true, widgets: [{ type: 'toggle', bind: 'loop', label: 'Loop' }, { type: 'toggle', bind: 'autoPlay', label: 'Play on start' }, { type: 'toggle', bind: 'travel', label: 'Travel' }] },
+      { widgets: [{ type: 'toggle', bind: 'loop', label: 'Loop' }] },
+      { widgets: [{ type: 'toggle', bind: 'autoPlay', label: 'Play on start' }] },
+      { widgets: [{ type: 'toggle', bind: 'travel', label: 'Travel' }] },
       { widgets: [{ type: 'number', bind: 'fade', label: 'Crossfade (s)' }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],
@@ -201,7 +205,7 @@ const definition: NodeDefinition = {
     overview:
       'Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar\'s own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.',
     tips: [
-      'To try it, set the URL to /samples/wave.bvh: a wave made for LATCH.',
+      'To try it, pick the Wave sample in File, or put the Robot sample in Avatar and leave File empty: it has 21 moves of its own (Clip: Dance, Walk, Idle…).',
       'Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.',
       'A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.',
       'Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.',
@@ -315,4 +319,11 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return out
 }
 
-export default defineNode({ definition, executor })
+export default defineNode({
+  definition,
+  executor,
+  actions: {
+    play: (nodeId) => press(nodeId, 'play'),
+    stop: (nodeId) => press(nodeId, 'stop'),
+  },
+})

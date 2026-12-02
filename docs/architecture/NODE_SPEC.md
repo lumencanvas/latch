@@ -246,10 +246,24 @@ readout). The `type` is a **closed enum** (never a component path or code). **Wi
 currently dispatches:**
 
 - primitives: `slider` · `number` · `toggle` · `select` · `text` · `color`
-- rich: `knob` · `xy` · `eq` · `env` · `wave` · `readout` · `asset` · `connection`
+- rich: `knob` · `xy` · `eq` · `env` · `wave` · `readout` · `asset` · `connection` · `curve` ·
+  `gradient` · `image` · `tracks`
+- `button`: runs one of the node's `actions` (`defineNode({ actions })`); its message shows under it.
 
-`piano`, `gamepad`, `curve`, `gradient`, `image`, `button` are **reserved enum slots with no
-renderer yet** — a node needing one must use the `component` escape hatch.
+`piano` and `gamepad` are **reserved enum slots with no renderer yet**: a node needing one uses the
+`component` escape hatch.
+
+**Rows on one surface.** A row's `surfaces: ['panel']` keeps it off the node's face but in the
+Properties panel (the auto layout does the same past its eight inline controls). Keep the face to
+what's used while playing; put setup (system prompts, token limits, ranges) in the panel. On the
+panel, every widget bound to a control gets the "expose to Control Panel" button, as the auto
+layout's controls do.
+
+**Buttons that fire like a trigger** (Generate, Speak, Play): the action calls
+`press(nodeId, '<input id>')` (`engine/nodePresses.ts`). A node reading that trigger with
+`ctx.trig('<input id>')` fires on the next frame with no other change; a node with its own edge
+detection ORs in `takePress(nodeId, '<input id>')`. Put a node's run buttons first, as Record Video,
+LLM, Text to Speech, Motion and Timeline do.
 
 The **`component` escape hatch** (`component: markRaw(MyNode)` on the definition) is for nodes that
 capture raw input (keyboard/MIDI/gamepad), render a live surface (video/canvas/scope/code

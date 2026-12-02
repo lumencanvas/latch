@@ -106,6 +106,16 @@ describe('LLM → JSON', () => {
     expect(after.get('error')).toMatch(/scene should be one of "day", "night"/)
   })
 
+  it('Generate on the node does what the Generate input does', async () => {
+    h.reply = '{"mood": "calm", "color": "#fff", "speed": 1}'
+    await spec.actions!.generate('j7')
+    await runNode(spec, { nodeId: 'j7', controls: { prompt: 'a pond' } })
+    for (let i = 0; i < 5; i++) await flush()
+    const out = await runNode(spec, { nodeId: 'j7', controls: { prompt: 'a pond' } })
+    expect(h.calls).toHaveLength(1)
+    expect(out.get('valid')).toBe(true)
+  })
+
   it('does not generate with a broken shape or no prompt', async () => {
     const [bad] = await generate('j5', { prompt: 'x', shape: '{"mood": ' })
     expect(bad.get('error')).toMatch(/^Shape: .*valid JSON/)

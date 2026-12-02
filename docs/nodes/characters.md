@@ -135,7 +135,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `file` | `asset-picker` | — |  | Model file: A .vrm, .glb or .fbx from your library, or a sample |
+| `file` | `asset-picker` | — |  | File: A .vrm, .glb or .fbx from your library, or a sample |
 | `url` | `text` | `""` |  | or URL: A model on the web (used instead of the file) |
 | `expression` | `select` | `neutral` | `neutral`, `happy`, `angry`, `sad`, `relaxed`, `surprised`, `blink`, `aa`, … (12) | Expression |
 | `amount` | `slider` | `1` | 0 – 1, step 0.01 | Amount |
@@ -360,7 +360,7 @@ Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar
 Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.
 
 **Tips:**
-- To try it, set the URL to /samples/wave.bvh: a wave made for LATCH.
+- To try it, pick the Wave sample in File, or put the Robot sample in Avatar and leave File empty: it has 21 moves of its own (Clip: Dance, Walk, Idle…).
 - Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
 - A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
 - Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.
