@@ -19,6 +19,10 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-04):** 7.2 Split Stems (d911e16) and 7.3 Audio to MIDI (0e9a640) done, 391 nodes.
+> Next: the endpoint in Image Captioning / Vision-Language (rest of 7.9), then the 1.12 cold review.
+> 7.4 FastSAM waits on the maintainer (AGPL upstream).
+>
 > **Status (2026-12-03, night):** 7.9 LLM engines done (fc99eb9): Chrome's built-in model and the AI
 > Endpoint connection (your own server; Janus-Pro 7B, Gemma 4 E4B, Qwen 3.5 9B). Next 7.2, 7.3.
 >

@@ -6,6 +6,30 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (small hours): 7.2 Split Stems, 7.3 Audio to MIDI
+
+- **d911e16 + 0e9a640, 7.2 `stem-split` "Split Stems"** (391 nodes now): htdemucs via `@hackbuild/stems`
+  0.1.7 in `ai.worker.ts` (`handleStems`, generative lane), pinned + SHA-256 through the weight store
+  (fast 166 MB fp16 / best 316 MB). **The session must be built with `graphOptimizationLevel:
+  'disabled'`**: at basic/all it dies with std::bad_alloc (Chrome and Node alike). WebGPU first, WASM
+  fallback. Node outputs four stable `Tone.Gain`s fed by per-stem players (rewire-safe), Speed (×
+  real time). Chrome: ~6 s per 7.8 s segment once cached; stems sum back to the mix (err 0.001).
+  Unchecked: StemSplitio's export terms (weights MIT); a full-length song's memory on a small laptop.
+- **0e9a640, 7.3 `audio-to-midi`**: Basic Pitch from **Spotify's own ONNX export** (nmp.onnx, 230 KB,
+  Apache-2.0, pinned to basic-pitch fa5997a + SHA-256) on the worker's ort, *not* bundled tfjs as the
+  parity plan said (same model, no second runtime). Output names per Basic Pitch's inference.py (:1
+  notes, :2 onsets). `@hackbuild/notes` 0.1.6 decodes/refines, drums + tempo on audio-dsp's wasm
+  (`?url`, own asset). Tempo = `estimateTempo` first (grid-fit drifted to 122 on a 120 test). Gives
+  notes/drums arrays + a .mid added to files (id on **File**) and/or downloaded. **MIDI File Player
+  gained a File input** (wins over its controls). Chrome: test melody → exact notes, 120 BPM. The drum
+  finder fires on every attack of non-drum audio (153 hits in Glass Cloud), so Listen for defaults to
+  Notes; worth raising with hackbuild (a sensitivity/gate option on `drumNotes`).
+- **Build trap:** `ai.worker.ts` builds as one IIFE: no dynamic `import()` in it (Rollup refuses to
+  code-split). Gates don't run `vite build`; run it after worker changes.
+- **Next:** 7.9's remainder: the AI Endpoint for **Image Captioning / Vision-Language** (only LLM's
+  Image input uses it so far); then the single cold review of 1.12. **7.4 FastSAM waits on the
+  maintainer** (AGPL upstream).
+
 ## 2026-12-03 (night): 7.9 LLM engines
 
 - **fc99eb9 7.9**: LLM and LLM → JSON have an Engine: This GPU (WebLLM), Chrome's built-in (Prompt API,
