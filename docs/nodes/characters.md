@@ -98,10 +98,10 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 - To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.
 - VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
 - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
-- Clips lists the animations in the file; playing them on the avatar comes with retargeting, the next Characters step.
+- A Motion node after it plays the clips in its file, or any BVH, VMD, VRMA, FBX or GLB motion: try /samples/wave.bvh.
 - For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.
 
-**Works well with:** [Alive](#alive), [Lip Sync](#lip-sync), [Look At](#look-at), [Reach](#reach), [Scene 3D](./3d.md#scene-3d), [Clip Player](./3d.md#clip-player)
+**Works well with:** [Motion](#motion), [Alive](#alive), [Lip Sync](#lip-sync), [Look At](#look-at), [Reach](#reach), [Scene 3D](./3d.md#scene-3d)
 
 | Property | Value |
 |----------|-------|
@@ -128,7 +128,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 | `status` | `string` | Status: The format and rig, Loading…, or what went wrong |
 | `licence` | `string` | Licence: What a VRM file says about using and sharing it |
 | `warnings` | `string` | Warnings |
-| `clips` | `array` | Clips: The animations in the file (for a Clip Player) |
+| `clips` | `array` | Clips: The animations in the file (a Motion node plays them) |
 | `parts` | `array` | Parts: Its wardrobe parts (hair, top, shoes…), by name |
 
 ### Controls
@@ -297,6 +297,69 @@ Turns something toward a point or another object, every frame. A 3D model, a lig
 | `y` | `number` | `1.5` |  | Y |
 | `z` | `number` | `3` |  | Z |
 | `amount` | `slider` | `1` | 0 – 1, step 0.01 | Amount: How far it turns: 0 not at all, 1 all the way |
+
+---
+
+## Motion
+
+Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar's own clips
+
+### Info
+
+Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.
+
+**Tips:**
+- To try it, set the URL to /samples/wave.bvh: a wave made for LATCH.
+- Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
+- A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
+- Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.
+
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Look At](#look-at), [Cue List](./timing.md#cue-list), [Scene 3D](./3d.md#scene-3d)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `avatar-motion` |
+| **Icon** | `footprints` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | motion, animation, mocap, motion capture, bvh, vmd, mmd, vrma, mixamo, fbx, dance, retarget, clip, avatar, character |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar |
+| `play` | `trigger` | Play: From the start |
+| `stop` | `trigger` | Stop |
+| `clip` | `any` | Clip: A clip's name or number; overrides the Clip control |
+| `speed` | `number` | Speed: Overrides the Speed control |
+| `url` | `string` | URL: Overrides the file and the URL control |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar, moving: on to Alive, Look At or Scene 3D |
+| `time` | `number` | Time: Seconds into the clip |
+| `duration` | `number` | Duration |
+| `done` | `trigger` | Done: Fires when a clip that doesn't loop reaches its end |
+| `playing` | `boolean` | Playing |
+| `clipName` | `string` | Clip name |
+| `clips` | `array` | Clips: Every clip in the file |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | Motion file: A .bvh, .vmd, .vrma, .fbx or .glb from your library; empty plays the avatar's own clips |
+| `url` | `text` | `""` |  | or URL |
+| `clip` | `text` | `""` |  | Clip: A clip's name or number (0 is the first); empty plays the first |
+| `speed` | `number` | `1` | -4 – 4, step 0.05 | Speed: 1 is as made; negative plays backwards |
+| `loop` | `toggle` | `true` |  | Loop |
+| `autoPlay` | `toggle` | `true` |  | Play on start: Play as soon as the file has loaded or the clip changes; off waits for Play |
+| `fade` | `number` | `0.3` | 0 – 5, step 0.05 | Crossfade (s): Blend time when the clip changes |
+| `travel` | `toggle` | `false` |  | Travel: Let the hips move across the floor as in the file; off keeps it on its spot |
 
 ---
 

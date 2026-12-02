@@ -14,13 +14,15 @@ export interface AvatarHandle {
   readonly avatar: Avatar
   /** Seconds since the last frame, from the node that owns the avatar. */
   dt: number
+  /** Where the avatar was loaded from (a URL or a library file's blob URL), for its own clips. */
+  readonly source?: { url: string; name?: string }
 }
 
 const byRoot = new WeakMap<Object3D, AvatarHandle>()
 const live = new Set<AvatarHandle>()
 
-export function registerAvatar(avatar: Avatar): AvatarHandle {
-  const handle: AvatarHandle = { avatar, dt: 1 / 60 }
+export function registerAvatar(avatar: Avatar, source?: { url: string; name?: string }): AvatarHandle {
+  const handle: AvatarHandle = { avatar, dt: 1 / 60, source }
   byRoot.set(avatar.root, handle)
   live.add(handle)
   return handle

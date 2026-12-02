@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 384 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 385 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
+- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -9249,7 +9249,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
   - `status` string: The format and rig, Loading…, or what went wrong
   - `licence` string: What a VRM file says about using and sharing it
   - `warnings` string
-  - `clips` array: The animations in the file (for a Clip Player)
+  - `clips` array: The animations in the file (a Motion node plays them)
   - `parts` array: Its wardrobe parts (hair, top, shoes…), by name
 - Controls:
   - `file` (asset-picker; default —): A .vrm, .glb or .fbx from your library
@@ -9261,7 +9261,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
   - To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.
   - VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
   - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
-  - Clips lists the animations in the file; playing them on the avatar comes with retargeting, the next Characters step.
+  - A Motion node after it plays the clips in its file, or any BVH, VMD, VRMA, FBX or GLB motion: try /samples/wave.bvh.
   - For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.
 
 ### `avatar-face` (Face → Avatar)
@@ -9287,6 +9287,41 @@ Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, it
   - While it follows your face it owns the avatar's face: Alive's mood and blink and the Avatar's Expression come back when you leave the camera.
   - Lip Sync after it moves the mouth with your voice instead, which reads better than a camera at a distance.
   - If the avatar turns or winks the opposite way, toggle Mirror; if it nods the wrong way, Flip up/down.
+
+### `avatar-motion` (Motion)
+
+Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.
+
+- Inputs:
+  - `object` object3d: From an Avatar
+  - `play` trigger: From the start
+  - `stop` trigger
+  - `clip` any: A clip's name or number; overrides the Clip control
+  - `speed` number: Overrides the Speed control
+  - `url` string: Overrides the file and the URL control
+- Outputs:
+  - `object` object3d: The same avatar, moving: on to Alive, Look At or Scene 3D
+  - `time` number: Seconds into the clip
+  - `duration` number
+  - `done` trigger: Fires when a clip that doesn't loop reaches its end
+  - `playing` boolean
+  - `clipName` string
+  - `clips` array: Every clip in the file
+  - `status` string
+- Controls:
+  - `file` (asset-picker; default —): A .bvh, .vmd, .vrma, .fbx or .glb from your library; empty plays the avatar's own clips
+  - `url` (text; default `""`)
+  - `clip` (text; default `""`): A clip's name or number (0 is the first); empty plays the first
+  - `speed` (number; default `1`; -4 to 4): 1 is as made; negative plays backwards
+  - `loop` (toggle; default `true`)
+  - `autoPlay` (toggle; default `true`): Play as soon as the file has loaded or the clip changes; off waits for Play
+  - `fade` (number; default `0.3`; 0 to 5): Blend time when the clip changes
+  - `travel` (toggle; default `false`): Let the hips move across the floor as in the file; off keeps it on its spot
+- Tips:
+  - To try it, set the URL to /samples/wave.bvh: a wave made for LATCH.
+  - Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
+  - A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
+  - Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.
 
 ### `avatar-presence` (Alive)
 

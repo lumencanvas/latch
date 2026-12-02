@@ -170,7 +170,7 @@ async function load(rig: AvatarRig, source: string): Promise<void> {
     rig.shown = avatar.wardrobe.snapshot()
     rig.hide = ''
     rig.expression = ''
-    rig.handle = registerAvatar(avatar)
+    rig.handle = registerAvatar(avatar, { url, name: looksLikeUrl(source) ? nameFromUrl(source) : undefined })
   } catch (e) {
     if (gen !== rig.gen) return
     rig.error = `Couldn't load the model: ${e instanceof Error ? e.message : String(e)}`
@@ -210,7 +210,7 @@ const definition: NodeDefinition = {
     { id: 'status', type: 'string', label: 'Status', description: 'The format and rig, Loading…, or what went wrong' },
     { id: 'licence', type: 'string', label: 'Licence', description: 'What a VRM file says about using and sharing it' },
     { id: 'warnings', type: 'string', label: 'Warnings' },
-    { id: 'clips', type: 'array', label: 'Clips', description: 'The animations in the file (for a Clip Player)' },
+    { id: 'clips', type: 'array', label: 'Clips', description: 'The animations in the file (a Motion node plays them)' },
     { id: 'parts', type: 'array', label: 'Parts', description: 'Its wardrobe parts (hair, top, shoes…), by name' },
   ],
   controls: [
@@ -242,10 +242,10 @@ const definition: NodeDefinition = {
       'To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.',
       'VRoid Hub and VRoid Studio give free VRM characters; check each one\'s licence before using it in public.',
       'A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.',
-      'Clips lists the animations in the file; playing them on the avatar comes with retargeting, the next Characters step.',
+      'A Motion node after it plays the clips in its file, or any BVH, VMD, VRMA, FBX or GLB motion: try /samples/wave.bvh.',
       'For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.',
     ],
-    pairsWith: ['avatar-presence', 'lip-sync', 'look-at', 'reach', 'scene-3d', 'clip-player'],
+    pairsWith: ['avatar-motion', 'avatar-presence', 'lip-sync', 'look-at', 'reach', 'scene-3d'],
   },
 }
 

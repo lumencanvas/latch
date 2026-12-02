@@ -44,6 +44,7 @@
     "@hackbuild/media": "0.1.2",
     "@hackbuild/models": "0.2.4",
     "@hackbuild/presence": "0.1.4",
+    "@hackbuild/retarget": "0.3.1",
     "@hackbuild/rig": "0.1.4",
     "@hackbuild/weights": "0.1.4",
     "@huggingface/transformers": "^4.3.2",

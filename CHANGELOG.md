@@ -34,6 +34,10 @@
 - Updated the hackbuild libraries: avatar 0.1.8, lipsync 0.1.6 and rig 0.1.4 (finger bones with VRM
   style names are mapped on any rig), models 0.2.4 (the Stable Diffusion image models load from
   checked, pinned files) and weights 0.1.4.
+- **New node: Motion.** Plays motion on an avatar, whatever skeleton it was made for: BVH (motion
+  capture), VMD (MikuMikuDance), VRMA (VRM animation), FBX and GLB (Mixamo and the like), or the
+  avatar's own clips; Clip, Speed, Loop, Crossfade, Travel. New example **Boxy Waves** with a wave made
+  for LATCH. Clip Player now says to use Motion when given an avatar. 385 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

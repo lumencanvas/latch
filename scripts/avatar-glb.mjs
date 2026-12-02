@@ -35,8 +35,8 @@ const MIXAMO = {
   antenna1: 'Antenna1', antenna2: 'Antenna2', antennaTip: 'AntennaTip',
 }
 
-/** @param {{ variant?: 'vrm' | 'mixamo' }} [opts] */
-export function buildBoxy({ variant = 'vrm' } = {}) {
+/** @param {{ variant?: 'vrm' | 'mixamo', clips?: boolean }} [opts] */
+export function buildBoxy({ variant = 'vrm', clips = false } = {}) {
   const mixamo = variant === 'mixamo'
   const chunks = []
   let offset = 0
@@ -224,6 +224,32 @@ export function buildBoxy({ variant = 'vrm' } = {}) {
   const ROOT = nodes.length
   nodes.push({ name: 'Boxy', children: [skeletonRoot, ...Object.values(meshNode)] })
 
+  // Clips (tests of an avatar's own animations): world-space turns of the arms, keyed on the raw bones.
+  const animations = []
+  if (clips) {
+    const key = (name, deltas) => {
+      const parent = BONES[boneIndex[name]][1]
+      const pq = worldRot(parent)
+      const times = [0, 0.5, 1]
+      const input = add(new Float32Array(times), { type: 'SCALAR', componentType: FLOAT, minmax: true })
+      const output = add(new Float32Array(times.flatMap((t) => qMul(qConj(pq), qMul(deltas(t), worldRot(name))))), { type: 'VEC4', componentType: FLOAT })
+      return { input, output, node: boneIndex[name] }
+    }
+    const clip = (clipName, tracks) => {
+      const samplers = []
+      const channels = []
+      for (const [bone, deltas] of tracks) {
+        const k = key(bone, deltas)
+        samplers.push({ input: k.input, output: k.output, interpolation: 'LINEAR' })
+        channels.push({ sampler: samplers.length - 1, target: { node: k.node, path: 'rotation' } })
+      }
+      animations.push({ name: clipName, samplers, channels })
+    }
+    // Raise: the right arm (along −X) turns about Z by −90° to point up. Hands down: both arms down.
+    clip('Raise', [['rightUpperArm', (t) => qAxis([0, 0, 1], -90 * t)]])
+    clip('Hands down', [['rightUpperArm', (t) => qAxis([0, 0, 1], 75 * t)], ['leftUpperArm', (t) => qAxis([0, 0, 1], -75 * t)]])
+  }
+
   const bind = (...binds) => ({ morphTargetBinds: binds.map(([mesh, index, weight = 1]) => ({ node: meshNode[mesh], index, weight })), isBinary: false })
   const spring = { hitRadius: 0.02, stiffness: 0.5, gravityPower: 0.05, gravityDir: [0, -1, 0], dragForce: 0.25 }
   const json = {
@@ -234,6 +260,7 @@ export function buildBoxy({ variant = 'vrm' } = {}) {
     nodes,
     meshes,
     skins: [{ name: 'Boxy', joints: BONES.map((_, i) => i), inverseBindMatrices: IBM, skeleton: boneIndex.hips }],
+    ...(animations.length ? { animations } : {}),
     materials: MATERIAL_NAMES.map((name) => ({ name, pbrMetallicRoughness: { baseColorFactor: [...MATERIALS[name], 1], metallicFactor: 0, roughnessFactor: 0.75 } })),
     extensions: mixamo ? undefined : {
       VRMC_vrm: {

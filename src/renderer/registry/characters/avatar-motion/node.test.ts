@@ -1,0 +1,184 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import * as THREE from 'three'
+import spec, { __clearMotionCacheForTest } from './node'
+import { frameAt, pickMotion, step } from './sample'
+import { loadMotions } from './motions'
+import clipPlayer from '../../3d/clip-player/node'
+import { buildWaveBvh } from '../../../../../scripts/motion-bvh.mjs'
+import { buildBoxy } from '../../../../../scripts/avatar-glb.mjs'
+import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
+import { makeSkeletonAvatar } from '../../../../../tests/helpers/avatarSkeleton'
+import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+/** The real @hackbuild/retarget on the wave LATCH ships and on Boxy's Mixamo-style rig with clips. */
+const FILES: Record<string, Uint8Array> = {
+  '/m/wave.bvh': new TextEncoder().encode(buildWaveBvh()),
+  '/m/boxy.glb': buildBoxy({ variant: 'mixamo', clips: true }),
+  '/m/notes.txt': new TextEncoder().encode('just some words'),
+}
+
+let handles: AvatarHandle[] = []
+beforeEach(() => {
+  resetNodeState()
+  for (const h of handles) unregisterAvatar(h)
+  handles = []
+  __clearMotionCacheForTest()
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const b = FILES[url]
+    return b ? { ok: true, status: 200, arrayBuffer: async () => b.slice().buffer } : { ok: false, status: 404 }
+  }))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+/** A test avatar, optionally loaded from a file (for its own clips). */
+function avatar(source?: string) {
+  const a = makeSkeletonAvatar()
+  unregisterAvatar(a.handle)
+  const handle = registerAvatar(a.handle.avatar, source ? { url: source, name: source.slice(3) } : undefined)
+  handles.push(handle)
+  return a
+}
+
+async function frames(n: number, inputs: Record<string, unknown>, controls: Record<string, unknown> = {}, id = 'motion', dt = 1 / 30) {
+  let last = new Map<string, unknown>()
+  for (let i = 0; i < n; i++) [last] = await runFrames(spec, [{ inputs, controls, deltaTime: dt }], id)
+  return last
+}
+
+/** Until the file has loaded and the first frame is posed. */
+async function ready(inputs: Record<string, unknown>, controls: Record<string, unknown> = {}, id = 'motion') {
+  await vi.waitFor(async () => {
+    const out = await frames(1, inputs, controls, id, 0)
+    expect(out.get('clipName')).not.toBe('')
+  })
+}
+
+const at = (a: ReturnType<typeof makeSkeletonAvatar>, bone: string) => {
+  a.root.updateMatrixWorld(true)
+  return a.bones[bone].getWorldPosition(new THREE.Vector3())
+}
+
+describe('motion logic', () => {
+  it('finds frames, loops either way or stops at an end, and picks clips', () => {
+    const times = [0, 0.5, 1]
+    expect(frameAt(times, 0.25)).toEqual({ i0: 0, i1: 1, a: 0.5 })
+    expect(frameAt(times, 2)).toEqual({ i0: 2, i1: 2, a: 0 })
+    expect(step(0.9, 0.2, 0, 1, true).t).toBeCloseTo(0.1)
+    expect(step(0.1, -0.2, 0, 1, true).t).toBeCloseTo(0.9)
+    expect(step(0.9, 0.2, 0, 1, false)).toEqual({ t: 1, ended: true })
+    expect(step(0.1, -0.2, 0, 1, false)).toEqual({ t: 0, ended: true })
+    const ms = [{ name: 'Raise' }, { name: 'Hands down' }]
+    expect(pickMotion(ms, 'hands DOWN')?.name).toBe('Hands down')
+    expect(pickMotion(ms, 1)?.name).toBe('Hands down')
+    expect(pickMotion(ms, '7')?.name).toBe('Hands down')
+    expect(pickMotion(ms, '')?.name).toBe('Raise')
+  })
+
+  it("reads a rig's own clips through retargeting, whatever its bones' frames", async () => {
+    const ms = await loadMotions(FILES['/m/boxy.glb'].slice().buffer, 'boxy.glb')
+    expect(ms.map((m) => m.name)).toEqual(['Raise', 'Hands down'])
+    expect(ms[0].duration).toBeCloseTo(1, 1)
+  })
+})
+
+describe('avatar-motion (Motion)', () => {
+  it('plays a BVH on the avatar: the right arm up and waving, the left down, looping', async () => {
+    const a = avatar()
+    await ready({ object: a.root }, { url: '/m/wave.bvh' })
+    let out = await frames(5, { object: a.root }, { url: '/m/wave.bvh' })
+    expect(out.get('clips')).toEqual(['wave'])
+    expect(out.get('playing')).toBe(true)
+    expect(out.get('status')).toMatch(/^wave \(2\.0 s\)/)
+    expect(at(a, 'rightLowerArm').y).toBeGreaterThan(at(a, 'rightUpperArm').y + 0.2)
+    expect(at(a, 'leftLowerArm').y).toBeLessThan(at(a, 'leftUpperArm').y - 0.2)
+    const hand1 = at(a, 'rightHand').x
+    out = await frames(8, { object: a.root }, { url: '/m/wave.bvh' })
+    expect(Math.abs(at(a, 'rightHand').x - hand1)).toBeGreaterThan(0.02) // the forearm waves
+    expect(out.get('time') as number).toBeGreaterThan(0.3)
+    out = await frames(60, { object: a.root }, { url: '/m/wave.bvh' })
+    expect(out.get('playing')).toBe(true) // looped
+    expect(out.get('object')).toBe(a.root)
+  })
+
+  it("with no file, plays the avatar's own clips; Clip picks one and changing it crossfades", async () => {
+    const a = avatar('/m/boxy.glb')
+    await ready({ object: a.root }, { clip: 'Raise', loop: false })
+    let out = await frames(40, { object: a.root }, { clip: 'Raise', loop: false })
+    expect(out.get('clips')).toEqual(['Raise', 'Hands down'])
+    expect(out.get('playing')).toBe(false) // a one-second clip that doesn't loop has ended
+    expect(at(a, 'rightLowerArm').y).toBeGreaterThan(at(a, 'rightUpperArm').y + 0.2) // raised
+    // Change clip: a tenth into a one-second fade the arm is still mostly up; then it is down.
+    const upQ = a.bones.rightUpperArm.quaternion.clone()
+    out = await frames(1, { object: a.root }, { clip: 'Hands down', loop: false, fade: 1 }, 'motion', 0.1)
+    const moved = a.bones.rightUpperArm.quaternion.angleTo(upQ)
+    expect(out.get('clipName')).toBe('Hands down')
+    // A tenth into a one-second fade from up (90°) toward Hands down: about a tenth of the way (a cut would turn ~1.7 rad).
+    expect(moved).toBeGreaterThan(0.08)
+    expect(moved).toBeLessThan(0.35)
+    await frames(12, { object: a.root }, { clip: 'Hands down', loop: false, fade: 1 }, 'motion', 0.1)
+    expect(at(a, 'rightLowerArm').y - at(a, 'rightUpperArm').y).toBeLessThan(-0.1) // faded into Hands down
+  })
+
+  it('stops at the end of a clip that does not loop, firing Done once; plays backwards; Stop holds', async () => {
+    const a = avatar('/m/boxy.glb')
+    await ready({ object: a.root }, { loop: false })
+    let dones = 0
+    for (let i = 0; i < 45; i++) {
+      const out = await frames(1, { object: a.root }, { loop: false })
+      if (out.get('done')) dones++
+    }
+    expect(dones).toBe(1)
+    const out = await frames(1, { object: a.root, play: 1 }, { loop: false, speed: -1 })
+    expect(out.get('time')).toBeCloseTo(1, 1) // backwards starts from the end
+    await frames(1, { object: a.root, stop: 1 }, { loop: false, speed: -1 })
+    const held = a.bones.rightUpperArm.quaternion.clone()
+    const stopped = await frames(5, { object: a.root }, { loop: false, speed: -1 })
+    expect(stopped.get('playing')).toBe(false)
+    expect(a.bones.rightUpperArm.quaternion.angleTo(held)).toBeCloseTo(0, 6)
+  })
+
+  it('keeps the hips on their spot unless Travel is on; letting go puts the avatar back at rest', async () => {
+    const a = avatar()
+    const rest = a.bones.hips.position.clone()
+    await ready({ object: a.root }, { url: '/m/wave.bvh' })
+    let drift = 0
+    for (let i = 0; i < 30; i++) {
+      await frames(1, { object: a.root }, { url: '/m/wave.bvh' })
+      drift = Math.max(drift, Math.abs(a.bones.hips.position.x - rest.x), Math.abs(a.bones.hips.position.z - rest.z))
+    }
+    expect(drift).toBe(0)
+    for (let i = 0; i < 30; i++) {
+      await frames(1, { object: a.root }, { url: '/m/wave.bvh', travel: true })
+      drift = Math.max(drift, Math.abs(a.bones.hips.position.x - rest.x))
+    }
+    expect(drift).toBeGreaterThan(0.005) // the file sways the hips 2 cm
+    resetNodeState()
+    expect(a.bones.rightUpperArm.quaternion.angleTo(new THREE.Quaternion())).toBeCloseTo(0, 6)
+    expect(a.bones.hips.position.distanceTo(rest)).toBeCloseTo(0, 6)
+  })
+
+  it('says what is wrong: no avatar, not a motion file, a file that is missing', async () => {
+    const plain = await frames(1, { object: new THREE.Group() }, {}, 'm2')
+    expect(String(plain.get('_error'))).toMatch(/Avatar/)
+    const a = avatar()
+    const none = await frames(1, { object: a.root }, {}, 'm3')
+    expect(none.get('status')).toBe('Choose a motion file or give a URL')
+    await vi.waitFor(async () => {
+      const out = await frames(1, { object: a.root }, { url: '/m/notes.txt' }, 'm4')
+      expect(out.get('status')).toMatch(/not a motion file/)
+    })
+    await vi.waitFor(async () => {
+      const out = await frames(1, { object: a.root }, { url: '/m/gone.bvh' }, 'm5')
+      expect(out.get('status')).toMatch(/404/)
+    })
+  })
+
+  it('Clip Player sends avatars to Motion', async () => {
+    const a = avatar()
+    const [out] = await runFrames(clipPlayer, [{ inputs: { object: a.root } }], 'cp')
+    expect(out.get('object')).toBe(a.root)
+    expect(String(out.get('_error'))).toMatch(/Motion/)
+  })
+})
