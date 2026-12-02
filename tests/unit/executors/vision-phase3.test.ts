@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 
-const { isModelLoaded } = vi.hoisted(() => ({ isModelLoaded: vi.fn(() => false) }))
+const { isModelLoaded, segment } = vi.hoisted(() => ({ isModelLoaded: vi.fn(() => false), segment: vi.fn() }))
 vi.mock('@/services/ai/AIInference', () => ({
-  aiInference: { isModelLoaded, getModelInfo: () => undefined, getDefaultModel: () => 'Xenova/slimsam-77-uniform', segment: vi.fn() },
+  aiInference: { isModelLoaded, getModelInfo: () => undefined, getDefaultModel: () => 'Xenova/slimsam-77-uniform', segment },
 }))
 
 import { easedBoxes, setCached } from '@/registry/ai/shared'
@@ -37,5 +37,15 @@ describe('Segment Anything node', () => {
     } as never) as Map<string, unknown>
     expect(out.get('error')).toMatch(/Model not loaded/)
     expect(modelNeeds.get('seg-1')?.task).toBe('mask-generation')
+  })
+  it("asks for the image embedding by its own node id, so two Segment nodes don't share one picture", () => {
+    isModelLoaded.mockReturnValueOnce(true)
+    segment.mockResolvedValue({ width: 1, height: 1, data: new Uint8Array(1), score: 1 })
+    const px = new ImageData(new Uint8ClampedArray(4), 1, 1)
+    segmentAnythingExecutor({
+      nodeId: 'seg-2', inputs: new Map<string, unknown>([['source', px]]), controls: new Map(), frameCount: 0, deltaTime: 1 / 60,
+    } as never)
+    expect(segment).toHaveBeenCalledTimes(1)
+    expect(segment.mock.calls[0][2]).toMatchObject({ key: 'seg-2' })
   })
 })

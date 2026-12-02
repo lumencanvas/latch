@@ -121,6 +121,13 @@
 - **Caption Image and Vision-Language-Action on your endpoint.** Both gain an Engine: On this device
   (as before) or Your endpoint, which sends the picture to an AI Endpoint connection's vision model
   (Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama), one request at a time.
+- **New node: Segment Everything.** Finds every object in a picture without being told where to
+  look: a coloured map of the segments, the picture with them laid over it, any one as a mask (by
+  size, 0 = largest) and the list, each with its box in pixels, score and share of the picture (it
+  works where object detections do). It runs on Segment Anything's own model (SlimSAM, Apache-2.0),
+  asking it about a grid of points. A few seconds a picture, so on video it runs every 60 frames or on
+  Trigger. Two Segment Anything nodes on different pictures no longer mix them up when one moves its
+  point. 392 nodes.
 - **Audio to MIDI.** Hears the notes in a recording (Spotify's Basic Pitch, its own 230 KB ONNX
   model, Apache-2.0, run on your machine), drum hits too, and the tempo; gives the notes as an array
   and a .mid added to your files and/or downloaded. MIDI File Player gains a **File** input, so

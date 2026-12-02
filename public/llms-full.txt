@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 391 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 392 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1155,7 +1155,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-lut`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
-- **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
+- **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
@@ -7361,6 +7361,39 @@ Point at something in an image or video and this cuts it out. Segment Anything (
   - Point Y counts from the top (0 = top, 1 = bottom).
   - On a still image, moving the point is fast: the image is only encoded again when it changes or on Trigger.
   - Feed the Mask into Blend or a Shader to composite the object over something else.
+
+### `segment-everything` (Segment Everything)
+
+Finds every object in an image or video frame without being told where to look. It asks Segment Anything (SlimSAM, ~40 MB, the same model as the Segment Anything node) about a grid of points, keeps the confident answers and drops the duplicates. Outputs a coloured map of the segments, the picture with them laid over it, one segment as a mask, and the list (each with its box, score and size).
+
+- Inputs:
+  - `source` texture
+  - `index` number
+  - `trigger` trigger
+- Outputs:
+  - `segments` texture
+  - `overlay` texture
+  - `mask` texture
+  - `list` data
+  - `count` number
+  - `loading` boolean
+  - `error` string
+  - `progress` number
+  - `done` trigger
+- Controls:
+  - `perSide` (number; default `8`; 2 to 16): A grid of this many points across and down asks the model what is under each: more finds smaller things, but takes longer
+  - `minScore` (slider; default `0.8`; 0.5 to 1)
+  - `minSize` (slider; default `0.5`; 0 to 20): Leave out segments smaller than this share of the picture
+  - `maxSegments` (number; default `32`; 1 to 64)
+  - `index` (number; default `0`; 0 to 63): Which segment the Mask output shows: 0 is the largest
+  - `opacity` (slider; default `0.5`; 0 to 1)
+  - `interval` (number; default `60`; 1 to 600): On video: run again every this many frames (it takes a while; Trigger runs it now)
+  - `model` (select; default `""`; one of `` (Default — slimsam-77-uniform (~40 MB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+- Tips:
+  - Segments are numbered by size: Mask Index 0 is the largest. Wire a counter or a Cue List into Mask Index to step through them.
+  - More points per side finds smaller things: 8 asks 64 questions, 16 asks 256 (each new picture is about 2–3 s more on top, on a laptop GPU).
+  - It is slow on video (seconds per run on most machines): raise Frame Interval, or run it on Trigger.
+  - The Segment List works where object detections do: each item has a label, a score and a box in pixels.
 
 ### `sentiment-analysis` (Sentiment)
 

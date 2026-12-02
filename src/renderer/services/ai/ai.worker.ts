@@ -27,6 +27,7 @@ import dspWasmUrl from '@hackbuild/audio-dsp/audio-dsp.wasm?url'
 import * as notes from '@hackbuild/notes'
 import type { OrtLike, OrtSessionLike } from '@hackbuild/listen'
 import { parseYoloOutput, parseYolov10Output, isYolov10Output, nms, COCO_LABELS } from './yolo'
+import { LOW, canReuseEmbedding, gridPoints, labelSize, paintLabels, pickSegments, validRegion, type SegmentCandidate } from './segmentEverything'
 
 // Configure Transformers.js for browser usage
 env.allowLocalModels = false
@@ -75,6 +76,28 @@ function toPixels(data: Uint8ClampedArray | number[]): Uint8ClampedArray<ArrayBu
   return (
     data instanceof Uint8ClampedArray ? data : new Uint8ClampedArray(data)
   ) as Uint8ClampedArray<ArrayBuffer>
+}
+
+/**
+ * SlimSAM's image embedding (the expensive encoder pass), cached on the loaded model. It is reused
+ * only when asked (same image) by the same caller (`key`, the node's id): two Segment nodes on
+ * different sources share the model, and one mustn't decode against the other's picture.
+ */
+async function samEmbedding(
+  pipe: unknown,
+  imageData: { width: number; height: number; data: Uint8ClampedArray | number[] },
+  reuse: boolean,
+  key: string | undefined,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<{ key: string | undefined; raw: any; inputs: any; emb: any }> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sam = pipe as { processor: any; model: any; embedding: any }
+  if (!canReuseEmbedding(sam.embedding, reuse, key)) {
+    const raw = new RawImage(toPixels(imageData.data), imageData.width, imageData.height, 4).rgb()
+    const inputs = await sam.processor(raw)
+    sam.embedding = { key, raw, inputs, emb: await sam.model.get_image_embeddings(inputs) }
+  }
+  return sam.embedding
 }
 
 // Message types
@@ -886,20 +909,17 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
       }
 
       case 'segment': {
-        // args: image, points [{x,y,label}] in 0..1 image coords, reuseEmbedding (same image as last time)
-        const [imageData, points, reuse] = msg.args as [
+        // args: image, points [{x,y,label}] in 0..1 image coords, reuseEmbedding (same image as last
+        // time), key (the node's id: the one cached embedding is reused only by the node that made it)
+        const [imageData, points, reuse, key] = msg.args as [
           { width: number; height: number; data: Uint8ClampedArray | number[] },
           Array<{ x: number; y: number; label?: number }>,
           boolean,
+          string | undefined,
         ]
+        const e = await samEmbedding(pipe, imageData, reuse, key)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const sam = pipe as { processor: any; model: any; embedding: any }
-        if (!reuse || !sam.embedding) {
-          const raw = new RawImage(toPixels(imageData.data), imageData.width, imageData.height, 4).rgb()
-          const inputs = await sam.processor(raw)
-          sam.embedding = { raw, inputs, emb: await sam.model.get_image_embeddings(inputs) }
-        }
-        const e = sam.embedding
+        const sam = pipe as { processor: any; model: any }
         const pts = points.length ? points : [{ x: 0.5, y: 0.5, label: 1 }]
         const prompt = await sam.processor(e.raw, {
           input_points: [[pts.map((p) => [p.x * imageData.width, p.y * imageData.height])]],
@@ -915,6 +935,53 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
         const data = new Uint8Array(w * h)
         for (let i = 0; i < w * h; i++) data[i] = m.data[best * w * h + i] ? 255 : 0
         result = { width: w, height: h, data, score: Number(out.iou_scores.data[best] ?? 0) }
+        break
+      }
+
+      case 'segmentEverything': {
+        // args: image, options, reuseEmbedding, key (as 'segment'). A grid of point prompts on one
+        // embedding, decoded 32 at a time; the masks are filtered and painted into a label map.
+        const [imageData, opts, reuse, key] = msg.args as [
+          { width: number; height: number; data: Uint8ClampedArray | number[] },
+          { perSide: number; minScore: number; minArea: number; maxSegments: number },
+          boolean,
+          string | undefined,
+        ]
+        const e = await samEmbedding(pipe, imageData, reuse, key)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const sam = pipe as { processor: any; model: any }
+        const W = imageData.width, H = imageData.height
+        const pts = gridPoints(Math.min(16, Math.max(2, opts.perSide)))
+        const cands: SegmentCandidate[] = []
+        for (let at = 0; at < pts.length; at += 32) {
+          const chunk = pts.slice(at, at + 32)
+          // [batch 1, one prompt per point, one point each, xy]; labels default to 1 (foreground).
+          const input_points = sam.processor.reshape_input_points([chunk.map((p) => [[p.x * W, p.y * H]])], e.inputs.original_sizes, e.inputs.reshaped_input_sizes)
+          const out = await sam.model({ ...e.emb, input_points })
+          const masks = out.pred_masks.data as Float32Array // [1, P, 3, LOW, LOW]
+          const iou = out.iou_scores.data as Float32Array // [1, P, 3]
+          for (let p = 0; p < chunk.length; p++) {
+            let best = 0
+            for (let k = 1; k < 3; k++) if (iou[p * 3 + k] > iou[p * 3 + best]) best = k
+            const from = (p * 3 + best) * LOW * LOW
+            cands.push({ logits: masks.slice(from, from + LOW * LOW), score: Number(iou[p * 3 + best]) })
+          }
+        }
+        const [rh, rw] = (e.inputs.reshaped_input_sizes?.[0] ?? []) as number[]
+        const v = rh && rw ? { w: Math.min(LOW, Math.round(rw / 4)), h: Math.min(LOW, Math.round(rh / 4)) } : validRegion(W, H)
+        const kept = pickSegments(cands, v.w, v.h, opts)
+        const size = labelSize(W, H)
+        result = {
+          width: size.w,
+          height: size.h,
+          labels: paintLabels(kept, v.w, v.h, size.w, size.h),
+          segments: kept.map((s) => ({
+            // SlimSAM's predicted IoU can come out a little over 1: a score is 0–1.
+            score: Math.min(1, s.score),
+            area: s.count / (v.w * v.h),
+            box: [s.box[0] / v.w, s.box[1] / v.h, (s.box[2] + 1) / v.w, (s.box[3] + 1) / v.h],
+          })),
+        }
         break
       }
 

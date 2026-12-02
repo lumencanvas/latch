@@ -105,7 +105,7 @@ export const segmentAnythingExecutor: NodeExecutorFn = (ctx: ExecutionContext) =
       const op = (async () => {
         try {
           // The worker gets a copy: its pixels are transferred (zero-copy) and the original is kept for the cut-out.
-          const res = await aiInference.segment(new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height), [{ x, y, label: 1 }], { modelId: model, reuseEmbedding: reuse })
+          const res = await aiInference.segment(new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height), [{ x, y, label: 1 }], { modelId: model, reuseEmbedding: reuse, key: ctx.nodeId })
           liveRunFinished(ctx.nodeId, performance.now() - startedAt)
           if (isNodeDisposed(ctx.nodeId)) return
           setCached(`${ctx.nodeId}:result`, { res, image: imageData })

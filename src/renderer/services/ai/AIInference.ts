@@ -825,13 +825,35 @@ class AIInferenceService extends WorkerFacade {
   async segment(
     image: ImageData,
     points: Array<{ x: number; y: number; label?: number }>,
-    options: { modelId?: string; reuseEmbedding?: boolean } = {},
+    options: { modelId?: string; reuseEmbedding?: boolean; key?: string } = {},
   ): Promise<{ width: number; height: number; data: Uint8Array; score: number }> {
     const model = options.modelId || this.getDefaultModel('mask-generation')
     if (!this._loadedModels.has(`mask-generation:${model}`)) await this.loadModel('mask-generation', model)
     const imageData = this.imageToSerializable(image)
+    // `key` (the node's id): the worker's cached image embedding is reused only by its own node.
     return this.sendToWorker(
-      { type: 'infer', task: 'mask-generation', model, method: 'segment', args: [imageData, points, !!options.reuseEmbedding] },
+      { type: 'infer', task: 'mask-generation', model, method: 'segment', args: [imageData, points, !!options.reuseEmbedding, options.key] },
+      undefined,
+      300000,
+    )
+  }
+
+  /**
+   * Segment Everything (parity 7.4) on the same SlimSAM: a grid of point prompts, the masks
+   * filtered by SAM's scores and de-duplicated (`services/ai/segmentEverything.ts`). Returns a label
+   * map (0 = none, k + 1 = segments[k], largest first) and each segment's score, area (0–1) and box
+   * (0–1, [x0, y0, x1, y1]).
+   */
+  async segmentEverything(
+    image: ImageData,
+    options: { perSide: number; minScore: number; minArea: number; maxSegments: number; modelId?: string; reuseEmbedding?: boolean; key?: string },
+  ): Promise<{ width: number; height: number; labels: Uint8Array; segments: Array<{ score: number; area: number; box: [number, number, number, number] }> }> {
+    const model = options.modelId || this.getDefaultModel('mask-generation')
+    if (!this._loadedModels.has(`mask-generation:${model}`)) await this.loadModel('mask-generation', model)
+    const imageData = this.imageToSerializable(image)
+    const { perSide, minScore, minArea, maxSegments } = options
+    return this.sendToWorker(
+      { type: 'infer', task: 'mask-generation', model, method: 'segmentEverything', args: [imageData, { perSide, minScore, minArea, maxSegments }, !!options.reuseEmbedding, options.key] },
       undefined,
       300000,
     )

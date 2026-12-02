@@ -927,6 +927,67 @@ Point at something in an image or video and this cuts it out. Segment Anything (
 
 ---
 
+## Segment Everything
+
+Finds every object in a picture: a coloured map of the segments, their list, and any one as a mask (SlimSAM, on-device).
+
+### Info
+
+Finds every object in an image or video frame without being told where to look. It asks Segment Anything (SlimSAM, ~40 MB, the same model as the Segment Anything node) about a grid of points, keeps the confident answers and drops the duplicates. Outputs a coloured map of the segments, the picture with them laid over it, one segment as a mask, and the list (each with its box, score and size).
+
+**Tips:**
+- Segments are numbered by size: Mask Index 0 is the largest. Wire a counter or a Cue List into Mask Index to step through them.
+- More points per side finds smaller things: 8 asks 64 questions, 16 asks 256 (each new picture is about 2–3 s more on top, on a laptop GPU).
+- It is slow on video (seconds per run on most machines): raise Frame Interval, or run it on Trigger.
+- The Segment List works where object detections do: each item has a label, a score and a box in pixels.
+
+**Works well with:** [Segment Anything](#segment-anything), [Blend](./visual.md#blend), [Image Loader](./visual.md#image-loader), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `segment-everything` |
+| **Icon** | `shapes` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | segment, segmentation, everything, sam, slimsam, automatic mask, objects, mask, regions, ai, vision |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `index` | `number` | Mask Index |
+| `trigger` | `trigger` | Trigger |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `segments` | `texture` | Segments |
+| `overlay` | `texture` | Overlay |
+| `mask` | `texture` | Mask |
+| `list` | `data` | Segment List |
+| `count` | `number` | Count |
+| `loading` | `boolean` | Loading |
+| `error` | `string` | Error |
+| `progress` | `number` | Progress |
+| `done` | `trigger` | Done |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `perSide` | `number` | `8` | 2 – 16, step 1 | Points per side: A grid of this many points across and down asks the model what is under each: more finds smaller things, but takes longer |
+| `minScore` | `slider` | `0.8` | 0.5 – 1, step 0.01 | Min Confidence |
+| `minSize` | `slider` | `0.5` | 0 – 20, step 0.1 | Min Size (%): Leave out segments smaller than this share of the picture |
+| `maxSegments` | `number` | `32` | 1 – 64, step 1 | Max Segments |
+| `index` | `number` | `0` | 0 – 63, step 1 | Mask Index: Which segment the Mask output shows: 0 is the largest |
+| `opacity` | `slider` | `0.5` | 0 – 1, step 0.01 | Overlay Opacity |
+| `interval` | `number` | `60` | 1 – 600, step 1 | Frame Interval: On video: run again every this many frames (it takes a while; Trigger runs it now) |
+| `model` | `select` | `""` | `` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+
+---
+
 ## Selfie Segmentation
 
 Segment person from background using MediaPipe

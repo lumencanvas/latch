@@ -30,7 +30,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
-| [AI (Local)](./ai.md) | 26 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
+| [AI (Local)](./ai.md) | 27 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 27 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
@@ -43,7 +43,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 391 nodes in 22 categories.**
+**Total: 392 nodes in 22 categories.**
 
 ## Node Categories
 
@@ -382,6 +382,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Pose Estimation](./ai.md#pose-estimation) | Detect body pose landmarks using MediaPipe |
 | [Retrieve](./ai.md#retrieve) | Rank pre-embedded documents by similarity to a query embedding (RAG) |
 | [Segment Anything](./ai.md#segment-anything) | Cut out whatever is under a point: outputs its mask and the cut-out (SlimSAM, on-device). |
+| [Segment Everything](./ai.md#segment-everything) | Finds every object in a picture: a coloured map of the segments, their list, and any one as a mask (SlimSAM, on-device). |
 | [Selfie Segmentation](./ai.md#selfie-segmentation) | Segment person from background using MediaPipe |
 | [Sentiment](./ai.md#sentiment) | Analyze text sentiment (positive/negative) |
 | [Speech to Text](./ai.md#speech-to-text) | Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in |
