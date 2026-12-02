@@ -2,7 +2,7 @@
 /**
  * Writes public/samples/avatar-demo.vrm: "Boxy", a small original VRM 1.0 character for the Avatar
  * node's examples and checks. A blocky humanoid on a full VRM skeleton (T pose, facing +Z, feet on
- * the floor), with face morphs bound to the happy, aa and blink expressions, a Hat part to hide, and
+ * the floor), with face morphs for happy, the five vowels and each eye's blink, a Hat part to hide, and
  * a springy antenna (VRMC_springBone). Made here rather than downloaded, so LATCH ships no
  * third-party model; its metadata says CC0. Run: node scripts/make-avatar-demo.mjs
  */
@@ -90,8 +90,9 @@ const PARTS = [
 ]
 const MATERIALS = { Body: [0.16, 0.62, 0.6], Skin: [0.98, 0.84, 0.7], Shoes: [0.2, 0.2, 0.24], Eyes: [0.08, 0.08, 0.1], Mouth: [0.75, 0.25, 0.3], Hat: [0.95, 0.42, 0.2], Antenna: [0.95, 0.8, 0.2] }
 const MATERIAL_NAMES = Object.keys(MATERIALS)
-// Morph targets of the face meshes, in order: the mouth's aa and smile, the eyes' blink.
-const TARGETS = { Mouth: ['A', 'Smile'], Eyes: ['Blink'] }
+// Morph targets of the face meshes, in order: the mouth open, smiling, round and wide; the eyes
+// closing together and one at a time (its left eye is at +X).
+const TARGETS = { Mouth: ['A', 'Smile', 'O', 'E'], Eyes: ['Blink', 'BlinkL', 'BlinkR'] }
 
 const FACES = [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
 function box(centre, size) {
@@ -125,12 +126,20 @@ const meshes = MATERIAL_NAMES.map((mat, m) => {
       weights.push(1, 0, 0, 0)
       const y = b.pos[i * 3 + 1] - centre[1]
       const x = b.pos[i * 3] - centre[0]
-      // aa: the mouth opens downwards; smile: wider, corners up; blink: the eyes close to a line.
+      // Mouth: A opens downwards; Smile is wider with the corners up; O is narrow and open; E wide
+      // and flat. Eyes: each closes to a line, together (Blink) or alone (BlinkL, BlinkR).
       if (morph === 'mouth') {
         deltas[0].push(0, y < 0 ? -0.035 : 0, 0)
         deltas[1].push(Math.sign(x) * 0.02, 0.008, 0)
+        deltas[2].push(-Math.sign(x) * 0.025, y < 0 ? -0.02 : 0.006, 0)
+        deltas[3].push(Math.sign(x) * 0.03, y < 0 ? 0.004 : -0.004, 0)
       }
-      if (morph === 'blink') deltas[0].push(0, -y * 0.85, 0)
+      if (morph === 'blink') {
+        const close = -y * 0.85
+        deltas[0].push(0, close, 0)
+        deltas[1].push(0, centre[0] > 0 ? close : 0, 0)
+        deltas[2].push(0, centre[0] < 0 ? close : 0, 0)
+      }
     }
   }
   const primitive = {
@@ -164,7 +173,7 @@ MATERIAL_NAMES.forEach((name, i) => { meshNode[name] = nodes.length; nodes.push(
 const ROOT = nodes.length
 nodes.push({ name: 'Boxy', children: [boneIndex.hips, ...Object.values(meshNode)] })
 
-const bind = (mesh, index) => ({ morphTargetBinds: [{ node: meshNode[mesh], index, weight: 1 }], isBinary: false })
+const bind = (...binds) => ({ morphTargetBinds: binds.map(([mesh, index, weight = 1]) => ({ node: meshNode[mesh], index, weight })), isBinary: false })
 const spring = { hitRadius: 0.02, stiffness: 0.5, gravityPower: 0.05, gravityDir: [0, -1, 0], dragForce: 0.25 }
 const json = {
   asset: { version: '2.0', generator: 'LATCH scripts/make-avatar-demo.mjs' },
@@ -196,7 +205,19 @@ const json = {
         otherLicenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
       },
       humanoid: { humanBones: Object.fromEntries(HUMAN.map((n) => [n, { node: boneIndex[n] }])) },
-      expressions: { preset: { aa: bind('Mouth', 0), happy: bind('Mouth', 1), blink: bind('Eyes', 0) } },
+      expressions: {
+        preset: {
+          happy: bind(['Mouth', 1]),
+          aa: bind(['Mouth', 0]),
+          ih: bind(['Mouth', 3, 0.6], ['Mouth', 0, 0.25]),
+          ou: bind(['Mouth', 2]),
+          ee: bind(['Mouth', 3]),
+          oh: bind(['Mouth', 2, 0.6], ['Mouth', 0, 0.5]),
+          blink: bind(['Eyes', 0]),
+          blinkLeft: bind(['Eyes', 1]),
+          blinkRight: bind(['Eyes', 2]),
+        },
+      },
     },
     VRMC_springBone: {
       specVersion: '1.0',

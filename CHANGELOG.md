@@ -27,6 +27,10 @@
   blendshapes become its expressions (smiles, brows, winks, mouth shapes, solved together into the
   VRM presets, or passed through one by one for Perfect Sync avatars) and your head turns its head.
   Mirror, smoothing, and an easy return to rest when your face leaves the camera. 384 nodes.
+- New examples with Boxy, a small character made for LATCH: **Reach for the Ball** (it watches a
+  drifting ball and touches it), **Talking Head** (type a line and it says it, lips in sync) and
+  **Mirror Me** (it copies your face from the webcam). Boxy now has each eye's blink and the five
+  vowel shapes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

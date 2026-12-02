@@ -35,6 +35,21 @@ describe('avatar-demo.vrm through @hackbuild/avatar', () => {
       if (m.morphTargetInfluences && m.morphTargetDictionary?.Smile !== undefined) smile = m.morphTargetInfluences[m.morphTargetDictionary.Smile]
     })
     expect(smile).toBeCloseTo(0.7)
+
+    // Each eye blinks alone, and the vowels have their own mouth shapes.
+    const morph = (mesh: string, target: string) => {
+      let v = -1
+      avatar.root.traverse((o) => {
+        const m = o as unknown as { name: string; morphTargetInfluences?: number[]; morphTargetDictionary?: Record<string, number> }
+        if (m.name === mesh && m.morphTargetInfluences && m.morphTargetDictionary?.[target] !== undefined) v = m.morphTargetInfluences[m.morphTargetDictionary[target]]
+      })
+      return v
+    }
+    avatar.expressions.setValue('happy', 0)
+    avatar.expressions.setValue('blinkLeft', 1)
+    avatar.expressions.setValue('ou', 1)
+    avatar.update(1 / 60)
+    expect([morph('Eyes', 'BlinkL'), morph('Eyes', 'BlinkR'), morph('Mouth', 'O')]).toEqual([1, 0, 1])
     avatar.dispose()
   })
 })
