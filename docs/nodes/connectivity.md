@@ -196,7 +196,7 @@ Plays a Standard MIDI File (.mid): every note and controller in it comes out as 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `file` | `asset-picker` | — |  | MIDI file: A .mid file from your assets |
+| `file` | `asset-picker` | — |  | MIDI file: A .mid file from your assets, or a sample |
 | `url` | `text` | `""` |  | or URL: A .mid file on the web (used instead of the asset) |
 | `tempo` | `select` | `file` | `file`, `bpm` | Tempo: The file's own tempo, or a BPM (tempo changes in the file keep their proportions) |
 | `bpm` | `number` | `120` | 20 – 300, step 0.1 | BPM: Tempo when Tempo is BPM Shown when `tempo` is `bpm`. |

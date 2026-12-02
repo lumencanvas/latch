@@ -4,6 +4,9 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
 import { modelFormatOf, type ModelFormat } from '@/services/visual/modelFormat'
 import { nodeObjects, loadedGLTFs, loadedGLTFUrls, disposeGLTFGroup, gltfLoadState } from '../shared'
+import { assetStorageManager } from '@/services/assets/AssetStorage'
+import { assetStorage } from '@/services/database'
+import { isSampleId, sampleById } from '@/services/assets/samples'
 
 const definition: NodeDefinition = {
   id: 'gltf-loader',
@@ -27,6 +30,7 @@ const definition: NodeDefinition = {
   ],
   controls: [
     { id: 'url', type: 'text', label: 'URL', default: '' },
+    { id: 'file', type: 'asset-picker', label: 'or a file', default: null, description: 'A model from your library, or a sample (the robot, the dog…); a URL overrides it', props: { assetType: 'all', samples: 'model' } },
     {
       id: 'format', type: 'select', label: 'Format', default: 'auto', description: 'Auto reads it from the end of the URL (.glb, .gltf, .obj, .fbx, .usdz); choose one when the URL doesn\'t say',
       props: { options: [{ value: 'auto', label: 'Auto' }, { value: 'gltf', label: 'glTF / GLB' }, { value: 'obj', label: 'OBJ' }, { value: 'fbx', label: 'FBX' }, { value: 'usd', label: 'USD / USDZ' }] },
@@ -38,7 +42,7 @@ const definition: NodeDefinition = {
   ],
   tags: ['gltf', 'glb', 'obj', 'fbx', 'usdz', 'usd', 'model', 'mesh', 'import', '3d', 'load', 'asset', 'animation', 'gltf loader'],
   info: {
-    overview: 'Loads a 3D model from a URL and outputs it as a scene object: glTF or GLB (the best choice), OBJ, FBX or USD/USDZ. Format Auto reads the type from the end of the URL. Models with animations list them in Clips; a Clip Player plays them. Loading is true while it downloads, and Error says what went wrong.',
+    overview: 'Loads a 3D model from a URL, your library or the samples (a robot, a dog, Boxy…) and outputs it as a scene object: glTF or GLB (the best choice), OBJ, FBX or USD/USDZ. Format Auto reads the type from the end of the URL. Models with animations list them in Clips; a Clip Player plays them. Loading is true while it downloads, and Error says what went wrong.',
     tips: [
       'Use the scale control to normalize models that were exported at different unit scales.',
       'Clips into a Clip Player\'s Clip picks an animation by name; wire the Object through the Clip Player to Scene 3D.',
@@ -62,18 +66,28 @@ function applyTransform(ctx: ExecutionContext, group: THREE.Object3D): void {
 // duration, and a failing URL re-requested (and re-froze) every frame. Now the load runs in
 // the background (one per URL), errors latch until the URL changes, and pos/scale track their
 // inputs every frame (they were applied only once, at load).
+/** A library file or sample as a URL to load, and its format when Auto (from its file name). */
+async function resolveFile(id: string, chosen: string): Promise<{ href: string; format: ModelFormat }> {
+  const href = await assetStorageManager.getAssetUrl(id)
+  if (!href) throw new Error("the file isn't in this browser's library")
+  const name = isSampleId(id) ? sampleById(id)?.file ?? '' : (await assetStorage.getById(id))?.name ?? ''
+  return { href, format: chosen === 'auto' ? modelFormatOf(name) || 'gltf' : (chosen as ModelFormat) }
+}
+
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const url = (ctx.inputs.get('url') as string) ?? (ctx.controls.get('url') as string) ?? ''
+  const url = (ctx.inputs.get('url') as string) || (ctx.controls.get('url') as string) || ''
+  const picked = ctx.controls.get('file')
+  const file = !url && typeof picked === 'string' ? picked : ''
   const chosen = ctx.str('format', 'auto')
   const format: ModelFormat = chosen === 'auto' ? (modelFormatOf(url) || 'gltf') : (chosen as ModelFormat)
-  // Loaded per URL and format: switching either loads again.
-  const key = `${format}|${url}`
+  // Loaded per URL (or file) and format: switching either loads again.
+  const key = file ? `${chosen}|file:${file}` : `${format}|${url}`
   const outputs = new Map<string, unknown>([['clips', []]])
 
-  if (!url) {
+  if (!url && !file) {
     outputs.set('object', null)
     outputs.set('loading', false)
-    outputs.set('error', 'No URL provided')
+    outputs.set('error', 'No URL or file')
     return outputs
   }
 
@@ -101,8 +115,8 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     req = token
     gltfLoadState.set(ctx.nodeId, token)
     const nodeId = ctx.nodeId
-    getThreeRenderer()
-      .loadModel(url, format)
+    ;(file ? resolveFile(file, chosen) : Promise.resolve({ href: url, format }))
+      .then(({ href, format: f }) => getThreeRenderer().loadModel(href, f))
       .then((group) => {
         // Superseded by a newer URL, or the node was deleted / engine stopped meanwhile
         if (gltfLoadState.get(nodeId) !== token) {

@@ -7817,7 +7817,7 @@ Lights a scene the way the world does: from every direction at once, so shiny an
 
 ### `gltf-loader` (3D Model)
 
-Loads a 3D model from a URL and outputs it as a scene object: glTF or GLB (the best choice), OBJ, FBX or USD/USDZ. Format Auto reads the type from the end of the URL. Models with animations list them in Clips; a Clip Player plays them. Loading is true while it downloads, and Error says what went wrong.
+Loads a 3D model from a URL, your library or the samples (a robot, a dog, Boxy…) and outputs it as a scene object: glTF or GLB (the best choice), OBJ, FBX or USD/USDZ. Format Auto reads the type from the end of the URL. Models with animations list them in Clips; a Clip Player plays them. Loading is true while it downloads, and Error says what went wrong.
 
 - Inputs:
   - `url` string
@@ -7831,6 +7831,7 @@ Loads a 3D model from a URL and outputs it as a scene object: glTF or GLB (the b
   - `clips` array: The names of the model's animations (for a Clip Player)
 - Controls:
   - `url` (text; default `""`)
+  - `file` (asset-picker; default —): A model from your library, or a sample (the robot, the dog…); a URL overrides it
   - `format` (select; default `auto`; one of `auto` (Auto), `gltf` (glTF / GLB), `obj` (OBJ), `fbx` (FBX), `usd` (USD / USDZ)): Auto reads it from the end of the URL (.glb, .gltf, .obj, .fbx, .usdz); choose one when the URL doesn't say
   - `posX` (number; default `0`)
   - `posY` (number; default `0`)
@@ -8411,7 +8412,7 @@ Also listed under `audio`, `timing` in the palette.
   - `bpm` number: The tempo it plays at
   - `tracks` array: The file's track names
 - Controls:
-  - `file` (asset-picker; default —): A .mid file from your assets
+  - `file` (asset-picker; default —): A .mid file from your assets, or a sample
   - `url` (text; default `""`): A .mid file on the web (used instead of the asset)
   - `tempo` (select; default `file`; one of `file` (From the file), `bpm` (BPM)): The file's own tempo, or a BPM (tempo changes in the file keep their proportions)
   - `bpm` (number; default `120`; 20 to 300; used when tempo = bpm): Tempo when Tempo is BPM
@@ -9317,13 +9318,13 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
   - `clips` array: The animations in the file (a Motion node plays them)
   - `parts` array: Its wardrobe parts (hair, top, shoes…), by name
 - Controls:
-  - `file` (asset-picker; default —): A .vrm, .glb or .fbx from your library
+  - `file` (asset-picker; default —): A .vrm, .glb or .fbx from your library, or a sample
   - `url` (text; default `""`): A model on the web (used instead of the file)
   - `expression` (select; default `neutral`; one of `neutral` (Neutral), `happy` (Happy), `angry` (Angry), `sad` (Sad), `relaxed` (Relaxed), `surprised` (Surprised), `blink` (Blink), `aa` (Mouth aa), `ih` (Mouth ih), `ou` (Mouth ou), `ee` (Mouth ee), `oh` (Mouth oh))
   - `amount` (slider; default `1`; 0 to 1)
   - `hide` (text; default `""`): Part names to hide, separated by commas (the Parts output lists them)
 - Tips:
-  - To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.
+  - To try it, pick a sample in Model file: the pink and black robot (with 21 moves for Motion), Moheeb (LATCH's maker) or Boxy, a small VRM with a Hat part and happy, aa and blink expressions.
   - VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
   - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
   - A Motion node after it plays the clips in its file, or any BVH, VMD, VRMA, FBX or GLB motion: try /samples/wave.bvh.

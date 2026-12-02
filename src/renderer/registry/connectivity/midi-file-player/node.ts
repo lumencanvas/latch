@@ -140,7 +140,7 @@ const definition: NodeDefinition = {
     { id: 'tracks', type: 'array', label: 'Tracks', description: 'The file\'s track names' },
   ],
   controls: [
-    { id: 'file', type: 'asset-picker', label: 'MIDI file', default: null, description: 'A .mid file from your assets', props: { assetType: 'all' } },
+    { id: 'file', type: 'asset-picker', label: 'MIDI file', default: null, description: 'A .mid file from your assets, or a sample', props: { assetType: 'all', samples: 'midi' } },
     { id: 'url', type: 'text', label: 'or URL', default: '', description: 'A .mid file on the web (used instead of the asset)', props: { placeholder: 'https://…/song.mid' } },
     {
       id: 'tempo', type: 'select', label: 'Tempo', default: 'file', description: 'The file\'s own tempo, or a BPM (tempo changes in the file keep their proportions)',

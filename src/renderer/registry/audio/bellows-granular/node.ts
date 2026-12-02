@@ -51,7 +51,7 @@ const definition: NodeDefinition = {
     { id: 'error', type: 'string', label: 'Error' },
   ],
   controls: [
-    { id: 'file', type: 'asset-picker', label: 'Audio File', default: null, props: { assetType: 'audio' } },
+    { id: 'file', type: 'asset-picker', label: 'Audio File', default: null, props: { assetType: 'audio', samples: 'audio' } },
     { id: 'url', type: 'text', label: 'or URL', default: '', props: { placeholder: 'https://…/sound.wav' } },
     ...GRANULAR_PARAMS.map((p) => ({
       id: p.name, type: 'number' as const, label: p.label, default: p.default, props: { min: p.min, max: p.max, step: p.step },

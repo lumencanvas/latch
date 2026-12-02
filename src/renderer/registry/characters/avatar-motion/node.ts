@@ -176,7 +176,7 @@ const definition: NodeDefinition = {
     { id: 'status', type: 'string', label: 'Status' },
   ],
   controls: [
-    { id: 'file', type: 'asset-picker', label: 'Motion file', default: null, description: 'A .bvh, .vmd, .vrma, .fbx or .glb from your library; empty plays the avatar\'s own clips', props: { assetType: 'all' } },
+    { id: 'file', type: 'asset-picker', label: 'Motion file', default: null, description: 'A .bvh, .vmd, .vrma, .fbx or .glb from your library; empty plays the avatar\'s own clips', props: { assetType: 'all', samples: 'motion' } },
     { id: 'url', type: 'text', label: 'or URL', default: '', props: { placeholder: 'https://…/dance.bvh' } },
     { id: 'clip', type: 'text', label: 'Clip', default: '', description: 'A clip\'s name or number (0 is the first); empty plays the first' },
     { id: 'speed', type: 'number', label: 'Speed', default: 1, description: '1 is as made; negative plays backwards', props: { min: -4, max: 4, step: 0.05 } },

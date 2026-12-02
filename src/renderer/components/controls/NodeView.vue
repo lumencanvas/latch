@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SampleKind } from '@/services/assets/samples'
 /**
  * NodeView — the single interpreter for the declarative `ui` schema (Phase 3 bullet 2). Renders a
  * node's `ui.rows` on either surface, evaluating the same `when` as everything else and delegating
@@ -138,6 +139,11 @@ function connectionValue(w: UIWidget): string | undefined {
   const v = props.values[w.bind]
   return typeof v === 'string' ? v : undefined
 }
+/** The samples (S1) an asset widget offers, from its `samples` prop. */
+function sampleKind(w: UIWidget): SampleKind | undefined {
+  return (str(w, 'samples', '') || undefined) as SampleKind | undefined
+}
+
 function assetType(w: UIWidget): 'image' | 'video' | 'audio' | 'all' {
   const t = str(w, 'assetType', 'all')
   return t === 'image' || t === 'video' || t === 'audio' ? t : 'all'
@@ -338,6 +344,7 @@ function onTracks(w: UIWidget, list: Track[]): void {
               v-else-if="w.type === 'asset'"
               :model-value="assetValue(w)"
               :asset-type="assetType(w)"
+              :samples="sampleKind(w)"
               @update:model-value="(v) => emit('update', w.bind, v)"
             />
 

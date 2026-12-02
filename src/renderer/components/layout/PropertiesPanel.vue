@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SampleKind } from '@/services/assets/samples'
 import { computed, ref, watch, nextTick } from 'vue'
 import { X, Code, ChevronRight, Crosshair, Check, Trash2, Pencil, Settings, Bug, Info } from 'lucide-vue-next'
 import { useUIStore } from '@/stores/ui'
@@ -677,6 +678,7 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
                   v-else-if="control.type === 'asset-picker'"
                   :model-value="(controlValues[control.id] as string | null)"
                   :asset-type="(control.props?.assetType as 'image' | 'video' | 'audio' | 'all')"
+                  :samples="(control.props?.samples as SampleKind | undefined)"
                   @update:model-value="updateControl(control.id, $event)"
                 />
 

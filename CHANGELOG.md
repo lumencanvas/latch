@@ -61,6 +61,11 @@
   Kokoro… shows what it loads and, once you agree, fetches kokoro-js 1.2.1 from jsDelivr (refused
   unless it matches a known fingerprint) and its weights (about 92 MB) in that browser only. It
   runs in its own worker, so speaking never stalls the visuals.
+- **Samples.** Models, motions and sounds to try, listed in the asset library and in the file
+  pickers that take them, each with its licence and credit, downloaded only when picked (or when a
+  flow uses one, so shared flows with samples just work): a pink and black robot with 21 moves (the
+  Quaternius mannequin, CC0), Moheeb (LATCH's maker), his dog, Boxy, a wave motion, a pad sound
+  and a MIDI loop. 3D Model gains a file picker, so it loads from the library and the samples too.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

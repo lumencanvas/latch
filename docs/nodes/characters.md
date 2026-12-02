@@ -95,7 +95,7 @@ A character from a VRM, GLB or FBX file, ready to pose and animate, with its exp
 Loads a character from a file in your library or a URL: VRM (VRoid and most VTuber avatars), GLB or glTF (Blender and most 3D tools) or FBX (Mixamo). Every character is brought to the same standing pose and size, facing the camera with its feet on the floor, so the other Characters nodes work on any of them. Wire Object into Scene 3D. Expression sets a face (happy, sad, surprised, a mouth shape…) with Amount; Hide parts takes off glasses, a hat or anything the Parts output lists. A VRM file says who made it and whether it may be shared: the node shows it.
 
 **Tips:**
-- To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.
+- To try it, pick a sample in Model file: the pink and black robot (with 21 moves for Motion), Moheeb (LATCH's maker) or Boxy, a small VRM with a Hat part and happy, aa and blink expressions.
 - VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
 - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
 - A Motion node after it plays the clips in its file, or any BVH, VMD, VRMA, FBX or GLB motion: try /samples/wave.bvh.
@@ -135,7 +135,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `file` | `asset-picker` | — |  | Model file: A .vrm, .glb or .fbx from your library |
+| `file` | `asset-picker` | — |  | Model file: A .vrm, .glb or .fbx from your library, or a sample |
 | `url` | `text` | `""` |  | or URL: A model on the web (used instead of the file) |
 | `expression` | `select` | `neutral` | `neutral`, `happy`, `angry`, `sad`, `relaxed`, `surprised`, `blink`, `aa`, … (12) | Expression |
 | `amount` | `slider` | `1` | 0 – 1, step 0.01 | Amount |

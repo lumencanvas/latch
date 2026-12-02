@@ -145,6 +145,20 @@ export const useAssetsStore = defineStore('assets', {
       }
     },
 
+    /** Keep a sample (S1) in the library; resolves to it, or null with `error` set. */
+    async addSample(id: string): Promise<Asset | null> {
+      const had = this.assets.find((a) => a.id === id)
+      if (had) return had
+      try {
+        const asset = await assetStorageManager.addSample(id)
+        if (!this.assets.some((a) => a.id === id)) this.assets.push(asset)
+        return asset
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Failed to add the sample'
+        return null
+      }
+    },
+
     /**
      * Upload multiple files
      */
