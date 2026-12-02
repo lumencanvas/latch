@@ -256,6 +256,11 @@ export interface ConnectionAdapter {
   disconnect(): Promise<void>
   /** Clean up resources */
   dispose(): void
+  /**
+   * Take an edited config (the manager calls it on update, before reconnecting). Adapters without it
+   * keep the config they were made with until the page reloads.
+   */
+  reconfigure?(config: BaseConnectionConfig): void
 
   /** Subscribe to status changes */
   onStatusChange(callback: (status: ConnectionStatusInfo) => void): () => void

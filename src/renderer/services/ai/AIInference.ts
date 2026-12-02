@@ -897,8 +897,14 @@ class AIInferenceService extends WorkerFacade {
    * 40 %). onProgress: 0–50 downloading the model the first time, 50–100 separating. Runs in the
    * generative lane, so YOLO and voice detection keep going meanwhile.
    */
-  separateStems(left: Float32Array, right: Float32Array, quality: 'fast' | 'best', onProgress?: ProgressCallback): Promise<Float32Array[][]> {
-    return this.sendToWorker({ type: 'infer', task: 'stems', model: `htdemucs-${quality}`, method: 'separateStems', args: [left, right, quality] }, onProgress, 30 * 60 * 1000)
+  separateStems(left: Float32Array, right: Float32Array, quality: 'fast' | 'best', onProgress?: ProgressCallback, signal?: AbortSignal): Promise<Float32Array[][]> {
+    // The worker checks the token between segments: aborting stops the work, not only the wait.
+    const token = `stems-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    signal?.addEventListener('abort', () => {
+      this.sendToWorker({ type: 'infer', task: 'stems', method: 'cancelStems', args: [token] }).catch(() => {})
+    }, { once: true })
+    // An hour: the first run also downloads the model (166 or 316 MB).
+    return this.sendToWorker({ type: 'infer', task: 'stems', model: `htdemucs-${quality}`, method: 'separateStems', args: [left, right, quality, token] }, onProgress, 60 * 60 * 1000)
   }
 
   /**

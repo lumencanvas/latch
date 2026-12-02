@@ -408,7 +408,7 @@ Subscribes to one or more CLASP addresses using glob-style patterns and outputs 
 | `types` | `select` | `all` | `all`, `param`, `event`, `stream`, `gesture` | Signal Types |
 | `maxRate` | `number` | `0` | 0 – 120, step 1 | Max Rate (Hz) |
 | `epsilon` | `number` | `0` | 0 – 1, step 0.01 | Change Threshold |
-| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst. |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses). |
 
 ---
 

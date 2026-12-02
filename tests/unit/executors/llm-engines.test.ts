@@ -63,12 +63,13 @@ describe('LLM on your endpoint', () => {
     const had = proto.toDataURL
     proto.toDataURL = () => 'data:image/jpeg;base64,AAAA'
     const img = new ImageData(new Uint8ClampedArray(4 * 4 * 4), 4, 4)
-    const controls = { engine: 'endpoint', endpoint: 'ep1', prompt: 'what is this' }
+    const controls = { engine: 'endpoint', endpoint: 'ep1', prompt: 'what is this', system: 'Look closely.' }
     press('e2', 'trigger') // the node's Generate button
     llmExecutor(ctx('e2', { image: img }, controls, h))
     await flush()
     expect(h.ask).toHaveBeenCalledTimes(1)
     expect(h.ask.mock.calls[0][0]).toMatch(/^data:/)
+    expect(h.ask.mock.calls[0][2]).toMatchObject({ system: 'Look closely.' })
     expect(h.stream).not.toHaveBeenCalled()
     proto.toDataURL = had
   })

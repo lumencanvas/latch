@@ -4,7 +4,7 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { aiInference } from '@/services/ai/AIInference'
 import { getCached, setCached, triggerFired, runModelInference, imageForInference, isSupportedImageInput } from '../shared'
 import { ENDPOINT_CONTROL } from '../llm/node'
-import { VISION_ENGINE_CONTROL, askEndpoint, visionEndpoint } from '@/engine/executors/chatEngines'
+import { VISION_ENGINE_CONTROL, askEndpoint, noEndpointMessage, visionEndpoint } from '@/engine/executors/chatEngines'
 
 const CAPTION_QUESTION = 'Describe this image in one sentence.'
 
@@ -69,9 +69,9 @@ export const imageCaptioningExecutor: NodeExecutorFn = (ctx: ExecutionContext) =
     task: 'image-to-text',
     shouldRun,
     remote,
-    infer: (modelId) => (remote && handle ? askEndpoint(handle, imageData, CAPTION_QUESTION, 96) : aiInference.captionImage(imageData as ImageData, modelId)),
+    infer: (modelId) => (remote && handle ? askEndpoint(ctx.nodeId, handle, imageData, CAPTION_QUESTION, 96) : aiInference.captionImage(imageData as ImageData, modelId)),
   })
-  if (remote && !handle) outputs.set('error', 'Choose an AI Endpoint connection')
+  if (remote && !handle) outputs.set('error', noEndpointMessage(ctx))
   if (started) setCached(`${ctx.nodeId}:lastFrame`, currentFrame)
 
   outputs.set('caption', result ?? '')

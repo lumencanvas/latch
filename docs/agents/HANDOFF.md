@@ -6,6 +6,17 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (early): 7.9 finished; the 1.12 cold review
+
+- **d63b3cf**: Caption Image and Vision-Language-Action have an Engine (On this device, default; Your
+  endpoint) + Endpoint connection; the picture goes through the AI Endpoint handle's `ask`.
+  `runModelInference`/`imageForInference` take `remote` (skip local-model checks, same result/done/
+  error contract, one request in flight). `ModelRequirement.when` → the derived Model select's `when`.
+  Verified in Chrome through the real broker against the local stand-in (key only in the auth header).
+  Phase 7 is done except 7.4 (FastSAM, AGPL: the maintainer's call).
+- **Cold review of `release-1.11..release-1.12`**: one read-only reviewer; findings and fixes go in
+  `AUDIT_2026-12-02_1.12.md` under "Cold review".
+
 ## 2026-12-04 (small hours): 7.2 Split Stems, 7.3 Audio to MIDI
 
 - **d911e16 + 0e9a640, 7.2 `stem-split` "Split Stems"** (391 nodes now): htdemucs via `@hackbuild/stems`

@@ -94,11 +94,12 @@ async function convert(st: A2MState, source: string, c: Settings): Promise<void>
     const did: string[] = []
     st.file = ''
     if (c.toAssets) {
-      st.file = (await assetStorageManager.uploadAsset(new File([blob], name, { type: 'audio/midi' }))).id
+      const asset = await assetStorageManager.uploadAsset(new File([blob], name, { type: 'audio/midi' }))
+      if (job !== st.job) return // stopped or deleted meanwhile: no download, nothing more
+      st.file = asset.id
       did.push('added to your files')
     }
     if (c.autoDownload) { saveFile(blob, name); did.push('saved') }
-    if (job !== st.job) return
     const found = [st.notes.length ? `${st.notes.length} notes` : '', st.drums.length ? `${st.drums.length} drum hits` : ''].filter(Boolean).join(' and ') || 'no notes'
     st.status = `${found} at ${st.bpm} BPM${did.length ? `: ${name} ${did.join(', ')}` : ': press Save for the .mid'}`
     st.progress = 1

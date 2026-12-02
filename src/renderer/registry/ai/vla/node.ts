@@ -4,7 +4,7 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { aiInference } from '@/services/ai/AIInference'
 import { getCached, setCached, triggerFired, runModelInference, imageForInference, isSupportedImageInput } from '../shared'
 import { ENDPOINT_CONTROL } from '../llm/node'
-import { VISION_ENGINE_CONTROL, askEndpoint, visionEndpoint } from '@/engine/executors/chatEngines'
+import { VISION_ENGINE_CONTROL, askEndpoint, noEndpointMessage, visionEndpoint } from '@/engine/executors/chatEngines'
 
 const definition: NodeDefinition = {
   id: 'vla',
@@ -81,10 +81,10 @@ export const vlaExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     remote,
     infer: (m) =>
       remote && handle
-        ? askEndpoint(handle, imageData, instruction, maxTokens)
+        ? askEndpoint(ctx.nodeId, handle, imageData, instruction, maxTokens)
         : aiInference.visionAction(imageData as ImageData, instruction, { modelId: m, maxNewTokens: maxTokens }),
   })
-  if (remote && !handle) outputs.set('error', 'Choose an AI Endpoint connection')
+  if (remote && !handle) outputs.set('error', noEndpointMessage(ctx))
   if (started) setCached(`${ctx.nodeId}:lastFrame`, currentFrame)
 
   outputs.set('action', result ?? '')

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import captionSpec, { imageCaptioningExecutor } from '@/registry/ai/image-captioning/node'
 import vlaSpec from '@/registry/ai/vla/node'
-import { nodeCache } from '@/registry/ai/shared'
+import { disposeAllAINodes, endpointRequest, nodeCache, resetAINodeDisposal } from '@/registry/ai/shared'
 
 const flush = async () => {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))
@@ -68,13 +68,16 @@ describe('vision nodes on Your endpoint', () => {
     vlaSpec.executor(ctx('vla', { image: img(), instruction: 'Which way is the door?' }, controls, h))
     await flush()
     const out = vlaSpec.executor(ctx('vla', { image: img(), instruction: 'Which way is the door?' }, controls, h, 2)) as Map<string, unknown>
-    expect(h.ask.mock.calls[0].slice(1)).toEqual(['Which way is the door?', { maxTokens: 40 }])
+    expect(h.ask.mock.calls[0].slice(1, 2)).toEqual(['Which way is the door?'])
+    expect(h.ask.mock.calls[0][2]).toMatchObject({ maxTokens: 40 })
     expect(out.get('action')).toBe('answer to Which way is the door?')
   })
 
   it('says to choose a connection, and stays on the device by default', () => {
     let out = imageCaptioningExecutor(ctx('none', { image: img() }, { engine: 'endpoint' }, null)) as Map<string, unknown>
     expect(out.get('error')).toBe('Choose an AI Endpoint connection')
+    out = imageCaptioningExecutor(ctx('down', { image: img() }, { engine: 'endpoint', endpoint: 'ep-off' }, null)) as Map<string, unknown>
+    expect(out.get('error')).toMatch(/isn't connected: connect it in Connections/)
     const h = handle()
     out = imageCaptioningExecutor(ctx('dev', { image: img() }, {}, h)) as Map<string, unknown>
     expect(out.get('error')).toMatch(/not loaded/i) // the tab's model, as before
@@ -88,5 +91,26 @@ describe('vision nodes on Your endpoint', () => {
       expect(c('model')?.when).toEqual({ engine: 'local' })
       expect(c('endpoint')?.when).toEqual({ engine: 'endpoint' })
     }
+  })
+
+  it('Stop aborts a request that hangs, and one with no answer times out as an error', async () => {
+    const h = handle()
+    let signal: AbortSignal | undefined
+    h.ask.mockImplementation((_u: string, _q: string, o?: { signal?: AbortSignal }) => {
+      signal = o?.signal
+      return new Promise<string>(() => {}) // the server never answers
+    })
+    imageCaptioningExecutor(ctx('hang', { image: img() }, { engine: 'endpoint', endpoint: 'ep1' }, h))
+    await flush()
+    expect(signal?.aborted).toBe(false)
+    disposeAllAINodes() // Stop
+    expect(signal?.aborted).toBe(true)
+    resetAINodeDisposal()
+
+    vi.useFakeTimers()
+    const p = endpointRequest('slow', (s) => new Promise<string>((_r, reject) => s.addEventListener('abort', () => reject(s.reason))), 1000)
+    vi.advanceTimersByTime(1000)
+    await expect(p).rejects.toThrow(/no answer from the endpoint in 1 s/)
+    vi.useRealTimers()
   })
 })

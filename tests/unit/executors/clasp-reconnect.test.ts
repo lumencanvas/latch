@@ -207,7 +207,7 @@ describe('CLASP Subscribe, every change counts', () => {
     let out = await sub('every')
     expect(out.get('messages')).toEqual([{ address: '/lights/a', value: 1 }, { address: '/lights/b', value: 0.5 }, { address: '/lights/c', value: 0 }])
     const seen = [out.get('address')]
-    for (let f = 0; f < 3; f++) {
+    for (let f = 0; f < 6; f++) { // one every other frame: a trigger needs a low frame between pulses
       out = await sub('every')
       if (out.get('updated')) seen.push(out.get('address'))
     }

@@ -62,11 +62,11 @@ describe('MQTT, every message counts', () => {
     expect(out.get('received')).toBe(true)
   })
 
-  it('Every message: a burst of 100 door events comes out as 100 messages, one per frame, in order', async () => {
+  it('Every message: a burst of 100 door events comes out as 100 messages, in order', async () => {
     await frame('m2', 'every')
     for (let i = 0; i < 100; i++) send({ open: i % 2 === 0, n: i })
     const seen: number[] = []
-    for (let f = 0; f < 110; f++) {
+    for (let f = 0; f < 220; f++) { // one every other frame
       const out = await frame('m2', 'every')
       if (out.get('received')) seen.push((out.get('message') as { n: number }).n)
     }

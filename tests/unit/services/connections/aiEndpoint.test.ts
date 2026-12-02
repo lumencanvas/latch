@@ -21,7 +21,8 @@ vi.mock('@hackbuild/chat/remote', () => {
   return { openaiCompatible: engine('openai'), anthropicMessages: engine('anthropic') }
 })
 
-import { AiEndpointAdapterImpl, aiEndpointConnectionType, scrub, type AiEndpointConfig } from '@/services/connections/adapters/AiEndpointAdapter'
+import { AiEndpointAdapterImpl, aiEndpointConnectionType, anthropicBase, scrub, type AiEndpointConfig } from '@/services/connections/adapters/AiEndpointAdapter'
+import { getConnectionManager, resetConnectionManager } from '@/services/connections'
 import { createConnectionHandle, type AiEndpointHandle } from '@/services/connections/ConnectionHandle'
 import { redactConfig, secretFieldIds } from '@/services/connections/redactSecrets'
 
@@ -66,7 +67,7 @@ describe('AI Endpoint connection', () => {
   })
 
   it('asks a vision model with an image_url part and the key only in the auth header', async () => {
-    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: ' a red bike ' } }] })))
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ choices: [{ message: { content: ' a red bike ' } }] })))
     const handle = createConnectionHandle(new AiEndpointAdapterImpl(config({ model: 'janus-pro-7b' }))) as AiEndpointHandle
     expect(await handle.ask('data:image/jpeg;base64,AAA', 'What is this?')).toBe('a red bike')
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit]
@@ -75,6 +76,10 @@ describe('AI Endpoint connection', () => {
     const body = JSON.parse(init.body as string)
     expect(body.model).toBe('janus-pro-7b')
     expect(body.messages[0].content[1]).toEqual({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA' } })
+    await handle.ask('data:,', 'And now?', { system: 'Be brief.', temperature: 0.2 })
+    const again = JSON.parse((fetch.mock.calls[1] as [string, RequestInit])[1].body as string)
+    expect(again.messages[0]).toEqual({ role: 'system', content: 'Be brief.' })
+    expect(again.temperature).toBe(0.2)
     expect(init.body as string).not.toContain(KEY)
   })
 
@@ -84,5 +89,29 @@ describe('AI Endpoint connection', () => {
     await expect(handle.ask('data:,', 'x')).rejects.toThrow(/401/)
     await expect(handle.ask('data:,', 'x')).rejects.not.toThrow(new RegExp(KEY))
     expect(scrub(`x ${KEY} y`, KEY)).toBe('x •••• y')
+  })
+
+  it('an edit applies: a fixed model connects, and a new model and key reach the next request', async () => {
+    resetConnectionManager()
+    const m = getConnectionManager()
+    m.addConnection(config({ id: 'ep-edit', model: '' }))
+    await m.connect('ep-edit').catch(() => {})
+    expect(m.getAdapter('ep-edit')!.status).toBe('error') // "Set the model name"
+    m.updateConnection('ep-edit', { model: 'qwen3.5:9b' } as Partial<AiEndpointConfig>)
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))
+    expect(m.getAdapter('ep-edit')!.status).toBe('connected')
+    m.updateConnection('ep-edit', { model: 'gemma4:e4b', apiKey: 'sk-new' } as Partial<AiEndpointConfig>)
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))
+    const handle = createConnectionHandle(m.getAdapter('ep-edit')!) as AiEndpointHandle
+    for await (const _ of handle.stream([{ role: 'user', content: 'hi' }])) void _
+    expect(h.made.at(-1)!.opts).toMatchObject({ model: 'gemma4:e4b', apiKey: 'sk-new' })
+    expect(handle.model).toBe('gemma4:e4b')
+    resetConnectionManager()
+  })
+
+  it("Anthropic's URL works with or without /v1 (its library adds /v1/messages)", () => {
+    expect(anthropicBase('https://api.anthropic.com/v1')).toBe('https://api.anthropic.com')
+    expect(anthropicBase('https://api.anthropic.com/v1/')).toBe('https://api.anthropic.com')
+    expect(anthropicBase('https://proxy.test/anthropic')).toBe('https://proxy.test/anthropic')
   })
 })

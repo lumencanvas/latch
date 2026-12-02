@@ -87,8 +87,9 @@
   message each frame: a burst within one frame came out as its last message, and the same message
   twice in a row as nothing. They now have a **Received** pulse for every message, a **Messages**
   list of everything that arrived since the last frame (Lines on Serial, Changes on CLASP), and a
-  **Deliver** setting: Latest (as before) or Every message, which queues them and gives one per
-  frame, in order, with a Dropped count if the queue overflows.
+  **Deliver** setting: Latest (as before) or Every message, which queues them and gives one every
+  other frame (a trigger needs a low frame between pulses, so each one counts), in order, with a
+  Dropped count if the queue overflows.
 - **Performance view.** Debug → Performance lists the nodes that take the most of each frame, their
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not

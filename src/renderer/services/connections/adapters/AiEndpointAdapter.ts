@@ -24,6 +24,11 @@ export interface AiEndpointConfig extends BaseConnectionConfig {
   model: string
 }
 
+/** Anthropic's library adds /v1/messages itself: a URL typed "up to and including /v1" loses it. */
+export function anthropicBase(url: string): string {
+  return url.replace(/\/+$/, '').replace(/\/v1$/, '')
+}
+
 /** Removes the key from text that might echo a request (a proxy's error page). */
 export function scrub(text: string, key: string | undefined): string {
   return key ? text.split(key).join('••••') : text
@@ -55,6 +60,15 @@ export class AiEndpointAdapterImpl extends BaseAdapter {
     throw new Error('An AI endpoint is used through an LLM node, not Send')
   }
 
+  /** An edited model, key or URL applies to the next request. */
+  reconfigure(config: BaseConnectionConfig): void {
+    this.cfg = config as AiEndpointConfig
+    this.config = config
+    const e = this.engine
+    this.engine = null
+    if (e) void e.then((x) => x.dispose()).catch(() => {})
+  }
+
   get model(): string {
     return this.cfg.model
   }
@@ -65,7 +79,7 @@ export class AiEndpointAdapterImpl extends BaseAdapter {
       this.engine = import('@hackbuild/chat/remote').then((r) =>
         api === 'anthropic'
           ? // The form's default URL is Ollama's: for Anthropic, left as is, the library's own default applies.
-            r.anthropicMessages({ model, apiKey, ...(baseUrl && baseUrl !== OLLAMA ? { base: baseUrl } : {}) })
+            r.anthropicMessages({ model, apiKey, ...(baseUrl && baseUrl !== OLLAMA ? { base: anthropicBase(baseUrl) } : {}) })
           : r.openaiCompatible({ base: baseUrl, model, apiKey }),
       )
       this.engine.catch(() => { this.engine = null })
@@ -89,7 +103,7 @@ export class AiEndpointAdapterImpl extends BaseAdapter {
    * Asks the endpoint's vision model about an image (a data URL), OpenAI-style `image_url` parts.
    * Anthropic's API takes images differently and isn't offered here.
    */
-  async ask(imageUrl: string, question: string, opts: { maxTokens?: number; signal?: AbortSignal } = {}): Promise<string> {
+  async ask(imageUrl: string, question: string, opts: { maxTokens?: number; signal?: AbortSignal; system?: string; temperature?: number } = {}): Promise<string> {
     if (this.cfg.api !== 'openai') throw new Error('Images go to OpenAI-style endpoints (Ollama, llama-server, LM Studio, vLLM)')
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     if (this.cfg.apiKey) headers.authorization = `Bearer ${this.cfg.apiKey}`
@@ -97,7 +111,11 @@ export class AiEndpointAdapterImpl extends BaseAdapter {
       model: this.cfg.model,
       stream: false,
       max_tokens: opts.maxTokens ?? 256,
-      messages: [{ role: 'user', content: [{ type: 'text', text: question }, { type: 'image_url', image_url: { url: imageUrl } }] }],
+      ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
+      messages: [
+        ...(opts.system ? [{ role: 'system', content: opts.system }] : []),
+        { role: 'user', content: [{ type: 'text', text: question }, { type: 'image_url', image_url: { url: imageUrl } }] },
+      ],
     }
     const res = await fetch(`${this.cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',

@@ -8,7 +8,7 @@ import type { ControlDefinition } from '@/stores/nodes'
 import type { AiEndpointHandle } from '@/services/connections/ConnectionHandle'
 import type { ChatMessage, JsonSchema } from '@hackbuild/chat'
 import { builtInModel, chatState, hasBuiltInModel, startChat } from '@/services/ai/chatRuns'
-import { convertToImageData, isSupportedImageInput } from '@/registry/ai/shared'
+import { convertToImageData, endpointRequest, isSupportedImageInput } from '@/registry/ai/shared'
 import type { GenState } from '@/services/ai/WebLLMService'
 
 export type LlmEngine = 'gpu' | 'chrome' | 'endpoint'
@@ -33,11 +33,21 @@ export function visionEndpoint(ctx: ExecutionContext): { remote: boolean; handle
   return { remote: true, handle: ctx.connection<AiEndpointHandle>({ controlId: 'endpoint', protocol: 'ai-endpoint' }) }
 }
 
-/** Ask the endpoint about a picture (as a JPEG, at most 1024 px). */
-export async function askEndpoint(handle: AiEndpointHandle, image: unknown, question: string, maxTokens: number): Promise<string> {
+/**
+ * Why there's no endpoint handle: none chosen, or one chosen that isn't connected (Auto Connect
+ * off and never connected, or its last connect failed).
+ */
+export function noEndpointMessage(ctx: ExecutionContext): string {
+  return ctx.controls.get('endpoint')
+    ? 'The AI Endpoint isn\'t connected: connect it in Connections'
+    : 'Choose an AI Endpoint connection'
+}
+
+/** Ask the endpoint about a picture (as a JPEG, at most 1024 px); Stop, delete or no answer aborts it. */
+export async function askEndpoint(nodeId: string, handle: AiEndpointHandle, image: unknown, question: string, maxTokens: number): Promise<string> {
   const url = imageDataUrl(image)
   if (!url) throw new Error("Couldn't read the image")
-  return handle.ask(url, question, { maxTokens })
+  return endpointRequest(nodeId, (signal) => handle.ask(url, question, { maxTokens, signal }))
 }
 
 export function engineOf(ctx: ExecutionContext): LlmEngine {
@@ -90,11 +100,11 @@ export function startOnEngine(ctx: ExecutionContext, engine: Exclude<LlmEngine, 
   }
 
   const handle = ctx.connection<AiEndpointHandle>({ controlId: 'endpoint', protocol: 'ai-endpoint' })
-  if (!handle) return 'Choose an AI Endpoint connection'
+  if (!handle) return noEndpointMessage(ctx)
   if (req.image !== undefined && req.image !== null && isSupportedImageInput(req.image)) {
     const url = imageDataUrl(req.image)
     if (!url) return "Couldn't read the image"
-    void startChat(ctx.nodeId, (signal) => handle.ask(url, req.prompt, { maxTokens: req.maxTokens, signal }))
+    void startChat(ctx.nodeId, (signal) => handle.ask(url, req.prompt, { maxTokens: req.maxTokens, temperature: req.temperature, system: req.system, signal }))
     return null
   }
   void startChat(ctx.nodeId, (signal) => handle.stream(messages, { ...opts, signal }))

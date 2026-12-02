@@ -48,6 +48,30 @@ export function disposeLiveDetectNode(nodeId: string): void {
   }
 }
 
+// Requests to an AI Endpoint (7.9), one per node: aborted on Stop and delete, or when no answer comes.
+const endpointAborts = new Map<string, AbortController>()
+export const ENDPOINT_TIMEOUT_MS = 120_000
+
+/** Runs a node's request to an AI Endpoint with a signal that Stop, delete or the timeout aborts. */
+export function endpointRequest<T>(nodeId: string, run: (signal: AbortSignal) => Promise<T>, ms = ENDPOINT_TIMEOUT_MS): Promise<T> {
+  endpointAborts.get(nodeId)?.abort()
+  const c = new AbortController()
+  endpointAborts.set(nodeId, c)
+  const timer = setTimeout(() => c.abort(new Error(`no answer from the endpoint in ${Math.round(ms / 1000)} s`)), ms)
+  return run(c.signal).finally(() => {
+    clearTimeout(timer)
+    if (endpointAborts.get(nodeId) === c) endpointAborts.delete(nodeId)
+  })
+}
+
+function abortEndpoint(nodeId?: string): void {
+  for (const [id, c] of endpointAborts) {
+    if (nodeId !== undefined && id !== nodeId) continue
+    c.abort()
+    endpointAborts.delete(id)
+  }
+}
+
 // Check if a node has been disposed (for use in async callbacks)
 export function isNodeDisposed(nodeId: string): boolean {
   return disposedNodes.has(nodeId)
@@ -1029,6 +1053,7 @@ export function disposeAINode(nodeId: string): void {
   const keys = Array.from(nodeCache.keys()).filter(k => k.startsWith(nodeId))
   keys.forEach(k => nodeCache.delete(k))
   pendingOperations.delete(nodeId)
+  abortEndpoint(nodeId)
 
   // Disconnect STT audio service before deleting
   const stt = sttState.get(nodeId)
@@ -1101,6 +1126,7 @@ export function disposeAllAINodes(): void {
 
   nodeCache.clear()
   pendingOperations.clear()
+  abortEndpoint()
   sttState.clear()
   audioClassifierState.clear()
 }

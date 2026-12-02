@@ -84,4 +84,16 @@ describe('Audio to MIDI', () => {
     out = await runNode(spec, { nodeId: 'a4', inputs: {}, controls: {} })
     expect(out.get('status')).toMatch(/Couldn't convert it: Basic Pitch didn't download/)
   })
+
+  it('stopped while adding to your files: no download, and no File afterwards', async () => {
+    let finish!: (a: { id: string }) => void
+    h.upload.mockImplementationOnce(() => new Promise((r) => (finish = r)))
+    const controls = { file: 'asset_rec', autoDownload: true }
+    await runNode(spec, { nodeId: 'a5', inputs: { convert: true }, controls })
+    await settle()
+    audioToMidiStates.delete('a5') // Stop
+    finish({ id: 'asset_late' })
+    await settle()
+    expect(h.save).not.toHaveBeenCalled()
+  })
 })

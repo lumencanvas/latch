@@ -32,12 +32,16 @@ interface StemsState {
   seconds: number
   /** How many times faster than real time the last separation ran. */
   speed: number
+  /** Stops the separation in the worker (Stop, delete). */
+  abort: AbortController | null
 }
 
 export const stemsStates = defineNodeState<StemsState>({
   label: 'stem-split',
   dispose: (st) => {
     st.job++
+    st.abort?.abort()
+    st.abort = null
     for (const p of st.players) p.dispose()
     st.players = []
     for (const g of st.outs ?? []) g.dispose()
@@ -85,6 +89,8 @@ function play(st: StemsState, loop: boolean): void {
 async function separate(st: StemsState, source: string, quality: 'fast' | 'best', autoPlay: () => boolean, loop: () => boolean): Promise<void> {
   const job = ++st.job
   const t0 = performance.now()
+  st.abort?.abort()
+  const abort = (st.abort = new AbortController())
   st.busy = true
   st.error = ''
   st.progress = 0
@@ -99,7 +105,7 @@ async function separate(st: StemsState, source: string, quality: 'fast' | 'best'
       if (job !== st.job) return
       st.progress = p / 100
       st.status = p < 50 ? `Downloading htdemucs (${Math.round(p * 2)}%)` : 'Separating'
-    })
+    }, abort.signal)
     if (job !== st.job) return
     for (const p of st.players) p.dispose()
     st.players = stems.map((s, i) => new Tone.Player(toBuffer(s)).connect(st.outs![i]))
@@ -116,7 +122,10 @@ async function separate(st: StemsState, source: string, quality: 'fast' | 'best'
       st.status = ''
     }
   } finally {
-    if (job === st.job) st.busy = false
+    if (job === st.job) {
+      st.busy = false
+      st.abort = null
+    }
   }
 }
 
@@ -178,7 +187,7 @@ const definition: NodeDefinition = {
 }
 
 const executor = (ctx: ExecutionContext) => {
-  const st = stemsStates.getOrCreate(ctx.nodeId, () => ({ outs: null, players: [], job: 0, busy: false, progress: 0, status: '', error: '', ready: false, done: false, seconds: 0, speed: 0 }))
+  const st = stemsStates.getOrCreate(ctx.nodeId, () => ({ outs: null, players: [], job: 0, busy: false, progress: 0, status: '', error: '', ready: false, done: false, seconds: 0, speed: 0, abort: null }))
   if (!st.outs) st.outs = STEMS.map(() => new Tone.Gain(1))
   const loop = () => ctx.bool('loop', true)
 

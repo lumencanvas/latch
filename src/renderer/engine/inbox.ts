@@ -5,8 +5,12 @@
  * frame the node takes:
  *
  * - **Latest** (the default, as before): the newest message; Received pulses if anything arrived.
- * - **Every message**: a queue, one message per frame, in order; past {@link INBOX_MAX} the oldest
- *   are dropped and counted.
+ * - **Every message**: a queue, one message every other frame, in order; past {@link INBOX_MAX} the
+ *   oldest are dropped and counted.
+ *
+ * Received is a trigger, and triggers fire on low → high: a frame after a pulse is always low (it
+ * delivers nothing and takes nothing, so what arrived waits a frame). Pulsing on two frames running
+ * would count as one.
  *
  * Either way the frame's whole batch is there too (a Messages array), for nodes that take a list.
  */
@@ -19,10 +23,12 @@ export interface Inbox<T> {
   arrived: T[]
   queue: T[]
   dropped: number
+  /** Received was high last frame: this frame stays low. */
+  pulsed: boolean
 }
 
 export function newInbox<T>(): Inbox<T> {
-  return { arrived: [], queue: [], dropped: 0 }
+  return { arrived: [], queue: [], dropped: 0, pulsed: false }
 }
 
 /** A message arrived (from a socket's listener, any time). */
@@ -50,6 +56,10 @@ export interface Delivery<T> {
 
 /** Once a frame: what the node outputs. */
 export function deliver<T>(box: Inbox<T>, mode: Deliver): Delivery<T> {
+  if (box.pulsed) {
+    box.pulsed = false
+    return { received: false, item: undefined, batch: [], dropped: box.dropped, waiting: mode === 'every' ? box.queue.length + box.arrived.length : 0 }
+  }
   const batch = box.arrived.splice(0)
   if (mode === 'every') {
     box.queue.push(...batch)
@@ -60,10 +70,12 @@ export function deliver<T>(box: Inbox<T>, mode: Deliver): Delivery<T> {
     }
     const received = box.queue.length > 0
     const item = received ? box.queue.shift() : undefined
+    box.pulsed = received
     return { received, item, batch, dropped: box.dropped, waiting: box.queue.length }
   }
   box.queue.length = 0 // switching back to Latest lets the backlog go
   const received = batch.length > 0
+  box.pulsed = received
   return { received, item: received ? batch[batch.length - 1] : undefined, batch, dropped: box.dropped, waiting: 0 }
 }
 
@@ -73,13 +85,13 @@ export const DELIVER_CONTROL = {
   type: 'select' as const,
   label: 'Deliver',
   default: 'latest',
-  description: 'Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst.',
+  description: 'Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses).',
   props: { options: [{ value: 'latest', label: 'Latest' }, { value: 'every', label: 'Every message' }] },
 }
 
 /** The outputs every message input shares (beside its own Message). */
 export const INBOX_OUTPUTS = [
-  { id: 'received', type: 'trigger' as const, label: 'Received', description: 'Pulses for each message delivered (in Latest, once a frame when any arrived)' },
+  { id: 'received', type: 'trigger' as const, label: 'Received', description: 'Pulses for each message delivered (in Latest, when any arrived; never two frames running, so each pulse counts)' },
   { id: 'messages', type: 'array' as const, label: 'Messages', description: 'Everything that arrived since the last frame, oldest first' },
   { id: 'dropped', type: 'number' as const, label: 'Dropped', description: 'Messages lost because the queue was full (Every message)' },
 ]

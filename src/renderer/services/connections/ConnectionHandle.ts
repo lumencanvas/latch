@@ -61,7 +61,7 @@ export interface HttpHandle extends ConnectionHandle {
 export interface AiEndpointHandle extends ConnectionHandle {
   readonly model: string
   stream(messages: readonly import('@hackbuild/chat').ChatMessage[], opts?: import('@hackbuild/chat').StreamOptions): AsyncGenerator<import('@hackbuild/chat').ChatEvent, import('@hackbuild/chat').ChatResult>
-  ask(imageUrl: string, question: string, opts?: { maxTokens?: number; signal?: AbortSignal }): Promise<string>
+  ask(imageUrl: string, question: string, opts?: { maxTokens?: number; signal?: AbortSignal; system?: string; temperature?: number }): Promise<string>
 }
 
 /** Base handle: closes over the adapter, exposes only protocol + live status + status events. */

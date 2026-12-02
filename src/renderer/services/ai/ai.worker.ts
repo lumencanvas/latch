@@ -468,7 +468,11 @@ function stemSession(quality: string, onProgress: (f: number) => void): Promise<
   return p
 }
 
+/** Separations the page stopped (Stop, delete, a new Separate), by their token: checked between segments. */
+const cancelledStems = new Set<string>()
+
 async function handleStems(msg: InferenceMessage): Promise<void> {
+  const token = (msg.args as unknown[])[3] as string | undefined
   try {
     const [left, right, quality] = msg.args as [Float32Array, Float32Array, string]
     const session = await stemSession(quality, (f) => respond({ type: 'progress', id: msg.id, progress: Math.round(f * 50), status: 'downloading' }))
@@ -476,6 +480,7 @@ async function handleStems(msg: InferenceMessage): Promise<void> {
     const { segments, fade } = planSegments(left.length, SEGMENT, quality === 'best' ? 0.4 : 0.1)
     const acc = new OverlapAdd(left.length, 4, 2, fade)
     for (let k = 0; k < segments.length; k++) {
+      if (token && cancelledStems.has(token)) throw new Error('stopped')
       const sg = segments[k]
       const sl = new Float32Array(SEGMENT)
       const sr = new Float32Array(SEGMENT)
@@ -489,11 +494,14 @@ async function handleStems(msg: InferenceMessage): Promise<void> {
       acc.add(sg, out.data, out.samples)
       respond({ type: 'progress', id: msg.id, progress: 50 + Math.round((50 * (k + 1)) / segments.length), status: 'separating' })
     }
+    if (token && cancelledStems.has(token)) throw new Error('stopped')
     const res = acc.finish() as Float32Array[][]
     const data = res.map(([l, r]) => [l, r])
     self.postMessage({ type: 'result', id: msg.id, success: true, data }, data.flat().map((a) => a.buffer))
   } catch (error) {
     respond({ type: 'result', id: msg.id, success: false, error: error instanceof Error ? error.message : String(error) })
+  } finally {
+    if (token) cancelledStems.delete(token)
   }
 }
 
@@ -685,6 +693,15 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
   }
   if (msg.method === 'audioToMidi') {
     await handleAudioToMidi(msg)
+    return
+  }
+  if (msg.method === 'cancelStems') {
+    const token = (msg.args as unknown[])[0]
+    if (typeof token === 'string') {
+      if (cancelledStems.size > 64) cancelledStems.clear() // tokens of runs that had already finished
+      cancelledStems.add(token)
+    }
+    respond({ type: 'result', id: msg.id, success: true, data: null })
     return
   }
   if (msg.method === 'separateStems') {

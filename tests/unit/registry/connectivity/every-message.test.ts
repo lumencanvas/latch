@@ -57,7 +57,7 @@ beforeEach(() => {
 })
 
 describe('OSC, every message counts', () => {
-  it('a burst of fader moves within one frame comes out one per frame, in order', async () => {
+  it('a burst of fader moves within one frame comes out one at a time, in order', async () => {
     disposeConnectivityNode('osc-e1')
     const controls = { host: 'h', port: 1, address: '/fader', connect: true, deliver: 'every' }
     await oscNode.executor(ctx('osc-e1', controls))
@@ -67,7 +67,7 @@ describe('OSC, every message counts', () => {
       ws.onmessage!({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer })
     }
     const seen: number[] = []
-    for (let f = 0; f < 25; f++) {
+    for (let f = 0; f < 45; f++) { // one every other frame
       const out = (await oscNode.executor(ctx('osc-e1', controls))) as Map<string, unknown>
       if (out.get('received')) seen.push(out.get('value') as number)
     }
@@ -82,10 +82,11 @@ describe('WebSocket, every message counts', () => {
     h.wsListener!({ data: 'ping' })
     expect((await run('latest')).get('received')).toBe(true)
     h.wsListener!({ data: 'ping' }) // the same text again
+    expect((await run('latest')).get('received')).toBe(false) // the low frame after a pulse: it waits
     expect((await run('latest')).get('received')).toBe(true)
     for (const d of ['a', 'b', 'c']) h.wsListener!({ data: d })
     const seen: unknown[] = []
-    for (let f = 0; f < 4; f++) {
+    for (let f = 0; f < 8; f++) {
       const out = await run('every')
       if (out.get('received')) seen.push(out.get('message'))
     }

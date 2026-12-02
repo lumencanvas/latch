@@ -111,4 +111,17 @@ describe('Split Stems', () => {
     expect(out.get('status')).toMatch(/Couldn't separate it: out of memory/)
     expect(out.get('ready')).toBe(false)
   })
+
+  it('Stop or delete stops the separation in the worker, not only the wait', async () => {
+    let signal: AbortSignal | undefined
+    h.separate.mockImplementationOnce((_l: Float32Array, _r: Float32Array, _q: string, _p: unknown, s?: AbortSignal) => {
+      signal = s
+      return new Promise(() => {}) // still separating
+    })
+    await runNode(spec, { nodeId: 's4', inputs: { separate: true }, controls: { file: 'asset_song' } })
+    await settle()
+    expect(signal?.aborted).toBe(false)
+    stemsStates.delete('s4')
+    expect(signal?.aborted).toBe(true)
+  })
 })
