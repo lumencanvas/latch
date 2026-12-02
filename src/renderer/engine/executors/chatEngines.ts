@@ -1,0 +1,81 @@
+/**
+ * The LLM nodes' engines besides WebLLM (plan 7.9): **Your endpoint** (an AI Endpoint connection: a
+ * server you run, such as Ollama or llama-server, or a hosted API; the key stays in the connection)
+ * and **Chrome's built-in model** (the Prompt API). Replies run in `services/ai/chatRuns`.
+ */
+import type { ExecutionContext } from '../ExecutionEngine'
+import type { AiEndpointHandle } from '@/services/connections/ConnectionHandle'
+import type { ChatMessage, JsonSchema } from '@hackbuild/chat'
+import { builtInModel, chatState, hasBuiltInModel, startChat } from '@/services/ai/chatRuns'
+import { convertToImageData, isSupportedImageInput } from '@/registry/ai/shared'
+import type { GenState } from '@/services/ai/WebLLMService'
+
+export type LlmEngine = 'gpu' | 'chrome' | 'endpoint'
+
+export function engineOf(ctx: ExecutionContext): LlmEngine {
+  const e = ctx.controls.get('engine')
+  return e === 'chrome' || e === 'endpoint' ? e : 'gpu'
+}
+
+export interface ChatRequest {
+  prompt: string
+  system?: string
+  maxTokens: number
+  temperature: number
+  schema?: JsonSchema
+  /** An image for the endpoint's vision model (a texture or a canvas). */
+  image?: unknown
+}
+
+/** A picture as a JPEG data URL, at most 1024 px on its long side. */
+export function imageDataUrl(input: unknown): string | null {
+  const img = convertToImageData(input)
+  if (!img || typeof document === 'undefined') return null
+  const k = Math.min(1, 1024 / Math.max(img.width, img.height))
+  const src = document.createElement('canvas')
+  src.width = img.width
+  src.height = img.height
+  src.getContext('2d')?.putImageData(img, 0, 0)
+  const out = document.createElement('canvas')
+  out.width = Math.round(img.width * k)
+  out.height = Math.round(img.height * k)
+  out.getContext('2d')?.drawImage(src, 0, 0, out.width, out.height)
+  return out.toDataURL('image/jpeg', 0.85)
+}
+
+/** Starts a reply on the node's engine. Returns why it can't, or null when it started. */
+export function startOnEngine(ctx: ExecutionContext, engine: Exclude<LlmEngine, 'gpu'>, req: ChatRequest): string | null {
+  const messages: ChatMessage[] = []
+  if (req.system) messages.push({ role: 'system', content: req.system })
+  messages.push({ role: 'user', content: req.prompt })
+  const opts = { maxTokens: req.maxTokens, temperature: req.temperature, ...(req.schema ? { schema: req.schema } : {}) }
+
+  if (engine === 'chrome') {
+    if (!hasBuiltInModel()) return "This browser has no built-in model (Chrome's Prompt API)"
+    void startChat(ctx.nodeId, (signal) =>
+      (async function* () {
+        const e = await builtInModel()
+        return yield* e.stream(messages, { ...opts, signal })
+      })(),
+    )
+    return null
+  }
+
+  const handle = ctx.connection<AiEndpointHandle>({ controlId: 'endpoint', protocol: 'ai-endpoint' })
+  if (!handle) return 'Choose an AI Endpoint connection'
+  if (req.image !== undefined && req.image !== null && isSupportedImageInput(req.image)) {
+    const url = imageDataUrl(req.image)
+    if (!url) return "Couldn't read the image"
+    void startChat(ctx.nodeId, (signal) => handle.ask(url, req.prompt, { maxTokens: req.maxTokens, signal }))
+    return null
+  }
+  void startChat(ctx.nodeId, (signal) => handle.stream(messages, { ...opts, signal }))
+  return null
+}
+
+/** The node's reply state on a non-WebLLM engine. */
+export function engineState(ctx: ExecutionContext, engine: Exclude<LlmEngine, 'gpu'>): GenState {
+  const s = chatState(ctx.nodeId)
+  if (engine === 'chrome' && !hasBuiltInModel() && s.status === 'idle') return { ...s, status: 'unsupported' }
+  return s
+}

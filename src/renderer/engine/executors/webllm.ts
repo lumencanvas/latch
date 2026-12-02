@@ -6,6 +6,8 @@
 import type { ExecutionContext, NodeExecutorFn } from '../ExecutionEngine'
 import { defineNodeState, defineLifecycle } from '../nodeState'
 import { takePress } from '../nodePresses'
+import { engineOf, engineState, startOnEngine } from './chatEngines'
+import { gcChats, stopAllChats } from '../../services/ai/chatRuns'
 import { webLLMService } from '../../services/ai/WebLLMService'
 // The default model is the head of the curated order list (a dependency-free leaf) — NOT
 // `DEFAULT_WEBLLM_MODEL` from registry/ai/llm/node.ts, which imports THIS module for its
@@ -30,14 +32,39 @@ export const llmPrevStatus = defineNodeState<string>({ label: 'llm-status' })
 // generations on engine stop — but keep loaded engines, which are user-managed).
 defineLifecycle({
   label: 'webllm-service',
-  gc: (validNodeIds) => webLLMService.gc(validNodeIds),
-  disposeAll: () => webLLMService.stopActive(),
+  gc: (validNodeIds) => {
+    webLLMService.gc(validNodeIds)
+    gcChats(validNodeIds)
+  },
+  disposeAll: () => {
+    void webLLMService.stopActive()
+    stopAllChats()
+  },
 })
 
+/** Why the node's engine couldn't start (no endpoint chosen, no built-in model), per node. */
+export const llmStartError = defineNodeState<string>({ label: 'llm-start-error' })
+
 export const llmExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
+  const engine = engineOf(ctx)
   const pressed = Boolean(ctx.inputs.get('trigger'))
   const prevPressed = llmTriggerPrev.get(ctx.nodeId) ?? false
-  if ((pressed && !prevPressed) || takePress(ctx.nodeId, 'trigger')) {
+  // The input's rising edge or the node's Generate button, read once.
+  const fire = (pressed && !prevPressed) || takePress(ctx.nodeId, 'trigger')
+  if (fire && engine !== 'gpu') {
+    const prompt = String(ctx.inputs.get('prompt') ?? ctx.controls.get('prompt') ?? '')
+    const system = String(ctx.inputs.get('system') ?? ctx.controls.get('system') ?? '')
+    if (prompt) {
+      const why = startOnEngine(ctx, engine, {
+        prompt,
+        system: system || undefined,
+        maxTokens: Math.floor((ctx.controls.get('maxTokens') as number) ?? 512),
+        temperature: (ctx.controls.get('temperature') as number) ?? 0.7,
+        image: ctx.inputs.get('image'),
+      })
+      llmStartError.set(ctx.nodeId, why ?? '')
+    }
+  } else if (fire) {
     const prompt = String(ctx.inputs.get('prompt') ?? ctx.controls.get('prompt') ?? '')
     const system = String(ctx.inputs.get('system') ?? ctx.controls.get('system') ?? '')
     const model = (ctx.controls.get('model') as string) || DEFAULT_WEBLLM_MODEL
@@ -55,7 +82,8 @@ export const llmExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   }
   llmTriggerPrev.set(ctx.nodeId, pressed)
 
-  const state = webLLMService.getState(ctx.nodeId)
+  const state = engine === 'gpu' ? webLLMService.getState(ctx.nodeId) : engineState(ctx, engine)
+  const startError = engine === 'gpu' ? '' : llmStartError.get(ctx.nodeId) ?? ''
   const prevStatus = llmPrevStatus.get(ctx.nodeId)
   llmPrevStatus.set(ctx.nodeId, state.status)
 
@@ -65,5 +93,6 @@ export const llmExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     // Fire `done` for a single frame on the transition into the done state.
     ['done', state.status === 'done' && prevStatus !== 'done'],
     ['supported', state.status !== 'unsupported'],
+    ['_error', startError || (state.status === 'error' ? state.error ?? null : null)],
   ])
 }

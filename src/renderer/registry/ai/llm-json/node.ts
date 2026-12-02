@@ -6,7 +6,9 @@ import { webLLMService } from '@/services/ai/WebLLMService'
 import { parseLooseJSON } from '@hackbuild/structured'
 import { schemaInstruction } from '@hackbuild/chat'
 // (llm/node brings in the WebLLM service's clean-up: generations dropped on delete, stopped on Stop.)
-import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL } from '../llm/node'
+import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, ENGINE_CONTROL, ENDPOINT_CONTROL } from '../llm/node'
+import { engineOf, engineState, startOnEngine } from '@/engine/executors/chatEngines'
+import { stopChat } from '@/services/ai/chatRuns'
 import { problems, toSchema, type Schema } from './shape'
 import { press, takePress } from '@/engine/nodePresses'
 
@@ -37,7 +39,6 @@ const definition: NodeDefinition = {
   description: 'Asks a local WebGPU LLM for one JSON object of the shape you give: a schema or an example',
   icon: 'braces',
   platforms: ['web', 'electron'],
-  requires: ['webgpu'],
   inputs: [
     { id: 'prompt', type: 'string', label: 'Prompt' },
     { id: 'system', type: 'string', label: 'System' },
@@ -54,8 +55,11 @@ const definition: NodeDefinition = {
     { id: 'supported', type: 'boolean', label: 'Supported' },
   ],
   controls: [
+    ENGINE_CONTROL,
+    ENDPOINT_CONTROL,
     {
       id: 'model',
+      when: { engine: 'gpu' },
       type: 'select',
       label: 'Model',
       default: DEFAULT_WEBLLM_MODEL,
@@ -70,7 +74,9 @@ const definition: NodeDefinition = {
   ui: {
     rows: [
       { widgets: [{ type: 'button', bind: 'generate', label: 'Generate' }, { type: 'button', bind: 'stop', label: 'Stop' }] },
-      { widgets: [{ type: 'select', bind: 'model', label: 'Model' }] },
+      { widgets: [{ type: 'select', bind: 'engine', label: 'Engine' }] },
+      { widgets: [{ type: 'select', bind: 'model', label: 'Model' }], when: { engine: 'gpu' } },
+      { widgets: [{ type: 'connection', bind: 'endpoint', label: 'Endpoint' }], when: { engine: 'endpoint' } },
       { widgets: [{ type: 'text', bind: 'prompt', label: 'Prompt' }] },
       { widgets: [{ type: 'text', bind: 'shape', label: 'Shape' }] },
       { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'system', label: 'System prompt' }] },
@@ -107,7 +113,18 @@ const executor = (ctx: ExecutionContext) => {
       st.schema = null
       st.error = `Shape: ${e instanceof Error ? e.message : String(e)}`
     }
-    if (st.schema && prompt) {
+    const engine = engineOf(ctx)
+    if (st.schema && prompt && engine !== 'gpu') {
+      // The endpoint or Chrome's model takes the schema natively, falling back to words when refused.
+      const why = startOnEngine(ctx, engine, {
+        prompt,
+        system: ctx.str('system', '') || undefined,
+        maxTokens: Math.floor(ctx.num('maxTokens', 256)),
+        temperature: ctx.num('temperature', 0.3),
+        schema: st.schema,
+      })
+      if (why) st.error = why
+    } else if (st.schema && prompt) {
       void webLLMService.startGeneration(ctx.nodeId, {
         model: (ctx.controls.get('model') as string) || DEFAULT_WEBLLM_MODEL,
         prompt,
@@ -121,7 +138,8 @@ const executor = (ctx: ExecutionContext) => {
   }
   st.pressed = pressed
 
-  const gen = webLLMService.getState(ctx.nodeId)
+  const engine = engineOf(ctx)
+  const gen = engine === 'gpu' ? webLLMService.getState(ctx.nodeId) : engineState(ctx, engine)
   const finished = gen.status === 'done' && st.status !== 'done'
   st.status = gen.status
   if (finished && st.schema) {
@@ -155,6 +173,9 @@ export default defineNode({
   executor,
   actions: {
     generate: (nodeId) => press(nodeId, 'trigger'),
-    stop: (nodeId) => webLLMService.interrupt(nodeId),
+    stop: (nodeId) => {
+      webLLMService.interrupt(nodeId)
+      stopChat(nodeId)
+    },
   },
 })

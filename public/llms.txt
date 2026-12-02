@@ -317,7 +317,7 @@ the full reference.
 - `feature-extraction`: Convert text to embedding vectors
 - `image-captioning`: Generate captions for images
 - `image-classification`: Classify images using Vision Transformer
-- `llm`: Stream text from a local WebGPU LLM (WebLLM / MLC)
+- `llm`: Stream text from an LLM: on your GPU (WebLLM), Chrome's built-in model, or your own endpoint
 - `llm-json`: Asks a local WebGPU LLM for one JSON object of the shape you give: a schema or an example
 - `mediapipe-audio`: Classify audio using MediaPipe YamNet model
 - `mediapipe-face`: Detect face landmarks and blendshapes using MediaPipe

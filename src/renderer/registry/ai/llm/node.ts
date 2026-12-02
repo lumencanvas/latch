@@ -1,8 +1,37 @@
 import { defineNode } from '@/engine/defineNode'
-import type { NodeDefinition } from '@/stores/nodes'
+import type { NodeDefinition, ControlDefinition } from '@/stores/nodes'
 import { llmExecutor } from '@/engine/executors/webllm'
 import { press } from '@/engine/nodePresses'
 import { webLLMService } from '@/services/ai/WebLLMService'
+import { stopChat } from '@/services/ai/chatRuns'
+
+/**
+ * Where the reply comes from (plan 7.9): this GPU (WebLLM), Chrome's built-in model, or your own
+ * endpoint (an AI Endpoint connection; its key stays in the connection). LLM → JSON shares these.
+ */
+export const ENGINE_CONTROL: ControlDefinition = {
+  id: 'engine',
+  type: 'select',
+  label: 'Engine',
+  default: 'gpu',
+  description: "This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab",
+  props: {
+    options: [
+      { value: 'gpu', label: 'This GPU' },
+      { value: 'chrome', label: "Chrome's built-in" },
+      { value: 'endpoint', label: 'Your endpoint' },
+    ],
+  },
+}
+
+export const ENDPOINT_CONTROL: ControlDefinition = {
+  id: 'endpoint',
+  type: 'connection',
+  label: 'Endpoint',
+  default: '',
+  when: { engine: 'endpoint' },
+  props: { protocol: 'ai-endpoint', placeholder: 'Choose an AI Endpoint…' },
+}
 import { deriveWebllmCatalog } from '../../../services/ai/models/webllm/derive'
 
 /**
@@ -28,14 +57,14 @@ export const llmNode: NodeDefinition = {
   name: 'LLM (Streaming)',
   version: '1.0.0',
   category: 'ai',
-  description: 'Stream text from a local WebGPU LLM (WebLLM / MLC)',
+  description: "Stream text from an LLM: on your GPU (WebLLM), Chrome's built-in model, or your own endpoint",
   icon: 'sparkles',
   platforms: ['web', 'electron'],
-  requires: ['webgpu'],
   inputs: [
     { id: 'prompt', type: 'string', label: 'Prompt' },
     { id: 'system', type: 'string', label: 'System' },
     { id: 'trigger', type: 'trigger', label: 'Generate' },
+    { id: 'image', type: 'texture', label: 'Image', description: "With Engine: Your endpoint, a picture for its vision model to answer about (Janus-Pro 7B, Gemma 4, Qwen 3.5…)" },
   ],
   outputs: [
     { id: 'text', type: 'string', label: 'Text' },
@@ -44,8 +73,11 @@ export const llmNode: NodeDefinition = {
     { id: 'supported', type: 'boolean', label: 'Supported' },
   ],
   controls: [
+    ENGINE_CONTROL,
+    ENDPOINT_CONTROL,
     {
       id: 'model',
+      when: { engine: 'gpu' },
       type: 'select',
       label: 'Model',
       default: DEFAULT_WEBLLM_MODEL,
@@ -59,7 +91,9 @@ export const llmNode: NodeDefinition = {
   ui: {
     rows: [
       { widgets: [{ type: 'button', bind: 'generate', label: 'Generate' }, { type: 'button', bind: 'stop', label: 'Stop' }] },
-      { widgets: [{ type: 'select', bind: 'model', label: 'Model' }] },
+      { widgets: [{ type: 'select', bind: 'engine', label: 'Engine' }] },
+      { widgets: [{ type: 'select', bind: 'model', label: 'Model' }], when: { engine: 'gpu' } },
+      { widgets: [{ type: 'connection', bind: 'endpoint', label: 'Endpoint' }], when: { engine: 'endpoint' } },
       { widgets: [{ type: 'text', bind: 'prompt', label: 'Prompt' }] },
       { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'system', label: 'System prompt' }] },
       { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'maxTokens', label: 'Max tokens' }] },
@@ -69,7 +103,7 @@ export const llmNode: NodeDefinition = {
   tags: ['llm', 'language model', 'chat', 'webllm', 'gpt', 'generate', 'ai'],
   info: {
     overview:
-      'Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). Pulse Generate to stream tokens into the Text output in real time. Requires WebGPU (Chrome/Edge desktop, or other WebGPU-capable browsers); without it the Supported output is false. Weights download once (~1–4 GB) and are cached.',
+      'Streams text from a chat LLM into the Text output as it writes. Engine picks where it runs: on your GPU via WebLLM (MLC; weights download once), Chrome\'s built-in model, or your own endpoint (an AI Endpoint connection: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab such as Janus-Pro 7B, Gemma 4 E4B or Qwen 3.5 9B; wire an Image in to ask its vision model about a picture). Press Generate or pulse the Generate input. This GPU needs WebGPU (Chrome/Edge desktop, or other WebGPU-capable browsers); without it, or without Chrome\'s built-in model, the Supported output is false. Weights download once (~1–4 GB) and are cached.',
     tips: [
       'Start with Llama 3.2 1B — it is the smallest/fastest; larger models need more VRAM.',
       'Wire a Retrieve node’s Context into the Prompt (or System) to ground answers in your own documents (RAG).',
@@ -84,6 +118,9 @@ export default defineNode({
   executor: llmExecutor,
   actions: {
     generate: (nodeId) => press(nodeId, 'trigger'),
-    stop: (nodeId) => webLLMService.interrupt(nodeId),
+    stop: (nodeId) => {
+      webLLMService.interrupt(nodeId)
+      stopChat(nodeId)
+    },
   },
 })

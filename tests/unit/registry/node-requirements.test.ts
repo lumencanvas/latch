@@ -41,11 +41,15 @@ describe('node platform requirements', () => {
     ['ble-device', bleDeviceNode, 'bluetooth'],
     ['ble-scanner', bleScannerNode, 'bluetooth'],
     ['ble-characteristic', bleCharacteristicNode, 'bluetooth'],
-    ['llm', llmNode, 'webgpu'],
+    // llm no longer requires WebGPU: Chrome's built-in model and your endpoint run without it (7.9).
     ['webcam', webcamNode, 'camera'],
     // audio-input self-captures the mic (getUserMedia), same gate as webcam.
     ['audio-input', audioInputNode, 'camera'],
   ]
+
+  it('llm runs without WebGPU: Chrome\'s built-in model and your endpoint don\'t need it', () => {
+    expect((llmNode.requires ?? []) as string[]).not.toContain('webgpu')
+  })
 
   it.each(cases)('%s requires %s', (_id, node, requirement) => {
     expect(node.requires).toContain(requirement)

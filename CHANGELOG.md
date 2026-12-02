@@ -93,6 +93,12 @@
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not
   work handed to a worker or the GPU.)
+- **LLM engines: your GPU, Chrome's built-in model, or your own endpoint.** LLM and LLM → JSON gain
+  an Engine choice. **Your endpoint** is a new **AI Endpoint** connection: an OpenAI-style server
+  (Ollama, llama-server, LM Studio, vLLM) or Anthropic's API, for models too big for a tab:
+  Janus-Pro 7B, Gemma 4 E4B, Qwen 3.5 9B. Its key stays in the connection (hidden from flows,
+  exports and agent tools). Wire an **Image** into LLM to ask the endpoint's vision model about a
+  picture; LLM → JSON sends its shape as a JSON schema. Generate and Stop work the same on all three.
 - **Bellows Workstation, tidier.** New seed and Export WAV are buttons at the top. On the node each
   track is one line (role, mute, solo, level), its instrument and settings under ▸; in Properties
   the tracks fold the same way (Show all details opens them), instead of a sixty-row list. Hits read

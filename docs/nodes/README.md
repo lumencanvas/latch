@@ -374,7 +374,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Face Mesh](./ai.md#face-mesh) | Detect face landmarks and blendshapes using MediaPipe |
 | [Gesture Recognition](./ai.md#gesture-recognition) | Recognize hand gestures using MediaPipe |
 | [Hand Tracking](./ai.md#hand-tracking) | Detect and track hand landmarks using MediaPipe |
-| [LLM (Streaming)](./ai.md#llm-streaming) | Stream text from a local WebGPU LLM (WebLLM / MLC) |
+| [LLM (Streaming)](./ai.md#llm-streaming) | Stream text from an LLM: on your GPU (WebLLM), Chrome's built-in model, or your own endpoint |
 | [LLM → JSON](./ai.md#llm--json) | Asks a local WebGPU LLM for one JSON object of the shape you give: a schema or an example |
 | [Object Detection (MediaPipe)](./ai.md#object-detection-mediapipe) | Detect objects in video using MediaPipe EfficientDet |
 | [Pose Estimation](./ai.md#pose-estimation) | Detect body pose landmarks using MediaPipe |

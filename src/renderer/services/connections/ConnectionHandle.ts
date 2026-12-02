@@ -17,6 +17,7 @@
  */
 
 import type { ConnectionAdapter, ConnectionStatus, ConnectionStatusInfo } from './types'
+import type { AiEndpointAdapterImpl } from './adapters/AiEndpointAdapter'
 // Type-only — no runtime dependency on the heavy adapter modules.
 import type { MqttAdapterImpl } from './adapters/MqttAdapter'
 import type { HttpAdapterImpl } from './adapters/HttpAdapter'
@@ -54,6 +55,13 @@ export interface HttpHandle extends ConnectionHandle {
     params: Record<string, unknown>,
     opts?: { headers?: Record<string, string>; body?: unknown }
   ): Promise<unknown>
+}
+
+/** AI endpoint handle: a reply stream and image questions; the URL and key stay in the adapter. */
+export interface AiEndpointHandle extends ConnectionHandle {
+  readonly model: string
+  stream(messages: readonly import('@hackbuild/chat').ChatMessage[], opts?: import('@hackbuild/chat').StreamOptions): AsyncGenerator<import('@hackbuild/chat').ChatEvent, import('@hackbuild/chat').ChatResult>
+  ask(imageUrl: string, question: string, opts?: { maxTokens?: number; signal?: AbortSignal }): Promise<string>
 }
 
 /** Base handle: closes over the adapter, exposes only protocol + live status + status events. */
@@ -108,6 +116,21 @@ function createHttpHandle(adapter: HttpAdapterImpl): HttpHandle {
   }
 }
 
+function createAiEndpointHandle(adapter: AiEndpointAdapterImpl): AiEndpointHandle {
+  return {
+    protocol: adapter.protocol,
+    get status() {
+      return adapter.status
+    },
+    get model() {
+      return adapter.model
+    },
+    onStatusChange: (cb) => adapter.onStatusChange(cb),
+    stream: (messages, opts) => adapter.stream(messages, opts),
+    ask: (imageUrl, question, opts) => adapter.ask(imageUrl, question, opts),
+  }
+}
+
 /**
  * Wrap a broker-held adapter in its protocol's no-secret handle (mqtt/websocket/http).
  * Any other protocol (osc/clasp/ble/…) gets the base handle until it grows a typed
@@ -121,6 +144,8 @@ export function createConnectionHandle(adapter: ConnectionAdapter): ConnectionHa
       return createWebSocketHandle(adapter)
     case 'http':
       return createHttpHandle(adapter as HttpAdapterImpl)
+    case 'ai-endpoint':
+      return createAiEndpointHandle(adapter as AiEndpointAdapterImpl)
     default:
       return createBaseHandle(adapter)
   }

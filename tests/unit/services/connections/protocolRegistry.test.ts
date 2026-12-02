@@ -14,6 +14,7 @@ import {
 } from '@/services/connections/adapters'
 import { getConnectionManager } from '@/services/connections'
 import { createConnectionHandle } from '@/services/connections/ConnectionHandle'
+import { aiEndpointConnectionType } from '@/services/connections/adapters/AiEndpointAdapter'
 
 /**
  * Guard tests for the protocol auto-discovery glob (EXTENSIBILITY §7, POLICIES §1).
@@ -35,6 +36,7 @@ const builtInProtocolIds = new Set(
     oscConnectionType,
     httpConnectionType,
     bleConnectionType,
+    aiEndpointConnectionType,
   ].map((t) => t.id)
 )
 

@@ -583,11 +583,11 @@ Tracks hand landmarks in real time from a video feed using MediaPipe. Outputs 21
 
 ## LLM (Streaming)
 
-Stream text from a local WebGPU LLM (WebLLM / MLC)
+Stream text from an LLM: on your GPU (WebLLM), Chrome's built-in model, or your own endpoint
 
 ### Info
 
-Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). Pulse Generate to stream tokens into the Text output in real time. Requires WebGPU (Chrome/Edge desktop, or other WebGPU-capable browsers); without it the Supported output is false. Weights download once (~1–4 GB) and are cached.
+Streams text from a chat LLM into the Text output as it writes. Engine picks where it runs: on your GPU via WebLLM (MLC; weights download once), Chrome's built-in model, or your own endpoint (an AI Endpoint connection: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab such as Janus-Pro 7B, Gemma 4 E4B or Qwen 3.5 9B; wire an Image in to ask its vision model about a picture). Press Generate or pulse the Generate input. This GPU needs WebGPU (Chrome/Edge desktop, or other WebGPU-capable browsers); without it, or without Chrome's built-in model, the Supported output is false. Weights download once (~1–4 GB) and are cached.
 
 **Tips:**
 - Start with Llama 3.2 1B — it is the smallest/fastest; larger models need more VRAM.
@@ -602,7 +602,6 @@ Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). 
 | **Icon** | `sparkles` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Requires** | `webgpu` |
 | **Tags** | llm, language model, chat, webllm, gpt, generate, ai |
 
 ### Inputs
@@ -612,6 +611,7 @@ Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). 
 | `prompt` | `string` | Prompt |
 | `system` | `string` | System |
 | `trigger` | `trigger` | Generate |
+| `image` | `texture` | Image: With Engine: Your endpoint, a picture for its vision model to answer about (Janus-Pro 7B, Gemma 4, Qwen 3.5…) |
 
 ### Outputs
 
@@ -626,7 +626,9 @@ Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model |
+| `engine` | `select` | `gpu` | `gpu`, `chrome`, `endpoint` | Engine: This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model Shown when `engine` is `gpu`. |
 | `prompt` | `text` | `""` |  | Prompt |
 | `system` | `text` | `""` |  | System Prompt |
 | `maxTokens` | `number` | `512` | 16 – 4096 | Max Tokens |
@@ -661,7 +663,6 @@ Turns words into data you can wire: a local LLM answers with one JSON object of 
 | **Icon** | `braces` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Requires** | `webgpu` |
 | **Tags** | llm, json, structured output, schema, json schema, extract, classify, webllm, ai, grammar |
 
 ### Inputs
@@ -689,7 +690,9 @@ Turns words into data you can wire: a local LLM answers with one JSON object of 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model |
+| `engine` | `select` | `gpu` | `gpu`, `chrome`, `endpoint` | Engine: This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model Shown when `engine` is `gpu`. |
 | `prompt` | `text` | `""` |  | Prompt |
 | `shape` | `text` | *(long text)* |  | Shape |
 | `system` | `text` | `""` |  | System Prompt |
