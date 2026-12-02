@@ -19,6 +19,9 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-04, morning):** G1 spike done on local `spike-g1` (2dc555e): Route A works, 1M
+> particles at 60 fps on an M1; the texture bridge is crossable. Shipping it is the maintainer's call.
+>
 > **Status (2026-12-04, later):** 7.9 finished (d63b3cf); 1.12 cold review fixed (5ee1f4e). 1.12 waits
 > on the maintainer's word (and 7.4's licence call). Next: the G1 spike.
 >

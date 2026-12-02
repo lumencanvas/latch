@@ -6,6 +6,20 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (morning): G1 spike
+
+- **faa81c8** (release-1.12): `plans/G1_BUFFERS_GPU_COMPUTE_2026-12.md`, written from measurements in
+  Chrome (M1): compute + readback into WebGL is 2.5 ms/frame at 100k synchronously; a WebGPU canvas
+  copies into a WebGL texture in 0.01 ms at 1080p, so **the texture-bridge blocker is crossable**.
+  Decision: Route A (compute on WebGPU, draw in the WebGL scene) first; Route B (all-WebGPU layer) later.
+- **2dc555e on local branch `spike-g1`** (off release-1.12, not merged): `buffer` port type, GPU
+  Particles, Points 3D, `services/gpu/compute.ts`. **1M particles at 60 fps** in the real app via
+  double-buffered readback. Spike result and the maintainer's calls (ship? which release? chains;
+  TSL = code-running; other GPUs/Electron) at the end of the G1 note.
+- Agent access was off in the tab; flows were built through the stores instead (not switched on).
+- Scratch flows: `flowsStore.deleteFlow` doesn't remove the saved copy; use
+  `usePersistence().deleteFlow(id)`.
+
 ## 2026-12-04 (early): 7.9 finished; the 1.12 cold review
 
 - **d63b3cf**: Caption Image and Vision-Language-Action have an Engine (On this device, default; Your

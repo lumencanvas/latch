@@ -69,3 +69,27 @@ taking a buffer, saving buffers in flows (they are runtime data, never saved).
 - Route B as a layer, or WebGPURenderer for all 3D (a big migration; three r187 supports both)?
 - Electron: WebGPU is on in Electron's Chromium; check the packaged app on Windows/Linux GPUs.
 - Mobile Safari has WebGPU since iOS 26: the fallback path matters less each release.
+
+## Spike result (2026-12-04, local branch `spike-g1`, 2dc555e)
+
+Built as scoped: `buffer` port type, `services/gpu/compute.ts` (shared device, WGSL particle template,
+double-buffered readback, device-loss rebuild), **GPU Particles** (Swirl / Fountain / Orbit / Custom
+WGSL, a–d, Reset; CPU fallback to 20,000) and **Points 3D** (buffer or list → `THREE.Points`, upload on
+version change). 7 tests, mutation-checked; gates and `vite build` green.
+
+In the app (Chrome 150, M1), GPU Particles → Points 3D → Scene 3D → Render 3D → Output:
+
+| Particles | fps |
+|---|---|
+| 200,000 | 60 |
+| 1,000,000 | 60 |
+
+The synchronous 1M figure above (19.8 ms) disappears once readback is double-buffered: the frame never
+waits. A broken custom kernel reports WGSL's message at the body's own line. Route A is viable as the
+product path; Route B stays proven for later.
+
+**Before it could ship (the maintainer's calls):**
+1. Whether to ship it at all, and in which release (it's the 3D track, not 1.12).
+2. Buffer chains (one compute node into another) and Instances 3D taking a buffer: the next slice.
+3. TSL authoring (JavaScript, so a code-running node) or WGSL only.
+4. Check on Windows/Linux GPUs and in the packaged Electron app; a cold review.
