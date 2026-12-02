@@ -6,6 +6,31 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (late night): "do whatever you think is best": 7.4, fixes, G1 into 1.13, Vite 8 rebased
+
+Decisions taken under the maintainer's delegation are roadmap §6 rows 23–27; nothing pushed, merged
+or tagged; no security widening (TSL not taken; no auto-connect).
+- **7.4 done without FastSAM** (989ac40): **Segment Everything** on SlimSAM (Apache-2.0, Segment
+  Anything's model): grid prompts on one embedding, SAM's scores, NMS, label map + whole-mask bitsets,
+  list shaped like detections. Real model in Chrome: 4 shapes + background found, ~4 s fresh / 1.6 s
+  settings-only on an M1 (WebGPU). Also fixed: two Segment nodes shared one cached embedding.
+- **Connection edits apply live** (83c8dbd) for MQTT/WebSocket/OSC/HTTP/CLASP; BLE family not.
+- **R7** Store values deleted with their flow (f865908); **R5** PNG zips streamed (c8d7c65).
+- **Third cold review** of all that: 7 findings, 6 fixed (cd0cea7), 1 kept (table in the 1.12 audit).
+  392 nodes; gates OK (439 files, 4,596 tests); `vite build` OK.
+- **`release-1.13`** (local, rebased on 1.12): G1 GPU Particles + Points 3D from the spike, WGSL only,
+  394 nodes; gates OK. Not yet cold-reviewed; Windows/Linux GPUs and the packaged app unchecked.
+- **`toolchain-vite8-1.12`** (local): the Vite 8 / vitest 5 / happy-dom 21 commit on 1.12, plus three
+  newer tests fitted to it (a mock class must be a function for `new`; no `window.confirm` in
+  happy-dom 21; a busy check needs a pending promise). Gates OK, `vite build` OK (6.5 s vs 57 s).
+  Old `toolchain-vite8` and `spike-g1` left as they were.
+- Worktrees in the session scratchpad: `wt-113` (release-1.13), `wt-tool12` (toolchain-vite8-1.12),
+  and an older `wt-tool` (toolchain-vite8); `git worktree prune` after the scratchpad is cleared.
+- **Waiting on the maintainer:** the word to ship 1.10 → 1.11 → 1.12 (then the toolchain, then 1.13);
+  presets/scenes for subflow parameters (import guard); subflow agent tools; K1 with the kiosk
+  decision; G1 on Windows/Linux and in the packaged app; anything in §6 23–27 to overturn.
+- **Next (autonomous):** a cold review of `release-1.13` (G1) before it could ship.
+
 ## 2026-12-04 (night): follow-up audit of the review fixes
 
 - Own audit of the second review's fixes and the filter/subflow previews. **Fix 6 was incomplete**
