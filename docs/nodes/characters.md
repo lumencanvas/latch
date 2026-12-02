@@ -193,4 +193,111 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 | `sensitivity` | `slider` | `4` | 0.5 – 20, step 0.1 | Sensitivity: Level mode: how much a quiet sound opens the mouth |
 
 ---
+
+## Look At
+
+Turns an object, or an avatar's head, toward a point or another object
+
+### Info
+
+Turns something toward a point or another object, every frame. A 3D model, a light or a camera turns its front toward it; an avatar turns its head, shared between chest, neck and head and never further than a person can turn, and Behind says when the point has gone behind it. Give the point with X/Y/Z in scene metres, or wire an object into Target to follow it.
+
+**Tips:**
+- Wire a moving object (a Particles emitter, a ball from Physics) into Target to follow it.
+- Use Alive's own Look for an avatar that looks around by itself; Look At is for one that tracks something exactly.
+- Amount from an Envelope eases a turn in and out.
+
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Transform 3D](./3d.md#transform-3d), [Scene 3D](./3d.md#scene-3d), [Spot Light](./3d.md#spot-light)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `look-at` |
+| **Icon** | `scan-eye` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | look at, aim, face, turn, track, follow, head, gaze, avatar, character, orient, point at |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Object: What turns: any 3D object, or an avatar (its head turns) |
+| `target` | `object3d` | Target: Look at this object (instead of X/Y/Z) |
+| `x` | `number` | X |
+| `y` | `number` | Y |
+| `z` | `number` | Z |
+| `amount` | `number` | Amount: Overrides the control, 0–1 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Object: The same object, turned: on to Scene 3D |
+| `yaw` | `number` | Yaw: Radians to the left (+) or right (−) |
+| `pitch` | `number` | Pitch: Radians up (+) or down (−) |
+| `behind` | `boolean` | Behind: The point is behind the avatar: past where a head can turn |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `x` | `number` | `0` |  | X: The point to look at, in the scene (metres) |
+| `y` | `number` | `1.5` |  | Y |
+| `z` | `number` | `3` |  | Z |
+| `amount` | `slider` | `1` | 0 – 1, step 0.01 | Amount: How far it turns: 0 not at all, 1 all the way |
+
+---
+
+## Reach
+
+An avatar's arm reaches for a point or an object
+
+### Info
+
+Makes an avatar reach out with one arm: for a point given in metres from its feet (X sideways, its left being +X; Y up; Z in front), or for an object wired into Target, which it follows. The elbow bends down and back as a person's does. Weight blends from the arm's pose to the reach, so an Envelope into Weight makes a reach ease in and out. Reached is false when the point is too far for the arm.
+
+**Tips:**
+- A Mouse 3D or hand-tracking point into X/Y/Z makes the avatar reach where you point.
+- Two Reach nodes, one per arm, for both hands.
+- Put Reach last in the chain, after Alive and Look At: anything that turns the chest after it moves the hand off the point.
+
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Look At](#look-at), [Envelope (ADSR)](./audio.md#envelope-adsr), [Scene 3D](./3d.md#scene-3d)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `reach` |
+| **Icon** | `hand` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | reach, ik, inverse kinematics, arm, hand, grab, point, touch, avatar, character, wave |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar (or Alive) |
+| `target` | `object3d` | Target: Reach for this object (instead of X/Y/Z) |
+| `x` | `number` | X |
+| `y` | `number` | Y |
+| `z` | `number` | Z |
+| `weight` | `number` | Weight: Overrides the control, 0–1 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
+| `reached` | `boolean` | Reached: The hand gets there (false when it is out of reach) |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `arm` | `select` | `right` | `right`, `left` | Arm |
+| `x` | `number` | `-0.25` |  | X: Where to reach, in metres from its feet: sideways (its left is +X) |
+| `y` | `number` | `1.3` |  | Y: Height |
+| `z` | `number` | `0.4` |  | Z: In front of it |
+| `weight` | `slider` | `1` | 0 – 1, step 0.01 | Weight: How far it goes from its pose to the reach |
+
+---
 <!-- END GENERATED NODES -->

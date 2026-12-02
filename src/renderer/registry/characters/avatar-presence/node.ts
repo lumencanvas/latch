@@ -4,6 +4,7 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { THREE } from '@/services/visual/ThreeRenderer'
 import { avatarOf } from '@/services/visual/avatars'
+import { PoseLayer } from '@/services/visual/poseLayer'
 import type { Avatar } from '@hackbuild/avatar/three'
 import type { Breath, Face, GazeController, GazeMode } from '@hackbuild/presence'
 import type { GazeRig } from '@hackbuild/presence/three'
@@ -68,15 +69,14 @@ interface AliveState {
   chest: THREE.Object3D | null
   arms: { bones: THREE.Object3D[]; down: Float32Array; rest: THREE.Quaternion[] } | null
   armsDown: boolean
-  /** Bones Alive adds to (neck, head, chest): the pose under its addition, and what it left. */
+  /** Bones Alive adds to (neck, head, chest), and its layer on them. */
   additive: THREE.Object3D[]
-  base: Map<THREE.Object3D, THREE.Quaternion>
-  wrote: Map<THREE.Object3D, THREE.Quaternion>
+  layer: PoseLayer
   mood: string
 }
 
 function release(st: AliveState): void {
-  for (const [bone, q] of st.wrote) if (bone.quaternion.equals(q)) bone.quaternion.copy(st.base.get(bone) ?? q)
+  st.layer.release()
   if (st.arms && st.armsDown) st.arms.bones.forEach((b, i) => b.quaternion.copy(st.arms!.rest[i]))
   for (const name of st.written) st.avatar.expressions.setValue(name, 0)
 }
@@ -109,8 +109,7 @@ function setup(l: PresenceLib, avatar: Avatar, seed: string): AliveState {
     arms,
     armsDown: false,
     additive: [rig?.neck, rig?.head, chest].filter((x): x is THREE.Object3D => !!x),
-    base: new Map(),
-    wrote: new Map(),
+    layer: new PoseLayer(),
     mood: '',
   }
 }
@@ -195,12 +194,6 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   }
   const dt = Math.min(0.1, Math.max(0, ctx.deltaTime))
 
-  // Take off what Alive added last frame, where no one has posed those bones since.
-  for (const [bone, q] of st.wrote) {
-    const base = st.base.get(bone)
-    if (base && bone.quaternion.equals(q)) bone.quaternion.copy(base)
-  }
-
   const armsDown = ctx.bool('armsDown', true)
   if (st.arms) {
     if (armsDown) l.applyPose({ rotations: st.arms.down, root: ZERO_ROOT }, st.arms.bones, null)
@@ -208,7 +201,8 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   }
   st.armsDown = armsDown
 
-  for (const bone of st.additive) st.base.set(bone, bone.quaternion.clone())
+  // Take off what Alive added last frame (where no one has posed those bones since); add this frame's.
+  st.layer.begin(st.additive)
 
   const breath = st.breath.update(dt)
   if (ctx.bool('breathe', true) && st.chest) st.chest.quaternion.premultiply(scratch.q.setFromAxisAngle(X_AXIS, -breath.chestPitch))
@@ -221,7 +215,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const g = st.gaze.update(dt, [eye.x, eye.y, eye.z], 0)
   if (ctx.bool('look', true) && st.rig) l.applyGaze(g, st.rig)
 
-  for (const bone of st.additive) st.wrote.set(bone, bone.quaternion.clone())
+  st.layer.end(st.additive)
 
   const blink = ctx.bool('blink', true)
   st.face.blink = blink

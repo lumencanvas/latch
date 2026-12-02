@@ -19,6 +19,10 @@
 - **New node: Lip Sync.** An avatar's mouth moves with a voice: with Speak, Singer, Vocal Keys or
   Beatbox it follows the jaw, lips and tongue the voice is sounding; with any other audio (a
   microphone, a file) it reads the level and vowel colour. 381 nodes.
+- **New nodes: Look At and Reach.** Look At turns anything toward a point or a moving object: a
+  model or a light turns its front, an avatar turns its head within a person's limits. Reach puts an
+  avatar's hand on a point or an object, elbow bending as an arm does, with a Weight to ease it in.
+  Both add to the pose (a clip, Alive) instead of replacing it. 383 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

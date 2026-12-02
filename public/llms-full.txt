@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 381 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 383 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`, `avatar-presence`, `lip-sync`
+- **Characters** (`characters`): `avatar`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -9320,6 +9320,57 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
   - The Voice wire only listens: send the voice to an Audio Output too to hear it.
   - Open and Vowel are outputs: light a mouth LED or drive a shader with them.
   - Works with Alive: its face keeps the mood while Lip Sync moves the mouth.
+
+### `look-at` (Look At)
+
+Turns something toward a point or another object, every frame. A 3D model, a light or a camera turns its front toward it; an avatar turns its head, shared between chest, neck and head and never further than a person can turn, and Behind says when the point has gone behind it. Give the point with X/Y/Z in scene metres, or wire an object into Target to follow it.
+
+- Inputs:
+  - `object` object3d: What turns: any 3D object, or an avatar (its head turns)
+  - `target` object3d: Look at this object (instead of X/Y/Z)
+  - `x` number
+  - `y` number
+  - `z` number
+  - `amount` number: Overrides the control, 0–1
+- Outputs:
+  - `object` object3d: The same object, turned: on to Scene 3D
+  - `yaw` number: Radians to the left (+) or right (−)
+  - `pitch` number: Radians up (+) or down (−)
+  - `behind` boolean: The point is behind the avatar: past where a head can turn
+- Controls:
+  - `x` (number; default `0`): The point to look at, in the scene (metres)
+  - `y` (number; default `1.5`)
+  - `z` (number; default `3`)
+  - `amount` (slider; default `1`; 0 to 1): How far it turns: 0 not at all, 1 all the way
+- Tips:
+  - Wire a moving object (a Particles emitter, a ball from Physics) into Target to follow it.
+  - Use Alive's own Look for an avatar that looks around by itself; Look At is for one that tracks something exactly.
+  - Amount from an Envelope eases a turn in and out.
+
+### `reach` (Reach)
+
+Makes an avatar reach out with one arm: for a point given in metres from its feet (X sideways, its left being +X; Y up; Z in front), or for an object wired into Target, which it follows. The elbow bends down and back as a person's does. Weight blends from the arm's pose to the reach, so an Envelope into Weight makes a reach ease in and out. Reached is false when the point is too far for the arm.
+
+- Inputs:
+  - `object` object3d: From an Avatar (or Alive)
+  - `target` object3d: Reach for this object (instead of X/Y/Z)
+  - `x` number
+  - `y` number
+  - `z` number
+  - `weight` number: Overrides the control, 0–1
+- Outputs:
+  - `object` object3d: The same avatar: on to Scene 3D
+  - `reached` boolean: The hand gets there (false when it is out of reach)
+- Controls:
+  - `arm` (select; default `right`; one of `right` (Right), `left` (Left))
+  - `x` (number; default `-0.25`): Where to reach, in metres from its feet: sideways (its left is +X)
+  - `y` (number; default `1.3`): Height
+  - `z` (number; default `0.4`): In front of it
+  - `weight` (slider; default `1`; 0 to 1): How far it goes from its pose to the reach
+- Tips:
+  - A Mouse 3D or hand-tracking point into X/Y/Z makes the avatar reach where you point.
+  - Two Reach nodes, one per arm, for both hands.
+  - Put Reach last in the chain, after Alive and Look At: anything that turns the chest after it moves the hand off the point.
 
 ## CONDUYT nodes (`conduyt`)
 
