@@ -132,16 +132,9 @@ export const speechRecognitionExecutor: NodeExecutorFn = (ctx: ExecutionContext)
   // Check if model is loaded
   const isLoaded = aiInference.isModelLoaded('automatic-speech-recognition', modelId)
 
-  if (!isLoaded) {
-    reportModelNeed(ctx.nodeId, 'automatic-speech-recognition', modelId)
-    outputs.set('text', getCached(`${ctx.nodeId}:text`, ''))
-    outputs.set('partial', getCached(`${ctx.nodeId}:partial`, ''))
-    outputs.set('speaking', false)
-    outputs.set('loading', false)
-    outputs.set('_error', 'Model not loaded. Open AI Model Manager to load.')
-    return outputs
-  }
-  clearModelNeed(ctx.nodeId)
+  // Hearing (Speaking, Speech Start, Barge In) needs no model: only transcribing waits for one, below.
+  if (!isLoaded) reportModelNeed(ctx.nodeId, 'automatic-speech-recognition', modelId)
+  else clearModelNeed(ctx.nodeId)
 
   // Get node-specific STT state
   const state = getSTTState(ctx.nodeId)
@@ -220,7 +213,8 @@ export const speechRecognitionExecutor: NodeExecutorFn = (ctx: ExecutionContext)
     outputs.set('speaking', tick.speaking)
     outputs.set('speechStart', tick.speechStart)
     outputs.set('bargeIn', tick.bargeIn)
-    if (!pendingOperations.has(ctx.nodeId) && voice.utterances.length) voiceAudio = voice.utterances.shift()!
+    if (!isLoaded) voice.utterances.length = 0 // nothing to transcribe them with yet
+    else if (!pendingOperations.has(ctx.nodeId) && voice.utterances.length) voiceAudio = voice.utterances.shift()!
   } else {
     state.audioBufferService.stopTap()
     voiceStates.delete(ctx.nodeId)
@@ -233,6 +227,14 @@ export const speechRecognitionExecutor: NodeExecutorFn = (ctx: ExecutionContext)
   // (badge via the engine latch); cleared by the next successful transcribe. The
   // transient connecting/no-audio states stay on the internal `_error` channel.
   outputs.set('error', getCached<string | null>(`${ctx.nodeId}:sttError`, null) || voice?.error || '')
+
+  if (!isLoaded) {
+    outputs.set('text', getCached(`${ctx.nodeId}:text`, ''))
+    outputs.set('partial', getCached(`${ctx.nodeId}:partial`, ''))
+    outputs.set('loading', false)
+    outputs.set('_error', 'Model not loaded. Open AI Model Manager to load.')
+    return outputs
+  }
 
   // Determine if we should transcribe based on mode
   let shouldTranscribe = false

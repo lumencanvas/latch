@@ -4,7 +4,7 @@ import type { ExecutionContext } from '@/engine/ExecutionEngine'
 // Speech to Text's Voice mode through the real executor and @hackbuild/listen's VAD machine: the
 // audio buffer and the AI worker are stand-ins, fed a scripted 16 kHz signal 100 ms per frame.
 const h = vi.hoisted(() => {
-  const st = { tap: [] as Float32Array[], tapping: false, speaking: false }
+  const st = { tap: [] as Float32Array[], tapping: false, speaking: false, loaded: true }
   const svc = {
     setVadThreshold: vi.fn(),
     setVadSilenceDuration: vi.fn(),
@@ -36,7 +36,7 @@ const h = vi.hoisted(() => {
 
 vi.mock('@/services/ai/AIInference', () => ({
   aiInference: {
-    isModelLoaded: () => true,
+    isModelLoaded: () => h.st.loaded,
     getModelInfo: () => ({ progress: 0 }),
     getDefaultModel: () => 'default',
     transcribe: h.transcribe,
@@ -97,6 +97,7 @@ beforeEach(() => {
   h.releaseVad.mockClear()
   h.st.tap = []
   h.st.speaking = false
+  h.st.loaded = true
 })
 
 async function connect(node: string, controls: Record<string, unknown>) {
@@ -160,6 +161,23 @@ describe('Speech to Text, Voice mode', () => {
     expect(fs[fs.length - 1].error).toMatch(/Silero VAD unavailable.*offline/)
     expect(count(fs, 'speechStart')).toBe(1)
     expect(h.vadProbs).toHaveBeenCalledTimes(1) // not retried every frame
+  })
+})
+
+describe('Speech to Text before its model is loaded', () => {
+  it('still hears: Speech Start and Barge In work, and only transcribing waits for the model', async () => {
+    h.st.loaded = false
+    await connect('m1', { detector: 'level' })
+    const fs = await play('m1', [[HUM, 1], [LOUD, 1], [HUM, 1]], { detector: 'level' }, true)
+    expect(count(fs, 'speechStart')).toBe(1)
+    expect(count(fs, 'bargeIn')).toBe(1)
+    expect(h.transcribe).not.toHaveBeenCalled()
+    const out = speechRecognitionExecutor(ctx('m1', { audio: toneNode }, { mode: 'voice', detector: 'level' })) as Map<string, unknown>
+    expect(out.get('_error')).toMatch(/Model not loaded/)
+    // What was said before the model loaded isn't transcribed late.
+    h.st.loaded = true
+    await play('m1', [[HUM, 0.5]], { detector: 'level' })
+    expect(h.transcribe).not.toHaveBeenCalled()
   })
 })
 

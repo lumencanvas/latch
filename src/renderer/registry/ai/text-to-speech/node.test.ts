@@ -16,9 +16,10 @@ vi.mock('tone', () => ({
       },
     },
   }),
-  getDestination: () => 'master',
+  getDestination: () => 'speakers',
   connect: h.connect,
 }))
+vi.mock('@/services/audio/AudioManager', () => ({ audioManager: { getMasterOutput: () => 'master' } }))
 vi.mock('@hackbuild/speak', () => ({
   kokoroEngine: (o: unknown) => ({ id: 'kokoro', o }),
   createSpeaker: (opts: Record<string, unknown>) => {
@@ -92,7 +93,7 @@ describe('Text to Speech with Kokoro', () => {
     expect(h.speakers).toHaveLength(1)
     const sp = h.speakers[0]
     expect(sp.opts.voice).toEqual({ voice: 'bm_george', rate: 1.1 })
-    expect(h.connect).toHaveBeenCalledWith(h.gains[0], 'master') // into LATCH's master, so recordings hear it
+    expect(h.connect).toHaveBeenCalledWith(h.gains[0], 'master') // LATCH's master bus (the recorders' tap), not past it
     expect(h.gains[0].gain.value).toBe(0.5)
     expect(sp.say).toHaveBeenCalledWith('hello there')
     expect(out.get('speaking')).toBe(true)
@@ -102,15 +103,17 @@ describe('Text to Speech with Kokoro', () => {
     expect(sp.stop).toHaveBeenCalled()
   })
 
-  it('a new voice makes a new speaker; going back to the system voice frees it', async () => {
+  it('a new voice or rate changes the speaker in place (dragging Rate does not cut speech); the system voice frees it', async () => {
     agreeToKokoro()
-    await runNode(spec, { nodeId: 'k3', inputs: {}, controls: kokoro })
-    await runNode(spec, { nodeId: 'k3', inputs: {}, controls: { ...kokoro, kokoroVoice: 'af_heart' } })
-    expect(h.speakers).toHaveLength(2)
+    await runNode(spec, { nodeId: 'k3', inputs: { trigger: true }, controls: kokoro })
+    const stops = (h.speakers[0].stop as unknown as { mock: { calls: unknown[] } }).mock.calls.length // Speak stops what came before
+    await runNode(spec, { nodeId: 'k3', inputs: {}, controls: { ...kokoro, kokoroVoice: 'af_heart', rate: 1.3 } })
+    expect(h.speakers).toHaveLength(1)
+    expect(h.speakers[0].opts.voice).toEqual({ voice: 'af_heart', rate: 1.3 })
+    expect((h.speakers[0].stop as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBe(stops)
+    await runNode(spec, { nodeId: 'k3', inputs: {}, controls: { ...kokoro, engine: 'system' } })
     expect(h.speakers[0].dispose).toHaveBeenCalled()
     expect(h.gains[0].disconnect).toHaveBeenCalled()
-    await runNode(spec, { nodeId: 'k3', inputs: {}, controls: { ...kokoro, engine: 'system' } })
-    expect(h.speakers[1].dispose).toHaveBeenCalled()
     expect(kokoroStates.has('k3')).toBe(false)
   })
 

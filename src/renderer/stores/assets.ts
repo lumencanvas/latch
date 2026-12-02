@@ -152,6 +152,7 @@ export const useAssetsStore = defineStore('assets', {
       try {
         const asset = await assetStorageManager.addSample(id)
         if (!this.assets.some((a) => a.id === id)) this.assets.push(asset)
+        this.error = null
         return asset
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'Failed to add the sample'
