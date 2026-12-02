@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.10.0: characters and avatars, AI voices and models, Segment Everything, GPU Particles, Timeline, the player; 394 nodes
+
+What was planned as 1.10 to 1.13, shipped together.
 
 - **GPU Particles and Points 3D.** Up to a million particles moved on the GPU each frame by a WGSL
   kernel (Swirl, Fountain, Orbit, or your own, like the Shader node's GLSL), drawn in the 3D scene by
