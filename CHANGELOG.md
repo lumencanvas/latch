@@ -16,6 +16,9 @@
   pose, breathing, blinking, eyes and head toward a point with natural glances away, and a face that
   rests at a slight smile or eases into a mood. It adds to a clip's pose rather than replacing it.
   380 nodes.
+- **New node: Lip Sync.** An avatar's mouth moves with a voice: with Speak, Singer, Vocal Keys or
+  Beatbox it follows the jaw, lips and tongue the voice is sounding; with any other audio (a
+  microphone, a file) it reads the level and vowel colour. 381 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

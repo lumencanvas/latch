@@ -142,4 +142,55 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 | `hide` | `text` | `""` |  | Hide parts: Part names to hide, separated by commas (the Parts output lists them) |
 
 ---
+
+## Lip Sync
+
+Moves an avatar's mouth with a voice: the exact mouth of a bellows voice, or any sound by its level
+
+### Info
+
+Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice. A bellows voice (Speak, Singer, Vocal Keys, Beatbox) gives the exact mouth it is sounding, jaw, lips and tongue; any other sound (a microphone, a music file, text to speech) moves the mouth by its loudness and vowel colour, with Sensitivity for quiet sources. The mouth shapes are the five every VRM has (aa, ih, ou, ee, oh); other avatars map them.
+
+**Tips:**
+- Speak → Lip Sync for a talking head: the mouth matches every word, because it reads the voice itself.
+- The Voice wire only listens: send the voice to an Audio Output too to hear it.
+- Open and Vowel are outputs: light a mouth LED or drive a shader with them.
+- Works with Alive: its face keeps the mood while Lip Sync moves the mouth.
+
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Bellows Speak](./audio.md#bellows-speak), [Bellows Singer](./audio.md#bellows-singer), [Audio Input](./inputs.md#audio-input)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `lip-sync` |
+| **Icon** | `mic-vocal` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | lip sync, lipsync, mouth, visemes, talking, speech, avatar, character, vtuber, puppet, voice |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar (or Alive) |
+| `audio` | `audio` | Voice: Speak, Singer, Vocal Keys or Beatbox for an exact mouth; any audio by its level |
+| `strength` | `number` | Strength: Overrides the control, 0–1 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
+| `open` | `number` | Open: How open the mouth is, 0–1 |
+| `vowel` | `string` | Vowel: The strongest mouth shape now: aa, ih, ou, ee, oh, or empty when closed |
+| `source` | `string` | Source: voice (a bellows voice's own mouth), level (read from the sound) or silent |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `strength` | `slider` | `1` | 0 – 1, step 0.01 | Strength: How far the mouth moves |
+| `mode` | `select` | `auto` | `auto`, `level` | Read: Auto follows a bellows voice's mouth when the audio is one, and the level otherwise |
+| `sensitivity` | `slider` | `4` | 0.5 – 20, step 0.1 | Sensitivity: Level mode: how much a quiet sound opens the mouth |
+
+---
 <!-- END GENERATED NODES -->

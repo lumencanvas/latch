@@ -1,0 +1,132 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({
+  analysers: [] as Array<{ fftSize: number; level: number; low: number; context: { sampleRate: number }; getFloatTimeDomainData: (a: Float32Array) => void; getByteFrequencyData: (a: Uint8Array) => void }>,
+}))
+vi.mock('tone', () => ({
+  getContext: () => ({
+    rawContext: {
+      createAnalyser: () => {
+        const a = {
+          fftSize: 2048,
+          level: 0,
+          low: 0,
+          context: { sampleRate: 48000 },
+          // A sine at the set level, and its energy in the low band (where an open vowel's is).
+          getFloatTimeDomainData(buf: Float32Array) { for (let i = 0; i < buf.length; i++) buf[i] = a.level * Math.sin(i / 8) },
+          getByteFrequencyData(buf: Uint8Array) { buf.fill(0); for (let i = 2; i < 20; i++) buf[i] = a.low },
+        }
+        h.analysers.push(a)
+        return a
+      },
+    },
+  }),
+}))
+
+import spec, { loadLipSync } from './node'
+import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
+import { registerVoiceOutput } from '@/services/audio/voiceMouths'
+import type { Avatar } from '@hackbuild/avatar/three'
+import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+let handles: AvatarHandle[] = []
+function avatar() {
+  const exprs = new Map<string, number>()
+  const a = { root: { name: 'root' }, expressions: { setValue: (n: string, w: number) => void exprs.set(n, w) }, update() {}, dispose() {} } as unknown as Avatar
+  const handle = registerAvatar(a)
+  handles.push(handle)
+  return { root: a.root, exprs }
+}
+const audio = () => ({ connect: vi.fn(), disconnect: vi.fn() })
+
+/** A bellows voice frame (centimetres, as the probe hears them). */
+const frame = (o: Partial<Record<string, number | boolean>>) => ({
+  jaw: 0.2, lipAperture: 0.5, lipProtrusion: 0, lipWidth: 0.5, labiodental: 0,
+  tongueBodyX: 0, tongueBodyY: 0, tongueTipX: 0, tongueTipY: 0, velum: 0, sounding: true, ...o,
+})
+
+const top = (e: Map<string, number>) => [...['aa', 'ih', 'ou', 'ee', 'oh']].sort((x, y) => (e.get(y) ?? 0) - (e.get(x) ?? 0))[0]
+
+beforeEach(async () => {
+  resetNodeState()
+  for (const x of handles) unregisterAvatar(x)
+  handles = []
+  h.analysers = []
+  await loadLipSync()
+})
+
+describe('lip-sync (Lip Sync)', () => {
+  it('follows a bellows voice\'s own mouth: open vowel, rounded vowel, silence', async () => {
+    const av = avatar()
+    const voice = audio()
+    let now: ReturnType<typeof frame> | null = frame({ jaw: 1.7, lipAperture: 1.6, lipWidth: 1 })
+    registerVoiceOutput(voice, () => now as never)
+    let [out] = await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }], 'l1')
+    expect(top(av.exprs)).toBe('aa')
+    expect([out.get('source'), out.get('vowel')]).toEqual(['voice', 'aa'])
+    expect(out.get('object')).toBe(av.root)
+
+    now = frame({ jaw: 0.2, lipAperture: 0.4, lipProtrusion: 1.4, lipWidth: 0 })
+    ;[out] = await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }], 'l1')
+    expect(top(av.exprs)).toBe('ou')
+    expect(out.get('vowel')).toBe('ou')
+
+    now = frame({ sounding: false })
+    ;[out] = await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }], 'l1')
+    expect(out.get('source')).toBe('silent')
+    expect(Math.max(...['aa', 'ih', 'ou', 'ee', 'oh'].map((v) => av.exprs.get(v) ?? 0))).toBe(0)
+    expect(h.analysers).toHaveLength(0) // a voice is read, not listened to
+  })
+
+  it('Strength scales the mouth', async () => {
+    const av = avatar()
+    const voice = audio()
+    registerVoiceOutput(voice, () => frame({ jaw: 1.7, lipAperture: 1.6, lipWidth: 1 }) as never)
+    await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }], 'l2')
+    const full = av.exprs.get('aa') ?? 0
+    await runFrames(spec, [{ inputs: { object: av.root, audio: voice }, controls: { strength: 0.5 } }], 'l2')
+    expect(full).toBeGreaterThan(0.2)
+    expect(av.exprs.get('aa')).toBeCloseTo(full / 2, 5)
+  })
+
+  it('any other audio moves the mouth by its level, and closes it in silence', async () => {
+    const av = avatar()
+    const mic = audio()
+    await runFrames(spec, [{ inputs: { object: av.root, audio: mic } }], 'l3')
+    expect(h.analysers).toHaveLength(1)
+    expect(mic.connect).toHaveBeenCalledWith(h.analysers[0])
+    h.analysers[0].level = 0.3
+    h.analysers[0].low = 200
+    let out = new Map<string, unknown>()
+    for (let i = 0; i < 20; i++) [out] = await runFrames(spec, [{ inputs: { object: av.root, audio: mic } }], 'l3')
+    expect(out.get('source')).toBe('level')
+    expect(out.get('open') as number).toBeGreaterThan(0.1)
+    expect(av.exprs.get('aa') ?? 0).toBeGreaterThan(0.05)
+    h.analysers[0].level = 0
+    h.analysers[0].low = 0
+    for (let i = 0; i < 60; i++) [out] = await runFrames(spec, [{ inputs: { object: av.root, audio: mic } }], 'l3')
+    expect(out.get('open') as number).toBeLessThan(0.02)
+    expect(mic.connect).toHaveBeenCalledTimes(1) // connected once, not every frame
+  })
+
+  it('Level only listens to a bellows voice instead of reading its mouth', async () => {
+    const av = avatar()
+    const voice = audio()
+    registerVoiceOutput(voice, () => frame({ jaw: 1.7, lipAperture: 1.6, lipWidth: 1 }) as never)
+    const [out] = await runFrames(spec, [{ inputs: { object: av.root, audio: voice }, controls: { mode: 'level' } }], 'l4')
+    expect(h.analysers).toHaveLength(1)
+    expect(out.get('source')).not.toBe('voice')
+  })
+
+  it('stopping disconnects the listener and closes the mouth; a plain model is refused', async () => {
+    const av = avatar()
+    const mic = audio()
+    await runFrames(spec, [{ inputs: { object: av.root, audio: mic } }], 'l5')
+    av.exprs.set('aa', 0.7)
+    resetNodeState()
+    expect(mic.disconnect).toHaveBeenCalledWith(h.analysers[0])
+    expect(av.exprs.get('aa')).toBe(0)
+    const [bad] = await runFrames(spec, [{ inputs: { object: { plain: true } } }], 'l6')
+    expect(String(bad.get('_error'))).toMatch(/Avatar/)
+  })
+})

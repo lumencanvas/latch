@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 380 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 381 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`, `avatar-presence`
+- **Characters** (`characters`): `avatar`, `avatar-presence`, `lip-sync`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -9297,6 +9297,29 @@ Brings an avatar to life without any animation files: its arms come down from th
   - Alive owns the face's moods and blink: set the mood here. The Avatar's Expression still works for mouth shapes (aa, oh…).
   - With a Clip Player before Alive, turn Arms down off; breathing and looking still play on top of the clip.
   - Blink and Breath are outputs too: drive a light or a sound from them.
+
+### `lip-sync` (Lip Sync)
+
+Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice. A bellows voice (Speak, Singer, Vocal Keys, Beatbox) gives the exact mouth it is sounding, jaw, lips and tongue; any other sound (a microphone, a music file, text to speech) moves the mouth by its loudness and vowel colour, with Sensitivity for quiet sources. The mouth shapes are the five every VRM has (aa, ih, ou, ee, oh); other avatars map them.
+
+- Inputs:
+  - `object` object3d: From an Avatar (or Alive)
+  - `audio` audio: Speak, Singer, Vocal Keys or Beatbox for an exact mouth; any audio by its level
+  - `strength` number: Overrides the control, 0–1
+- Outputs:
+  - `object` object3d: The same avatar: on to Scene 3D
+  - `open` number: How open the mouth is, 0–1
+  - `vowel` string: The strongest mouth shape now: aa, ih, ou, ee, oh, or empty when closed
+  - `source` string: voice (a bellows voice's own mouth), level (read from the sound) or silent
+- Controls:
+  - `strength` (slider; default `1`; 0 to 1): How far the mouth moves
+  - `mode` (select; default `auto`; one of `auto` (Auto), `level` (Level only)): Auto follows a bellows voice's mouth when the audio is one, and the level otherwise
+  - `sensitivity` (slider; default `4`; 0.5 to 20): Level mode: how much a quiet sound opens the mouth
+- Tips:
+  - Speak → Lip Sync for a talking head: the mouth matches every word, because it reads the voice itself.
+  - The Voice wire only listens: send the voice to an Audio Output too to hear it.
+  - Open and Vowel are outputs: light a mouth LED or drive a shader with them.
+  - Works with Alive: its face keeps the mood while Lip Sync moves the mouth.
 
 ## CONDUYT nodes (`conduyt`)
 
