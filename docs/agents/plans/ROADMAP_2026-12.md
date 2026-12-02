@@ -19,6 +19,10 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-04, afternoon):** WebMCP phase 4 done as planned (2785c63): attribution glow, Show,
+> undo 100 in agent sessions. Next: a cold review of what 1.12 gained since its review (5ee1f4e..). Then
+> everything left waits on the maintainer (see HANDOFF's list).
+>
 > **Status (2026-12-04, noon):** subflow phase 6 done (0e887fd): each Subflow node has its own values
 > for Number/Text/On-off inputs. Subflows are complete except presets/scenes of those (maintainer's call).
 > Next: WebMCP phase 4.

@@ -6,6 +6,24 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (afternoon): WebMCP phase 4; the maintainer's list
+
+- **2785c63.** `AgentToolRegistry.execute` fingerprints the open flow's nodes (data + position)
+  before/after each successful editing call: changed/new ids → `agent.markTouched` (BaseNode
+  `.agent-touched` glow, 4 s, reduced-motion aware; memory only) and the audit entry's
+  `nodeIds`/`flowId` → **Show** in the robot menu (`ui.requestFocusNode`). Undo depth 100 in Ask/Edit,
+  20 otherwise (`HISTORY_STEPS`; a mode restored from sessionStorage keeps 20 until changed). User docs:
+  "Seeing what an agent did" in `docs/AGENT_ACCESS.md`. No tool or permission changed; agent access
+  stayed off in the browser (glow checked via the store).
+- Not done, recorded in `WEBMCP_PLAN.md`: the toolchange-aware tool set (spec event unsettled), subflow
+  tools (new editing tools: ask the maintainer).
+- **Waiting on the maintainer (all of it):** 7.4 FastSAM (AGPL); ship 1.12 (and 1.10/1.11 under it);
+  G1 (ship? which release? WGSL only or TSL?); other protocols' `reconfigure` and auto-connecting
+  never-connected connections; presets/scenes for subflow parameters (import guard); subflow agent
+  tools; `toolchain-vite8` order; K1 with the kiosk decision.
+- **Next (autonomous):** one cold reviewer over `5ee1f4e..release-1.12` (what 1.12 gained since its
+  review), fix what's real, then stop and report.
+
 ## 2026-12-04 (noon): subflow instance parameters
 
 - **0e887fd, spec phase 6.** Each Number/String/Boolean input port is a `_dynamicControls` entry on
