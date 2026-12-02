@@ -62,7 +62,7 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
-describe('Stems', () => {
+describe('Split Stems', () => {
   it('separates a song into four stems on four outputs, at 44.1 kHz, and plays them together', async () => {
     const controls = { file: 'asset_song', quality: 'fast', autoPlay: false, loop: true }
     await runNode(spec, { nodeId: 's1', inputs: { separate: true }, controls })
@@ -95,6 +95,8 @@ describe('Stems', () => {
     await settle()
     out = await runNode(spec, { nodeId: 's2', inputs: {}, controls: {} })
     expect(out.get('progress')).toBe(1)
+    expect(out.get('status')).toMatch(/^2 s in four stems, [\d.]+× real time$/)
+    expect(out.get('speed')).toBeGreaterThan(0)
     const players = h.made.filter((m) => m.kind === 'player')
     expect(players.every((p) => p.started !== undefined)).toBe(true) // Play when ready
     stemsStates.delete('s2')

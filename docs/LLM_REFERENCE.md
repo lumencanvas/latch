@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 390 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 391 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1151,7 +1151,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timeline`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `edge`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
-- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-duck`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `stems`, `svf-filter`, `synth`, `wavetable`
+- **Audio** (`audio`): `audio-analyzer`, `audio-bitcrusher`, `audio-code`, `audio-compressor`, `audio-delay`, `audio-distortion`, `audio-duck`, `audio-features`, `audio-noise`, `audio-output`, `audio-player`, `audio-to-midi`, `beat-detect`, `bellows-beatbox`, `bellows-delay`, `bellows-dynamics`, `bellows-eq`, `bellows-filter`, `bellows-granular`, `bellows-instrument`, `bellows-modulation`, `bellows-mouth-voice`, `bellows-reverb`, `bellows-saturator`, `bellows-singer`, `bellows-soundfont`, `bellows-speak`, `bellows-spectral`, `bellows-tuning`, `bellows-vocal-keys`, `bellows-workstation`, `envelope`, `envelope-visual`, `filter`, `gain`, `key-detect`, `looper`, `loudness`, `mixer`, `mouth-calibrate`, `note-pattern`, `oscillator`, `panner-3d`, `parametric-eq`, `pitch-detect`, `poly-voice`, `reverb`, `sfz-instrument`, `stem-split`, `svf-filter`, `synth`, `wavetable`
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-lut`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
@@ -3478,6 +3478,39 @@ Also listed under `inputs` in the palette.
   - Use the playing and duration outputs to synchronize other nodes with the audio timeline.
   - Check the error output to detect broken URLs or unsupported formats.
 
+### `audio-to-midi` (Audio to MIDI)
+
+Listens to a recording and writes down what it hears as MIDI: the notes (Spotify's Basic Pitch, running on your machine; a 230 KB model fetched once), the drum hits (kick, snare, hat), or both, with the tempo. Pick a recording (or a URL) and press Convert. The notes come out as an array and as a .mid file, added to your files (File goes straight into MIDI File Player) or downloaded. Works best on one instrument at a time: run a song through Split Stems first and save a stem, or record a part with Audio Player.
+
+Also listed under `ai` in the palette.
+
+- Inputs:
+  - `url` string: An audio file on the web; overrides the file
+  - `convert` trigger
+  - `save` trigger: Download the last .mid
+- Outputs:
+  - `notes` array: Each note: time and duration in seconds, note (60 = middle C), velocity 0–1
+  - `drums` array: Each hit, as Notes, with drum: kick, snare, hat or tom
+  - `file` string: The .mid in your files (into MIDI File Player's File)
+  - `bpm` number: The tempo found (or the one you set)
+  - `progress` number
+  - `done` trigger
+  - `status` string
+- Controls:
+  - `file` (asset-picker; default —)
+  - `url` (text; default `""`)
+  - `listen` (select; default `notes`; one of `notes` (Notes), `drums` (Drums), `both` (Both))
+  - `detail` (select; default `normal`; one of `tight` (Tight), `normal` (Normal), `loose` (Loose)): Tight keeps only clear notes; Loose catches quiet and quick ones (and more mistakes)
+  - `tempo` (number; default `0`; 0 to 300): BPM for the file's grid; 0 finds it
+  - `toAssets` (toggle; default `true`)
+  - `autoDownload` (toggle; default `false`)
+  - `name` (text; default `""`)
+- Tips:
+  - Wire File into MIDI File Player and press its Play: hear the notes on a synth, or send them to a MIDI device.
+  - Listen for Drums on a drum part (Split Stems' Drums, saved): on other sounds it hears hits in every attack.
+  - Hummed or sung melodies work: set Detail to Tight to skip breaths and slides.
+  - Set Tempo when you know it: the .mid lines up with your DAW's grid.
+
 ### `beat-detect` (Beat Detect)
 
 Analyzes an audio signal to detect rhythmic beats and estimate the tempo in BPM. Outputs a trigger on each detected beat, the current BPM estimate, and the instantaneous energy level.
@@ -4803,9 +4836,9 @@ Plays a sample instrument in the open SFZ format: a text file mapping recordings
   - Wire Audio into an Audio Output, or through Reverb and the Mixer first.
   - Big instruments take a moment to decode; Loading is high meanwhile.
 
-### `stems` (Stems)
+### `stem-split` (Split Stems)
 
-Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and vocals, with Meta's htdemucs model running on your machine, then plays them together from four audio outputs. Mute the vocals for karaoke, put the drums through an effect, drive visuals from the bass alone. Pick a song from your library (or a URL) and press Separate: the model downloads once (166 MB, or 316 MB for Best), and a song takes a while (minutes on a laptop; Progress counts it). Songs up to 10 minutes.
+Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and vocals, with Meta's htdemucs model running on your machine, then plays them together from four audio outputs. Mute the vocals for karaoke, put the drums through an effect, drive visuals from the bass alone. Pick a song from your library (or a URL) and press Separate: the model downloads once (166 MB, or 316 MB for Best), and a song takes a while (minutes on a laptop; Progress counts it, and Speed says how fast it went: above 1 is faster than real time). Songs up to 10 minutes.
 
 - Inputs:
   - `url` string: An audio file on the web; overrides the file
@@ -4820,6 +4853,7 @@ Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and 
   - `progress` number: 0 to 1 through the separation
   - `ready` boolean
   - `done` trigger: Pulses when the stems are ready
+  - `speed` number: How many times faster than real time the last separation ran (above 1 is faster)
   - `status` string
 - Controls:
   - `file` (asset-picker; default —)
@@ -8451,6 +8485,7 @@ Also listed under `audio`, `timing` in the palette.
   - `play` trigger: From the top
   - `stop` trigger
   - `bpm` number: Overrides the BPM control (with Tempo set to BPM)
+  - `file` string: A MIDI file asset or URL, used instead of the controls (from Audio to MIDI)
 - Outputs:
   - `note` number: The last note played (60 = middle C)
   - `velocity` number: 0–1; 0 once the note is released

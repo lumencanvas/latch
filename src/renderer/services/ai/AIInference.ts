@@ -202,7 +202,7 @@ function routeAIWorkerMessage(data: unknown, ops: MessageOps): void {
  * until a caption finished. They get their own worker (same script), spawned on first use, so
  * depth, detection and the rest never queue behind a generation.
  */
-const GENERATIVE_TASKS = new Set(['text-generation', 'text2text-generation', 'image-text-to-text', 'image-to-text', 'text-to-image', 'stems'])
+const GENERATIVE_TASKS = new Set(['text-generation', 'text2text-generation', 'image-text-to-text', 'image-to-text', 'text-to-image', 'stems', 'audio-to-midi'])
 
 class GenerativeLane extends WorkerFacade {
   protected createWorker(): Worker {
@@ -231,6 +231,9 @@ class GenerativeLane extends WorkerFacade {
     this.terminate(reason)
   }
 }
+
+/** A note found in audio: start and length in seconds, MIDI note, velocity 0–1, and the drum for a hit. */
+export interface TranscribedNote { t: number; dur: number; m: number; v: number; drum?: string }
 
 class AIInferenceService extends WorkerFacade {
   private generative = new GenerativeLane({ defaultTimeout: DEFAULT_REQUEST_TIMEOUT })
@@ -896,6 +899,19 @@ class AIInferenceService extends WorkerFacade {
    */
   separateStems(left: Float32Array, right: Float32Array, quality: 'fast' | 'best', onProgress?: ProgressCallback): Promise<Float32Array[][]> {
     return this.sendToWorker({ type: 'infer', task: 'stems', model: `htdemucs-${quality}`, method: 'separateStems', args: [left, right, quality] }, onProgress, 30 * 60 * 1000)
+  }
+
+  /**
+   * Audio to MIDI (plan 7.3): Basic Pitch notes and drum hits from mono audio at 22.05 kHz, the tempo
+   * (yours when `tempo` > 0, else found), and a .mid with a Notes and a Drums track. onProgress 0–90
+   * while listening for notes.
+   */
+  audioToMidi(
+    mono: Float32Array,
+    opts: { detail: 'tight' | 'normal' | 'loose'; melody: boolean; drums: boolean; tempo: number },
+    onProgress?: ProgressCallback,
+  ): Promise<{ notes: TranscribedNote[]; drums: TranscribedNote[]; bpm: number; midi: Uint8Array }> {
+    return this.sendToWorker({ type: 'infer', task: 'audio-to-midi', model: 'basic-pitch', method: 'audioToMidi', args: [mono, opts] }, onProgress, 10 * 60 * 1000)
   }
 
   /**

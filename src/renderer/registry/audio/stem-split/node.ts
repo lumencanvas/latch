@@ -8,7 +8,7 @@ import { aiInference } from '@/services/ai/AIInference'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 
 /**
- * Stems (parity 7.2): a song split into drums, bass, other and vocals by htdemucs (MIT weights,
+ * Split Stems (parity 7.2): a song split into drums, bass, other and vocals by htdemucs (MIT weights,
  * pinned by commit and checked by SHA-256), in the AI worker on onnxruntime: WebGPU where there is
  * one, WASM otherwise. The four stems play together from four audio outputs, to mix, effect or
  * analyse each on its own. Separation takes a while (minutes for a song on a laptop); Progress
@@ -30,10 +30,12 @@ interface StemsState {
   ready: boolean
   done: boolean
   seconds: number
+  /** How many times faster than real time the last separation ran. */
+  speed: number
 }
 
 export const stemsStates = defineNodeState<StemsState>({
-  label: 'stems',
+  label: 'stem-split',
   dispose: (st) => {
     st.job++
     for (const p of st.players) p.dispose()
@@ -82,6 +84,7 @@ function play(st: StemsState, loop: boolean): void {
 
 async function separate(st: StemsState, source: string, quality: 'fast' | 'best', autoPlay: () => boolean, loop: () => boolean): Promise<void> {
   const job = ++st.job
+  const t0 = performance.now()
   st.busy = true
   st.error = ''
   st.progress = 0
@@ -104,7 +107,8 @@ async function separate(st: StemsState, source: string, quality: 'fast' | 'best'
     st.ready = true
     st.done = true
     st.progress = 1
-    st.status = `${Math.round(st.seconds)} s in four stems`
+    st.speed = st.seconds / Math.max(0.001, (performance.now() - t0) / 1000)
+    st.status = `${Math.round(st.seconds)} s in four stems, ${st.speed.toFixed(1)}× real time`
     if (autoPlay()) play(st, loop())
   } catch (e) {
     if (job === st.job) {
@@ -117,8 +121,8 @@ async function separate(st: StemsState, source: string, quality: 'fast' | 'best'
 }
 
 const definition: NodeDefinition = {
-  id: 'stems',
-  name: 'Stems',
+  id: 'stem-split',
+  name: 'Split Stems',
   version: '1.0.0',
   category: 'audio',
   description: 'Splits a song into drums, bass, other and vocals (htdemucs, on your machine) and plays them together',
@@ -135,6 +139,7 @@ const definition: NodeDefinition = {
     { id: 'progress', type: 'number', label: 'Progress', description: '0 to 1 through the separation' },
     { id: 'ready', type: 'boolean', label: 'Ready' },
     { id: 'done', type: 'trigger', label: 'Done', description: 'Pulses when the stems are ready' },
+    { id: 'speed', type: 'number', label: 'Speed', description: 'How many times faster than real time the last separation ran (above 1 is faster)' },
     { id: 'status', type: 'string', label: 'Status' },
   ],
   controls: [
@@ -162,7 +167,7 @@ const definition: NodeDefinition = {
   tags: ['stems', 'stem separation', 'demucs', 'htdemucs', 'vocals', 'drums', 'bass', 'karaoke', 'remix', 'isolate', 'unmix', 'ai', 'audio'],
   info: {
     overview:
-      "Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and vocals, with Meta's htdemucs model running on your machine, then plays them together from four audio outputs. Mute the vocals for karaoke, put the drums through an effect, drive visuals from the bass alone. Pick a song from your library (or a URL) and press Separate: the model downloads once (166 MB, or 316 MB for Best), and a song takes a while (minutes on a laptop; Progress counts it). Songs up to 10 minutes.",
+      "Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and vocals, with Meta's htdemucs model running on your machine, then plays them together from four audio outputs. Mute the vocals for karaoke, put the drums through an effect, drive visuals from the bass alone. Pick a song from your library (or a URL) and press Separate: the model downloads once (166 MB, or 316 MB for Best), and a song takes a while (minutes on a laptop; Progress counts it, and Speed says how fast it went: above 1 is faster than real time). Songs up to 10 minutes.",
     tips: [
       'Wire Vocals and the rest into a Mixer to balance the stems live, or leave Vocals unwired for a karaoke track.',
       'Feed Drums into Beat Detect or an Audio Analyzer: it hears the beat without the rest of the band.',
@@ -173,7 +178,7 @@ const definition: NodeDefinition = {
 }
 
 const executor = (ctx: ExecutionContext) => {
-  const st = stemsStates.getOrCreate(ctx.nodeId, () => ({ outs: null, players: [], job: 0, busy: false, progress: 0, status: '', error: '', ready: false, done: false, seconds: 0 }))
+  const st = stemsStates.getOrCreate(ctx.nodeId, () => ({ outs: null, players: [], job: 0, busy: false, progress: 0, status: '', error: '', ready: false, done: false, seconds: 0, speed: 0 }))
   if (!st.outs) st.outs = STEMS.map(() => new Tone.Gain(1))
   const loop = () => ctx.bool('loop', true)
 
@@ -193,6 +198,7 @@ const executor = (ctx: ExecutionContext) => {
   const outputs = new Map<string, unknown>()
   STEMS.forEach((s, i) => outputs.set(s, st.outs![i]))
   outputs.set('progress', st.progress)
+  outputs.set('speed', st.speed)
   outputs.set('ready', st.ready)
   outputs.set('done', done)
   outputs.set('status', st.error || st.status)

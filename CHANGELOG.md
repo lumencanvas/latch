@@ -93,9 +93,14 @@
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not
   work handed to a worker or the GPU.)
-- **Stems: split a song into drums, bass, other and vocals.** htdemucs (MIT weights, pinned and
+- **Audio to MIDI.** Hears the notes in a recording (Spotify's Basic Pitch, its own 230 KB ONNX
+  model, Apache-2.0, run on your machine), drum hits too, and the tempo; gives the notes as an array
+  and a .mid added to your files and/or downloaded. MIDI File Player gains a **File** input, so
+  Audio to MIDI's File plays straight away.
+- **Split Stems: a song into drums, bass, other and vocals.** htdemucs (MIT weights, pinned and
   checksummed, 166 MB or 316 MB for Best) runs on your machine in the AI worker; the four stems play
-  together from four audio outputs, to mix, effect or analyse each on its own.
+  together from four audio outputs, to mix, effect or analyse each on its own. Speed says how many
+  times faster than real time it ran.
 - **LLM engines: your GPU, Chrome's built-in model, or your own endpoint.** LLM and LLM → JSON gain
   an Engine choice. **Your endpoint** is a new **AI Endpoint** connection: an OpenAI-style server
   (Ollama, llama-server, LM Studio, vLLM) or Anthropic's API, for models too big for a tab:

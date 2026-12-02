@@ -173,6 +173,7 @@ Plays a Standard MIDI File (.mid): every note and controller in it comes out as 
 | `play` | `trigger` | Play: From the top |
 | `stop` | `trigger` | Stop |
 | `bpm` | `number` | BPM: Overrides the BPM control (with Tempo set to BPM) |
+| `file` | `string` | File: A MIDI file asset or URL, used instead of the controls (from Audio to MIDI) |
 
 ### Outputs
 

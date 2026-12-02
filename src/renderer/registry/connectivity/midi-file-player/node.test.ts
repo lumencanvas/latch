@@ -94,6 +94,15 @@ describe('midi-file-player', () => {
     expect(String(out.get('_error'))).toMatch(/404/)
     expect(out.get('playing')).toBe(false)
   })
+
+  it('a wired File (from Audio to MIDI) is used instead of the controls', async () => {
+    const missing = 'https://example.test/missing.mid'
+    await frame({ url: missing }, { file: URL_ })
+    await settle(); await settle()
+    const out = await frame({ url: missing }, { file: URL_ })
+    expect(out.get('_error') ?? null).toBeNull()
+    expect(vi.mocked(fetch).mock.calls.map((c) => c[0])).toEqual([URL_])
+  })
 })
 
 describe('midi-file-player, review 1.8.1', () => {

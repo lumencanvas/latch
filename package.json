@@ -46,6 +46,7 @@
     "@hackbuild/listen": "0.1.8",
     "@hackbuild/media": "0.1.2",
     "@hackbuild/models": "0.2.5",
+    "@hackbuild/notes": "0.1.6",
     "@hackbuild/presence": "0.1.6",
     "@hackbuild/retarget": "0.3.2",
     "@hackbuild/rig": "0.1.5",

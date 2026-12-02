@@ -26,7 +26,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Timing](./timing.md) | 24 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
-| [Audio](./audio.md) | 51 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
+| [Audio](./audio.md) | 52 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
 | [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
@@ -43,7 +43,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 390 nodes in 22 categories.**
+**Total: 391 nodes in 22 categories.**
 
 ## Node Categories
 
@@ -197,6 +197,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Audio Features](./audio.md#audio-features) | Measures how a sound sounds: bright or dark, tone or noise, and when each new hit lands. |
 | [Audio Output](./audio.md#audio-output) | Output audio to speakers |
 | [Audio Player / Sampler](./audio.md#audio-player--sampler) | Plays a sound file, or records from an input, with loop points, reverse, scrubbing and pitch. |
+| [Audio to MIDI](./audio.md#audio-to-midi) | Hears the notes (and drum hits) in a recording and writes them as MIDI, on your machine |
 | [Beat Detect](./audio.md#beat-detect) | Detect beats and estimate BPM |
 | [Bellows Beatbox](./audio.md#bellows-beatbox) | A human beatboxer from a physical model of the mouth: kicks, snares, hats, clicks and hummed bass from a step pattern |
 | [Bellows Delay](./audio.md#bellows-delay) | Stereo, tape (wow, flutter, saturation, hiss) and four-tap delays from bellowsjs |
@@ -238,7 +239,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Poly Voice](./audio.md#poly-voice) | Plays a chord — a MIDI-note array — as simultaneous bellowsjs voices |
 | [Reverb](./audio.md#reverb) | Add reverb effect |
 | [SFZ Instrument](./audio.md#sfz-instrument) | Plays an SFZ sample instrument from a folder or a URL. |
-| [Stems](./audio.md#stems) | Splits a song into drums, bass, other and vocals (htdemucs, on your machine) and plays them together |
+| [Split Stems](./audio.md#split-stems) | Splits a song into drums, bass, other and vocals (htdemucs, on your machine) and plays them together |
 | [SVF Filter](./audio.md#svf-filter) | State Variable Filter with multiple outputs |
 | [Synth](./audio.md#synth) | Easy synthesizer: pick an instrument and play it with notes (bellows engine) |
 | [Wavetable](./audio.md#wavetable) | Wavetable oscillator with drawable/editable waveform |

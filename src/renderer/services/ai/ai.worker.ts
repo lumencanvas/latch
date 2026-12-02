@@ -22,7 +22,9 @@ import { transformersWeightCache, weightStore, type FileProgress } from './weigh
 import { WeightError, sha256Hex } from '@hackbuild/weights'
 import { createVadPool, SILERO } from './sileroVad'
 import { ortSeparator, SEGMENT } from '@hackbuild/stems'
-import { OverlapAdd, planSegments } from '@hackbuild/audio-dsp'
+import { OverlapAdd, planSegments, loadDsp, type Dsp } from '@hackbuild/audio-dsp'
+import dspWasmUrl from '@hackbuild/audio-dsp/audio-dsp.wasm?url'
+import * as notes from '@hackbuild/notes'
 import type { OrtLike, OrtSessionLike } from '@hackbuild/listen'
 import { parseYoloOutput, parseYolov10Output, isYolov10Output, nms, COCO_LABELS } from './yolo'
 
@@ -495,6 +497,71 @@ async function handleStems(msg: InferenceMessage): Promise<void> {
   }
 }
 
+// ---- Audio to MIDI (plan 7.3): Spotify's Basic Pitch (Apache-2.0), its own ONNX export ----
+
+const BASIC_PITCH_ONNX = {
+  url: 'https://raw.githubusercontent.com/spotify/basic-pitch/fa5997af0a8210982619003269994a1be25eddf3/basic_pitch/saved_models/icassp_2022/nmp.onnx',
+  sha256: '2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec',
+  licence: 'Apache-2.0 (Basic Pitch)',
+}
+let pitchSession: Promise<ort.InferenceSession> | null = null
+// Static imports: this worker builds as one IIFE file, which can't be split into chunks.
+let dspCore: Promise<Dsp> | null = null
+
+async function fetchPinned(ref: { url: string; sha256: string; licence: string }, what: string): Promise<Uint8Array> {
+  const store = env.useBrowserCache ? await weightStore() : null
+  if (store) return new Uint8Array(await (await store.get(ref)).arrayBuffer())
+  const res = await fetch(ref.url)
+  if (!res.ok) throw new Error(`${what} didn't download (${res.status})`)
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  if (sha256Hex(bytes) !== ref.sha256) throw new Error(`${what}'s download doesn't match its checksum`)
+  return bytes
+}
+
+/** Notes, drum hits, tempo and a .mid from a mono signal at 22.05 kHz. */
+async function handleAudioToMidi(msg: InferenceMessage): Promise<void> {
+  try {
+    const [mono, opts] = msg.args as [Float32Array, { detail: 'tight' | 'normal' | 'loose'; drums: boolean; melody: boolean; tempo: number }]
+    if (!pitchSession) {
+      pitchSession = fetchPinned(BASIC_PITCH_ONNX, 'Basic Pitch').then((b) => ort.InferenceSession.create(b, { executionProviders: ['wasm'] }))
+      pitchSession.catch(() => { pitchSession = null })
+    }
+    if (!dspCore) {
+      dspCore = loadDsp({ url: new URL(dspWasmUrl, self.location.href) })
+      dspCore.catch(() => { dspCore = null })
+    }
+    const [session, dsp] = await Promise.all([pitchSession, dspCore])
+    const model = {
+      batch: 4,
+      async run(windows: Float32Array, b: number) {
+        // Output names as Basic Pitch's own inference.py maps them: :1 note frames, :2 onsets.
+        const r = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', windows, [b, notes.BP_WINDOW, 1]) }, ['StatefulPartitionedCall:1', 'StatefulPartitionedCall:2'])
+        return { frames: r['StatefulPartitionedCall:1'].data as Float32Array, onsets: r['StatefulPartitionedCall:2'].data as Float32Array }
+      },
+    }
+    const d = notes.DETAILS[opts.detail] ?? notes.DETAILS.normal
+    let pitched: notes.Note[] = []
+    if (opts.melody) {
+      // One session run at a time on the shared WASM backend.
+      const run = yoloRunTail.then(() => notes.runPitch(model, mono, { onProgress: (f) => respond({ type: 'progress', id: msg.id, progress: Math.round(f * 90), status: 'listening' }) }))
+      yoloRunTail = run.catch(() => undefined)
+      const { frames, onsets } = await run
+      pitched = notes.refineNotes(notes.decodeNotes(frames, onsets, d), { mergeGap: d.mergeGap, minDur: d.minDur, harmonics: true })
+    }
+    const hits = opts.drums ? notes.drumNotes(dsp, mono, notes.BP_RATE) : []
+    // The audio's own beat first: a grid fitted to the found notes drifts with stray drum hits.
+    const bpm = opts.tempo > 0 ? opts.tempo : notes.estimateTempo(dsp, mono, notes.BP_RATE).bpm || notes.fitGridToNotes(dsp, pitched)?.bpm || 120
+    const tracks = [
+      ...(pitched.length ? [{ name: 'Notes', notes: pitched }] : []),
+      ...(hits.length ? [{ name: 'Drums', notes: hits, drums: true }] : []),
+    ]
+    const midi = notes.writeMidi(tracks, bpm)
+    self.postMessage({ type: 'result', id: msg.id, success: true, data: { notes: pitched, drums: hits, bpm, midi } }, [midi.buffer])
+  } catch (error) {
+    respond({ type: 'result', id: msg.id, success: false, error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
 async function handleVad(msg: InferenceMessage): Promise<void> {
   try {
     const [key, frames] = msg.args as [string, Float32Array | number[]]
@@ -614,6 +681,10 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
   // YOLO ONNX runs a raw InferenceSession, not a transformers pipeline.
   if (msg.method === 'detectYolo') {
     await handleYoloInfer(msg)
+    return
+  }
+  if (msg.method === 'audioToMidi') {
+    await handleAudioToMidi(msg)
     return
   }
   if (msg.method === 'separateStems') {

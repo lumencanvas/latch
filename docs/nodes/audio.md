@@ -334,6 +334,66 @@ Uses `fetch()` to load audio, `AudioContext.decodeAudioData()` to decode, and `A
 
 ---
 
+## Audio to MIDI
+
+Hears the notes (and drum hits) in a recording and writes them as MIDI, on your machine
+
+### Info
+
+Listens to a recording and writes down what it hears as MIDI: the notes (Spotify's Basic Pitch, running on your machine; a 230 KB model fetched once), the drum hits (kick, snare, hat), or both, with the tempo. Pick a recording (or a URL) and press Convert. The notes come out as an array and as a .mid file, added to your files (File goes straight into MIDI File Player) or downloaded. Works best on one instrument at a time: run a song through Split Stems first and save a stem, or record a part with Audio Player.
+
+**Tips:**
+- Wire File into MIDI File Player and press its Play: hear the notes on a synth, or send them to a MIDI device.
+- Listen for Drums on a drum part (Split Stems' Drums, saved): on other sounds it hears hits in every attack.
+- Hummed or sung melodies work: set Detail to Tight to skip breaths and slides.
+- Set Tempo when you know it: the .mid lines up with your DAW's grid.
+
+**Works well with:** [MIDI File Player](./connectivity.md#midi-file-player), [Split Stems](#split-stems), [Audio Player / Sampler](#audio-player--sampler), [Synth](#synth), [MIDI Output](./connectivity.md#midi-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `audio-to-midi` |
+| **Icon** | `file-music` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [ai](./ai.md) |
+| **Tags** | audio to midi, transcribe, transcription, basic pitch, pitch, notes, melody, drums, midi, convert, ai, music |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `url` | `string` | URL: An audio file on the web; overrides the file |
+| `convert` | `trigger` | Convert |
+| `save` | `trigger` | Save: Download the last .mid |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `notes` | `array` | Notes: Each note: time and duration in seconds, note (60 = middle C), velocity 0–1 |
+| `drums` | `array` | Drums: Each hit, as Notes, with drum: kick, snare, hat or tom |
+| `file` | `string` | File: The .mid in your files (into MIDI File Player's File) |
+| `bpm` | `number` | BPM: The tempo found (or the one you set) |
+| `progress` | `number` | Progress |
+| `done` | `trigger` | Done |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | Recording |
+| `url` | `text` | `""` |  | or URL |
+| `listen` | `select` | `notes` | `notes`, `drums`, `both` | Listen for |
+| `detail` | `select` | `normal` | `tight`, `normal`, `loose` | Detail: Tight keeps only clear notes; Loose catches quiet and quick ones (and more mistakes) |
+| `tempo` | `number` | `0` | 0 – 300, step 1 | Tempo: BPM for the file's grid; 0 finds it |
+| `toAssets` | `toggle` | `true` |  | Add to my files |
+| `autoDownload` | `toggle` | `false` |  | Download |
+| `name` | `text` | `""` |  | File name |
+
+---
+
 ## Beat Detect
 
 Detect beats and estimate BPM
@@ -2947,13 +3007,13 @@ Plays a sample instrument in the open SFZ format: a text file mapping recordings
 
 ---
 
-## Stems
+## Split Stems
 
 Splits a song into drums, bass, other and vocals (htdemucs, on your machine) and plays them together
 
 ### Info
 
-Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and vocals, with Meta's htdemucs model running on your machine, then plays them together from four audio outputs. Mute the vocals for karaoke, put the drums through an effect, drive visuals from the bass alone. Pick a song from your library (or a URL) and press Separate: the model downloads once (166 MB, or 316 MB for Best), and a song takes a while (minutes on a laptop; Progress counts it). Songs up to 10 minutes.
+Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and vocals, with Meta's htdemucs model running on your machine, then plays them together from four audio outputs. Mute the vocals for karaoke, put the drums through an effect, drive visuals from the bass alone. Pick a song from your library (or a URL) and press Separate: the model downloads once (166 MB, or 316 MB for Best), and a song takes a while (minutes on a laptop; Progress counts it, and Speed says how fast it went: above 1 is faster than real time). Songs up to 10 minutes.
 
 **Tips:**
 - Wire Vocals and the rest into a Mixer to balance the stems live, or leave Vocals unwired for a karaoke track.
@@ -2964,7 +3024,7 @@ Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and 
 
 | Property | Value |
 |----------|-------|
-| **ID** | `stems` |
+| **ID** | `stem-split` |
 | **Icon** | `split` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
@@ -2990,6 +3050,7 @@ Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and 
 | `progress` | `number` | Progress: 0 to 1 through the separation |
 | `ready` | `boolean` | Ready |
 | `done` | `trigger` | Done: Pulses when the stems are ready |
+| `speed` | `number` | Speed: How many times faster than real time the last separation ran (above 1 is faster) |
 | `status` | `string` | Status |
 
 ### Controls

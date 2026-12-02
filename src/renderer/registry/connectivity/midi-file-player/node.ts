@@ -123,6 +123,7 @@ const definition: NodeDefinition = {
     { id: 'play', type: 'trigger', label: 'Play', description: 'From the top' },
     { id: 'stop', type: 'trigger', label: 'Stop' },
     { id: 'bpm', type: 'number', label: 'BPM', description: 'Overrides the BPM control (with Tempo set to BPM)' },
+    { id: 'file', type: 'string', label: 'File', description: 'A MIDI file asset or URL, used instead of the controls (from Audio to MIDI)' },
   ],
   outputs: [
     { id: 'note', type: 'number', label: 'Note', description: 'The last note played (60 = middle C)' },
@@ -188,7 +189,8 @@ const executor = (ctx: ExecutionContext) => {
   // The file: an asset or a URL; loading a new one stops the old.
   const asset = ctx.controls.get('file')
   const url = ctx.str('url', '').trim()
-  const source = url || (typeof asset === 'string' ? asset : '')
+  const wired = ctx.inputs.get('file')
+  const source = (typeof wired === 'string' && wired.trim()) || url || (typeof asset === 'string' ? asset : '')
   if (source !== st.source) {
     st.source = source
     st.player?.stop()
