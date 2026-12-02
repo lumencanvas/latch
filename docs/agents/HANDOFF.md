@@ -6,6 +6,15 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (night, later): parity check and new hackbuild packages
+
+`plans/PARITY_CHECK_2026-12-02.md`: the parity plan's November gap list is closed except physics
+(5.11), splats (5.10), depth mesh (5.9), WebXR (5.12) and a LUT node; per tool, what's left is
+platform (Node-RED: server I/O, ecosystem, headless; Max: multichannel, externals; TouchDesigner:
+geometry pipeline, physics, native video I/O). Eleven new `@hackbuild` packages placed; top picks
+`act` (speech-timed gestures) and `live2d` (needs the maintainer's licence call). Order proposed:
+6.6 → speech actions → 6.7 spike → Live2D → Phase 7.
+
 ## 2026-12-02 (night): hackbuild libraries updated
 
 Maintainer: "check hackbuild libraries for latest versions". d661cd6: avatar 0.1.7 → 0.1.8, lipsync
