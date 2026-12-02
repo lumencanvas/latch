@@ -6,6 +6,19 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (after the cold review): 1.12 started, LLM → JSON
+
+New local branch `release-1.12` on `release-1.11`. **7.6 LLM → JSON** (40da884): one JSON object from a
+local WebGPU model, shaped by an example object or a JSON Schema; WebLLM's grammar (`response_format`
+with the schema, sanitized by `@hackbuild/structured`) and a fallback to asking in words when the
+runtime refuses it (now in `WebLLMService`, any caller can pass `schema`). Valid/Error check the reply
+(`llm-json/shape.ts`); JSON holds only whole objects. Deps: `@hackbuild/chat` and `structured` 0.1.3,
+with an `overrides` entry pinning `@mlc-ai/web-llm` to `^0.2.89` (chat pins 0.2.84 as a peer; npm
+can't resolve a `$` reference to a scoped package, hence the explicit range). Tests drive a real
+WebLLMService over a scripted engine; 6 mutants caught. Chrome: node renders, broken shape and empty
+prompt reported; **not run against a real model** (none cached; ~1 GB download) — worth one run
+with Llama 3.2 1B to see XGrammar take a schema. Gates: 406 files, 4440 tests. Next: 7.5 voices.
+
 ## 2026-12-02 (late night): cold review of 1.11 done, all findings fixed
 
 Table in `AUDIT_2026-12-02_1.11.md` (cold review). Two serious: **VRM 0.x avatars faced the wrong way

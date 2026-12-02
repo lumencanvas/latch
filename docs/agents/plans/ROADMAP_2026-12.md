@@ -19,6 +19,11 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-02, 1.12 started):** the cold review of 1.11 is done and its findings fixed
+> (`AUDIT_2026-12-02_1.11.md`). Local `release-1.12` (on `release-1.11`): **7.6 LLM → JSON** done
+> (40da884; 388 nodes). Next in 1.12's order: 7.5 voices (Kokoro TTS, Moonshine STT), 7.1, 7.4, 7.2,
+> 7.3, 7.9. Shipping 1.10 and 1.11 waits on the maintainer's word.
+>
 > **Status (2026-12-01, 1.9.0 shipped):** **1.9.0 released** (PR #15 squash-merged as a5669e7, tag
 > `v1.9.0`, live on latch.design). `release-1.10` (local, rebased onto main): Timeline and its fixes,
 > the standalone player (cold-reviewed), Start-here steps, Duck; ready for Prepare on the
@@ -322,7 +327,7 @@ Parity Phase 6 as written (6.1–6.8), after the pose-solver spike. Needs decisi
 
 ### 1.12.0: AI (~3 weeks)
 
-Parity Phase 7, ordered by audience: 7.5 voices (recordable TTS, better STT), 7.6 LLM → JSON,
+Parity Phase 7, ordered by audience: 7.5 voices (recordable TTS, better STT), 7.6 LLM → JSON (done, 40da884),
 7.1 text to image, 7.4 segment everything, 7.2 stems, 7.3 audio to MIDI, 7.9 more chat backends.
 
 ### Maintenance track (interleave, ~1 week total)
