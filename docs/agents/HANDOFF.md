@@ -14,8 +14,18 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   error contract, one request in flight). `ModelRequirement.when` → the derived Model select's `when`.
   Verified in Chrome through the real broker against the local stand-in (key only in the auth header).
   Phase 7 is done except 7.4 (FastSAM, AGPL: the maintainer's call).
-- **Cold review of `release-1.11..release-1.12`**: one read-only reviewer; findings and fixes go in
-  `AUDIT_2026-12-02_1.12.md` under "Cold review".
+- **Cold review of `release-1.11..release-1.12` done, fixed in 5ee1f4e** (table in
+  `AUDIT_2026-12-02_1.12.md`). Biggest: E1's Received pulsed on consecutive frames, so trigger
+  inputs counted a burst once; now a low frame follows every pulse (Every message = one every other
+  frame). Edited AI Endpoints apply without reload (`reconfigure`). Endpoint/stems/MIDI requests
+  stop on Stop. Key handling, CSP, pins: fine.
+- **For the maintainer:** (a) 7.4 FastSAM (AGPL); (b) other protocols' adapters still keep their
+  first config until reload (MQTT broker URL…), and nodes don't connect a never-connected
+  connection: both pre-existing, both change behaviour for every protocol; (c) **1.12 is ready for
+  Prepare on your word** (stacked on local 1.10 + 1.11; `toolchain-vite8` still waits on the order).
+- **Next (autonomous):** G1 spike, buffers and GPU compute (roadmap "From the comparison review"):
+  a design note first in `docs/agents/plans/`, then a prototype on a local `spike-g1` branch off
+  release-1.12.
 
 ## 2026-12-04 (small hours): 7.2 Split Stems, 7.3 Audio to MIDI
 

@@ -19,6 +19,9 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-04, later):** 7.9 finished (d63b3cf); 1.12 cold review fixed (5ee1f4e). 1.12 waits
+> on the maintainer's word (and 7.4's licence call). Next: the G1 spike.
+>
 > **Status (2026-12-04):** 7.2 Split Stems (d911e16) and 7.3 Audio to MIDI (0e9a640) done, 391 nodes.
 > Next: the endpoint in Image Captioning / Vision-Language (rest of 7.9), then the 1.12 cold review.
 > 7.4 FastSAM waits on the maintainer (AGPL upstream).
