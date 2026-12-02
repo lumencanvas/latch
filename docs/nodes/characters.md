@@ -92,16 +92,16 @@ A character from a VRM, GLB or FBX file, ready to pose and animate, with its exp
 
 ### Info
 
-Loads a character from a file in your library or a URL: VRM (VRoid and most VTuber avatars), GLB or glTF (Mixamo, Ready Player Me, Blender exports) or FBX. Every character is brought to the same standing pose and size, facing the camera with its feet on the floor, so the other Characters nodes work on any of them. Wire Object into Scene 3D. Expression sets a face (happy, sad, surprised, a mouth shape…) with Amount; Hide parts takes off glasses, a hat or anything the Parts output lists. A VRM file says who made it and whether it may be shared: the node shows it.
+Loads a character from a file in your library or a URL: VRM (VRoid and most VTuber avatars), GLB or glTF (Blender and most 3D tools) or FBX (Mixamo). Every character is brought to the same standing pose and size, facing the camera with its feet on the floor, so the other Characters nodes work on any of them. Wire Object into Scene 3D. Expression sets a face (happy, sad, surprised, a mouth shape…) with Amount; Hide parts takes off glasses, a hat or anything the Parts output lists. A VRM file says who made it and whether it may be shared: the node shows it.
 
 **Tips:**
 - To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.
 - VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
 - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
 - Wire Clips into a Clip Player to play the animations that came in the file.
-- An LFO into Amount with Expression on Blink makes it blink; Alive (coming with this category) will do it for you.
+- For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.
 
-**Works well with:** [Scene 3D](./3d.md#scene-3d), [Camera 3D](./3d.md#camera-3d), [Clip Player](./3d.md#clip-player), [Transform 3D](./3d.md#transform-3d), [Directional Light](./3d.md#directional-light)
+**Works well with:** [Alive](#alive), [Lip Sync](#lip-sync), [Look At](#look-at), [Reach](#reach), [Scene 3D](./3d.md#scene-3d), [Clip Player](./3d.md#clip-player)
 
 | Property | Value |
 |----------|-------|

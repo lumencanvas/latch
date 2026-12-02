@@ -5,6 +5,7 @@ import { loadIk } from '../ikLib'
 import { unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { makeSkeletonAvatar } from '../../../../../tests/helpers/avatarSkeleton'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+import { collectedLifecycles } from '@/engine/nodeState'
 
 let handles: AvatarHandle[] = []
 beforeEach(async () => {
@@ -19,7 +20,10 @@ const front = (o: THREE.Object3D) => new THREE.Vector3(0, 0, 1).applyQuaternion(
 
 async function frames(n: number, inputs: Record<string, unknown>, controls: Record<string, unknown> = {}, id = 'look') {
   let last = new Map<string, unknown>()
-  for (let i = 0; i < n; i++) [last] = await runFrames(spec, [{ inputs, controls }], id)
+  for (let i = 0; i < n; i++) {
+    for (const l of collectedLifecycles()) l.beginFrame?.() // as the engine starts each frame
+    ;[last] = await runFrames(spec, [{ inputs, controls }], id)
+  }
   return last
 }
 

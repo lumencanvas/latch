@@ -5,6 +5,7 @@ import { loadIk } from '../ikLib'
 import { unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { makeSkeletonAvatar } from '../../../../../tests/helpers/avatarSkeleton'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+import { collectedLifecycles } from '@/engine/nodeState'
 
 let handles: AvatarHandle[] = []
 beforeEach(async () => {
@@ -16,7 +17,10 @@ beforeEach(async () => {
 
 async function frames(n: number, inputs: Record<string, unknown>, controls: Record<string, unknown> = {}, id = 'reach') {
   let last = new Map<string, unknown>()
-  for (let i = 0; i < n; i++) [last] = await runFrames(spec, [{ inputs, controls }], id)
+  for (let i = 0; i < n; i++) {
+    for (const l of collectedLifecycles()) l.beginFrame?.() // as the engine starts each frame
+    ;[last] = await runFrames(spec, [{ inputs, controls }], id)
+  }
   return last
 }
 

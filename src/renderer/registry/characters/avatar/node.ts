@@ -102,7 +102,7 @@ async function load(rig: AvatarRig, source: string): Promise<void> {
   try {
     const { loadAvatar, vrmHook, checkRedistribution } = await avatarLib()
     const url = looksLikeUrl(source) ? source : await assetStorageManager.getAssetUrl(source)
-    if (!url) throw new Error('the file is no longer in your library')
+    if (!url) throw new Error("the file isn't in this browser's library")
     if (gen !== rig.gen) return
     const avatar: Avatar = await loadAvatar(url, { name: looksLikeUrl(source) ? nameFromUrl(source) : undefined, vrm: vrmHook() })
     if (gen !== rig.gen) {
@@ -193,15 +193,15 @@ const definition: NodeDefinition = {
   tags: ['avatar', 'character', 'vrm', 'vroid', 'mixamo', 'humanoid', 'person', 'model', 'glb', 'fbx', 'expression', 'face', 'puppet', 'vtuber', '3d'],
   info: {
     overview:
-      'Loads a character from a file in your library or a URL: VRM (VRoid and most VTuber avatars), GLB or glTF (Mixamo, Ready Player Me, Blender exports) or FBX. Every character is brought to the same standing pose and size, facing the camera with its feet on the floor, so the other Characters nodes work on any of them. Wire Object into Scene 3D. Expression sets a face (happy, sad, surprised, a mouth shape…) with Amount; Hide parts takes off glasses, a hat or anything the Parts output lists. A VRM file says who made it and whether it may be shared: the node shows it.',
+      'Loads a character from a file in your library or a URL: VRM (VRoid and most VTuber avatars), GLB or glTF (Blender and most 3D tools) or FBX (Mixamo). Every character is brought to the same standing pose and size, facing the camera with its feet on the floor, so the other Characters nodes work on any of them. Wire Object into Scene 3D. Expression sets a face (happy, sad, surprised, a mouth shape…) with Amount; Hide parts takes off glasses, a hat or anything the Parts output lists. A VRM file says who made it and whether it may be shared: the node shows it.',
     tips: [
       'To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.',
       'VRoid Hub and VRoid Studio give free VRM characters; check each one\'s licence before using it in public.',
       'A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.',
       'Wire Clips into a Clip Player to play the animations that came in the file.',
-      'An LFO into Amount with Expression on Blink makes it blink; Alive (coming with this category) will do it for you.',
+      'For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.',
     ],
-    pairsWith: ['scene-3d', 'camera-3d', 'clip-player', 'transform-3d', 'directional-light-3d'],
+    pairsWith: ['avatar-presence', 'lip-sync', 'look-at', 'reach', 'scene-3d', 'clip-player'],
   },
 }
 

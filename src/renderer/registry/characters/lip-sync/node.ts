@@ -157,13 +157,14 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const dt = Math.min(0.1, Math.max(0, ctx.deltaTime))
   st.t += dt
   const audio = (ctx.inputs.get('audio') as Tone.ToneAudioNode | null | undefined) ?? null
-  const voice = ctx.str('mode', 'auto') === 'level' ? undefined : voiceMouthOf(audio)
+  // A bellows voice's own mouth, when it reads one out (Mouth Voice doesn't, nor a voice with Mouth
+  // Outputs off): those, and any other audio, are followed by their level.
+  const voice = ctx.str('mode', 'auto') === 'level' ? null : voiceMouthOf(audio)
 
   let frame: LipFrame
-  if (voice !== undefined) {
-    // A bellows voice: its own mouth. Nothing heard yet reads as silent.
+  if (voice) {
     unlisten(st)
-    frame = voice ? l.articulatoryFrame(voice as unknown as ArticulatorFrame) : { visemes: new Float32Array(15), vowels: { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 }, open: 0, source: 'silent' }
+    frame = l.articulatoryFrame(voice as unknown as ArticulatorFrame)
     out.set('source', frame.source === 'silent' ? 'silent' : 'voice')
   } else {
     listen(st, audio)

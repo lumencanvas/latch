@@ -123,7 +123,7 @@ function formatSize(bytes: number): string {
         ref="fileInput"
         type="file"
         multiple
-        accept="image/*,video/*,audio/*,.nes,.fds,.sfc,.smc,.swc,.fig,.n64,.z64,.v64,.gb,.sgb,.gbc,.gba,.md,.gen,.smd,.sms,.gg,.pce,.a26,.bin,.iso,.cue,.pbp,.chd,.zip"
+        accept="image/*,video/*,audio/*,.vrm,.glb,.gltf,.fbx,.obj,.usdz,.mid,.midi,.sf2,.nes,.fds,.sfc,.smc,.swc,.fig,.n64,.z64,.v64,.gb,.sgb,.gbc,.gba,.md,.gen,.smd,.sms,.gg,.pce,.a26,.bin,.iso,.cue,.pbp,.chd,.zip"
         class="file-input"
         @change="onFileSelect"
       >

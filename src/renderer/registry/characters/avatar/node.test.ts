@@ -133,7 +133,7 @@ describe('avatar (Avatar)', () => {
     await runFrames(spec, [{ controls: { file: 'asset-8' } }], 'a2')
     await vi.waitFor(async () => {
       const [out] = await runFrames(spec, [{ controls: { file: 'asset-8' } }], 'a2')
-      expect(out.get('status')).toBe("Couldn't load the model: the file is no longer in your library")
+      expect(out.get('status')).toBe("Couldn't load the model: the file isn't in this browser's library")
     })
   })
 

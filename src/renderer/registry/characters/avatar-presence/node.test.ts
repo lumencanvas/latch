@@ -4,6 +4,7 @@ import spec, { loadPresence } from './node'
 import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import type { Avatar } from '@hackbuild/avatar/three'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+import { collectedLifecycles } from '@/engine/nodeState'
 
 /** The real @hackbuild/presence on a small skeleton in the normalized space (identity rest, facing +Z). */
 function rig() {
@@ -51,6 +52,7 @@ async function frames(object: unknown, n: number, controls: Record<string, unkno
   let last = new Map<string, unknown>()
   for (let i = 0; i < n; i++) {
     before?.()
+    for (const l of collectedLifecycles()) l.beginFrame?.() // as the engine starts each frame
     ;[last] = await runFrames(spec, [{ inputs: { object }, controls, deltaTime: 1 / 60 }], id)
   }
   return last

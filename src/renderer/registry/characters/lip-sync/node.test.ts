@@ -109,6 +109,21 @@ describe('lip-sync (Lip Sync)', () => {
     expect(mic.connect).toHaveBeenCalledTimes(1) // connected once, not every frame
   })
 
+  it('a bellows voice without mouth readouts (Mouth Voice, Mouth Outputs off) is followed by its level', async () => {
+    const av = avatar()
+    const voice = audio()
+    registerVoiceOutput(voice, () => null)
+    await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }], 'l7')
+    expect(h.analysers).toHaveLength(1)
+    expect(voice.connect).toHaveBeenCalledWith(h.analysers[0])
+    h.analysers[0].level = 0.3
+    h.analysers[0].low = 200
+    let out = new Map<string, unknown>()
+    for (let i = 0; i < 20; i++) [out] = await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }], 'l7')
+    expect(out.get('source')).toBe('level')
+    expect(out.get('open') as number).toBeGreaterThan(0.1)
+  })
+
   it('Level only listens to a bellows voice instead of reading its mouth', async () => {
     const av = avatar()
     const voice = audio()
