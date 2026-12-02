@@ -67,6 +67,7 @@ describe('Text to Image', () => {
   })
 
   it('ignores Generate while one is being made, and asks for a prompt', async () => {
+    h.gen.mockImplementationOnce(() => new Promise(() => {})) // still being made
     await runNode(spec, { nodeId: 't2', inputs: { trigger: true }, controls: { prompt: 'x' } })
     await runNode(spec, { nodeId: 't2', inputs: {}, controls: { prompt: 'x' } })
     await runNode(spec, { nodeId: 't2', inputs: { trigger: true }, controls: { prompt: 'x' } })

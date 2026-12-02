@@ -45,7 +45,8 @@ vi.mock('@/services/ai/AIInference', () => ({
   },
 }))
 vi.mock('@/services/audio/AudioBufferService', () => ({
-  AudioBufferServiceImpl: vi.fn(() => h.svc),
+  // A function, not an arrow: the executor calls it with `new` (vitest 4+ mocks keep that rule).
+  AudioBufferServiceImpl: vi.fn(function () { return h.svc }),
 }))
 
 import { speechRecognitionExecutor } from '@/engine/executors/ai'

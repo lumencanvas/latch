@@ -135,7 +135,9 @@ describe('Text to Speech with Kokoro', () => {
 
   it('Allow Kokoro asks with the whole notice before agreeing', async () => {
     const allow = spec.actions!.allowKokoro
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
+    // happy-dom 21 has no window.confirm to spy on: stand one in.
+    const confirm = vi.fn((_message?: string) => false)
+    vi.stubGlobal('confirm', confirm)
     expect(await allow('k4')).toMatch(/not loaded/)
     expect(confirm.mock.calls[0][0]).toMatch(/GPL-3\.0[\s\S]*jsDelivr/)
     expect(localStorage.length).toBe(0)
@@ -143,6 +145,7 @@ describe('Text to Speech with Kokoro', () => {
     expect(await allow('k4')).toMatch(/allowed/)
     expect(await allow('k4')).toMatch(/is allowed/) // asked once
     expect(confirm).toHaveBeenCalledTimes(2)
+    vi.unstubAllGlobals()
   })
 })
 })
