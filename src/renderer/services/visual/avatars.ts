@@ -9,6 +9,11 @@
  */
 import type { Object3D } from 'three'
 import type { Avatar } from '@hackbuild/avatar/three'
+import { defineLifecycle } from '@/engine/nodeState'
+
+let frame = 0
+let updatedIn = -1
+defineLifecycle({ label: 'avatars', beginFrame: () => void frame++ })
 
 export interface AvatarHandle {
   readonly avatar: Avatar
@@ -38,8 +43,14 @@ export function avatarOf(obj: unknown): AvatarHandle | null {
   return obj && typeof obj === 'object' ? byRoot.get(obj as Object3D) ?? null : null
 }
 
-/** Apply this frame's expressions and pose: the VRM update (spring bones, look-at) or a plain model's morphs. */
+/**
+ * Apply this frame's expressions and pose: the VRM update (spring bones, look-at, the normalized
+ * skeleton onto the model). Once a frame: Render 3D calls it just before it draws (the character
+ * nodes before it have run), and the end of the frame calls it when nothing rendered.
+ */
 export function updateAvatars(): void {
+  if (updatedIn === frame) return
+  updatedIn = frame
   for (const h of live) {
     try {
       h.avatar.update(h.dt)

@@ -1,4 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
+import { updateAvatars } from '@/services/visual/avatars'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
@@ -99,6 +100,8 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   if (!effects && composers.has(ctx.nodeId)) composers.delete(ctx.nodeId)
 
   const outputs = new Map<string, unknown>()
+  // Characters apply this frame's pose and face now, not after the draw (a frame late otherwise).
+  updateAvatars()
 
   // Tone mapping only applies to a render to the canvas, and effects always end there; with either
   // on, Include Depth still renders its own target for the depth, and the texture is the canvas.
