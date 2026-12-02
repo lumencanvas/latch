@@ -19,6 +19,10 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-04, mid-morning):** Phase 5 leftovers and D5 closed (45dc2f7): 3D colour ports, LFO
+> Phase, Gain's unit stated. Only Filter/SVF's response curve is left of June's list. Next: subflow
+> phase 3 (navigation, previews).
+>
 > **Status (2026-12-04, morning):** G1 spike done on local `spike-g1` (2dc555e): Route A works, 1M
 > particles at 60 fps on an M1; the texture bridge is crossable. Shipping it is the maintainer's call.
 >
@@ -214,7 +218,7 @@ Jul-23 / Nov-23 audit leftovers, re-checked:
 | Nov-23 §6 toolchain | **open**: vite 5, vitest 1, happy-dom 14, ESLint 8 (EOL), TS 5.4, pinia 2, vue-router 4, monaco 0.55, `lucide-vue-next` (deprecated) |
 | Jul-23 D1 ~45 stateless nodes not `pure` | **open** (0 of 54 `data`/`string` nodes marked `pure`); needs sign-off, semantics change |
 | Jul-23 D2 image-fx texture per frame | closed (cached, `registry/visual/shared.ts:71,444`) |
-| Jul-23 D5 audio params pushed every frame | open (perf only) |
+| Jul-23 D5 audio params pushed every frame | ✅ 45dc2f7 (the last three writes; a test guards it) |
 | Jul-23 D6–D8 BLE dispose order, refcount, masked drops | D7 closed (`BleAdapter.ts:354`); D6/D8 unverified, need hardware |
 | Jul-23 D9 CLASP subscribers | closed (`executors/clasp.ts:136-141`) |
 | Jul-23 D12 label rename bypasses undo | **open** (`PropertiesPanel.vue:254`) |
@@ -278,7 +282,7 @@ work; then what the audience uses most; then breadth.
 | 8 | ✅ 1.7.1 (97628d0; Datastream now also keeps the values the firmware pushes). CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
 | 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
 | 10 | Desktop app stuck at 1.5.0 (no tags since). | distribution | XS (tags) | `release.yml` |
-| 11 | Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
+| 11 | ✅ (found fixed 2026-12-04: `withHistory`). Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
 | 12 | Toolchain drift; ESLint 8 is EOL. | maintenance, blocker later | M–L | `package.json` |
 | 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
 | 14 | Tab switch while playing releases the previous flow (R4): by design today; see §5 "several flows playing". | design | — | `ExecutionEngine.ts:349-365` |
@@ -439,7 +443,7 @@ desktop releases are regular again (decision 2).
 
 ### Ongoing / opportunistic
 
-June Phase 5 leftovers (`phasor`, `ramp`, `edge`, audio modulation ports, `blur.passes`), D5 audio
+✅ 45dc2f7: June Phase 5 leftovers (`phasor`, `ramp`, `edge`, audio modulation ports, `blur.passes`), D5 audio
 param diffing, later FFmpeg nodes, timeline (8.2) and record motion (8.3) after MIDI learn lands
 (they share the override layer).
 

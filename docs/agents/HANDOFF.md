@@ -6,6 +6,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (mid-morning): June's Phase 5 leftovers, D5
+
+- **45dc2f7.** Checked each against the code first: Ramp *is* the phasor (tagged `phasor~`), Edge and
+  Feedback exist, Blur's Passes is honoured, audio nodes already had wet/feedback/Q/ratio inputs,
+  Duck is the sidechain. Done here: **Material 3D Color/Emissive/Emissive Intensity and all four
+  lights' Color as inputs** (`wiredColorHex` in `registry/3d/shared.ts`: [r,g,b] 0–1 or 0–255,
+  {r,g,b}, hex); **LFO Phase output**; the dead `lfoExecutor` in `executors/input.ts` removed (the
+  tests now run the real one); **Gain labelled ×** with a 0–4 slider (left linear on purpose:
+  envelopes/tremolo need it; no saved-meaning change, no migration).
+- **D5 closed:** `setParam` already diffed; TTS's Kokoro volume (every frame), Mixer master and Video
+  Player's routed volume (read-back compares) now use it. `tests/unit/registry/audio-param-writes.test.ts`
+  fails on any node assigning a Tone param `.value` directly.
+- Left of June's list: a response curve on Filter / SVF Filter (Parametric EQ has one: `EQEditor.vue`).
+- Roadmap §3 #11 (label rename undo) was already fixed. **Next:** subflow phase 3 (navigation /
+  breadcrumbs, previews) per `SUBFLOW_REBUILD_SPEC`.
+
 ## 2026-12-04 (morning): G1 spike
 
 - **faa81c8** (release-1.12): `plans/G1_BUFFERS_GPU_COMPUTE_2026-12.md`, written from measurements in
