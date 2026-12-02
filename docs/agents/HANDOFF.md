@@ -6,6 +6,17 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (evening): second 1.12 review, fixed; nothing autonomous left
+
+- One cold reviewer over `5ee1f4e..release-1.12`; 8 findings, all verified; 7 fixed with tests, Gain's
+  binding range kept and noted (table in `AUDIT_2026-12-02_1.12.md`, "Second cold review"). Notable
+  behaviour change: an emptied number field now goes back to the control's default (it set 0).
+- **1.12 is reviewed twice and green: it waits on the maintainer's word**, like everything else left:
+  7.4 FastSAM (AGPL); shipping 1.10 → 1.11 → 1.12; G1 (ship? release? WGSL-only or TSL?); other
+  protocols' `reconfigure` + auto-connecting never-connected connections; presets/scenes for subflow
+  parameters (import guard); subflow agent tools; `toolchain-vite8` order; K1 with the kiosk decision.
+- No continuation scheduled: there's nothing left to do without one of those answers.
+
 ## 2026-12-04 (afternoon): WebMCP phase 4; the maintainer's list
 
 - **2785c63.** `AgentToolRegistry.execute` fingerprints the open flow's nodes (data + position)
