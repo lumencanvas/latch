@@ -29,7 +29,10 @@ or tagged; no security widening (TSL not taken; no auto-connect).
 - **Waiting on the maintainer:** the word to ship 1.10 → 1.11 → 1.12 (then the toolchain, then 1.13);
   presets/scenes for subflow parameters (import guard); subflow agent tools; K1 with the kiosk
   decision; G1 on Windows/Linux and in the packaged app; anything in §6 23–27 to overturn.
-- **Next (autonomous):** a cold review of `release-1.13` (G1) before it could ship.
+- **1.13 cold review done** (on `release-1.13`, `AUDIT_2026-12-04_1.13.md`): 6 findings, all fixed
+  (Points 3D GL-buffer leak on count changes, lost-device rebuild loop for a hanging custom kernel,
+  error scopes, version repeats); checked in Chrome from the worktree (200k–500k particles, 60 fps).
+- **Nothing autonomous left.** Everything above waits on the maintainer.
 
 ## 2026-12-04 (night): follow-up audit of the review fixes
 
