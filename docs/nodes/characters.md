@@ -98,7 +98,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 - To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.
 - VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
 - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
-- Clips lists the animations in the file. A Clip Player plays them on a GLB character made in metres; other rigs, VRM and most FBX, need retargeting, still to come.
+- Clips lists the animations in the file; playing them on the avatar comes with retargeting, the next Characters step.
 - For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.
 
 **Works well with:** [Alive](#alive), [Lip Sync](#lip-sync), [Look At](#look-at), [Reach](#reach), [Scene 3D](./3d.md#scene-3d), [Clip Player](./3d.md#clip-player)

@@ -16,7 +16,16 @@ vi.mock('@hackbuild/avatar', () => ({
 vi.mock('@hackbuild/avatar/three', () => ({
   loadAvatar: vi.fn((url: string) => new Promise((resolve, reject) => h.loads.push({ url, resolve, reject }))),
 }))
-vi.mock('@hackbuild/avatar/vrm', () => ({ vrmHook: vi.fn(() => h.hook) }))
+vi.mock('@hackbuild/avatar/vrm', () => ({
+  vrmHook: vi.fn(() => h.hook),
+  // A GLB gets a normalized skeleton: here its "group" is its own root, so tests can follow one object.
+  toVrm: vi.fn((a: { root: Record<string, unknown>; update: (dt: number) => void }) => ({
+    scene: Object.assign(a.root, { removeFromParent: vi.fn() }),
+    update: (dt: number) => a.update(dt),
+  })),
+  vrmBones: vi.fn(() => ({})),
+  vrmExpressionSink: vi.fn(() => ({ setValue: vi.fn() })),
+}))
 vi.mock('@/services/assets/AssetStorage', () => ({
   assetStorageManager: { getAssetUrl: vi.fn(async () => h.assetUrl) },
 }))

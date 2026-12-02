@@ -15,10 +15,39 @@ import { licenceLine, namesToHide, statusLine, vrmInfo } from './logic'
  * the library itself loads with the first Avatar. Stop and deleting the node free the model.
  */
 
+type VrmModule = typeof import('@hackbuild/avatar/vrm')
+
 interface AvatarLib {
   loadAvatar: typeof import('@hackbuild/avatar/three').loadAvatar
-  vrmHook: typeof import('@hackbuild/avatar/vrm').vrmHook
+  vrmHook: VrmModule['vrmHook']
+  toVrm: VrmModule['toVrm']
+  vrmBones: VrmModule['vrmBones']
+  vrmExpressionSink: VrmModule['vrmExpressionSink']
   checkRedistribution: typeof import('@hackbuild/avatar').checkRedistribution
+}
+
+/**
+ * A rig that isn't VRM (GLB, FBX) gets the VRM's normalized skeleton too (`toVrm`): bones at rest
+ * aligned with the body, which three-vrm copies onto the model's own each frame. Every character
+ * node turns bones in the body's frame, and a Mixamo or Blender rig's own bones aren't in it (they
+ * run along the limbs, often rolled), so a nod would tilt the head. The model and the skeleton sit
+ * in one group, which is the avatar's object from here on.
+ */
+export function unifyRig(avatar: Avatar, lib: Pick<AvatarLib, 'toVrm' | 'vrmBones' | 'vrmExpressionSink'>): Avatar {
+  if (avatar.vrm) return avatar
+  const vrm = lib.toVrm(avatar)
+  const group = vrm.scene
+  return {
+    ...avatar,
+    root: group,
+    bones: lib.vrmBones(vrm),
+    expressions: lib.vrmExpressionSink(vrm),
+    update: (dt: number) => vrm.update(dt),
+    dispose: () => {
+      avatar.dispose()
+      group.removeFromParent()
+    },
+  }
 }
 
 let lib: Promise<AvatarLib> | null = null
@@ -32,7 +61,14 @@ function avatarLib(): Promise<AvatarLib> {
         import('@hackbuild/avatar/vrm'),
       ])
       await core.load() // the rig wasm (inlined in the package) that maps bone names
-      return { loadAvatar: three.loadAvatar, vrmHook: vrm.vrmHook, checkRedistribution: core.checkRedistribution }
+      return {
+        loadAvatar: three.loadAvatar,
+        vrmHook: vrm.vrmHook,
+        toVrm: vrm.toVrm,
+        vrmBones: vrm.vrmBones,
+        vrmExpressionSink: vrm.vrmExpressionSink,
+        checkRedistribution: core.checkRedistribution,
+      }
     })()
     lib = p
     p.catch(() => {
@@ -100,14 +136,22 @@ async function load(rig: AvatarRig, source: string): Promise<void> {
   rig.loading = true
   rig.error = ''
   try {
-    const { loadAvatar, vrmHook, checkRedistribution } = await avatarLib()
+    const lib = await avatarLib()
+    const { loadAvatar, vrmHook, checkRedistribution } = lib
     const url = looksLikeUrl(source) ? source : await assetStorageManager.getAssetUrl(source)
     if (!url) throw new Error("the file isn't in this browser's library")
     if (gen !== rig.gen) return
-    const avatar: Avatar = await loadAvatar(url, { name: looksLikeUrl(source) ? nameFromUrl(source) : undefined, vrm: vrmHook() })
+    const loaded: Avatar = await loadAvatar(url, { name: looksLikeUrl(source) ? nameFromUrl(source) : undefined, vrm: vrmHook() })
     if (gen !== rig.gen) {
-      avatar.dispose()
+      loaded.dispose()
       return
+    }
+    let avatar = loaded
+    try {
+      avatar = unifyRig(loaded, lib)
+    } catch (e) {
+      // No humanoid skeleton to normalize (a prop, a partial rig): it still shows, unposed.
+      loaded.warnings.push(e instanceof Error ? e.message : String(e))
     }
     // Clip Player finds a model's clips on its objects; a loaded glTF keeps them beside the scene.
     if (!avatar.root.animations.length && avatar.animations.length) avatar.root.animations = avatar.animations
@@ -198,7 +242,7 @@ const definition: NodeDefinition = {
       'To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.',
       'VRoid Hub and VRoid Studio give free VRM characters; check each one\'s licence before using it in public.',
       'A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.',
-      'Clips lists the animations in the file. A Clip Player plays them on a GLB character made in metres; other rigs, VRM and most FBX, need retargeting, still to come.',
+      'Clips lists the animations in the file; playing them on the avatar comes with retargeting, the next Characters step.',
       'For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.',
     ],
     pairsWith: ['avatar-presence', 'lip-sync', 'look-at', 'reach', 'scene-3d', 'clip-player'],
