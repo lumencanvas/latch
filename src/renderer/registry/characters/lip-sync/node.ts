@@ -53,6 +53,8 @@ interface LipState {
   analyser: AnalyserNode | null
   wave: Float32Array<ArrayBuffer>
   spectrum: Uint8Array<ArrayBuffer>
+  /** Writing the mouth: between words it closes it once and lets go (a camera mouth or an expression shows). */
+  speaking: boolean
 }
 
 function closeMouth(avatar: Avatar | null): void {
@@ -126,7 +128,7 @@ const definition: NodeDefinition = {
       'Speak → Lip Sync for a talking head: the mouth matches every word, because it reads the voice itself.',
       'The Voice wire only listens: send the voice to an Audio Output too to hear it.',
       'Open and Vowel are outputs: light a mouth LED or drive a shader with them.',
-      'Works with Alive: its face keeps the mood while Lip Sync moves the mouth.',
+      'Works with Alive: its face keeps the mood while Lip Sync moves the mouth. Between words Lip Sync lets go of the mouth, so a Face → Avatar or the Avatar\'s Expression shows.',
     ],
     pairsWith: ['avatar', 'avatar-presence', 'bellows-speak', 'bellows-singer', 'audio-input'],
   },
@@ -145,7 +147,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   let st = lipStates.get(ctx.nodeId)
   if (!st) {
-    st = { avatar: null, lip: new l.LipSync(), t: 0, audio: null, analyser: null, wave: new Float32Array(FFT), spectrum: new Uint8Array(FFT / 2) }
+    st = { avatar: null, lip: new l.LipSync(), t: 0, audio: null, analyser: null, wave: new Float32Array(FFT), spectrum: new Uint8Array(FFT / 2), speaking: false }
     lipStates.set(ctx.nodeId, st)
   }
   const avatar = handle?.avatar ?? null
@@ -181,7 +183,10 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   }
 
   const strength = Math.min(1, Math.max(0, ctx.num('strength', 1)))
-  if (avatar) l.drive({ setValue: (name, w) => avatar.expressions.setValue(name, w * strength) }, frame, 'vrm')
+  const quiet = frame.source === 'silent' && VOWELS.every((v) => frame.vowels[v] < 1e-3)
+  if (avatar && !quiet) l.drive({ setValue: (name, w) => avatar.expressions.setValue(name, w * strength) }, frame, 'vrm')
+  else if (st.speaking) closeMouth(avatar)
+  st.speaking = !!avatar && !quiet
 
   let top = ''
   let best = 0.05

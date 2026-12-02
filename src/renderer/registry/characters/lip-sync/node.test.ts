@@ -78,6 +78,24 @@ describe('lip-sync (Lip Sync)', () => {
     expect(h.analysers).toHaveLength(0) // a voice is read, not listened to
   })
 
+  it('lets go of the mouth when silent, so a camera mouth or an expression shows between words', async () => {
+    const av = avatar()
+    const voice = audio()
+    let now: ReturnType<typeof frame> = frame({ jaw: 1.7, lipAperture: 1.6, lipWidth: 1 })
+    registerVoiceOutput(voice, () => now as never)
+    await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }], 'l8')
+    expect(av.exprs.get('aa')).toBeGreaterThan(0.2)
+    now = frame({ sounding: false })
+    await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }], 'l8')
+    expect(av.exprs.get('aa')).toBe(0) // closes once
+    av.exprs.set('aa', 0.6) // another node's mouth
+    await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }, { inputs: { object: av.root, audio: voice } }], 'l8')
+    expect(av.exprs.get('aa')).toBe(0.6)
+    now = frame({ jaw: 1.7, lipAperture: 1.6, lipWidth: 1 })
+    await runFrames(spec, [{ inputs: { object: av.root, audio: voice } }], 'l8')
+    expect(av.exprs.get('aa')).not.toBe(0.6) // speaking again: it takes the mouth back
+  })
+
   it('Strength scales the mouth', async () => {
     const av = avatar()
     const voice = audio()

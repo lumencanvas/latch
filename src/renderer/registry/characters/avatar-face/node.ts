@@ -37,6 +37,8 @@ function release(st: FaceState): void {
 export const faceStates = defineNodeState<FaceState>({ label: 'avatar-face', dispose: release })
 
 const DEG = Math.PI / 180
+/** Presets it holds at 0 while tracking, so nothing before it (Alive's resting face, its blink) shows through. */
+const HELD = ['relaxed', 'blink']
 const euler = new THREE.Euler(0, 0, 0, 'YXZ')
 const q = new THREE.Quaternion()
 
@@ -71,7 +73,7 @@ const definition: NodeDefinition = {
     overview:
       'Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, its Blendshapes and Head Rotation into this, and an Avatar into Avatar. Your smile, frown, raised brows, blinks, winks and mouth shapes become the avatar\'s expressions, and your head turns its head. Mirror makes it move like your reflection. Perfect Sync drives avatars that carry all 52 ARKit face shapes one by one, for the finest detail. Smoothing steadies the tracking; when your face leaves the camera, it eases back to rest.',
     tips: [
-      'With Alive before it, turn Alive\'s Blink off: your own blinks come through here.',
+      'While it follows your face it owns the avatar\'s face: Alive\'s mood and blink and the Avatar\'s Expression come back when you leave the camera.',
       'Lip Sync after it moves the mouth with your voice instead, which reads better than a camera at a distance.',
       'If the avatar turns or winks the opposite way, toggle Mirror; if it nods the wrong way, Flip up/down.',
     ],
@@ -105,20 +107,24 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const detected = !!shapes || !!rot
   out.set('detected', detected)
 
-  // Expressions: the ARKit scores (mirrored), as VRM presets or as themselves. Lost face → 0.
-  const goals = new Map<string, number>()
-  if (ctx.bool('face', true)) {
-    const scores = shapes ? (mirror ? mirrorShapes(shapes) : shapes) : {}
-    if (ctx.bool('perfectSync', false)) {
-      for (const [name, v] of Object.entries(scores)) goals.set(name, Math.min(1, Math.max(0, v)))
-    } else {
-      const w = shapes ? st.solver.solve(scores) : null
-      FACE_PRESETS.forEach((p, i) => goals.set(p, w ? w[i] : 0))
-    }
+  // Expressions. While tracking it owns the face: the ARKit scores (mirrored) as VRM presets or as
+  // themselves, every preset it knows written each frame. Lost (or Expressions off), what it drove
+  // eases to 0 and is then let go, so what comes before it (Alive, the Avatar's own) shows again.
+  const owned = new Map<string, number>()
+  if (shapes && ctx.bool('face', true)) {
+    const scores = mirror ? mirrorShapes(shapes) : shapes
+    const w = ctx.bool('perfectSync', false) ? null : st.solver.solve(scores)
+    FACE_PRESETS.forEach((p, i) => owned.set(p, w ? w[i] : 0))
+    for (const p of HELD) owned.set(p, 0)
+    if (!w) for (const [name, v] of Object.entries(scores)) owned.set(name, Math.min(1, Math.max(0, v)))
   }
-  for (const name of st.values.keys()) if (!goals.has(name)) goals.set(name, 0)
-  for (const [name, goal] of goals) {
-    const v = ease(st.values.get(name) ?? 0, goal, smoothing, dt)
+  for (const name of new Set([...owned.keys(), ...st.values.keys()])) {
+    const v = ease(st.values.get(name) ?? 0, owned.get(name) ?? 0, smoothing, dt)
+    if (!owned.has(name) && v < 1e-3) {
+      avatar.expressions.setValue(name, 0)
+      st.values.delete(name)
+      continue
+    }
     st.values.set(name, v)
     avatar.expressions.setValue(name, v)
   }

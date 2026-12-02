@@ -198,7 +198,7 @@ const definition: NodeDefinition = {
       'To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.',
       'VRoid Hub and VRoid Studio give free VRM characters; check each one\'s licence before using it in public.',
       'A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.',
-      'Wire Clips into a Clip Player to play the animations that came in the file.',
+      'Clips lists the animations in the file. A Clip Player plays them on a GLB character made in metres; other rigs, VRM and most FBX, need retargeting, still to come.',
       'For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.',
     ],
     pairsWith: ['avatar-presence', 'lip-sync', 'look-at', 'reach', 'scene-3d', 'clip-player'],

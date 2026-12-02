@@ -81,7 +81,7 @@ describe('avatar-face (Face → Avatar)', () => {
     await frames(3, { object: a.root, blendshapes: { cheekPuff: 0.6, tongueOut: 0.4 }, headRotation: null }, { smoothing: 0, perfectSync: true, mirror: false })
     expect(a.exprs.get('cheekPuff')).toBeCloseTo(0.6)
     expect(a.exprs.get('tongueOut')).toBeCloseTo(0.4)
-    expect(a.exprs.has('happy')).toBe(false)
+    expect(a.exprs.get('happy')).toBe(0) // the presets are held at 0: the ARKit shapes are the face
     // Lost, or Expressions switched off: what it drove eases back to 0.
     await frames(3, { object: a.root, blendshapes: {}, headRotation: null }, { smoothing: 0, perfectSync: true, mirror: false })
     expect(a.exprs.get('cheekPuff')).toBe(0)
@@ -104,6 +104,22 @@ describe('avatar-face (Face → Avatar)', () => {
     expect(yaw(a.bones.neck) + yaw(a.bones.head)).toBeCloseTo(-30 * Math.PI / 180, 2)
     await frames(20, { object: a.root, ...rot }, { smoothing: 0, flipPitch: true })
     expect(pitch(a.bones.neck) + pitch(a.bones.head)).toBeCloseTo(-10 * Math.PI / 180, 2)
+  })
+
+  it('owns the face while tracking (an Alive\'s resting face can\'t leak in), and lets go once the face is lost', async () => {
+    const a = makeSkeletonAvatar()
+    handles.push(a.handle)
+    const alive = () => { a.exprs.set('relaxed', 0.3); a.exprs.set('blink', 0.8) } // an Alive before it, every frame
+    const tracked = { object: a.root, blendshapes: { jawOpen: 0.2 }, headRotation: { pitch: 0, yaw: 0, roll: 0 } }
+    for (let i = 0; i < 5; i++) { alive(); await frames(1, tracked, { smoothing: 0 }) }
+    expect([a.exprs.get('relaxed'), a.exprs.get('blink')]).toEqual([0, 0])
+    const lost = { object: a.root, blendshapes: {}, headRotation: null }
+    for (let i = 0; i < 5; i++) { alive(); await frames(1, lost, { smoothing: 0 }) }
+    // Released: what comes before it shows again.
+    expect([a.exprs.get('relaxed'), a.exprs.get('blink')]).toEqual([0.3, 0.8])
+    a.exprs.set('aa', 0.5)
+    await frames(1, lost, { smoothing: 0 })
+    expect(a.exprs.get('aa')).toBe(0.5)
   })
 
   it('eases back to rest when the face is lost, and lets go when removed', async () => {

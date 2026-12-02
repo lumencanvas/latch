@@ -9261,7 +9261,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
   - To try it, set the URL to /samples/avatar-demo.vrm: Boxy, a small character made for LATCH (public domain), with a Hat part and happy, aa and blink expressions.
   - VRoid Hub and VRoid Studio give free VRM characters; check each one's licence before using it in public.
   - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
-  - Wire Clips into a Clip Player to play the animations that came in the file.
+  - Clips lists the animations in the file. A Clip Player plays them on a GLB character made in metres; other rigs, VRM and most FBX, need retargeting, still to come.
   - For blinking, breathing and looking around without wiring anything, put an Alive after it; Lip Sync moves the mouth with a voice.
 
 ### `avatar-face` (Face → Avatar)
@@ -9284,7 +9284,7 @@ Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, it
   - `flipPitch` (toggle; default `false`): If it looks up when you look down
   - `smoothing` (slider; default `0.5`; 0 to 0.95): Steadier but slower: 0 follows every jitter
 - Tips:
-  - With Alive before it, turn Alive's Blink off: your own blinks come through here.
+  - While it follows your face it owns the avatar's face: Alive's mood and blink and the Avatar's Expression come back when you leave the camera.
   - Lip Sync after it moves the mouth with your voice instead, which reads better than a camera at a distance.
   - If the avatar turns or winks the opposite way, toggle Mirror; if it nods the wrong way, Flip up/down.
 
@@ -9343,7 +9343,7 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
   - Speak → Lip Sync for a talking head: the mouth matches every word, because it reads the voice itself.
   - The Voice wire only listens: send the voice to an Audio Output too to hear it.
   - Open and Vowel are outputs: light a mouth LED or drive a shader with them.
-  - Works with Alive: its face keeps the mood while Lip Sync moves the mouth.
+  - Works with Alive: its face keeps the mood while Lip Sync moves the mouth. Between words Lip Sync lets go of the mouth, so a Face → Avatar or the Avatar's Expression shows.
 
 ### `look-at` (Look At)
 
