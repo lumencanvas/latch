@@ -1335,6 +1335,54 @@ Keys out by brightness: pixels darker than Threshold become transparent (or brig
 
 ---
 
+## LUT FX
+
+Colour grades through a 3D LUT: a .cube file from a colourist or camera maker, or a built-in look.
+
+### Info
+
+Colour grades an image or video through a 3D lookup table, the format colourists, editors and camera makers share as .cube files. Pick a built-in look (teal and orange, warm, cool, film, black and white, sepia) or a .cube file from your library or the web. Mix blends between the original and the graded picture.
+
+**Tips:**
+- Camera makers publish LUTs that turn their log footage into normal colour: load one for a webcam or a log recording.
+- Mix below 1 gives a subtler grade; animate it for a look that fades in.
+- Chain it after Color Correction: fix exposure first, then grade.
+
+**Works well with:** [Color Correction](#color-correction), [Video Player](#video-player), [Webcam](./inputs.md#webcam), [Main Output](./outputs.md#main-output)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `image-fx-lut` |
+| **Icon** | `swatch-book` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | fx, lut, 3d lut, cube, .cube, color grade, colour grading, look, film look, lookup top, jit.charmap, teal and orange, sepia |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `texture` | Source |
+| `u_mix` | `number` | Mix |
+| `url` | `string` | URL: A .cube file on the web; overrides the file |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `look` | `select` | `teal-orange` | `teal-orange`, `warm`, `cool`, `film`, `mono`, `sepia`, `identity`, `file` | Look |
+| `file` | `asset-picker` | — |  | .cube file Shown when `look` is `file`. |
+| `url` | `text` | `""` |  | or URL Shown when `look` is `file`. |
+| `u_mix` | `slider` | `1` | 0 – 1, step 0.01 | Mix |
+
+---
+
 ## Mirror FX
 
 Reflects one half of the image onto the other half, or one quarter onto all four.

@@ -27,7 +27,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
 | [Audio](./audio.md) | 50 | Audio synthesis, processing, and analysis using Web Audio API in LATCH. |
-| [Visual](./visual.md) | 51 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
+| [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
@@ -43,7 +43,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 386 nodes in 22 categories.**
+**Total: 387 nodes in 22 categories.**
 
 ## Node Categories
 
@@ -273,6 +273,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Lens FX](./visual.md#lens-fx) | Bends the image like a lens: barrel (fisheye) or pincushion. |
 | [Levels FX](./visual.md#levels-fx) | Sets black and white points and gamma, like Levels in a photo editor. |
 | [Luma Key FX](./visual.md#luma-key-fx) | Makes dark (or bright) areas transparent so layers show through. |
+| [LUT FX](./visual.md#lut-fx) | Colour grades through a 3D LUT: a .cube file from a colourist or camera maker, or a built-in look. |
 | [Mirror FX](./visual.md#mirror-fx) | Reflects one half of the image onto the other half, or one quarter onto all four. |
 | [Noise Texture](./visual.md#noise-texture) | Animated smooth noise, for organic movement, masks and displacement. |
 | [Normal Map FX](./visual.md#normal-map-fx) | Turns brightness into a normal map for lighting 3D materials. |

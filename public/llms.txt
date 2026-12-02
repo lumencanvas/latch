@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 386 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 387 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -227,6 +227,7 @@ the full reference.
 - `image-fx-lens`: Bends the image like a lens: barrel (fisheye) or pincushion.
 - `image-fx-levels`: Sets black and white points and gamma, like Levels in a photo editor.
 - `image-fx-luma-key`: Makes dark (or bright) areas transparent so layers show through.
+- `image-fx-lut`: Colour grades through a 3D LUT: a .cube file from a colourist or camera maker, or a built-in look.
 - `image-fx-mirror`: Reflects one half of the image onto the other half, or one quarter onto all four.
 - `image-fx-normal-map`: Turns brightness into a normal map for lighting 3D materials.
 - `image-fx-painterly`: Turns the image into flat, brush-like patches while keeping edges sharp.
