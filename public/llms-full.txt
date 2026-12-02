@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 387 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 388 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1155,7 +1155,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-lut`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
-- **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
+- **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
@@ -6944,6 +6944,38 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
   - Start with Llama 3.2 1B — it is the smallest/fastest; larger models need more VRAM.
   - Wire a Retrieve node’s Context into the Prompt (or System) to ground answers in your own documents (RAG).
   - Watch the Generating output to drive a "thinking" indicator; Done pulses when the stream finishes.
+
+### `llm-json` (LLM → JSON)
+
+Turns words into data you can wire: a local LLM answers with one JSON object of the shape you give, so its fields can drive colours, speeds, scenes or messages. Give the shape as an example object ({"mood": "calm", "speed": 0.5}) or as a JSON Schema (for choices, use "enum"). The model is held to the shape as it writes; Valid says whether every field came back with the right type. Runs on your GPU through WebLLM (WebGPU); weights download once and are cached.
+
+Needs WebGPU (Chrome, Edge, or the desktop app).
+
+- Inputs:
+  - `prompt` string
+  - `system` string
+  - `shape` any: A JSON Schema or an example object (text or object); overrides the control
+  - `trigger` trigger
+- Outputs:
+  - `json` any
+  - `valid` boolean
+  - `text` string
+  - `error` string
+  - `generating` boolean
+  - `done` trigger
+  - `supported` boolean
+- Controls:
+  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), `Qwen3-4B-q4f16_1-MLC` (Qwen3 4B (~3.3 GB)), `Phi-3.5-mini-instruct-q4f16_1-MLC` (Phi-3.5 Mini (~3.7 GB)), `Phi-4-mini-instruct-q4f16_1-MLC` (Phi-4 Mini (~3.7 GB)), and 8 more (see the control in the app))
+  - `prompt` (text; default `""`; multi-line)
+  - `shape` (text; default *(long text)*; multi-line)
+  - `system` (text; default `""`; multi-line)
+  - `maxTokens` (number; default `256`; 16 to 4096)
+  - `temperature` (slider; default `0.3`; 0 to 2)
+- Tips:
+  - Wire JSON into Object Get to pull out one field.
+  - For a fixed set of answers, use a schema: {"type":"object","properties":{"mood":{"enum":["calm","wild","sad"]}},"required":["mood"]}.
+  - A low Temperature (0–0.3) gives steadier answers; raise Max Tokens if Valid is false because the reply was cut off.
+  - Feed Speech Recognition into the Prompt to turn spoken requests into settings.
 
 ### `mediapipe-audio` (Audio Classifier)
 

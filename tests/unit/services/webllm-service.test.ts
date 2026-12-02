@@ -298,4 +298,51 @@ describe('WebLLMService', () => {
     expect(disposed).toBe(true)
     expect(svc.getState('c').status).toBe('idle')
   })
+
+  describe('a JSON Schema', () => {
+    type Opts = CreateOpts & { response_format?: { type: string; schema?: string } }
+    function schemaEngine(fail: (o: Opts) => Error | null, seen: Opts[]): LLMEngine {
+      return {
+        ...mockEngine(['{"a":1}']),
+        chat: {
+          completions: {
+            create: async (opts) => {
+              seen.push(opts as Opts)
+              const err = fail(opts as Opts)
+              if (err) throw err
+              return mockEngine(['{"a":1}']).chat.completions.create(opts)
+            },
+          },
+        },
+      }
+    }
+
+    it('constrains the reply with it', async () => {
+      const seen: Opts[] = []
+      const svc = new WebLLMService({ gpuCheck: async () => true, engineFactory: factoryFor(schemaEngine(() => null, seen)) })
+      await svc.startGeneration('n', { model: 'M', prompt: 'hi', schema: '{"type":"object"}' })
+      expect(seen[0].response_format).toEqual({ type: 'json_object', schema: '{"type":"object"}' })
+      expect(svc.getState('n')).toMatchObject({ status: 'done', text: '{"a":1}' })
+    })
+
+    it('asks in words when the grammar compiler refuses it', async () => {
+      const seen: Opts[] = []
+      const engine = schemaEngine((o) => (o.response_format ? new Error('Invalid JSON schema for xgrammar') : null), seen)
+      const svc = new WebLLMService({ gpuCheck: async () => true, engineFactory: factoryFor(engine) })
+      await svc.startGeneration('n', { model: 'M', prompt: 'hi', schema: '{}', schemaFallback: 'Reply in JSON.' })
+      expect(seen).toHaveLength(2)
+      expect(seen[1].response_format).toBeUndefined()
+      expect(seen[1].messages[0]).toEqual({ role: 'system', content: 'Reply in JSON.' })
+      expect(svc.getState('n').status).toBe('done')
+    })
+
+    it('does not retry other errors', async () => {
+      const seen: Opts[] = []
+      const engine = schemaEngine(() => new Error('out of memory'), seen)
+      const svc = new WebLLMService({ gpuCheck: async () => true, engineFactory: factoryFor(engine) })
+      await svc.startGeneration('n', { model: 'M', prompt: 'hi', schema: '{}' })
+      expect(seen).toHaveLength(1)
+      expect(svc.getState('n')).toMatchObject({ status: 'error', error: 'out of memory' })
+    })
+  })
 })

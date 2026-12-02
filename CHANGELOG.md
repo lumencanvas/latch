@@ -45,6 +45,10 @@
 - **New node: LUT FX.** Colour grading through a 3D lookup table: a .cube file from a colourist or
   camera maker (library or URL), or a built-in look (teal and orange, warm, cool, film, black and
   white, sepia), with Mix. 387 nodes.
+- **New node: LLM → JSON.** A local WebGPU model answers with one JSON object of the shape you give,
+  an example object or a JSON Schema (choices with `enum`), so its fields can drive the flow. The
+  model is held to the shape as it writes; Valid and Error say whether every field came back right,
+  and JSON only ever holds a whole object. 388 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

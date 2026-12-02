@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 387 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 388 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -318,6 +318,7 @@ the full reference.
 - `image-captioning`: Generate captions for images
 - `image-classification`: Classify images using Vision Transformer
 - `llm`: Stream text from a local WebGPU LLM (WebLLM / MLC)
+- `llm-json`: Asks a local WebGPU LLM for one JSON object of the shape you give: a schema or an example
 - `mediapipe-audio`: Classify audio using MediaPipe YamNet model
 - `mediapipe-face`: Detect face landmarks and blendshapes using MediaPipe
 - `mediapipe-gesture`: Recognize hand gestures using MediaPipe

@@ -639,6 +639,65 @@ Backed by `services/ai/WebLLMService.ts` (one shared engine + per-node streaming
 
 ---
 
+## LLM → JSON
+
+Asks a local WebGPU LLM for one JSON object of the shape you give: a schema or an example
+
+### Info
+
+Turns words into data you can wire: a local LLM answers with one JSON object of the shape you give, so its fields can drive colours, speeds, scenes or messages. Give the shape as an example object ({"mood": "calm", "speed": 0.5}) or as a JSON Schema (for choices, use "enum"). The model is held to the shape as it writes; Valid says whether every field came back with the right type. Runs on your GPU through WebLLM (WebGPU); weights download once and are cached.
+
+**Tips:**
+- Wire JSON into Object Get to pull out one field.
+- For a fixed set of answers, use a schema: {"type":"object","properties":{"mood":{"enum":["calm","wild","sad"]}},"required":["mood"]}.
+- A low Temperature (0–0.3) gives steadier answers; raise Max Tokens if Valid is false because the reply was cut off.
+- Feed Speech Recognition into the Prompt to turn spoken requests into settings.
+
+**Works well with:** [LLM (Streaming)](#llm-streaming), [Object Get](./data.md#object-get), [Router](./data.md#router), [Speech to Text](#speech-to-text), [Template](./code.md#template)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `llm-json` |
+| **Icon** | `braces` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Requires** | `webgpu` |
+| **Tags** | llm, json, structured output, schema, json schema, extract, classify, webllm, ai, grammar |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `prompt` | `string` | Prompt |
+| `system` | `string` | System |
+| `shape` | `any` | Shape: A JSON Schema or an example object (text or object); overrides the control |
+| `trigger` | `trigger` | Generate |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `json` | `any` | JSON |
+| `valid` | `boolean` | Valid |
+| `text` | `string` | Text |
+| `error` | `string` | Error |
+| `generating` | `boolean` | Generating |
+| `done` | `trigger` | Done |
+| `supported` | `boolean` | Supported |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, `Qwen3-1.7B-q4f16_1-MLC`, … (24) | Model |
+| `prompt` | `text` | `""` |  | Prompt |
+| `shape` | `text` | *(long text)* |  | Shape |
+| `system` | `text` | `""` |  | System Prompt |
+| `maxTokens` | `number` | `256` | 16 – 4096 | Max Tokens |
+| `temperature` | `slider` | `0.3` | 0 – 2, step 0.1 | Temperature |
+
+---
+
 ## Object Detection (MediaPipe)
 
 Detect objects in video using MediaPipe EfficientDet

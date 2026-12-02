@@ -36,6 +36,8 @@ export interface LLMEngine {
         stream_options?: { include_usage?: boolean }
         temperature?: number
         max_tokens?: number
+        /** Grammar-constrained JSON: `schema` is a JSON Schema as a string. */
+        response_format?: { type: 'json_object'; schema?: string }
       }): Promise<AsyncIterable<LLMChunk>>
     }
   }
@@ -84,6 +86,12 @@ export interface GenerationRequest {
   system?: string
   maxTokens?: number
   temperature?: number
+  /**
+   * A JSON Schema (as a string): the reply is constrained to JSON matching it. When the runtime
+   * refuses the schema, it asks in words instead (`schemaFallback` added to the system prompt).
+   */
+  schema?: string
+  schemaFallback?: string
 }
 
 const IDLE: GenState = { status: 'idle', text: '', progress: 0 }
@@ -318,13 +326,29 @@ export class WebLLMService {
       messages.push({ role: 'user', content: req.prompt })
 
       this.set(nodeId, { status: 'generating', text: '', progress: 1 })
-      const chunks = await engine.chat.completions.create({
-        messages,
-        stream: true,
-        stream_options: { include_usage: true },
-        temperature: req.temperature ?? 0.7,
-        max_tokens: req.maxTokens ?? 512,
-      })
+      const create = (msgs: typeof messages, schema?: string) =>
+        engine.chat.completions.create({
+          messages: msgs,
+          stream: true,
+          stream_options: { include_usage: true },
+          temperature: req.temperature ?? 0.7,
+          max_tokens: req.maxTokens ?? 512,
+          ...(schema ? { response_format: { type: 'json_object' as const, schema } } : {}),
+        })
+      let chunks: AsyncIterable<LLMChunk>
+      try {
+        chunks = await create(messages, req.schema)
+      } catch (err) {
+        const { isSchemaError } = await import('@hackbuild/chat')
+        if (!req.schema || !isSchemaError(err, true) || token !== this.genToken) throw err
+        // The grammar compiler refused the schema: ask for it in words instead.
+        const fallback = req.schemaFallback ?? ''
+        const sys = messages.find((m) => m.role === 'system')
+        const msgs = sys
+          ? messages.map((m) => (m === sys ? { ...m, content: `${m.content}\n\n${fallback}` } : m))
+          : [{ role: 'system', content: fallback }, ...messages]
+        chunks = await create(msgs)
+      }
       if (token !== this.genToken) return // superseded before streaming began
 
       let text = ''

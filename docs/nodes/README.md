@@ -30,7 +30,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
-| [AI (Local)](./ai.md) | 24 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
+| [AI (Local)](./ai.md) | 25 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 27 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
@@ -43,7 +43,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 387 nodes in 22 categories.**
+**Total: 388 nodes in 22 categories.**
 
 ## Node Categories
 
@@ -375,6 +375,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Gesture Recognition](./ai.md#gesture-recognition) | Recognize hand gestures using MediaPipe |
 | [Hand Tracking](./ai.md#hand-tracking) | Detect and track hand landmarks using MediaPipe |
 | [LLM (Streaming)](./ai.md#llm-streaming) | Stream text from a local WebGPU LLM (WebLLM / MLC) |
+| [LLM → JSON](./ai.md#llm--json) | Asks a local WebGPU LLM for one JSON object of the shape you give: a schema or an example |
 | [Object Detection (MediaPipe)](./ai.md#object-detection-mediapipe) | Detect objects in video using MediaPipe EfficientDet |
 | [Pose Estimation](./ai.md#pose-estimation) | Detect body pose landmarks using MediaPipe |
 | [Retrieve](./ai.md#retrieve) | Rank pre-embedded documents by similarity to a query embedding (RAG) |
