@@ -19,6 +19,21 @@ on the point.
   moves onnxruntime-common 1.24 → 1.31 and monaco 0.55 → 0.58: worth a look before merging.
 - An empty "Untitled Flow" (created 2026-12-02 01:12 UTC) appeared in the dev library; not made by
   these checks as far as can be told, so left alone (51 flows now).
+- b6207a5 **Face → Avatar** (6.2): ARKit blendshapes → VRM presets solved jointly (`FaceSolver`:
+  bounded least squares over `@hackbuild/rig`'s `ARKIT_COMPOSITES`, warm-started; one by one an open
+  jaw lit every vowel), `relaxed` not tracked (a smaller happy; closes VRoid eyes), Perfect Sync
+  passes ARKit names through; head rotation (Face Mesh degrees) over neck/head 0.4/0.6 via
+  PoseLayer; Mirror (swaps L/R names and turn direction), Flip up/down, Smoothing; a lost face eases
+  back. `@hackbuild/rig` now a direct dependency. **The camera path is unchecked here** (permission
+  prompt): Mirror/Flip exist because the signs couldn't be seen. Chrome: runs at 60 fps with no face,
+  passes the avatar, head untouched.
+- f80d698 examples (6.8): Reach for the Ball (no devices; checked via the Examples panel's Open as
+  new: hand exactly on the moving ball, chest within ±0.15 rad, 60 fps; flow deleted), Talking Head
+  (Textbox → Speak → Lip Sync + Audio Output), Mirror Me (camera). Boxy: BlinkL/BlinkR, O and E
+  mouth shapes (ih/ou/ee/oh bound). 384 nodes.
+- Left in Phase 6: 6.6 clips on avatars (`@hackbuild/retarget`, M), 6.7 body → avatar after the
+  pose-solver spike (kalidokit vs rig+ik), MMD (needs its folder of textures), a richer wardrobe UI.
+  Then the cold review of 1.11.
 
 ## 2026-12-01 (later still): 1.11 characters started (`release-1.11`, local, from release-1.10)
 
