@@ -128,6 +128,13 @@
   asking it about a grid of points. A few seconds a picture, so on video it runs every 60 frames or on
   Trigger. Two Segment Anything nodes on different pictures no longer mix them up when one moves its
   point. 392 nodes.
+- **Edited connections apply straight away.** Changing an MQTT broker, a WebSocket or CLASP
+  address, an OSC host or an HTTP base URL used to keep the old settings until a reload; now a
+  connected one reconnects with the new settings, and the next connect uses them.
+- Deleting a flow now also deletes the values its Store nodes kept for This flow (values shared by
+  all flows stay). Before, they outlived it and came back if a flow with the same id was imported.
+- A PNG sequence recorded to a zip now takes about as much memory as its frames; finishing a long one
+  used to need about three times that.
 - **Audio to MIDI.** Hears the notes in a recording (Spotify's Basic Pitch, its own 230 KB ONNX
   model, Apache-2.0, run on your machine), drum hits too, and the tempo; gives the notes as an array
   and a .mid added to your files and/or downloaded. MIDI File Player gains a **File** input, so

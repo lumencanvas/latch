@@ -1,10 +1,12 @@
 /**
  * PNG sequence recording (node parity plan, 2.1): one lossless image per frame, for editing
  * elsewhere. Frames go straight into a folder through File System Access when one was picked (in
- * a click), otherwise into a zip built with fflate at the end, so the browser doesn't ask to
- * download every frame. PNGs are already compressed, so the zip only stores them.
+ * a click), otherwise into a zip, so the browser doesn't ask to download every frame. PNGs are
+ * already compressed, so the zip only stores them. The zip is streamed (fflate) as frames arrive and
+ * each piece handed to the browser as a Blob, so a 1 GB sequence holds about 1 GB, not three copies
+ * (the frames, the zip built from them, and the Blob made from that: roadmap R5).
  */
-import { zipSync } from 'fflate'
+import { Zip, ZipPassThrough } from 'fflate'
 
 /** The most a zip holds in memory before recording stops by itself. */
 export const MAX_ZIP_BYTES = 1024 * 1024 * 1024
@@ -29,7 +31,17 @@ const frameName = (i: number) => `frame-${String(i).padStart(5, '0')}.png`
 export function createPngSequence(o: { dir?: DirHandle | null; maxBytes?: number; toBlob?: (c: HTMLCanvasElement) => Promise<Blob | null> } = {}): PngSequence {
   const toBlob = o.toBlob ?? ((c: HTMLCanvasElement) => new Promise<Blob | null>((r) => c.toBlob(r, 'image/png')))
   const maxBytes = o.maxBytes ?? MAX_ZIP_BYTES
-  const files: Record<string, Uint8Array> = {}
+  const parts: Blob[] = []
+  let zip: Zip | null = null
+  const zipper = () =>
+    (zip ??= new Zip((err, chunk) => {
+      if (err) {
+        error = `Stopped: ${err.message}`
+        stopped = true
+        return
+      }
+      parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>]))
+    }))
   let frames = 0
   let skipped = 0
   let bytes = 0
@@ -50,7 +62,9 @@ export function createPngSequence(o: { dir?: DirHandle | null; maxBytes?: number
       stopped = true
       return
     }
-    files[name] = new Uint8Array(await blob.arrayBuffer())
+    const entry = new ZipPassThrough(name) // stored as is
+    zipper().add(entry)
+    entry.push(new Uint8Array(await blob.arrayBuffer()), true)
     bytes += blob.size
   }
 
@@ -79,7 +93,8 @@ export function createPngSequence(o: { dir?: DirHandle | null; maxBytes?: number
       stopped = true
       if (busy) await busy
       if (o.dir) return null
-      return new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' })
+      zipper().end()
+      return new Blob(parts, { type: 'application/zip' })
     },
   }
 }
