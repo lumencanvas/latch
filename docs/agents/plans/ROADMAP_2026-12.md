@@ -19,6 +19,9 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-03, night):** 7.9 LLM engines done (fc99eb9): Chrome's built-in model and the AI
+> Endpoint connection (your own server; Janus-Pro 7B, Gemma 4 E4B, Qwen 3.5 9B). Next 7.2, 7.3.
+>
 > **Status (2026-12-03, evening):** hackbuild's new releases taken in (f2d5899); E1 (722d8b7) and P1
 > (ce9df5b) done. Next: 7.9, 7.2, 7.3, 7.4 (FastSAM is AGPL upstream: the maintainer's call).
 >

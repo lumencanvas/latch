@@ -6,6 +6,27 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03 (night): 7.9 LLM engines
+
+- **fc99eb9 7.9**: LLM and LLM → JSON have an Engine: This GPU (WebLLM), Chrome's built-in (Prompt API,
+  `@hackbuild/chat/prompt-api`), Your endpoint, a new **AI Endpoint** connection type
+  (`adapters/AiEndpointAdapter.ts`, `protocols/ai-endpoint`): OpenAI-style (Ollama, llama-server, LM
+  Studio, vLLM) or Anthropic. Key = the connection's password field, same storage and redaction as
+  MQTT's password (that's the plan's "browser storage, never in flows"); handle exposes stream/ask
+  only; errors scrubbed of the key. LLM's **Image** input → the endpoint's vision model (Janus-Pro 7B
+  on llama-server, gemma4:e4b, qwen3.5:9b). Runs in `services/ai/chatRuns.ts`; engine plumbing in
+  `engine/executors/chatEngines.ts`. LLM nodes no longer `requires: ['webgpu']`. Verified in Chrome
+  against a local OpenAI-style stand-in (stream, image_url, json_schema, auth header); no real Ollama
+  on this machine. **Deferred:** wllama (GGUF in the tab), Anthropic images.
+- Note for Ollama users: start it with `OLLAMA_ORIGINS` set to LATCH's origin (CORS), as the
+  connection's URL field says.
+- **Next, 7.2 stems**: `@hackbuild/stems` 0.1.7 = htdemucs ONNX (StemSplitio/htdemucs-onnx pinned,
+  fp16 166 MB, MIT; the export's own terms unchecked), onnxruntime-web → fits ai.worker (ort is there);
+  a node taking an audio file, giving four stems as audio. **7.3 audio to MIDI**: `@hackbuild/notes`
+  0.1.6 = Basic Pitch (Apache-2.0) on **tfjs 3.21**, which LATCH doesn't have: add tfjs (lazy chunk)
+  or look for Basic Pitch's ONNX export (nmp.onnx) on ort. Neither run in a browser by hackbuild.
+  7.4 FastSAM: ask the maintainer (AGPL upstream).
+
 ## 2026-12-03 (evening): hackbuild's new releases; E1 and P1 done
 
 - **f2d5899**: the maintainer had another agent add Janus-Pro, Gemma 4 and Qwen 3.5 to hackbuild
