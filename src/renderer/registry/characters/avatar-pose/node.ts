@@ -17,12 +17,17 @@ import { solvePose, type Landmark } from './solve'
 
 interface PoseState {
   avatar: Avatar
-  touched: Set<THREE.Object3D>
+  /**
+   * Its own smoothed pose per bone. The bones themselves still hold last frame's additions from the
+   * nodes after it (Alive, Look At, Face → Avatar); smoothing from those would fold them in and
+   * multiply them, so each frame starts from this instead.
+   */
+  pose: Map<THREE.Object3D, THREE.Quaternion>
 }
 
 function release(st: PoseState): void {
-  for (const b of st.touched) b.quaternion.identity() // normalized bones rest at identity
-  st.touched.clear()
+  for (const b of st.pose.keys()) b.quaternion.identity() // normalized bones rest at identity
+  st.pose.clear()
 }
 
 export const poseStates = defineNodeState<PoseState>({ label: 'avatar-pose', dispose: release })
@@ -84,7 +89,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   let st = poseStates.get(ctx.nodeId)
   if (!st || st.avatar !== avatar) {
     if (st) poseStates.delete(ctx.nodeId)
-    st = { avatar, touched: new Set() }
+    st = { avatar, pose: new Map() }
     poseStates.set(ctx.nodeId, st)
   }
 
@@ -94,6 +99,8 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const raw = ctx.inputs.get('worldLandmarks')
   const lms = Array.isArray(raw) && raw.length >= 33 ? (raw as Landmark[]) : null
 
+  // Start from its own pose, not from what the nodes after it added last frame.
+  for (const [b, q] of st.pose) b.quaternion.copy(q)
   if (lms) {
     const moved = solvePose(avatar.bones as Partial<Record<string, THREE.Object3D>>, avatar.root, lms, ctx.bool('mirror', true), {
       torso: ctx.bool('torso', true),
@@ -103,15 +110,16 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
       minVisibility: Math.min(1, Math.max(0, ctx.num('minVisibility', 0.5))),
       amount,
     })
-    for (const b of moved) st.touched.add(b)
+    for (const b of moved) st.pose.set(b, b.quaternion.clone())
     out.set('detected', true)
   } else {
     // Nobody in view: ease what it moved back to rest, then let go.
-    for (const b of st.touched) {
-      b.quaternion.slerp(REST, amount)
-      if (b.quaternion.angleTo(REST) < 1e-3) {
+    for (const [b, q] of st.pose) {
+      q.slerp(REST, amount)
+      b.quaternion.copy(q)
+      if (q.angleTo(REST) < 1e-3) {
         b.quaternion.identity()
-        st.touched.delete(b)
+        st.pose.delete(b)
       }
     }
   }

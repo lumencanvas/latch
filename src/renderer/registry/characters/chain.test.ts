@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import alive, { loadPresence } from './avatar-presence/node'
 import lookAt from './look-at/node'
 import reach from './reach/node'
+import bodyPose from './avatar-pose/node'
+import { landmarks } from '../../../../tests/helpers/poseLandmarks'
 import { loadIk } from './ikLib'
 import { unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { collectedLifecycles } from '@/engine/nodeState'
@@ -85,5 +87,24 @@ describe('character nodes chained on one avatar', () => {
       expect(a.bones.rightHand.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(-0.25, 1.3, 0.35))).toBeLessThan(0.01)
       expect(Math.abs(yawOf(a.bones.chest))).toBeLessThan(0.3)
     }
+  })
+
+  it('Body → Avatar smoothing does not multiply what Look At adds after it', async () => {
+    const a = makeSkeletonAvatar()
+    handles.push(a.handle)
+    const lms = landmarks(a) // the rest pose
+    const chain: Array<[NodeSpec, string, Record<string, unknown>]> = [
+      [bodyPose, 'body', { smoothing: 0.9, mirror: false }],
+      [lookAt, 'look', { x: 2, y: 1.55, z: 2 }],
+    ]
+    for (let i = 0; i < 120; i++) {
+      frameNo++
+      for (const l of collectedLifecycles()) l.beginFrame?.()
+      await runNode(chain[0][0], { nodeId: 'body', inputs: { object: a.root, worldLandmarks: lms }, controls: chain[0][2], frameCount: frameNo, deltaTime: 1 / 60 })
+      await runNode(chain[1][0], { nodeId: 'look', inputs: { object: a.root }, controls: chain[1][2], frameCount: frameNo, deltaTime: 1 / 60 })
+    }
+    a.root.updateMatrixWorld(true)
+    const head = new THREE.Euler().setFromQuaternion(a.bones.head.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').y
+    expect(head).toBeCloseTo(Math.PI / 4, 1) // Look At's 45°, not ten times it
   })
 })
