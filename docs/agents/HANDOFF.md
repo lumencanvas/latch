@@ -42,9 +42,16 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   1.18 rad down, head turned, blinks to 0.83, breath cycling; Speak (Metronome 12 bpm) → Lip Sync:
   source "voice" 75/80 samples, all five vowels, Mouth "A" morph to 0.97, no console errors. Each new
   package made Vite re-optimize and reload every :5173 tab once (the maintainer's too).
-- 381 nodes. Next: 6.5 Look At / Reach (`@hackbuild/ik`), 6.2 Face → Avatar (camera: the maintainer
-  answers the permission prompt, so its live check is theirs), 6.6 clips via retarget, 6.7 after the
-  pose-solver spike, 6.8 examples ("Mirror Me", "Talking Head").
+- e0fdd67 **Look At** + **Reach** (6.5, `@hackbuild/ik` 0.1.4, wasm inlined; `registry/characters/ikLib.ts`).
+  Look At: any object's +Z toward a point/target (slerp by Amount); an avatar's chest/neck/head via
+  `lookAtChain` (shares 0.15/0.35/0.5, `DEFAULT_LOOK_LIMITS`, Behind output). Reach: `solveTwoBone`
+  on upper/lower/hand, point in avatar space (root.localToWorld) or a target object, pole down-back
+  in the avatar's frame, Weight. `services/visual/poseLayer.ts` = Alive's take-off logic, shared by
+  all three. Chrome: hand within 3 cm of the point with Look At after it (Look At turns the chest:
+  tip says put Reach last), elbow below, head yaw −0.48 toward the point, 60 fps, no errors.
+- 383 nodes. Next: 6.2 Face → Avatar (camera: the maintainer answers the permission prompt, so its
+  live check is theirs), 6.6 clips via retarget, 6.7 after the pose-solver spike, 6.8 examples
+  ("Mirror Me", "Talking Head"). Before 1.11 ships: a cold review of the characters work.
 
 ## 2026-12-01 (1.9.0 shipped): audit, branches moved onto main
 
