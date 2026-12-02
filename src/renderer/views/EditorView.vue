@@ -344,7 +344,7 @@ function onDrop(event: DragEvent) {
 
 // Add a node at a client (viewport) point over the canvas: sidebar drags (pointer-driven, see
 // AppSidebar) and any HTML5 drop land here.
-function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number) {
+function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number, extra: Record<string, unknown> = {}) {
   const definition = nodesStore.getDefinition(nodeType)
   if (!definition) return
   const canvas = document.querySelector('.flow-canvas')
@@ -356,6 +356,7 @@ function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number
     label: definition.name,
     nodeType: nodeType,
     definition: definition,
+    ...extra,
   })
   endBatch(before, `Add ${definition.name} node`)
 }
@@ -364,7 +365,7 @@ function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number
 // (the palette is outside the Vue Flow tree, so it can't project coordinates).
 // Successive adds cascade diagonally so they don't stack on the exact center.
 let tapAddCascade = 0
-function addNodeAtCenter(nodeType: string) {
+function addNodeAtCenter(nodeType: string, extra: Record<string, unknown> = {}) {
   const definition = nodesStore.getDefinition(nodeType)
   if (!definition) return
   const pane = document.querySelector('.vue-flow__pane') as HTMLElement | null
@@ -380,6 +381,7 @@ function addNodeAtCenter(nodeType: string) {
     label: definition.name,
     nodeType,
     definition,
+    ...extra,
   })
   endBatch(before, `Add ${definition.name} node`)
 }
@@ -389,11 +391,14 @@ watch(
   () => {
     const drops = [...uiStore.pendingNodeDrops]
     uiStore.pendingNodeDrops = []
-    for (const d of drops) addNodeAtClientPoint(d.nodeType, d.clientX, d.clientY)
+    for (const d of drops) addNodeAtClientPoint(d.nodeType, d.clientX, d.clientY, d.data)
     if (uiStore.pendingNodeAdds.length === 0) return
     const types = [...uiStore.pendingNodeAdds]
     uiStore.pendingNodeAdds = []
-    types.forEach(addNodeAtCenter)
+    for (const t of types) {
+      if (typeof t === 'string') addNodeAtCenter(t)
+      else addNodeAtCenter(t.nodeType, t.data)
+    }
   }
 )
 

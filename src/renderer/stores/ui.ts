@@ -123,9 +123,9 @@ interface UIState {
   // places each at the canvas center (the palette is outside the Vue Flow tree,
   // so it can't project itself). A queue (vs a single value) so multiple requests
   // in one tick aren't coalesced/lost.
-  pendingNodeAdds: string[]
+  pendingNodeAdds: Array<string | { nodeType: string; data: Record<string, unknown> }>
   /** Nodes dragged from the sidebar and released over the canvas, at their client point. */
-  pendingNodeDrops: { nodeType: string; clientX: number; clientY: number }[]
+  pendingNodeDrops: { nodeType: string; clientX: number; clientY: number; data?: Record<string, unknown> }[]
   nodeAddNonce: number
 
   // Shader editor modal
@@ -316,8 +316,9 @@ export const useUIStore = defineStore('ui', {
     // Tap-to-add: ask the editor to drop a node at the canvas center. Works on
     // touch (where the palette's HTML5 drag-and-drop doesn't) and as click-to-add
     // on desktop. On mobile, close the overlay palette so the new node is visible.
-    requestNodeAdd(nodeType: string) {
-      this.pendingNodeAdds.push(nodeType)
+    /** `data` starts the node with settings (a Subflow node with its subflow chosen). */
+    requestNodeAdd(nodeType: string, data?: Record<string, unknown>) {
+      this.pendingNodeAdds.push(data ? { nodeType, data } : nodeType)
       this.nodeAddNonce++
       if (this.isMobile) this.sidebarOpen = false
     },
@@ -350,8 +351,8 @@ export const useUIStore = defineStore('ui', {
     requestOpenSnippet(id: string) {
       this.openSnippetRequest = { id, nonce: (this.openSnippetRequest?.nonce ?? 0) + 1 }
     },
-    requestNodeDrop(nodeType: string, clientX: number, clientY: number) {
-      this.pendingNodeDrops.push({ nodeType, clientX, clientY })
+    requestNodeDrop(nodeType: string, clientX: number, clientY: number, data?: Record<string, unknown>) {
+      this.pendingNodeDrops.push({ nodeType, clientX, clientY, ...(data ? { data } : {}) })
       this.nodeAddNonce++
     },
 

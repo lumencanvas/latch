@@ -26,6 +26,7 @@ import EasingPreview from '@/components/preview/EasingPreview.vue'
 import EuclideanPreview from '@/components/preview/EuclideanPreview.vue'
 import NoisePreview from '@/components/preview/NoisePreview.vue'
 import SpringPreview from '@/components/preview/SpringPreview.vue'
+import SubflowPreview from '@/components/preview/SubflowPreview.vue'
 
 /**
  * Node types that render a small live preview of their output in the node body
@@ -39,6 +40,8 @@ const NODE_PREVIEWS: Record<string, Component> = {
   euclidean: EuclideanPreview,
   noise: NoisePreview,
   spring: SpringPreview,
+  subflow: SubflowPreview,
+  replicator: SubflowPreview,
 }
 import NodeConnectionStatus from '@/components/connections/NodeConnectionStatus.vue'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'

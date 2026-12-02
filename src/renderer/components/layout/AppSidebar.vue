@@ -10,10 +10,28 @@ import FlowLibrary from '@/components/flows/FlowLibrary.vue'
 import ConnectionSidebar from '@/components/connections/ConnectionSidebar.vue'
 import MappingsPanel from '@/components/controls/MappingsPanel.vue'
 import { useConnectionsStore } from '@/stores/connections'
+import { useFlowsStore, type FlowState } from '@/stores/flows'
+import FlowPreview from '@/components/preview/FlowPreview.vue'
+import { nodeTypeColor } from '@/utils/nodeColor'
 
 const uiStore = useUIStore()
 const nodesStore = useNodesStore()
 const connectionsStore = useConnectionsStore()
+const flowsStore = useFlowsStore()
+
+/**
+ * Your subflows, listed under Subflows (SUBFLOW_REBUILD_SPEC §6): each with a thumbnail of what's
+ * inside; dropping or tapping one adds a Subflow node already running it. Not the one open now, nor
+ * one it's inside of (a subflow can't hold itself).
+ */
+const ownSubflows = computed(() => {
+  const q = nodesStore.searchQuery.trim().toLowerCase()
+  const open = new Set([flowsStore.activeFlowId, ...flowsStore.editPath])
+  return flowsStore.subflows.filter((f) => !open.has(f.id) && (!q || f.name.toLowerCase().includes(q)))
+})
+const previewNodes = (f: FlowState) => f.nodes.map((n) => ({ id: n.id, type: String(n.data?.nodeType ?? n.type), position: n.position }))
+const previewColor = (t: string) => nodeTypeColor(t, (x) => nodesStore.getDefinition(x)?.category)
+const subflowData = (f: FlowState) => ({ subflowId: f.id, label: f.name })
 
 // Tab state
 // The active panel lives in the UI store so other parts of the app (header, menus) can open one.
@@ -129,7 +147,7 @@ function isEssential(categoryId: string, nodeId: string): boolean {
 const visibleCategories = computed(() => {
   return categories.value.filter(([id]) => {
     const nodes = nodesByCategory.value.get(id)
-    return nodes && nodes.length > 0
+    return (nodes && nodes.length > 0) || (id === 'subflows' && ownSubflows.value.length > 0)
   })
 })
 
@@ -173,7 +191,7 @@ function isCategoryCollapsed(categoryId: string): boolean {
 // worked for touch. A press that moves past DRAG_THRESHOLD becomes a drag with a ghost label;
 // releasing over the canvas adds the node there. A press without movement stays a click (tap-to-add).
 const DRAG_THRESHOLD = 6
-interface NodeDrag { nodeId: string; name: string; color: string; x: number; y: number; started: boolean; overCanvas: boolean }
+interface NodeDrag { nodeId: string; name: string; color: string; x: number; y: number; started: boolean; overCanvas: boolean; data?: Record<string, unknown> }
 const nodeDrag = ref<NodeDrag | null>(null)
 let pressStart = { x: 0, y: 0 }
 let suppressNextClick = false
@@ -183,11 +201,11 @@ function isOverCanvas(x: number, y: number): boolean {
   return !!el?.closest('.flow-canvas, .canvas-empty-state') && !el.closest('.vue-flow__panel')
 }
 
-function onItemPointerDown(event: PointerEvent, node: NodeDefinition, color: string) {
+function onItemPointerDown(event: PointerEvent, node: Pick<NodeDefinition, 'id' | 'name'>, color: string, data?: Record<string, unknown>) {
   // Touch keeps the list scrollable and uses tap-to-add.
   if (event.button !== 0 || event.pointerType === 'touch') return
   pressStart = { x: event.clientX, y: event.clientY }
-  nodeDrag.value = { nodeId: node.id, name: node.name, color, x: event.clientX, y: event.clientY, started: false, overCanvas: false }
+  nodeDrag.value = { nodeId: node.id, name: node.name, color, x: event.clientX, y: event.clientY, started: false, overCanvas: false, data }
   window.addEventListener('pointermove', onDragMove)
   window.addEventListener('pointerup', onDragEnd)
   window.addEventListener('pointercancel', cancelNodeDrag)
@@ -215,7 +233,7 @@ function onDragEnd(event: PointerEvent) {
   if (d?.started) {
     suppressNextClick = true
     setTimeout(() => { suppressNextClick = false }, 0)
-    if (isOverCanvas(event.clientX, event.clientY)) uiStore.requestNodeDrop(d.nodeId, event.clientX, event.clientY)
+    if (isOverCanvas(event.clientX, event.clientY)) uiStore.requestNodeDrop(d.nodeId, event.clientX, event.clientY, d.data)
   }
   cancelNodeDrag()
 }
@@ -234,9 +252,9 @@ function cancelNodeDrag() {
   window.removeEventListener('blur', cancelNodeDrag)
 }
 
-function onItemClick(nodeId: string) {
+function onItemClick(nodeId: string, data?: Record<string, unknown>) {
   if (suppressNextClick) return
-  uiStore.requestNodeAdd(nodeId)
+  uiStore.requestNodeAdd(nodeId, data)
 }
 
 // Open AI model manager
@@ -489,6 +507,33 @@ function onSelectConnection(connectionId: string) {
                     <span class="node-item-desc">{{ node.description }}</span>
                   </div>
                 </button>
+                <template v-if="categoryId === 'subflows' && ownSubflows.length">
+                  <div class="own-subflows-head">
+                    Your subflows
+                  </div>
+                  <button
+                    v-for="sub in ownSubflows"
+                    :key="sub.id"
+                    type="button"
+                    class="node-item subflow-item"
+                    :aria-label="`Add a Subflow node running ${sub.name}`"
+                    title="Drag onto the canvas, or tap to add: a Subflow node running this subflow"
+                    @pointerdown="(e) => onItemPointerDown(e, { id: 'subflow', name: sub.name }, meta.color, subflowData(sub))"
+                    @dragstart.prevent
+                    @click="onItemClick('subflow', subflowData(sub))"
+                  >
+                    <FlowPreview
+                      class="subflow-thumb"
+                      :nodes="previewNodes(sub)"
+                      :edges="sub.edges"
+                      :get-color="previewColor"
+                    />
+                    <div class="node-item-info">
+                      <span class="node-item-name">{{ sub.name }}</span>
+                      <span class="node-item-desc">{{ sub.subflowInputs.length }} in, {{ sub.subflowOutputs.length }} out · {{ sub.nodes.length }} nodes inside</span>
+                    </div>
+                  </button>
+                </template>
               </div>
             </div>
           </template>
@@ -1025,6 +1070,23 @@ body.latch-node-dragging,
 body.latch-node-dragging * {
   cursor: grabbing !important;
   user-select: none !important;
+}
+
+.own-subflows-head {
+  margin: var(--space-2) 0 var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-500);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.subflow-thumb {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 36px;
+  border-radius: var(--radius-xs);
+  background: var(--color-neutral-100);
 }
 
 .node-drag-ghost {

@@ -94,6 +94,9 @@
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not
   work handed to a worker or the GPU.)
+- **Your subflows in the palette.** The Subflows section lists the subflows you've made, each with a
+  thumbnail of what's inside: drag one onto the canvas, or tap it, for a Subflow node already running
+  it. A Subflow (or Replicator) node shows the same thumbnail.
 - **Colours you can wire, an LFO phase, and quieter audio.** Material 3D takes Color, Emissive and
   Emissive Intensity from wires, and the four lights take Color (from Color, Color Ramp or a hex
   string). LFO gains a Phase output (0–1 through the cycle). Gain says it multiplies (×, a 0–4
