@@ -7319,29 +7319,35 @@ Analyzes text and classifies it as positive or negative, outputting both a label
 
 ### `speech-recognition` (Speech to Text)
 
-Transcribes audio to text using the Whisper model. Supports three modes: manual transcription on trigger, continuous auto-chunking, and voice activity detection (VAD) that listens for speech and transcribes automatically. Runs entirely in the browser.
+Transcribes audio to text in the browser, with Whisper or Moonshine (pick the model; Moonshine Tiny is quick enough for live talk). Manual transcribes on a trigger, Continuous in chunks, VAD when the level drops after speech, and Voice transcribes each whole thing someone says, found by Silero voice detection (or the level), and supports barge-in: wire your voice node's Speaking into Talking and Barge In into its Stop, and it stops talking when someone talks over it.
 
 - Inputs:
   - `audio` audio
   - `trigger` trigger
+  - `talking` boolean: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In
 - Outputs:
   - `text` string
   - `partial` string
   - `speaking` boolean
   - `loading` boolean
   - `error` string
+  - `speechStart` trigger
+  - `bargeIn` trigger
   - `progress` number
   - `done` trigger
 - Controls:
-  - `mode` (select; default `manual`; one of `manual` (Manual (on trigger)), `continuous` (Continuous (auto-chunk)), `vad` (VAD (voice detection)))
+  - `mode` (select; default `manual`; one of `manual` (Manual (on trigger)), `continuous` (Continuous (auto-chunk)), `vad` (VAD (voice detection)), `voice` (Voice (whole utterances, barge-in)))
+  - `detector` (select; default `silero`; one of `silero` (Silero (hears speech, not noise; 2 MB)), `level` (Level (no download)); used when mode = voice)
   - `bufferDuration` (number; default `5`; 1 to 30)
   - `vadThreshold` (number; default `0.01`; 0.001 to 0.1)
   - `vadSilenceDuration` (number; default `500`; 100 to 2000)
   - `chunkInterval` (number; default `3000`; 1000 to 10000)
-  - `model` (select; default `""`; one of `` (Default — whisper-tiny.en (~150 MB) · slow here (CPU)), `onnx-community/whisper-base.en` (Whisper Base (~145 MB) · slow here (CPU)), `onnx-community/whisper-small.en` (Whisper Small (~480 MB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `model` (select; default `""`; one of `` (Default — whisper-tiny.en (~150 MB) · slow here (CPU)), `onnx-community/whisper-base.en` (Whisper Base (~145 MB) · slow here (CPU)), `onnx-community/whisper-small.en` (Whisper Small (~480 MB) · slow here (CPU)), `onnx-community/moonshine-tiny-ONNX` (Moonshine Tiny · English, quick (~76 MB) · slow here (CPU)), `onnx-community/moonshine-base-ONNX` (Moonshine Base · English (~155 MB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
-  - Use VAD mode for hands-free transcription that only processes audio when someone is speaking.
+  - Voice mode is the one for conversations: it waits for the end of a sentence (Silence Duration) and ignores clicks, music and noise that the level-based VAD mode would hear.
+  - Speech Start pulses as soon as someone starts talking: use it to show the character listening.
   - Increase the buffer duration in continuous mode to get longer, more coherent transcription chunks.
+  - Use headphones or a microphone with echo cancellation, so the voice coming from the speakers is not heard as a person.
 
 ### `text-generation` (Text Generate)
 
@@ -7372,6 +7378,7 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
 - Inputs:
   - `text` string
   - `trigger` trigger
+  - `stop` trigger: Stops speaking at once: wire Speech to Text's Barge In here
 - Outputs:
   - `speaking` boolean
 - Controls:
@@ -7385,6 +7392,7 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
   - Pair with Speech to Text or Text Generate for a full voice loop.
   - Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.
   - Some browsers require a user interaction on the page before audio will play.
+  - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
 
 ### `text-transformation` (Text Transform)
 

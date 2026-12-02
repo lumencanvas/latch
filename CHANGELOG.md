@@ -49,6 +49,12 @@
   an example object or a JSON Schema (choices with `enum`), so its fields can drive the flow. The
   model is held to the shape as it writes; Valid and Error say whether every field came back right,
   and JSON only ever holds a whole object. 388 nodes.
+- **Speech to Text: Voice mode, barge-in, Moonshine.** Voice mode transcribes each whole thing
+  someone says, found by Silero voice detection (2 MB; it hears speech, not music or noise) or the
+  level. Wire a voice's Speaking into the new Talking input: while it talks, only clear speech
+  counts, and that fires Barge In; wire it to Speak's or Text to Speech's (new) Stop, and the
+  character stops when someone talks over it. Speech Start pulses as someone starts. Two Moonshine
+  models join Whisper in the model picker (English, quick enough for live talk).
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

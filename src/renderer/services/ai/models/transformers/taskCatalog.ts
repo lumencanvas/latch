@@ -107,6 +107,8 @@ export const TASK_CATALOG: readonly TaskCatalogEntry[] = [
     alternates: [
       'onnx-community/whisper-base.en',
       'onnx-community/whisper-small.en',
+      'onnx-community/moonshine-tiny-ONNX',
+      'onnx-community/moonshine-base-ONNX',
     ],
   },
   {

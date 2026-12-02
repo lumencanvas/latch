@@ -4,18 +4,33 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { aiInference } from '@/services/ai/AIInference'
 import { reportModelNeed, clearModelNeed } from '@/services/ai/modelNeeds'
 import { pendingOperations, getCached, setCached, triggerFired, getSTTState, isToneAudioNode, isNodeDisposed } from '../shared'
+import { defineNodeState } from '@/engine/nodeState'
+import { newVoiceState, voiceStep, type Detector, type VoiceState } from './voice'
+
+let voiceStreams = 0
+/** Voice mode's detector per node; its Silero state in the AI worker goes with it (Stop, delete). */
+export const voiceStates = defineNodeState<VoiceState>({
+  label: 'stt-voice',
+  dispose: (st) => {
+    st.released = true
+    aiInference.releaseVad(st.key)
+  },
+})
+/** Speaking last frame, for Speech Start in the other modes. */
+const wasSpeaking = defineNodeState<boolean>({ label: 'stt-was-speaking' })
 
 const definition: NodeDefinition = {
   id: 'speech-recognition',
   name: 'Speech to Text',
   version: '2.0.0',
   category: 'ai',
-  description: 'Transcribe audio to text using Whisper with manual, continuous, or VAD modes',
+  description: 'Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in',
   icon: 'mic',
   platforms: ['web', 'electron'],
   inputs: [
     { id: 'audio', type: 'audio', label: 'Audio' },
     { id: 'trigger', type: 'trigger', label: 'Transcribe' },
+    { id: 'talking', type: 'boolean', label: 'Talking', description: "Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In" },
   ],
   outputs: [
     { id: 'text', type: 'string', label: 'Transcribed Text' },
@@ -23,6 +38,8 @@ const definition: NodeDefinition = {
     { id: 'speaking', type: 'boolean', label: 'Speaking' },
     { id: 'loading', type: 'boolean', label: 'Loading' },
     { id: 'error', type: 'string', label: 'Error' },
+    { id: 'speechStart', type: 'trigger', label: 'Speech Start' },
+    { id: 'bargeIn', type: 'trigger', label: 'Barge In' },
   ],
   controls: [
     {
@@ -35,6 +52,20 @@ const definition: NodeDefinition = {
           { value: 'manual', label: 'Manual (on trigger)' },
           { value: 'continuous', label: 'Continuous (auto-chunk)' },
           { value: 'vad', label: 'VAD (voice detection)' },
+          { value: 'voice', label: 'Voice (whole utterances, barge-in)' },
+        ],
+      },
+    },
+    {
+      id: 'detector',
+      type: 'select',
+      label: 'Detector',
+      default: 'silero',
+      when: { mode: 'voice' },
+      props: {
+        options: [
+          { value: 'silero', label: 'Silero (hears speech, not noise; 2 MB)' },
+          { value: 'level', label: 'Level (no download)' },
         ],
       },
     },
@@ -69,17 +100,19 @@ const definition: NodeDefinition = {
   ],
   tags: ['speech recognition', 'stt', 'whisper', 'transcribe', 'voice', 'audio', 'ai'],
   info: {
-    overview: 'Transcribes audio to text using the Whisper model. Supports three modes: manual transcription on trigger, continuous auto-chunking, and voice activity detection (VAD) that listens for speech and transcribes automatically. Runs entirely in the browser.',
+    overview: 'Transcribes audio to text in the browser, with Whisper or Moonshine (pick the model; Moonshine Tiny is quick enough for live talk). Manual transcribes on a trigger, Continuous in chunks, VAD when the level drops after speech, and Voice transcribes each whole thing someone says, found by Silero voice detection (or the level), and supports barge-in: wire your voice node\'s Speaking into Talking and Barge In into its Stop, and it stops talking when someone talks over it.',
     tips: [
-      'Use VAD mode for hands-free transcription that only processes audio when someone is speaking.',
+      'Voice mode is the one for conversations: it waits for the end of a sentence (Silence Duration) and ignores clicks, music and noise that the level-based VAD mode would hear.',
+      'Speech Start pulses as soon as someone starts talking: use it to show the character listening.',
       'Increase the buffer duration in continuous mode to get longer, more coherent transcription chunks.',
+      'Use headphones or a microphone with echo cancellation, so the voice coming from the speakers is not heard as a person.',
     ],
-    pairsWith: ['audio-input', 'sentiment-analysis', 'text-generation', 'string-template'],
+    pairsWith: ['audio-input', 'bellows-speak', 'text-to-speech', 'llm-json', 'text-generation'],
   },
 }
 
 export const speechRecognitionExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const outputs = new Map<string, unknown>()
+  const outputs = new Map<string, unknown>([['speechStart', false], ['bargeIn', false]])
   const audioInput = ctx.inputs.get('audio')
   // Edge-deduped, computed every frame before any early return: a held trigger in manual mode
   // used to re-copy/resample the whole buffer and re-transcribe on every frame.
@@ -171,10 +204,35 @@ export const speechRecognitionExecutor: NodeExecutorFn = (ctx: ExecutionContext)
   const vadState = state.audioBufferService.getVadState()
   const isSpeaking = vadState.speaking
   outputs.set('speaking', isSpeaking)
+  const talking = Boolean(ctx.inputs.get('talking'))
+  let voice: VoiceState | undefined
+  let voiceAudio: Float32Array | null = null
+  if (mode === 'voice') {
+    const detector: Detector = ctx.controls.get('detector') === 'level' ? 'level' : 'silero'
+    voice = voiceStates.get(ctx.nodeId)
+    if (!voice || voice.chosen !== detector || voice.pauseMs !== vadSilenceDuration) {
+      voiceStates.delete(ctx.nodeId) // frees the old one's Silero state
+      voice = newVoiceState(`${ctx.nodeId}#${++voiceStreams}`, detector, vadSilenceDuration)
+      voiceStates.set(ctx.nodeId, voice)
+    }
+    state.audioBufferService.startTap()
+    const tick = voiceStep(voice, state.audioBufferService.takeTap(), talking, (key, frames) => aiInference.vadProbs(key, frames))
+    outputs.set('speaking', tick.speaking)
+    outputs.set('speechStart', tick.speechStart)
+    outputs.set('bargeIn', tick.bargeIn)
+    if (!pendingOperations.has(ctx.nodeId) && voice.utterances.length) voiceAudio = voice.utterances.shift()!
+  } else {
+    state.audioBufferService.stopTap()
+    voiceStates.delete(ctx.nodeId)
+    const start = isSpeaking && !(wasSpeaking.get(ctx.nodeId) ?? false)
+    outputs.set('speechStart', start)
+    outputs.set('bargeIn', start && talking)
+  }
+  wasSpeaking.set(ctx.nodeId, isSpeaking)
   // Surface a previously-swallowed transcription failure on the public error port
   // (badge via the engine latch); cleared by the next successful transcribe. The
   // transient connecting/no-audio states stay on the internal `_error` channel.
-  outputs.set('error', getCached<string | null>(`${ctx.nodeId}:sttError`, null) ?? '')
+  outputs.set('error', getCached<string | null>(`${ctx.nodeId}:sttError`, null) || voice?.error || '')
 
   // Determine if we should transcribe based on mode
   let shouldTranscribe = false
@@ -226,6 +284,12 @@ export const speechRecognitionExecutor: NodeExecutorFn = (ctx: ExecutionContext)
       }
     }
     state.vadWasSpeaking = isSpeaking
+  } else if (mode === 'voice') {
+    setCached(trigPendingKey, false) // the trigger is a manual-mode concept
+    if (voiceAudio) {
+      shouldTranscribe = true
+      audioToTranscribe = voiceAudio
+    }
   }
 
   // If not transcribing, return cached values

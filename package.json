@@ -42,6 +42,7 @@
     "@hackbuild/chat": "0.1.3",
     "@hackbuild/ik": "0.1.4",
     "@hackbuild/lipsync": "0.1.6",
+    "@hackbuild/listen": "0.1.7",
     "@hackbuild/media": "0.1.2",
     "@hackbuild/models": "0.2.4",
     "@hackbuild/presence": "0.1.4",

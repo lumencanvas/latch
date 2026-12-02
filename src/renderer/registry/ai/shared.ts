@@ -994,6 +994,8 @@ export function disposeAudioClassifierNode(nodeId: string): void {
 export interface TTSState {
   lastText: string
   lastTriggerHigh: boolean
+  /** Stop was high last frame (Stop acts on its rising edge). */
+  lastStopHigh?: boolean
   speaking: boolean
   utterance: SpeechSynthesisUtterance | null
 }

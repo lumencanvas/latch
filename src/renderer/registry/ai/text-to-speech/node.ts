@@ -15,6 +15,7 @@ const definition: NodeDefinition = {
   inputs: [
     { id: 'text', type: 'string', label: 'Text' },
     { id: 'trigger', type: 'trigger', label: 'Speak' },
+    { id: 'stop', type: 'trigger', label: 'Stop', description: "Stops speaking at once: wire Speech to Text's Barge In here" },
   ],
   outputs: [{ id: 'speaking', type: 'boolean', label: 'Speaking' }],
   controls: [
@@ -33,6 +34,7 @@ const definition: NodeDefinition = {
       'Pair with Speech to Text or Text Generate for a full voice loop.',
       'Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.',
       'Some browsers require a user interaction on the page before audio will play.',
+      "For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.",
     ],
     pairsWith: ['text-generation', 'speech-recognition', 'string-template', 'trigger'],
   },
@@ -67,7 +69,16 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const shouldSpeak =
     text.trim().length > 0 && (risingTrigger || (autoSpeak && text !== state.lastText))
 
-  if (shouldSpeak) {
+  // Stop (a barge-in): silence the voice now. Auto Speak doesn't start the same text again.
+  const stopHigh = hasTriggerValue(ctx.inputs.get('stop'))
+  const stopped = stopHigh && !state.lastStopHigh
+  state.lastStopHigh = stopHigh
+  if (stopped && state.speaking) {
+    textToSpeechService.cancel()
+    state.speaking = false
+  }
+
+  if (shouldSpeak && !stopped) {
     textToSpeechService.cancel() // interrupt any in-progress utterance first
     const nodeId = ctx.nodeId
     const clearSpeaking = () => {

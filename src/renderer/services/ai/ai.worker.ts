@@ -18,7 +18,9 @@ import {
 import * as ort from 'onnxruntime-web'
 import { isChatModel } from './textGenFormat'
 import { transformersWeightCache, weightStore, type FileProgress } from './weightCache'
-import { WeightError } from '@hackbuild/weights'
+import { WeightError, sha256Hex } from '@hackbuild/weights'
+import { createVadPool, SILERO } from './sileroVad'
+import type { OrtLike, OrtSessionLike } from '@hackbuild/listen'
 import { parseYoloOutput, parseYolov10Output, isYolov10Output, nms, COCO_LABELS } from './yolo'
 
 // Configure Transformers.js for browser usage
@@ -369,6 +371,38 @@ function runYolo(session: ort.InferenceSession, feeds: Record<string, ort.Tensor
   return run
 }
 
+// Silero VAD (Speech Recognition's Voice mode): its small sessions share the same run queue.
+const vadPool = createVadPool(
+  ort as unknown as OrtLike,
+  (session, feeds) => {
+    const run = yoloRunTail.then(() => (session as OrtSessionLike).run(feeds))
+    yoloRunTail = run.catch(() => undefined)
+    return run
+  },
+  async () => {
+    const ref = { url: SILERO.source.url!, sha256: SILERO.source.sha256!, licence: SILERO.licence }
+    const store = env.useBrowserCache ? await weightStore() : null
+    if (store) return store.once(ref)
+    const res = await fetch(ref.url)
+    if (!res.ok) throw new Error(`Silero VAD didn't download (${res.status})`)
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    if (sha256Hex(bytes) !== ref.sha256) throw new Error("Silero VAD's download doesn't match its checksum")
+    return bytes
+  },
+)
+
+async function handleVad(msg: InferenceMessage): Promise<void> {
+  try {
+    const [key, frames] = msg.args as [string, Float32Array | number[]]
+    const data = msg.method === 'vadRelease'
+      ? (vadPool.release(key), true)
+      : await vadPool.probs(key, frames instanceof Float32Array ? frames : Float32Array.from(frames))
+    respond({ type: 'result', id: msg.id, success: true, data })
+  } catch (error) {
+    respond({ type: 'result', id: msg.id, success: false, error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
 // Release a YOLO InferenceSession's WASM heap. The map stores the in-flight
 // create() promise, so await it (swallowing a failed load) before release().
 async function releaseYoloSession(p: Promise<ort.InferenceSession>): Promise<void> {
@@ -476,6 +510,10 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
   // YOLO ONNX runs a raw InferenceSession, not a transformers pipeline.
   if (msg.method === 'detectYolo') {
     await handleYoloInfer(msg)
+    return
+  }
+  if (msg.method === 'vadProbs' || msg.method === 'vadRelease') {
+    await handleVad(msg)
     return
   }
 
@@ -794,6 +832,7 @@ function handleDispose(msg: DisposeMessage): void {
   }
   pipelines.clear()
   releaseAllYoloSessions()
+  vadPool.releaseAll()
   respond({ type: 'result', id: msg.id, success: true })
 }
 
@@ -811,6 +850,7 @@ async function handleClearCache(msg: ClearCacheMessage): Promise<void> {
   }
   pipelines.clear()
   releaseAllYoloSessions()
+  vadPool.releaseAll()
 
   // Try to clear the cache using transformers.js cache API if available
   try {

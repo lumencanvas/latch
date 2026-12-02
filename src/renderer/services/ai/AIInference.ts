@@ -873,6 +873,20 @@ class AIInferenceService extends WorkerFacade {
     })
   }
 
+  /**
+   * Silero VAD: the speech probability of each 512-sample frame (16 kHz) in `frames`, for stream
+   * `key` (one per node: Silero carries its state between frames). The first call downloads the
+   * 2.2 MB model. `frames` is sent as is (and may be transferred): pass a copy you don't need.
+   */
+  vadProbs(key: string, frames: Float32Array): Promise<number[]> {
+    return this.sendToWorker<number[]>({ type: 'infer', task: 'vad', model: 'silero-vad-v5', method: 'vadProbs', args: [key, frames] }, undefined, 120000)
+  }
+
+  /** Free stream `key`'s Silero state. */
+  releaseVad(key: string): void {
+    this.sendToWorker({ type: 'infer', task: 'vad', model: 'silero-vad-v5', method: 'vadRelease', args: [key, null] }).catch(() => {})
+  }
+
   async analyzeSentiment(
     text: string,
     modelId?: string

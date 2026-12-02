@@ -1032,17 +1032,19 @@ Uses distilled BERT model for binary sentiment classification. Returns both the 
 
 ## Speech to Text
 
-Transcribe audio to text using Whisper with manual, continuous, or VAD modes
+Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in
 
 ### Info
 
-Transcribes audio to text using the Whisper model. Supports three modes: manual transcription on trigger, continuous auto-chunking, and voice activity detection (VAD) that listens for speech and transcribes automatically. Runs entirely in the browser.
+Transcribes audio to text in the browser, with Whisper or Moonshine (pick the model; Moonshine Tiny is quick enough for live talk). Manual transcribes on a trigger, Continuous in chunks, VAD when the level drops after speech, and Voice transcribes each whole thing someone says, found by Silero voice detection (or the level), and supports barge-in: wire your voice node's Speaking into Talking and Barge In into its Stop, and it stops talking when someone talks over it.
 
 **Tips:**
-- Use VAD mode for hands-free transcription that only processes audio when someone is speaking.
+- Voice mode is the one for conversations: it waits for the end of a sentence (Silence Duration) and ignores clicks, music and noise that the level-based VAD mode would hear.
+- Speech Start pulses as soon as someone starts talking: use it to show the character listening.
 - Increase the buffer duration in continuous mode to get longer, more coherent transcription chunks.
+- Use headphones or a microphone with echo cancellation, so the voice coming from the speakers is not heard as a person.
 
-**Works well with:** [Audio Input](./inputs.md#audio-input), [Sentiment](#sentiment), [Text Generate](#text-generate), [String Template](./string.md#string-template)
+**Works well with:** [Audio Input](./inputs.md#audio-input), [Bellows Speak](./audio.md#bellows-speak), [Text to Speech](#text-to-speech), [LLM → JSON](#llm--json), [Text Generate](#text-generate)
 
 | Property | Value |
 |----------|-------|
@@ -1058,6 +1060,7 @@ Transcribes audio to text using the Whisper model. Supports three modes: manual 
 |------|------|-------------|
 | `audio` | `audio` | Audio |
 | `trigger` | `trigger` | Transcribe |
+| `talking` | `boolean` | Talking: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In |
 
 ### Outputs
 
@@ -1068,6 +1071,8 @@ Transcribes audio to text using the Whisper model. Supports three modes: manual 
 | `speaking` | `boolean` | Speaking |
 | `loading` | `boolean` | Loading |
 | `error` | `string` | Error |
+| `speechStart` | `trigger` | Speech Start |
+| `bargeIn` | `trigger` | Barge In |
 | `progress` | `number` | Progress |
 | `done` | `trigger` | Done |
 
@@ -1075,12 +1080,13 @@ Transcribes audio to text using the Whisper model. Supports three modes: manual 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `mode` | `select` | `manual` | `manual`, `continuous`, `vad` | Mode |
+| `mode` | `select` | `manual` | `manual`, `continuous`, `vad`, `voice` | Mode |
+| `detector` | `select` | `silero` | `silero`, `level` | Detector Shown when `mode` is `voice`. |
 | `bufferDuration` | `number` | `5` | 1 – 30, step 1 | Buffer Duration (s) |
 | `vadThreshold` | `number` | `0.01` | 0.001 – 0.1, step 0.001 | VAD Threshold |
 | `vadSilenceDuration` | `number` | `500` | 100 – 2000, step 50 | Silence Duration (ms) |
 | `chunkInterval` | `number` | `3000` | 1000 – 10000, step 500 | Chunk Interval (ms) |
-| `model` | `select` | `""` | ``, `onnx-community/whisper-base.en`, `onnx-community/whisper-small.en` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `model` | `select` | `""` | ``, `onnx-community/whisper-base.en`, `onnx-community/whisper-small.en`, `onnx-community/moonshine-tiny-ONNX`, `onnx-community/moonshine-base-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
 
 <!-- notes: speech-recognition -->
 ### Implementation
@@ -1212,6 +1218,7 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
 - Pair with Speech to Text or Text Generate for a full voice loop.
 - Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.
 - Some browsers require a user interaction on the page before audio will play.
+- For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
 
 **Works well with:** [Text Generate](#text-generate), [Speech to Text](#speech-to-text), [String Template](./string.md#string-template), [Trigger](./inputs.md#trigger)
 
@@ -1229,6 +1236,7 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
 |------|------|-------------|
 | `text` | `string` | Text |
 | `trigger` | `trigger` | Speak |
+| `stop` | `trigger` | Stop: Stops speaking at once: wire Speech to Text's Barge In here |
 
 ### Outputs
 

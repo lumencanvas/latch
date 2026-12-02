@@ -140,6 +140,13 @@ class AudioBufferServiceImpl {
         this.ringBuffer.shift()
       }
 
+      if (this.tap) {
+        this.tap.push(chunk)
+        this.tapLength += chunk.length
+        // Nobody read it for a while (the node stopped asking): keep only the last few seconds.
+        while (this.tapLength > this.sourceSampleRate * 10 && this.tap.length > 1) this.tapLength -= this.tap.shift()!.length
+      }
+
       // Update VAD state
       this.updateVAD(inputData)
     }
@@ -225,6 +232,7 @@ class AudioBufferServiceImpl {
     }
 
     this.ringBuffer = []
+    this.stopTap()
     this.isConnected = false
     this.noiseFloor = null
     this.vadState = {
@@ -284,6 +292,58 @@ class AudioBufferServiceImpl {
 
   clearBuffer(): void {
     this.ringBuffer = []
+  }
+
+  // ---- a stream of every new sample, for a voice detector that reads it frame by frame ----
+  private tap: Float32Array[] | null = null
+  private tapLength = 0
+  /** Source samples not yet resampled, and where the next output sample falls among them. */
+  private tapCarry = new Float32Array(0)
+  private tapPhase = 0
+
+  /** Start keeping every captured sample for {@link takeTap}. */
+  startTap(): void {
+    if (!this.tap) this.tap = []
+  }
+
+  stopTap(): void {
+    this.tap = null
+    this.tapLength = 0
+    this.tapCarry = new Float32Array(0)
+    this.tapPhase = 0
+  }
+
+  /**
+   * Everything captured since the last call, at 16 kHz. Consecutive calls join seamlessly: the
+   * resampler carries its position across them, so no sample is dropped or repeated at the seams.
+   */
+  takeTap(): Float32Array {
+    if (!this.tap || (this.tap.length === 0 && this.tapCarry.length === 0)) return new Float32Array(0)
+    const src = new Float32Array(this.tapCarry.length + this.tapLength)
+    src.set(this.tapCarry)
+    let o = this.tapCarry.length
+    for (const c of this.tap) {
+      src.set(c, o)
+      o += c.length
+    }
+    this.tap = []
+    this.tapLength = 0
+    const ratio = this.sourceSampleRate / this.targetSampleRate
+    // Output sample i sits at phase + i·ratio and needs the source sample after it.
+    const n = src.length - 1 > this.tapPhase ? Math.ceil((src.length - 1 - this.tapPhase) / ratio) : 0
+    const out = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      const p = this.tapPhase + i * ratio
+      const k = Math.floor(p)
+      const f = p - k
+      out[i] = src[k] * (1 - f) + src[k + 1] * f
+    }
+    // The next position can fall past what has arrived (then the phase reaches into the next read).
+    const next = this.tapPhase + n * ratio
+    const keep = Math.min(Math.floor(next), src.length)
+    this.tapCarry = src.slice(keep)
+    this.tapPhase = next - keep
+    return out
   }
 
   isVoiceActive(): boolean {

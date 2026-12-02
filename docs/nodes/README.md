@@ -382,7 +382,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Segment Anything](./ai.md#segment-anything) | Cut out whatever is under a point: outputs its mask and the cut-out (SlimSAM, on-device). |
 | [Selfie Segmentation](./ai.md#selfie-segmentation) | Segment person from background using MediaPipe |
 | [Sentiment](./ai.md#sentiment) | Analyze text sentiment (positive/negative) |
-| [Speech to Text](./ai.md#speech-to-text) | Transcribe audio to text using Whisper with manual, continuous, or VAD modes |
+| [Speech to Text](./ai.md#speech-to-text) | Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in |
 | [Text Embed](./ai.md#text-embed) | Convert text to embedding vectors |
 | [Text Generate](./ai.md#text-generate) | Generate text using local language models |
 | [Text to Speech](./ai.md#text-to-speech) | Speak text aloud with the browser speech synthesizer — offline, no model download. |

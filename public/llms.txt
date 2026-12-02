@@ -332,7 +332,7 @@ the full reference.
 - `retrieve`: Rank pre-embedded documents by similarity to a query embedding (RAG)
 - `segment-anything`: Cut out whatever is under a point: outputs its mask and the cut-out (SlimSAM, on-device).
 - `sentiment-analysis`: Analyze text sentiment (positive/negative)
-- `speech-recognition`: Transcribe audio to text using Whisper with manual, continuous, or VAD modes
+- `speech-recognition`: Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in
 - `text-generation`: Generate text using local language models
 - `text-to-speech`: Speak text aloud with the browser speech synthesizer — offline, no model download.
 - `text-transformation`: Transform text - summarize, translate, or rewrite using T5/Flan models

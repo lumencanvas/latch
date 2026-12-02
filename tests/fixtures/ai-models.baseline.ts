@@ -107,6 +107,8 @@ export const AI_MODELS_BASELINE = [
     alternateModels: [
       { id: 'onnx-community/whisper-base.en', name: 'Whisper Base', size: '~145 MB', license: 'apache-2.0' },
       { id: 'onnx-community/whisper-small.en', name: 'Whisper Small', size: '~480 MB', license: 'apache-2.0' },
+      { id: 'onnx-community/moonshine-tiny-ONNX', name: 'Moonshine Tiny · English, quick', size: '~76 MB', license: 'mit' },
+      { id: 'onnx-community/moonshine-base-ONNX', name: 'Moonshine Base · English', size: '~155 MB', license: 'mit' },
     ],
   },
   {

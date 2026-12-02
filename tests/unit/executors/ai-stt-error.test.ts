@@ -14,6 +14,9 @@ const h = vi.hoisted(() => {
     getBuffer: () => new Float32Array([0.1, 0.2, 0.3]),
     getFullBuffer: () => new Float32Array([0.1, 0.2, 0.3]),
     clearBuffer: vi.fn(),
+    startTap: vi.fn(),
+    stopTap: vi.fn(),
+    takeTap: () => new Float32Array(0),
   }
   return { svc, transcribe: vi.fn(async () => 'hello') }
 })
