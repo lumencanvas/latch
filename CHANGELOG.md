@@ -31,6 +31,9 @@
   drifting ball and touches it), **Talking Head** (type a line and it says it, lips in sync) and
   **Mirror Me** (it copies your face from the webcam). Boxy now has each eye's blink and the five
   vowel shapes.
+- Updated the hackbuild libraries: avatar 0.1.8, lipsync 0.1.6 and rig 0.1.4 (finger bones with VRM
+  style names are mapped on any rig), models 0.2.4 (the Stable Diffusion image models load from
+  checked, pinned files) and weights 0.1.4.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow
