@@ -19,6 +19,9 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-02, later still):** self-audit of 1.12 fixed (a225871,
+> `AUDIT_2026-12-02_1.12.md`); the comparison review added E1, P1, G1, K1. Now U1, U2, then E1, P1.
+>
 > **Status (2026-12-02, late):** S1 sample library (d682dbb) and M1 new models with Text to Image
 > (becb0da; also 7.1) done, 389 nodes. Next U1, U2, then the rest of Phase 7 (7.4, 7.2, 7.3, 7.9).
 >
@@ -384,6 +387,25 @@ installed runtimes already know them (transformers.js 4.3.2: `gemma4`, `qwen3_5`
 
 Order: S1 (done, see CHANGELOG), M1, then U1 and U2, all before the
 1.12 cold review.
+
+### From the comparison review, 2026-12-02 (1.12–1.13)
+
+`strategy/COMPARISON_REVIEW_2026-12-02.md` checks a ChatGPT comparison against the code and the
+other tools' docs. Taken into the plan:
+
+- **E1 Every message counts** (S–M, high): MQTT, WebSocket, OSC, Serial lines and CLASP Subscribe
+  get a Received pulse and Deliver: Latest (default) / Every message (in-order queue, one per frame,
+  bounded, Dropped count). Today they keep only the last message, with no per-message pulse.
+- **P1 Performance view** (S): show the per-node time the engine already measures (sorted list in
+  Debug, heat badge on slow nodes).
+- **G1 Buffers and GPU compute** (spike, L): a buffer port type and a Compute node (TSL/WGSL) into
+  instanced points/particles, through the dormant WebGPU renderer seam (answers TouchDesigner's POPs).
+- **K1 Unattended runs**: with kiosk (decision 9): a soak harness and a watchdog.
+- Deferred with reasons: a gen~-like visual DSP compiler, a multi-rate engine rewrite, a Node.js
+  headless runtime, public performance benchmarks.
+
+Order after U1/U2: E1, P1, then Phase 7's rest (7.4, 7.2, 7.3, 7.9); G1 in the 3D track; K1 with
+the kiosk decision.
 
 ### Maintenance track (interleave, ~1 week total)
 

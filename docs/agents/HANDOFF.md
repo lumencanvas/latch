@@ -6,6 +6,21 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03 (small hours): self-audit of 1.12, the comparison review
+
+- **a225871** fixes the self-audit (`AUDIT_2026-12-02_1.12.md`): Kokoro now plays into the **master
+  bus** (it had bypassed the recorders' tap; verified in Chrome with `speak`'s stub engine), Rate/voice
+  change in place, Voice mode hears before a speech model loads, and a test keeps the web-llm
+  override equal to its dependency (EOVERRIDE otherwise).
+- The maintainer passed on a ChatGPT comparison with Pd/Max/TD/Node-RED. Checked in
+  `strategy/COMPARISON_REVIEW_2026-12-02.md`: mostly accurate; confirmed that MQTT/WebSocket/OSC keep
+  only the last message with no per-message pulse, and that per-node timings are measured but not
+  shown. New plan items **E1** (every message counts), **P1** (performance view), **G1** (buffers +
+  GPU compute spike), **K1** (unattended runs, with kiosk). Order: U1, U2, E1, P1, Phase 7's rest.
+- Gotcha: importing `tone` from the console via `/@id/tone` loads a second copy; nodes from the two
+  can't connect ("A value with the given key could not be found"). Take the context from LATCH's own
+  nodes (`audioManager.getMasterOutput().context.rawContext`).
+
 ## 2026-12-02 (late): S1 sample library and M1 new models done
 
 - **d682dbb S1**: `services/assets/samples.ts` catalog (`sample:` ids) over `public/samples`; asset
