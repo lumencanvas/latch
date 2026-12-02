@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 388 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 389 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1155,7 +1155,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-lut`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
-- **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
+- **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
@@ -6891,7 +6891,7 @@ Generates a natural language description of an image using a vision-language mod
   - `error` string
 - Controls:
   - `interval` (number; default `60`; 1 to 300)
-  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `Xenova/trocr-base-handwritten` (TrOCR Handwritten (~1.2 GB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX` (Qwen 3.5 0.8B (sees images) (~650 MB) · slow here (CPU)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `Xenova/trocr-base-handwritten` (TrOCR Handwritten (~1.2 GB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
   - Increase the frame interval when processing live video to reduce CPU and memory usage.
   - Feed the caption output into Text Generate or Sentiment Analysis for further language processing.
@@ -6935,7 +6935,7 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
   - `done` trigger
   - `supported` boolean
 - Controls:
-  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), `Qwen3-4B-q4f16_1-MLC` (Qwen3 4B (~3.3 GB)), `Phi-3.5-mini-instruct-q4f16_1-MLC` (Phi-3.5 Mini (~3.7 GB)), `Phi-4-mini-instruct-q4f16_1-MLC` (Phi-4 Mini (~3.7 GB)), and 8 more (see the control in the app))
+  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f16_1-MLC` (Qwen 3.5 0.8B (~1.6 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app))
   - `prompt` (text; default `""`)
   - `system` (text; default `""`)
   - `maxTokens` (number; default `512`; 16 to 4096)
@@ -6965,7 +6965,7 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
   - `done` trigger
   - `supported` boolean
 - Controls:
-  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), `Qwen3-4B-q4f16_1-MLC` (Qwen3 4B (~3.3 GB)), `Phi-3.5-mini-instruct-q4f16_1-MLC` (Phi-3.5 Mini (~3.7 GB)), `Phi-4-mini-instruct-q4f16_1-MLC` (Phi-4 Mini (~3.7 GB)), and 8 more (see the control in the app))
+  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f16_1-MLC` (Qwen 3.5 0.8B (~1.6 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app))
   - `prompt` (text; default `""`; multi-line)
   - `shape` (text; default *(long text)*; multi-line)
   - `system` (text; default `""`; multi-line)
@@ -7371,6 +7371,30 @@ Generates text using a local language model running in the browser. Takes a prom
   - Lower the temperature toward 0.1 for more predictable, deterministic outputs.
   - Use String Template to build structured prompts from multiple inputs before feeding them in.
 
+### `text-to-image` (Text to Image)
+
+Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press Generate and the image appears on the output a few seconds later, 384 by 384 pixels. Each press gives a new picture for the same prompt. The model downloads once (about 2.4 GB) through the AI Model Manager and is cached. Janus-Pro 7B is not offered: it has no in-browser build and would not fit a tab. Its weights are under the DeepSeek Model License (commercial use allowed, with use restrictions).
+
+Needs WebGPU (Chrome, Edge, or the desktop app).
+
+- Inputs:
+  - `prompt` string
+  - `trigger` trigger
+- Outputs:
+  - `texture` texture
+  - `generating` boolean
+  - `done` trigger
+  - `error` string
+  - `loading` boolean
+  - `progress` number
+- Controls:
+  - `prompt` (text; default *(long text)*; multi-line)
+  - `model` (select; default `""`; one of `` (Default — Janus-Pro-1B-ONNX (~2.4 GB) · won't run here (needs webgpu))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+- Tips:
+  - Wire an LLM (or LLM → JSON) into the Prompt to have a model write prompts for you.
+  - Feed the Image into Image FX, LUT FX or a Feedback loop, or onto a 3D material.
+  - Short, concrete prompts work best: a subject, a setting and a style ("…, watercolour").
+
 ### `text-to-speech` (Text to Speech)
 
 Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it in this browser (about 92 MB, once). Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
@@ -7459,7 +7483,7 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
   - `instruction` (text; default *(long text)*)
   - `maxTokens` (number; default `64`; 8 to 256)
   - `interval` (number; default `120`; 1 to 600)
-  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX` (Qwen 3.5 0.8B (sees images) (~650 MB) · slow here (CPU)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
   - Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.
   - Phrase the Instruction to constrain the output, e.g. "Reply with exactly one of: left, right, forward, stop."

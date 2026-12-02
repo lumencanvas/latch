@@ -202,7 +202,7 @@ function routeAIWorkerMessage(data: unknown, ops: MessageOps): void {
  * until a caption finished. They get their own worker (same script), spawned on first use, so
  * depth, detection and the rest never queue behind a generation.
  */
-const GENERATIVE_TASKS = new Set(['text-generation', 'text2text-generation', 'image-text-to-text', 'image-to-text'])
+const GENERATIVE_TASKS = new Set(['text-generation', 'text2text-generation', 'image-text-to-text', 'image-to-text', 'text-to-image'])
 
 class GenerativeLane extends WorkerFacade {
   protected createWorker(): Worker {
@@ -804,6 +804,16 @@ class AIInferenceService extends WorkerFacade {
    * include, 0 = exclude). `reuseEmbedding` skips the image encoder when the image hasn't changed
    * (moving the point on a still image is then cheap).
    */
+  /**
+   * Text to image (Janus-Pro): a 384×384 RGBA picture for a prompt. The first call downloads the
+   * model (about 2.4 GB), hence the long timeout; each picture takes seconds on a GPU.
+   */
+  async generateImage(prompt: string, modelId?: string): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
+    const model = modelId || this.getDefaultModel('text-to-image')
+    if (!this._loadedModels.has(`text-to-image:${model}`)) await this.loadModel('text-to-image', model)
+    return this.sendToWorker({ type: 'infer', task: 'text-to-image', model, method: 'generateImage', args: [prompt] }, undefined, 600000)
+  }
+
   async segment(
     image: ImageData,
     points: Array<{ x: number; y: number; label?: number }>,

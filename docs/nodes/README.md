@@ -30,7 +30,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
-| [AI (Local)](./ai.md) | 25 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
+| [AI (Local)](./ai.md) | 26 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 27 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
@@ -43,7 +43,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 388 nodes in 22 categories.**
+**Total: 389 nodes in 22 categories.**
 
 ## Node Categories
 
@@ -385,6 +385,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Speech to Text](./ai.md#speech-to-text) | Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in |
 | [Text Embed](./ai.md#text-embed) | Convert text to embedding vectors |
 | [Text Generate](./ai.md#text-generate) | Generate text using local language models |
+| [Text to Image](./ai.md#text-to-image) | A picture from a prompt, made on your GPU (Janus-Pro) |
 | [Text to Speech](./ai.md#text-to-speech) | Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in) |
 | [Text Transform](./ai.md#text-transform) | Transform text - summarize, translate, or rewrite using T5/Flan models |
 | [Vector Memory](./ai.md#vector-memory) | Build a RAG corpus incrementally — store embeddings + text over time |

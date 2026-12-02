@@ -28,17 +28,21 @@ const EXPECTED_WEBLLM_MODELS = [
   { id: 'Llama-3.2-1B-Instruct-q4f16_1-MLC', name: 'Llama 3.2 1B', size: '~0.9 GB' },
   { id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 0.5B', size: '~0.9 GB' },
   { id: 'Qwen3-0.6B-q4f16_1-MLC', name: 'Qwen3 0.6B', size: '~0.9 GB' },
+  { id: 'Qwen3.5-0.8B-q4f16_1-MLC', name: 'Qwen 3.5 0.8B', size: '~1.6 GB' }, // added 2026-12-02 (M1)
   { id: 'SmolLM2-360M-Instruct-q4f16_1-MLC', name: 'SmolLM2 360M', size: '~0.4 GB' },
   { id: 'TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC', name: 'TinyLlama 1.1B', size: '~0.7 GB' },
   { id: 'OLMo-2-0425-1B-Instruct-q4f16_1-MLC', name: 'OLMo 2 1B', size: '~1.0 GB' },
   { id: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 1.5B', size: '~1.6 GB' },
   { id: 'Qwen3-1.7B-q4f16_1-MLC', name: 'Qwen3 1.7B', size: '~1.8 GB' },
+  { id: 'Qwen3.5-2B-q4f16_1-MLC', name: 'Qwen 3.5 2B', size: '~2.2 GB' },
   { id: 'SmolLM2-1.7B-Instruct-q4f16_1-MLC', name: 'SmolLM2 1.7B', size: '~1.8 GB' },
   { id: 'gemma-2-2b-it-q4f16_1-MLC', name: 'Gemma 2 2B', size: '~1.9 GB' },
+  { id: 'gemma-4-E2B-it-q4f16_1-MLC', name: 'Gemma 4 E2B', size: '~3.4 GB' },
   { id: 'Llama-3.2-3B-Instruct-q4f16_1-MLC', name: 'Llama 3.2 3B', size: '~2.3 GB' },
   { id: 'Qwen2.5-3B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 3B', size: '~2.5 GB' },
   { id: 'Hermes-3-Llama-3.2-3B-q4f16_1-MLC', name: 'Hermes 3 (Llama 3.2 3B)', size: '~2.3 GB' },
   { id: 'Qwen3-4B-q4f16_1-MLC', name: 'Qwen3 4B', size: '~3.3 GB' },
+  { id: 'Qwen3.5-4B-q4f16_1-MLC', name: 'Qwen 3.5 4B', size: '~3.9 GB' },
   { id: 'Phi-3.5-mini-instruct-q4f16_1-MLC', name: 'Phi-3.5 Mini', size: '~3.7 GB' },
   { id: 'Phi-4-mini-instruct-q4f16_1-MLC', name: 'Phi-4 Mini', size: '~3.7 GB' },
   { id: 'Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 Coder 0.5B', size: '~0.9 GB' },
@@ -49,6 +53,7 @@ const EXPECTED_WEBLLM_MODELS = [
   { id: 'Mistral-7B-Instruct-v0.3-q4f16_1-MLC', name: 'Mistral 7B v0.3', size: '~4.6 GB' },
   { id: 'Qwen2.5-7B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 7B', size: '~5.1 GB' },
   { id: 'Llama-3.1-8B-Instruct-q4f16_1-MLC', name: 'Llama 3.1 8B', size: '~5.0 GB' },
+  { id: 'Qwen3.5-9B-q4f16_1-MLC', name: 'Qwen 3.5 9B', size: '~6.4 GB' },
 ]
 
 describe('WEBLLM_MODELS derive gate', () => {

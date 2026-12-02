@@ -120,7 +120,7 @@ Generates a natural language description of an image using a vision-language mod
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `interval` | `number` | `60` | 1 – 300 | Frame Interval |
-| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `Xenova/trocr-base-handwritten` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `Xenova/trocr-base-handwritten` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
 
 <!-- notes: image-captioning -->
 ### Implementation
@@ -626,7 +626,7 @@ Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, `Qwen3-1.7B-q4f16_1-MLC`, … (24) | Model |
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f16_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model |
 | `prompt` | `text` | `""` |  | Prompt |
 | `system` | `text` | `""` |  | System Prompt |
 | `maxTokens` | `number` | `512` | 16 – 4096 | Max Tokens |
@@ -689,7 +689,7 @@ Turns words into data you can wire: a local LLM answers with one JSON object of 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, `Qwen3-1.7B-q4f16_1-MLC`, … (24) | Model |
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f16_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model |
 | `prompt` | `text` | `""` |  | Prompt |
 | `shape` | `text` | *(long text)* |  | Shape |
 | `system` | `text` | `""` |  | System Prompt |
@@ -1206,6 +1206,57 @@ Uses Transformers.js text generation pipeline. Higher temperature produces more 
 
 ---
 
+## Text to Image
+
+A picture from a prompt, made on your GPU (Janus-Pro)
+
+### Info
+
+Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press Generate and the image appears on the output a few seconds later, 384 by 384 pixels. Each press gives a new picture for the same prompt. The model downloads once (about 2.4 GB) through the AI Model Manager and is cached. Janus-Pro 7B is not offered: it has no in-browser build and would not fit a tab. Its weights are under the DeepSeek Model License (commercial use allowed, with use restrictions).
+
+**Tips:**
+- Wire an LLM (or LLM → JSON) into the Prompt to have a model write prompts for you.
+- Feed the Image into Image FX, LUT FX or a Feedback loop, or onto a 3D material.
+- Short, concrete prompts work best: a subject, a setting and a style ("…, watercolour").
+
+**Works well with:** [LLM (Streaming)](#llm-streaming), [LUT FX](./visual.md#lut-fx), [Main Output](./outputs.md#main-output), [Material 3D](./3d.md#material-3d), [Speech to Text](#speech-to-text)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `text-to-image` |
+| **Icon** | `image-plus` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Requires** | `webgpu` |
+| **Tags** | text to image, image generation, janus, janus-pro, generate, ai art, diffusion, picture, ai |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `prompt` | `string` | Prompt |
+| `trigger` | `trigger` | Generate |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Image |
+| `generating` | `boolean` | Generating |
+| `done` | `trigger` | Done |
+| `error` | `string` | Error |
+| `loading` | `boolean` | Loading |
+| `progress` | `number` | Progress |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `prompt` | `text` | *(long text)* |  | Prompt |
+| `model` | `select` | `""` | `` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+
+---
+
 ## Text to Speech
 
 Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in)
@@ -1428,7 +1479,7 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
 | `instruction` | `text` | *(long text)* |  | Instruction |
 | `maxTokens` | `number` | `64` | 8 – 256 | Max Tokens |
 | `interval` | `number` | `120` | 1 – 600 | Frame Interval |
-| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
 
 <!-- notes: vla -->
 ### Implementation

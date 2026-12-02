@@ -154,6 +154,8 @@ export const AI_MODELS_BASELINE = [
     alternateModels: [
       { id: 'HuggingFaceTB/SmolVLM-500M-Instruct', name: 'SmolVLM 500M', size: '~600 MB', license: 'apache-2.0' },
       { id: 'onnx-community/LFM2-VL-450M-ONNX', name: 'LFM2-VL 450M (GPU, fast)', size: '~320 MB', license: 'lfm1.0' },
+      { id: 'onnx-community/Qwen3.5-0.8B-ONNX', name: 'Qwen 3.5 0.8B (sees images)', size: '~650 MB', license: 'apache-2.0' },
+      { id: 'onnx-community/gemma-4-E2B-it-ONNX', name: 'Gemma 4 E2B (GPU, sees most)', size: '~3.2 GB', license: 'apache-2.0' },
       { id: 'Xenova/trocr-base-handwritten', name: 'TrOCR Handwritten', size: '~1.2 GB', license: 'mit' },
     ],
   },
@@ -170,6 +172,8 @@ export const AI_MODELS_BASELINE = [
     alternateModels: [
       { id: 'HuggingFaceTB/SmolVLM-500M-Instruct', name: 'SmolVLM 500M', size: '~600 MB', license: 'apache-2.0' },
       { id: 'onnx-community/LFM2-VL-450M-ONNX', name: 'LFM2-VL 450M (GPU, fast)', size: '~320 MB', license: 'lfm1.0' },
+      { id: 'onnx-community/Qwen3.5-0.8B-ONNX', name: 'Qwen 3.5 0.8B (sees images)', size: '~650 MB', license: 'apache-2.0' },
+      { id: 'onnx-community/gemma-4-E2B-it-ONNX', name: 'Gemma 4 E2B (GPU, sees most)', size: '~3.2 GB', license: 'apache-2.0' },
     ],
   },
   {
@@ -182,6 +186,17 @@ export const AI_MODELS_BASELINE = [
     defaultLicense: 'apache-2.0',
     supportsWebGPU: true,
     category: 'vision',
+    alternateModels: [],
+  },  {
+    id: 'text-to-image',
+    name: 'Text to Image',
+    task: 'text-to-image',
+    description: 'A picture from a prompt (Janus-Pro), made on your GPU',
+    defaultModel: 'onnx-community/Janus-Pro-1B-ONNX',
+    defaultSize: '~2.4 GB',
+    defaultLicense: 'deepseek',
+    supportsWebGPU: true,
+    category: 'multimodal',
     alternateModels: [],
   },
 ]

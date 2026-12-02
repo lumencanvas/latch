@@ -13,6 +13,7 @@ import {
   AutoModelForVision2Seq,
   AutoModelForImageTextToText,
   SamModel,
+  MultiModalityCausalLM,
   RawImage,
 } from '@huggingface/transformers'
 import * as ort from 'onnxruntime-web'
@@ -171,7 +172,9 @@ function respond(response: WorkerResponse): void {
 // Vision-language models (SmolVLM, LFM2-VL) serve two tasks: answering about an image
 // (image-text-to-text) and captioning (image-to-text, asked to describe). They load once per
 // model whichever task asks, and are disposed when the last task using them unloads.
-const VLM_MODEL_RE = /smolvlm|lfm2-vl/i
+const VLM_MODEL_RE = /smolvlm|lfm2-vl|qwen3\.5|gemma-4/i
+/** Families transformers.js loads as image-text-to-text models (SmolVLM loads as Vision2Seq). */
+const IMAGE_TEXT_RE = /lfm2-vl|qwen3\.5|gemma-4/i
 function isVlm(task: string, model: string): boolean {
   return task === 'image-text-to-text' || (task === 'image-to-text' && VLM_MODEL_RE.test(model))
 }
@@ -263,10 +266,24 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
           progress_callback: pipelineOptions.progress_callback,
         })
         // LFM2-VL registers under ImageTextToText; SmolVLM under Vision2Seq (it also maps there).
-        const Cls = /lfm2-vl/i.test(msg.model) ? AutoModelForImageTextToText : AutoModelForVision2Seq
+        const Cls = IMAGE_TEXT_RE.test(msg.model) ? AutoModelForImageTextToText : AutoModelForVision2Seq
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const model = await (Cls as any).from_pretrained(msg.model, loadOpts)
         return { processor, model, vlm: true, modelId: msg.model }
+      }
+      if (msg.task === 'text-to-image') {
+        // Janus-Pro: its processor and a multi-modality model. On the GPU, the input-embedding graph
+        // runs on the CPU (as transformers.js's own Janus demo does) and the rest on WebGPU.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const processor = await (AutoProcessor as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback })
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const loadOpts: Record<string, any> = { progress_callback: pipelineOptions.progress_callback, dtype }
+        if (device === 'webgpu') {
+          loadOpts.device = { prepare_inputs_embeds: 'wasm', language_model: 'webgpu', lm_head: 'webgpu', gen_head: 'webgpu', gen_img_embeds: 'webgpu', image_decode: 'webgpu' }
+        } else if (device) loadOpts.device = device
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const model = await (MultiModalityCausalLM as any).from_pretrained(msg.model, loadOpts)
+        return { processor, model, janus: true }
       }
       if (msg.task === 'mask-generation') {
         // SlimSAM: an image encoder (run once per image, cached) and a small prompt decoder.
@@ -663,6 +680,19 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
         break
       }
 
+      case 'generateImage': {
+        // Janus-Pro: a prompt becomes 576 image tokens, decoded to a 384×384 picture.
+        const [prompt] = msg.args as [string]
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { processor, model } = pipe as { processor: any; model: any }
+        const inputs = await processor([{ role: '<|User|>', content: String(prompt) }], { chat_template: 'text_to_image' })
+        const n = processor.num_image_tokens
+        const [image] = await model.generate_images({ ...inputs, min_new_tokens: n, max_new_tokens: n, do_sample: true })
+        const rgba = image.rgba()
+        result = { width: rgba.width, height: rgba.height, data: rgba.data }
+        break
+      }
+
       case 'segment': {
         // args: image, points [{x,y,label}] in 0..1 image coords, reuseEmbedding (same image as last time)
         const [imageData, points, reuse] = msg.args as [
@@ -784,7 +814,7 @@ async function vlmGenerate(
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function disposePipe(pipe: any): void {
   if (!pipe) return
-  if (pipe.vlm || pipe.sam) {
+  if (pipe.vlm || pipe.sam || pipe.janus) {
     if (typeof pipe.model?.dispose === 'function') pipe.model.dispose()
     if (typeof pipe.processor?.dispose === 'function') pipe.processor.dispose()
   } else if (typeof pipe.dispose === 'function') {
