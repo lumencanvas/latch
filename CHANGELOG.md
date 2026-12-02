@@ -12,6 +12,10 @@
   library or a URL), brought to one standing pose and size so later character nodes work on any of
   them, with an expression and its strength, parts to hide (glasses, a hat), its clips for a Clip
   Player, and what a VRM file says about its licence. 379 nodes.
+- **New node: Alive.** Makes an avatar look present with no animation files: arms down from the T
+  pose, breathing, blinking, eyes and head toward a point with natural glances away, and a face that
+  rests at a slight smile or eases into a mood. It adds to a clip's pose rather than replacing it.
+  380 nodes.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

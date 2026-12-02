@@ -24,6 +24,68 @@
 
 <!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
+## Alive
+
+Makes an avatar look present: arms down, breathing, blinking, looking around, a mood on its face
+
+### Info
+
+Brings an avatar to life without any animation files: its arms come down from the T pose, its chest breathes, it blinks, and its eyes and head turn toward the Look point with the small glances away people make (more often in Talk and Think mode). Its face rests at a slight smile, or eases into the Mood you choose. Wire an Avatar into it and its output on to Scene 3D.
+
+**Tips:**
+- Wire a webcam face position or a moving object into Look X/Y/Z so it follows someone.
+- Alive owns the face's moods and blink: set the mood here. The Avatar's Expression still works for mouth shapes (aa, oh…).
+- With a Clip Player before Alive, turn Arms down off; breathing and looking still play on top of the clip.
+- Blink and Breath are outputs too: drive a light or a sound from them.
+
+**Works well with:** [Avatar](#avatar), [Scene 3D](./3d.md#scene-3d), [Clip Player](./3d.md#clip-player), [Face Mesh](./ai.md#face-mesh)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `avatar-presence` |
+| **Icon** | `heart-pulse` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | alive, presence, idle, blink, breathe, breathing, gaze, look at, eyes, mood, emotion, avatar, character, vtuber, npc |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: From an Avatar node |
+| `lookX` | `number` | Look X |
+| `lookY` | `number` | Look Y |
+| `lookZ` | `number` | Look Z |
+| `mood` | `string` | Mood: happy, sad, angry, relaxed, surprised or neutral; overrides the control |
+| `amount` | `number` | Amount: How strong the mood is, 0–1 |
+| `mode` | `string` | Mode: listen, talk or think; overrides the control |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
+| `blink` | `number` | Blink: How closed the eyes are, 0–1 |
+| `breath` | `number` | Breath: How full the lungs are, 0–1 |
+| `averted` | `boolean` | Looking away |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `armsDown` | `toggle` | `true` |  | Arms down: Out of the T pose; turn off when a Clip Player moves the arms |
+| `breathe` | `toggle` | `true` |  | Breathe |
+| `blink` | `toggle` | `true` |  | Blink |
+| `look` | `toggle` | `true` |  | Look around: Eyes and head toward the Look point, with small glances away |
+| `lookX` | `number` | `0` |  | Look X: Where it looks, in metres from its feet: sideways (its left is +X) |
+| `lookY` | `number` | `1.4` |  | Look Y: Height |
+| `lookZ` | `number` | `2` |  | Look Z: In front of it |
+| `mode` | `select` | `listen` | `listen`, `talk`, `think` | Mode: How often it looks away: least when listening, most when thinking |
+| `mood` | `select` | `neutral` | `neutral`, `happy`, `sad`, `angry`, `relaxed`, `surprised` | Mood: Neutral rests at a slight smile |
+| `amount` | `slider` | `0.7` | 0 – 1, step 0.01 | Amount |
+
+---
+
 ## Avatar
 
 A character from a VRM, GLB or FBX file, ready to pose and animate, with its expressions

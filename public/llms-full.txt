@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 379 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 380 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`
+- **Characters** (`characters`): `avatar`, `avatar-presence`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -9263,6 +9263,40 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
   - A camera at height 1.4 looking at 1.3 frames a face; at 1 looking at 0.9, the whole body.
   - Wire Clips into a Clip Player to play the animations that came in the file.
   - An LFO into Amount with Expression on Blink makes it blink; Alive (coming with this category) will do it for you.
+
+### `avatar-presence` (Alive)
+
+Brings an avatar to life without any animation files: its arms come down from the T pose, its chest breathes, it blinks, and its eyes and head turn toward the Look point with the small glances away people make (more often in Talk and Think mode). Its face rests at a slight smile, or eases into the Mood you choose. Wire an Avatar into it and its output on to Scene 3D.
+
+- Inputs:
+  - `object` object3d: From an Avatar node
+  - `lookX` number
+  - `lookY` number
+  - `lookZ` number
+  - `mood` string: happy, sad, angry, relaxed, surprised or neutral; overrides the control
+  - `amount` number: How strong the mood is, 0–1
+  - `mode` string: listen, talk or think; overrides the control
+- Outputs:
+  - `object` object3d: The same avatar: on to Scene 3D
+  - `blink` number: How closed the eyes are, 0–1
+  - `breath` number: How full the lungs are, 0–1
+  - `averted` boolean
+- Controls:
+  - `armsDown` (toggle; default `true`): Out of the T pose; turn off when a Clip Player moves the arms
+  - `breathe` (toggle; default `true`)
+  - `blink` (toggle; default `true`)
+  - `look` (toggle; default `true`): Eyes and head toward the Look point, with small glances away
+  - `lookX` (number; default `0`): Where it looks, in metres from its feet: sideways (its left is +X)
+  - `lookY` (number; default `1.4`): Height
+  - `lookZ` (number; default `2`): In front of it
+  - `mode` (select; default `listen`; one of `listen` (Listen), `talk` (Talk), `think` (Think)): How often it looks away: least when listening, most when thinking
+  - `mood` (select; default `neutral`; one of `neutral` (Neutral), `happy` (Happy), `sad` (Sad), `angry` (Angry), `relaxed` (Relaxed), `surprised` (Surprised)): Neutral rests at a slight smile
+  - `amount` (slider; default `0.7`; 0 to 1)
+- Tips:
+  - Wire a webcam face position or a moving object into Look X/Y/Z so it follows someone.
+  - Alive owns the face's moods and blink: set the mood here. The Avatar's Expression still works for mouth shapes (aa, oh…).
+  - With a Clip Player before Alive, turn Arms down off; breathing and looking still play on top of the clip.
+  - Blink and Breath are outputs too: drive a light or a sound from them.
 
 ## CONDUYT nodes (`conduyt`)
 
