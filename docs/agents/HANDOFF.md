@@ -6,6 +6,20 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02: audit of the characters work (`release-1.11`, local)
+
+Maintainer: "ultrathink audit and continue". Findings and fixes in `AUDIT_2026-12-02_1.11.md`;
+17d122e: two adders on one bone piled up (now one shared record per bone, first adder per frame
+takes last frame's additions off), Lip Sync stuck silent on voices without mouth readouts, the
+upload dialog refused model/MIDI/SoundFont files, Avatar wording. Live re-check: chest steady, hand
+on the point.
+- Outside the branch: v1.9.0's release run failed only on macOS notarization (Apple agreement;
+  Create Release skipped, as before). Dependabot PR #16 (14 minor/patch bumps) fails one test:
+  `@mediapipe/tasks-*` 0.10.35 vs the WASM CDN pin 0.10.32 (the pin needs the same bump). It also
+  moves onnxruntime-common 1.24 → 1.31 and monaco 0.55 → 0.58: worth a look before merging.
+- An empty "Untitled Flow" (created 2026-12-02 01:12 UTC) appeared in the dev library; not made by
+  these checks as far as can be told, so left alone (51 flows now).
+
 ## 2026-12-01 (later still): 1.11 characters started (`release-1.11`, local, from release-1.10)
 
 - 9a917b4 **Avatar** + drop-in category **Characters** (parity 6.1; decision 15). `@hackbuild/avatar`
@@ -47,8 +61,8 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   `lookAtChain` (shares 0.15/0.35/0.5, `DEFAULT_LOOK_LIMITS`, Behind output). Reach: `solveTwoBone`
   on upper/lower/hand, point in avatar space (root.localToWorld) or a target object, pole down-back
   in the avatar's frame, Weight. `services/visual/poseLayer.ts` = Alive's take-off logic, shared by
-  all three. Chrome: hand within 3 cm of the point with Look At after it (Look At turns the chest:
-  tip says put Reach last), elbow below, head yaw −0.48 toward the point, 60 fps, no errors.
+  all three. Chrome: elbow below, head yaw −0.48 toward the point, 60 fps, no errors; the hand 3 cm
+  off was put down to frame order, but was the chest spinning (fixed next, 17d122e).
 - 383 nodes. Next: 6.2 Face → Avatar (camera: the maintainer answers the permission prompt, so its
   live check is theirs), 6.6 clips via retarget, 6.7 after the pose-solver spike, 6.8 examples
   ("Mirror Me", "Talking Head"). Before 1.11 ships: a cold review of the characters work.
