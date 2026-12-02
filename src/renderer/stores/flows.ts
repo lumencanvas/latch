@@ -5,7 +5,8 @@ import type { Node, Edge, XYPosition } from '@vue-flow/core'
 import type { Raw } from 'vue'
 import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
-import { useNodesStore, type NodeDefinition } from './nodes'
+import { useNodesStore, type NodeDefinition, type ControlDefinition } from './nodes'
+import { subflowDefault } from '@/utils/subflowDefault'
 import * as fileFormat from '@/services/fileFormat'
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
 import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
@@ -96,6 +97,25 @@ function isControlKey(key: string): boolean {
 const DYNAMIC_PORT_KEYS = new Set(['_dynamicInputs', '_dynamicOutputs', '_dynamicControls'])
 
 type DynPort = { id: string; type: string; label: string }
+
+/**
+ * Subflow node parameters (SUBFLOW_REBUILD_SPEC phase 6): a control on the instance for each
+ * Number, String or Boolean input port, keyed by the port's id, so each instance can set its own
+ * value when the port isn't wired (wire, then this, then the subflow's Default: expandGraph.ts).
+ * Left as it is, the subflow's Default applies.
+ */
+function subflowParamControls(sub: FlowState): ControlDefinition[] {
+  const out: ControlDefinition[] = []
+  for (const p of sub.subflowInputs) {
+    const portNode = sub.nodes.find((n) => n.data?.portId === p.id)
+    const def = subflowDefault(portNode?.data?.defaultValue, p.type)
+    const description = 'This Subflow node\'s own value when the port isn\'t wired; left as it is, the subflow\'s Default'
+    if (p.type === 'number') out.push({ id: p.id, type: 'number', label: p.name, default: typeof def === 'number' ? def : 0, description })
+    else if (p.type === 'boolean') out.push({ id: p.id, type: 'toggle', label: p.name, default: def === true, description })
+    else if (p.type === 'string') out.push({ id: p.id, type: 'text', label: p.name, default: typeof def === 'string' ? def : '', description })
+  }
+  return out
+}
 
 /**
  * Convert an in-memory `FlowState` (Vue Flow nodes/edges) into a v2 document:
@@ -525,7 +545,7 @@ export const useFlowsStore = defineStore('flows', {
           // The port nodes are what the ports come from (adding, renaming or deleting one inside).
           for (const n of f.nodes) {
             const t = n.data?.nodeType
-            if (t === 'subflow-input' || t === 'subflow-output') parts.push(`${f.id}:${n.id}:${t}:${String(n.data.portId ?? '')}:${String(n.data.portName ?? '')}:${String(n.data.portType ?? '')}`)
+            if (t === 'subflow-input' || t === 'subflow-output') parts.push(`${f.id}:${n.id}:${t}:${String(n.data.portId ?? '')}:${String(n.data.portName ?? '')}:${String(n.data.portType ?? '')}:${String(n.data.defaultValue ?? '')}`)
           }
         }
         for (const n of f.nodes) if (hostsSubflow(n.data?.nodeType)) parts.push(`${f.id}/${n.id}>${String(n.data?.subflowId ?? '')}`)
@@ -1316,8 +1336,13 @@ export const useFlowsStore = defineStore('flows', {
           const outs = node.data.nodeType === 'replicator'
             ? sub.subflowOutputs.map((p) => ({ id: p.id, type: 'any', label: `${p.name} (list)` }))
             : toPorts(sub.subflowOutputs)
-          if (JSON.stringify(node.data._dynamicInputs ?? []) !== JSON.stringify(ins) || JSON.stringify(node.data._dynamicOutputs ?? []) !== JSON.stringify(outs)) {
-            node.data = { ...node.data, _dynamicInputs: ins, _dynamicOutputs: outs }
+          const params = subflowParamControls(sub)
+          if (
+            JSON.stringify(node.data._dynamicInputs ?? []) !== JSON.stringify(ins) ||
+            JSON.stringify(node.data._dynamicOutputs ?? []) !== JSON.stringify(outs) ||
+            JSON.stringify(node.data._dynamicControls ?? []) !== JSON.stringify(params)
+          ) {
+            node.data = { ...node.data, _dynamicInputs: ins, _dynamicOutputs: outs, _dynamicControls: params }
             updated++
           }
           const inIds = new Set(ins.map((p) => p.id))

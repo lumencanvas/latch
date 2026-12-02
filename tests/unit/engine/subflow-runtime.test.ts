@@ -93,6 +93,39 @@ describe('subflow runtime', () => {
     expect(engine.getNodeOutputs('I')?.get('y')).toBe(42)
   })
 
+  it('each instance has its own value for an unwired port: wire, then the instance, then the Default', async () => {
+    flows['plus-one'].nodes[0] = node('in', 'subflow-input', { portId: 'x', portType: 'number', defaultValue: '41' })
+    engine.updateGraph(
+      [
+        node('I1', 'subflow', { subflowId: 'plus-one', x: 9 }), // its own value
+        node('I2', 'subflow', { subflowId: 'plus-one' }), // none set: the Default
+        node('I3', 'subflow', { subflowId: 'plus-one', x: 9 }), // its own value, but wired
+        node('c', 'constant', { value: 100 }),
+      ],
+      [edge('c', 'value', 'I3', 'x')],
+    )
+    await frames(1)
+    expect(engine.getNodeOutputs('I1')?.get('y')).toBe(10)
+    expect(engine.getNodeOutputs('I2')?.get('y')).toBe(42)
+    expect(engine.getNodeOutputs('I3')?.get('y')).toBe(101) // the wire wins
+    // Changing the value re-expands (the editor's graph watch) and takes effect.
+    engine.updateGraph([node('I1', 'subflow', { subflowId: 'plus-one', x: 20 })], [])
+    await frames(1)
+    expect(engine.getNodeOutputs('I1')?.get('y')).toBe(21)
+  })
+
+  it('instance values reach every Replicator copy and nested instances keep theirs', () => {
+    const rep = expandGraph([node('R', 'replicator', { subflowId: 'plus-one', count: 3, x: 7 })], [], (id) => flows[id])
+    const copies = rep.nodes.filter((n) => n.data?.nodeType === 'subflow-input')
+    expect(copies).toHaveLength(3)
+    expect(copies.every((n) => n.data?._instanceValue === 7)).toBe(true)
+    // A subflow holding an instance with its own value: that value stays with the inner instance.
+    flows.outer = subflow('outer', [node('A', 'subflow', { subflowId: 'plus-one', x: 3 })], [edge('A', 'y', 'out', 'value')])
+    const nested = expandGraph([node('O', 'subflow', { subflowId: 'outer' })], [], (id) => flows[id])
+    expect(nested.nodes.find((n) => n.id === 'O/A/in')?.data?._instanceValue).toBe(3)
+    expect(nested.nodes.find((n) => n.id === 'O/in')?.data?._instanceValue).toBeUndefined()
+  })
+
   it('two instances of a stateful subflow keep separate state', async () => {
     engine.updateGraph(
       [node('a', 'constant', { value: 10 }), node('b', 'constant', { value: 100 }), node('I1', 'subflow', { subflowId: 'smoother' }), node('I2', 'subflow', { subflowId: 'smoother' })],

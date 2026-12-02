@@ -94,6 +94,11 @@
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not
   work handed to a worker or the GPU.)
+- **Subflow parameters.** Each Number, Text or On/off input of a subflow is also a setting on every
+  Subflow node using it, so two copies can differ without wiring a Constant into each: the wire wins,
+  then the node's own value, then the subflow's Default. It changes live while playing. Any control
+  whose port is wired now steps aside on the node face, and the Properties panel shows a node's own
+  controls too (a Shader's uniforms).
 - **Filter response curves.** Filter shows the curve of its settings, and SVF Filter its four (low,
   high, band, notch), computed exactly as the Web Audio filter they run.
 - **Your subflows in the palette.** The Subflows section lists the subflows you've made, each with a

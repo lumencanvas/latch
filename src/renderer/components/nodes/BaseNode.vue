@@ -296,6 +296,9 @@ const hasInlineControls = computed(() => {
 const inlineControls = computed(() => {
   return controls.value.filter(c => {
     if (c.type === 'code') return false
+    // A control with an input port of the same id gives way to the wire (the wire wins in the
+    // executor), so it isn't shown while that port is wired: Subflow node parameters, Metalness…
+    if (wiredPorts.value.has(`in:${c.id}`)) return false
     const when = c.when ?? (c.visibleWhen ? { [c.visibleWhen.controlId]: c.visibleWhen.value } : undefined)
     return evaluateWhen(when, controlValues.value)
   })

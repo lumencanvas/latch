@@ -133,5 +133,21 @@ describe('subflow instances', () => {
     expect(engine.getNodeOutputs(out.id)?.get('result')).toBe(21)
     engine.stop()
   })
-})
 
+  it('number, text and on/off ports become the instance\'s own controls (phase 6); others don\'t', async () => {
+    const sub = flows.createSubflow('Params')
+    const num = flows.addSubflowInput(sub.id, 'Gain', 'number')!
+    const txt = flows.addSubflowInput(sub.id, 'Label', 'string')!
+    flows.addSubflowInput(sub.id, 'On', 'boolean')
+    flows.addSubflowInput(sub.id, 'Picture', 'texture')
+    // The subflow's Default for Gain is 2.5.
+    const gainNode = sub.nodes.find((n) => n.data?.portId === num.id)!
+    gainNode.data = { ...gainNode.data, defaultValue: '2.5' }
+    const inst = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: sub.id })!
+    flows.syncSubflowInstances()
+    const node = flows.activeFlow!.nodes.find((n) => n.id === inst.id)!
+    const ctl = node.data._dynamicControls as Array<{ id: string; type: string; label: string; default: unknown }>
+    expect(ctl.map((c) => [c.label, c.type, c.default])).toEqual([['Gain', 'number', 2.5], ['Label', 'text', ''], ['On', 'toggle', false]])
+    expect(ctl.map((c) => c.id)).toEqual([num.id, txt.id, expect.any(String)]) // keyed by the port, like the input
+  })
+})
