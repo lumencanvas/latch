@@ -97,7 +97,12 @@ function soundLabel(id: string): string {
 const styleChoice = (t: Track) => soundLabel(soundFor({ ...t, sound: '' }, styleOf(props.styleId)))
 
 const open = ref(new Set<string>())
-const isOpen = (t: Track) => !props.compact || open.value.has(t.id)
+// Details fold on both surfaces: in the panel every strip open made a five-track band ~60 rows long.
+const isOpen = (t: Track) => open.value.has(t.id)
+const allOpen = computed(() => props.modelValue.length > 0 && props.modelValue.every((t) => open.value.has(t.id)))
+function toggleAll() {
+  open.value = allOpen.value ? new Set() : new Set(props.modelValue.map((t) => t.id))
+}
 function toggleOpen(t: Track) {
   const s = new Set(open.value)
   if (s.has(t.id)) s.delete(t.id)
@@ -159,6 +164,15 @@ const name = (t: Track) => trackName(props.modelValue, t)
     >
       The band comes from the Tracks input; unwire it to edit these.
     </p>
+    <button
+      v-if="!compact && modelValue.length"
+      type="button"
+      class="toggle-all"
+      :aria-expanded="allOpen"
+      @click="toggleAll"
+    >
+      {{ allOpen ? 'Hide all details' : 'Show all details' }}
+    </button>
     <fieldset
       class="strips"
       :disabled="wired"
@@ -191,6 +205,54 @@ const name = (t: Track) => trackName(props.modelValue, t)
               {{ r.label }}
             </option>
           </select>
+          <button
+            type="button"
+            class="ms"
+            :class="{ lit: t.mute }"
+            :aria-pressed="t.mute"
+            :aria-label="`Mute ${name(t)}`"
+            title="Mute"
+            @click="patch(t, { mute: !t.mute })"
+          >
+            M
+          </button>
+          <button
+            type="button"
+            class="ms solo"
+            :class="{ lit: t.solo }"
+            :aria-pressed="t.solo"
+            :aria-label="`Solo ${name(t)}`"
+            title="Solo"
+            @click="patch(t, { solo: !t.solo })"
+          >
+            S
+          </button>
+          <button
+            type="button"
+            class="more"
+            :aria-expanded="isOpen(t)"
+            :aria-label="`More for ${name(t)}`"
+            title="Pan, octave, density, reverb"
+            @click="toggleOpen(t)"
+          >
+            {{ isOpen(t) ? '▾' : '▸' }}
+          </button>
+          <button
+            type="button"
+            class="remove"
+            :disabled="modelValue.length <= 1"
+            :aria-label="`Remove ${name(t)}`"
+            title="Remove track"
+            @click="remove(t)"
+          >
+            ×
+          </button>
+        </div>
+        <!-- The instrument: always in the panel; on the node, in the strip's details (its names are long). -->
+        <div
+          v-if="!compact || isOpen(t)"
+          class="sound-row"
+        >
           <select
             class="sound"
             :value="t.sound"
@@ -234,49 +296,6 @@ const name = (t: Track) => trackName(props.modelValue, t)
               </optgroup>
             </template>
           </select>
-          <button
-            type="button"
-            class="ms"
-            :class="{ lit: t.mute }"
-            :aria-pressed="t.mute"
-            :aria-label="`Mute ${name(t)}`"
-            title="Mute"
-            @click="patch(t, { mute: !t.mute })"
-          >
-            M
-          </button>
-          <button
-            type="button"
-            class="ms solo"
-            :class="{ lit: t.solo }"
-            :aria-pressed="t.solo"
-            :aria-label="`Solo ${name(t)}`"
-            title="Solo"
-            @click="patch(t, { solo: !t.solo })"
-          >
-            S
-          </button>
-          <button
-            v-if="compact"
-            type="button"
-            class="more"
-            :aria-expanded="isOpen(t)"
-            :aria-label="`More for ${name(t)}`"
-            title="Pan, octave, density, reverb"
-            @click="toggleOpen(t)"
-          >
-            {{ isOpen(t) ? '▾' : '▸' }}
-          </button>
-          <button
-            type="button"
-            class="remove"
-            :disabled="modelValue.length <= 1"
-            :aria-label="`Remove ${name(t)}`"
-            title="Remove track"
-            @click="remove(t)"
-          >
-            ×
-          </button>
         </div>
         <div
           v-if="t.hits > 0"
@@ -300,7 +319,7 @@ const name = (t: Track) => trackName(props.modelValue, t)
             :aria-label="`${name(t)} level`"
             @input="patch(t, { level: num($event) })"
           >
-          <output>{{ Math.round(t.level * 100) }}</output>
+          <output>{{ t.level.toFixed(2) }}</output>
         </label>
         <div
           v-if="isOpen(t)"
@@ -311,7 +330,7 @@ const name = (t: Track) => trackName(props.modelValue, t)
             role="group"
             :aria-label="`${name(t)} rhythm`"
           >
-            <span>{{ t.role === 'drums' ? 'Hat hits' : 'Hits' }}</span>
+            <span>{{ t.role === 'drums' ? 'Hats' : 'Hits' }}</span>
             <button
               type="button"
               :aria-label="`Fewer hits for ${name(t)}`"
@@ -320,7 +339,7 @@ const name = (t: Track) => trackName(props.modelValue, t)
             >
               −
             </button>
-            <output :title="t.hits ? 'Hits spread evenly over the bar' : 'The song\'s own rhythm'">{{ t.hits || 'Song' }}</output>
+            <output :title="t.hits ? 'Hits spread evenly over the bar' : 'The song\'s own rhythm'">{{ t.hits || 'auto' }}</output>
             <button
               type="button"
               :aria-label="`More hits for ${name(t)}`"
@@ -556,15 +575,21 @@ select {
   flex-wrap: wrap;
 }
 
+.sound-row .sound {
+  width: 100%;
+  min-width: 0;
+}
+
+.toggle-all {
+  align-self: flex-end;
+  margin-bottom: var(--space-1);
+}
+
 .tracks:not(.compact) .role {
   flex: 1 1 auto;
   width: auto;
 }
 
-.tracks:not(.compact) .sound {
-  order: 10;
-  flex: 1 1 100%;
-}
 
 button {
   flex: none;

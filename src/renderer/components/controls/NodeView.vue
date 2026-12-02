@@ -98,7 +98,8 @@ const rows = computed(() => {
 // nodes have it on every control; a `ui` node lost it when its panel became this view).
 const uiStore = useUIStore()
 function exposable(w: UIWidget): boolean {
-  return props.surface === 'panel' && !!props.nodeId && w.source !== 'output' && w.type !== 'button' && !!controlFor(w.bind)
+  // Values a Control Panel widget can hold (primitives and knobs), not editors of whole structures.
+  return props.surface === 'panel' && !!props.nodeId && w.source !== 'output' && (PRIMITIVES.has(w.type) || w.type === 'knob') && !!controlFor(w.bind)
 }
 function isExposed(w: UIWidget): boolean {
   return uiStore.isControlExposed(props.nodeId, w.bind)

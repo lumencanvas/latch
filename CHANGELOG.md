@@ -81,6 +81,10 @@
   hidden); shorter labels throughout. In Properties, controls of nodes with their own layout can be
   exposed to the Control Panel again.
 - The asset library's ROMs tab is now Files (models, motions, MIDI, LUTs and ROMs).
+- **Bellows Workstation, tidier.** New seed and Export WAV are buttons at the top. On the node each
+  track is one line (role, mute, solo, level), its instrument and settings under ▸; in Properties
+  the tracks fold the same way (Show all details opens them), instead of a sixty-row list. Hits read
+  "auto" when they follow the song, levels read alike (0.80, 1.00), and BPM says 0 follows the style.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

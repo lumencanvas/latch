@@ -294,6 +294,7 @@ describe('NodeView (Tier A interpreter)', () => {
     const w = mountView(ui, {}, 'panel')
     const buttons = w.findAll('.nv-expose')
     expect(buttons).toHaveLength(1) // not on the readout
+    expect(mountView({ rows: [{ widgets: [{ type: 'env', bind: 'amount' }] }] }, {}, 'panel').find('.nv-expose').exists()).toBe(false) // nor on an editor
     await buttons[0].trigger('click')
     const store = useUIStore()
     expect(store.isControlExposed('n1', 'amount')).toBe(true)
