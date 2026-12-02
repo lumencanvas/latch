@@ -6,6 +6,24 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (end): 1.10.0 shipped
+
+Maintainer: "check if its good, ship everything into main".
+- **One release, 1.10.0** (decision 16's precedent): what was planned as 1.10, 1.11, 1.12, the Vite 8
+  toolchain and 1.13 (G1), in that order on `release-1.10.0` (pushed). Checked first: gates on Vite 8
+  (441 files, 4,612 tests; a full run under load flaked 4 timing tests, all green alone and on a clean
+  rerun), `build:web`, and the production build in Chrome (`vite preview`): no console errors, a
+  30-node template plays, the AI worker segments an image.
+- PR #17 green (CI, all five Electron builds, Netlify preview on Node 24), squash-merged as 1341ace
+  "Release 1.10.0 (#17)" (tree identical), annotated tag `v1.10.0` pushed (release workflow running;
+  macOS notarization still needs Apple's agreement). latch.design served it within minutes: "All
+  Categories (394)", no console errors on a fresh load (read-only).
+- Local branches `release-1.10`…`release-1.13`, `toolchain-vite8*`, `spike-g1` are all in main now
+  (or superseded); kept, not deleted. Main checkout still on `release-1.12` (the dev server on :5173
+  runs Vite 5 there): `git switch main && git pull && npm ci` when convenient.
+- **Open (the maintainer's):** presets/scenes for subflow parameters; subflow agent tools; K1/kiosk;
+  G1 on Windows/Linux GPUs and the packaged app; Apple's developer agreement; Dependabot #16.
+
 ## 2026-12-04 (late night): "do whatever you think is best": 7.4, fixes, G1 into 1.13, Vite 8 rebased
 
 Decisions taken under the maintainer's delegation are roadmap §6 rows 23–27; nothing pushed, merged
