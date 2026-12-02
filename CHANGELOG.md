@@ -94,6 +94,11 @@
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not
   work handed to a worker or the GPU.)
+- **Colours you can wire, an LFO phase, and quieter audio.** Material 3D takes Color, Emissive and
+  Emissive Intensity from wires, and the four lights take Color (from Color, Color Ramp or a hex
+  string). LFO gains a Phase output (0–1 through the cycle). Gain says it multiplies (×, a 0–4
+  slider), since Volume elsewhere is in dB. Text to Speech's Kokoro volume, Mixer's master and Video
+  Player's routed volume are written only when they change, and a test keeps every node to that.
 - **Caption Image and Vision-Language-Action on your endpoint.** Both gain an Engine: On this device
   (as before) or Your endpoint, which sends the picture to an AI Endpoint connection's vision model
   (Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama), one request at a time.

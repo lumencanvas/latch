@@ -2071,7 +2071,7 @@ Adjust audio volume
 
 ### Info
 
-Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain.
+Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain. Gain is a multiplier, so an envelope or LFO wired into it shapes the sound directly; the Volume controls on players and oscillators are in decibels instead.
 
 **Tips:**
 - Connect an envelope output to the gain input for amplitude modulation.
@@ -2093,7 +2093,7 @@ Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audi
 | Port | Type | Description |
 |------|------|-------------|
 | `audio` | `audio` | Audio |
-| `gain` | `number` | Gain |
+| `gain` | `number` | Gain (×): Times the signal: 1 unchanged, 0.5 half, 0 silent |
 
 ### Outputs
 
@@ -2105,7 +2105,7 @@ Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audi
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `gain` | `number` | `1` |  | Gain |
+| `gain` | `slider` | `1` | 0 – 4, step 0.01 | Gain (×): Times the signal, not decibels (Volume on players and oscillators is in dB): 1 unchanged, 0.5 half, 2 double, 0 silent |
 
 <!-- notes: gain -->
 ### Implementation

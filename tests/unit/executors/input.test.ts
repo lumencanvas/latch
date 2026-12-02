@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { lfoExecutor, lfoPhase } from '@/registry/timing/lfo/node'
 import {
   constantExecutor,
   sliderExecutor,
@@ -8,7 +9,6 @@ import {
   xyPadExecutor,
   keyboardExecutor,
   timeExecutor,
-  lfoExecutor,
   triggerExecutor,
 } from '@/engine/executors/input'
 
@@ -23,7 +23,15 @@ function ctx(
     totalTime: opts.totalTime ?? 0,
     deltaTime: opts.deltaTime ?? 0.016,
     frameCount: opts.frameCount ?? 0,
+    num: (id: string, d: number) => (typeof controls[id] === 'number' ? (controls[id] as number) : d),
+    trig: (id: string) => controls[id] === true,
   } as unknown as ExecutionContext
+}
+
+/** The LFO as first seen at `totalTime` (its phase starts from the global clock, then integrates). */
+const lfoAt = (controls: Record<string, unknown>, opts: { totalTime?: number }) => {
+  lfoPhase.delete('in-test')
+  return lfoExecutor(ctx(controls, opts))
 }
 
 describe('input value sources — passthrough + defaults', () => {
@@ -71,30 +79,40 @@ describe('knob / xy-pad — normalized→range mapping', () => {
 describe('lfoExecutor — waveform generation', () => {
   // phase = totalTime * frequency * 2π. At freq 1: t=0 → 0, t=0.25 → π/2, t=0.5 → π, t=0.75 → 3π/2.
   it('sine follows sin(phase)', () => {
-    expect(lfoExecutor(ctx({ waveform: 'sine' }, { totalTime: 0 })).get('value') as number).toBeCloseTo(0, 6)
-    expect(lfoExecutor(ctx({ waveform: 'sine' }, { totalTime: 0.25 })).get('value') as number).toBeCloseTo(1, 6)
-    expect(lfoExecutor(ctx({ waveform: 'sine' }, { totalTime: 0.75 })).get('value') as number).toBeCloseTo(-1, 6)
+    expect(lfoAt({ waveform: 'sine' }, { totalTime: 0 }).get('value') as number).toBeCloseTo(0, 6)
+    expect(lfoAt({ waveform: 'sine' }, { totalTime: 0.25 }).get('value') as number).toBeCloseTo(1, 6)
+    expect(lfoAt({ waveform: 'sine' }, { totalTime: 0.75 }).get('value') as number).toBeCloseTo(-1, 6)
   })
 
   it('square is ±1 around the sine zero crossing', () => {
-    expect(lfoExecutor(ctx({ waveform: 'square' }, { totalTime: 0.25 })).get('value')).toBe(1)
-    expect(lfoExecutor(ctx({ waveform: 'square' }, { totalTime: 0.75 })).get('value')).toBe(-1)
+    expect(lfoAt({ waveform: 'square' }, { totalTime: 0.25 }).get('value')).toBe(1)
+    expect(lfoAt({ waveform: 'square' }, { totalTime: 0.75 }).get('value')).toBe(-1)
   })
 
   it('sawtooth ramps -1..1 over each period', () => {
-    expect(lfoExecutor(ctx({ waveform: 'sawtooth' }, { totalTime: 0 })).get('value')).toBe(-1)
-    expect(lfoExecutor(ctx({ waveform: 'sawtooth' }, { totalTime: 0.5 })).get('value') as number).toBeCloseTo(0, 6)
+    expect(lfoAt({ waveform: 'sawtooth' }, { totalTime: 0 }).get('value')).toBe(-1)
+    expect(lfoAt({ waveform: 'sawtooth' }, { totalTime: 0.5 }).get('value') as number).toBeCloseTo(0, 6)
   })
 
   it('triangle peaks at the sine peak', () => {
-    expect(lfoExecutor(ctx({ waveform: 'triangle' }, { totalTime: 0 })).get('value') as number).toBeCloseTo(0, 6)
-    expect(lfoExecutor(ctx({ waveform: 'triangle' }, { totalTime: 0.25 })).get('value') as number).toBeCloseTo(1, 6)
+    expect(lfoAt({ waveform: 'triangle' }, { totalTime: 0 }).get('value') as number).toBeCloseTo(0, 6)
+    expect(lfoAt({ waveform: 'triangle' }, { totalTime: 0.25 }).get('value') as number).toBeCloseTo(1, 6)
   })
 
   it('applies amplitude and offset: value*amp + offset', () => {
     // sine at t=0.25 (freq 1) = 1 → 1*3 + 10 = 13
-    const v = lfoExecutor(ctx({ waveform: 'sine', amplitude: 3, offset: 10 }, { totalTime: 0.25 })).get('value') as number
+    const v = lfoAt({ waveform: 'sine', amplitude: 3, offset: 10 }, { totalTime: 0.25 }).get('value') as number
     expect(v).toBeCloseTo(13, 6)
+  })
+
+  it('Phase follows the cycle, with the Phase offset; Reset starts it again', () => {
+    expect(lfoAt({ waveform: 'sine' }, { totalTime: 0.25 }).get('phase') as number).toBeCloseTo(0.25, 6)
+    expect(lfoAt({ waveform: 'sine', phase: 0.5 }, { totalTime: 0.25 }).get('phase') as number).toBeCloseTo(0.75, 6)
+    lfoPhase.delete('in-test')
+    lfoExecutor(ctx({ frequency: 2 }, { totalTime: 0.1 })) // seeded at 0.2
+    const next = lfoExecutor(ctx({ frequency: 2 }, { totalTime: 0.11 }))
+    expect(next.get('phase') as number).toBeCloseTo(0.2 + 0.016 * 2, 6) // integrated from deltaTime
+    expect(lfoExecutor(ctx({ frequency: 2, reset: true }, { totalTime: 0.2 })).get('phase')).toBe(0)
   })
 })
 

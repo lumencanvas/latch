@@ -505,6 +505,7 @@ Generates a continuous oscillating value (offset ± amplitude) at a given freque
 | Port | Type | Description |
 |------|------|-------------|
 | `value` | `number` | Value |
+| `phase` | `number` | Phase: 0–1 through the cycle (Phase offset included): drive other things in step |
 
 ### Controls
 

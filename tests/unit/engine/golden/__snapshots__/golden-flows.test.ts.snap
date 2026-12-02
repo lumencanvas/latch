@@ -114,6 +114,7 @@ exports[`golden flows (current engine behavior) > lfo-driven flow oscillates det
       "value": 2,
     },
     "lfo": {
+      "phase": 0.032,
       "value": 1.9971,
     },
     "mul": {
@@ -125,6 +126,7 @@ exports[`golden flows (current engine behavior) > lfo-driven flow oscillates det
       "value": 2,
     },
     "lfo": {
+      "phase": 0.064,
       "value": 3.913737,
     },
     "mul": {
@@ -136,6 +138,7 @@ exports[`golden flows (current engine behavior) > lfo-driven flow oscillates det
       "value": 2,
     },
     "lfo": {
+      "phase": 0.096,
       "value": 5.672689,
     },
     "mul": {
@@ -147,6 +150,7 @@ exports[`golden flows (current engine behavior) > lfo-driven flow oscillates det
       "value": 2,
     },
     "lfo": {
+      "phase": 0.128,
       "value": 7.20309,
     },
     "mul": {
@@ -158,6 +162,7 @@ exports[`golden flows (current engine behavior) > lfo-driven flow oscillates det
       "value": 2,
     },
     "lfo": {
+      "phase": 0.16,
       "value": 8.443279,
     },
     "mul": {
@@ -169,6 +174,7 @@ exports[`golden flows (current engine behavior) > lfo-driven flow oscillates det
       "value": 2,
     },
     "lfo": {
+      "phase": 0.192,
       "value": 9.343289,
     },
     "mul": {

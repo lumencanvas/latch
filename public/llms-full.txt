@@ -2018,6 +2018,7 @@ Generates a continuous oscillating value (offset ± amplitude) at a given freque
   - `reset` trigger
 - Outputs:
   - `value` number
+  - `phase` number: 0–1 through the cycle (Phase offset included): drive other things in step
 - Controls:
   - `frequency` (number; default `1`)
   - `amplitude` (number; default `1`)
@@ -4384,15 +4385,15 @@ A standard biquad filter that removes or emphasizes frequencies in the audio sig
 
 ### `gain` (Gain)
 
-Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain.
+Multiplies the audio signal amplitude by a gain factor. A value of 1 passes audio unchanged, values below 1 attenuate, and values above 1 amplify. This is the primary volume control node in any audio chain. Gain is a multiplier, so an envelope or LFO wired into it shapes the sound directly; the Volume controls on players and oscillators are in decibels instead.
 
 - Inputs:
   - `audio` audio
-  - `gain` number
+  - `gain` number: Times the signal: 1 unchanged, 0.5 half, 0 silent
 - Outputs:
   - `audio` audio
 - Controls:
-  - `gain` (number; default `1`)
+  - `gain` (slider; default `1`; 0 to 4): Times the signal, not decibels (Volume on players and oscillators is in dB): 1 unchanged, 0.5 half, 2 double, 0 silent
 - Tips:
   - Connect an envelope output to the gain input for amplitude modulation.
   - Place a gain node right before audio output as a master volume control.
@@ -7684,6 +7685,7 @@ Adds a base layer of uniform light that illuminates all objects equally regardle
 
 - Inputs:
   - `intensity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
 - Outputs:
   - `light` light3d
   - `object` object3d
@@ -7854,6 +7856,7 @@ Emits parallel light rays from a given direction, simulating a distant source li
 
 - Inputs:
   - `intensity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
   - `posX` number
   - `posY` number
   - `posZ` number
@@ -8070,6 +8073,9 @@ Creates a PBR (physically based rendering) material that controls how surfaces l
   - `metalness` number
   - `roughness` number
   - `opacity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
+  - `emissive` data: The glow colour, as Color
+  - `emissiveIntensity` number
 - Outputs:
   - `material` material3d
 - Controls:
@@ -8173,6 +8179,7 @@ Emits light equally in all directions from a single point in space, similar to a
 
 - Inputs:
   - `intensity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
   - `posX` number
   - `posY` number
   - `posZ` number
@@ -8317,6 +8324,7 @@ Projects a cone of light from a point toward a target, like a stage spotlight or
 
 - Inputs:
   - `intensity` number
+  - `color` data: A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"
   - `posX` number
   - `posY` number
   - `posZ` number

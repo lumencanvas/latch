@@ -7,6 +7,7 @@ import { risingEdge } from '@/engine/trigger'
 import * as Tone from 'tone'
 import { defineNodeState } from '@/engine/nodeState'
 import { audioManager } from '@/services/audio/AudioManager'
+import { setParam } from '@/registry/audio/shared'
 
 const definition: NodeDefinition = {
   id: 'video-player',
@@ -192,7 +193,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   if (route) {
     if (video.volume !== 1) video.volume = 1
     video.muted = false
-    if (Math.abs(route.gain.gain.value - volume) > 0.001) route.gain.gain.value = volume
+    setParam(route.gain.gain, volume)
   } else {
     if (Math.abs(video.volume - volume) > 0.01) video.volume = volume
     video.muted = volume === 0

@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
-import { nodeMaterials, convertToThreeTexture } from '../shared'
+import { nodeMaterials, convertToThreeTexture, wiredColorHex } from '../shared'
 
 const definition: NodeDefinition = {
   id: 'material-3d',
@@ -20,6 +20,9 @@ const definition: NodeDefinition = {
     { id: 'metalness', type: 'number', label: 'Metalness' },
     { id: 'roughness', type: 'number', label: 'Roughness' },
     { id: 'opacity', type: 'number', label: 'Opacity' },
+    { id: 'color', type: 'data', label: 'Color', description: 'A colour from Color or Color Ramp ([r, g, b] 0–1), or "#rrggbb"' },
+    { id: 'emissive', type: 'data', label: 'Emissive', description: 'The glow colour, as Color' },
+    { id: 'emissiveIntensity', type: 'number', label: 'Emissive Intensity' },
   ],
   outputs: [
     { id: 'material', type: 'material3d', label: 'Material' },
@@ -111,14 +114,15 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const renderer = getThreeRenderer()
 
   const materialType = (ctx.controls.get('type') as 'standard' | 'basic' | 'phong' | 'physical') ?? 'standard'
-  const colorHex = (ctx.controls.get('color') as string) ?? '#808080'
+  const colorHex = wiredColorHex(ctx.inputs.get('color')) ?? (ctx.controls.get('color') as string) ?? '#808080'
   const metalness = (ctx.inputs.get('metalness') as number) ?? (ctx.controls.get('metalness') as number) ?? 0
   const roughness = (ctx.inputs.get('roughness') as number) ?? (ctx.controls.get('roughness') as number) ?? 0.5
   const opacity = (ctx.inputs.get('opacity') as number) ?? (ctx.controls.get('opacity') as number) ?? 1
   const wireframe = (ctx.controls.get('wireframe') as boolean) ?? false
   const side = (ctx.controls.get('side') as 'front' | 'back' | 'double') ?? 'front'
-  const emissiveHex = (ctx.controls.get('emissive') as string) ?? '#000000'
-  const emissiveIntensity = (ctx.controls.get('emissiveIntensity') as number) ?? 0
+  const emissiveHex = wiredColorHex(ctx.inputs.get('emissive')) ?? (ctx.controls.get('emissive') as string) ?? '#000000'
+  const wiredGlow = ctx.inputs.get('emissiveIntensity')
+  const emissiveIntensity = typeof wiredGlow === 'number' ? wiredGlow : ((ctx.controls.get('emissiveIntensity') as number) ?? 0)
 
   // Get texture inputs - convert from pipeline textures (WebGLTexture, HTMLVideoElement) to THREE.Texture
   const colorMapInput = ctx.inputs.get('colorMap')

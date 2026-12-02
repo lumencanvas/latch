@@ -4,6 +4,7 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { textToSpeechService } from '@/services/ai/TextToSpeechService'
 import { KOKORO_NOTICE, KOKORO_VOICES, agreeToKokoro, kokoroAgreed } from '@/services/ai/kokoro'
 import { isNodeDisposed, hasTriggerValue, ttsState } from '../shared'
+import { setParam } from '@/registry/audio/shared'
 import { kokoroFor, kokoroStates } from './kokoroVoice'
 import { press, takePress } from '@/engine/nodePresses'
 
@@ -118,7 +119,7 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
       return outputs
     }
     const ks = kokoroFor(ctx.nodeId, (ctx.controls.get('kokoroVoice') as string) || 'af_heart', rate)
-    ks.out.gain.value = volume
+    setParam(ks.out.gain, volume) // only on a change: each write reschedules the param (D5)
     if (stopped) ks.speaker.stop()
     if (shouldSpeak && !stopped) {
       ks.speaker.stop()
