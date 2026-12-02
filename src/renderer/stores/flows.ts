@@ -6,7 +6,7 @@ import type { Raw } from 'vue'
 import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
 import { useNodesStore, type NodeDefinition, type ControlDefinition } from './nodes'
-import { subflowDefault } from '@/utils/subflowDefault'
+import { subflowDefault, PARAM_PORT_TYPES } from '@/utils/subflowDefault'
 import * as fileFormat from '@/services/fileFormat'
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
 import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
@@ -109,8 +109,10 @@ function subflowParamControls(sub: FlowState): ControlDefinition[] {
   for (const p of sub.subflowInputs) {
     const portNode = sub.nodes.find((n) => n.data?.portId === p.id)
     const def = subflowDefault(portNode?.data?.defaultValue, p.type)
-    const description = 'This Subflow node\'s own value when the port isn\'t wired; left as it is, the subflow\'s Default'
-    if (p.type === 'number') out.push({ id: p.id, type: 'number', label: p.name, default: typeof def === 'number' ? def : 0, description })
+    const description = 'This Subflow node\'s own value when the port isn\'t wired; left empty, the subflow\'s Default'
+    if (!PARAM_PORT_TYPES.has(p.type)) continue
+    // No Default: the control starts empty (the inner node keeps its own setting), not at a 0 it doesn't use.
+    if (p.type === 'number') out.push({ id: p.id, type: 'number', label: p.name, default: typeof def === 'number' ? def : undefined, description, ...(typeof def === 'number' ? {} : { props: { placeholder: 'inner node\'s own' } }) })
     else if (p.type === 'boolean') out.push({ id: p.id, type: 'toggle', label: p.name, default: def === true, description })
     else if (p.type === 'string') out.push({ id: p.id, type: 'text', label: p.name, default: typeof def === 'string' ? def : '', description })
   }
@@ -1660,6 +1662,32 @@ export const useFlowsStore = defineStore('flows', {
               targetHandle: internalEdge.targetHandle,
             })
           }
+        }
+      }
+
+      // An unwired input gave the inner nodes the instance's own value, else the subflow's Default:
+      // unpacked, a Constant (or Textbox for text) gives it to them, so the flow computes the same.
+      for (const port of subflow.subflowInputs) {
+        if (incomingEdges.some((e) => e.targetHandle === port.id)) continue
+        const portNode = subflow.nodes.find((n) => n.id === port.nodeId)
+        const own = PARAM_PORT_TYPES.has(port.type) ? instanceNode.data?.[port.id] : undefined
+        const value = own !== undefined && own !== null && own !== '' ? own : subflowDefault(portNode?.data?.defaultValue, port.type)
+        if (value === undefined) continue
+        const targets = subflow.edges
+          .filter((e) => e.source === port.nodeId)
+          .map((e) => [nodeIdMap.get(e.target), e.targetHandle] as const)
+          .filter((t): t is readonly [string, string | null | undefined] => !!t[0])
+        if (!targets.length) continue
+        const text = typeof value === 'string'
+        if (!text && typeof value !== 'number' && typeof value !== 'boolean') continue
+        const position = { x: instanceNode.position.x - 260, y: instanceNode.position.y + 80 * subflow.subflowInputs.indexOf(port) }
+        const source = text
+          ? this.addNode('textbox', position, { label: port.name, text: value })
+          : this.addNode('constant', position, { label: port.name, value: typeof value === 'boolean' ? (value ? 1 : 0) : value })
+        if (!source) continue
+        newNodeIds.push(source.id)
+        for (const [target, handle] of targets) {
+          flow.edges.push({ id: nanoid(), source: source.id, sourceHandle: text ? 'text' : 'value', target, targetHandle: handle ?? undefined })
         }
       }
 

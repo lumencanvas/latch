@@ -95,6 +95,7 @@ describe('subflow runtime', () => {
 
   it('each instance has its own value for an unwired port: wire, then the instance, then the Default', async () => {
     flows['plus-one'].nodes[0] = node('in', 'subflow-input', { portId: 'x', portType: 'number', defaultValue: '41' })
+    flows['plus-one'].subflowInputs = [{ id: 'x', nodeId: 'in', type: 'number' } as never]
     engine.updateGraph(
       [
         node('I1', 'subflow', { subflowId: 'plus-one', x: 9 }), // its own value
@@ -114,13 +115,24 @@ describe('subflow runtime', () => {
     expect(engine.getNodeOutputs('I1')?.get('y')).toBe(21)
   })
 
+  it('a value left from when the port had another type isn\'t used (no control shows it)', () => {
+    const typed = (type: string): SubflowSource => ({ ...flows['plus-one'], subflowInputs: [{ id: 'x', nodeId: 'in', type } as never] })
+    const run = (type: string) => expandGraph([node('I', 'subflow', { subflowId: 's', x: 5 })], [], () => typed(type)).nodes.find((n) => n.id === 'I/in')?.data?._instanceValue
+    expect(run('number')).toBe(5)
+    expect(run('texture')).toBeUndefined()
+    expect(run('trigger')).toBeUndefined()
+    expect(run('any')).toBeUndefined()
+  })
+
   it('instance values reach every Replicator copy and nested instances keep theirs', () => {
+    flows['plus-one'].subflowInputs = [{ id: 'x', nodeId: 'in', type: 'number' } as never]
     const rep = expandGraph([node('R', 'replicator', { subflowId: 'plus-one', count: 3, x: 7 })], [], (id) => flows[id])
     const copies = rep.nodes.filter((n) => n.data?.nodeType === 'subflow-input')
     expect(copies).toHaveLength(3)
     expect(copies.every((n) => n.data?._instanceValue === 7)).toBe(true)
     // A subflow holding an instance with its own value: that value stays with the inner instance.
     flows.outer = subflow('outer', [node('A', 'subflow', { subflowId: 'plus-one', x: 3 })], [edge('A', 'y', 'out', 'value')])
+    flows.outer.subflowInputs = [{ id: 'x', nodeId: 'in', type: 'number' } as never]
     const nested = expandGraph([node('O', 'subflow', { subflowId: 'outer' })], [], (id) => flows[id])
     expect(nested.nodes.find((n) => n.id === 'O/A/in')?.data?._instanceValue).toBe(3)
     expect(nested.nodes.find((n) => n.id === 'O/in')?.data?._instanceValue).toBeUndefined()

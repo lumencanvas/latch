@@ -94,6 +94,13 @@
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not
   work handed to a worker or the GPU.)
+- **Fixes from the 1.12 review.** A colour wired from Color past 1 (an LFO on a channel) saturates
+  instead of turning near-black. Unpacking a Subflow node keeps what its unwired ports gave (a
+  Constant or Textbox with the node's value, or the subflow's Default). A subflow parameter left from
+  when its port had another type isn't used. A parameter with no Default starts empty. An emptied
+  number field now goes back to the control's default (it used to set 0). The palette no longer offers
+  a subflow that contains the one you're in. Gain is a 0–4 slider, so a MIDI knob or key bound to it
+  now sweeps 0–4 (it swept 0–127).
 - **See what an AI agent changed.** Nodes an agent adds or changes glow for a few seconds; the
   robot menu's Activity has Show, which pans to them. Undo keeps 100 steps while agents may edit.
 - **Subflow parameters.** Each Number, Text or On/off input of a subflow is also a setting on every

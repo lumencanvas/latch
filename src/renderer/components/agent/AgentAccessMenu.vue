@@ -31,6 +31,8 @@ const toolCount = computed(() => {
   return agent.mode === 'read' ? all.filter((t) => t.tier === 'read').length : all.length
 })
 const recent = computed(() => agent.audit.slice(-8).reverse())
+// A mode restored from this tab's session keeps its undo depth too.
+onMounted(() => agent.applyHistoryDepth())
 
 /** The nodes a call made or changed that are still in the open flow (Show pans to the first). */
 function shownNodes(e: { nodeIds?: string[]; flowId?: string }): string[] {

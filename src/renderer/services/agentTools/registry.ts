@@ -116,9 +116,13 @@ function normalize(raw: unknown): ToolResult {
   return result
 }
 
-/** A node's data and position as one string per node id. */
-function nodeFingerprints(nodes: ReadonlyArray<{ id: string; data?: unknown; position?: unknown }>): Map<string, string> {
-  return new Map(nodes.map((n) => [n.id, JSON.stringify([n.data ?? null, n.position ?? null])]))
+/** A node's data (less its embedded definition, which never changes) and position, one string per id. */
+function nodeFingerprints(nodes: ReadonlyArray<{ id: string; data?: Record<string, unknown>; position?: unknown }>): Map<string, string> {
+  return new Map(nodes.map((n) => {
+    const { definition: _def, ...data } = n.data ?? {}
+    void _def
+    return [n.id, JSON.stringify([data, n.position ?? null])]
+  }))
 }
 
 export class AgentToolRegistry {
@@ -239,7 +243,7 @@ export class AgentToolRegistry {
     this.lastTouched = null
     // Each node as it was (data and place), to find what the call created or changed: they glow on
     // the canvas and the activity entry can show them (WebMCP phase 4, visual attribution).
-    const before = mutating && flows.activeFlow ? nodeFingerprints(flows.activeFlow.nodes) : null
+    let before: Map<string, string> | null = null
     const beforeFlowId = flows.activeFlow?.id
     let checkpoint: { flowId: string; snap: ReturnType<typeof createSnapshot> } | null = null
     if (mutating) {
@@ -248,6 +252,8 @@ export class AgentToolRegistry {
       const flow = flows.activeFlow
       if (flow && tool.tier === 'edit' && tool.touchesGraph !== false) {
         if (flow.nodes.length > MAX_FLOW_NODES) throw new ToolError(`This flow has over ${MAX_FLOW_NODES} nodes; agents can't edit it.`)
+        // Only graph edits: a run-tier call (Play) lets the engine write to nodes, which isn't the agent's.
+        before = nodeFingerprints(flow.nodes)
         // Snapshot now, keep it only if the call changes the flow (see below).
         if (!agent.hasCheckpoint(flow.id)) checkpoint = { flowId: flow.id, snap: createSnapshot(flow.nodes, flow.edges) }
       }

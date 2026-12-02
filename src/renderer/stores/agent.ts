@@ -56,6 +56,8 @@ interface AgentState {
 }
 
 let nextAuditId = 1
+/** Each node's latest glow (a newer touch outlives an older timer). */
+const glowGen = new Map<string, number>()
 
 export const useAgentStore = defineStore('agent', {
   state: (): AgentState => ({
@@ -83,7 +85,7 @@ export const useAgentStore = defineStore('agent', {
       if (!MODES.includes(mode)) return
       this.mode = mode
       writeSession(MODE_KEY, mode === 'off' ? null : mode)
-      useHistoryStore().maxHistorySize = mode === 'edit' || mode === 'ask' ? HISTORY_STEPS.agentSession : HISTORY_STEPS.person
+      this.applyHistoryDepth()
       if (mode === 'off') {
         this.endSession()
       }
@@ -111,11 +113,31 @@ export const useAgentStore = defineStore('agent', {
       this.changeCount++
     },
 
-    /** Make nodes glow for a moment: an agent just created or changed them. */
+    /** Undo depth for the mode (also for a mode restored after a reload: the agent menu calls it on mount). */
+    applyHistoryDepth() {
+      useHistoryStore().maxHistorySize = this.mode === 'edit' || this.mode === 'ask' ? HISTORY_STEPS.agentSession : HISTORY_STEPS.person
+    },
+
+    /**
+     * Make nodes glow for a moment: an agent just created or changed them (or Show). Touched again,
+     * a node glows afresh: its class comes off for a frame so the animation restarts, and only its
+     * latest timer ends it.
+     */
     markTouched(nodeIds: readonly string[]) {
-      for (const id of nodeIds) this.touched.add(id)
       const ids = [...nodeIds]
-      setTimeout(() => { for (const id of ids) this.touched.delete(id) }, TOUCH_GLOW_MS)
+      for (const id of ids) {
+        this.touched.delete(id)
+        const gen = (glowGen.get(id) ?? 0) + 1
+        glowGen.set(id, gen)
+        setTimeout(() => {
+          if (glowGen.get(id) !== gen) return
+          this.touched.delete(id)
+          glowGen.delete(id)
+        }, TOUCH_GLOW_MS)
+      }
+      const add = () => { for (const id of ids) this.touched.add(id) }
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(add)
+      else add()
     },
 
     /** Keep the first pre-agent snapshot of a flow (later ones would lose the person's version). */

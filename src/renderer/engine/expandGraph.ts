@@ -24,6 +24,7 @@
  *
  * Pure: runs when the graph changes, never per frame; the same input gives the same output.
  */
+import { PARAM_PORT_TYPES } from '@/utils/subflowDefault'
 import type { Node, Edge } from '@vue-flow/core'
 
 export const SUBFLOW_INSTANCE_TYPE = 'subflow'
@@ -94,7 +95,10 @@ function expandError(subflowId: unknown, flow: SubflowSource | undefined, path: 
  */
 function instanceValues(n: Node, flow: { subflowInputs?: unknown }): Map<string, unknown> {
   const out = new Map<string, unknown>()
+  const types = new Map((Array.isArray(flow.subflowInputs) ? flow.subflowInputs : []).map((p: { id?: unknown; type?: unknown }) => [p?.id, p?.type]))
   for (const p of goodPorts(flow.subflowInputs)) {
+    // Only ports that have the control: a value left from when the port had another type isn't used.
+    if (!PARAM_PORT_TYPES.has(String(types.get(p.id) ?? ''))) continue
     const v = n.data?.[p.id]
     if (v !== undefined && v !== null && v !== '') out.set(p.nodeId, v)
   }

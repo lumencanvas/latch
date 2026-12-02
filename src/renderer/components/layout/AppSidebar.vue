@@ -12,6 +12,7 @@ import MappingsPanel from '@/components/controls/MappingsPanel.vue'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowsStore, type FlowState } from '@/stores/flows'
 import FlowPreview from '@/components/preview/FlowPreview.vue'
+import { subflowContainsAny } from '@/utils/subflowContains'
 import { nodeTypeColor } from '@/utils/nodeColor'
 
 const uiStore = useUIStore()
@@ -26,9 +27,10 @@ const flowsStore = useFlowsStore()
  */
 const ownSubflows = computed(() => {
   const q = nodesStore.searchQuery.trim().toLowerCase()
-  const open = new Set([flowsStore.activeFlowId, ...flowsStore.editPath])
-  return flowsStore.subflows.filter((f) => !open.has(f.id) && (!q || f.name.toLowerCase().includes(q)))
+  const open = new Set([flowsStore.activeFlowId, ...flowsStore.editPath].filter((id): id is string => !!id))
+  return flowsStore.subflows.filter((f) => !open.has(f.id) && !subflowContainsAny(f, open, (id) => flowsStore.getFlowById(id)) && (!q || f.name.toLowerCase().includes(q)))
 })
+
 const previewNodes = (f: FlowState) => f.nodes.map((n) => ({ id: n.id, type: String(n.data?.nodeType ?? n.type), position: n.position }))
 const previewColor = (t: string) => nodeTypeColor(t, (x) => nodesStore.getDefinition(x)?.category)
 const subflowData = (f: FlowState) => ({ subflowId: f.id, label: f.name })

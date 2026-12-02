@@ -67,7 +67,17 @@ function onControlMousedown(e: MouseEvent) {
  * per keystroke (that breaks typing intermediate values, e.g. "1" before "10").
  * Controls without a min/max stay unbounded.
  */
+/** A number typed in. Emptied, it goes back to unset (its default, or a Subflow parameter's "the inner node's own"). */
+function onNumberInput(raw: string) {
+  if (raw.trim() === '') {
+    emit('update', undefined)
+    return
+  }
+  emit('update', parseFloat(raw) || 0)
+}
+
 function clampNumberControl(control: ControlDefinition, raw: string) {
+  if (raw.trim() === '') return // emptied: already unset by onNumberInput (its default applies)
   const fallback = (props.modelValue as number) ?? (control.default as number) ?? 0
   emit('update', clampControlNumber(raw, { min: control.props?.min, max: control.props?.max, fallback }))
 }
@@ -209,11 +219,12 @@ onUnmounted(() => {
     class="control-number"
     :class="[ctxClass, { scrubbing: isScrubbing }]"
     :aria-label="control.label"
-    :value="(modelValue as number) ?? 0"
+    :value="(modelValue as number) ?? ''"
+    :placeholder="(control.props?.placeholder as string) || undefined"
     :min="control.props?.min as number"
     :max="control.props?.max as number"
     :step="(control.props?.step as number) ?? 1"
-    @input="emit('update', parseFloat(($event.target as HTMLInputElement).value) || 0)"
+    @input="onNumberInput(($event.target as HTMLInputElement).value)"
     @blur="clampNumberControl(control, ($event.target as HTMLInputElement).value)"
     @mousedown="onNumberMousedown($event, control)"
   >

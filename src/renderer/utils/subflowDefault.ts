@@ -9,3 +9,6 @@ export function subflowDefault(raw: unknown, portType: string): unknown {
   if (portType === 'trigger') return undefined
   return raw
 }
+
+/** The port types a Subflow node gets its own value for (a control on the node: SUBFLOW_REBUILD_SPEC phase 6). */
+export const PARAM_PORT_TYPES: ReadonlySet<string> = new Set(['number', 'string', 'boolean'])

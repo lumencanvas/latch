@@ -34,6 +34,12 @@ describe('wiredColorHex', () => {
     expect(wiredColorHex('00ff00')).toBe('#00ff00')
   })
 
+  it('a 0–1 colour past 1 (an LFO into Color) saturates; it isn\'t read as 0–255', () => {
+    expect(wiredColorHex([1.01, 0.5, 0])).toBe('#ff8000')
+    expect(wiredColorHex([1.4, -0.2, 0.5, 1])).toBe('#ff0080')
+    expect(wiredColorHex([2, 0, 0])).toBe('#020000') // whole numbers over 1: 0–255
+  })
+
   it('nothing usable → null, so the control applies', () => {
     for (const v of [undefined, null, 3, 'red', [1, 2], ['a', 0, 0], {}]) expect(wiredColorHex(v)).toBeNull()
   })

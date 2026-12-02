@@ -128,8 +128,9 @@ export function getOrCreateLight<T extends THREE.Light>(
 
 /** Apply the common light params in place (only touching what changed). */
 /**
- * A colour from a wire, as '#rrggbb': [r, g, b(, a)] or {r, g, b} at 0–1 (Color, Color Ramp) or
- * 0–255 (when any part is over 1), or a hex string. Null when nothing usable is wired, so the
+ * A colour from a wire, as '#rrggbb': [r, g, b(, a)] or {r, g, b} at 0–1 (Color, Color Ramp; out of
+ * range is clamped, so an LFO driving a channel past 1 just saturates), or 0–255 when every part is a
+ * whole number and one is over 1, or a hex string. Null when nothing usable is wired, so the
  * node's own colour control applies.
  */
 export function wiredColorHex(v: unknown): string | null {
@@ -148,7 +149,7 @@ export function wiredColorHex(v: unknown): string | null {
   if (!rgb) return null
   const n = rgb.map(Number)
   if (n.some((x) => !Number.isFinite(x))) return null
-  const scale = n.some((x) => x > 1) ? 1 : 255
+  const scale = n.some((x) => x > 1) && n.every((x) => Number.isInteger(x)) ? 1 : 255
   return `#${n.map((x) => Math.round(Math.max(0, Math.min(255, x * scale))).toString(16).padStart(2, '0')).join('')}`
 }
 
