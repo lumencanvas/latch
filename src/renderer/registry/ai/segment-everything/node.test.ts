@@ -12,7 +12,7 @@ const { ai, renderer } = vi.hoisted(() => ({
 vi.mock('@/services/ai/AIInference', () => ({ aiInference: ai }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => renderer }))
 
-import spec, { segmentEverythingExecutor, segmentList, segmentPixels, segmentColor, everythingStates, type SegmentResult } from './node'
+import spec, { segmentEverythingExecutor, segmentList, segmentPixels, segmentColor, everythingStates, fingerprint, type SegmentResult } from './node'
 import { pendingOperations, setCached } from '../shared'
 import { modelNeeds } from '@/services/ai/modelNeeds'
 import { makeContext } from '../../../../../tests/unit/_helpers/executionContext'
@@ -95,5 +95,46 @@ describe('Segment Everything node (7.4, SlimSAM)', () => {
     expect(ai.segmentEverything).toHaveBeenCalledTimes(2)
     expect(renderer.updateTexture.mock.calls.length).toBeGreaterThan(updates)
     setCached('se-run:result', null)
+  })
+
+  it("the Mask is the segment's whole mask, also where a smaller segment is painted over it", () => {
+    const src = image(2, 1, [0, 0, 0])
+    // Pixel 1 is labelled 2 (the small segment on top) but is inside segment 0 as well.
+    const nested: SegmentResult = { ...result, labels: new Uint8Array([1, 2]), masks: [new Uint8Array([0b11]), new Uint8Array([0b10])] }
+    const p = segmentPixels(nested, src, 0, 0)
+    expect([p.mask[0], p.mask[4]]).toEqual([255, 255])
+    expect([segmentPixels(nested, src, 1, 0).mask[0], segmentPixels(nested, src, 1, 0).mask[4]]).toEqual([0, 255])
+  })
+
+  it('decodes new settings against the picture it encoded, and leaves a still picture alone', async () => {
+    ai.isModelLoaded.mockReturnValue(true)
+    ai.segmentEverything.mockResolvedValue(result)
+    const first = image(4, 2, [10, 10, 10])
+    const run = async (source: ImageData, frameCount: number, controls: Record<string, unknown> = {}) => {
+      segmentEverythingExecutor(makeContext({ source }, { interval: 10, ...controls }, { nodeId: 'se-still', frameCount }))
+      await pendingOperations.get('se-still')
+      setCached('se-still:liveLatency', 0)
+    }
+    await run(first, 1)
+    expect(ai.segmentEverything).toHaveBeenCalledTimes(1)
+
+    // Ten frames on, the same still picture: nothing to run.
+    await run(image(4, 2, [10, 10, 10]), 11)
+    expect(ai.segmentEverything).toHaveBeenCalledTimes(1)
+
+    // A setting changes while the source shows something else (and another size): the encoded picture is used.
+    await run(image(2, 4, [200, 0, 0]), 12, { minScore: 0.9 })
+    expect(ai.segmentEverything).toHaveBeenCalledTimes(2)
+    const [sent, opts] = ai.segmentEverything.mock.calls[1]
+    expect([sent.width, sent.height, sent.data[0]]).toEqual([4, 2, 10])
+    expect(opts).toMatchObject({ reuseEmbedding: true })
+
+    // The interval comes round on a changed picture: it is encoded.
+    await run(image(2, 4, [200, 0, 0]), 22, { minScore: 0.9 })
+    expect(ai.segmentEverything).toHaveBeenCalledTimes(3)
+    expect(ai.segmentEverything.mock.calls[2][1]).toMatchObject({ reuseEmbedding: false })
+    expect(fingerprint(image(4, 2, [1, 2, 3]))).not.toBe(fingerprint(image(4, 2, [1, 2, 4])))
+    setCached('se-still:result', null)
+    setCached('se-still:encoded', null)
   })
 })

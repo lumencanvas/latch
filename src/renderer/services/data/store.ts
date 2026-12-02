@@ -141,8 +141,8 @@ function queue(scope: string, key: string, value: unknown, remove: boolean): voi
   flushTimer ??= setTimeout(() => void flushStore(), WRITE_DELAY_MS)
 }
 
-/** The flush writing now, if any (a flow's values are forgotten only after it lands). */
-let inFlight: Promise<void> | null = null
+/** The flushes still writing (a flow's values are forgotten only after they land). */
+const inFlight = new Set<Promise<void>>()
 
 /** Write every pending change now. */
 export async function flushStore(): Promise<void> {
@@ -160,14 +160,18 @@ export async function flushStore(): Promise<void> {
       }
     }
   })()
-  inFlight = run
-  await run
-  if (inFlight === run) inFlight = null
+  inFlight.add(run)
+  try {
+    await run
+  } finally {
+    inFlight.delete(run)
+  }
 }
 
 /**
  * A deleted flow's values (Store nodes set to This flow) go with it: from memory, from the writes
- * still waiting, and from the database. Otherwise they outlived it and came back for a flow imported
+ * still waiting, and from the database. Call it once the flow is out of the flows store: its nodes
+ * then have no flow, so a frame still running can't write under its id again. Otherwise they outlived it and came back for a flow imported
  * later with the same id (roadmap R7). Values shared by all flows stay.
  */
 export async function forgetFlowValues(flowId: string): Promise<void> {
@@ -175,7 +179,7 @@ export async function forgetFlowValues(flowId: string): Promise<void> {
   const prefix = idOf(flowId, '')
   for (const id of [...pending.keys()]) if (id.startsWith(prefix)) pending.delete(id)
   for (const id of [...cache.keys()]) if (id.startsWith(prefix)) cache.delete(id)
-  if (inFlight) await inFlight
+  while (inFlight.size) await Promise.all([...inFlight])
   try {
     await db.store.where('scope').equals(flowId).delete()
   } catch {
@@ -194,7 +198,7 @@ if (typeof window !== 'undefined') {
 export function __resetStoreForTest(): void {
   cache.clear()
   pending.clear()
-  inFlight = null
+  inFlight.clear()
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = null
 }

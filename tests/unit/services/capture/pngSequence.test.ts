@@ -48,4 +48,23 @@ describe('PNG sequence', () => {
     expect(Object.keys(files)).toEqual(['frame-00001.png', 'frame-00002.png', 'frame-00003.png'])
     expect([...files['frame-00003.png']]).toEqual([3, 2, 3, 21])
   })
+
+  it('a frame that fails to read stops the recording but leaves a zip that opens', async () => {
+    let n = 0
+    const seq = createPngSequence({
+      toBlob: async () => {
+        n++
+        const b = new Blob([new Uint8Array([n])], { type: 'image/png' })
+        if (n === 2) Object.defineProperty(b, 'arrayBuffer', { value: () => Promise.reject(new Error('out of memory')) })
+        return b
+      },
+    })
+    seq.addFrame(canvas)
+    await tick()
+    seq.addFrame(canvas)
+    await tick()
+    expect(seq.error).toMatch(/out of memory/)
+    const files = unzipSync(new Uint8Array(await (await seq.stop())!.arrayBuffer()))
+    expect(Object.keys(files)).toEqual(['frame-00001.png'])
+  })
 })

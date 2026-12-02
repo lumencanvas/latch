@@ -841,13 +841,13 @@ class AIInferenceService extends WorkerFacade {
   /**
    * Segment Everything (parity 7.4) on the same SlimSAM: a grid of point prompts, the masks
    * filtered by SAM's scores and de-duplicated (`services/ai/segmentEverything.ts`). Returns a label
-   * map (0 = none, k + 1 = segments[k], largest first) and each segment's score, area (0–1) and box
-   * (0–1, [x0, y0, x1, y1]).
+   * map (0 = none, k + 1 = segments[k], largest first), each segment's whole mask as a bitset, and
+   * its score, area (0–1) and box (0–1, [x0, y0, x1, y1]). Sized to the picture that was encoded.
    */
   async segmentEverything(
     image: ImageData,
     options: { perSide: number; minScore: number; minArea: number; maxSegments: number; modelId?: string; reuseEmbedding?: boolean; key?: string },
-  ): Promise<{ width: number; height: number; labels: Uint8Array; segments: Array<{ score: number; area: number; box: [number, number, number, number] }> }> {
+  ): Promise<{ width: number; height: number; labels: Uint8Array; masks: Uint8Array[]; segments: Array<{ score: number; area: number; box: [number, number, number, number] }> }> {
     const model = options.modelId || this.getDefaultModel('mask-generation')
     if (!this._loadedModels.has(`mask-generation:${model}`)) await this.loadModel('mask-generation', model)
     const imageData = this.imageToSerializable(image)

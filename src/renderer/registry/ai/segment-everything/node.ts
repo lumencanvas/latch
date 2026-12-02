@@ -4,6 +4,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import type * as THREE from 'three'
 import { aiInference } from '@/services/ai/AIInference'
+import { maskHas } from '@/services/ai/segmentEverything'
 import { reportModelNeed, clearModelNeed } from '@/services/ai/modelNeeds'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { liveRunDue, liveRunStarted, liveRunFinished, pendingOperations, isNodeDisposed, getCached, setCached, triggerFired, convertToImageData, isSupportedImageInput } from '../shared'
@@ -18,6 +19,8 @@ export interface SegmentResult {
   width: number
   height: number
   labels: Uint8Array
+  /** Each segment's whole mask, a bitset (the label map hides parts under smaller segments). */
+  masks?: Uint8Array[]
   segments: Array<{ score: number; area: number; box: [number, number, number, number] }>
 }
 
@@ -75,7 +78,7 @@ const definition: NodeDefinition = {
     { id: 'maxSegments', type: 'number', label: 'Max Segments', default: 32, props: { min: 1, max: 64, step: 1 } },
     { id: 'index', type: 'number', label: 'Mask Index', default: 0, description: 'Which segment the Mask output shows: 0 is the largest', props: { min: 0, max: 63, step: 1 } },
     { id: 'opacity', type: 'slider', label: 'Overlay Opacity', default: 0.5, props: { min: 0, max: 1, step: 0.01 } },
-    { id: 'interval', type: 'number', label: 'Frame Interval', default: 60, description: 'On video: run again every this many frames (it takes a while; Trigger runs it now)', props: { min: 1, max: 600, step: 1 } },
+    { id: 'interval', type: 'number', label: 'Frame Interval', default: 60, description: 'Look at the picture again every this many frames (a still one is only run again when it changes; Trigger runs it now)', props: { min: 1, max: 600, step: 1 } },
   ],
   tags: ['segment', 'segmentation', 'everything', 'sam', 'slimsam', 'automatic mask', 'objects', 'mask', 'regions', 'ai', 'vision'],
   info: {
@@ -140,26 +143,45 @@ export const segmentEverythingExecutor: NodeExecutorFn = (ctx: ExecutionContext)
   // The encoder pass is the slow part: a new picture on the interval or Trigger; changed settings
   // alone decode again against the same picture.
   const lastFrame = getCached<number>(`${ctx.nodeId}:lastFrame`, -1)
-  const imageDue = fired || lastFrame < 0 || ctx.frameCount - lastFrame >= interval
+  const encoded = getCached<{ image: ImageData; print: number } | null>(`${ctx.nodeId}:encoded`, null)
+  const imageDue = fired || !encoded || lastFrame < 0 || ctx.frameCount - lastFrame >= interval
   const settings = `${perSide}|${minScore}|${minArea}|${maxSegments}`
   const settingsChanged = settings !== getCached<string>(`${ctx.nodeId}:settings`, '')
   if (!pendingOperations.has(ctx.nodeId) && liveRunDue(ctx.nodeId, imageDue || settingsChanged, ctx.deltaTime)) {
-    const imageData = convertToImageData(source)
-    if (imageData) {
-      const reuse = !imageDue
-      if (imageDue) setCached(`${ctx.nodeId}:lastFrame`, ctx.frameCount)
+    let image: ImageData | null = null
+    let reuse = false
+    if (imageDue) {
+      setCached(`${ctx.nodeId}:lastFrame`, ctx.frameCount)
+      const frame = convertToImageData(source)
+      const print = frame ? fingerprint(frame) : 0
+      // On the interval, a picture that hasn't changed (a still image) isn't encoded again.
+      const same = !fired && !!encoded && !!frame && print === encoded.print && frame.width === encoded.image.width && frame.height === encoded.image.height
+      if (frame && !same) {
+        image = frame
+        setCached(`${ctx.nodeId}:encoded`, { image: frame, print })
+      } else if (same && settingsChanged) {
+        image = encoded!.image
+        reuse = true
+      }
+    } else if (encoded) {
+      // Only the settings changed: decode against the picture that was encoded, not a newer frame.
+      image = encoded.image
+      reuse = true
+    }
+    if (image) {
+      const sent = image
       setCached(`${ctx.nodeId}:settings`, settings)
       liveRunStarted(ctx.nodeId)
       const startedAt = performance.now()
       const op = (async () => {
         try {
           // The worker gets a copy (its pixels are transferred); the original is kept for the overlay.
-          const res = await aiInference.segmentEverything(new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height), {
+          const res = await aiInference.segmentEverything(new ImageData(new Uint8ClampedArray(sent.data), sent.width, sent.height), {
             perSide, minScore, minArea, maxSegments, modelId: model, reuseEmbedding: reuse, key: ctx.nodeId,
           })
           liveRunFinished(ctx.nodeId, performance.now() - startedAt)
           if (isNodeDisposed(ctx.nodeId)) return
-          setCached(`${ctx.nodeId}:result`, { res, image: imageData })
+          setCached(`${ctx.nodeId}:result`, { res, image: sent })
           setCached(`${ctx.nodeId}:segError`, null)
         } catch (error) {
           setCached(`${ctx.nodeId}:segError`, error instanceof Error ? error.message : String(error))
@@ -176,6 +198,15 @@ export const segmentEverythingExecutor: NodeExecutorFn = (ctx: ExecutionContext)
     buildTextures(st, latest.res, latest.image, index, opacity)
   }
   return emit(pendingOperations.has(ctx.nodeId), runError)
+}
+
+/** A cheap check for "the same picture": a hash of about 4,000 pixels spread over it. */
+export function fingerprint(image: ImageData): number {
+  const d = image.data
+  const step = Math.max(4, Math.floor(d.length / 4096 / 4) * 4)
+  let h = 2166136261
+  for (let i = 0; i < d.length; i += step) h = Math.imul(h ^ (d[i] | (d[i + 1] << 8) | (d[i + 2] << 16)), 16777619)
+  return h >>> 0
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -215,6 +246,8 @@ export function segmentPixels(res: SegmentResult, image: ImageData, index: numbe
   const overlay = new Uint8ClampedArray(n * 4)
   const mask = new Uint8ClampedArray(n * 4)
   const colors = res.segments.map((_, k) => segmentColor(k))
+  const bits = res.masks?.[index]
+  const inMask = (i: number) => (res.masks ? maskHas(bits, i) : labels[i] === index + 1)
   for (let i = 0; i < n; i++) {
     const x = i % width, y = (i / width) | 0
     const si = (Math.min(image.height - 1, Math.floor((y * image.height) / height)) * image.width + Math.min(image.width - 1, Math.floor((x * image.width) / width))) * 4
@@ -224,7 +257,7 @@ export function segmentPixels(res: SegmentResult, image: ImageData, index: numbe
       const src = image.data[si + ch]
       segments[i * 4 + ch] = c ? c[ch] : 0
       overlay[i * 4 + ch] = c ? src + (c[ch] - src) * opacity : src
-      mask[i * 4 + ch] = label === index + 1 ? 255 : 0
+      mask[i * 4 + ch] = inMask(i) ? 255 : 0
     }
     segments[i * 4 + 3] = c ? 255 : 0
     overlay[i * 4 + 3] = 255

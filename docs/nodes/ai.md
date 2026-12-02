@@ -983,7 +983,7 @@ Finds every object in an image or video frame without being told where to look. 
 | `maxSegments` | `number` | `32` | 1 – 64, step 1 | Max Segments |
 | `index` | `number` | `0` | 0 – 63, step 1 | Mask Index: Which segment the Mask output shows: 0 is the largest |
 | `opacity` | `slider` | `0.5` | 0 – 1, step 0.01 | Overlay Opacity |
-| `interval` | `number` | `60` | 1 – 600, step 1 | Frame Interval: On video: run again every this many frames (it takes a while; Trigger runs it now) |
+| `interval` | `number` | `60` | 1 – 600, step 1 | Frame Interval: Look at the picture again every this many frames (a still one is only run again when it changes; Trigger runs it now) |
 | `model` | `select` | `""` | `` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
 
 ---

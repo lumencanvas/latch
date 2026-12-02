@@ -95,9 +95,12 @@ export const segmentAnythingExecutor: NodeExecutorFn = (ctx: ExecutionContext) =
   const point = `${x.toFixed(3)},${y.toFixed(3)}`
   const pointMoved = point !== lastPoint
   if (!pendingOperations.has(ctx.nodeId) && liveRunDue(ctx.nodeId, imageDue || pointMoved, ctx.deltaTime)) {
-    const imageData = convertToImageData(source)
+    // A moved point alone decodes against the picture that was encoded (and cuts that one out).
+    const encoded = getCached<ImageData | null>(`${ctx.nodeId}:encoded`, null)
+    const reuse = !imageDue && !!encoded
+    const imageData = reuse ? encoded : convertToImageData(source)
     if (imageData) {
-      const reuse = !imageDue
+      if (!reuse) setCached(`${ctx.nodeId}:encoded`, imageData)
       if (imageDue) setCached(`${ctx.nodeId}:lastFrame`, ctx.frameCount)
       setCached(`${ctx.nodeId}:point`, point)
       liveRunStarted(ctx.nodeId)

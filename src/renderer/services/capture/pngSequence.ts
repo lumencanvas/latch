@@ -62,9 +62,11 @@ export function createPngSequence(o: { dir?: DirHandle | null; maxBytes?: number
       stopped = true
       return
     }
+    // Read first: an entry added and never finished would leave the zip without its index.
+    const data = new Uint8Array(await blob.arrayBuffer())
     const entry = new ZipPassThrough(name) // stored as is
     zipper().add(entry)
-    entry.push(new Uint8Array(await blob.arrayBuffer()), true)
+    entry.push(data, true)
     bytes += blob.size
   }
 

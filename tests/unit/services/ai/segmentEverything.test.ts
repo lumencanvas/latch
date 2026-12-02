@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { LOW, canReuseEmbedding, gridPoints, labelSize, paintLabels, pickSegments, validRegion } from '@/services/ai/segmentEverything'
+import { LOW, canReuseEmbedding, gridPoints, labelSize, maskHas, paintLabels, pickSegments, validRegion } from '@/services/ai/segmentEverything'
 
 /** A LOW×LOW logits mask: `inside` within [x0, x1] × [y0, y1] (inclusive), −5 elsewhere. */
 function rect(x0: number, y0: number, x1: number, y1: number, inside = 5): Float32Array {
@@ -51,11 +51,16 @@ describe('Segment Everything maths (SlimSAM point grid)', () => {
 
   it('paints smaller segments over larger ones, sampled up to the output size', () => {
     const kept = pickSegments([{ logits: rect(0, 0, 99, 99), score: 0.9 }, { logits: rect(40, 40, 59, 59), score: 0.9 }], 256, 192, opts)
-    const labels = paintLabels(kept, 256, 192, 512, 384)
+    const { labels, masks } = paintLabels(kept, 256, 192, 512, 384)
     const at = (x: number, y: number) => labels[y * 512 + x]
     expect(at(100, 100)).toBe(2) // inside the small one (low-res 50,50)
     expect(at(20, 20)).toBe(1) // the big one only
     expect(at(300, 300)).toBe(0) // neither
+    // Each segment's own mask is whole: the big one still covers where the small one sits on top.
+    expect(maskHas(masks[0], 100 * 512 + 100)).toBe(true)
+    expect(maskHas(masks[1], 100 * 512 + 100)).toBe(true)
+    expect(maskHas(masks[1], 20 * 512 + 20)).toBe(false)
+    expect(maskHas(masks[0], 300 * 512 + 300)).toBe(false)
   })
 
   it("reuses the cached picture only for the node that made it, and only when asked", () => {

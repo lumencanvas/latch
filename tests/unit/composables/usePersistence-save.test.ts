@@ -215,4 +215,14 @@ describe('deleting a flow', () => {
     expect(db.has(flow.id)).toBe(false)
     expect(forget).toHaveBeenCalledWith(flow.id)
   })
+
+  it('takes the flow out of memory first, so its nodes cannot write those values back meanwhile', async () => {
+    const { saveFlow, deleteFlow } = usePersistence()
+    const flow = flows.createFlow('Going too')
+    await saveFlow(flow.id)
+    let stillThere: boolean | null = null
+    forget.mockImplementationOnce(async () => { stillThere = !!flows.getFlowById(flow.id) })
+    await deleteFlow(flow.id)
+    expect(stillThere).toBe(false)
+  })
 })

@@ -921,8 +921,10 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const sam = pipe as { processor: any; model: any }
         const pts = points.length ? points : [{ x: 0.5, y: 0.5, label: 1 }]
+        // Points in the encoded picture's pixels ([h, w]; a reused embedding may be of an earlier frame).
+        const [eh, ew] = (e.inputs.original_sizes?.[0] ?? [imageData.height, imageData.width]) as number[]
         const prompt = await sam.processor(e.raw, {
-          input_points: [[pts.map((p) => [p.x * imageData.width, p.y * imageData.height])]],
+          input_points: [[pts.map((p) => [p.x * ew, p.y * eh])]],
           input_labels: [[pts.map((p) => p.label ?? 1)]],
         })
         const out = await sam.model({ ...e.emb, input_points: prompt.input_points, input_labels: prompt.input_labels })
@@ -950,7 +952,8 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
         const e = await samEmbedding(pipe, imageData, reuse, key)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const sam = pipe as { processor: any; model: any }
-        const W = imageData.width, H = imageData.height
+        // The picture that was encoded (a reused embedding may be of an earlier frame), [h, w].
+        const [H, W] = (e.inputs.original_sizes?.[0] ?? [imageData.height, imageData.width]) as number[]
         const pts = gridPoints(Math.min(16, Math.max(2, opts.perSide)))
         const cands: SegmentCandidate[] = []
         for (let at = 0; at < pts.length; at += 32) {
@@ -963,6 +966,7 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
           for (let p = 0; p < chunk.length; p++) {
             let best = 0
             for (let k = 1; k < 3; k++) if (iou[p * 3 + k] > iou[p * 3 + best]) best = k
+            if (!(iou[p * 3 + best] >= opts.minScore)) continue // not kept anyway: don't copy its 256 KB
             const from = (p * 3 + best) * LOW * LOW
             cands.push({ logits: masks.slice(from, from + LOW * LOW), score: Number(iou[p * 3 + best]) })
           }
@@ -971,10 +975,12 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
         const v = rh && rw ? { w: Math.min(LOW, Math.round(rw / 4)), h: Math.min(LOW, Math.round(rh / 4)) } : validRegion(W, H)
         const kept = pickSegments(cands, v.w, v.h, opts)
         const size = labelSize(W, H)
+        const painted = paintLabels(kept, v.w, v.h, size.w, size.h)
         result = {
           width: size.w,
           height: size.h,
-          labels: paintLabels(kept, v.w, v.h, size.w, size.h),
+          labels: painted.labels,
+          masks: painted.masks,
           segments: kept.map((s) => ({
             // SlimSAM's predicted IoU can come out a little over 1: a score is 0–1.
             score: Math.min(1, s.score),

@@ -78,6 +78,9 @@ export class OscAdapterImpl extends BaseAdapter {
 
         osc.on('close', () => {
           clearTimeout(timeout)
+          // osc-js reports close later, from the socket: an old client (closed for a reconnect
+          // after an edit) must not clear or disconnect the one that replaced it.
+          if (this.osc !== osc) return
           this.osc = null
 
           if (!this._disposed) {

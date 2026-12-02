@@ -110,12 +110,17 @@ function maskIou(a: KeptSegment, b: KeptSegment, vw: number): number {
 /**
  * Paint the segments into an `outW`×`outH` label map (0 = none, k + 1 = segments[k]), each mask's
  * logits sampled bilinearly as SAM upsamples them; later (smaller) segments paint over earlier ones.
+ * Each segment's whole mask comes back too, as a bitset (bit i of byte i >> 3), since the label map
+ * hides a segment's parts under the smaller ones painted on top of it.
  */
-export function paintLabels(segments: KeptSegment[], vw: number, vh: number, outW: number, outH: number): Uint8Array {
+export function paintLabels(segments: KeptSegment[], vw: number, vh: number, outW: number, outH: number): { labels: Uint8Array; masks: Uint8Array[] } {
   const labels = new Uint8Array(outW * outH)
+  const masks: Uint8Array[] = []
   const sx = vw / outW, sy = vh / outH
   segments.forEach((s, k) => {
     const label = Math.min(255, k + 1)
+    const bits = new Uint8Array((outW * outH + 7) >> 3)
+    masks.push(bits)
     // Only the box (one LOW pixel of margin), in output pixels.
     const ox0 = Math.max(0, Math.floor((s.box[0] - 1) / sx)), ox1 = Math.min(outW - 1, Math.ceil((s.box[2] + 2) / sx))
     const oy0 = Math.max(0, Math.floor((s.box[1] - 1) / sy)), oy1 = Math.min(outH - 1, Math.ceil((s.box[3] + 2) / sy))
@@ -128,11 +133,20 @@ export function paintLabels(segments: KeptSegment[], vw: number, vh: number, out
         const L = s.logits
         const top = L[v0 * LOW + u0] * (1 - fu) + L[v0 * LOW + u1] * fu
         const bot = L[v1 * LOW + u0] * (1 - fu) + L[v1 * LOW + u1] * fu
-        if (top * (1 - fv) + bot * fv > 0) labels[oy * outW + ox] = label
+        if (top * (1 - fv) + bot * fv > 0) {
+          const i = oy * outW + ox
+          labels[i] = label
+          bits[i >> 3] |= 1 << (i & 7)
+        }
       }
     }
   })
-  return labels
+  return { labels, masks }
+}
+
+/** Is pixel `i` in a bitset from paintLabels? */
+export function maskHas(bits: Uint8Array | undefined, i: number): boolean {
+  return !!bits && ((bits[i >> 3] >> (i & 7)) & 1) === 1
 }
 
 /** Output size for the label map: the image's, at most `maxSide` on its long side. */

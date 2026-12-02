@@ -300,7 +300,10 @@ export function usePersistence() {
     const name = flowsStore.getFlowById(flowId)?.name
     if (name !== undefined) deletedHere.set(flowId, name)
     await flowStorage.delete(flowId)
-    await forgetFlowValues(flowId) // its Store values go with it
+    // Out of memory before its Store values are forgotten, so its nodes can't write them back
+    // meanwhile (callers' own deleteFlow after this is then a no-op).
+    flowsStore.deleteFlow(flowId)
+    await forgetFlowValues(flowId)
     announceFlowChange({ kind: 'deleted', flowId })
   }
 

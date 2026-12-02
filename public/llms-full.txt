@@ -7387,7 +7387,7 @@ Finds every object in an image or video frame without being told where to look. 
   - `maxSegments` (number; default `32`; 1 to 64)
   - `index` (number; default `0`; 0 to 63): Which segment the Mask output shows: 0 is the largest
   - `opacity` (slider; default `0.5`; 0 to 1)
-  - `interval` (number; default `60`; 1 to 600): On video: run again every this many frames (it takes a while; Trigger runs it now)
+  - `interval` (number; default `60`; 1 to 600): Look at the picture again every this many frames (a still one is only run again when it changes; Trigger runs it now)
   - `model` (select; default `""`; one of `` (Default — slimsam-77-uniform (~40 MB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
   - Segments are numbered by size: Mask Index 0 is the largest. Wire a counter or a Cue List into Mask Index to step through them.
