@@ -4,6 +4,7 @@
  * and **Chrome's built-in model** (the Prompt API). Replies run in `services/ai/chatRuns`.
  */
 import type { ExecutionContext } from '../ExecutionEngine'
+import type { ControlDefinition } from '@/stores/nodes'
 import type { AiEndpointHandle } from '@/services/connections/ConnectionHandle'
 import type { ChatMessage, JsonSchema } from '@hackbuild/chat'
 import { builtInModel, chatState, hasBuiltInModel, startChat } from '@/services/ai/chatRuns'
@@ -11,6 +12,33 @@ import { convertToImageData, isSupportedImageInput } from '@/registry/ai/shared'
 import type { GenState } from '@/services/ai/WebLLMService'
 
 export type LlmEngine = 'gpu' | 'chrome' | 'endpoint'
+
+/** Caption Image and Vision-Language-Action: their model in the tab, or an AI Endpoint (7.9). */
+export const VISION_ENGINE_CONTROL: ControlDefinition = {
+  id: 'engine',
+  type: 'select',
+  label: 'Engine',
+  default: 'local',
+  description:
+    'On this device runs a small model in the tab. Your endpoint sends the picture to an AI Endpoint connection (a vision model on Ollama or llama-server, such as Janus-Pro 7B, Gemma 4 or Qwen 3.5): one request at a time, each frame interval or trigger',
+  props: { options: [{ value: 'local', label: 'On this device' }, { value: 'endpoint', label: 'Your endpoint' }] },
+}
+
+/**
+ * The AI Endpoint a vision node asks, when its Engine is Your endpoint: `remote` false on this
+ * device; `handle` null when no connection is chosen (or it's down).
+ */
+export function visionEndpoint(ctx: ExecutionContext): { remote: boolean; handle: AiEndpointHandle | null } {
+  if (ctx.controls.get('engine') !== 'endpoint') return { remote: false, handle: null }
+  return { remote: true, handle: ctx.connection<AiEndpointHandle>({ controlId: 'endpoint', protocol: 'ai-endpoint' }) }
+}
+
+/** Ask the endpoint about a picture (as a JPEG, at most 1024 px). */
+export async function askEndpoint(handle: AiEndpointHandle, image: unknown, question: string, maxTokens: number): Promise<string> {
+  const url = imageDataUrl(image)
+  if (!url) throw new Error("Couldn't read the image")
+  return handle.ask(url, question, { maxTokens })
+}
 
 export function engineOf(ctx: ExecutionContext): LlmEngine {
   const e = ctx.controls.get('engine')

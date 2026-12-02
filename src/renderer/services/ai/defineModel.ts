@@ -69,6 +69,8 @@ export interface ModelRequirement {
   task: string
   /** Expose an auto-populated `model` select for this task (default true). */
   selectable?: boolean
+  /** Show that select only when other controls match (e.g. `{ engine: 'local' }`). */
+  when?: import('@/stores/nodes').WhenSchema
 }
 
 /**

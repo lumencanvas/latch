@@ -3,6 +3,8 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { aiInference } from '@/services/ai/AIInference'
 import { getCached, setCached, triggerFired, runModelInference, imageForInference, isSupportedImageInput } from '../shared'
+import { ENDPOINT_CONTROL } from '../llm/node'
+import { VISION_ENGINE_CONTROL, askEndpoint, visionEndpoint } from '@/engine/executors/chatEngines'
 
 const definition: NodeDefinition = {
   id: 'vla',
@@ -25,6 +27,8 @@ const definition: NodeDefinition = {
     { id: 'error', type: 'string', label: 'Error' },
   ],
   controls: [
+    VISION_ENGINE_CONTROL,
+    ENDPOINT_CONTROL,
     {
       id: 'instruction',
       type: 'text',
@@ -34,10 +38,10 @@ const definition: NodeDefinition = {
     { id: 'maxTokens', type: 'number', label: 'Max Tokens', default: 64, props: { min: 8, max: 256 } },
     { id: 'interval', type: 'number', label: 'Frame Interval', default: 120, props: { min: 1, max: 600 } },
   ],
-  tags: ['vla', 'vision language', 'smolvlm', 'multimodal', 'vision', 'ai'],
+  tags: ['vla', 'vision language', 'smolvlm', 'multimodal', 'vision', 'endpoint', 'ollama', 'janus', 'ai'],
   info: {
     overview:
-      'Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in.',
+      'Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in. Set Engine to Your endpoint for a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B, Gemma 4, Qwen 3.5).',
     tips: [
       'Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.',
       'Phrase the Instruction to constrain the output, e.g. "Reply with exactly one of: left, right, forward, stop."',
@@ -66,15 +70,21 @@ export const vlaExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const interval = (ctx.controls.get('interval') as number) ?? 120
   const intervalElapsed = !lastFrame || (currentFrame - lastFrame) >= interval
   const fired = triggerFired(ctx.nodeId, trigger) // edge-deduped; a held trigger no longer loops
-  const imageData = imageForInference(ctx, 'image-text-to-text', imageInput, fired || intervalElapsed, fired)
-  const shouldRun = !!imageData
+  const { remote, handle } = visionEndpoint(ctx)
+  const imageData = imageForInference(ctx, 'image-text-to-text', imageInput, fired || intervalElapsed, fired, remote)
+  const shouldRun = !!imageData && (!remote || !!handle)
 
   const { result, started, state } = runModelInference<string>(ctx, outputs, {
     task: 'image-text-to-text',
     shouldRun,
     notLoadedMessage: 'Model not loaded. Open AI Model Manager → Vision-Language (VLA) → Load.',
-    infer: (m) => aiInference.visionAction(imageData as ImageData, instruction, { modelId: m, maxNewTokens: maxTokens }),
+    remote,
+    infer: (m) =>
+      remote && handle
+        ? askEndpoint(handle, imageData, instruction, maxTokens)
+        : aiInference.visionAction(imageData as ImageData, instruction, { modelId: m, maxNewTokens: maxTokens }),
   })
+  if (remote && !handle) outputs.set('error', 'Choose an AI Endpoint connection')
   if (started) setCached(`${ctx.nodeId}:lastFrame`, currentFrame)
 
   outputs.set('action', result ?? '')
@@ -90,4 +100,4 @@ export const vlaExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
 }
 
 // The model select comes from the catalog (task image-text-to-text), like every catalog node.
-export default defineNode({ definition, executor: vlaExecutor, models: [{ task: 'image-text-to-text' }] })
+export default defineNode({ definition, executor: vlaExecutor, models: [{ task: 'image-text-to-text', when: { engine: 'local' } }] })

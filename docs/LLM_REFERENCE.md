@@ -6941,7 +6941,7 @@ Converts text into a numeric embedding vector using a transformer model. The res
 
 ### `image-captioning` (Caption Image)
 
-Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams.
+Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
 
 - Inputs:
   - `image` data
@@ -6953,8 +6953,10 @@ Generates a natural language description of an image using a vision-language mod
   - `done` trigger
   - `error` string
 - Controls:
+  - `engine` (select; default `local`; one of `local` (On this device), `endpoint` (Your endpoint)): On this device runs a small model in the tab. Your endpoint sends the picture to an AI Endpoint connection (a vision model on Ollama or llama-server, such as Janus-Pro 7B, Gemma 4 or Qwen 3.5): one request at a time, each frame interval or trigger
+  - `endpoint` (connection; default `""`; used when engine = endpoint)
   - `interval` (number; default `60`; 1 to 300)
-  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu)), `Xenova/trocr-base-handwritten` (TrOCR Handwritten (~1.2 GB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu)), `Xenova/trocr-base-handwritten` (TrOCR Handwritten (~1.2 GB) · slow here (CPU)); used when engine = local): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
   - Increase the frame interval when processing live video to reduce CPU and memory usage.
   - Feed the caption output into Text Generate or Sentiment Analysis for further language processing.
@@ -7531,7 +7533,7 @@ A stateful, incrementally-built RAG corpus. Pulse Add to store the current Vecto
 
 ### `vla` (Vision-Language-Action)
 
-Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in.
+Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in. Set Engine to Your endpoint for a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B, Gemma 4, Qwen 3.5).
 
 - Inputs:
   - `image` data
@@ -7544,10 +7546,12 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
   - `done` trigger
   - `error` string
 - Controls:
+  - `engine` (select; default `local`; one of `local` (On this device), `endpoint` (Your endpoint)): On this device runs a small model in the tab. Your endpoint sends the picture to an AI Endpoint connection (a vision model on Ollama or llama-server, such as Janus-Pro 7B, Gemma 4 or Qwen 3.5): one request at a time, each frame interval or trigger
+  - `endpoint` (connection; default `""`; used when engine = endpoint)
   - `instruction` (text; default *(long text)*)
   - `maxTokens` (number; default `64`; 8 to 256)
   - `interval` (number; default `120`; 1 to 600)
-  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu)); used when engine = local): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
   - Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.
   - Phrase the Instruction to constrain the output, e.g. "Reply with exactly one of: left, right, forward, stop."

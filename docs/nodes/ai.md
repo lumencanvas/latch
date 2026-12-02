@@ -82,7 +82,7 @@ Generate captions for images
 
 ### Info
 
-Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams.
+Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
 
 **Tips:**
 - Increase the frame interval when processing live video to reduce CPU and memory usage.
@@ -96,7 +96,7 @@ Generates a natural language description of an image using a vision-language mod
 | **Icon** | `image` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | image captioning, caption, describe, vision, smolvlm, ai |
+| **Tags** | image captioning, caption, describe, vision, smolvlm, endpoint, ollama, janus, ai |
 
 ### Inputs
 
@@ -119,8 +119,10 @@ Generates a natural language description of an image using a vision-language mod
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
+| `engine` | `select` | `local` | `local`, `endpoint` | Engine: On this device runs a small model in the tab. Your endpoint sends the picture to an AI Endpoint connection (a vision model on Ollama or llama-server, such as Janus-Pro 7B, Gemma 4 or Qwen 3.5): one request at a time, each frame interval or trigger |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
 | `interval` | `number` | `60` | 1 – 300 | Frame Interval |
-| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX-OPT`, `onnx-community/Qwen3.5-2B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `onnx-community/Janus-Pro-1B-ONNX`, `Xenova/trocr-base-handwritten` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX-OPT`, `onnx-community/Qwen3.5-2B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `onnx-community/Janus-Pro-1B-ONNX`, `Xenova/trocr-base-handwritten` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). Shown when `engine` is `local`. |
 
 <!-- notes: image-captioning -->
 ### Implementation
@@ -1439,7 +1441,7 @@ Image + instruction → an action/answer, in-browser (SmolVLM)
 
 ### Info
 
-Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in.
+Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in. Set Engine to Your endpoint for a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B, Gemma 4, Qwen 3.5).
 
 **Tips:**
 - Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.
@@ -1455,7 +1457,7 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
 | **Icon** | `bot` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | vla, vision language, smolvlm, multimodal, vision, ai |
+| **Tags** | vla, vision language, smolvlm, multimodal, vision, endpoint, ollama, janus, ai |
 
 ### Inputs
 
@@ -1479,10 +1481,12 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
+| `engine` | `select` | `local` | `local`, `endpoint` | Engine: On this device runs a small model in the tab. Your endpoint sends the picture to an AI Endpoint connection (a vision model on Ollama or llama-server, such as Janus-Pro 7B, Gemma 4 or Qwen 3.5): one request at a time, each frame interval or trigger |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
 | `instruction` | `text` | *(long text)* |  | Instruction |
 | `maxTokens` | `number` | `64` | 8 – 256 | Max Tokens |
 | `interval` | `number` | `120` | 1 – 600 | Frame Interval |
-| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX-OPT`, `onnx-community/Qwen3.5-2B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `onnx-community/Janus-Pro-1B-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX-OPT`, `onnx-community/Qwen3.5-2B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `onnx-community/Janus-Pro-1B-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). Shown when `engine` is `local`. |
 
 <!-- notes: vla -->
 ### Implementation

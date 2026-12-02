@@ -93,6 +93,9 @@
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not
   work handed to a worker or the GPU.)
+- **Caption Image and Vision-Language-Action on your endpoint.** Both gain an Engine: On this device
+  (as before) or Your endpoint, which sends the picture to an AI Endpoint connection's vision model
+  (Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama), one request at a time.
 - **Audio to MIDI.** Hears the notes in a recording (Spotify's Basic Pitch, its own 230 KB ONNX
   model, Apache-2.0, run on your machine), drum hits too, and the tempo; gives the notes as an array
   and a .mid added to your files and/or downloaded. MIDI File Player gains a **File** input, so

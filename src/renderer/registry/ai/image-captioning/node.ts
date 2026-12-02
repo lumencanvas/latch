@@ -3,6 +3,10 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { aiInference } from '@/services/ai/AIInference'
 import { getCached, setCached, triggerFired, runModelInference, imageForInference, isSupportedImageInput } from '../shared'
+import { ENDPOINT_CONTROL } from '../llm/node'
+import { VISION_ENGINE_CONTROL, askEndpoint, visionEndpoint } from '@/engine/executors/chatEngines'
+
+const CAPTION_QUESTION = 'Describe this image in one sentence.'
 
 const definition: NodeDefinition = {
   id: 'image-captioning',
@@ -24,11 +28,13 @@ const definition: NodeDefinition = {
     { id: 'error', type: 'string', label: 'Error' },
   ],
   controls: [
+    VISION_ENGINE_CONTROL,
+    ENDPOINT_CONTROL,
     { id: 'interval', type: 'number', label: 'Frame Interval', default: 60, props: { min: 1, max: 300 } },
   ],
-  tags: ['image captioning', 'caption', 'describe', 'vision', 'smolvlm', 'ai'],
+  tags: ['image captioning', 'caption', 'describe', 'vision', 'smolvlm', 'endpoint', 'ollama', 'janus', 'ai'],
   info: {
-    overview: 'Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams.',
+    overview: 'Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).',
     tips: [
       'Increase the frame interval when processing live video to reduce CPU and memory usage.',
       'Feed the caption output into Text Generate or Sentiment Analysis for further language processing.',
@@ -55,14 +61,17 @@ export const imageCaptioningExecutor: NodeExecutorFn = (ctx: ExecutionContext) =
   const interval = (ctx.controls.get('interval') as number) ?? 120
   const intervalElapsed = !lastFrame || (currentFrame - lastFrame) >= interval
   const fired = triggerFired(ctx.nodeId, trigger) // edge-deduped; a held trigger no longer loops
-  const imageData = imageForInference(ctx, 'image-to-text', imageInput, fired || intervalElapsed, fired)
-  const shouldRun = !!imageData
+  const { remote, handle } = visionEndpoint(ctx)
+  const imageData = imageForInference(ctx, 'image-to-text', imageInput, fired || intervalElapsed, fired, remote)
+  const shouldRun = !!imageData && (!remote || !!handle)
 
   const { result, started, state } = runModelInference<string>(ctx, outputs, {
     task: 'image-to-text',
     shouldRun,
-    infer: (modelId) => aiInference.captionImage(imageData as ImageData, modelId),
+    remote,
+    infer: (modelId) => (remote && handle ? askEndpoint(handle, imageData, CAPTION_QUESTION, 96) : aiInference.captionImage(imageData as ImageData, modelId)),
   })
+  if (remote && !handle) outputs.set('error', 'Choose an AI Endpoint connection')
   if (started) setCached(`${ctx.nodeId}:lastFrame`, currentFrame)
 
   outputs.set('caption', result ?? '')
@@ -78,4 +87,4 @@ export const imageCaptioningExecutor: NodeExecutorFn = (ctx: ExecutionContext) =
   return outputs
 }
 
-export default defineNode({ definition, executor: imageCaptioningExecutor, models: [{ task: 'image-to-text' }] })
+export default defineNode({ definition, executor: imageCaptioningExecutor, models: [{ task: 'image-to-text', when: { engine: 'local' } }] })

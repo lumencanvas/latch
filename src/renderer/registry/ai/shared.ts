@@ -136,6 +136,8 @@ export function runModelInference<T>(
     shouldRun: boolean
     /** Overrides the default 'Model not loaded…' error text (e.g. a task-specific hint). */
     notLoadedMessage?: string
+    /** The node runs on an AI Endpoint (7.9), not a model in the tab: no local model to wait for. */
+    remote?: boolean
   },
 ): InferenceOutcome<T> {
   const nodeId = ctx.nodeId
@@ -159,7 +161,7 @@ export function runModelInference<T>(
   // Model isn't ready. Distinguish two cases (per §3): a model actively downloading
   // (e.g. from the Model Manager) is a transient — show the spinner, no error; an
   // unloaded model is a needs-user-action error (matches the prior `_error`).
-  if (!aiInference.isModelLoaded(opts.task, modelId)) {
+  if (!opts.remote && !aiInference.isModelLoaded(opts.task, modelId)) {
     reportModelNeed(nodeId, opts.task, modelId)
     const downloading = aiInference.getModelInfo(opts.task, modelId)?.state === 'loading'
     emit(downloading, downloading ? null : (opts.notLoadedMessage ?? 'Model not loaded. Open AI Model Manager to load.'))
@@ -402,10 +404,12 @@ export function imageForInference(
   /** This frame's triggerFired() result — a press that lands before the model is loaded is
    *  re-queued (the same `_trigQueued` flag triggerFired drains) instead of being lost. */
   fired = false,
+  /** On an AI Endpoint: no local model to wait for. */
+  remote = false,
 ): ImageData | null {
   if (!due || !imageInput) return null
   if (pendingOperations.has(ctx.nodeId)) return null
-  if (!aiInference.isModelLoaded(task, ctx.controls.get('model') as string | undefined)) {
+  if (!remote && !aiInference.isModelLoaded(task, ctx.controls.get('model') as string | undefined)) {
     if (fired) nodeCache.set(`${ctx.nodeId}:_trigQueued`, true)
     return null
   }
