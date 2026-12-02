@@ -6,6 +6,16 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (night): hackbuild libraries updated
+
+Maintainer: "check hackbuild libraries for latest versions". d661cd6: avatar 0.1.7 → 0.1.8, lipsync
+0.1.5 → 0.1.6 (both only re-pin rig), rig 0.1.3 → 0.1.4 (VRM 1.0 finger names mapped on non-VRM
+rigs), models 0.2.3 → 0.2.4 (sdxl-turbo and sd-1.5 pinned with SHA-256), weights 0.1.3 → 0.1.4 (file
+split, same exports). Already current: ai-env 0.1.2, cameras 0.1.3, ik 0.1.4, media 0.1.2, presence
+0.1.4, organic 0.1.3. Gates green (400 files, 4392 tests, incl. the real-library avatar tests). lipsync
+still pins bellowsjs 0.5.0 exactly (overrides stay; the upstream fix is a `^`). For 6.6: retarget is
+at **0.3.1** (adds `restFromPose`/`restForRetarget` for files that rest in no standing pose).
+
 ## 2026-12-02 (later): second audit of the characters work
 
 Maintainer: "ultrathink audit, update handoff, continue". 3b63253: Face → Avatar owns the face while
