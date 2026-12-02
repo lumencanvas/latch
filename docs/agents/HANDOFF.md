@@ -6,6 +6,16 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (night, after Body → Avatar): LUT FX; cold review of 1.11 running
+
+- 0ca9977 **LUT FX** (`image-fx-lut`, `services/visual/lut.ts`, `fx/lut.ts`): `.cube` (library/URL) or
+  built-in looks made in code; N² × N RGBA texture, trilinear in the shader, bound as iChannel1 like
+  Feedback; per-node texture freed on Stop/delete/new table; 1D and > 65 refused. Tests: parser,
+  layout via a CPU copy of the lookup; Chrome: colour bars grey / unchanged / teal-orange. 387 nodes.
+  Closes the last item of the November parity list (`PARITY_CHECK_2026-12-02.md`).
+- A single cold reviewer is reading `release-1.10..release-1.11` (Characters); findings and fixes go
+  in `AUDIT_2026-12-02_1.11.md`.
+
 ## 2026-12-02 (night, after Motion): 6.7 spike and Body → Avatar (`release-1.11`, local)
 
 Maintainer: "ultrathink continue". Spike in `plans/POSE_SOLVER_SPIKE_2026-12-02.md`: round trip

@@ -13,7 +13,7 @@ docs, don't overclaim against native tools (LATCH's case is access, openness and
 |---|---|
 | Feedback, frame delay | **Closed**: `feedback`, `frame-delay` |
 | Crop, tile, mirror, levels, luma key, lens, emboss, glow, more blend modes | **Closed**: 17 `image-fx-*`, `blend` |
-| LUT | **Open** (small): no `.cube` loader; `color-correction` and `image-fx-color-map` cover grading by hand |
+| LUT | **Closed** (0ca9977): `image-fx-lut`, `.cube` or built-in looks |
 | MediaRecorder, recording video/audio/frames | **Closed**: `record-video` (incl. PNG sequence), `record-audio`, Main Output record |
 | Fullscreen, output windows, perform mode, projection mapping | **Closed**: `output-window`, perform mode, `corner-pin`, `mesh-warp`, `edge-blend` |
 | Mouse, touch, pen, phone motion, screen capture, clock, location | **Closed**: `pointer`, `device-motion`, `screen-capture`, `clock`, `location` |
@@ -72,7 +72,7 @@ native video I/O (TouchDesigner).
 | 8.5 Control from anywhere (exposed controls over CLASP), 8.6 desktop native | open |
 | 4.6 Show control via the CLASP bridge | skipped by the maintainer |
 | Maintenance: pinia/router/`@lucide/vue`, TS 6; Electron auto-update | open |
-| Small: LUT (`.cube`) node | new, S |
+| Small: LUT (`.cube`) node | done (0ca9977) |
 
 ## 4. New `@hackbuild` packages not in any plan, and where they'd fit
 
