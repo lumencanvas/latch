@@ -1,6 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { mqttExecutor } from '@/engine/executors/mqtt'
+import { DELIVER_CONTROL, INBOX_OUTPUTS } from '@/engine/inbox'
 
 const definition: NodeDefinition = {
   id: 'mqtt',
@@ -19,6 +20,7 @@ const definition: NodeDefinition = {
   outputs: [
     { id: 'message', type: 'data', label: 'Message' },
     { id: 'topic', type: 'string', label: 'Topic' },
+    ...INBOX_OUTPUTS,
     { id: 'connected', type: 'boolean', label: 'Connected' },
     { id: 'error', type: 'string', label: 'Error' },
   ],
@@ -44,6 +46,7 @@ const definition: NodeDefinition = {
       default: 0,
       props: { options: [0, 1, 2] },
     },
+    DELIVER_CONTROL,
   ],
   tags: ['mqtt', 'pub', 'sub', 'broker', 'iot', 'messaging', 'topic'],
   info: {

@@ -1,4 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
+import { DELIVER_CONTROL, INBOX_OUTPUTS } from '@/engine/inbox'
 import type { NodeDefinition } from '@/stores/nodes'
 import { websocketExecutor } from '@/engine/executors/websocket'
 
@@ -17,6 +18,7 @@ const definition: NodeDefinition = {
   ],
   outputs: [
     { id: 'message', type: 'data', label: 'Message' },
+    ...INBOX_OUTPUTS,
     { id: 'connected', type: 'boolean', label: 'Connected' },
     { id: 'error', type: 'string', label: 'Error' },
   ],
@@ -28,6 +30,7 @@ const definition: NodeDefinition = {
       default: '',
       props: { protocol: 'websocket', placeholder: 'Select WebSocket connection...' },
     },
+    DELIVER_CONTROL,
   ],
   tags: ['websocket', 'ws', 'socket', 'realtime', 'network', 'stream'],
   info: {

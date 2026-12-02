@@ -8524,12 +8524,16 @@ Publishes and subscribes to MQTT topics using a shared connection. Incoming mess
 - Outputs:
   - `message` data
   - `topic` string
+  - `received` trigger: Pulses for each message delivered (in Latest, once a frame when any arrived)
+  - `messages` array: Everything that arrived since the last frame, oldest first
+  - `dropped` number: Messages lost because the queue was full (Every message)
   - `connected` boolean
   - `error` string
 - Controls:
   - `connectionId` (connection; default `""`)
   - `topic` (text; default `clasp/data`)
   - `qos` (select; default `0`; one of `undefined`, `undefined`, `undefined`)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst.
 - Tips:
   - Use QoS 0 for high-throughput sensor data where occasional lost messages are acceptable.
   - Use QoS 2 when every message must be delivered exactly once.
@@ -8548,12 +8552,16 @@ Sends and receives Open Sound Control messages over a WebSocket bridge. You spec
   - `address` string
   - `args` data
   - `value` number
+  - `received` trigger: Pulses for each message delivered (in Latest, once a frame when any arrived)
+  - `messages` array: Everything that arrived since the last frame, oldest first
+  - `dropped` number: Messages lost because the queue was full (Every message)
   - `connected` boolean
   - `error` string
 - Controls:
   - `host` (text; default `localhost`)
   - `port` (number; default `8080`; 1 to 65535)
   - `address` (text; default `/clasp`)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst.
   - `connect` (toggle; default `true`)
 - Tips:
   - Make sure an OSC-to-WebSocket bridge is running on the target host and port.
@@ -8570,13 +8578,17 @@ Needs a serial device (USB) and the desktop app or a browser with Web Serial.
   - `send` string
 - Outputs:
   - `data` string
-  - `line` string
+  - `line` string: The line delivered this frame (Deliver: the latest, or every line in turn)
   - `value` number
+  - `received` trigger: Pulses for each line delivered (in Latest, once a frame when any arrived)
+  - `lines` array: Every complete line since the last frame, oldest first
+  - `dropped` number: Lines lost because the queue was full (Every message)
   - `connected` boolean
   - `error` string
 - Controls:
   - `baudRate` (select; default `9600`; one of `undefined`, `undefined`, `undefined`, `undefined`, `undefined`)
   - `connect` (toggle; default `false`)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst.
 - Tips:
   - Select 115200 baud when working with modern Arduino boards that default to that speed.
   - Use the Last Line output for line-delimited protocols like those from many sensor boards.
@@ -8592,10 +8604,14 @@ Opens a persistent WebSocket connection for real-time bidirectional messaging. U
   - `trigger` trigger
 - Outputs:
   - `message` data
+  - `received` trigger: Pulses for each message delivered (in Latest, once a frame when any arrived)
+  - `messages` array: Everything that arrived since the last frame, oldest first
+  - `dropped` number: Messages lost because the queue was full (Every message)
   - `connected` boolean
   - `error` string
 - Controls:
   - `connectionId` (connection; default `""`)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst.
 - Tips:
   - Use a shared connection ID to let multiple WebSocket nodes share a single socket.
   - Connect a trigger to the Send Trigger input to control when outgoing messages are dispatched.
@@ -8943,17 +8959,21 @@ Subscribes to one or more CLASP addresses using glob-style patterns and outputs 
   - `type` string
   - `revision` number
   - `subscribed` boolean
-  - `updated` boolean
+  - `updated` boolean: True on a frame a change is delivered (in Every message, once per change)
+  - `messages` array: Every change since the last frame, oldest first, as { address, value }
+  - `dropped` number: Changes lost because the queue was full (Every message)
 - Controls:
   - `connectionId` (connection; default `""`)
   - `pattern` (text; default `/**`)
   - `types` (select; default `all`; one of `all`, `param`, `event`, `stream`, `gesture`)
   - `maxRate` (number; default `0`; 0 to 120)
   - `epsilon` (number; default `0`; 0 to 1)
+  - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst.
 - Tips:
   - Use wildcard patterns like /lights/** to subscribe to an entire address subtree.
   - Set a Max Rate to throttle high-frequency updates and reduce CPU load.
   - Use the Change Threshold (epsilon) to ignore updates smaller than a given delta.
+  - With a wildcard pattern, several addresses can change in one frame: Changes lists them all, and Deliver: Every message gives them one at a time on Value and Address.
 
 ### `clasp-video-receive` (CLASP Video Receive)
 

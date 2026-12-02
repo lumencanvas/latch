@@ -39,6 +39,7 @@ import * as THREE from 'three'
 import type { ExecutionContext, NodeExecutorFn } from '../ExecutionEngine'
 import { _setClaspModule } from './claspRuntime'
 import { risingEdge } from '../trigger'
+import { deliver, newInbox, receive, type Deliver, type Inbox } from '../inbox'
 import { useConnectionsStore } from '@/stores/connections'
 import type { ClaspConnectionConfig } from '@/services/connections/types'
 import {
@@ -403,6 +404,16 @@ export const claspConnectionExecutor: NodeExecutorFn = async (ctx: ExecutionCont
 // CLASP Subscribe Node Executor
 // ============================================================================
 
+/** A subscribe node's changes between frames, kept with its CLASP state. */
+function subscribeInbox(nodeId: string): Inbox<{ address: string; value: unknown }> {
+  let box = claspState.get(`${nodeId}:_inbox`) as Inbox<{ address: string; value: unknown }> | undefined
+  if (!box) {
+    box = newInbox()
+    claspState.set(`${nodeId}:_inbox`, box)
+  }
+  return box
+}
+
 export const claspSubscribeExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const connectionId = (ctx.inputs.get('connectionId') as string) ?? (ctx.controls.get('connectionId') as string) ?? ''
   const pattern = (ctx.inputs.get('pattern') as string) ?? (ctx.controls.get('pattern') as string) ?? '/**'
@@ -445,24 +456,25 @@ export const claspSubscribeExecutor: NodeExecutorFn = async (ctx: ExecutionConte
 
     // Subscribe using the library's on() method
     const unsubscribe = connection.client.on(pattern, (value: Value, address: string) => {
-      // Store in state cache
-      claspState.set(`${ctx.nodeId}:_hasUpdate`, true)
-      claspState.set(`${ctx.nodeId}:_lastAddress`, address)
-      claspState.set(`${ctx.nodeId}:_lastValue`, value)
-      claspState.set(`${ctx.nodeId}:_lastType`, 'param')
+      // Every change counts (plan E1): a wildcard can change several addresses in one frame.
+      receive(subscribeInbox(ctx.nodeId), { address, value })
     })
 
     nodeSubscriptions.set(ctx.nodeId, { connectionId, unsubscribe, pattern, client: connection.client })
   }
 
-  // Get latest value from state cache
-  const hasUpdate = claspState.get(`${ctx.nodeId}:_hasUpdate`) as boolean
+  const got = deliver(subscribeInbox(ctx.nodeId), (ctx.controls.get('deliver') as Deliver) ?? 'latest')
+  if (got.received && got.item) {
+    claspState.set(`${ctx.nodeId}:_lastAddress`, got.item.address)
+    claspState.set(`${ctx.nodeId}:_lastValue`, got.item.value)
+    claspState.set(`${ctx.nodeId}:_lastType`, 'param')
+  }
+  const hasUpdate = got.received
   const lastValue = claspState.get(`${ctx.nodeId}:_lastValue`)
   const lastAddress = claspState.get(`${ctx.nodeId}:_lastAddress`) as string | undefined
   const lastType = claspState.get(`${ctx.nodeId}:_lastType`) as string | undefined
-
-  // Clear update flag
-  claspState.set(`${ctx.nodeId}:_hasUpdate`, false)
+  outputs.set('messages', got.batch)
+  outputs.set('dropped', got.dropped)
 
   outputs.set('value', lastValue ?? null)
   outputs.set('address', lastAddress ?? null)

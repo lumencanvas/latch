@@ -189,3 +189,34 @@ describe('CLASP connect races (audit 2026-11-23)', () => {
     expect(clients()[1].close).not.toHaveBeenCalled()
   })
 })
+
+describe('CLASP Subscribe, every change counts', () => {
+  beforeEach(() => {
+    disposeAllClaspConnections()
+    h.clients.length = 0
+  })
+
+  it('keeps every address that changed in one frame, and gives them one at a time in Every message', async () => {
+    await connNode()
+    const sub = (deliver: string) => claspSubscribeExecutor(ctx('sub1', {}, { connectionId: 'c1', pattern: '/lights/**', deliver })) as Promise<Map<string, unknown>>
+    await sub('every')
+    const on = (clients()[0].on as unknown as { mock: { calls: Array<[string, (v: unknown, a: string) => void]> } }).mock.calls[0][1]
+    on(1, '/lights/a')
+    on(0.5, '/lights/b')
+    on(0, '/lights/c')
+    let out = await sub('every')
+    expect(out.get('messages')).toEqual([{ address: '/lights/a', value: 1 }, { address: '/lights/b', value: 0.5 }, { address: '/lights/c', value: 0 }])
+    const seen = [out.get('address')]
+    for (let f = 0; f < 3; f++) {
+      out = await sub('every')
+      if (out.get('updated')) seen.push(out.get('address'))
+    }
+    expect(seen).toEqual(['/lights/a', '/lights/b', '/lights/c'])
+    // Latest: the last of the frame, once.
+    on(2, '/lights/a')
+    on(3, '/lights/b')
+    out = await sub('latest')
+    expect([out.get('address'), out.get('value'), out.get('updated')]).toEqual(['/lights/b', 3, true])
+    expect((await sub('latest')).get('updated')).toBe(false)
+  })
+})

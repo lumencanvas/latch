@@ -1,6 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { DELIVER_CONTROL } from '@/engine/inbox'
 
 const definition: NodeDefinition = {
   id: 'clasp-subscribe',
@@ -21,7 +22,9 @@ const definition: NodeDefinition = {
     { id: 'type', type: 'string', label: 'Signal Type' },
     { id: 'revision', type: 'number', label: 'Revision' },
     { id: 'subscribed', type: 'boolean', label: 'Subscribed' },
-    { id: 'updated', type: 'boolean', label: 'Updated' },
+    { id: 'updated', type: 'boolean', label: 'Updated', description: 'True on a frame a change is delivered (in Every message, once per change)' },
+    { id: 'messages', type: 'array', label: 'Changes', description: 'Every change since the last frame, oldest first, as { address, value }' },
+    { id: 'dropped', type: 'number', label: 'Dropped', description: 'Changes lost because the queue was full (Every message)' },
   ],
   controls: [
     { id: 'connectionId', type: 'connection', label: 'Connection', default: '', props: { protocol: 'clasp', placeholder: 'Select CLASP connection...' } },
@@ -29,6 +32,7 @@ const definition: NodeDefinition = {
     { id: 'types', type: 'select', label: 'Signal Types', default: 'all', props: { options: ['all', 'param', 'event', 'stream', 'gesture'] } },
     { id: 'maxRate', type: 'number', label: 'Max Rate (Hz)', default: 0, props: { min: 0, max: 120, step: 1 } },
     { id: 'epsilon', type: 'number', label: 'Change Threshold', default: 0, props: { min: 0, max: 1, step: 0.01 } },
+    DELIVER_CONTROL,
   ],
   tags: ['clasp', 'subscribe', 'listen', 'receive'],
   info: {
@@ -37,6 +41,7 @@ const definition: NodeDefinition = {
       'Use wildcard patterns like /lights/** to subscribe to an entire address subtree.',
       'Set a Max Rate to throttle high-frequency updates and reduce CPU load.',
       'Use the Change Threshold (epsilon) to ignore updates smaller than a given delta.',
+      'With a wildcard pattern, several addresses can change in one frame: Changes lists them all, and Deliver: Every message gives them one at a time on Value and Address.',
     ],
     pairsWith: ['clasp-connection', 'clasp-set', 'clasp-emit', 'monitor', 'json-parse'],
   },

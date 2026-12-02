@@ -83,6 +83,12 @@
   hidden); shorter labels throughout. In Properties, controls of nodes with their own layout can be
   exposed to the Control Panel again.
 - The asset library's ROMs tab is now Files (models, motions, MIDI, LUTs and ROMs).
+- **Every message counts.** MQTT, WebSocket, OSC, Serial and CLASP Subscribe kept only the last
+  message each frame: a burst within one frame came out as its last message, and the same message
+  twice in a row as nothing. They now have a **Received** pulse for every message, a **Messages**
+  list of everything that arrived since the last frame (Lines on Serial, Changes on CLASP), and a
+  **Deliver** setting: Latest (as before) or Every message, which queues them and gives one per
+  frame, in order, with a Dropped count if the queue overflows.
 - **Bellows Workstation, tidier.** New seed and Export WAV are buttons at the top. On the node each
   track is one line (role, mute, solo, level), its instrument and settings under ▸; in Properties
   the tracks fold the same way (Show all details opens them), instead of a sixty-row list. Hits read

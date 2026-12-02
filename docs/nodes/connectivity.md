@@ -367,6 +367,9 @@ Publishes and subscribes to MQTT topics using a shared connection. Incoming mess
 |------|------|-------------|
 | `message` | `data` | Message |
 | `topic` | `string` | Topic |
+| `received` | `trigger` | Received: Pulses for each message delivered (in Latest, once a frame when any arrived) |
+| `messages` | `array` | Messages: Everything that arrived since the last frame, oldest first |
+| `dropped` | `number` | Dropped: Messages lost because the queue was full (Every message) |
 | `connected` | `boolean` | Connected |
 | `error` | `string` | Error |
 
@@ -377,6 +380,7 @@ Publishes and subscribes to MQTT topics using a shared connection. Incoming mess
 | `connectionId` | `connection` | `""` |  | Connection |
 | `topic` | `text` | `clasp/data` |  | Topic |
 | `qos` | `select` | `0` | `0`, `1`, `2` | QoS |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst. |
 
 <!-- notes: mqtt -->
 ### Implementation
@@ -424,6 +428,9 @@ Sends and receives Open Sound Control messages over a WebSocket bridge. You spec
 | `address` | `string` | Address |
 | `args` | `data` | Arguments |
 | `value` | `number` | Value |
+| `received` | `trigger` | Received: Pulses for each message delivered (in Latest, once a frame when any arrived) |
+| `messages` | `array` | Messages: Everything that arrived since the last frame, oldest first |
+| `dropped` | `number` | Dropped: Messages lost because the queue was full (Every message) |
 | `connected` | `boolean` | Connected |
 | `error` | `string` | Error |
 
@@ -434,6 +441,7 @@ Sends and receives Open Sound Control messages over a WebSocket bridge. You spec
 | `host` | `text` | `localhost` |  | Host |
 | `port` | `number` | `8080` | 1 – 65535 | Port |
 | `address` | `text` | `/clasp` |  | Address |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst. |
 | `connect` | `toggle` | `true` |  | Connect |
 
 <!-- notes: osc -->
@@ -478,8 +486,11 @@ Communicates with hardware over a serial port using the Web Serial API. Received
 | Port | Type | Description |
 |------|------|-------------|
 | `data` | `string` | Raw Data |
-| `line` | `string` | Last Line |
+| `line` | `string` | Line: The line delivered this frame (Deliver: the latest, or every line in turn) |
 | `value` | `number` | Value |
+| `received` | `trigger` | Received: Pulses for each line delivered (in Latest, once a frame when any arrived) |
+| `lines` | `array` | Lines: Every complete line since the last frame, oldest first |
+| `dropped` | `number` | Dropped: Lines lost because the queue was full (Every message) |
 | `connected` | `boolean` | Connected |
 | `error` | `string` | Error |
 
@@ -489,6 +500,7 @@ Communicates with hardware over a serial port using the Web Serial API. Received
 |---------|------|---------|-----------------|-------------|
 | `baudRate` | `select` | `9600` | `9600`, `19200`, `38400`, `57600`, `115200` | Baud Rate |
 | `connect` | `toggle` | `false` |  | Connect |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst. |
 
 <!-- notes: serial -->
 ### Implementation
@@ -533,6 +545,9 @@ Opens a persistent WebSocket connection for real-time bidirectional messaging. U
 | Port | Type | Description |
 |------|------|-------------|
 | `message` | `data` | Message |
+| `received` | `trigger` | Received: Pulses for each message delivered (in Latest, once a frame when any arrived) |
+| `messages` | `array` | Messages: Everything that arrived since the last frame, oldest first |
+| `dropped` | `number` | Dropped: Messages lost because the queue was full (Every message) |
 | `connected` | `boolean` | Connected |
 | `error` | `string` | Error |
 
@@ -541,6 +556,7 @@ Opens a persistent WebSocket connection for real-time bidirectional messaging. U
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `connectionId` | `connection` | `""` |  | Connection |
+| `deliver` | `select` | `latest` | `latest`, `every` | Deliver: Latest gives the newest message each frame. Every message queues them and gives one per frame, in order, so none is lost in a burst. |
 
 <!-- notes: websocket -->
 ### Implementation
