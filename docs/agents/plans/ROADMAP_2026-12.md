@@ -19,6 +19,8 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-03):** U1 (95ae4ec) and U2 (91a4b44) done. Next E1, P1, then Phase 7's rest.
+>
 > **Status (2026-12-02, later still):** self-audit of 1.12 fixed (a225871,
 > `AUDIT_2026-12-02_1.12.md`); the comparison review added E1, P1, G1, K1. Now U1, U2, then E1, P1.
 >

@@ -6,6 +6,21 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03 (later): U1 node UI pass and U2 Workstation done
+
+- **95ae4ec U1**: every node since 1.9 looked at in Chrome, collapsed and expanded, at 100 % beside
+  older nodes. **Collapsed nodes kept an empty box** as tall as their ports (BaseNode's port-count
+  min-height applied when collapsed): fixed for every node. **Run buttons** on the face via
+  `engine/nodePresses.ts` (`press()` from an action; `ctx.trig` counts a press as a firing; nodes with
+  their own edge detection OR in `takePress`): LLM, LLM → JSON, Text to Image, Text to Speech, Motion,
+  Timeline. NodeView: row-level `surfaces` (setup rows panel-only) and the **expose button** on the
+  panel (ui nodes had lost it). Asset widgets fall back to the control's `samples`. Speech to Text
+  `when`-gates its mode settings; Timeline shows every track (`ui` rows). Checklist in
+  `docs/agents/NODE_UI_CHECKLIST.md`; NODE_SPEC updated (button renders now).
+- **91a4b44 U2**: Workstation face is one line per track (instrument + settings under ▸); Properties
+  strips fold (Show all details); New seed + Export WAV buttons; "auto" hits, 0.00 levels.
+- Next: E1 (every message counts), P1 (performance view), then 7.4, 7.2, 7.3, 7.9.
+
 ## 2026-12-03 (small hours): self-audit of 1.12, the comparison review
 
 - **a225871** fixes the self-audit (`AUDIT_2026-12-02_1.12.md`): Kokoro now plays into the **master
