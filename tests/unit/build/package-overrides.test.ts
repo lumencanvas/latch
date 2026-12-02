@@ -4,9 +4,9 @@ import { join } from 'node:path'
 
 /**
  * npm refuses to install (EOVERRIDE) when an override of a direct dependency differs from that
- * dependency's own range. @mlc-ai/web-llm is overridden by a literal range (npm can't resolve a `$`
- * reference to a scoped package), so a version bump of one without the other would break every
- * install: Dependabot's grouped PRs bump the dependency alone.
+ * dependency's own range, and Dependabot's grouped PRs bump the dependency alone. A literal-range
+ * override (npm can't resolve a `$` reference to a scoped package) must match. (@mlc-ai/web-llm had
+ * one until @hackbuild/chat 0.1.4 took any web-llm from 0.2.84.)
  */
 describe('package.json overrides', () => {
   const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf8')) as {
@@ -20,6 +20,5 @@ describe('package.json overrides', () => {
       const own = pkg.dependencies[name] ?? pkg.devDependencies?.[name]
       if (own) expect(value, name).toBe(own)
     }
-    expect(pkg.overrides['@mlc-ai/web-llm']).toBe(pkg.dependencies['@mlc-ai/web-llm'])
   })
 })

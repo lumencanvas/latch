@@ -808,10 +808,15 @@ class AIInferenceService extends WorkerFacade {
    * Text to image (Janus-Pro): a 384×384 RGBA picture for a prompt. The first call downloads the
    * model (about 2.4 GB), hence the long timeout; each picture takes seconds on a GPU.
    */
-  async generateImage(prompt: string, modelId?: string): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
+  async generateImage(
+    prompt: string,
+    modelId?: string,
+    onProgress?: ProgressCallback,
+  ): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
     const model = modelId || this.getDefaultModel('text-to-image')
     if (!this._loadedModels.has(`text-to-image:${model}`)) await this.loadModel('text-to-image', model)
-    return this.sendToWorker({ type: 'infer', task: 'text-to-image', model, method: 'generateImage', args: [prompt] }, undefined, 600000)
+    // onProgress: 0–100 as the picture's image tokens are made.
+    return this.sendToWorker({ type: 'infer', task: 'text-to-image', model, method: 'generateImage', args: [prompt] }, onProgress, 600000)
   }
 
   async segment(

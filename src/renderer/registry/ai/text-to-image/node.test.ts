@@ -2,7 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const h = vi.hoisted(() => ({
   loaded: true,
-  gen: vi.fn(async (_p: string, _m?: string) => ({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) })),
+  gen: vi.fn(async (_p: string, _m?: string, onProgress?: (p: number) => void) => {
+    onProgress?.(50)
+    h.midProgress = h.read?.() ?? -1
+    return { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(200) }
+  }),
+  midProgress: -1,
+  read: null as null | (() => number),
   textures: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
   updates: 0,
 }))
@@ -45,12 +51,14 @@ describe('Text to Image', () => {
   it('makes a picture on Generate, pulses Done once, and reuses its texture for the next', async () => {
     const controls = { prompt: 'a red fox' }
     let out = await runNode(spec, { nodeId: 't1', inputs: { trigger: true }, controls })
-    expect(h.gen).toHaveBeenCalledWith('a red fox', 'onnx-community/Janus-Pro-1B-ONNX')
+    expect(h.gen).toHaveBeenCalledWith('a red fox', 'onnx-community/Janus-Pro-1B-ONNX', expect.any(Function))
     expect(out.get('generating')).toBe(true)
     await settle()
     out = await runNode(spec, { nodeId: 't1', inputs: {}, controls })
     expect(out.get('texture')).toBe(h.textures[0])
     expect(out.get('done')).toBe(true)
+    expect(out.get('progress')).toBe(1)
+    expect(imageStates.get('t1')?.progress).toBe(1)
     expect((await runNode(spec, { nodeId: 't1', inputs: {}, controls })).get('done')).toBe(false)
     await runNode(spec, { nodeId: 't1', inputs: { trigger: true }, controls: { prompt: 'a blue fox' } })
     await settle()
@@ -81,5 +89,12 @@ describe('Text to Image', () => {
     expect(tex.dispose).toHaveBeenCalled()
     await settle()
     expect(h.updates).toBe(0) // the picture that finished after Stop was dropped
+  })
+
+  it('counts Progress up while the picture is made', async () => {
+    h.read = () => imageStates.get('t6')!.progress
+    await runNode(spec, { nodeId: 't6', inputs: { trigger: true }, controls: { prompt: 'x' } })
+    await settle()
+    expect(h.midProgress).toBe(0.5)
   })
 })

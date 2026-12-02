@@ -154,8 +154,10 @@ export const AI_MODELS_BASELINE = [
     alternateModels: [
       { id: 'HuggingFaceTB/SmolVLM-500M-Instruct', name: 'SmolVLM 500M', size: '~600 MB', license: 'apache-2.0' },
       { id: 'onnx-community/LFM2-VL-450M-ONNX', name: 'LFM2-VL 450M (GPU, fast)', size: '~320 MB', license: 'lfm1.0' },
-      { id: 'onnx-community/Qwen3.5-0.8B-ONNX', name: 'Qwen 3.5 0.8B (sees images)', size: '~650 MB', license: 'apache-2.0' },
+      { id: 'onnx-community/Qwen3.5-0.8B-ONNX-OPT', name: 'Qwen 3.5 0.8B (GPU, reads text)', size: '~620 MB', license: 'apache-2.0' },
+      { id: 'onnx-community/Qwen3.5-2B-ONNX', name: 'Qwen 3.5 2B (GPU, sharper)', size: '~1.5 GB', license: 'apache-2.0' },
       { id: 'onnx-community/gemma-4-E2B-it-ONNX', name: 'Gemma 4 E2B (GPU, sees most)', size: '~3.2 GB', license: 'apache-2.0' },
+      { id: 'onnx-community/Janus-Pro-1B-ONNX', name: 'Janus-Pro 1B', size: '~2.4 GB', license: 'deepseek' },
       { id: 'Xenova/trocr-base-handwritten', name: 'TrOCR Handwritten', size: '~1.2 GB', license: 'mit' },
     ],
   },
@@ -172,8 +174,10 @@ export const AI_MODELS_BASELINE = [
     alternateModels: [
       { id: 'HuggingFaceTB/SmolVLM-500M-Instruct', name: 'SmolVLM 500M', size: '~600 MB', license: 'apache-2.0' },
       { id: 'onnx-community/LFM2-VL-450M-ONNX', name: 'LFM2-VL 450M (GPU, fast)', size: '~320 MB', license: 'lfm1.0' },
-      { id: 'onnx-community/Qwen3.5-0.8B-ONNX', name: 'Qwen 3.5 0.8B (sees images)', size: '~650 MB', license: 'apache-2.0' },
+      { id: 'onnx-community/Qwen3.5-0.8B-ONNX-OPT', name: 'Qwen 3.5 0.8B (GPU, reads text)', size: '~620 MB', license: 'apache-2.0' },
+      { id: 'onnx-community/Qwen3.5-2B-ONNX', name: 'Qwen 3.5 2B (GPU, sharper)', size: '~1.5 GB', license: 'apache-2.0' },
       { id: 'onnx-community/gemma-4-E2B-it-ONNX', name: 'Gemma 4 E2B (GPU, sees most)', size: '~3.2 GB', license: 'apache-2.0' },
+      { id: 'onnx-community/Janus-Pro-1B-ONNX', name: 'Janus-Pro 1B', size: '~2.4 GB', license: 'deepseek' },
     ],
   },
   {

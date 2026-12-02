@@ -6,7 +6,7 @@ export const WEBLLM_MODEL_ORDER: readonly string[] = [
   'Llama-3.2-1B-Instruct-q4f16_1-MLC',
   'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
   'Qwen3-0.6B-q4f16_1-MLC',
-  'Qwen3.5-0.8B-q4f16_1-MLC',
+  'Qwen3.5-0.8B-q4f32_1-MLC',
   'SmolLM2-360M-Instruct-q4f16_1-MLC',
   'TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC',
   'OLMo-2-0425-1B-Instruct-q4f16_1-MLC',

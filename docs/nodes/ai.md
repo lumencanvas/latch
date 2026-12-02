@@ -120,7 +120,7 @@ Generates a natural language description of an image using a vision-language mod
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `interval` | `number` | `60` | 1 – 300 | Frame Interval |
-| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `Xenova/trocr-base-handwritten` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX-OPT`, `onnx-community/Qwen3.5-2B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `onnx-community/Janus-Pro-1B-ONNX`, `Xenova/trocr-base-handwritten` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
 
 <!-- notes: image-captioning -->
 ### Implementation
@@ -626,7 +626,7 @@ Streams text from a full chat LLM running locally on your GPU via WebLLM (MLC). 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f16_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model |
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model |
 | `prompt` | `text` | `""` |  | Prompt |
 | `system` | `text` | `""` |  | System Prompt |
 | `maxTokens` | `number` | `512` | 16 – 4096 | Max Tokens |
@@ -689,7 +689,7 @@ Turns words into data you can wire: a local LLM answers with one JSON object of 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f16_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model |
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model |
 | `prompt` | `text` | `""` |  | Prompt |
 | `shape` | `text` | *(long text)* |  | Shape |
 | `system` | `text` | `""` |  | System Prompt |
@@ -1212,7 +1212,7 @@ A picture from a prompt, made on your GPU (Janus-Pro)
 
 ### Info
 
-Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press Generate and the image appears on the output a few seconds later, 384 by 384 pixels. Each press gives a new picture for the same prompt. The model downloads once (about 2.4 GB) through the AI Model Manager and is cached. Janus-Pro 7B is not offered: it has no in-browser build and would not fit a tab. Its weights are under the DeepSeek Model License (commercial use allowed, with use restrictions).
+Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press Generate and the image appears on the output, 384 by 384 pixels (about half a minute on an Apple M1), with Progress counting up as it draws. Each press gives a new picture for the same prompt. The model downloads once (about 2.4 GB) through the AI Model Manager and is cached. Janus-Pro 7B is not offered: it has no in-browser build and would not fit a tab. Its weights are under the DeepSeek Model License (commercial use allowed, with use restrictions).
 
 **Tips:**
 - Wire an LLM (or LLM → JSON) into the Prompt to have a model write prompts for you.
@@ -1243,10 +1243,10 @@ Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press G
 |------|------|-------------|
 | `texture` | `texture` | Image |
 | `generating` | `boolean` | Generating |
+| `progress` | `number` | Progress: 0 to 1 through the picture being made |
 | `done` | `trigger` | Done |
 | `error` | `string` | Error |
 | `loading` | `boolean` | Loading |
-| `progress` | `number` | Progress |
 
 ### Controls
 
@@ -1479,7 +1479,7 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
 | `instruction` | `text` | *(long text)* |  | Instruction |
 | `maxTokens` | `number` | `64` | 8 – 256 | Max Tokens |
 | `interval` | `number` | `120` | 1 – 600 | Frame Interval |
-| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
+| `model` | `select` | `""` | ``, `HuggingFaceTB/SmolVLM-500M-Instruct`, `onnx-community/LFM2-VL-450M-ONNX`, `onnx-community/Qwen3.5-0.8B-ONNX-OPT`, `onnx-community/Qwen3.5-2B-ONNX`, `onnx-community/gemma-4-E2B-it-ONNX`, `onnx-community/Janus-Pro-1B-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
 
 <!-- notes: vla -->
 ### Implementation

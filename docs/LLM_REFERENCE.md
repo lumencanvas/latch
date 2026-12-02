@@ -6891,7 +6891,7 @@ Generates a natural language description of an image using a vision-language mod
   - `error` string
 - Controls:
   - `interval` (number; default `60`; 1 to 300)
-  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX` (Qwen 3.5 0.8B (sees images) (~650 MB) · slow here (CPU)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `Xenova/trocr-base-handwritten` (TrOCR Handwritten (~1.2 GB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu)), `Xenova/trocr-base-handwritten` (TrOCR Handwritten (~1.2 GB) · slow here (CPU))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
   - Increase the frame interval when processing live video to reduce CPU and memory usage.
   - Feed the caption output into Text Generate or Sentiment Analysis for further language processing.
@@ -6935,7 +6935,7 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
   - `done` trigger
   - `supported` boolean
 - Controls:
-  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f16_1-MLC` (Qwen 3.5 0.8B (~1.6 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app))
+  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f32_1-MLC` (Qwen 3.5 0.8B (~1.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app))
   - `prompt` (text; default `""`)
   - `system` (text; default `""`)
   - `maxTokens` (number; default `512`; 16 to 4096)
@@ -6965,7 +6965,7 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
   - `done` trigger
   - `supported` boolean
 - Controls:
-  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f16_1-MLC` (Qwen 3.5 0.8B (~1.6 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app))
+  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f32_1-MLC` (Qwen 3.5 0.8B (~1.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app))
   - `prompt` (text; default `""`; multi-line)
   - `shape` (text; default *(long text)*; multi-line)
   - `system` (text; default `""`; multi-line)
@@ -7373,7 +7373,7 @@ Generates text using a local language model running in the browser. Takes a prom
 
 ### `text-to-image` (Text to Image)
 
-Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press Generate and the image appears on the output a few seconds later, 384 by 384 pixels. Each press gives a new picture for the same prompt. The model downloads once (about 2.4 GB) through the AI Model Manager and is cached. Janus-Pro 7B is not offered: it has no in-browser build and would not fit a tab. Its weights are under the DeepSeek Model License (commercial use allowed, with use restrictions).
+Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press Generate and the image appears on the output, 384 by 384 pixels (about half a minute on an Apple M1), with Progress counting up as it draws. Each press gives a new picture for the same prompt. The model downloads once (about 2.4 GB) through the AI Model Manager and is cached. Janus-Pro 7B is not offered: it has no in-browser build and would not fit a tab. Its weights are under the DeepSeek Model License (commercial use allowed, with use restrictions).
 
 Needs WebGPU (Chrome, Edge, or the desktop app).
 
@@ -7383,10 +7383,10 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
 - Outputs:
   - `texture` texture
   - `generating` boolean
+  - `progress` number: 0 to 1 through the picture being made
   - `done` trigger
   - `error` string
   - `loading` boolean
-  - `progress` number
 - Controls:
   - `prompt` (text; default *(long text)*; multi-line)
   - `model` (select; default `""`; one of `` (Default — Janus-Pro-1B-ONNX (~2.4 GB) · won't run here (needs webgpu))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
@@ -7483,7 +7483,7 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
   - `instruction` (text; default *(long text)*)
   - `maxTokens` (number; default `64`; 8 to 256)
   - `interval` (number; default `120`; 1 to 600)
-  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX` (Qwen 3.5 0.8B (sees images) (~650 MB) · slow here (CPU)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
+  - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu))): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
   - Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.
   - Phrase the Instruction to constrain the output, e.g. "Reply with exactly one of: left, right, forward, stop."

@@ -68,9 +68,11 @@
   Quaternius mannequin, CC0), Moheeb (LATCH's maker), his dog, Boxy, a wave motion, a pad sound
   and a MIDI loop. 3D Model gains a file picker, so it loads from the library and the samples too.
 - **New models: Gemma 4, Qwen 3.5, Janus-Pro.** Gemma 4 E2B and Qwen 3.5 (0.8B to 9B) in LLM and
-  LLM → JSON; Qwen 3.5 0.8B and Gemma 4 E2B in Image Captioning and Vision-Language, where they read
-  images. Janus-Pro 1B makes pictures in a **new node, Text to Image** (a prompt to a 384×384
-  image on your GPU; about 2.4 GB, once). Janus-Pro 7B has no in-browser build. 389 nodes.
+  LLM → JSON; Qwen 3.5 (0.8B, 2B), Gemma 4 E2B and Janus-Pro 1B in Image Captioning and
+  Vision-Language, where they read images. Janus-Pro 1B also makes pictures in a **new node, Text
+  to Image** (a prompt to a 384×384 image on your GPU, with progress; about 2.4 GB, once).
+  Precisions follow what hackbuild ran on an Apple M1 (Qwen 3.5 0.8B as q4f32: q4f16 answered
+  nonsense there). Janus-Pro 7B has no in-browser build. 389 nodes.
 - **Collapsed nodes are just their header.** A collapsed node kept an empty box as tall as its
   ports; it now folds to the header, its wires meeting there.
 - **Buttons on nodes that run on a trigger:** Generate and Stop on LLM, LLM → JSON and Text to

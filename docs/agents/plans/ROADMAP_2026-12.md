@@ -340,6 +340,11 @@ Parity Phase 6 as written (6.1–6.8), after the pose-solver spike. Needs decisi
 
 ### 1.12.0: AI (~3 weeks)
 
+7.9 now includes **your own endpoint for the bigger models** (hackbuild vision 0.3.0's `endpointVlm` and
+`ENDPOINT_RECORDS`): Janus-Pro 7B (llama-server with its vision projector; reading only, no drawing),
+Gemma 4 E4B and Qwen 3.5 9B (Ollama), for Image Captioning / Vision-Language and LLM, the key in browser
+storage, never in flows (the maintainer asked for Janus-Pro 7B, 2026-12-02).
+
 Parity Phase 7, ordered by audience: 7.5 voices (recordable TTS, better STT), 7.6 LLM → JSON (done, 40da884),
 7.1 text to image, 7.4 segment everything, 7.2 stems, 7.3 audio to MIDI, 7.9 more chat backends.
 

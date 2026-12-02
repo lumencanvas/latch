@@ -172,7 +172,17 @@ function respond(response: WorkerResponse): void {
 // Vision-language models (SmolVLM, LFM2-VL) serve two tasks: answering about an image
 // (image-text-to-text) and captioning (image-to-text, asked to describe). They load once per
 // model whichever task asks, and are disposed when the last task using them unloads.
-const VLM_MODEL_RE = /smolvlm|lfm2-vl|qwen3\.5|gemma-4/i
+const VLM_MODEL_RE = /smolvlm|lfm2-vl|qwen3\.5|gemma-4|janus/i
+const JANUS_RE = /janus/i
+/**
+ * Janus-Pro's graphs on the GPU, except the input embeddings on the CPU, as transformers.js's own Janus
+ * example and hackbuild's records run it.
+ */
+function janusDevice(device: string | undefined): unknown {
+  return device === 'webgpu'
+    ? { prepare_inputs_embeds: 'wasm', language_model: 'webgpu', lm_head: 'webgpu', gen_head: 'webgpu', gen_img_embeds: 'webgpu', image_decode: 'webgpu' }
+    : device
+}
 /** Families transformers.js loads as image-text-to-text models (SmolVLM loads as Vision2Seq). */
 const IMAGE_TEXT_RE = /lfm2-vl|qwen3\.5|gemma-4/i
 function isVlm(task: string, model: string): boolean {
@@ -256,6 +266,14 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
     // One attempt on one device and precision. A ladder walks several; without one (old callers),
     // the single device/dtype from the options is used.
     const attempt = async (device: string | undefined, dtype: unknown) => {
+      if (isVlm(msg.task, msg.model) && JANUS_RE.test(msg.model)) {
+        // Janus-Pro reading pictures: its own model class and chat format (as Text to Image draws).
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const processor = await (AutoProcessor as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback })
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const model = await (MultiModalityCausalLM as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback, dtype, device: janusDevice(device) })
+        return { processor, model, vlm: true, janusVlm: true, modelId: msg.model }
+      }
       if (isVlm(msg.task, msg.model)) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const loadOpts: Record<string, any> = { progress_callback: pipelineOptions.progress_callback }
@@ -277,10 +295,7 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const processor = await (AutoProcessor as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback })
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const loadOpts: Record<string, any> = { progress_callback: pipelineOptions.progress_callback, dtype }
-        if (device === 'webgpu') {
-          loadOpts.device = { prepare_inputs_embeds: 'wasm', language_model: 'webgpu', lm_head: 'webgpu', gen_head: 'webgpu', gen_img_embeds: 'webgpu', image_decode: 'webgpu' }
-        } else if (device) loadOpts.device = device
+        const loadOpts: Record<string, any> = { progress_callback: pipelineOptions.progress_callback, dtype, device: janusDevice(device) }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const model = await (MultiModalityCausalLM as any).from_pretrained(msg.model, loadOpts)
         return { processor, model, janus: true }
@@ -687,7 +702,20 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
         const { processor, model } = pipe as { processor: any; model: any }
         const inputs = await processor([{ role: '<|User|>', content: String(prompt) }], { chat_template: 'text_to_image' })
         const n = processor.num_image_tokens
-        const [image] = await model.generate_images({ ...inputs, min_new_tokens: n, max_new_tokens: n, do_sample: true })
+        // Progress per image token (the first put is the prompt), as hackbuild's imagegen counts it.
+        let made = -1
+        let sent = 0
+        const streamer = {
+          put: () => {
+            const pct = Math.floor((100 * ++made) / n)
+            if (made > 0 && pct > sent) {
+              sent = pct
+              respond({ type: 'progress', id: msg.id, progress: pct, status: 'generating' })
+            }
+          },
+          end: () => {},
+        }
+        const [image] = await model.generate_images({ ...inputs, min_new_tokens: n, max_new_tokens: n, do_sample: true, streamer })
         const rgba = image.rgba()
         result = { width: rgba.width, height: rgba.height, data: rgba.data }
         break
@@ -789,8 +817,22 @@ async function vlmGenerate(
   maxNewTokens: number,
 ): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { processor, model, modelId } = pipe as { processor: any; model: any; modelId?: string }
-  const image = new RawImage(toPixels(imageData.data), imageData.width, imageData.height, 4).rgb()
+  const { processor, model, modelId, janusVlm } = pipe as { processor: any; model: any; modelId?: string; janusVlm?: boolean }
+  let image = new RawImage(toPixels(imageData.data), imageData.width, imageData.height, 4).rgb()
+  // Qwen 3.5 counts image tokens by area (a 12 MP photo is ~11.8k): 768 px on the long side first,
+  // as hackbuild's vision records do (quirk maxImageSide).
+  const long = Math.max(image.width, image.height)
+  if (/qwen3\.5/i.test(modelId ?? '') && long > 768) {
+    const k = 768 / long
+    image = await image.resize(Math.round(image.width * k), Math.round(image.height * k))
+  }
+  if (janusVlm) {
+    // Janus-Pro's chat format (its model card): the image placeholder, then the question.
+    const inputs = await processor([{ role: '<|User|>', content: `<image_placeholder>\n${String(instruction)}`, images: [image] }])
+    const ids = await model.generate({ ...inputs, max_new_tokens: Math.max(1, Math.min(512, Math.floor(maxNewTokens || 96))), do_sample: false })
+    const start = inputs.input_ids.dims.at(-1)
+    return (processor.batch_decode(ids.slice(null, [start, null]), { skip_special_tokens: true })[0] ?? '').trim()
+  }
   const messages = [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: String(instruction) }] }]
   const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true })
   // Quirks measured by hackbuild (vision/records.ts): LFM2-VL's processor wants images first

@@ -28,7 +28,7 @@ const EXPECTED_WEBLLM_MODELS = [
   { id: 'Llama-3.2-1B-Instruct-q4f16_1-MLC', name: 'Llama 3.2 1B', size: '~0.9 GB' },
   { id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', name: 'Qwen2.5 0.5B', size: '~0.9 GB' },
   { id: 'Qwen3-0.6B-q4f16_1-MLC', name: 'Qwen3 0.6B', size: '~0.9 GB' },
-  { id: 'Qwen3.5-0.8B-q4f16_1-MLC', name: 'Qwen 3.5 0.8B', size: '~1.6 GB' }, // added 2026-12-02 (M1)
+  { id: 'Qwen3.5-0.8B-q4f32_1-MLC', name: 'Qwen 3.5 0.8B', size: '~1.9 GB' }, // added 2026-12-02 (M1); q4f32: q4f16 answered nonsense (hackbuild, measured)
   { id: 'SmolLM2-360M-Instruct-q4f16_1-MLC', name: 'SmolLM2 360M', size: '~0.4 GB' },
   { id: 'TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC', name: 'TinyLlama 1.1B', size: '~0.7 GB' },
   { id: 'OLMo-2-0425-1B-Instruct-q4f16_1-MLC', name: 'OLMo 2 1B', size: '~1.0 GB' },
@@ -79,7 +79,8 @@ describe('WEBLLM_MODELS catalog', () => {
     expect(WEBLLM_MODELS.length).toBeGreaterThanOrEqual(20)
     for (const m of WEBLLM_MODELS) {
       expect(m.id).toMatch(/-MLC$/) // MLC-compiled id
-      expect(m.id).toContain('q4f16_1') // the browser sweet-spot quant
+      // q4f16_1 is the browser sweet spot; q4f32_1 only where q4f16 was measured to break (Qwen 3.5 0.8B)
+      expect(m.id).toMatch(m.id.startsWith('Qwen3.5-0.8B') ? /q4f32_1/ : /q4f16_1/)
       expect(m.name).toBeTruthy()
       expect(m.size).toMatch(/GB|MB/)
     }

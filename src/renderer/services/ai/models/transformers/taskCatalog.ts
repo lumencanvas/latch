@@ -150,8 +150,10 @@ export const TASK_CATALOG: readonly TaskCatalogEntry[] = [
     alternates: [
       'HuggingFaceTB/SmolVLM-500M-Instruct',
       'onnx-community/LFM2-VL-450M-ONNX',
-      'onnx-community/Qwen3.5-0.8B-ONNX',
+      'onnx-community/Qwen3.5-0.8B-ONNX-OPT',
+      'onnx-community/Qwen3.5-2B-ONNX',
       'onnx-community/gemma-4-E2B-it-ONNX',
+      'onnx-community/Janus-Pro-1B-ONNX',
       'Xenova/trocr-base-handwritten',
     ],
   },
@@ -166,8 +168,10 @@ export const TASK_CATALOG: readonly TaskCatalogEntry[] = [
     alternates: [
       'HuggingFaceTB/SmolVLM-500M-Instruct',
       'onnx-community/LFM2-VL-450M-ONNX',
-      'onnx-community/Qwen3.5-0.8B-ONNX',
+      'onnx-community/Qwen3.5-0.8B-ONNX-OPT',
+      'onnx-community/Qwen3.5-2B-ONNX',
       'onnx-community/gemma-4-E2B-it-ONNX',
+      'onnx-community/Janus-Pro-1B-ONNX',
     ],
   },
   {
