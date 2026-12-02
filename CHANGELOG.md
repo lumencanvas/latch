@@ -94,6 +94,8 @@
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not
   work handed to a worker or the GPU.)
+- **Filter response curves.** Filter shows the curve of its settings, and SVF Filter its four (low,
+  high, band, notch), computed exactly as the Web Audio filter they run.
 - **Your subflows in the palette.** The Subflows section lists the subflows you've made, each with a
   thumbnail of what's inside: drag one onto the canvas, or tap it, for a Subflow node already running
   it. A Subflow (or Replicator) node shows the same thumbnail.

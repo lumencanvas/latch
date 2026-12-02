@@ -27,6 +27,7 @@ import EuclideanPreview from '@/components/preview/EuclideanPreview.vue'
 import NoisePreview from '@/components/preview/NoisePreview.vue'
 import SpringPreview from '@/components/preview/SpringPreview.vue'
 import SubflowPreview from '@/components/preview/SubflowPreview.vue'
+import FilterResponsePreview from '@/components/preview/FilterResponsePreview.vue'
 
 /**
  * Node types that render a small live preview of their output in the node body
@@ -40,6 +41,8 @@ const NODE_PREVIEWS: Record<string, Component> = {
   euclidean: EuclideanPreview,
   noise: NoisePreview,
   spring: SpringPreview,
+  filter: FilterResponsePreview,
+  'svf-filter': FilterResponsePreview,
   subflow: SubflowPreview,
   replicator: SubflowPreview,
 }
