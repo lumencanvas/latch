@@ -16,6 +16,7 @@ import { resolveNodeRequirement } from '@/utils/platform'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useUIStore } from '@/stores/ui'
+import { formatMs } from '@/services/perf/nodeCosts'
 import { formatPortValue } from '@/utils/formatPortValue'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { getExecutionEngine } from '@/engine/ExecutionEngine'
@@ -75,6 +76,12 @@ const nodeError = computed<string | null>(
 // On-wire debugging: when the "show values" mode is on and the graph is running,
 // each output port shows its live value (from the same reactive runtime metrics).
 const showValuesActive = computed(() => uiStore.showPortValues && runtimeStore.isRunning)
+// The Performance view's "On nodes" (plan P1): this node's time per frame, when it's worth a look.
+const timingText = computed(() => {
+  if (!uiStore.showNodeTimings || !runtimeStore.isRunning) return null
+  const ms = runtimeStore.getNodeMetrics(props.id)?.executionTime ?? 0
+  return ms >= 0.5 ? formatMs(ms) : null
+})
 function portValue(portId: string): string {
   return formatPortValue(runtimeStore.getNodeMetrics(props.id)?.outputValues?.[portId])
 }
@@ -534,6 +541,11 @@ function onLabelKeydown(e: KeyboardEvent) {
           :size="12"
           class="loading-indicator"
         />
+        <span
+          v-if="timingText"
+          class="node-timing"
+          :title="`${timingText} per frame in this node's own step`"
+        >{{ timingText }}</span>
         <AlertTriangle
           v-if="nodeError"
           :size="12"
@@ -996,6 +1008,18 @@ function onLabelKeydown(e: KeyboardEvent) {
 .base-node.simple-node .handles-column {
   justify-content: center;
   padding-top: 0;
+}
+
+/* The Performance view's per-node time (Debug → Performance → On nodes). */
+.node-timing {
+  flex-shrink: 0;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 14px;
+  color: var(--color-warning-ink);
+  background: var(--color-warning-100);
+  border-radius: var(--radius-xs);
 }
 
 /* For collapsed nodes - show only header. The port-count min-height on .base-node is for the

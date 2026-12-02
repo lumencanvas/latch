@@ -457,3 +457,24 @@ describe('BaseNode ports shown by mode (`when`)', () => {
     })
   })
 })
+
+describe('BaseNode time per frame (Performance → On nodes)', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('shows the node\'s time on its header when turned on, running and over half a millisecond', async () => {
+    const w = mountNode()
+    const runtime = useRuntimeStore()
+    const { useUIStore } = await import('@/stores/ui')
+    const ui = useUIStore()
+    runtime.status = 'running'
+    runtime.updateNodeMetrics('node-1', { lastExecutionTime: 2.34 })
+    await w.vm.$nextTick()
+    expect(w.find('.node-timing').exists()).toBe(false) // off by default
+    ui.showNodeTimings = true
+    await w.vm.$nextTick()
+    expect(w.find('.node-timing').text()).toBe('2.3 ms')
+    runtime.updateNodeMetrics('node-1', { lastExecutionTime: 0.1 })
+    await w.vm.$nextTick()
+    expect(w.find('.node-timing').exists()).toBe(false) // cheap nodes stay quiet
+  })
+})

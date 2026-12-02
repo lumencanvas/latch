@@ -89,6 +89,10 @@
   list of everything that arrived since the last frame (Lines on Serial, Changes on CLASP), and a
   **Deliver** setting: Latest (as before) or Every message, which queues them and gives one per
   frame, in order, with a Dropped count if the queue overflows.
+- **Performance view.** Debug → Performance lists the nodes that take the most of each frame, their
+  times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
+  time on each node that takes more than half a millisecond. (It counts each node's own step, not
+  work handed to a worker or the GPU.)
 - **Bellows Workstation, tidier.** New seed and Export WAV are buttons at the top. On the node each
   track is one line (role, mute, solo, level), its instrument and settings under ▸; in Properties
   the tracks fold the same way (Show all details opens them), instead of a sixty-row list. Hits read

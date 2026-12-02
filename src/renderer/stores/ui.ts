@@ -169,6 +169,8 @@ interface UIState {
   selectedNodes: string[]
   hoveredNode: string | null
   inspectedNode: string | null
+  /** The Performance view's "On nodes": each slow node shows its time per frame. */
+  showNodeTimings: boolean
   // Keyboard navigation cursor on the canvas (roved by arrow keys; distinct
   // from selection — a node can be under the cursor without being selected).
   canvasCursor: string | null
@@ -259,6 +261,7 @@ export const useUIStore = defineStore('ui', {
     selectedNodes: [],
     hoveredNode: null,
     inspectedNode: null,
+    showNodeTimings: false,
     canvasCursor: null,
     wireDraft: null,
 
