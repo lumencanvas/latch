@@ -11,7 +11,7 @@ describe('asset upload dialog', () => {
     const vue = readFileSync(join(__dirname, '../../../src/renderer/components/assets/AssetBrowser.vue'), 'utf8')
     const accept = /accept="([^"]+)"/.exec(vue)?.[1].split(',') ?? []
     // Avatar and 3D models, MIDI File Player, SoundFont, emulator ROMs, and media.
-    for (const ext of ['.vrm', '.glb', '.gltf', '.fbx', '.mid', '.midi', '.sf2', '.nes', 'image/*', 'audio/*', 'video/*']) {
+    for (const ext of ['.vrm', '.glb', '.gltf', '.fbx', '.bvh', '.vmd', '.vrma', '.cube', '.mid', '.midi', '.sf2', '.nes', 'image/*', 'audio/*', 'video/*']) {
       expect(accept).toContain(ext)
     }
   })

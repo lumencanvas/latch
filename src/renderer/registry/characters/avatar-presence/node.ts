@@ -92,7 +92,7 @@ function setup(l: PresenceLib, avatar: Avatar, seed: string): AliveState {
   const arms = armBones.length
     ? {
         bones: armBones,
-        down: l.restStanceFromThree(armBones, present).rotations.slice(0, armBones.length * 4),
+        down: l.restStanceFromThree(armBones, present, avatar.root).rotations.slice(0, armBones.length * 4),
         rest: armBones.map((x) => x.quaternion.clone()),
       }
     : null
@@ -174,9 +174,13 @@ const scratch = { v: new THREE.Vector3(), q: new THREE.Quaternion() }
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const obj = ctx.inputs.get('object')
   const out = new Map<string, unknown>([['object', obj ?? null], ['blink', 0], ['breath', 0], ['averted', false]])
-  if (!obj) return out
+  if (!obj) {
+    aliveStates.delete(ctx.nodeId) // unwired: put back what it added
+    return out
+  }
   const handle = avatarOf(obj)
   if (!handle) {
+    aliveStates.delete(ctx.nodeId)
     out.set('_error', 'Wire an Avatar into Avatar (a plain 3D model has no face or skeleton to drive)')
     return out
   }

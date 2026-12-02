@@ -74,4 +74,15 @@ describe('reach (Reach)', () => {
     const out = await frames(1, { object: new THREE.Group() }, {}, 'reach-2')
     expect(String(out.get('_error'))).toMatch(/Avatar/)
   })
+
+  it('switching Arm lets the old arm go', async () => {
+    const a = makeSkeletonAvatar()
+    handles.push(a.handle)
+    await frames(3, { object: a.root }, { arm: 'right', x: -0.25, y: 1.3, z: 0.35 })
+    expect(a.bones.rightUpperArm.quaternion.angleTo(new THREE.Quaternion())).toBeGreaterThan(0.1)
+    await frames(3, { object: a.root }, { arm: 'left', x: 0.25, y: 1.3, z: 0.35 })
+    expect(a.bones.rightUpperArm.quaternion.angleTo(new THREE.Quaternion())).toBeCloseTo(0, 6)
+    await frames(1, {}, { arm: 'left' }) // unwired
+    expect(a.bones.leftUpperArm.quaternion.angleTo(new THREE.Quaternion())).toBeCloseTo(0, 6)
+  })
 })

@@ -266,6 +266,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     }
     st.current = m
     st.started = false // a new clip is a new start: Play on start plays it, else it waits for Play
+    if (!ctx.bool('autoPlay', true)) st.playing = false
     if (m) st.t = speed < 0 ? m.motion.times[0] + m.duration : m.motion.times[0]
   }
 

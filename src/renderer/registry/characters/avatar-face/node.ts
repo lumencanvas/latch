@@ -84,9 +84,13 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const obj = ctx.inputs.get('object')
   const out = new Map<string, unknown>([['object', obj ?? null], ['detected', false]])
-  if (!obj) return out
+  if (!obj) {
+    faceStates.delete(ctx.nodeId) // unwired: let go of the face and head
+    return out
+  }
   const avatar = avatarOf(obj)?.avatar
   if (!avatar) {
+    faceStates.delete(ctx.nodeId)
     out.set('_error', 'Wire an Avatar into Avatar (a plain 3D model has no face to drive)')
     return out
   }

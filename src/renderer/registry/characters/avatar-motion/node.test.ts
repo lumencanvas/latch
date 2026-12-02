@@ -181,4 +181,14 @@ describe('avatar-motion (Motion)', () => {
     expect(out.get('object')).toBe(a.root)
     expect(String(out.get('_error'))).toMatch(/Motion/)
   })
+
+  it('with Play on start off, a new clip waits for Play', async () => {
+    const a = avatar('/m/boxy.glb')
+    await ready({ object: a.root }, { autoPlay: false })
+    let out = await frames(1, { object: a.root, play: 1 }, { autoPlay: false })
+    expect(out.get('playing')).toBe(true)
+    out = await frames(3, { object: a.root }, { autoPlay: false, clip: 'Hands down' })
+    expect(out.get('clipName')).toBe('Hands down')
+    expect(out.get('playing')).toBe(false)
+  })
 })

@@ -41,6 +41,18 @@ export async function motionFormat(bytes: Uint8Array, name?: string): Promise<Mo
   return 'unknown'
 }
 
+/** Frees a parsed scene's geometry, materials and textures. */
+function freeScene(root: import('three').Object3D): void {
+  root.traverse((o) => {
+    const m = o as import('three').Mesh
+    m.geometry?.dispose()
+    for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
+      for (const v of Object.values(mat)) if (v && typeof v === 'object' && 'isTexture' in v) (v as import('three').Texture).dispose()
+      mat.dispose()
+    }
+  })
+}
+
 const stem = (name?: string) => (name ? name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '') : '') || 'Motion'
 
 function duration(m: HumanoidMotion): number {
@@ -88,13 +100,17 @@ export async function loadMotions(buffer: ArrayBuffer, name?: string): Promise<N
       root = gltf.scene
       clips = gltf.animations
     }
-    if (!clips.length) throw new Error('the file has no animations')
-    return clips.map((anim, i) => {
-      const scene = three.skeletonFromObject3D(root)
-      const sampled = three.sampleAnimationClip(anim, root, scene)
-      const { skeleton, clip } = rt.restForRetarget(scene.skeleton, sampled)
-      return named(measure(skeleton, clip), anim.name || `Clip ${i + 1}`)
-    })
+    try {
+      if (!clips.length) throw new Error('the file has no animations')
+      return clips.map((anim, i) => {
+        const scene = three.skeletonFromObject3D(root)
+        const sampled = three.sampleAnimationClip(anim, root, scene)
+        const { skeleton, clip } = rt.restForRetarget(scene.skeleton, sampled)
+        return named(measure(skeleton, clip), anim.name || `Clip ${i + 1}`)
+      })
+    } finally {
+      freeScene(root) // only its clips were wanted
+    }
   }
   throw new Error('not a motion file (BVH, VMD, VRMA, FBX or GLB)')
 }

@@ -70,9 +70,13 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const obj = ctx.inputs.get('object')
   const out = new Map<string, unknown>([['object', obj ?? null], ['detected', false]])
-  if (!obj) return out
+  if (!obj) {
+    poseStates.delete(ctx.nodeId) // unwired: back to rest
+    return out
+  }
   const avatar = avatarOf(obj)?.avatar
   if (!avatar) {
+    poseStates.delete(ctx.nodeId)
     out.set('_error', 'Wire an Avatar into Avatar (a plain 3D model has no skeleton to pose)')
     return out
   }

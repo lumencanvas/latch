@@ -139,4 +139,14 @@ describe('avatar-face (Face → Avatar)', () => {
     const bad = await frames(1, { object: new THREE.Group() }, {}, 'face-2')
     expect(String(bad.get('_error'))).toMatch(/Avatar/)
   })
+
+  it('unwiring the avatar lets go of the face at once', async () => {
+    const a = makeSkeletonAvatar()
+    handles.push(a.handle)
+    await frames(5, { object: a.root, blendshapes: { eyeBlinkLeft: 1 }, headRotation: { pitch: 0, yaw: 20, roll: 0 } }, { smoothing: 0, mirror: false })
+    expect(a.exprs.get('blinkLeft')).toBeGreaterThan(0.5)
+    await frames(1, { blendshapes: { eyeBlinkLeft: 1 } }, { smoothing: 0 })
+    expect(a.exprs.get('blinkLeft')).toBe(0)
+    expect(a.bones.head.quaternion.angleTo(new THREE.Quaternion())).toBeCloseTo(0, 6)
+  })
 })

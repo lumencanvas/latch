@@ -71,7 +71,10 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const obj = ctx.inputs.get('object')
   const out = new Map<string, unknown>([['object', obj ?? null], ['yaw', 0], ['pitch', 0], ['behind', false]])
-  if (!(obj instanceof THREE.Object3D)) return out
+  if (!(obj instanceof THREE.Object3D)) {
+    lookStates.delete(ctx.nodeId) // unwired: turn back
+    return out
+  }
 
   const tgt = ctx.inputs.get('target')
   const target = new THREE.Vector3()

@@ -15,6 +15,7 @@ import { ik } from '../ikLib'
 
 interface ReachState {
   obj: THREE.Object3D
+  side: string
   layer: PoseLayer
 }
 
@@ -68,9 +69,13 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const obj = ctx.inputs.get('object')
   const out = new Map<string, unknown>([['object', obj ?? null], ['reached', false]])
-  if (!obj) return out
+  if (!obj) {
+    reachStates.delete(ctx.nodeId) // unwired: let the arm go
+    return out
+  }
   const avatar = avatarOf(obj)?.avatar
   if (!avatar) {
+    reachStates.delete(ctx.nodeId)
     out.set('_error', 'Wire an Avatar into Avatar (a plain 3D model has no arms to move)')
     return out
   }
@@ -87,9 +92,9 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   if (!lib) return out
 
   let st = reachStates.get(ctx.nodeId)
-  if (!st || st.obj !== obj) {
-    if (st) reachStates.delete(ctx.nodeId)
-    st = { obj: obj as THREE.Object3D, layer: new PoseLayer() }
+  if (!st || st.obj !== obj || st.side !== side) {
+    if (st) reachStates.delete(ctx.nodeId) // another arm: the old one goes back
+    st = { obj: obj as THREE.Object3D, side, layer: new PoseLayer() }
     reachStates.set(ctx.nodeId, st)
   }
 

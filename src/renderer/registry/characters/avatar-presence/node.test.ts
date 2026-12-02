@@ -140,4 +140,16 @@ describe('avatar-presence (Alive)', () => {
     expect(angle(r.chest.quaternion)).toBeCloseTo(0, 5)
     expect(r.exprs.get('happy')).toBe(0)
   })
+
+  it('brings the arms down whichever way the avatar is turned', async () => {
+    const r = rig()
+    handles.push(r.handle)
+    r.root.rotation.y = Math.PI / 2
+    r.root.updateMatrixWorld(true)
+    await frames(r.root, 2)
+    const shoulder = r.leftUpperArm.getWorldPosition(new THREE.Vector3())
+    r.root.updateMatrixWorld(true)
+    const elbow = r.leftUpperArm.children[0].getWorldPosition(new THREE.Vector3())
+    expect(elbow.y).toBeLessThan(shoulder.y - 0.15) // down, not twisted in the T pose
+  })
 })
