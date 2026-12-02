@@ -6,6 +6,19 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (later): second audit of the characters work
+
+Maintainer: "ultrathink audit, update handoff, continue". 3b63253: Face → Avatar owns the face while
+tracking (relaxed and blink held at 0) and lets its channels go once the face is lost; Lip Sync lets
+go of the mouth between words; Avatar's Clip Player tip narrowed (VRM and cm-scale FBX clips need 6.6).
+Table in `AUDIT_2026-12-02_1.11.md` (second pass). Also checked: three-vrm's look-at stays idle
+without a target; the characters pass under the Vite 8 toolchain (run in the worktree, then reset).
+- The "Untitled Flow" was created at 18:12 local; no browser action of these sessions falls between
+  17:21 and 18:18, so it is most likely the maintainer's. Left alone.
+- When 1.10 ships: release-1.11's CHANGELOG "Unreleased" also holds the 1.10 lines (move the 1.11
+  ones under a new Unreleased after the rebase), and its package-lock needs regenerating on top of
+  the Vite 8 lock (toolchain-vite8), in a worktree.
+
 ## 2026-12-02: audit of the characters work (`release-1.11`, local)
 
 Maintainer: "ultrathink audit and continue". Findings and fixes in `AUDIT_2026-12-02_1.11.md`;
