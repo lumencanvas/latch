@@ -19,6 +19,8 @@ interface PointsState {
   /** The array the attribute wraps, and the buffer version last uploaded. */
   array: Float32Array | null
   version: number
+  /** The source array last uploaded: a rebuilt kernel restarts its versions, so a version alone can repeat. */
+  source: Float32Array | null
 }
 
 export const pointsStates = defineNodeState<PointsState>({
@@ -55,19 +57,26 @@ function create(): PointsState {
   const material = new THREE.PointsMaterial({ size: 0.03, sizeAttenuation: true, map: sprite, transparent: true, depthWrite: false })
   const points = new THREE.Points(geometry, material)
   points.frustumCulled = false // positions move on the GPU; the bounding sphere would be stale
-  return { points, geometry, material, sprite, array: null, version: -1 }
+  return { points, geometry, material, sprite, array: null, version: -1, source: null }
 }
 
 /** Point the geometry at `data` (x y z w per point), re-wrapping only when its size changes. */
 function upload(st: PointsState, data: Float32Array, count: number, version: number): void {
   if (st.array === null || st.array.length !== data.length) {
+    // A new size: a new geometry, and the old one disposed. Swapping the attribute alone would leave
+    // its GL buffer behind (three frees buffers only through geometry.dispose()).
+    const old = st.geometry
+    st.geometry = new THREE.BufferGeometry()
+    st.points.geometry = st.geometry
+    old.dispose()
     st.array = new Float32Array(data.length)
     const inter = new THREE.InterleavedBuffer(st.array, 4)
     inter.setUsage(THREE.DynamicDrawUsage)
     st.geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(inter, 3, 0))
     st.version = -1
   }
-  if (version === st.version) return
+  if (version === st.version && data === st.source) return
+  st.source = data
   st.array.set(data)
   const attr = st.geometry.getAttribute('position') as THREE.InterleavedBufferAttribute
   attr.data.needsUpdate = true
@@ -121,12 +130,21 @@ const executor = (ctx: ExecutionContext) => {
   } else {
     const list = parsePoints(ctx.inputs.get('points') ?? [], 3)
     count = list.length
+    if (count === 0) {
+      // Nothing to draw (GPU Particles restarting, an empty list): draw none, keep the buffer.
+      st.geometry.setDrawRange(0, 0)
+      return outputs(st, ctx, 0)
+    }
     const data = new Float32Array(Math.max(1, count) * 4)
     list.forEach(([x, y, z], i) => data.set([x, y, z, 1], i * 4))
     // A list has no version: compare it to what's there.
     const same = st.array !== null && st.array.length === data.length && st.array.every((v, i) => v === data[i])
     upload(st, data, count, same ? st.version : st.version + 1)
   }
+  return outputs(st, ctx, count)
+}
+
+function outputs(st: PointsState, ctx: ExecutionContext, count: number): Map<string, unknown> {
   const wiredSize = ctx.inputs.get('size')
   const m = st.material
   m.size = typeof wiredSize === 'number' ? wiredSize : ctx.num('size', 0.03)

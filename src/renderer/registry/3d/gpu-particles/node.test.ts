@@ -92,6 +92,33 @@ describe('Points 3D', () => {
     pointsStates.delete('p2')
   })
 
+  it('a new size gets a new geometry and frees the old one; nothing to draw keeps the buffer', async () => {
+    const buf = (n: number, version: number) => ({ data: new Float32Array(n * 4).fill(1), stride: 4, count: n, version })
+    const out = await runNode(pointsSpec, { nodeId: 'p3', inputs: { positions: buf(2, 1) }, controls: {} })
+    const pts = out.get('object') as THREE.Points
+    const first = pts.geometry
+    const freed = vi.spyOn(first, 'dispose')
+    await runNode(pointsSpec, { nodeId: 'p3', inputs: { positions: buf(5, 1) }, controls: {} })
+    expect(freed).toHaveBeenCalledTimes(1)
+    expect(pts.geometry).not.toBe(first)
+    const second = pts.geometry
+    const out2 = await runNode(pointsSpec, { nodeId: 'p3', inputs: { positions: null }, controls: {} })
+    expect(out2.get('count')).toBe(0)
+    expect(pts.geometry).toBe(second) // no reallocation while GPU Particles restarts
+    expect(pts.geometry.drawRange.count).toBe(0)
+    pointsStates.delete('p3')
+  })
+
+  it("a rebuilt kernel's buffer is uploaded even when its version repeats the last one", async () => {
+    const a = { data: new Float32Array([1, 1, 1, 1]), stride: 4, count: 1, version: 3 }
+    const out = await runNode(pointsSpec, { nodeId: 'p4', inputs: { positions: a }, controls: {} })
+    const pts = out.get('object') as THREE.Points
+    const b = { data: new Float32Array([7, 7, 7, 1]), stride: 4, count: 1, version: 3 } // a new kernel, same number
+    await runNode(pointsSpec, { nodeId: 'p4', inputs: { positions: b }, controls: {} })
+    expect((pts.geometry.getAttribute('position') as THREE.InterleavedBufferAttribute).getX(0)).toBe(7)
+    pointsStates.delete('p4')
+  })
+
   it('a buffer port connects to buffer and any only', () => {
     expect(canConnect('buffer', 'buffer')).toBe(true)
     expect(canConnect('buffer', 'any')).toBe(true)
@@ -101,7 +128,7 @@ describe('Points 3D', () => {
 
   it('Stop and delete free the GPU buffers', () => {
     const dispose = vi.fn()
-    const st = gpuParticlesStates.getOrCreate('g9', () => ({ key: 'k', kernel: { dispose } as never, building: false, gen: 0, error: '', t: 0, cpu: null, mode: 'gpu' }))
+    const st = gpuParticlesStates.getOrCreate('g9', () => ({ key: 'k', kernel: { dispose } as never, building: false, gen: 0, error: '', t: 0, cpu: null, mode: 'gpu', blocked: '' }))
     gpuParticlesStates.delete('g9')
     expect(dispose).toHaveBeenCalledTimes(1)
     expect(st.kernel).toBeNull()

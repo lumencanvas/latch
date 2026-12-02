@@ -132,11 +132,23 @@ export class ParticleKernel {
       // Line numbers as the body's own, not the template's.
       throw new Error(errors.map((m) => `line ${Math.max(1, m.lineNum - BODY_OFFSET)}: ${m.message}`).join('; '))
     }
+    // The async pipeline call reports failure by rejecting (not into an error scope).
+    let pipeline: GPUComputePipeline
+    try {
+      pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } })
+    } catch (e) {
+      throw new Error(e instanceof Error ? e.message : String(e), { cause: e })
+    }
+    // Buffers and the bind group: a body that closes the template early can leave `main` not using a
+    // binding, so 'auto' drops it and the bind group fails here, as the node's error, not every frame.
     device.pushErrorScope('validation')
-    const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } })
+    const kernel = new ParticleKernel(device, count, pipeline, init)
     const err = await device.popErrorScope()
-    if (err) throw new Error(err.message)
-    return new ParticleKernel(device, count, pipeline, init)
+    if (err) {
+      kernel.dispose()
+      throw new Error(err.message)
+    }
+    return kernel
   }
 
   /** One simulation step; copies the result out when a staging buffer is free (never waits). */

@@ -25,6 +25,8 @@ interface GpuParticlesState {
   // The CPU fallback.
   cpu: { preset: Preset; state: Float32Array; out: FloatBuffer } | null
   mode: 'gpu' | 'cpu' | ''
+  /** A custom kernel the GPU was reset under (a loop that never ends?): not rebuilt until edited or Reset. */
+  blocked: string
 }
 
 export const gpuParticlesStates = defineNodeState<GpuParticlesState>({
@@ -37,7 +39,7 @@ export const gpuParticlesStates = defineNodeState<GpuParticlesState>({
   },
 })
 
-const fresh = (): GpuParticlesState => ({ key: '', kernel: null, building: false, gen: 0, error: '', t: 0, cpu: null, mode: '' })
+const fresh = (): GpuParticlesState => ({ key: '', kernel: null, building: false, gen: 0, error: '', t: 0, cpu: null, mode: '', blocked: '' })
 
 async function build(st: GpuParticlesState, key: string, body: string, preset: Preset | 'custom', count: number, seed: number): Promise<void> {
   const gen = ++st.gen
@@ -139,7 +141,18 @@ const executor = (ctx: ExecutionContext) => {
   const seed = Math.floor(ctx.num('seed', 1))
   const reset = ctx.trig('reset')
   const key = `${preset}|${count}|${seed}|${currentDeviceEpoch()}|${preset === 'custom' ? body : ''}`
-  if ((key !== st.key || reset) && !st.building) void build(st, key, body, preset, count, seed)
+  const custom = preset === 'custom' ? `${count}|${seed}|${body}` : ''
+  // The device was lost while a custom kernel ran: building the same body on the new device would
+  // likely lose it again (and Chrome blocks 3D for a page that keeps losing it). Wait for an edit.
+  if (custom && st.kernel && st.kernel.epoch !== currentDeviceEpoch()) {
+    st.kernel.dispose()
+    st.kernel = null
+    st.blocked = custom
+    st.error = 'The GPU was reset while this kernel ran (a loop that never ends?). Edit it, or press Reset to try again.'
+  }
+  if (reset) st.blocked = ''
+  const blocked = !!custom && st.blocked === custom
+  if ((key !== st.key || reset) && !st.building && !blocked) void build(st, key, body, preset, count, seed)
 
   const val = (id: string) => {
     const wired = ctx.inputs.get(id)
