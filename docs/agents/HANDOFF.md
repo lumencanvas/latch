@@ -6,6 +6,15 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04 (night): follow-up audit of the review fixes
+
+- Own audit of the second review's fixes and the filter/subflow previews. **Fix 6 was incomplete**
+  (an emptied number field stored `undefined`, which the engine passed over the control's default;
+  the field also refilled mid-typing). Fixed: `ExecutionEngine` skips unset values; `ControlRenderer`
+  unsets on blur only and shows what applies. Filter curve clamps Q like the executor. Details in
+  `AUDIT_2026-12-02_1.12.md` ("Follow-up audit"). Gates OK (4,567 tests); checked in the app.
+- Nothing autonomous left; the maintainer's list below is unchanged. No continuation scheduled.
+
 ## 2026-12-04 (evening): second 1.12 review, fixed; nothing autonomous left
 
 - One cold reviewer over `5ee1f4e..release-1.12`; 8 findings, all verified; 7 fixed with tests, Gain's

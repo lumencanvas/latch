@@ -160,6 +160,24 @@ describe('ExecutionEngine', () => {
     expect(seen).toBe(99)
   })
 
+  it('an unset value (an emptied number field) leaves the default in place', async () => {
+    const nodes = useNodesStore()
+    nodes.register({
+      id: 'withdef3', name: 'WD3', version: '1.0.0', category: 'data', description: '', icon: 'box',
+      platforms: ['web'], inputs: [], outputs: [],
+      controls: [{ id: 'amount', type: 'number', label: 'Amount', default: 7 }],
+    })
+    let seen: unknown
+    engine.registerExecutor('withdef3', (ctx: ExecutionContext) => {
+      seen = ctx.controls.get('amount')
+      return new Map<string, unknown>()
+    })
+    engine.updateGraph([node('n', 'withdef3', { amount: undefined })], [])
+    await engine.executeFrame()
+
+    expect(seen).toBe(7)
+  })
+
   it('merges multiple inputs into one node (diamond converges)', async () => {
     const inputs: Record<string, unknown> = {}
     engine.registerExecutor('a', () => new Map<string, unknown>([['out', 1]]))

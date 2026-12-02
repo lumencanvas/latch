@@ -44,5 +44,8 @@ describe('FilterResponsePreview', () => {
     const b = mount(FilterResponsePreview, { props: { data: { nodeType: 'filter', type: 'lowpass', frequency: 800, Q: 15 } } })
     expect(b.find('path.curve').attributes('d')).not.toBe(a.find('path.curve').attributes('d'))
     expect(mount(FilterResponsePreview, { props: { data: { nodeType: 'svf-filter', cutoff: 2000, resonance: 0.3 } } }).findAll('path.curve')).toHaveLength(4)
+    // Q below the executor's floor draws what plays (Q 0.0001), not a −20 dB dip
+    const d = (Q: number) => mount(FilterResponsePreview, { props: { data: { nodeType: 'filter', type: 'lowpass', frequency: 800, Q } } }).find('path.curve').attributes('d')
+    expect(d(-20)).toBe(d(0.0001))
   })
 })

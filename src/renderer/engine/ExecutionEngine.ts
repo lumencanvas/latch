@@ -573,8 +573,9 @@ export class ExecutionEngine {
     const controlMap = new Map(controlEntries)
     if (node.data) {
       for (const [key, value] of Object.entries(node.data)) {
-        // Exclude metadata fields
-        if (key !== 'label' && key !== 'nodeType' && key !== 'definition') {
+        // Exclude metadata fields. An unset value (an emptied number field) leaves the default in
+        // place, as it would after a save and reload (JSON drops undefined).
+        if (value !== undefined && key !== 'label' && key !== 'nodeType' && key !== 'definition') {
           controlMap.set(key, value)
         }
       }

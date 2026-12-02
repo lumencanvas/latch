@@ -97,8 +97,8 @@
 - **Fixes from the 1.12 review.** A colour wired from Color past 1 (an LFO on a channel) saturates
   instead of turning near-black. Unpacking a Subflow node keeps what its unwired ports gave (a
   Constant or Textbox with the node's value, or the subflow's Default). A subflow parameter left from
-  when its port had another type isn't used. A parameter with no Default starts empty. An emptied
-  number field now goes back to the control's default (it used to set 0). The palette no longer offers
+  when its port had another type isn't used. A parameter with no Default starts empty. A number field
+  left empty now goes back to the control's default when you leave it (it used to set 0). The palette no longer offers
   a subflow that contains the one you're in. Gain is a 0–4 slider, so a MIDI knob or key bound to it
   now sweeps 0–4 (it swept 0–127).
 - **See what an AI agent changed.** Nodes an agent adds or changes glow for a few seconds; the

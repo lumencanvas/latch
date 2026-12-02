@@ -19,8 +19,10 @@ const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite
 const curves = computed<Array<{ type: BiquadType; color: string; d: string }>>(() => {
   const svf = props.data?.nodeType === 'svf-filter'
   const f0 = num(svf ? props.data?.cutoff : props.data?.frequency, 1000)
-  // SVF Filter maps Resonance 0–1 onto Q 0.5–20 (its executor).
-  const Q = svf ? 0.5 + Math.min(1, Math.max(0, num(props.data?.resonance, 0.5))) * 19.5 : num(props.data?.Q, 1)
+  // As the executors do: SVF Filter maps Resonance 0–1 onto Q 0.5–20; Filter clamps Q to 0.0001–100.
+  const Q = svf
+    ? 0.5 + Math.min(1, Math.max(0, num(props.data?.resonance, 0.5))) * 19.5
+    : Math.min(100, Math.max(0.0001, num(props.data?.Q, 1) || 0.0001))
   const typed = String(props.data?.type ?? 'lowpass')
   const one: BiquadType = typed === 'highpass' || typed === 'bandpass' || typed === 'notch' ? typed : 'lowpass'
   const list: Array<[BiquadType, string]> = svf
