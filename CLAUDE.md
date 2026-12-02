@@ -18,7 +18,7 @@
 
 Node-based creative flow programming environment ("Live Art Tool for Creative
 Humans"). Vue 3 + TypeScript + Vite, packaged for web and desktop (Electron
-Forge). 389 nodes across 22 categories (2026-12-02; `docs/nodes/README.md` has the live list). Targets creative coders, VJs,
+Forge). 390 nodes across 22 categories (2026-12-02; `docs/nodes/README.md` has the live list). Targets creative coders, VJs,
 installation artists, hardware hackers, IoT makers.
 
 Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders),

@@ -202,7 +202,7 @@ function routeAIWorkerMessage(data: unknown, ops: MessageOps): void {
  * until a caption finished. They get their own worker (same script), spawned on first use, so
  * depth, detection and the rest never queue behind a generation.
  */
-const GENERATIVE_TASKS = new Set(['text-generation', 'text2text-generation', 'image-text-to-text', 'image-to-text', 'text-to-image'])
+const GENERATIVE_TASKS = new Set(['text-generation', 'text2text-generation', 'image-text-to-text', 'image-to-text', 'text-to-image', 'stems'])
 
 class GenerativeLane extends WorkerFacade {
   protected createWorker(): Worker {
@@ -886,6 +886,16 @@ class AIInferenceService extends WorkerFacade {
       method: 'transcribe',
       args: [audioData],
     })
+  }
+
+  /**
+   * Stems (plan 7.2): htdemucs splits a 44.1 kHz stereo mix into drums, bass, other and vocals, each
+   * [left, right]. `quality` "fast" (fp16 weights, 166 MB, 10 % overlap) or "best" (fp32, 316 MB,
+   * 40 %). onProgress: 0–50 downloading the model the first time, 50–100 separating. Runs in the
+   * generative lane, so YOLO and voice detection keep going meanwhile.
+   */
+  separateStems(left: Float32Array, right: Float32Array, quality: 'fast' | 'best', onProgress?: ProgressCallback): Promise<Float32Array[][]> {
+    return this.sendToWorker({ type: 'infer', task: 'stems', model: `htdemucs-${quality}`, method: 'separateStems', args: [left, right, quality] }, onProgress, 30 * 60 * 1000)
   }
 
   /**

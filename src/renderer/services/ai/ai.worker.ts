@@ -21,6 +21,8 @@ import { isChatModel } from './textGenFormat'
 import { transformersWeightCache, weightStore, type FileProgress } from './weightCache'
 import { WeightError, sha256Hex } from '@hackbuild/weights'
 import { createVadPool, SILERO } from './sileroVad'
+import { ortSeparator, SEGMENT } from '@hackbuild/stems'
+import { OverlapAdd, planSegments } from '@hackbuild/audio-dsp'
 import type { OrtLike, OrtSessionLike } from '@hackbuild/listen'
 import { parseYoloOutput, parseYolov10Output, isYolov10Output, nms, COCO_LABELS } from './yolo'
 
@@ -423,6 +425,76 @@ const vadPool = createVadPool(
   },
 )
 
+// ---- Stems (plan 7.2): htdemucs splits a 44.1 kHz stereo mix into drums, bass, other, vocals ----
+
+const STEM_PINS: Record<string, { file: string; sha256: string }> = {
+  fast: { file: 'htdemucs_fp16weights.onnx', sha256: 'd05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a' },
+  best: { file: 'htdemucs.onnx', sha256: '68d0bf16428ef66e692cdff8a9ccf28f1ef3f69440d57e58605a4cc55fcc5e74' },
+}
+const STEM_BASE = 'https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/d54ed9eb60e258ea82131c6ee14578628816456a/'
+const stemSessions = new Map<string, Promise<ort.InferenceSession>>()
+
+function stemSession(quality: string, onProgress: (f: number) => void): Promise<ort.InferenceSession> {
+  const pin = STEM_PINS[quality] ?? STEM_PINS.fast
+  let p = stemSessions.get(pin.file)
+  if (!p) {
+    p = (async () => {
+      const ref = { url: STEM_BASE + pin.file, sha256: pin.sha256, licence: 'MIT (htdemucs weights)' }
+      const store = env.useBrowserCache ? await weightStore() : null
+      let bytes: Uint8Array
+      if (store) {
+        bytes = new Uint8Array(await (await store.get(ref, { onProgress: (q) => { if (q.total) onProgress(q.loaded / q.total) } })).arrayBuffer())
+      } else {
+        const res = await fetch(ref.url)
+        if (!res.ok) throw new Error(`htdemucs didn't download (${res.status})`)
+        bytes = new Uint8Array(await res.arrayBuffer())
+        if (sha256Hex(bytes) !== ref.sha256) throw new Error("htdemucs's download doesn't match its checksum")
+      }
+      // Graph optimization off: at "basic" or "all" this export's session runs out of memory while
+      // being built (std::bad_alloc, in Chrome and Node alike); unoptimized it loads and runs.
+      const opts = { graphOptimizationLevel: 'disabled' as const, enableCpuMemArena: false }
+      if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
+        try {
+          return await ort.InferenceSession.create(bytes, { ...opts, executionProviders: ['webgpu'] })
+        } catch { /* no usable WebGPU for this graph: WASM below */ }
+      }
+      return ort.InferenceSession.create(bytes, { ...opts, executionProviders: ['wasm'] })
+    })()
+    p.catch(() => stemSessions.delete(pin.file))
+    stemSessions.set(pin.file, p)
+  }
+  return p
+}
+
+async function handleStems(msg: InferenceMessage): Promise<void> {
+  try {
+    const [left, right, quality] = msg.args as [Float32Array, Float32Array, string]
+    const session = await stemSession(quality, (f) => respond({ type: 'progress', id: msg.id, progress: Math.round(f * 50), status: 'downloading' }))
+    const sep = ortSeparator({ session, ort } as unknown as Parameters<typeof ortSeparator>[0])
+    const { segments, fade } = planSegments(left.length, SEGMENT, quality === 'best' ? 0.4 : 0.1)
+    const acc = new OverlapAdd(left.length, 4, 2, fade)
+    for (let k = 0; k < segments.length; k++) {
+      const sg = segments[k]
+      const sl = new Float32Array(SEGMENT)
+      const sr = new Float32Array(SEGMENT)
+      sl.set(left.subarray(sg.start, sg.start + sg.len))
+      sr.set(right.subarray(sg.start, sg.start + sg.len))
+      // One session run at a time on the shared WASM backend (YOLO, Silero).
+      const run = yoloRunTail.then(() => sep.separate(sl, sr))
+      yoloRunTail = run.catch(() => undefined)
+      const out = await run
+      if (out.tracks !== 4) throw new Error(`this model returns ${out.tracks} stems, not 4`)
+      acc.add(sg, out.data, out.samples)
+      respond({ type: 'progress', id: msg.id, progress: 50 + Math.round((50 * (k + 1)) / segments.length), status: 'separating' })
+    }
+    const res = acc.finish() as Float32Array[][]
+    const data = res.map(([l, r]) => [l, r])
+    self.postMessage({ type: 'result', id: msg.id, success: true, data }, data.flat().map((a) => a.buffer))
+  } catch (error) {
+    respond({ type: 'result', id: msg.id, success: false, error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
 async function handleVad(msg: InferenceMessage): Promise<void> {
   try {
     const [key, frames] = msg.args as [string, Float32Array | number[]]
@@ -542,6 +614,10 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
   // YOLO ONNX runs a raw InferenceSession, not a transformers pipeline.
   if (msg.method === 'detectYolo') {
     await handleYoloInfer(msg)
+    return
+  }
+  if (msg.method === 'separateStems') {
+    await handleStems(msg)
     return
   }
   if (msg.method === 'vadProbs' || msg.method === 'vadRelease') {

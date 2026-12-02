@@ -2947,6 +2947,63 @@ Plays a sample instrument in the open SFZ format: a text file mapping recordings
 
 ---
 
+## Stems
+
+Splits a song into drums, bass, other and vocals (htdemucs, on your machine) and plays them together
+
+### Info
+
+Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and vocals, with Meta's htdemucs model running on your machine, then plays them together from four audio outputs. Mute the vocals for karaoke, put the drums through an effect, drive visuals from the bass alone. Pick a song from your library (or a URL) and press Separate: the model downloads once (166 MB, or 316 MB for Best), and a song takes a while (minutes on a laptop; Progress counts it). Songs up to 10 minutes.
+
+**Tips:**
+- Wire Vocals and the rest into a Mixer to balance the stems live, or leave Vocals unwired for a karaoke track.
+- Feed Drums into Beat Detect or an Audio Analyzer: it hears the beat without the rest of the band.
+- Best takes longer and gives cleaner edges between instruments; try Fast first.
+
+**Works well with:** [Mixer](#mixer), [Audio Output](#audio-output), [Beat Detect](#beat-detect), [Audio Analyzer](#audio-analyzer), [Record Audio](./outputs.md#record-audio)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `stems` |
+| **Icon** | `split` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | stems, stem separation, demucs, htdemucs, vocals, drums, bass, karaoke, remix, isolate, unmix, ai, audio |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `url` | `string` | URL: An audio file on the web; overrides the file |
+| `separate` | `trigger` | Separate |
+| `play` | `trigger` | Play |
+| `stop` | `trigger` | Stop |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `drums` | `audio` | Drums |
+| `bass` | `audio` | Bass |
+| `other` | `audio` | Other |
+| `vocals` | `audio` | Vocals |
+| `progress` | `number` | Progress: 0 to 1 through the separation |
+| `ready` | `boolean` | Ready |
+| `done` | `trigger` | Done: Pulses when the stems are ready |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | Song |
+| `url` | `text` | `""` |  | or URL |
+| `quality` | `select` | `fast` | `fast`, `best` | Quality: Fast: 166 MB model, quicker. Best: 316 MB, cleaner edges, slower |
+| `autoPlay` | `toggle` | `true` |  | Play when ready |
+| `loop` | `toggle` | `true` |  | Loop |
+
+---
+
 ## SVF Filter
 
 State Variable Filter with multiple outputs

@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 389 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 390 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -195,6 +195,7 @@ the full reference.
 - `poly-voice`: Plays a chord — a MIDI-note array — as simultaneous bellowsjs voices
 - `reverb`: Add reverb effect
 - `sfz-instrument`: Plays an SFZ sample instrument from a folder or a URL.
+- `stems`: Splits a song into drums, bass, other and vocals (htdemucs, on your machine) and plays them together
 - `svf-filter`: State Variable Filter with multiple outputs
 - `synth`: Easy synthesizer: pick an instrument and play it with notes (bellows engine)
 - `wavetable`: Wavetable oscillator with drawable/editable waveform
