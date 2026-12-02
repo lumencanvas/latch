@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 392 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 394 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -363,6 +363,7 @@ the full reference.
 - `directional-light-3d`: Light from a specific direction (like sun)
 - `environment-3d`: Light a 3D scene from a studio, a sky or an HDRI, and show it behind
 - `gltf-loader`: Loads a 3D model from a URL: glTF/GLB, OBJ, FBX or USD/USDZ, with its animations
+- `gpu-particles`: Up to a million particles moved on the GPU each frame (WGSL), as Positions for Points 3D
 - `group-3d`: Combine multiple objects into a group
 - `heightfield-3d`: A surface lifted by a texture's brightness: terrain from an image, a camera, a shader or noise.
 - `instances-3d`: Draw one shape hundreds of times: grid, ring, spiral or your own positions, with heights and colours from data
@@ -374,6 +375,7 @@ the full reference.
 - `plane-3d`: Create a plane mesh
 - `point-light-3d`: Light that radiates in all directions from a point
 - `point-stream-3d`: Endless stream of points flowing past the camera (asteroids, stars, rain): positions for Instances 3D
+- `points-3d`: Many points in one draw: from GPU Particles' Positions or a list of points
 - `render-3d`: Render 3D scene to texture
 - `scene-3d`: Container for 3D objects
 - `sphere-3d`: Create a sphere mesh

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **GPU Particles and Points 3D.** Up to a million particles moved on the GPU each frame by a WGSL
+  kernel (Swirl, Fountain, Orbit, or your own, like the Shader node's GLSL), drawn in the 3D scene by
+  Points 3D through a new **Buffer** port type, lit and filmed like any other object. Needs WebGPU;
+  elsewhere the presets run on the CPU, up to 20,000. 394 nodes.
 - **New node: Timeline.** Up to four tracks, each a curve drawn over the timeline's length and scaled
   to its own range, played start to end (looped, backwards, or scrubbed from a number): fades, camera
   moves, cues, builds. Play, Stop, Restart and End for chaining. 377 nodes.

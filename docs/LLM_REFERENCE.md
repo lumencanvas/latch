@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 392 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 394 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -7970,6 +7970,35 @@ Loads a 3D model from a URL, your library or the samples (a robot, a dog, Boxy�
   - Clips into a Clip Player's Clip picks an animation by name; wire the Object through the Clip Player to Scene 3D.
   - Host GLB files on a CORS-enabled server or use local file paths in Electron.
 
+### `gpu-particles` (GPU Particles)
+
+Moves up to a million particles on the GPU each frame and gives their positions as a buffer: wire Positions into Points 3D and that into Scene 3D. Pick a motion (Swirl, a Fountain, an Orbit) and steer it with A–D, or choose Custom and write the step yourself in WGSL: you get each particle's p (position) and v (velocity), its index fi, time t and dt, A–D and hash(x) for randomness, like the Shader node's GLSL. Needs WebGPU for the GPU (Chrome or Edge on desktop, Safari 26); elsewhere the presets run on the CPU, up to 20,000.
+
+- Inputs:
+  - `a` number
+  - `b` number
+  - `c` number
+  - `d` number
+  - `reset` trigger
+- Outputs:
+  - `positions` buffer: x, y, z, 1 per particle (into Points 3D)
+  - `count` number
+  - `status` string
+- Controls:
+  - `kernel` (select; default `swirl`; one of `swirl` (Swirl), `fountain` (Fountain), `orbit` (Orbit), `custom` (Custom (WGSL)))
+  - `count` (number; default `50000`; 1 to 1000000)
+  - `speed` (slider; default `1`; 0 to 4)
+  - `a` (slider; default `0.5`; 0 to 1)
+  - `b` (slider; default `0.5`; 0 to 1)
+  - `c` (slider; default `0.5`; 0 to 1)
+  - `d` (slider; default `0.5`; 0 to 1)
+  - `seed` (number; default `1`; 0 to 9999)
+  - `code` (code; default (4-line text; see the app); used when kernel = custom)
+- Tips:
+  - Wire an Audio Analyzer level into A: the swirl gets wilder with the music.
+  - In Custom, `if (length(p) > 3.0) { p = p * 0.1; }` keeps particles near the middle.
+  - Count changes restart the system; A–D change it live.
+
 ### `group-3d` (Group 3D)
 
 Combines multiple 3D objects into a single group that can be positioned as one unit. Moving or transforming the group affects all children together, which simplifies scene organization.
@@ -8275,6 +8304,27 @@ Keeps Count points flowing along the stream and respawns each one at the far end
   - Collide 3D takes the same Positions to test a player against every point.
   - Speed Up Per Point Passed makes a game harder as you score; wire Current Speed into other streams (floor dashes, stars) so they keep pace.
   - For a dodge game wire the player’s position into Player X / Y / Z: Player Hit fires on contact, the point that hit is sent back, and the speed-up starts over. (A separate Collide 3D cannot reset the stream: that would loop the graph.)
+
+### `points-3d` (Points 3D)
+
+Draws many points at once (one draw call): wire GPU Particles' Positions in for a GPU-moved swarm of up to a million, or a list of points (from Point Stream 3D, a data array) for a smaller cloud. Out comes an object for Scene 3D, so it's lit, moved and filmed like any other. Glow adds overlapping points together, bright where they bunch up.
+
+- Inputs:
+  - `positions` buffer: x, y, z, w per point (GPU Particles)
+  - `points` data: Or a list: [x, y, z] items, {x, y, z}, or numbers in threes
+  - `size` number
+- Outputs:
+  - `object` object3d
+  - `count` number
+- Controls:
+  - `size` (slider; default `0.03`; 0.001 to 0.5)
+  - `color` (color; default `#7dd3fc`)
+  - `opacity` (slider; default `0.8`; 0 to 1)
+  - `glow` (toggle; default `true`)
+  - `scaleWithDistance` (toggle; default `true`)
+- Tips:
+  - Keep Size small (0.01–0.05) for big counts; turn Glow off for solid dots.
+  - Put a Transform 3D after it to spin the whole cloud.
 
 ### `render-3d` (Render 3D)
 
