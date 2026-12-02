@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { markRaw, type Raw } from 'vue'
 import type { AgentMode, AuditEntry, ToolTier } from '@/services/agentTools/types'
-import type { FlowSnapshot } from './history'
+import { useHistoryStore, type FlowSnapshot } from './history'
 
 /**
  * AI agent access for this tab: the mode the person chose, whether the desktop relay is on,
@@ -15,6 +15,10 @@ import type { FlowSnapshot } from './history'
 const MODE_KEY = 'latch.agent.mode'
 const RELAY_KEY = 'latch.agent.relay'
 const AUDIT_MAX = 200
+/** Undo steps kept: more while agents may edit, so their calls don't push the person's out (WebMCP phase 4). */
+export const HISTORY_STEPS = { person: 20, agentSession: 100 } as const
+/** How long a node an agent changed glows on the canvas. */
+export const TOUCH_GLOW_MS = 4000
 const MODES: AgentMode[] = ['off', 'read', 'ask', 'edit']
 
 function readSession(key: string): string | null {
@@ -47,6 +51,8 @@ interface AgentState {
   /** The relay widget's state, as far as the page can tell. */
   relayStatus: 'off' | 'connecting' | 'on' | 'error'
   relayError: string | null
+  /** Nodes an agent just created or changed: they glow briefly (never saved). */
+  touched: Set<string>
 }
 
 let nextAuditId = 1
@@ -63,6 +69,7 @@ export const useAgentStore = defineStore('agent', {
     runtime: null,
     relayStatus: 'off',
     relayError: null,
+    touched: new Set(),
   }),
 
   getters: {
@@ -76,6 +83,7 @@ export const useAgentStore = defineStore('agent', {
       if (!MODES.includes(mode)) return
       this.mode = mode
       writeSession(MODE_KEY, mode === 'off' ? null : mode)
+      useHistoryStore().maxHistorySize = mode === 'edit' || mode === 'ask' ? HISTORY_STEPS.agentSession : HISTORY_STEPS.person
       if (mode === 'off') {
         this.endSession()
       }
@@ -101,6 +109,13 @@ export const useAgentStore = defineStore('agent', {
 
     noteChange() {
       this.changeCount++
+    },
+
+    /** Make nodes glow for a moment: an agent just created or changed them. */
+    markTouched(nodeIds: readonly string[]) {
+      for (const id of nodeIds) this.touched.add(id)
+      const ids = [...nodeIds]
+      setTimeout(() => { for (const id of ids) this.touched.delete(id) }, TOUCH_GLOW_MS)
     },
 
     /** Keep the first pre-agent snapshot of a flow (later ones would lose the person's version). */

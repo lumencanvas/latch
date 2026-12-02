@@ -94,6 +94,8 @@
   times and a frame-budget bar, while the flow plays; a row selects its node. On nodes shows the
   time on each node that takes more than half a millisecond. (It counts each node's own step, not
   work handed to a worker or the GPU.)
+- **See what an AI agent changed.** Nodes an agent adds or changes glow for a few seconds; the
+  robot menu's Activity has Show, which pans to them. Undo keeps 100 steps while agents may edit.
 - **Subflow parameters.** Each Number, Text or On/off input of a subflow is also a setting on every
   Subflow node using it, so two copies can differ without wiring a Constant into each: the wire wins,
   then the node's own value, then the subflow's Default. It changes live while playing. Any control

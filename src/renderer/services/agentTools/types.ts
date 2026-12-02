@@ -111,4 +111,7 @@ export interface AuditEntry {
   ok: boolean
   ms: number
   error?: string
+  /** Nodes the call created or changed (in the flow it changed), for Show in the activity log. */
+  nodeIds?: string[]
+  flowId?: string
 }

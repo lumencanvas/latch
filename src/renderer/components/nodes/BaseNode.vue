@@ -16,6 +16,7 @@ import { resolveNodeRequirement } from '@/utils/platform'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useUIStore } from '@/stores/ui'
+import { useAgentStore } from '@/stores/agent'
 import { formatMs } from '@/services/perf/nodeCosts'
 import { formatPortValue } from '@/utils/formatPortValue'
 import { useFlowHistory } from '@/composables/useFlowHistory'
@@ -55,6 +56,9 @@ const flowsStore = useFlowsStore()
 const nodesStore = useNodesStore()
 const runtimeStore = useRuntimeStore()
 const uiStore = useUIStore()
+const agentStore = useAgentStore()
+/** An AI agent just created or changed this node: it glows for a moment (WebMCP phase 4). */
+const agentTouched = computed(() => agentStore.touched.has(props.id))
 const { recordParamEdit } = useFlowHistory()
 
 // Keyboard-wiring (Theme F inc 3): glow the exact source/target handle of an
@@ -429,6 +433,7 @@ function onLabelKeydown(e: KeyboardEvent) {
       'simple-node': isSimpleNode && !isCollapsed,
       'compact-node': isCompactNode && !isCollapsed,
       'has-preview': hasTextureOutput || !!nodePreview,
+      'agent-touched': agentTouched,
       'has-error': !!nodeError,
     }"
     :style="{
@@ -1193,5 +1198,22 @@ function onLabelKeydown(e: KeyboardEvent) {
   right: calc(var(--node-port-size, 10px) / -2) !important;
   top: 50% !important;
   transform: translateY(-50%) !important;
+}
+
+/* An AI agent just made or changed this node (WebMCP phase 4): a ring that fades. */
+.base-node.agent-touched {
+  animation: agent-touch 4s ease-out;
+}
+
+@keyframes agent-touch {
+  0%, 30% { box-shadow: 0 0 0 3px var(--color-primary-400), 0 0 14px var(--color-primary-400); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .base-node.agent-touched {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--color-primary-400);
+  }
 }
 </style>

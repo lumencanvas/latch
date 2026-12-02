@@ -304,3 +304,40 @@ describe('agent tools: audit regressions', () => {
     expect((fn.data as Record<string, unknown>)[CODE_DISABLED_KEY]).toBe(true)
   })
 })
+
+describe('WebMCP phase 4: what agents changed shows, and undo has room', () => {
+  it('a call that adds or changes nodes marks them (they glow) and its activity entry lists them', async () => {
+    const agent = useAgentStore()
+    const flows = useFlowsStore()
+    const mine = flows.addNode('constant', { x: 0, y: 0 })!
+    const add = json(await call('latch_add_node', { type: 'lfo' })) as { nodeId: string }
+    let entry = agent.audit.at(-1)!
+    expect(entry.nodeIds).toEqual([add.nodeId]) // only the new one, not the person's node
+    expect(entry.flowId).toBe(flows.activeFlowId)
+    expect(agent.touched.has(add.nodeId)).toBe(true)
+    expect(agent.touched.has(mine.id)).toBe(false)
+
+    await call('latch_set_controls', { nodeId: mine.id, values: { value: 3 } })
+    entry = agent.audit.at(-1)!
+    expect(entry.nodeIds).toEqual([mine.id])
+
+    await call('latch_get_flow', {}) // a read changes nothing
+    expect(agent.audit.at(-1)!.nodeIds).toBeUndefined()
+    // A refused call lists nothing either.
+    await call('latch_set_controls', { nodeId: mine.id, values: { nope: 1 } })
+    expect(agent.audit.at(-1)!.nodeIds).toBeUndefined()
+  })
+
+  it('undo keeps 100 steps while agents may change things, 20 otherwise', () => {
+    const agent = useAgentStore()
+    const history = useHistoryStore()
+    agent.setMode('edit')
+    expect(history.maxHistorySize).toBe(100)
+    agent.setMode('read')
+    expect(history.maxHistorySize).toBe(20)
+    agent.setMode('ask')
+    expect(history.maxHistorySize).toBe(100)
+    agent.setMode('off')
+    expect(history.maxHistorySize).toBe(20)
+  })
+})

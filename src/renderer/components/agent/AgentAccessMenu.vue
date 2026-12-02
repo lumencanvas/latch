@@ -31,6 +31,17 @@ const toolCount = computed(() => {
   return agent.mode === 'read' ? all.filter((t) => t.tier === 'read').length : all.length
 })
 const recent = computed(() => agent.audit.slice(-8).reverse())
+
+/** The nodes a call made or changed that are still in the open flow (Show pans to the first). */
+function shownNodes(e: { nodeIds?: string[]; flowId?: string }): string[] {
+  if (!e.nodeIds?.length || e.flowId !== flows.activeFlowId) return []
+  const here = new Set(flows.activeFlow?.nodes.map((n) => n.id) ?? [])
+  return e.nodeIds.filter((id) => here.has(id))
+}
+function show(ids: string[]) {
+  ui.requestFocusNode(ids[0])
+  agent.markTouched(ids)
+}
 const canRevert = computed(() => agent.hasCheckpoint(flows.activeFlowId))
 const command = computed(() => relayCommand())
 const runtimeLabel = computed(() =>
@@ -266,6 +277,14 @@ onUnmounted(() => {
                 class="agent-log-via"
                 title="Called by a desktop agent through the relay"
               >desktop</span>
+              <button
+                v-if="shownNodes(e).length"
+                class="agent-log-show"
+                :title="`Show the ${shownNodes(e).length === 1 ? 'node' : `${shownNodes(e).length} nodes`} this changed`"
+                @click="show(shownNodes(e))"
+              >
+                Show
+              </button>
               <span
                 v-if="!e.ok"
                 class="agent-log-error"
@@ -638,6 +657,18 @@ onUnmounted(() => {
 
 .agent-log li.failed { border-left-color: var(--color-error); }
 .agent-log li.failed .agent-log-title { color: var(--color-error); }
+
+.agent-log-show {
+  margin-left: auto;
+  padding: 0 var(--space-1);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  color: var(--color-primary-500);
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
 
 .agent-log-error {
   flex-basis: 100%;
