@@ -6,6 +6,16 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (late night): cold review of 1.11 done, all findings fixed
+
+Table in `AUDIT_2026-12-02_1.11.md` (cold review). Two serious: **VRM 0.x avatars faced the wrong way
+for every character node** (2a7340a; VRoid Hub's 0.x models) and **Body → Avatar's smoothing
+multiplied later additions** (f177299). Also dd54918 (unwire/arm-switch release, Alive's stance on a
+turned avatar, Motion's Play-on-start, upload types, parsed-scene free) and 1b26173 (avatars applied
+before Render 3D draws: a frame less latency). Gates: 404 files, 4427 tests. Chrome: a 0.x Boxy
+(served for the check only) waves its right arm. 387 nodes. Next: Prepare 1.10 on the maintainer's
+word, then 1.11 (CHANGELOG split, toolchain lock); the maintainer's camera checks.
+
 ## 2026-12-02 (night, after Body → Avatar): LUT FX; cold review of 1.11 running
 
 - 0ca9977 **LUT FX** (`image-fx-lut`, `services/visual/lut.ts`, `fx/lut.ts`): `.cube` (library/URL) or
