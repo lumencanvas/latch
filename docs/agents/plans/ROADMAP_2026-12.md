@@ -19,6 +19,9 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-02, night):** S1 sample library done (robot, Moheeb, dog, Boxy…). Next M1
+> (Janus-Pro, Gemma 4, Qwen 3.5 in the AI nodes), then U1, U2.
+>
 > **Status (2026-12-02, later):** 7.5 voices done: Speech to Text's Voice mode (Silero VAD,
 > barge-in, Moonshine; 42dcad6) and Kokoro in Text to Speech, opt in from a pinned CDN build (75c622a;
 > the maintainer's call). The maintainer added S1 (sample library), U1 (node UI/UX pass) and U2
@@ -367,7 +370,19 @@ Fix as found; a short checklist in docs/agents for later nodes.
 **U2 Bellows Workstation: node face and Properties panel.** Its node UI and its Properties panel
 need work: layout, what each shows, how tracks, strips and macros read there.
 
-Order: S1 (unblocked: every model's source and licence is settled), then U1 and U2, all before the
+**M1 New models in the AI nodes (maintainer, 2026-12-02): Janus-Pro, Gemma 4, Qwen 3.5.** Both
+installed runtimes already know them (transformers.js 4.3.2: `gemma4`, `qwen3_5`,
+`multi_modality`; web-llm 0.2.89's prebuilt list has Gemma 4 E2B and Qwen 3.5 0.8B–9B).
+- *Gemma 4* (E2B, E4B; text, images, audio): LLM and LLM → JSON (WebLLM E2B), Text Generation and
+  the vision nodes (ONNX E2B/E4B, `image-text-to-text`).
+- *Qwen 3.5* (natively multimodal; there is no separate "VL"): LLM / LLM → JSON (WebLLM 0.8B–9B)
+  and the vision nodes (ONNX 0.8B/2B/4B).
+- *Janus-Pro*: only the 1B has a browser build (`onnx-community/Janus-Pro-1B-ONNX`); 7B has none and
+  wouldn't fit a tab. 1B gives text to image (plan 7.1) and image understanding; say 7B is out of reach.
+- Each as a `*.model.ts` spec with sizes from the repo listings, licences from the model cards, and
+  the dtype ladders hackbuild measured where it has; checked in Chrome on a small one.
+
+Order: S1 (done, see CHANGELOG), M1, then U1 and U2, all before the
 1.12 cold review.
 
 ### Maintenance track (interleave, ~1 week total)
