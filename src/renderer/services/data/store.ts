@@ -141,19 +141,45 @@ function queue(scope: string, key: string, value: unknown, remove: boolean): voi
   flushTimer ??= setTimeout(() => void flushStore(), WRITE_DELAY_MS)
 }
 
+/** The flush writing now, if any (a flow's values are forgotten only after it lands). */
+let inFlight: Promise<void> | null = null
+
 /** Write every pending change now. */
 export async function flushStore(): Promise<void> {
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = null
   const writes = [...pending.entries()]
   pending.clear()
-  for (const [id, w] of writes) {
-    try {
-      if (w.remove) await db.store.delete(id)
-      else await db.store.put({ id, scope: w.scope, key: w.key, value: w.value, updatedAt: new Date() })
-    } catch (e) {
-      console.warn('[store] could not save', w.key, e)
+  const run = (async () => {
+    for (const [id, w] of writes) {
+      try {
+        if (w.remove) await db.store.delete(id)
+        else await db.store.put({ id, scope: w.scope, key: w.key, value: w.value, updatedAt: new Date() })
+      } catch (e) {
+        console.warn('[store] could not save', w.key, e)
+      }
     }
+  })()
+  inFlight = run
+  await run
+  if (inFlight === run) inFlight = null
+}
+
+/**
+ * A deleted flow's values (Store nodes set to This flow) go with it: from memory, from the writes
+ * still waiting, and from the database. Otherwise they outlived it and came back for a flow imported
+ * later with the same id (roadmap R7). Values shared by all flows stay.
+ */
+export async function forgetFlowValues(flowId: string): Promise<void> {
+  if (!flowId || flowId === '*') return
+  const prefix = idOf(flowId, '')
+  for (const id of [...pending.keys()]) if (id.startsWith(prefix)) pending.delete(id)
+  for (const id of [...cache.keys()]) if (id.startsWith(prefix)) cache.delete(id)
+  if (inFlight) await inFlight
+  try {
+    await db.store.where('scope').equals(flowId).delete()
+  } catch {
+    /* no database (private mode): nothing was kept */
   }
 }
 
@@ -168,6 +194,7 @@ if (typeof window !== 'undefined') {
 export function __resetStoreForTest(): void {
   cache.clear()
   pending.clear()
+  inFlight = null
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = null
 }
