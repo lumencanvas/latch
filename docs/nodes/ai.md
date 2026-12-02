@@ -1208,19 +1208,20 @@ Uses Transformers.js text generation pipeline. Higher temperature produces more 
 
 ## Text to Speech
 
-Speak text aloud with the browser speech synthesizer — offline, no model download.
+Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in)
 
 ### Info
 
-Speaks text aloud using the browser Web Speech API. Runs on the main thread with no model download and works offline. Trigger to speak once, or enable Auto Speak to read the text whenever it changes. Leave Voice empty for the system default, or type part of a voice name to pick one.
+Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it in this browser (about 92 MB, once). Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
 
 **Tips:**
-- Pair with Speech to Text or Text Generate for a full voice loop.
+- Pair with Speech to Text or LLM for a full voice loop.
 - Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.
 - Some browsers require a user interaction on the page before audio will play.
 - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
+- Kokoro runs in its own worker, so a long sentence never stalls the visuals.
 
-**Works well with:** [Text Generate](#text-generate), [Speech to Text](#speech-to-text), [String Template](./string.md#string-template), [Trigger](./inputs.md#trigger)
+**Works well with:** [Speech to Text](#speech-to-text), [LLM (Streaming)](#llm-streaming), [LLM → JSON](#llm--json), [Record Audio](./outputs.md#record-audio), [String Template](./string.md#string-template)
 
 | Property | Value |
 |----------|-------|
@@ -1228,7 +1229,7 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
 | **Icon** | `volume-2` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | text to speech, tts, speech, voice, synthesis, speak, ai, audio |
+| **Tags** | text to speech, tts, speech, voice, synthesis, speak, ai, audio, kokoro |
 
 ### Inputs
 
@@ -1243,6 +1244,8 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
 | Port | Type | Description |
 |------|------|-------------|
 | `speaking` | `boolean` | Speaking |
+| `level` | `number` | Level: The voice's loudness, 0–1, for a mouth or a light (Kokoro) |
+| `status` | `string` | Status |
 
 ### Controls
 
@@ -1250,9 +1253,11 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
 |---------|------|---------|-----------------|-------------|
 | `text` | `text` | `""` |  | Text |
 | `autoSpeak` | `toggle` | `false` |  | Auto Speak |
-| `voice` | `text` | `""` |  | Voice (name match) |
+| `engine` | `select` | `system` | `system`, `kokoro` | Engine |
+| `voice` | `text` | `""` |  | Voice (name match) Shown when `engine` is `system`. |
+| `kokoroVoice` | `select` | `af_heart` | `af_heart`, `af_bella`, `af_nicole`, `af_aoede`, `af_kore`, `af_sarah`, `am_fenrir`, `am_michael`, … (13) | Voice Shown when `engine` is `kokoro`. |
 | `rate` | `slider` | `1` | 0.1 – 2, step 0.05 | Rate |
-| `pitch` | `slider` | `1` | 0 – 2, step 0.05 | Pitch |
+| `pitch` | `slider` | `1` | 0 – 2, step 0.05 | Pitch Shown when `engine` is `system`. |
 | `volume` | `slider` | `1` | 0 – 1, step 0.05 | Volume |
 
 ---

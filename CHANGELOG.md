@@ -55,6 +55,12 @@
   counts, and that fires Barge In; wire it to Speak's or Text to Speech's (new) Stop, and the
   character stops when someone talks over it. Speech Start pulses as someone starts. Two Moonshine
   models join Whisper in the model picker (English, quick enough for live talk).
+- **Text to Speech: Kokoro voices.** A natural-sounding voice model as a second engine, with 13
+  voices. It plays through LATCH's master, so recordings hear it, and gives a Level for a mouth.
+  Opt in: its text-to-sound step (eSpeak NG) is GPL-licensed, so LATCH doesn't include it; Allow
+  Kokoro… shows what it loads and, once you agree, fetches kokoro-js 1.2.1 from jsDelivr (refused
+  unless it matches a known fingerprint) and its weights (about 92 MB) in that browser only. It
+  runs in its own worker, so speaking never stalls the visuals.
 - Curve and gradient controls show their editors in the Properties panel (they showed only a label).
 - **Player.** Share a flow as a link or as a small HTML file (a flow tab's menu: Copy Player Link,
   Export Player File): it plays without the editor, its Main Output beside its Control Panel. The flow

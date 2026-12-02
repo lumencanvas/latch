@@ -385,7 +385,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Speech to Text](./ai.md#speech-to-text) | Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in |
 | [Text Embed](./ai.md#text-embed) | Convert text to embedding vectors |
 | [Text Generate](./ai.md#text-generate) | Generate text using local language models |
-| [Text to Speech](./ai.md#text-to-speech) | Speak text aloud with the browser speech synthesizer — offline, no model download. |
+| [Text to Speech](./ai.md#text-to-speech) | Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in) |
 | [Text Transform](./ai.md#text-transform) | Transform text - summarize, translate, or rewrite using T5/Flan models |
 | [Vector Memory](./ai.md#vector-memory) | Build a RAG corpus incrementally — store embeddings + text over time |
 | [Vision-Language-Action](./ai.md#vision-language-action) | Image + instruction → an action/answer, in-browser (SmolVLM) |

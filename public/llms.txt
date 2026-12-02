@@ -334,7 +334,7 @@ the full reference.
 - `sentiment-analysis`: Analyze text sentiment (positive/negative)
 - `speech-recognition`: Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in
 - `text-generation`: Generate text using local language models
-- `text-to-speech`: Speak text aloud with the browser speech synthesizer — offline, no model download.
+- `text-to-speech`: Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in)
 - `text-transformation`: Transform text - summarize, translate, or rewrite using T5/Flan models
 - `vector-memory`: Build a RAG corpus incrementally — store embeddings + text over time
 - `vla`: Image + instruction → an action/answer, in-browser (SmolVLM)

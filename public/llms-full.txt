@@ -7373,7 +7373,7 @@ Generates text using a local language model running in the browser. Takes a prom
 
 ### `text-to-speech` (Text to Speech)
 
-Speaks text aloud using the browser Web Speech API. Runs on the main thread with no model download and works offline. Trigger to speak once, or enable Auto Speak to read the text whenever it changes. Leave Voice empty for the system default, or type part of a voice name to pick one.
+Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it in this browser (about 92 MB, once). Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
 
 - Inputs:
   - `text` string
@@ -7381,18 +7381,23 @@ Speaks text aloud using the browser Web Speech API. Runs on the main thread with
   - `stop` trigger: Stops speaking at once: wire Speech to Text's Barge In here
 - Outputs:
   - `speaking` boolean
+  - `level` number: The voice's loudness, 0–1, for a mouth or a light (Kokoro)
+  - `status` string
 - Controls:
   - `text` (text; default `""`)
   - `autoSpeak` (toggle; default `false`)
-  - `voice` (text; default `""`)
+  - `engine` (select; default `system`; one of `system` (System voice (offline, no download)), `kokoro` (Kokoro (natural; 92 MB, opt in)))
+  - `voice` (text; default `""`; used when engine = system)
+  - `kokoroVoice` (select; default `af_heart`; one of `af_heart` (Heart (US, female)), `af_bella` (Bella (US, female)), `af_nicole` (Nicole (US, female, soft)), `af_aoede` (Aoede (US, female)), `af_kore` (Kore (US, female)), `af_sarah` (Sarah (US, female)), `am_fenrir` (Fenrir (US, male)), `am_michael` (Michael (US, male)), `am_puck` (Puck (US, male)), `bf_emma` (Emma (UK, female)), `bf_isabella` (Isabella (UK, female)), `bm_george` (George (UK, male)), `bm_fable` (Fable (UK, male)); used when engine = kokoro)
   - `rate` (slider; default `1`; 0.1 to 2)
-  - `pitch` (slider; default `1`; 0 to 2)
+  - `pitch` (slider; default `1`; 0 to 2; used when engine = system)
   - `volume` (slider; default `1`; 0 to 1)
 - Tips:
-  - Pair with Speech to Text or Text Generate for a full voice loop.
+  - Pair with Speech to Text or LLM for a full voice loop.
   - Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.
   - Some browsers require a user interaction on the page before audio will play.
   - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
+  - Kokoro runs in its own worker, so a long sentence never stalls the visuals.
 
 ### `text-transformation` (Text Transform)
 

@@ -88,14 +88,15 @@ const MIME: Record<string, string> = {
 /**
  * Content-Security-Policy for the packaged renderer. Scripts are limited to our
  * own origin + the two CDNs the app loads code from at runtime (jsDelivr: ONNX
- * Runtime / MediaPipe wasm loaders; EmulatorJS data). `unsafe-eval` is required by
+ * Runtime / MediaPipe wasm loaders, and the onnxruntime loader of Kokoro's opt-in kokoro-js, whose
+ * own file is fetched, checked by SHA-256 and run from a blob: URL; EmulatorJS data). `unsafe-eval` is required by
  * the Function/Expression/custom nodes (`new Function`), `wasm-unsafe-eval` by
  * every wasm runtime, `blob:` by Monaco workers and the bellows AudioWorklet.
  * Network access stays open (http/ws/MQTT/CLASP nodes talk to user-chosen hosts).
  */
 export const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/@mediapipe/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/ https://cdn.emulatorjs.org",
+  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/@mediapipe/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/ https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/ https://cdn.emulatorjs.org",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.emulatorjs.org",
