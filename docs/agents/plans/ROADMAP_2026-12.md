@@ -348,10 +348,11 @@ Parity Phase 7, ordered by audience: 7.5 voices (recordable TTS, better STT), 7.
 - *First entries:* the maintainer's likeness (`dog-simulator/app/assets/human.glb`, 0.6 MB, the
   reduced form of the `moheeb.fbx` that FERRULE and ARBOR embed) and the dog (`dog.glb`, 5.5 MB,
   animated), both the maintainer's own and his to include (the dog-simulator LICENCES say reuse asks
-  him; he asked); the pink and black robot humanoid (candidate: `~/Downloads/5046019746890715772
-  (1).vrm`, "mf robot" by metafactory, VRM 0.x, licence "Other": **needs the maintainer to confirm
-  which robot and that it may be redistributed**; the Meshy pink capsule robot GLB is 39 MB and
-  unrigged); CC0 motion clips (Quaternius Universal Animation Library, in dog-simulator's
+  him; he asked); the pink and black robot humanoid: **ARBOR's placeholder body** (the maintainer's
+  pick, 2026-12-02), the Quaternius Universal Animation Library mannequin (CC0) coloured per vertex
+  `#2b2b2e` / `#fe0386`, stored as `bodyData` JSON in `~/Downloads/arbor (3).html` (7,622 vertices,
+  65 bones, 22 clips, 1.5 MB) and rebuilt by its `I_()`: a script turns it into a skinned GLB with
+  its clips; CC0 motion clips (Quaternius Universal Animation Library, in dog-simulator's
   `assets-local`); the existing `public/samples` files (Boxy, the wave, glass-cloud, the MIDI loop,
   clip-demo).
 - Copies come from the hackbuild repos without changing them.
@@ -366,8 +367,8 @@ Fix as found; a short checklist in docs/agents for later nodes.
 **U2 Bellows Workstation: node face and Properties panel.** Its node UI and its Properties panel
 need work: layout, what each shows, how tracks, strips and macros read there.
 
-Order: U1 and U2 before the 1.12 cold review; S1 once the robot is confirmed (the rest of it can
-start before).
+Order: S1 (unblocked: every model's source and licence is settled), then U1 and U2, all before the
+1.12 cold review.
 
 ### Maintenance track (interleave, ~1 week total)
 
