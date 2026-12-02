@@ -19,6 +19,11 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-02, later):** 7.5 voices done: Speech to Text's Voice mode (Silero VAD,
+> barge-in, Moonshine; 42dcad6) and Kokoro in Text to Speech, opt in from a pinned CDN build (75c622a;
+> the maintainer's call). The maintainer added S1 (sample library), U1 (node UI/UX pass) and U2
+> (Workstation UI) to 1.12, below.
+>
 > **Status (2026-12-02, 1.12 started):** the cold review of 1.11 is done and its findings fixed
 > (`AUDIT_2026-12-02_1.11.md`). Local `release-1.12` (on `release-1.11`): **7.6 LLM → JSON** done
 > (40da884; 388 nodes). Next in 1.12's order: 7.5 voices (Kokoro TTS, Moonshine STT), 7.1, 7.4, 7.2,
@@ -329,6 +334,40 @@ Parity Phase 6 as written (6.1–6.8), after the pose-solver spike. Needs decisi
 
 Parity Phase 7, ordered by audience: 7.5 voices (recordable TTS, better STT), 7.6 LLM → JSON (done, 40da884),
 7.1 text to image, 7.4 segment everything, 7.2 stems, 7.3 audio to MIDI, 7.9 more chat backends.
+
+### Added by the maintainer, 2026-12-02 (1.12)
+
+**S1 Sample library: models and media you pick, loaded only then.**
+- *Architecture:* a catalog (`samples` manifest: id, name, kind, size, licence, credit, file) shown as
+  a **Samples** section in the Asset Browser, and in each asset picker that takes that kind (Avatar,
+  3D Model, Motion, Audio Player, LUT FX…). Nothing is in the app bundle or downloaded up front:
+  picking a sample fetches its file once from the site (`/samples/…`, or a pinned URL for big ones)
+  into the asset library (IndexedDB), so flows reference it like any asset and it works offline after.
+  Each card says its licence and credit before it loads. Examples can name samples; the import
+  prompt lists them like other sites.
+- *First entries:* the maintainer's likeness (`dog-simulator/app/assets/human.glb`, 0.6 MB, the
+  reduced form of the `moheeb.fbx` that FERRULE and ARBOR embed) and the dog (`dog.glb`, 5.5 MB,
+  animated), both the maintainer's own and his to include (the dog-simulator LICENCES say reuse asks
+  him; he asked); the pink and black robot humanoid (candidate: `~/Downloads/5046019746890715772
+  (1).vrm`, "mf robot" by metafactory, VRM 0.x, licence "Other": **needs the maintainer to confirm
+  which robot and that it may be redistributed**; the Meshy pink capsule robot GLB is 39 MB and
+  unrigged); CC0 motion clips (Quaternius Universal Animation Library, in dog-simulator's
+  `assets-local`); the existing `public/samples` files (Boxy, the wave, glass-cloud, the MIDI loop,
+  clip-demo).
+- Copies come from the hackbuild repos without changing them.
+
+**U1 Node UI/UX pass, new nodes first.** Go over every node added since 1.9 (Timeline, Duck, the
+Characters, Motion, Body → Avatar, LUT FX, LLM → JSON, and the changed Speech to Text and Text to
+Speech) against LATCH's node patterns (`docs/architecture/NODE_SPEC.md`, the `ui` rows, the
+Properties panel): collapsed and expanded faces, what shows when uncollapsed, ports grouped and
+labelled, `when` hiding what a mode doesn't use, readouts, sizes, a11y. Then the older AI nodes.
+Fix as found; a short checklist in docs/agents for later nodes.
+
+**U2 Bellows Workstation: node face and Properties panel.** Its node UI and its Properties panel
+need work: layout, what each shows, how tracks, strips and macros read there.
+
+Order: U1 and U2 before the 1.12 cold review; S1 once the robot is confirmed (the rest of it can
+start before).
 
 ### Maintenance track (interleave, ~1 week total)
 

@@ -6,6 +6,24 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (night): 7.5 voices; S1, U1, U2 added to the plan
+
+- **42dcad6** Speech to Text: Voice mode (`@hackbuild/listen` VAD machine on Silero VAD v5 in the AI
+  worker, sharing YOLO's onnxruntime run queue; or the level), Talking input / Barge In / Speech
+  Start, Moonshine Tiny and Base. `AudioBufferService.takeTap()` is a seamless 16 kHz stream (a test
+  caught a sample slipping at read seams). Chrome: real Silero ran (silence and a −17 dB music loop:
+  no speech; a bellows-voice sentence: found within its span). Moonshine not run in a browser.
+- **75c622a** Text to Speech: Kokoro engine, opt in (maintainer's call: CDN, never bundled;
+  memory `kokoro-optin-decision`). kokoro-js 1.2.1 web build fetched in its own worker, SHA-256
+  checked, run from blob:; agreement per browser, keyed to the pin, behind a confirm with the notice.
+  Plays through Tone's master (recordable), Level and Status outputs. Electron CSP: + the pinned
+  transformers 3.5.1 dist path. Not run against the real model (agreeing is the maintainer's step).
+- Maintainer added **S1** (sample library: his likeness, the dog, the pink/black robot, all loaded
+  only when picked), **U1** (node UI/UX pass, new nodes first, esp. uncollapsed) and **U2**
+  (Workstation node + Properties panel) to 1.12; ROADMAP has them. Robot candidate needs his
+  confirmation (`mf robot` VRM, licence "Other").
+- Library is 57 flows now (the maintainer added some).
+
 ## 2026-12-02 (after the cold review): 1.12 started, LLM → JSON
 
 New local branch `release-1.12` on `release-1.11`. **7.6 LLM → JSON** (40da884): one JSON object from a
