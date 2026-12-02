@@ -6,6 +6,24 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (night, after Motion): 6.7 spike and Body → Avatar (`release-1.11`, local)
+
+Maintainer: "ultrathink continue". Spike in `plans/POSE_SOLVER_SPIKE_2026-12-02.md`: round trip
+(posed test skeleton → MediaPipe world landmarks → solve → compare). Ours: limbs and head exact
+(0.00°), hips/chest 5.5°/3.5° (4-point torso ambiguity), mean < 6° at 1 cm noise. kalidokit 1.1.5
+(installed in the scratchpad only, bundled build): best of 8 mappings 50° mean limb error, 34.5° hips;
+no Node ESM import; last published 2022-05. **Decision: our own solver.**
+- 65eee48 **Body → Avatar** (`avatar-pose`, `solve.ts`): hips/chest
+  frames from hip and shoulder lines, head from ears and nose, limbs aimed along landmark segments in
+  the parent's current frame; MediaPipe world (y down, z away) → avatar space by a 180° turn about X;
+  Mirror swaps sides and reflects. Visibility gate, smoothing, eases to rest when lost, restores on
+  removal. Mirror Me now: Pose → Body → Avatar (head off) → Alive (arms/blink/look off) → Face → Avatar.
+  Helpers `tests/helpers/poseLandmarks.ts`; skeleton helper has legs, toes, middle-finger bases.
+- Chrome: loads at 61 fps, no errors, Boxy untouched with no camera. **The live axes and Mirror Me
+  are the maintainer's to try (camera).** 386 nodes.
+- Left in Phase 6: wardrobe UI, MMD, VMD/VRMA face tracks. Next: Speech Actions (needs the word-timing
+  choice) or the cold review of 1.11 (everything in Characters is built).
+
 ## 2026-12-02 (night, last): 6.6 Motion (`release-1.11`, local)
 
 Maintainer: "ultrathink continue". f97c7e2 **Motion** (`avatar-motion`, `@hackbuild/retarget` 0.3.1):
