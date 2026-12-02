@@ -26,8 +26,25 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   and licence on the node, Happy moved the Smile morph to 1, "hat" hid the Hat, Stop detached the
   model, no console errors. Scratch flow deleted (store, IndexedDB, and a `deleted` broadcast for
   the other tab): 50 flows. Note: `flows.deleteFlow` alone leaves the DB row; use the library's path.
-- Next: 6.3 Alive (`@hackbuild/presence`: rest stance, gaze, blink, breath, face), then 6.4 Lip Sync,
-  6.5 Look At, 6.2 Face → Avatar (camera: the maintainer answers permission prompts).
+- 69ccd6b **Alive** (6.3, `@hackbuild/presence` 0.1.4 + organic): arms down (`restStanceFromThree`, read
+  at setup), breath on the chest, gaze toward Look X/Y/Z (avatar-root space) with presence's
+  aversions, blink and mood through presence's `Face` (owns moods and the lid; rests at happy 0.25 /
+  relaxed 0.3). Breath and gaze are additive: Alive keeps the pose under its addition and what it
+  left, and takes its addition off next frame only where the bone still holds what it wrote (so a
+  Clip Player before it keeps animating). Removing it restores arms, chest, head and face. Tests run
+  the real library on a skeleton; mutation-checked.
+- c073920 **Lip Sync** (6.4, `@hackbuild/lipsync` 0.1.5): one Voice wire. `routeSinger` registers each
+  bellows voice's audio output with its articulator frame (`services/audio/voiceMouths.ts`), so Lip
+  Sync maps the real jaw/lips/tongue (`articulatoryFrame`) to aa/ih/ou/ee/oh; other audio goes
+  through an AnalyserNode into `LipSync` level mode (Sensitivity = its gain). Overrides entry points
+  lipsync's exact bellows peers at LATCH's copies (it pins bellowsjs 0.5.0; LATCH has 0.5.2).
+- Chrome (dev, own tabs, scratch flows deleted each time, 50 flows): Boxy → Alive at 61 fps, arms
+  1.18 rad down, head turned, blinks to 0.83, breath cycling; Speak (Metronome 12 bpm) → Lip Sync:
+  source "voice" 75/80 samples, all five vowels, Mouth "A" morph to 0.97, no console errors. Each new
+  package made Vite re-optimize and reload every :5173 tab once (the maintainer's too).
+- 381 nodes. Next: 6.5 Look At / Reach (`@hackbuild/ik`), 6.2 Face → Avatar (camera: the maintainer
+  answers the permission prompt, so its live check is theirs), 6.6 clips via retarget, 6.7 after the
+  pose-solver spike, 6.8 examples ("Mirror Me", "Talking Head").
 
 ## 2026-12-01 (1.9.0 shipped): audit, branches moved onto main
 
