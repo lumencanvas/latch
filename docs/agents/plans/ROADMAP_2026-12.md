@@ -19,6 +19,9 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-03, evening):** hackbuild's new releases taken in (f2d5899); E1 (722d8b7) and P1
+> (ce9df5b) done. Next: 7.9, 7.2, 7.3, 7.4 (FastSAM is AGPL upstream: the maintainer's call).
+>
 > **Status (2026-12-03):** U1 (95ae4ec) and U2 (91a4b44) done. Next E1, P1, then Phase 7's rest.
 >
 > **Status (2026-12-02, later still):** self-audit of 1.12 fixed (a225871,

@@ -6,6 +6,26 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03 (evening): hackbuild's new releases; E1 and P1 done
+
+- **f2d5899**: the maintainer had another agent add Janus-Pro, Gemma 4 and Qwen 3.5 to hackbuild
+  (vision/imagegen 0.3.0, models 0.2.5; real runs on an Apple M1 in browser-ai's CHANGELOG). LATCH
+  follows those records: Qwen 3.5 0.8B on WebLLM is **q4f32** (q4f16 answered nonsense, measured);
+  Qwen 3.5 vision is the **-ONNX-OPT** export, GPU only, pictures capped at **768 px** (tokens by
+  area); Qwen 3.5 2B and **Janus-Pro 1B read pictures** too (Captioning, Vision-Language; janus branch
+  in ai.worker); Janus drawing has one rung (needs shader-f16) and a **Progress** output. Janus-Pro 7B,
+  Gemma 4 E4B, Qwen 3.5 9B via your own endpoint went into plan 7.9. Updated chat/structured 0.1.4
+  (web-llm override removed), listen 0.1.8, speak 0.1.7, avatar 0.1.9, rig 0.1.5, retarget 0.3.2,
+  presence 0.1.6, lipsync 0.1.8 (its bellows override removed), models 0.2.5. Chrome: robot still
+  dances through Motion → Alive.
+- **722d8b7 E1**: `engine/inbox.ts`; MQTT, WebSocket, OSC, Serial (every line, unfinished tail kept),
+  CLASP Subscribe get Received / Messages / Dropped + Deliver (Latest | Every message). Burst tests.
+- **ce9df5b P1**: Debug → Performance (`services/perf/nodeCosts.ts`, `PerformanceSection.vue`), On
+  nodes badge in BaseNode (`ui.showNodeTimings`, > 0.5 ms).
+- Next: 7.9 (chat backends + own endpoints: security-relevant, per plan: key in browser storage,
+  never in flows), 7.2 stems, 7.3 audio to MIDI, 7.4 segment everything (note: hackbuild's FastSAM is
+  AGPL upstream, commercial false: needs the maintainer's call before shipping it).
+
 ## 2026-12-03 (later): U1 node UI pass and U2 Workstation done
 
 - **95ae4ec U1**: every node since 1.9 looked at in Chrome, collapsed and expanded, at 100 % beside
