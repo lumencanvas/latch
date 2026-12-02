@@ -6,6 +6,23 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-02 (late): S1 sample library and M1 new models done
+
+- **d682dbb S1**: `services/assets/samples.ts` catalog (`sample:` ids) over `public/samples`; asset
+  pickers take `props.samples` (avatar/model/motion/audio/midi) and list fitting samples under the
+  library; picking keeps one in the library (`assetsStore.addSample`); `getAssetUrl` falls back to
+  the site for an unkept sample, so shared flows work. Asset Browser has a Samples section. 3D Model
+  (gltf-loader) gained a `file` picker. The robot is ARBOR's placeholder (Quaternius UAL mannequin,
+  CC0), rebuilt by `scripts/make-robot-sample.mjs "~/Downloads/arbor (3).html"`; moheeb.glb and
+  dog.glb copied from dog-simulator/app/assets. Chrome: the robot dances (Motion, its own clips)
+  beside the dog.
+- **becb0da M1**: Gemma 4 E2B + Qwen 3.5 0.8B–9B in the WebLLM catalog (LLM, LLM → JSON); Qwen 3.5
+  0.8B and Gemma 4 E2B in Image Captioning / Vision-Language (`IMAGE_TEXT_RE` in ai.worker); Janus-Pro
+  1B in a **new Text to Image node** (7.1; `generateImage` in the generative lane). 389 nodes.
+  **None of the new models run yet** (2–6 GB downloads): worth one real run each, Qwen 3.5 0.8B
+  vision (650 MB) first, then Janus.
+- Next: U1 (node UI/UX pass, new nodes first) and U2 (Workstation node + Properties panel).
+
 ## 2026-12-02 (night): 7.5 voices; S1, U1, U2 added to the plan
 
 - **42dcad6** Speech to Text: Voice mode (`@hackbuild/listen` VAD machine on Silero VAD v5 in the AI

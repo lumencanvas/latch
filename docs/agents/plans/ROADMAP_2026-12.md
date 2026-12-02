@@ -19,8 +19,8 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
-> **Status (2026-12-02, night):** S1 sample library done (robot, Moheeb, dog, Boxy…). Next M1
-> (Janus-Pro, Gemma 4, Qwen 3.5 in the AI nodes), then U1, U2.
+> **Status (2026-12-02, late):** S1 sample library (d682dbb) and M1 new models with Text to Image
+> (becb0da; also 7.1) done, 389 nodes. Next U1, U2, then the rest of Phase 7 (7.4, 7.2, 7.3, 7.9).
 >
 > **Status (2026-12-02, later):** 7.5 voices done: Speech to Text's Voice mode (Silero VAD,
 > barge-in, Moonshine; 42dcad6) and Kokoro in Text to Speech, opt in from a pinned CDN build (75c622a;
