@@ -12,6 +12,7 @@ import type {
   MqttConnectionConfig,
   ConnectionTypeDefinition,
   SendOptions,
+  BaseConnectionConfig,
 } from '../types'
 import { isElectron } from '@/utils/platform'
 
@@ -23,6 +24,15 @@ export class MqttAdapterImpl extends BaseAdapter {
   constructor(config: MqttConnectionConfig) {
     super(config.id, 'mqtt', config)
     this.mqttConfig = config
+  }
+
+  /**
+   * An edited connection (broker, URL, host, token…) applies from the next connect; the manager
+   * reconnects one that is up. Without this the adapter kept its first settings until a reload.
+   */
+  reconfigure(config: BaseConnectionConfig): void {
+    this.config = config
+    this.mqttConfig = config as MqttConnectionConfig
   }
 
   /**

@@ -16,6 +16,7 @@ import type {
   OscConnectionConfig,
   ConnectionTypeDefinition,
   SendOptions,
+  BaseConnectionConfig,
 } from '../types'
 
 export class OscAdapterImpl extends BaseAdapter {
@@ -25,6 +26,15 @@ export class OscAdapterImpl extends BaseAdapter {
   constructor(config: OscConnectionConfig) {
     super(config.id, 'osc', config)
     this.oscConfig = config
+  }
+
+  /**
+   * An edited connection (broker, URL, host, token…) applies from the next connect; the manager
+   * reconnects one that is up. Without this the adapter kept its first settings until a reload.
+   */
+  reconfigure(config: BaseConnectionConfig): void {
+    this.config = config
+    this.oscConfig = config as OscConnectionConfig
   }
 
   protected async doConnect(): Promise<void> {

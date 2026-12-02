@@ -11,6 +11,7 @@ import type {
   ClaspConnectionConfig,
   ClaspAdapter as IClaspAdapter,
   ConnectionTypeDefinition,
+  BaseConnectionConfig,
 } from '../types'
 
 // Re-export types from the library
@@ -37,6 +38,15 @@ export class ClaspAdapterImpl extends BaseAdapter implements IClaspAdapter {
   constructor(config: ClaspConnectionConfig) {
     super(config.id, 'clasp', config)
     this.claspConfig = config
+  }
+
+  /**
+   * An edited connection (broker, URL, host, token…) applies from the next connect; the manager
+   * reconnects one that is up. Without this the adapter kept its first settings until a reload.
+   */
+  reconfigure(config: BaseConnectionConfig): void {
+    this.config = config
+    this.claspConfig = config as ClaspConnectionConfig
   }
 
   // =========================================================================
