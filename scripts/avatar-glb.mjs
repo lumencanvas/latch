@@ -212,7 +212,7 @@ export function buildBoxy({ variant = 'vrm' } = {}) {
     const n = nodes[boneIndex[parent]]
     ;(n.children ??= []).push(i)
   })
-  const ibm = new Float32Array(BONES.flatMap(([name, , p]) => inverseRigid(worldRot(name), p, 1 / unit)))
+  const ibm = new Float32Array(BONES.flatMap(([name, , p]) => inverseRigid(worldRot(name), p, unit)))
   const IBM = add(ibm, { type: 'MAT4', componentType: FLOAT })
   const meshNode = {}
   MATERIAL_NAMES.forEach((name, i) => { meshNode[name] = nodes.length; nodes.push({ name, mesh: i, skin: 0 }) })

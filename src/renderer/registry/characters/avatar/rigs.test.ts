@@ -34,6 +34,15 @@ describe('a Mixamo-style rig', () => {
     const head = raw.bones.head!.getWorldPosition(new THREE.Vector3())
     expect(head.y).toBeGreaterThan(1.3) // centimetres came out as metres
     expect(head.y).toBeLessThan(1.7)
+    // The skin binds rigidly at rest: each bone's world matrix undoes its inverse bind (a bad one
+    // collapses or blows up the mesh on the GPU while the bones look fine).
+    raw.root.traverse((o) => {
+      const m = o as THREE.SkinnedMesh
+      if (!m.isSkinnedMesh) return
+      m.skeleton.bones.forEach((b, i) => {
+        expect(b.matrixWorld.clone().multiply(m.skeleton.boneInverses[i]).multiply(m.bindMatrix).determinant()).toBeCloseTo(1, 3)
+      })
+    })
   })
 
   it('gets a normalized skeleton, so Face → Avatar nods the real head down, not sideways', async () => {
