@@ -18,6 +18,21 @@ without a target; the characters pass under the Vite 8 toolchain (run in the wor
 - When 1.10 ships: release-1.11's CHANGELOG "Unreleased" also holds the 1.10 lines (move the 1.11
   ones under a new Unreleased after the rebase), and its package-lock needs regenerating on top of
   the Vite 8 lock (toolchain-vite8), in a worktree.
+- 2483c3c **GLB and FBX avatars get the normalized skeleton** (`unifyRig` → `toVrm`): every character
+  node turns bones in the body's frame, which a Mixamo/Blender rig's own bones aren't in (along the
+  limbs, rolled), so a nod tilted the head. The avatar's object is now the group holding model and
+  normalized skeleton; expressions come from the morph names via a VRM expression manager (a full
+  smile blends blinks away, by toVrm's design). `scripts/avatar-glb.mjs` builds Boxy as bytes: the
+  shipped VRM (identical) or a Mixamo-style rig (bones along limbs, spine roll, cm under a 0.01
+  Armature); `avatar/rigs.test.ts` proves the bug on raw bones and the fix. **Clips on avatars now
+  wait for 6.6 on every format** (the normalized copy overwrites raw clip bones, as on VRM before).
+- b3c11a0: the Mixamo test rig's inverse binds were scaled 1/100 instead of 100 (skin collapsed on
+  the GPU, bones fine; caught by loading it in the editor); a rigid-bind test guards it. Chrome,
+  served for the check only: draws like the VRM, Alive's arms-down reaches the Mixamo bones, 60 fps.
+- Next: 6.6, now that every avatar has the same normalized skeleton: play `HumanoidMotion` onto it
+  (BVH/VMD/VRMA through `@hackbuild/retarget`; an avatar's own GLB/FBX clips through
+  `sampleAnimationClip` → `RetargetRig.toHumanoid`), likely by letting Clip Player recognise an
+  avatar. Then 6.7's pose-solver spike, then the cold review of 1.11.
 
 ## 2026-12-02: audit of the characters work (`release-1.11`, local)
 

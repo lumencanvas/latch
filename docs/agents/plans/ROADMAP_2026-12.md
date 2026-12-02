@@ -20,7 +20,8 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer's word, with `toolchain-vite8` (one commit on top) fast-forwarded in. Next: 1.11
 > characters on `release-1.11`: 6.1 Avatar + the Characters category (9a917b4), 6.3 Alive (69ccd6b),
 > 6.4 Lip Sync (c073920), 6.5 Look At + Reach (e0fdd67), 6.2 Face → Avatar (b6207a5), 6.8 examples
-> (f80d698; Mirror Me face-only until 6.7); audit fixes 17d122e. 384 nodes. Left: 6.6, 6.7 (spike).
+> (f80d698; Mirror Me face-only until 6.7); audit fixes 17d122e, 3b63253; GLB/FBX avatars on the
+> normalized skeleton (2483c3c). 384 nodes. Left: 6.6 (clips via retarget), 6.7 (spike).
 >
 > **Status (2026-12-01, after 1.9.0's PR):** 1.9.0 is PR #15 (green), waiting for the maintainer to
 > listen to the Workstation. Local `release-1.10`: Timeline (8.2) and its audit fixes, the curve and
