@@ -29,6 +29,7 @@ from `docs/` on 2026-11-29 with its layout unchanged, so links between these fil
 
 ## Governing specs & plans (current)
 
+- [plans/NEXT_STEPS_2026-12-03.md](plans/NEXT_STEPS_2026-12-03.md) — **the work order now** (W1–W6) and [plans/REFACTOR_PLAN_2026-12.md](plans/REFACTOR_PLAN_2026-12.md) — breaking up the large files with parity.
 - [plans/ROADMAP_2026-12.md](plans/ROADMAP_2026-12.md) — **the plan of record**: order, releases and
   the maintainer's decisions (§6). Its §2 status tables were last true on 2026-12-01; for current status
   read [plans/STATUS_2026-12-03.md](plans/STATUS_2026-12-03.md) (every plan and parity, checked against the code).
@@ -55,7 +56,8 @@ from `docs/` on 2026-11-29 with its layout unchanged, so links between these fil
 ## Handoff
 
 - [HANDOFF.md](HANDOFF.md) — the running log, newest first: start a session from its top entry.
-- `handoff/NEXT_SESSION_KICKOFF.md` and `SESSION_HANDOFF.md` are July snapshots (historical).
+- [handoff/NEXT_SESSION_KICKOFF.md](handoff/NEXT_SESSION_KICKOFF.md) — the prompt to start a fresh session (2026-12-03).
+- `handoff/SESSION_HANDOFF.md` and `archive/NEXT_SESSION_KICKOFF_2026-07.md` are July snapshots (historical).
 
 ## Historical & dated reference
 

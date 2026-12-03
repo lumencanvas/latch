@@ -6,6 +6,21 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03, end: decisions 28–31, plans, kickoff for a fresh session
+
+Maintainer: credentials may be included in exports if the person wants ("a modal that asks them");
+plan the large-file split with separation of concerns, reuse and parity; framing latch.design is fine;
+pin downloaded runtime, don't host it; turn it all into a kickoff prompt with a plan.
+- Recorded as roadmap §6 rows 28–31. Checked first: every Copy/Export path already goes through the
+  ask (`ExportSecretsModal`), and "Include them" keeps password fields and credentials in text; W1 adds
+  the list and a per-item choice. Runtime downloads inventoried (W2's table): pinned already: FFmpeg
+  core, kokoro-js, weights, Silero, htdemucs, Basic Pitch; not yet: MediaPipe WASM, onnxruntime-web dev
+  build, transformers 3.5.1 dist, EmulatorJS, WebLLM model libs, `@hackbuild` default CDN loaders.
+- New: `plans/NEXT_STEPS_2026-12-03.md` (work order W1–W6, release mapping), `plans/REFACTOR_PLAN_2026-12.md`
+  (shared pieces first, then `flows.ts`, Control Panel store, engine, EditorView, ControlPanelView,
+  `executors/clasp.ts`; parity rules and Chrome checklists), `handoff/NEXT_SESSION_KICKOFF.md`
+  (replaces the July one, archived).
+
 ## 2026-12-03, night: full sweep of the codebase, architecture, security and runtime (`post-1.10.0`)
 
 Maintainer: "audit that work and the entirety of latch and the overall architecture and codebase …

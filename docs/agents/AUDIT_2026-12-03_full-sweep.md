@@ -29,7 +29,7 @@ of the platform boundary; a fourth cold review of this sweep's own fixes (result
 | 2 | Credentials typed into text (a login in a URL, `api_key=`, webhooks, `Authorization`) were taken out only of player links; Copy/Export "without secrets" and agent reads kept them, and such a flow exported with no prompt. | medium (security) | **fixed** (4b134e3) |
 | 3 | EmulatorJS's loader ran from the moving `stable` path on its CDN, in the app's window; a flow could pick any path there. | medium (supply chain) | **fixed** (165f549): pinned to 4.2.3 (loader, path check, desktop CSP) |
 | 4 | An HTTP connection's headers went along when a node's URL pointed elsewhere. | low | **fixed** (7cd46c1) |
-| 5 | latch.design sent no `X-Content-Type-Options`. | low | **fixed** (33d647f); framing protection and a web CSP are the maintainer's (they decide whether the player can be embedded) |
+| 5 | latch.design sent no `X-Content-Type-Options`. | low | **fixed** (33d647f); framing: allowed (decision 29) |
 | 6 | **A frame still running at Stop kept going** (a synth after a MediaPipe node kept sounding); **one async node that never settled froze the engine for good**, Stop/Play included; deleted nodes ran mid-frame; a deferred result from before Stop→Play was accepted. | **high (runtime)** | **fixed** (e890003): run generation |
 | 7 | A `migrate()` that threw stopped the library loading and silently left autosave off. | high (data) | **fixed** (1480f2c) |
 | 8 | Autosave fired only on the open flow; other flows' changes (subflow write-backs, pruned wires, Control Panel splits) were lost on close. | medium (data) | **fixed** (1480f2c) |
@@ -46,7 +46,7 @@ of the platform boundary; a fourth cold review of this sweep's own fixes (result
 | 19 | Dirty execution mode is built and tested but nothing switches it on; it has a dormant bug (a wire added or removed between unchanged pure nodes doesn't re-run the target). `spec.deferred` is ignored for built-in nodes. | design | open: decide to finish or drop |
 | 20 | Performance: a deep watch re-expands and re-sorts the graph on every drag tick while playing; every node writes the reactive metrics map every frame. | perf | open |
 | 21 | Editor import of a code-free flow shows no reach summary (camera, network) and runs at once if playing; on desktop camera/mic need no Chromium prompt. | medium (security) | **the maintainer's call** (a new prompt is beyond the security plan) |
-| 22 | Runtime CDN code without hashes: MediaPipe WASM, the onnxruntime-web dev build and transformers 3.5.1 `dist/` (Kokoro's runtime), all version-pinned. | low (supply chain) | the maintainer's call (with MediaPipe self-hosting) |
+| 22 | Runtime CDN code without hashes: MediaPipe WASM, the onnxruntime-web dev build and transformers 3.5.1 `dist/` (Kokoro's runtime), all version-pinned. | low (supply chain) | **decided (30): pin by SHA-256, no self-hosting**; NEXT_STEPS W2 |
 | 23 | The Function node's preamble doesn't stop `(function(){return this})()` reaching the real global (sloppy mode, `with`). | note | accepted design ("restricted, not a sandbox"; trust is the import prompt) |
 
 ## 3. Architecture

@@ -19,6 +19,10 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-03, end):** decisions 28–31 taken (credentials may be included in your own exports;
+> framing allowed; runtime code pinned by SHA-256, not self-hosted; large files split per
+> `REFACTOR_PLAN_2026-12.md`). Work order: `NEXT_STEPS_2026-12-03.md`. Fresh session: `handoff/NEXT_SESSION_KICKOFF.md`.
+>
 > **Status (2026-12-03, night):** full sweep (`AUDIT_2026-12-03_full-sweep.md`): a high security fix
 > (imported flows re-enabling their own code), engine Stop/hang fixes, persistence and import
 > hardening, connection fixes, −4,500 lines of dead code, all on `post-1.10.0`. Next release opens with
@@ -546,6 +550,11 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 25 | G1 (same) | **WGSL only** (GPU code, like the Shader node's GLSL; TSL would be JavaScript, a code node: not taken). **In 1.13**, the 3D track, on local `release-1.13` off `release-1.12` (41ede9a); `spike-g1` kept as it is. Shipping it still waits for the word, and Windows/Linux GPUs and the packaged app are unchecked. |
 | 26 | `toolchain-vite8` order (same) | Ship 1.10 → 1.11 → 1.12 as reviewed; the toolchain goes **on its own after 1.12** (rebased locally as `toolchain-vite8-1.12`), not inside a feature release, so a build problem points at one change. |
 | 27 | Store values of a deleted flow (R7) | Deleted with the flow (f865908); values shared by all flows stay. |
+
+| 28 | Credentials in your own Copy / Export (2026-12-03) | The person may include them: the ask lists what it found (password fields and credentials in text) and takes all, none or some. Player links still never carry them (8′c). To build (NEXT_STEPS W1). |
+| 29 | Framing latch.design (same) | Allowed: no `frame-ancestors` / `X-Frame-Options`. A web CSP is optional and must not restrict framing. |
+| 30 | Runtime code from CDNs (same) | Pin by SHA-256 (as FFmpeg's core is); don't self-host. MediaPipe WASM, the onnxruntime-web dev build, transformers 3.5.1 `dist/`, EmulatorJS, WebLLM model libraries (NEXT_STEPS W2). |
+| 31 | Large files (same) | Split with separation of concerns, reuse and behaviour parity, one file per change behind characterization tests (`REFACTOR_PLAN_2026-12.md`). |
 
 **Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped); Live2D (Cubism Core licence);
 whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);
