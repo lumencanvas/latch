@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { ChevronDown, ChevronRight, Zap } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, Zap } from '@lucide/vue'
 import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'

@@ -3,7 +3,7 @@ import { ref, computed, watch, nextTick, type Component } from 'vue'
 import {
   X, Bluetooth, Search, ChevronLeft, CheckCircle2, AlertCircle, Loader2,
   Brain, Printer, HeartPulse, Battery, Info, Thermometer, Bike, Footprints, Vibrate,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'

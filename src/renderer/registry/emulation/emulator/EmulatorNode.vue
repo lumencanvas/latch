@@ -2,7 +2,7 @@
 import { computed, ref, watch, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { Gamepad2, Play, Square, RotateCcw } from 'lucide-vue-next'
+import { Gamepad2, Play, Square, RotateCcw } from '@lucide/vue'
 import { dataTypeMeta } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useAssetsStore } from '@/stores/assets'

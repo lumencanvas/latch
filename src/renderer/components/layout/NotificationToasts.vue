@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CheckCircle2, AlertTriangle, XCircle, Info, X } from 'lucide-vue-next'
+import { CheckCircle2, AlertTriangle, XCircle, Info, X } from '@lucide/vue'
 import { useUIStore, type NotificationLevel } from '@/stores/ui'
 
 const uiStore = useUIStore()

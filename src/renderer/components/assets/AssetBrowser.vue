@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { Search, Upload, Image, Video, Music, Layers, FileBox, Sparkles, Plus } from 'lucide-vue-next'
+import { Search, Upload, Image, Video, Music, Layers, FileBox, Sparkles, Plus } from '@lucide/vue'
 import { SAMPLES, formatBytes, type Sample } from '@/services/assets/samples'
 import { useAssetsStore, type AssetFilter } from '@/stores/assets'
 import AssetCard from './AssetCard.vue'

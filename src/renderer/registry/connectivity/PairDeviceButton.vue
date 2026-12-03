@@ -8,7 +8,7 @@
  * THIS node's `deviceId` (via the panel), rather than dropping a new bound node.
  */
 import { computed } from 'vue'
-import { Bluetooth } from 'lucide-vue-next'
+import { Bluetooth } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 
 const props = defineProps<{

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import { Image, X, FolderOpen, Sparkles } from 'lucide-vue-next'
+import { Image, X, FolderOpen, Sparkles } from '@lucide/vue'
 import { useAssetsStore, type AssetFilter } from '@/stores/assets'
 import type { Asset, AssetType } from '@/services/database'
 import { formatBytes, sampleById, samplesFor, type Sample, type SampleKind } from '@/services/assets/samples'

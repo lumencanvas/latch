@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { PanelLeft, PanelRight } from 'lucide-vue-next'
+import { PanelLeft, PanelRight } from '@lucide/vue'
 import { useUIStore } from './stores/ui'
 import { usePresetsStore } from '@/stores/presets'
 import { useBindingsStore } from '@/stores/bindings'

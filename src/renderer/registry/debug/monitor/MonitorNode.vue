@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { Activity, Trash2 } from 'lucide-vue-next'
+import { Activity, Trash2 } from '@lucide/vue'
 import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'

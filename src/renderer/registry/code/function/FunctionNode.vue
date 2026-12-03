@@ -2,7 +2,7 @@
 import { computed, ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { Code2 } from 'lucide-vue-next'
+import { Code2 } from '@lucide/vue'
 import { categoryMeta, dataTypeMeta, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'

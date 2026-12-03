@@ -21,14 +21,14 @@ import {
   Brain,
   Plug,
   Bluetooth,
-  Github,
   Undo2,
   Redo2,
   HelpCircle,
   GraduationCap,
   MoreHorizontal,
   Workflow,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
+import { Github } from '@/utils/githubIcon'
 import LatchLogo from '@/components/branding/LatchLogo.vue'
 import AgentAccessMenu from '@/components/agent/AgentAccessMenu.vue'
 import { aiInference } from '@/services/ai/AIInference'

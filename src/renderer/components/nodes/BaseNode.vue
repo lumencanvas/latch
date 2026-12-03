@@ -7,7 +7,7 @@ import {
   ChevronRight,
   Loader2,
   AlertTriangle,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import { categoryMeta, type NodeDefinition, type WhenSchema, useNodesStore } from '@/stores/nodes'
 import { portTypeColor, portTypeGlyph, portHandleStyle as sharedHandleStyle, portLineClass as sharedLineClass, portSemanticLabel } from '@/utils/portMeta'
 import { evaluateWhen } from '@/composables/useControlHelpers'

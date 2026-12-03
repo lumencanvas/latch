@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
-import { Vibrate, BatteryMedium, Play } from 'lucide-vue-next'
+import { Vibrate, BatteryMedium, Play } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useNodesStore } from '@/stores/nodes'
 import { requestTestBuzz } from './buzzState'

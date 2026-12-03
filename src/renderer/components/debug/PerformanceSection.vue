@@ -5,7 +5,7 @@
  * their share of the frame. A row selects its node. "On nodes" puts the time on each slow node.
  */
 import { onMounted, onUnmounted, ref } from 'vue'
-import { Gauge } from 'lucide-vue-next'
+import { Gauge } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'

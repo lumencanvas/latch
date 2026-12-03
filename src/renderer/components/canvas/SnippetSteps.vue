@@ -5,7 +5,7 @@
  * replaces it. Not saved: it's a nudge for the first few minutes, not part of the flow.
  */
 import { computed } from 'vue'
-import { X } from 'lucide-vue-next'
+import { X } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
 

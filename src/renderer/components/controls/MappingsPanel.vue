@@ -6,7 +6,7 @@
  * a control.
  */
 import { computed } from 'vue'
-import { Trash2, AlertTriangle, Pause, Play } from 'lucide-vue-next'
+import { Trash2, AlertTriangle, Pause, Play } from '@lucide/vue'
 import { useBindingsStore, type BindingRow } from '@/stores/bindings'
 import { useMotionsStore, type MotionRow } from '@/stores/motions'
 import type { PressMode } from '@/services/input/bindings'

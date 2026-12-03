@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Bluetooth, Usb, Loader2, MonitorUp } from 'lucide-vue-next'
+import { Bluetooth, Usb, Loader2, MonitorUp } from '@lucide/vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 
 /**

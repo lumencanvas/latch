@@ -1,4 +1,4 @@
-import { Cpu } from 'lucide-vue-next'
+import { Cpu } from '@lucide/vue'
 import { defineCategory } from '@/engine/defineCategory'
 
 /**

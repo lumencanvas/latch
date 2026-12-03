@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Brain, ChevronDown, ChevronUp, Download, Loader2, X } from 'lucide-vue-next'
+import { Brain, ChevronDown, ChevronUp, Download, Loader2, X } from '@lucide/vue'
 import { aiInference } from '@/services/ai/AIInference'
 import { webLLMService } from '@/services/ai/WebLLMService'
 import { getAiEnv } from '@/services/ai/modelRecords'

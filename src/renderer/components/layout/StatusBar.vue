@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { Volume2, Moon, AlertTriangle } from 'lucide-vue-next'
+import { Volume2, Moon, AlertTriangle } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'

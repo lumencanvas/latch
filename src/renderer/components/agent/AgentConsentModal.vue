@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Bot } from 'lucide-vue-next'
+import { Bot } from '@lucide/vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { setAgentConsentResolver } from '@/services/agentTools'
 import type { ConsentDecision, ConsentRequest, ToolTier } from '@/services/agentTools/types'

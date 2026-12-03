@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
 import NodePorts from '@/components/nodes/NodePorts.vue'
-import { RadioReceiver, RefreshCw } from 'lucide-vue-next'
+import { RadioReceiver, RefreshCw } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'

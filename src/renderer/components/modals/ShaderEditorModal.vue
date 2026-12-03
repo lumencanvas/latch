@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted, nextTick } from 'vue'
-import { X, Play, Pause, Save, RotateCcw, Info, Zap } from 'lucide-vue-next'
+import { X, Play, Pause, Save, RotateCcw, Info, Zap } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'

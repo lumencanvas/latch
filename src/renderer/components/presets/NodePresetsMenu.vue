@@ -5,7 +5,7 @@
  * every node of that type in the flow can use them.
  */
 import { computed, nextTick, ref } from 'vue'
-import { Pencil, X } from 'lucide-vue-next'
+import { Pencil, X } from '@lucide/vue'
 import type { NodeDefinition } from '@/stores/nodes'
 import { usePresetsStore } from '@/stores/presets'
 

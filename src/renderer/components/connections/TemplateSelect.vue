@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch, ref, nextTick, onUnmounted } from 'vue'
-import { ChevronDown, Plus, Pencil } from 'lucide-vue-next'
+import { ChevronDown, Plus, Pencil } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
 import type { HttpConnectionConfig, HttpEndpointTemplate } from '@/services/connections/types'
 

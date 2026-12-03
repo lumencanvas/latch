@@ -5,7 +5,7 @@
  * friendly; a preview bar shows the result.
  */
 import { computed } from 'vue'
-import { Plus, X } from 'lucide-vue-next'
+import { Plus, X } from '@lucide/vue'
 
 const props = withDefaults(defineProps<{
   modelValue: string[]

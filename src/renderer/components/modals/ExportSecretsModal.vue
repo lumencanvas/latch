@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { KeyRound } from 'lucide-vue-next'
+import { KeyRound } from '@lucide/vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { resetSecretsAsker, setSecretsAsker, type SecretsAsk, type SecretsChoice } from '@/services/security/exportSecrets'
 

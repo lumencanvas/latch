@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { X, Boxes } from 'lucide-vue-next'
+import { X, Boxes } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodeExplorerStore } from '@/stores/node-explorer'

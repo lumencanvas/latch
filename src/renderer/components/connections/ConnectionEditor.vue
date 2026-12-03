@@ -7,7 +7,7 @@
  */
 
 import { ref, computed, watch, type Component } from 'vue'
-import { Trash2, Check, Plus, Plug, Radio, RadioTower, Globe, Cable, Bluetooth, Usb, Play, Loader2, CheckCircle, XCircle } from 'lucide-vue-next'
+import { Trash2, Check, Plus, Plug, Radio, RadioTower, Globe, Cable, Bluetooth, Usb, Play, Loader2, CheckCircle, XCircle } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
 import ProtocolFormFields from './ProtocolFormFields.vue'
 import ClaspDiscovery from './ClaspDiscovery.vue'

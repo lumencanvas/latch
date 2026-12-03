@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { X, HelpCircle, MousePointerClick, Cable, Play, ExternalLink, Scale } from 'lucide-vue-next'
+import { X, HelpCircle, MousePointerClick, Cable, Play, ExternalLink, Scale } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 
