@@ -98,12 +98,16 @@ export class HttpAdapterImpl extends BaseAdapter {
       timeout = this.httpConfig.timeout ?? 30000,
     } = options
 
-    const url = path.startsWith('http')
+    const absolute = /^https?:\/\//i.test(path)
+    const url = absolute
       ? path
       : `${this.httpConfig.baseUrl.replace(/\/$/, '')}/${path.replace(/^\//, '')}`
 
+    // The connection's own headers (a key, a login) go only to its own server: a node that names
+    // another address gets a plain request, so a flow can't point the connection's credentials
+    // somewhere else (SECURITY_MODEL: a connection can't be retargeted).
     const requestHeaders: Record<string, string> = {
-      ...this.httpConfig.headers,
+      ...(!absolute || sameOrigin(path, this.httpConfig.baseUrl) ? this.httpConfig.headers : {}),
       ...headers,
     }
 
@@ -290,4 +294,12 @@ export const httpConnectionType: ConnectionTypeDefinition<HttpConnectionConfig> 
     maxReconnectAttempts: 0,
   },
   createAdapter: (config) => new HttpAdapterImpl(config),
+}
+
+function sameOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin === new URL(b).origin
+  } catch {
+    return false
+  }
 }
