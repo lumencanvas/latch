@@ -6,6 +6,31 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03: second pass; three live bugs fixed (`post-1.10.0`, local)
+
+Maintainer: "audit then continue". Findings 9–15 in `AUDIT_2026-12-02_1.10.0.md`.
+- One cold reviewer on `post-1.10.0` (upstream changelogs vs LATCH's use): no regressions from the
+  update. Runtime checks in Chrome against production builds of `post-1.10.0` and `release-1.13` (the
+  shipped Monaco 0.55.1 / mqtt 5.14) found three bugs live in 1.10.0, all older than the update:
+  - **6fff89d** Code editors in Chrome dropped Space (and, inline, Enter): Monaco's EditContext input
+    is a `<div>`, so Vue Flow's Space-to-pan handler and the canvas keyboard took the keys. Editors
+    are created with `editContext: false`; a guard test covers every `monaco.editor.create()`.
+  - **41e9173** A link the server drops (MQTT, WebSocket, OSC: close without error) stayed
+    "connected" and never reconnected. Now "Connection lost" → error → reconnect.
+  - **3f5d161** MQTT to an unreachable broker sat in "connecting" for good; also Last Will without
+    `Buffer` (browser has none) and refused MQTT 5 publishes reported.
+  - **4c70dce** TypeScript floor ^5.6 (Pinia 4).
+- Gates: 443 files, 4,619 tests (`key-detect` timing flake once under load, green alone and rerun).
+- Dependabot #18 (13 updates) replaced #16 and fails the same MediaPipe pin test; `post-1.10.0` has
+  all of it (mqtt 5.17 rather than 5.16.1). Close it when `post-1.10.0` ships.
+- **For the maintainer:** ship `post-1.10.0` as **1.10.1** (the editor and reconnect fixes are
+  user-facing); Apple's agreement + re-run of the v1.10.0 release; MediaPipe WASM self-hosting
+  (#6); drop `pixi.js` and its two dead files or keep them (#15); the earlier list (presets/scenes
+  for subflow parameters, subflow agent tools, K1/kiosk, G1 on Windows/Linux GPUs).
+- Scratch: production previews on :5198 (this branch) and :5199 (1.13) were separate origins; my
+  scratch flows and connections there are deleted. A "zz worker check" flow on :5198 predates this
+  session; left alone.
+
 ## 2026-12-02, evening: 1.10.0 audited; dependencies, Pinia 4, @lucide/vue (`post-1.10.0`, local)
 
 Maintainer: "audit and then continue". Findings and checks in `AUDIT_2026-12-02_1.10.0.md`.

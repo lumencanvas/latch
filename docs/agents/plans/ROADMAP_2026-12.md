@@ -19,6 +19,11 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-03):** second pass on 1.10.0 (`AUDIT_2026-12-02_1.10.0.md` #9–15): three live bugs
+> fixed on `post-1.10.0` (Space/Enter in code editors in Chrome, dropped links staying "connected",
+> MQTT connects to a dead broker never settling) plus two small MQTT fixes from the cold review.
+> `post-1.10.0` is ready to ship as 1.10.1 on the maintainer's word. Dependabot #18 replaces #16.
+>
 > **Status (2026-12-02, evening):** 1.10.0 shipped (1341ace, tag v1.10.0: the planned 1.10–1.13 and
 > Vite 8 in one release). Audited after release (`AUDIT_2026-12-02_1.10.0.md`): no desktop release since
 > v1.5.0 (macOS notarization, §3 #10); local `post-1.10.0` has Dependabot #16's set with the MediaPipe pin,
