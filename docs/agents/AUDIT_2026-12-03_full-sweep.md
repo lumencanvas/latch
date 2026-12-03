@@ -83,4 +83,13 @@ after it, one file per change, each behind tests written first for the part bein
 
 ## 4. Cold review of this sweep's fixes
 
-(Filled in below when it reports.)
+A fourth reviewer read the nine fix commits cold. Its findings, all fixed in one commit (see
+`git log`): a failed migration was still saved at the current version (`versionToSave`); hiding every
+`_` id hid subflow parameters with nanoid ids starting with `_`; a node saved with the flag `false`
+couldn't be enabled; the text scrubber blanked templates, prose after "bearer" and GLSL, and agents
+writing back a URL they had read lost the key (now a mask they can't write back); dirty mode ran
+end-of-frame hooks for a stopped run; import asked for trust before refusing a broken file, and agents
+didn't get the reason; the Emulator's saved `stable` path now migrates. Kept as a documented
+trade-off: with the hips out of view, Body → Avatar's Lean off also straightens a neck bent toward the
+desk. Found sound: the MQTT/dialling fix, the HTTP header fix, autosave and import refusal otherwise.
+Gates after: 452 files, 4,653 tests.
