@@ -1,4 +1,4 @@
-# Node UI checklist (U1, 2026-12-03)
+# Node UI checklist (U1, 2026-12-02)
 
 For a new node, or one being changed. The patterns are in `docs/architecture/NODE_SPEC.md` ("Custom
 UI"); `BaseNode.vue` lays out nodes without a `ui`.

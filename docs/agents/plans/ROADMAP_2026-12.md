@@ -19,47 +19,47 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
-> **Status (2026-12-04, late night, "do whatever you think is best"):** 7.4 done on SlimSAM, no FastSAM
+> **Status (2026-12-02, 14:48, "do whatever you think is best"):** 7.4 done on SlimSAM, no FastSAM
 > (989ac40); connection edits live, R5, R7; third 1.12 review fixed (cd0cea7). G1 (WGSL only) is on local
 > `release-1.13`; Vite 8 rebased as `toolchain-vite8-1.12`. Decisions in §6 rows 23–27. 1.12 waits on the
 > word; next autonomous: a cold review of 1.13.
 >
-> **Status (2026-12-04, evening):** second cold review of 1.12 fixed. 1.12 waits on the maintainer's word;
-> every open item now needs a maintainer decision (HANDOFF, 2026-12-04 evening).
+> **Status (2026-12-02, 05:14):** second cold review of 1.12 fixed. 1.12 waits on the maintainer's word;
+> every open item now needs a maintainer decision (HANDOFF, 2026-12-02 05:14).
 >
-> **Status (2026-12-04, afternoon):** WebMCP phase 4 done as planned (2785c63): attribution glow, Show,
+> **Status (2026-12-02, 04:52):** WebMCP phase 4 done as planned (2785c63): attribution glow, Show,
 > undo 100 in agent sessions. Next: a cold review of what 1.12 gained since its review (5ee1f4e..). Then
 > everything left waits on the maintainer (see HANDOFF's list).
 >
-> **Status (2026-12-04, noon):** subflow phase 6 done (0e887fd): each Subflow node has its own values
+> **Status (2026-12-02, 04:43):** subflow phase 6 done (0e887fd): each Subflow node has its own values
 > for Number/Text/On-off inputs. Subflows are complete except presets/scenes of those (maintainer's call).
 > Next: WebMCP phase 4.
 >
-> **Status (2026-12-04, late morning):** subflow reuse from the palette with thumbnails (cb2b1a7;
+> **Status (2026-12-02, 04:27):** subflow reuse from the palette with thumbnails (cb2b1a7;
 > navigation had shipped in 1.9.0) and Filter/SVF response curves (June's list now closed). Next:
 > subflow phase 6, instance parameters.
 >
-> **Status (2026-12-04, mid-morning):** Phase 5 leftovers and D5 closed (45dc2f7): 3D colour ports, LFO
+> **Status (2026-12-02, 04:16):** Phase 5 leftovers and D5 closed (45dc2f7): 3D colour ports, LFO
 > Phase, Gain's unit stated. Only Filter/SVF's response curve is left of June's list. Next: subflow
 > phase 3 (navigation, previews).
 >
-> **Status (2026-12-04, morning):** G1 spike done on local `spike-g1` (2dc555e): Route A works, 1M
+> **Status (2026-12-02, 04:01):** G1 spike done on local `spike-g1` (2dc555e): Route A works, 1M
 > particles at 60 fps on an M1; the texture bridge is crossable. Shipping it is the maintainer's call.
 >
-> **Status (2026-12-04, later):** 7.9 finished (d63b3cf); 1.12 cold review fixed (5ee1f4e). 1.12 waits
+> **Status (2026-12-02, 03:43):** 7.9 finished (d63b3cf); 1.12 cold review fixed (5ee1f4e). 1.12 waits
 > on the maintainer's word (and 7.4's licence call). Next: the G1 spike.
 >
-> **Status (2026-12-04):** 7.2 Split Stems (d911e16) and 7.3 Audio to MIDI (0e9a640) done, 391 nodes.
+> **Status (2026-12-02, 03:04):** 7.2 Split Stems (d911e16) and 7.3 Audio to MIDI (0e9a640) done, 391 nodes.
 > Next: the endpoint in Image Captioning / Vision-Language (rest of 7.9), then the 1.12 cold review.
 > 7.4 FastSAM waits on the maintainer (AGPL upstream).
 >
-> **Status (2026-12-03, night):** 7.9 LLM engines done (fc99eb9): Chrome's built-in model and the AI
+> **Status (2026-12-02, 02:47):** 7.9 LLM engines done (fc99eb9): Chrome's built-in model and the AI
 > Endpoint connection (your own server; Janus-Pro 7B, Gemma 4 E4B, Qwen 3.5 9B). Next 7.2, 7.3.
 >
-> **Status (2026-12-03, evening):** hackbuild's new releases taken in (f2d5899); E1 (722d8b7) and P1
+> **Status (2026-12-02, 02:11):** hackbuild's new releases taken in (f2d5899); E1 (722d8b7) and P1
 > (ce9df5b) done. Next: 7.9, 7.2, 7.3, 7.4 (FastSAM is AGPL upstream: the maintainer's call).
 >
-> **Status (2026-12-03):** U1 (95ae4ec) and U2 (91a4b44) done. Next E1, P1, then Phase 7's rest.
+> **Status (2026-12-02, 01:12):** U1 (95ae4ec) and U2 (91a4b44) done. Next E1, P1, then Phase 7's rest.
 >
 > **Status (2026-12-02, later still):** self-audit of 1.12 fixed (a225871,
 > `AUDIT_2026-12-02_1.12.md`); the comparison review added E1, P1, G1, K1. Now U1, U2, then E1, P1.
@@ -302,7 +302,7 @@ work; then what the audience uses most; then breadth.
 | 8 | ✅ 1.7.1 (97628d0; Datastream now also keeps the values the firmware pushes). CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
 | 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
 | 10 | Desktop app stuck at 1.5.0 (no tags since). | distribution | XS (tags) | `release.yml` |
-| 11 | ✅ (found fixed 2026-12-04: `withHistory`). Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
+| 11 | ✅ (found fixed 2026-12-02: `withHistory`). Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
 | 12 | Toolchain drift; ESLint 8 is EOL. | maintenance, blocker later | M–L | `package.json` |
 | 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
 | 14 | Tab switch while playing releases the previous flow (R4): by design today; see §5 "several flows playing". | design | — | `ExecutionEngine.ts:349-365` |
@@ -519,7 +519,7 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 22 | Replicator | N copies of a subflow by the same inline expansion (`rep#k/inner`), lists split across copies (toggle), outputs gathered into lists (typed any), Copy Index inside; max 64 copies within the node budget. Built (cb28aae). |
 | 8″ | Standalone player, how it's built (2026-12-01, under "decide what's best") | The **player file** is a small HTML page with no script (its policy allows none) that opens the `latch.design/play#…` link: the flow is inside it, and it needs latch.design to play. A self-contained offline page isn't possible as one file (the runtime is ~100 MB with lazy WASM), and a zip of the build is a later option if anyone asks. **Storage** (8′e): the player opens a database of its own per flow (`latch-play-<SHA-256 of the link, 128 bits>`), chosen before any app code loads; opening storage before that throws, so it can never fall back to the library. The player never loads saved flows, settings or connections, and installs no agent tools. Links made in the desktop app point at latch.design. The player's Start overlay lists what the flow can reach (declared devices and models, the hosts named in its settings, defaults included, addresses wired into URL/host inputs, file saving); the import prompt lists them too. Player links also lose credentials found in text (logins in URLs, key parameters, webhooks, auth headers); code travels as written. Built on `release-1.10`; cold-reviewed (`AUDIT_2026-12-01_1.10.md`). **Open:** its own origin (`play.latch.design`) so trusted code can't reach the library: the maintainer's call (DNS, Netlify). |
 | 8′ | Standalone player, security rules (revisited 2026-12-01; building it is a later L item) | (a) Two forms: an exported single HTML file with the flow inside, and `latch.design/play#…` with the flow in the URL fragment (never sent to the server). No `?src=` remote loading in v1, so latch.design never hosts someone else's payload. (b) Code nodes stay off unless the viewer chooses "Trust and run" in the import trust prompt, which also lists what the flow can reach (network endpoints, camera, microphone, MIDI, serial, Bluetooth, HID, files). (c) Secrets never travel: player exports always blank them (decision 18's helper). (d) Nothing starts before a click: a Start overlay is the gesture for audio and permission prompts. (e) No editor, no agent access (WebMCP off), and storage scoped to the flow (no access to the viewer's LATCH library). (f) Same CSP and COEP as the app. |
-| 23 | 7.4 Segment everything (2026-12-04, "do whatever you think is best") | Not FastSAM (AGPL upstream): **Segment Everything runs on SlimSAM** (Apache-2.0, the model Segment Anything already loads), a grid of point prompts on one embedding, filtered by SAM's scores and de-duplicated. No new model, no licence question. Built (989ac40). FastSAM stays unshipped. |
+| 23 | 7.4 Segment everything (2026-12-02, "do whatever you think is best") | Not FastSAM (AGPL upstream): **Segment Everything runs on SlimSAM** (Apache-2.0, the model Segment Anything already loads), a grid of point prompts on one embedding, filtered by SAM's scores and de-duplicated. No new model, no licence question. Built (989ac40). FastSAM stays unshipped. |
 | 24 | Connections: edits and never-connected ones (same) | **Edits apply without a reload** for the network protocols (MQTT, WebSocket, OSC, HTTP, CLASP: `reconfigure`, then the manager's reconnect; 83c8dbd). Bluetooth devices (BLE, Muse, Buzz, printer) keep the device they were paired with: an edit there means pairing again. **Nodes still don't connect a connection nobody connected**: a connection opens when its owner connects it or turns on its Auto-connect; a flow (perhaps someone else's) shouldn't open network connections by itself. |
 | 25 | G1 (same) | **WGSL only** (GPU code, like the Shader node's GLSL; TSL would be JavaScript, a code node: not taken). **In 1.13**, the 3D track, on local `release-1.13` off `release-1.12` (41ede9a); `spike-g1` kept as it is. Shipping it still waits for the word, and Windows/Linux GPUs and the packaged app are unchecked. |
 | 26 | `toolchain-vite8` order (same) | Ship 1.10 → 1.11 → 1.12 as reviewed; the toolchain goes **on its own after 1.12** (rebased locally as `toolchain-vite8-1.12`), not inside a feature release, so a build problem points at one change. |

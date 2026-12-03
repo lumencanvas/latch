@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-04 (end): 1.10.0 shipped
+## 2026-12-02, 16:53: 1.10.0 shipped
 
 Maintainer: "check if its good, ship everything into main".
 - **One release, 1.10.0** (decision 16's precedent): what was planned as 1.10, 1.11, 1.12, the Vite 8
@@ -24,7 +24,7 @@ Maintainer: "check if its good, ship everything into main".
 - **Open (the maintainer's):** presets/scenes for subflow parameters; subflow agent tools; K1/kiosk;
   G1 on Windows/Linux GPUs and the packaged app; Apple's developer agreement; Dependabot #16.
 
-## 2026-12-04 (late night): "do whatever you think is best": 7.4, fixes, G1 into 1.13, Vite 8 rebased
+## 2026-12-02, 14:48: "do whatever you think is best": 7.4, fixes, G1 into 1.13, Vite 8 rebased
 
 Decisions taken under the maintainer's delegation are roadmap §6 rows 23–27; nothing pushed, merged
 or tagged; no security widening (TSL not taken; no auto-connect).
@@ -47,12 +47,12 @@ or tagged; no security widening (TSL not taken; no auto-connect).
 - **Waiting on the maintainer:** the word to ship 1.10 → 1.11 → 1.12 (then the toolchain, then 1.13);
   presets/scenes for subflow parameters (import guard); subflow agent tools; K1 with the kiosk
   decision; G1 on Windows/Linux and in the packaged app; anything in §6 23–27 to overturn.
-- **1.13 cold review done** (on `release-1.13`, `AUDIT_2026-12-04_1.13.md`): 6 findings, all fixed
+- **1.13 cold review done** (on `release-1.13`, `AUDIT_2026-12-02_1.13.md`): 6 findings, all fixed
   (Points 3D GL-buffer leak on count changes, lost-device rebuild loop for a hanging custom kernel,
   error scopes, version repeats); checked in Chrome from the worktree (200k–500k particles, 60 fps).
 - **Nothing autonomous left.** Everything above waits on the maintainer.
 
-## 2026-12-04 (night): follow-up audit of the review fixes
+## 2026-12-02, 14:30: follow-up audit of the review fixes
 
 - Own audit of the second review's fixes and the filter/subflow previews. **Fix 6 was incomplete**
   (an emptied number field stored `undefined`, which the engine passed over the control's default;
@@ -61,7 +61,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   `AUDIT_2026-12-02_1.12.md` ("Follow-up audit"). Gates OK (4,567 tests); checked in the app.
 - Nothing autonomous left; the maintainer's list below is unchanged. No continuation scheduled.
 
-## 2026-12-04 (evening): second 1.12 review, fixed; nothing autonomous left
+## 2026-12-02, 05:14: second 1.12 review, fixed; nothing autonomous left
 
 - One cold reviewer over `5ee1f4e..release-1.12`; 8 findings, all verified; 7 fixed with tests, Gain's
   binding range kept and noted (table in `AUDIT_2026-12-02_1.12.md`, "Second cold review"). Notable
@@ -72,7 +72,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   parameters (import guard); subflow agent tools; `toolchain-vite8` order; K1 with the kiosk decision.
 - No continuation scheduled: there's nothing left to do without one of those answers.
 
-## 2026-12-04 (afternoon): WebMCP phase 4; the maintainer's list
+## 2026-12-02, 04:52: WebMCP phase 4; the maintainer's list
 
 - **2785c63.** `AgentToolRegistry.execute` fingerprints the open flow's nodes (data + position)
   before/after each successful editing call: changed/new ids → `agent.markTouched` (BaseNode
@@ -90,7 +90,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
 - **Next (autonomous):** one cold reviewer over `5ee1f4e..release-1.12` (what 1.12 gained since its
   review), fix what's real, then stop and report.
 
-## 2026-12-04 (noon): subflow instance parameters
+## 2026-12-02, 04:43: subflow instance parameters
 
 - **0e887fd, spec phase 6.** Each Number/String/Boolean input port is a `_dynamicControls` entry on
   every Subflow/Replicator node (id = port id; `subflowParamControls` in `stores/flows.ts`, default =
@@ -106,7 +106,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   is a security call.
 - **Next:** WebMCP phase 4 (`plans/WEBMCP_PLAN.md`): highlight agent changes, flow-dependent tools.
 
-## 2026-12-04 (late morning): subflows in the palette; filter curves
+## 2026-12-02, 04:27: subflows in the palette; filter curves
 
 - Subflow **navigation (spec phase 3) had already shipped in 1.9.0** (`SubflowBreadcrumb.vue`, Back,
   Esc, double-click, Ctrl+E); the roadmap table was stale (fixed).
@@ -122,7 +122,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   `javascript_tool` call ("Promise was collected"): reload first, then build.
 - **Next:** subflow phase 6, instance parameters (`SUBFLOW_REBUILD_SPEC`; read it first).
 
-## 2026-12-04 (mid-morning): June's Phase 5 leftovers, D5
+## 2026-12-02, 04:16: June's Phase 5 leftovers, D5
 
 - **45dc2f7.** Checked each against the code first: Ramp *is* the phasor (tagged `phasor~`), Edge and
   Feedback exist, Blur's Passes is honoured, audio nodes already had wet/feedback/Q/ratio inputs,
@@ -138,7 +138,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
 - Roadmap §3 #11 (label rename undo) was already fixed. **Next:** subflow phase 3 (navigation /
   breadcrumbs, previews) per `SUBFLOW_REBUILD_SPEC`.
 
-## 2026-12-04 (morning): G1 spike
+## 2026-12-02, 04:01: G1 spike
 
 - **faa81c8** (release-1.12): `plans/G1_BUFFERS_GPU_COMPUTE_2026-12.md`, written from measurements in
   Chrome (M1): compute + readback into WebGL is 2.5 ms/frame at 100k synchronously; a WebGPU canvas
@@ -152,7 +152,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
 - Scratch flows: `flowsStore.deleteFlow` doesn't remove the saved copy; use
   `usePersistence().deleteFlow(id)`.
 
-## 2026-12-04 (early): 7.9 finished; the 1.12 cold review
+## 2026-12-02, 03:26: 7.9 finished; the 1.12 cold review
 
 - **d63b3cf**: Caption Image and Vision-Language-Action have an Engine (On this device, default; Your
   endpoint) + Endpoint connection; the picture goes through the AI Endpoint handle's `ask`.
@@ -173,7 +173,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   a design note first in `docs/agents/plans/`, then a prototype on a local `spike-g1` branch off
   release-1.12.
 
-## 2026-12-04 (small hours): 7.2 Split Stems, 7.3 Audio to MIDI
+## 2026-12-02, 03:04: 7.2 Split Stems, 7.3 Audio to MIDI
 
 - **d911e16 + 0e9a640, 7.2 `stem-split` "Split Stems"** (391 nodes now): htdemucs via `@hackbuild/stems`
   0.1.7 in `ai.worker.ts` (`handleStems`, generative lane), pinned + SHA-256 through the weight store
@@ -197,7 +197,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   Image input uses it so far); then the single cold review of 1.12. **7.4 FastSAM waits on the
   maintainer** (AGPL upstream).
 
-## 2026-12-03 (night): 7.9 LLM engines
+## 2026-12-02, 02:47: 7.9 LLM engines
 
 - **fc99eb9 7.9**: LLM and LLM → JSON have an Engine: This GPU (WebLLM), Chrome's built-in (Prompt API,
   `@hackbuild/chat/prompt-api`), Your endpoint, a new **AI Endpoint** connection type
@@ -218,7 +218,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   or look for Basic Pitch's ONNX export (nmp.onnx) on ort. Neither run in a browser by hackbuild.
   7.4 FastSAM: ask the maintainer (AGPL upstream).
 
-## 2026-12-03 (evening): hackbuild's new releases; E1 and P1 done
+## 2026-12-02, 02:11: hackbuild's new releases; E1 and P1 done
 
 - **f2d5899**: the maintainer had another agent add Janus-Pro, Gemma 4 and Qwen 3.5 to hackbuild
   (vision/imagegen 0.3.0, models 0.2.5; real runs on an Apple M1 in browser-ai's CHANGELOG). LATCH
@@ -238,7 +238,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   never in flows), 7.2 stems, 7.3 audio to MIDI, 7.4 segment everything (note: hackbuild's FastSAM is
   AGPL upstream, commercial false: needs the maintainer's call before shipping it).
 
-## 2026-12-03 (later): U1 node UI pass and U2 Workstation done
+## 2026-12-02, 01:12: U1 node UI pass and U2 Workstation done
 
 - **95ae4ec U1**: every node since 1.9 looked at in Chrome, collapsed and expanded, at 100 % beside
   older nodes. **Collapsed nodes kept an empty box** as tall as their ports (BaseNode's port-count
@@ -253,7 +253,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   strips fold (Show all details); New seed + Export WAV buttons; "auto" hits, 0.00 levels.
 - Next: E1 (every message counts), P1 (performance view), then 7.4, 7.2, 7.3, 7.9.
 
-## 2026-12-03 (small hours): self-audit of 1.12, the comparison review
+## 2026-12-02, 00:59: self-audit of 1.12, the comparison review
 
 - **a225871** fixes the self-audit (`AUDIT_2026-12-02_1.12.md`): Kokoro now plays into the **master
   bus** (it had bypassed the recorders' tap; verified in Chrome with `speak`'s stub engine), Rate/voice
@@ -268,7 +268,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   can't connect ("A value with the given key could not be found"). Take the context from LATCH's own
   nodes (`audioManager.getMasterOutput().context.rawContext`).
 
-## 2026-12-02 (late): S1 sample library and M1 new models done
+## 2026-12-02, 00:29: S1 sample library and M1 new models done
 
 - **d682dbb S1**: `services/assets/samples.ts` catalog (`sample:` ids) over `public/samples`; asset
   pickers take `props.samples` (avatar/model/motion/audio/midi) and list fitting samples under the
@@ -285,7 +285,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   vision (650 MB) first, then Janus.
 - Next: U1 (node UI/UX pass, new nodes first) and U2 (Workstation node + Properties panel).
 
-## 2026-12-02 (night): 7.5 voices; S1, U1, U2 added to the plan
+## 2026-12-01, 23:37: 7.5 voices; S1, U1, U2 added to the plan
 
 - **42dcad6** Speech to Text: Voice mode (`@hackbuild/listen` VAD machine on Silero VAD v5 in the AI
   worker, sharing YOLO's onnxruntime run queue; or the level), Talking input / Barge In / Speech
@@ -303,7 +303,7 @@ or tagged; no security widening (TSL not taken; no auto-connect).
   confirmation (`mf robot` VRM, licence "Other").
 - Library is 57 flows now (the maintainer added some).
 
-## 2026-12-02 (after the cold review): 1.12 started, LLM → JSON
+## 2026-12-01, 21:31: 1.12 started, LLM → JSON
 
 New local branch `release-1.12` on `release-1.11`. **7.6 LLM → JSON** (40da884): one JSON object from a
 local WebGPU model, shaped by an example object or a JSON Schema; WebLLM's grammar (`response_format`
@@ -316,7 +316,7 @@ WebLLMService over a scripted engine; 6 mutants caught. Chrome: node renders, br
 prompt reported; **not run against a real model** (none cached; ~1 GB download) — worth one run
 with Llama 3.2 1B to see XGrammar take a schema. Gates: 406 files, 4440 tests. Next: 7.5 voices.
 
-## 2026-12-02 (late night): cold review of 1.11 done, all findings fixed
+## 2026-12-01, 20:43: cold review of 1.11 done, all findings fixed
 
 Table in `AUDIT_2026-12-02_1.11.md` (cold review). Two serious: **VRM 0.x avatars faced the wrong way
 for every character node** (2a7340a; VRoid Hub's 0.x models) and **Body → Avatar's smoothing
@@ -326,7 +326,7 @@ before Render 3D draws: a frame less latency). Gates: 404 files, 4427 tests. Chr
 (served for the check only) waves its right arm. 387 nodes. Next: Prepare 1.10 on the maintainer's
 word, then 1.11 (CHANGELOG split, toolchain lock); the maintainer's camera checks.
 
-## 2026-12-02 (night, after Body → Avatar): LUT FX; cold review of 1.11 running
+## 2026-12-01, 20:24: LUT FX; cold review of 1.11 running
 
 - 0ca9977 **LUT FX** (`image-fx-lut`, `services/visual/lut.ts`, `fx/lut.ts`): `.cube` (library/URL) or
   built-in looks made in code; N² × N RGBA texture, trilinear in the shader, bound as iChannel1 like
@@ -336,7 +336,7 @@ word, then 1.11 (CHANGELOG split, toolchain lock); the maintainer's camera check
 - A single cold reviewer is reading `release-1.10..release-1.11` (Characters); findings and fixes go
   in `AUDIT_2026-12-02_1.11.md`.
 
-## 2026-12-02 (night, after Motion): 6.7 spike and Body → Avatar (`release-1.11`, local)
+## 2026-12-01, 20:17: 6.7 spike and Body → Avatar (`release-1.11`, local)
 
 Maintainer: "ultrathink continue". Spike in `plans/POSE_SOLVER_SPIKE_2026-12-02.md`: round trip
 (posed test skeleton → MediaPipe world landmarks → solve → compare). Ours: limbs and head exact
@@ -354,7 +354,7 @@ no Node ESM import; last published 2022-05. **Decision: our own solver.**
 - Left in Phase 6: wardrobe UI, MMD, VMD/VRMA face tracks. Next: Speech Actions (needs the word-timing
   choice) or the cold review of 1.11 (everything in Characters is built).
 
-## 2026-12-02 (night, last): 6.6 Motion (`release-1.11`, local)
+## 2026-12-01, 19:50: 6.6 Motion (`release-1.11`, local)
 
 Maintainer: "ultrathink continue". f97c7e2 **Motion** (`avatar-motion`, `@hackbuild/retarget` 0.3.1):
 BVH/VMD/VRMA/FBX/GLB from library or URL, or the avatar's own clips (handles now carry `source`; the
@@ -371,7 +371,7 @@ deleted. 385 nodes. The maintainer had opened "Map a Surface" and another empty 
 - Not yet: VMD/VRMA face tracks onto expressions; a VMD/VRMA/FBX file test (BVH and GLB tested).
 - Next: Speech Actions (`@hackbuild/act`), then 6.7's spike.
 
-## 2026-12-02 (night, later): parity check and new hackbuild packages
+## 2026-12-01, 19:33: parity check and new hackbuild packages
 
 `plans/PARITY_CHECK_2026-12-02.md`: the parity plan's November gap list is closed except physics
 (5.11), splats (5.10), depth mesh (5.9), WebXR (5.12) and a LUT node; per tool, what's left is
@@ -380,7 +380,7 @@ geometry pipeline, physics, native video I/O). Eleven new `@hackbuild` packages 
 `act` (speech-timed gestures) and `live2d` (needs the maintainer's licence call). Order proposed:
 6.6 → speech actions → 6.7 spike → Live2D → Phase 7.
 
-## 2026-12-02 (night): hackbuild libraries updated
+## 2026-12-01, 19:24: hackbuild libraries updated
 
 Maintainer: "check hackbuild libraries for latest versions". d661cd6: avatar 0.1.7 → 0.1.8, lipsync
 0.1.5 → 0.1.6 (both only re-pin rig), rig 0.1.3 → 0.1.4 (VRM 1.0 finger names mapped on non-VRM
@@ -390,7 +390,7 @@ split, same exports). Already current: ai-env 0.1.2, cameras 0.1.3, ik 0.1.4, me
 still pins bellowsjs 0.5.0 exactly (overrides stay; the upstream fix is a `^`). For 6.6: retarget is
 at **0.3.1** (adds `restFromPose`/`restForRetarget` for files that rest in no standing pose).
 
-## 2026-12-02 (later): second audit of the characters work
+## 2026-12-01, 19:02: second audit of the characters work
 
 Maintainer: "ultrathink audit, update handoff, continue". 3b63253: Face → Avatar owns the face while
 tracking (relaxed and blink held at 0) and lets its channels go once the face is lost; Lip Sync lets
@@ -418,7 +418,7 @@ without a target; the characters pass under the Vite 8 toolchain (run in the wor
   `sampleAnimationClip` → `RetargetRig.toHumanoid`), likely by letting Clip Player recognise an
   avatar. Then 6.7's pose-solver spike, then the cold review of 1.11.
 
-## 2026-12-02: audit of the characters work (`release-1.11`, local)
+## 2026-12-01, 18:17: audit of the characters work (`release-1.11`, local)
 
 Maintainer: "ultrathink audit and continue". Findings and fixes in `AUDIT_2026-12-02_1.11.md`;
 17d122e: two adders on one bone piled up (now one shared record per bone, first adder per frame
