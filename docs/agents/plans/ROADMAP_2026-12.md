@@ -19,6 +19,11 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-02, evening):** 1.10.0 shipped (1341ace, tag v1.10.0: the planned 1.10–1.13 and
+> Vite 8 in one release). Audited after release (`AUDIT_2026-12-02_1.10.0.md`): no desktop release since
+> v1.5.0 (macOS notarization, §3 #10); local `post-1.10.0` has Dependabot #16's set with the MediaPipe pin,
+> Pinia 4 and `@lucide/vue` (maintenance track). Next releases number from 1.11.
+>
 > **Status (2026-12-02, 14:48, "do whatever you think is best"):** 7.4 done on SlimSAM, no FastSAM
 > (989ac40); connection edits live, R5, R7; third 1.12 review fixed (cd0cea7). G1 (WGSL only) is on local
 > `release-1.13`; Vite 8 rebased as `toolchain-vite8-1.12`. Decisions in §6 rows 23–27. 1.12 waits on the
@@ -235,7 +240,7 @@ Jul-23 / Nov-23 audit leftovers, re-checked:
 | Nov-23 §2 security (trust prompt, Electron bridge, sandbox, MediaPipe pin) | **closed** in 1.3.0 |
 | Nov-23 §4 focus rings, envelope sustain, material-3d per frame, held-trigger storms | **closed** in 1.3.0 |
 | Nov-23 §7 CI: Node 24, gh-pages jobs, `lint:check` | closed (`ci.yml:19`, `package.json:24`); **Dependabot/Renovate still missing** |
-| Nov-23 §6 toolchain | ESLint 10 flat config done; Vite 8 + vitest 5 + happy-dom 21 + electron-vite 6 done (branch `toolchain-vite8`, 2026-12-01). **Open**: TS 5.4 → 6, pinia 2, vue-router 4, monaco 0.55, `lucide-vue-next` (deprecated) → `@lucide/vue` |
+| Nov-23 §6 toolchain | ESLint 10 flat config, Vite 8 + vitest 5 + happy-dom 21 + electron-vite 6 (shipped in 1.10.0); Pinia 4, `@lucide/vue`, Monaco 0.58 (`post-1.10.0`). **Open**: vue-router 4 → 5, TypeScript 5.9 → 6/7 with vue-tsc 2 → 3 (one per release) |
 | Jul-23 D1 ~45 stateless nodes not `pure` | **open** (0 of 54 `data`/`string` nodes marked `pure`); needs sign-off, semantics change |
 | Jul-23 D2 image-fx texture per frame | closed (cached, `registry/visual/shared.ts:71,444`) |
 | Jul-23 D5 audio params pushed every frame | ✅ 45dc2f7 (the last three writes; a test guards it) |
@@ -243,7 +248,7 @@ Jul-23 / Nov-23 audit leftovers, re-checked:
 | Jul-23 D9 CLASP subscribers | closed (`executors/clasp.ts:136-141`) |
 | Jul-23 D12 label rename bypasses undo | **open** (`PropertiesPanel.vue:254`) |
 | Jul-23 D-test-4 no end-to-end subflow test | open (lands with subflows) |
-| HANDOFF.md archive | **open** |
+| HANDOFF.md archive | ✅ June–July (e5a7946), November (`post-1.10.0`): `archive/HANDOFF_2026-*.md` |
 
 ### 2.3 NODE_PARITY_PLAN_2026-11 (§11)
 
@@ -301,9 +306,9 @@ work; then what the audience uses most; then breadth.
 | 7 | ✅ `release-1.9` (569a2cd). **Subflows are creatable but never run**, and instances have no ports. | broken shipped | L | `SUBFLOW_RUNTIME_2026-11.md` |
 | 8 | ✅ 1.7.1 (97628d0; Datastream now also keeps the values the firmware pushes). CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
 | 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
-| 10 | Desktop app stuck at 1.5.0 (no tags since). | distribution | XS (tags) | `release.yml` |
+| 10 | Desktop app stuck at 1.5.0. Tags are regular again (v1.7.1 … v1.10.0), but Create Release needs all four builds and macOS notarization fails (Apple's agreement), so no release is published. Fix: the maintainer accepts the agreement and re-runs the failed jobs (AUDIT_2026-12-02_1.10.0 #1). | distribution | XS (maintainer) | `release.yml` |
 | 11 | ✅ (found fixed 2026-12-02: `withHistory`). Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
-| 12 | Toolchain drift; ESLint 8 is EOL. | maintenance, blocker later | M–L | `package.json` |
+| 12 | ✅ mostly (ESLint 10, Vite 8, Pinia 4, `@lucide/vue`). Left: vue-router 5, TypeScript 6/7 + vue-tsc 3. | maintenance | M each | `package.json` |
 | 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
 | 14 | Tab switch while playing releases the previous flow (R4): by design today; see §5 "several flows playing". | design | — | `ExecutionEngine.ts:349-365` |
 | 15 | Stream Deck keys lit after Stop (R6), Store scope key (R7), PNG zip memory (R5). | minor | XS–S each | see §1.4 |
