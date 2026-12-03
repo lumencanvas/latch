@@ -93,7 +93,7 @@ export class MqttAdapterImpl extends BaseAdapter {
         if (this.mqttConfig.will?.topic) {
           options.will = {
             topic: this.mqttConfig.will.topic,
-            payload: Buffer.from(this.mqttConfig.will.payload || ''),
+            payload: this.mqttConfig.will.payload || '', // a string: there's no Buffer in the browser
             qos: this.mqttConfig.will.qos ?? 0,
             retain: this.mqttConfig.will.retain ?? false,
           }
@@ -138,6 +138,10 @@ export class MqttAdapterImpl extends BaseAdapter {
         client.on('close', () => {
           clearTimeout(timeout)
           this.client = null
+          // Closed before the broker accepted us (no-op once connected). In the browser mqtt.js
+          // reports a refused WebSocket only as a close, so without this the connect never
+          // settled and the link stayed "connecting" past its timeout.
+          reject(new Error('Connection closed before the broker accepted it'))
 
           if (!this._disposed) {
             this.handleUnexpectedDisconnect()
@@ -181,7 +185,7 @@ export class MqttAdapterImpl extends BaseAdapter {
     this.client.publish(topic, message, {
       qos: options?.qos ?? 0,
       retain: options?.retain ?? false,
-    })
+    }, this.reportPublishError)
   }
 
   /**
@@ -216,7 +220,15 @@ export class MqttAdapterImpl extends BaseAdapter {
     this.client.publish(topic, payload, {
       qos: options?.qos ?? 0,
       retain: options?.retain ?? false,
-    })
+    }, this.reportPublishError)
+  }
+
+  /**
+   * mqtt.js reports a refused publish only to its callback: since 5.17 an MQTT 5 message over the
+   * broker's limits (size, QoS, retain) is refused in the client instead of being sent.
+   */
+  private reportPublishError = (err?: Error): void => {
+    if (err) this.emitError(err)
   }
 
   dispose(): void {
