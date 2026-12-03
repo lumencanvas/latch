@@ -313,7 +313,7 @@ work; then what the audience uses most; then breadth.
 | 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
 | 10 | Desktop app stuck at 1.5.0. Tags are regular again (v1.7.1 … v1.10.0), but Create Release needs all four builds and macOS notarization fails (Apple's agreement), so no release is published. Fix: the maintainer accepts the agreement and re-runs the failed jobs (AUDIT_2026-12-02_1.10.0 #1). | distribution | XS (maintainer) | `release.yml` |
 | 11 | ✅ (found fixed 2026-12-02: `withHistory`). Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
-| 12 | ✅ mostly (ESLint 10, Vite 8, Pinia 4, `@lucide/vue`). Left: vue-router 5, TypeScript 6/7 + vue-tsc 3. | maintenance | M each | `package.json` |
+| 12 | ✅ mostly (ESLint 10, Vite 8, Pinia 4, `@lucide/vue`; vue-router 5 on local `toolchain-router5`). Left: TypeScript 6/7 + vue-tsc 3. | maintenance | M each | `package.json` |
 | 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
 | 14 | Tab switch while playing releases the previous flow (R4): by design today; see §5 "several flows playing". | design | — | `ExecutionEngine.ts:349-365` |
 | 15 | Stream Deck keys lit after Stop (R6), Store scope key (R7), PNG zip memory (R5). | minor | XS–S each | see §1.4 |

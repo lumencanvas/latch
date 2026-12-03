@@ -20,7 +20,14 @@ Maintainer: "audit then continue". Findings 9–15 in `AUDIT_2026-12-02_1.10.0.m
   - **3f5d161** MQTT to an unreachable broker sat in "connecting" for good; also Last Will without
     `Buffer` (browser has none) and refused MQTT 5 publishes reported.
   - **4c70dce** TypeScript floor ^5.6 (Pinia 4).
-- Gates: 443 files, 4,619 tests (`key-detect` timing flake once under load, green alone and rerun).
+- Gates: 443 files, 4,619 tests. c741784 fixes the `key-detect` flake (three failures across full
+  runs): the audio tap tests counted 20 timer ticks for an analyser loaded by dynamic import; the
+  fake tap now has `ready()`.
+- **`toolchain-router5`** (local, on `post-1.10.0`): 4b04e88 vue-router 4.6.5 → 5.6.1 (no breaking
+  changes outside its experimental router/data loaders; LATCH pushes named routes only). Gates OK;
+  in Chrome, header buttons, Back and a reload on `/controls` route correctly, no console errors.
+  Electron's hash history not run (same API). Ships after 1.10.1, one toolchain step per release;
+  then TypeScript 6/7 with vue-tsc 3.
 - Dependabot #18 (13 updates) replaced #16 and fails the same MediaPipe pin test; `post-1.10.0` has
   all of it (mqtt 5.17 rather than 5.16.1). Close it when `post-1.10.0` ships.
 - **For the maintainer:** ship `post-1.10.0` as **1.10.1** (the editor and reconnect fixes are
