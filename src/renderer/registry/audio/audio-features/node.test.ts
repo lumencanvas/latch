@@ -10,13 +10,12 @@ vi.mock('@/services/audio/tap', async (orig) => {
 import spec from './node'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
-const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)) }
 
 describe('audio-features (Audio Features)', () => {
   it('describes a tone fed through its tap, fires on hits, and frees the tap on Stop', async () => {
     const mic = {}
     await runFrames(spec, [{ inputs: { audio: mic } }], 'af')
-    await flush()
+    await h.fake.ready() // the analyser loads through a dynamic import
     h.fake.feed(0.2, (i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / 48000))
     const [out] = await runFrames(spec, [{ inputs: { audio: mic } }], 'af')
     expect(h.fake.sources.at(-1)).toBe(mic)

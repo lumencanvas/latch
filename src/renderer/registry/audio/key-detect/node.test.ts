@@ -10,7 +10,6 @@ vi.mock('@/services/audio/tap', async (orig) => {
 import spec from './node'
 import { runFrames } from '../../../../../tests/helpers/testNode'
 
-const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)) }
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12)
 /** Notes sounding together, each with a weight (the tonic loudest, as in real music). */
 const notes = (ns: number[], w: number[]) => (i: number) => ns.reduce((s, n, j) => s + 0.06 * w[j] * Math.sin((2 * Math.PI * midi(n) * i) / 48000), 0)
@@ -19,7 +18,7 @@ describe('key-detect (Key Detect)', () => {
   it('names the key of music it hears and forgets it on Reset', async () => {
     const [first] = await runFrames(spec, [{}], 'kd')
     expect([first.get('key'), first.get('keyNumber')]).toEqual(['', -1])
-    await flush()
+    await h.fake.ready() // the analyser loads through a dynamic import
     // The G major scale with G weighted most. (A lone triad is ambiguous in key profiles.)
     h.fake.feed(3, notes([55, 57, 59, 60, 62, 64, 66, 67], [3, 1, 2, 1, 2, 1, 1, 3]))
     const [out] = await runFrames(spec, [{ controls: { window: 5 } }], 'kd')
