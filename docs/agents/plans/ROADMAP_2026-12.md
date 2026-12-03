@@ -19,6 +19,11 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-03, later):** **current status of every plan and parity: `STATUS_2026-12-03.md`**
+> (this file's §2 tables below are as of 2026-12-01). Third audit pass: CLASP links dropping in the
+> Connections panel fixed too (f68a3cd). Next without a decision: 7.7 Character and `speech-actions`,
+> then 5.9 Depth to 3D; new for the maintainer: DMX over Web Serial (STATUS §2).
+>
 > **Status (2026-12-03):** second pass on 1.10.0 (`AUDIT_2026-12-02_1.10.0.md` #9–15): three live bugs
 > fixed on `post-1.10.0` (Space/Enter in code editors in Chrome, dropped links staying "connected",
 > MQTT connects to a dead broker never settling) plus two small MQTT fixes from the cold review.
@@ -203,6 +208,8 @@ file access tokens, Catch Errors, recorders, output surfaces. 1.7.0's own diff w
 ---
 
 ## 2. Status of every older roadmap item (checked in the code)
+
+> As of 2026-12-01. Current status: `STATUS_2026-12-03.md`.
 
 ### 2.1 MASTER_PLAN (README) Phase 10 "Polish & Export" and Phase 11 "Distribution"
 

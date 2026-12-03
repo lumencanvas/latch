@@ -6,6 +6,30 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03, later: third audit pass; plans and parity evaluated (`post-1.10.0`, local)
+
+Maintainer: "audit, update handoff, then evaluate where we are at with various plans and parity".
+- **Audit of the second pass's fixes** (`AUDIT_2026-12-02_1.10.0.md` #16–19): CLASP had the same
+  dropped-link bug in the Connections panel → **f68a3cd** (reports the drop; deliberate disconnects
+  clear the client first). Checked and fine: an old client's late close can't trip the new
+  "Connection lost" path (WebSocket detaches handlers, OSC ignores old clients, mqtt.js closes before
+  `end()`'s callback); fast-failing connects can't loop (engine and BLE nodes re-dial at most every 2 s).
+- **Plans and parity: `plans/STATUS_2026-12-03.md`** (checked in the code; replaces the roadmap's
+  §2 tables and the parity plan's §11 as current status). In short: every planned release through
+  1.13 is in 1.10.0; parity's November gap list is closed except physics, splats, depth to 3D and
+  WebXR; what separates LATCH from Node-RED, Max and TouchDesigner is now platform (server I/O and
+  ecosystem, multichannel audio, native video/lighting I/O), not node vocabulary. **DMX has no plan**
+  since 4.6 was skipped; a Web Serial `dmx-out` (Enttec Pro protocol) needs no bridge: a decision.
+  Dirty execution is built but nothing switches it on.
+- Stale docs fixed: the agents index (named June's roadmap as canonical, July's kickoff as current),
+  parity §11 rows, roadmap §2 pointer.
+- Gates: 444 files, 4,622 tests, lint 0 errors / 46 warnings.
+- **Next without a decision** (STATUS §4): 7.7 Character + `speech-actions` (Talking Head example) as
+  1.11.0; then 5.9 Depth to 3D, 5.10 Splats; vue-router 5 after 1.10.1, then TypeScript 6/7.
+- **For the maintainer** (STATUS §3, ranked): ship 1.10.1; Apple's agreement; kiosk/K1; DMX over Web
+  Serial; player origin; Live2D licence; MediaPipe self-hosting; `pixi.js`; subflow presets/agent
+  tools; hand tests.
+
 ## 2026-12-03: second pass; three live bugs fixed (`post-1.10.0`, local)
 
 Maintainer: "audit then continue". Findings 9–15 in `AUDIT_2026-12-02_1.10.0.md`.
