@@ -313,8 +313,8 @@ export function extractBlendshapeValues(
  * the packages (the packages' `exports` map blocks importing their package.json; a unit test
  * asserts these match node_modules so an upgrade can't silently skew them).
  */
-export const MEDIAPIPE_VISION_VERSION = '0.10.32'
-export const MEDIAPIPE_AUDIO_VERSION = '0.10.32'
+export const MEDIAPIPE_VISION_VERSION = '0.10.35'
+export const MEDIAPIPE_AUDIO_VERSION = '0.10.35'
 
 class MediaPipeServiceImpl {
   private filesetResolver: Awaited<ReturnType<FilesetResolver['forVisionTasks']>> | null = null
