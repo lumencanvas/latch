@@ -330,15 +330,17 @@ describe('BaseAdapter', () => {
       autoReconnectAdapter.testHandleUnexpectedDisconnect()
       expect(autoReconnectAdapter.getReconnectAttempts()).toBeGreaterThan(0)
 
-      // The scheduled reconnect succeeds
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(autoReconnectAdapter.status).toBe('connected')
+      try {
+        // The scheduled reconnect succeeds
+        await vi.advanceTimersByTimeAsync(10_000)
+        expect(autoReconnectAdapter.status).toBe('connected')
 
-      // Attempts should be reset
-      expect(autoReconnectAdapter.getReconnectAttempts()).toBe(0)
-
-      autoReconnectAdapter.dispose()
-      vi.useRealTimers()
+        // Attempts should be reset
+        expect(autoReconnectAdapter.getReconnectAttempts()).toBe(0)
+      } finally {
+        autoReconnectAdapter.dispose()
+        vi.useRealTimers()
+      }
     })
   })
 

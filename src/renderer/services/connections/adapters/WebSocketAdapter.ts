@@ -68,12 +68,13 @@ export class WebSocketAdapterImpl extends BaseAdapter {
           reject(error)
         }
 
-        ws.onclose = () => {
+        ws.onclose = (event) => {
           clearTimeout(timeout)
           this.ws = null
 
           if (!this._disposed) {
-            this.handleUnexpectedDisconnect()
+            // The server's reason ("unauthorized", …) when it gave one; else a plain drop.
+            this.handleUnexpectedDisconnect(event?.reason || undefined)
           }
         }
       } catch (e) {

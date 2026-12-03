@@ -3,7 +3,12 @@ import { EventEmitter } from 'events'
 
 class FakeClient extends EventEmitter {
   connected = false
-  end = vi.fn()
+  // Like mqtt.js: the stream's close is emitted before end() calls back.
+  end = vi.fn((_force?: boolean, _opts?: object, cb?: () => void) => {
+    this.connected = false
+    this.emit('close')
+    queueMicrotask(() => cb?.())
+  })
   subscribe = vi.fn()
   publish = vi.fn()
 }
@@ -69,18 +74,38 @@ describe('MQTT connect', () => {
     expect(opts.will).toEqual({ topic: 'latch/status', payload: 'offline', qos: 1, retain: true })
   })
 
-  it('reports a publish the client refuses (MQTT 5 broker limits) as an adapter error', async () => {
+  it('rejects a publish the client refuses (MQTT 5 broker limits), and resolves one it sends', async () => {
     const a = adapter()
-    const errors: Error[] = []
-    a.onError((e) => errors.push(e))
     const connecting = a.connect()
     clients[0].connected = true
     clients[0].emit('connect')
     await connecting
-    a.publish('t', { big: true })
-    const cb = clients[0].publish.mock.calls[0][3] as (err?: Error) => void
-    cb(new Error('Packet size exceeds the maximum'))
-    cb(undefined) // a delivered message reports nothing
-    expect(errors.map((e) => e.message)).toEqual(['Packet size exceeds the maximum'])
+    const refused = a.publish('t', { big: true })
+    ;(clients[0].publish.mock.calls[0][3] as (err?: Error) => void)(new Error('Packet size exceeds the maximum'))
+    await expect(refused).rejects.toThrow('Packet size exceeds the maximum')
+    const sent = a.publish('t', 1)
+    ;(clients[0].publish.mock.calls[1][3] as (err?: Error) => void)(undefined)
+    await expect(sent).resolves.toBeUndefined()
+  })
+
+  it('a Disconnect sticks: no reconnect, and it can connect again', async () => {
+    vi.useFakeTimers()
+    try {
+      const a = adapter({ autoReconnect: true, reconnectDelay: 100 })
+      const connecting = a.connect()
+      clients[0].connected = true
+      clients[0].emit('connect')
+      await connecting
+      await a.disconnect()
+      expect(a.status).toBe('disconnected')
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(clients).toHaveLength(1) // nothing re-dialled
+      const again = a.connect()
+      clients[1].emit('connect')
+      await again
+      expect(a.status).toBe('connected')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

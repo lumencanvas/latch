@@ -93,7 +93,9 @@ export function resolveConnectionHandle<T extends ConnectionHandle = ConnectionH
     }
   }
 
-  if (adapter.status !== 'connected') {
+  // Only when it can take a connect: while it is connecting or reconnecting on its own, a dial
+  // is refused, and the refusal used to show as an error for the whole outage.
+  if (adapter.status !== 'connected' && (adapter.canConnect?.() ?? true)) {
     const now = Date.now()
     if (now - (lastConnectAttempt.get(id) ?? 0) >= RECONNECT_THROTTLE_MS) {
       lastConnectAttempt.set(id, now)
