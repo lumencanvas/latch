@@ -229,8 +229,17 @@ export function migrateStoredNode<N extends { data?: Record<string, unknown>; no
   const controls: Record<string, unknown> = {}
   const kept: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(data)) (isControlKey(k) ? controls : kept)[k] = v
+  let migrated: Record<string, unknown>
+  try {
+    migrated = migrate({ ...controls }, from)
+  } catch (e) {
+    // A migrate() that throws must not stop the library loading (which also left autosave off):
+    // keep the data as saved, and its version, so it migrates once the node's code is fixed.
+    console.error(`[flows] ${type}: migrating saved data from version ${from} failed; kept as saved.`, e)
+    return { ...node, data: { ...data, _savedVersion: from }, nodeVersion: from }
+  }
   const next = { ...kept }
-  for (const [k, v] of Object.entries(migrate({ ...controls }, from))) if (isControlKey(k)) next[k] = v
+  for (const [k, v] of Object.entries(migrated)) if (isControlKey(k)) next[k] = v
   return { ...node, data: next, nodeVersion: current }
 }
 
@@ -392,8 +401,9 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
       if (!RESERVED_DATA_KEYS.has(k)) data[k] = v
     }
     data.label = ln.label ?? def?.name ?? `Unknown: ${nr.type}`
-    // Data from a newer LATCH: not migrated here; keep its version for the next save.
-    if (def && savedVersion(nr.version) > currentNodeVersion(nr.type)) data._savedVersion = savedVersion(nr.version)
+    // Data from a newer LATCH (not migrated here), or whose migrate() failed (fileFormat keeps it as
+    // saved): keep its version for the next save, so it isn't stamped current unmigrated.
+    if (def && savedVersion(nr.version) !== currentNodeVersion(nr.type)) data._savedVersion = savedVersion(nr.version)
     if (!def) {
       data._unknownType = true
       data._savedVersion = savedVersion(nr.version)
@@ -541,8 +551,9 @@ export const useFlowsStore = defineStore('flows', {
       return state.flows
     },
 
+    /** Any flow with unsaved changes (the header's Save saves them all; closing the tab warns). */
     hasUnsavedChanges(): boolean {
-      return this.activeFlow?.dirty ?? false
+      return this.flows.some((f) => f.dirty)
     },
 
     getFlowById: (state) => (id: string): FlowState | undefined => {
