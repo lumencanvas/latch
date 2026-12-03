@@ -326,6 +326,13 @@ export class ExecutionEngine {
   private tickerFactory: TickerFactory = startHiddenTicker
   /** A frame is executing; the rAF loop, tick() and the hidden ticker never overlap. */
   private frameInFlight = false
+  /**
+   * Bumped by start() and stop(). A frame, a node or a deferred result from an earlier run checks it
+   * and stops: without it a node still awaiting (a model, a camera frame) when Stop was pressed came
+   * back to run everything after it, re-creating what Stop had just disposed (a synth kept sounding),
+   * and a frame that never finished blocked every later run.
+   */
+  private runGeneration = 0
   /** When an output window last drove a frame; the worker clock stands down meanwhile. */
   private lastExternalTickAt = -Infinity
 
@@ -535,7 +542,7 @@ export class ExecutionEngine {
   /**
    * Execute a single node
    */
-  private async executeNode(node: Node, deltaTime: number): Promise<ExecutionResult> {
+  private async executeNode(node: Node, deltaTime: number, gen = this.runGeneration): Promise<ExecutionResult> {
     const startTime = performance.now()
     const nodeType = node.data?.nodeType as string
     // Resolve the definition from the embedded copy if present (legacy/new nodes
@@ -628,9 +635,10 @@ export class ExecutionEngine {
       if (isDeferred && result instanceof Promise) {
         this.inFlightAsync.add(node.id)
         result
-          .then((resolved) => this.applyDeferredResult(node.id, resolved))
-          .catch((err) => this.handleDeferredError(node.id, err))
-          .finally(() => this.inFlightAsync.delete(node.id))
+          .then((resolved) => { if (gen === this.runGeneration) this.applyDeferredResult(node.id, resolved) })
+          .catch((err) => { if (gen === this.runGeneration) this.handleDeferredError(node.id, err) })
+          // Only this run's marker: a request from before Stop → Play must not clear the new one.
+          .finally(() => { if (gen === this.runGeneration) this.inFlightAsync.delete(node.id) })
         return {
           nodeId: node.id,
           outputs: this.stableCachedOutputs(node.id),
@@ -640,6 +648,8 @@ export class ExecutionEngine {
 
       // Default path — awaits sync Maps and non-deferred async results (unchanged)
       const outputs = await result
+      // Stopped (or restarted) while it ran: its results belong to a run that is over.
+      if (gen !== this.runGeneration) return { nodeId: node.id, outputs, duration: performance.now() - startTime }
       this.nodeOutputs.set(node.id, outputs)
 
       // Handle special executor outputs for dynamic port updates
@@ -747,7 +757,7 @@ export class ExecutionEngine {
   /**
    * Execute one frame of the graph
    */
-  async executeFrame(): Promise<void> {
+  async executeFrame(gen = this.runGeneration): Promise<void> {
     const now = performance.now()
     const rawDelta = this.lastFrameTime > 0 ? (now - this.lastFrameTime) / 1000 : 1 / 60
     const deltaTime = clampDelta(rawDelta)
@@ -763,17 +773,22 @@ export class ExecutionEngine {
     const nodeByIdSnapshot = this.nodeById
 
     if (this.executionMode === 'dirty') {
-      await this.executeFrameDirty(executionOrderSnapshot, nodeByIdSnapshot, deltaTime)
+      await this.executeFrameDirty(executionOrderSnapshot, nodeByIdSnapshot, deltaTime, gen)
     } else {
       // Full mode: execute every node in topological order, every frame.
       let executed = 0
       for (const nodeId of executionOrderSnapshot) {
+        if (gen !== this.runGeneration) return // stopped mid-frame: run nothing more
+        // Deleted, or its flow switched away, while this frame awaited an earlier node: running it
+        // now would re-create what the graph change just released.
+        if (this.nodeById !== nodeByIdSnapshot && !this.nodeById.has(nodeId)) continue
         const node = nodeByIdSnapshot.get(nodeId)
         if (node) {
-          await this.executeNode(node, deltaTime)
+          await this.executeNode(node, deltaTime, gen)
           executed++
         }
       }
+      if (gen !== this.runGeneration) return
       this.lastFrameExecutedCount = executed
       // Full mode recomputes everything each frame, so async-change hints aren't
       // needed; clear them to keep the set bounded.
@@ -841,11 +856,14 @@ export class ExecutionEngine {
     order: string[],
     nodeById: Map<string, Node>,
     deltaTime: number,
+    gen = this.runGeneration,
   ): Promise<void> {
     const changed = new Set<string>() // nodes whose output changed this frame
     let executed = 0
 
     for (const nodeId of order) {
+      if (gen !== this.runGeneration) return // stopped mid-frame
+      if (this.nodeById !== nodeById && !this.nodeById.has(nodeId)) continue // removed meanwhile
       const node = nodeById.get(nodeId)
       if (!node) continue
 
@@ -865,7 +883,7 @@ export class ExecutionEngine {
 
       if (mustRun) {
         const prevOutputs = this.nodeOutputs.get(nodeId)
-        const result = await this.executeNode(node, deltaTime)
+        const result = await this.executeNode(node, deltaTime, gen)
         executed++
         // A deferred async result that landed out-of-band counts as a change too
         // (delete doubles as has-and-clear).
@@ -998,6 +1016,8 @@ export class ExecutionEngine {
   start(): void {
     if (this.runtimeStore.isRunning) return
 
+    this.runGeneration++
+    this.frameInFlight = false
     this.startTime = performance.now()
     this.resetFrameTiming()
     this.frameCount = 0
@@ -1050,11 +1070,13 @@ export class ExecutionEngine {
     if (this.frameInFlight || !this.runtimeStore.isRunning) return
     if (!shouldRenderFrame(now, this.lastRenderTime, fpsCap)) return
     this.lastRenderTime = now
+    const gen = this.runGeneration
     this.frameInFlight = true
     try {
-      await this.executeFrame()
+      await this.executeFrame(gen)
     } finally {
-      this.frameInFlight = false
+      // A frame of an earlier run doesn't hold up this one: stop() already let go of its flag.
+      if (gen === this.runGeneration) this.frameInFlight = false
     }
   }
 
@@ -1198,6 +1220,8 @@ export class ExecutionEngine {
     }
 
     this.invalidateLoop()
+    this.runGeneration++
+    this.frameInFlight = false
     this.removeVisibilityListener()
     this.runtimeStore.stop()
     this.nodeOutputs.clear()
