@@ -40,7 +40,7 @@ async function frames(n: number, inputs: Record<string, unknown>, controls: Reco
 describe('avatar-pose (Body → Avatar)', () => {
   it('poses the avatar from Pose landmarks', async () => {
     const { posed, lms, a } = setup()
-    const out = await frames(1, { object: a.root, worldLandmarks: lms }, { smoothing: 0, mirror: false })
+    const out = await frames(1, { object: a.root, worldLandmarks: lms }, { smoothing: 0, mirror: false, lean: true })
     expect(out.get('detected')).toBe(true)
     expect(out.get('object')).toBe(a.root)
     for (const [from, to] of [['leftUpperArm', 'leftLowerArm'], ['rightLowerArm', 'rightHand'], ['leftLowerLeg', 'leftFoot']]) {
@@ -50,7 +50,7 @@ describe('avatar-pose (Body → Avatar)', () => {
 
   it('Mirror moves the other side, as a reflection', async () => {
     const { posed, lms, a } = setup()
-    await frames(1, { object: a.root, worldLandmarks: lms }, { smoothing: 0 })
+    await frames(1, { object: a.root, worldLandmarks: lms }, { smoothing: 0, lean: true })
     // The posed left arm now drives its right arm, reflected across the body (x flipped).
     const want = dir(posed, 'leftUpperArm', 'leftLowerArm').multiply(new THREE.Vector3(-1, 1, 1))
     expect(dir(a, 'rightUpperArm', 'rightLowerArm').angleTo(want)).toBeLessThan(0.01)
@@ -58,14 +58,14 @@ describe('avatar-pose (Body → Avatar)', () => {
 
   it('smooths, and eases back to rest when nobody is in view; removing it lets go', async () => {
     const { lms, a } = setup()
-    await frames(1, { object: a.root, worldLandmarks: lms }, { smoothing: 0.8, mirror: false })
+    await frames(1, { object: a.root, worldLandmarks: lms }, { smoothing: 0.8, mirror: false, lean: true })
     const first = angle(a.bones.leftUpperArm.quaternion)
-    await frames(30, { object: a.root, worldLandmarks: lms }, { smoothing: 0.8, mirror: false })
+    await frames(30, { object: a.root, worldLandmarks: lms }, { smoothing: 0.8, mirror: false, lean: true })
     expect(first).toBeLessThan(angle(a.bones.leftUpperArm.quaternion) * 0.5)
-    const gone = await frames(60, { object: a.root, worldLandmarks: [] }, { smoothing: 0.8, mirror: false })
+    const gone = await frames(60, { object: a.root, worldLandmarks: [] }, { smoothing: 0.8, mirror: false, lean: true })
     expect(gone.get('detected')).toBe(false)
     expect(angle(a.bones.leftUpperArm.quaternion)).toBeLessThan(0.01)
-    await frames(5, { object: a.root, worldLandmarks: lms }, { smoothing: 0, mirror: false })
+    await frames(5, { object: a.root, worldLandmarks: lms }, { smoothing: 0, mirror: false, lean: true })
     resetNodeState()
     expect(angle(a.bones.leftUpperArm.quaternion)).toBe(0)
     expect(angle(a.bones.hips.quaternion)).toBe(0)

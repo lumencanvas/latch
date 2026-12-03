@@ -63,6 +63,13 @@ export interface PoseOptions {
   legs: boolean
   /** Landmarks below this visibility (0–1) don't move their bones. */
   minVisibility: number
+  /**
+   * Lean toward or away from the camera, read from depth. Off: the whole body is first turned about
+   * its side axis until the hips-to-shoulders line is upright. MediaPipe's depth tilts an upright
+   * person about 40° toward the camera (shoulders read ~30 cm in front of the hips, the head more),
+   * which bowed the avatar until the camera saw the top of its head instead of its face.
+   */
+  lean?: boolean
   /** How far toward the solved pose this frame (1 = all the way; smoothing gives less). */
   amount: number
 }
@@ -122,6 +129,16 @@ export function solvePose(bones: Bones, root: THREE.Object3D, lms: readonly Land
 
   const shouldersSeen = seen(LM.leftShoulder, LM.rightShoulder)
   const hipsSeen = seen(LM.leftHip, LM.rightHip)
+  if (!o.lean && shouldersSeen && hipsSeen) {
+    // Take out the lean depth reads (see PoseOptions.lean): a turn about x only, so a side bend and
+    // limbs relative to the body stay as tracked.
+    const torso = mid(LM.leftShoulder, LM.rightShoulder).sub(mid(LM.leftHip, LM.rightHip))
+    const yz = new THREE.Vector3(0, torso.y, torso.z)
+    if (yz.lengthSq() > 1e-10 && torso.y > 0) {
+      const upright = new THREE.Quaternion().setFromUnitVectors(yz.normalize(), new THREE.Vector3(0, 1, 0))
+      for (const q of p) q.applyQuaternion(upright)
+    }
+  }
   const up = shouldersSeen && hipsSeen ? mid(LM.leftShoulder, LM.rightShoulder).sub(mid(LM.leftHip, LM.rightHip)) : new THREE.Vector3(0, 1, 0)
   const chestFrame = shouldersSeen ? frame(p[LM.leftShoulder].clone().sub(p[LM.rightShoulder]), up) : null
 

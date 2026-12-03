@@ -9609,6 +9609,7 @@ Moves an avatar with your body from a webcam: wire a Webcam into Pose, its World
   - `head` (toggle; default `true`): Turn off when a Face → Avatar after it turns the head
   - `arms` (toggle; default `true`)
   - `legs` (toggle; default `true`): Legs out of view (sitting at a desk) stay as they are either way
+  - `lean` (toggle; default `false`): Lean toward and away from the camera as tracked. Off keeps the body upright: depth from a webcam reads an upright person as leaning far forward
   - `minVisibility` (slider; default `0.5`; 0 to 1): How sure Pose must be of a point before it moves a bone
   - `smoothing` (slider; default `0.5`; 0 to 0.95): Steadier but slower: 0 follows every jitter
 - Tips:

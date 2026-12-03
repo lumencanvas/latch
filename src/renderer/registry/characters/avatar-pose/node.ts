@@ -56,6 +56,7 @@ const definition: NodeDefinition = {
     { id: 'head', type: 'toggle', label: 'Head', default: true, description: 'Turn off when a Face → Avatar after it turns the head' },
     { id: 'arms', type: 'toggle', label: 'Arms', default: true },
     { id: 'legs', type: 'toggle', label: 'Legs', default: true, description: 'Legs out of view (sitting at a desk) stay as they are either way' },
+    { id: 'lean', type: 'toggle', label: 'Lean', default: false, description: 'Lean toward and away from the camera as tracked. Off keeps the body upright: depth from a webcam reads an upright person as leaning far forward' },
     { id: 'minVisibility', type: 'slider', label: 'Min visibility', default: 0.5, description: 'How sure Pose must be of a point before it moves a bone', props: { min: 0, max: 1, step: 0.05 } },
     { id: 'smoothing', type: 'slider', label: 'Smoothing', default: 0.5, description: 'Steadier but slower: 0 follows every jitter', props: { min: 0, max: 0.95, step: 0.05 } },
   ],
@@ -107,6 +108,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
       head: ctx.bool('head', true),
       arms: ctx.bool('arms', true),
       legs: ctx.bool('legs', true),
+      lean: ctx.bool('lean', false),
       minVisibility: Math.min(1, Math.max(0, ctx.num('minVisibility', 0.5))),
       amount,
     })

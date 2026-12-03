@@ -43,7 +43,8 @@ function errors(x: ReturnType<typeof snapshot>, y: ReturnType<typeof snapshot>) 
   }
 }
 
-const OPTS = { torso: true, head: true, arms: true, legs: true, minVisibility: 0.5, amount: 1 }
+// Lean on: these round trips check that a real lean is recovered.
+const OPTS = { torso: true, head: true, arms: true, legs: true, minVisibility: 0.5, amount: 1, lean: true }
 
 describe('pose solver (spike measure)', () => {
   it('maps MediaPipe axes to the avatar, and Mirror swaps the sides', () => {
@@ -109,4 +110,24 @@ describe('pose solver (spike measure)', () => {
     expect(moved).toBeGreaterThan(0.1)
     expect(moved).toBeLessThan(target.angleTo(new THREE.Quaternion()) * 0.75)
   })
+
+  it('keeps an upright person upright when depth reads them as leaning (Lean off)', () => {
+    // Real MediaPipe on an upright figure: z grows toward the camera with height, about 40° of tilt
+    // (measured on LATCH's own render: shoulders z −0.33 at y −0.39, nose −0.53 at −0.51).
+    const a = skeleton()
+    a.root.updateMatrixWorld(true)
+    const upright = snapshot(a)
+    const th = (40 * Math.PI) / 180
+    const tilted = landmarks(a).map((l) => ({ ...l, y: l.y * Math.cos(th) - l.z * Math.sin(th), z: l.y * Math.sin(th) + l.z * Math.cos(th) }))
+
+    solvePose(a.bones, a.root, tilted, false, { ...OPTS, lean: false })
+    const off = errors(upright, snapshot(a))
+    for (const x of off.frames) expect(x).toBeLessThan(1) // hips, chest and head stay upright, face forward
+    for (const x of off.limbs) expect(x).toBeLessThan(1)
+
+    for (const b of Object.values(a.bones)) b.quaternion.identity()
+    solvePose(a.bones, a.root, tilted, false, OPTS)
+    expect(errors(upright, snapshot(a)).frames[2]).toBeGreaterThan(30) // Lean on: the bow that blacked out faces
+  })
 })
+
