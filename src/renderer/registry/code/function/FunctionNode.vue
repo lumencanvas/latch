@@ -6,7 +6,7 @@ import { Code2 } from '@lucide/vue'
 import { categoryMeta, dataTypeMeta, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
-import '@/services/monaco/monacoEnv' // set MonacoEnvironment.getWorker before this node creates its editor
+import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv' // also sets MonacoEnvironment.getWorker before this node creates its editor
 import * as monaco from 'monaco-editor'
 import { CODE_DISABLED_KEY } from '@/services/security/flowTrust'
 
@@ -79,6 +79,7 @@ function initEditor() {
 
   // Configure Monaco for embedded use
   editor.value = monaco.editor.create(editorContainer.value, {
+    ...MONACO_TEXT_INPUT,
     value: code.value,
     language: 'javascript',
     theme: 'vs-dark',

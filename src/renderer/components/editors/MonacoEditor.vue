@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
-import '@/services/monaco/monacoEnv' // set MonacoEnvironment.getWorker before any editor is created
+import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv' // also sets MonacoEnvironment.getWorker before any editor is created
 import * as monaco from 'monaco-editor'
 
 const props = withDefaults(
@@ -210,6 +210,7 @@ onMounted(() => {
   registerGLSL()
 
   editor.value = monaco.editor.create(containerRef.value, {
+    ...MONACO_TEXT_INPUT,
     value: props.modelValue,
     language: props.language,
     theme: props.theme,
