@@ -29,6 +29,9 @@ browser, Dexie. 394 nodes in 22 categories; each node is `src/renderer/registry/
   running log, newest first: add an entry each session.
 
 ## Where things are
+**These docs are on branch `post-1.10.0`, not on the main checkout's `release-1.12`** (which has older
+copies, and July's kickoff). Read them with `git show post-1.10.0:<path>` until you have a worktree on
+that branch (below), then read them there.
 - `CLAUDE.md`: architecture map, conventions (per-node state in `defineNodeState`; changing saved
   data = bump the spec's `version` + `migrate()`).
 - `docs/agents/README.md`: index of agent docs (which are current, which historical).
