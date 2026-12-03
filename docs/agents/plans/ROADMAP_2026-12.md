@@ -19,6 +19,11 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-03, night):** full sweep (`AUDIT_2026-12-03_full-sweep.md`): a high security fix
+> (imported flows re-enabling their own code), engine Stop/hang fixes, persistence and import
+> hardening, connection fixes, −4,500 lines of dead code, all on `post-1.10.0`. Next release opens with
+> fresh ids for re-imported nodes (audit #16), then the monolith splits, one per change.
+>
 > **Status (2026-12-03, later):** **current status of every plan and parity: `STATUS_2026-12-03.md`**
 > (this file's §2 tables below are as of 2026-12-01). Third audit pass: CLASP links dropping in the
 > Connections panel fixed too (f68a3cd). Next without a decision: 7.7 Character and `speech-actions`,

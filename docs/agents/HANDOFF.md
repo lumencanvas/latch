@@ -6,6 +6,38 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03, night: full sweep of the codebase, architecture, security and runtime (`post-1.10.0`)
+
+Maintainer: "audit that work and the entirety of latch and the overall architecture and codebase …
+check for monolithic files … fix anything that should be fixed". Record: `AUDIT_2026-12-03_full-sweep.md`.
+- Measured here: import graph from the entries (20 unreachable files), cycles (9, harmless), leak scan
+  over 474 node files (clean), lint/type escapes, untested nodes (58), dependency health. Three
+  reviewers given the code: today's fixes, the core runtime + persistence, the security boundary.
+- **Fixed** (each with tests that fail without it; checked in Chrome where it shows):
+  - security, high: imported flows could switch their own disabled code back on through a dynamic
+    control named `_codeDisabled`/`code`/`nodeType` exposed on the Control Panel (6aa5805, 5ee137f);
+  - runtime, high: Stop didn't end a running frame (audio came back); a hung async node froze the
+    engine for good (e890003);
+  - data: a throwing `migrate()` stopped loading and left autosave off; autosave only covered the open
+    flow; import accepted files failing validation (1480f2c, 0a385e5);
+  - connections: MQTT Disconnect undone 5 s later; nodes dialling a reconnecting link (bogus error);
+    refused publishes invisible; WebSocket close reasons (47217ef);
+  - Body → Avatar lean fix: the desk case (hips hidden) and lying-down swings (bd8cbcd);
+  - credentials in text left out of exports/agent reads (4b134e3); EmulatorJS pinned to 4.2.3
+    (165f549); HTTP connection headers stay home (7cd46c1); nosniff (33d647f);
+  - dead code: archived node components, the Pixi bridge and `pixi.js` (−4,500 lines; 0f56329,
+    89c9fc7); public-exports test hardened for a busy machine (b659210).
+- **Open, next release** (written up in the audit): re-importing a flow moves its Control Panel off
+  the original (fresh ids for imported nodes: six id-keyed structures); undo reverting unrecorded
+  changes; flow-switch and cross-tab races; dirty mode dormant; monolith splits (`flows.ts`, engine,
+  EditorView, ControlPanelView + the Control Panel out of `ui.ts`, `executors/clasp.ts`), one per
+  change behind tests.
+- **For the maintainer:** a reach prompt for code-free imports that use camera/network (and not
+  auto-running an import while playing); frame-ancestors/CSP on the web (affects embedding the
+  player); hashing or self-hosting the runtime CDN code (MediaPipe, onnxruntime-web dev build,
+  transformers dist); plus the earlier list (ship 1.10.1, Apple, kiosk, DMX, player origin, Live2D).
+- Gates: 451 files, 4,648 tests (green under load 60).
+
 ## 2026-12-03, latest: avatars' faces blacked out under Body → Avatar (`post-1.10.0`, local)
 
 Maintainer: "for avatar node, the avatar is blacked out in face and some other areas" (Mirror Me's
