@@ -170,7 +170,8 @@ const tileSources = computed<TileSource[]>(() => {
     const definition = nodesStore.getDefinition(nodeType)
     const dyn = safeDynamicControls<ControlDefinition>(nodeType, node.data?._dynamicControls)
     const control = definition?.controls.find(c => c.id === exposed.controlId) ?? dyn.find(c => c.id === exposed.controlId)
-    if (!control) continue
+    // An internal key or a code editor is never a tile, whatever a flow's saved panel lists.
+    if (!control || control.id.startsWith('_') || control.type === 'code') continue
     const nodeLabel = (node.data?.label as string) || definition?.name || nodeType
     out.push({
       key: exposed.id,
