@@ -17,8 +17,8 @@ bowed, and close up the camera saw the top of the head and a face turned down in
 **6d339e6**: the landmarks are first turned about the side axis until hips→shoulders is upright
 (side bends and limbs relative to the body kept); a **Lean** toggle (off) keeps the old behaviour.
 Same landmarks after the fix: upright, face lit. Tests: a solver test with a 40° depth tilt (fails
-without the fix); character and docs suites green. A full-suite run under machine load average
-50–60 (other processes) timed out unrelated tests; rerun when the machine is quiet. Not checked: the
+without the fix). Full suite: 444 files, 4,623 tests (an earlier run under machine load average
+50–60 from other processes timed out unrelated tests; the rerun is clean). Not checked: the
 live camera (the maintainer's prompt). Worth the maintainer trying Mirror Me again.
 
 ## 2026-12-03, later: third audit pass; plans and parity evaluated (`post-1.10.0`, local)
