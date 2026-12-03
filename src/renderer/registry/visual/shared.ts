@@ -418,10 +418,6 @@ export function gcVisualState(validNodeIds: Set<string>): void {
       pendingAssetLoads.delete(nodeId)
     }
   }
-
-  // (TextureBridge display sprites were GC'd here, but nothing ever creates them — the Pixi
-  // bridge is unused. The call only instantiated the bridge, and pulled Pixi into this
-  // module's import graph, on every GC.)
 }
 
 // ============================================================================

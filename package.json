@@ -83,7 +83,6 @@
     "osc-js": "^2.4.1",
     "papaparse": "^5.7.1",
     "pinia": "^4.1.0",
-    "pixi.js": "^8.23.0",
     "sharp": "file:./stubs/sharp",
     "suncalc": "2.1.4",
     "three": "^0.187.0",

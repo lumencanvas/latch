@@ -2621,8 +2621,6 @@ The visual system uses Three.js for all GPU rendering operations:
 |---------|----------|---------|
 | `ThreeShaderRenderer` | `services/visual/ThreeShaderRenderer.ts` | GLSL shader compilation and rendering |
 | `ThreeRenderer` | `services/visual/ThreeRenderer.ts` | 3D scene rendering |
-| `UnifiedRenderer` | `services/visual/UnifiedRenderer.ts` | PixiJS 8 + Three.js shared context (future) |
-| `TextureBridge` | `services/visual/TextureBridge.ts` | Texture format conversion (future) |
 
 ### Interop Scenarios
 
