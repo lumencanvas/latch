@@ -5137,7 +5137,7 @@ Runs a retro game ROM in the browser with EmulatorJS (libretro cores). Upload a 
   - `rom` (asset-picker; default —)
   - `core` (select; default `auto`; one of `auto` (Auto-detect from file), `nes` (NES), `snes` (SNES), `n64` (N64), `gb` (Game Boy), `gbc` (Game Boy Color), `gba` (GBA), `genesis` (Genesis), `sms` (Master System), `psx` (PlayStation), `pce` (PC Engine), `atari2600` (Atari 2600))
   - `volume` (number; default `0.5`; 0 to 1)
-  - `pathToData` (text; default `https://cdn.emulatorjs.org/stable/data/`)
+  - `pathToData` (text; default `https://cdn.emulatorjs.org/4.2.3/data/`)
 - Tips:
   - Upload a ROM via the ROM picker, then press Load.
   - Wire a Gamepad → Player 1, and Video → Main Output, Audio → Audio Output.

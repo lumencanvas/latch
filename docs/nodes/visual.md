@@ -806,7 +806,7 @@ Runs a retro game ROM in the browser with EmulatorJS (libretro cores). Upload a 
 | `rom` | `asset-picker` | — |  | ROM |
 | `core` | `select` | `auto` | `auto`, `nes`, `snes`, `n64`, `gb`, `gbc`, `gba`, `genesis`, … (12) | System |
 | `volume` | `number` | `0.5` | 0 – 1, step 0.05 | Volume |
-| `pathToData` | `text` | `https://cdn.emulatorjs.org/stable/data/` |  | EmulatorJS data URL |
+| `pathToData` | `text` | `https://cdn.emulatorjs.org/4.2.3/data/` |  | EmulatorJS data URL |
 
 ---
 

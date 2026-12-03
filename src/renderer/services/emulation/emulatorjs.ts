@@ -33,20 +33,27 @@ export interface EmulatorBootOptions {
   onStart?: () => void
 }
 
-/** Default CDN for the EmulatorJS core/runtime data (path-configurable per node). */
-export const DEFAULT_EJS_DATA = 'https://cdn.emulatorjs.org/stable/data/'
+/**
+ * The EmulatorJS core/runtime data, pinned to a release: its loader runs as a script in the app's
+ * window, so `stable` (whatever the CDN publishes next) would run unreviewed code with the app's
+ * reach. Bump deliberately, with the desktop CSP (src/main/protocol.ts).
+ */
+export const EJS_VERSION = '4.2.3'
+const EJS_CDN = 'https://cdn.emulatorjs.org'
+export const DEFAULT_EJS_DATA = `${EJS_CDN}/${EJS_VERSION}/data/`
 
 /**
  * `pathToData` comes from flow data (a shared file can set it) and becomes a <script src>,
- * so only the EmulatorJS CDN or a same-origin path is accepted — anything else would let a
- * flow file run arbitrary script without the import trust prompt. Falls back to the default.
+ * so only the pinned EmulatorJS release or a same-origin path is accepted — anything else (another
+ * host, or another path on the CDN such as `stable`) would let a flow file run script nobody
+ * reviewed, without the import trust prompt. Falls back to the default.
  */
 export function safeEjsDataPath(raw: string | undefined | null): string {
   const v = (raw ?? '').trim()
   if (!v) return DEFAULT_EJS_DATA
   try {
     const u = new URL(v, window.location.href)
-    const ok = u.origin === 'https://cdn.emulatorjs.org' || u.origin === window.location.origin
+    const ok = u.href.startsWith(`${EJS_CDN}/${EJS_VERSION}/`) || u.origin === window.location.origin
     if (!ok) {
       console.warn('[EmulatorJS] Ignoring untrusted data URL:', v)
       return DEFAULT_EJS_DATA
