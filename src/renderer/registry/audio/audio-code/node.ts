@@ -77,7 +77,7 @@ const definition: NodeDefinition = {
 
 const executor = (ctx: ExecutionContext) => {
   const s = audioCodeState.getOrCreate(ctx.nodeId, () => ({ voice: null, starting: false, error: null, retryAt: 0, sent: null }))
-  const disabled = ctx.controls.get(CODE_DISABLED_KEY) === true
+  const disabled = ctx.controls.has(CODE_DISABLED_KEY) // fails closed: only "Enable code" removes it
   if (!s.voice && !s.starting && performance.now() >= s.retryAt) {
     s.starting = true
     createAudioCode().then(

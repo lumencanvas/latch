@@ -26,7 +26,8 @@ export const CODE_DISABLED_MESSAGE =
 
 /** True when the node was imported with its code disabled (never compile/run it). */
 function codeDisabled(ctx: ExecutionContext): boolean {
-  return ctx.controls.get(CODE_DISABLED_KEY) === true
+  // Fails closed: any value counts. Only "Enable code" removes the flag.
+  return ctx.controls.has(CODE_DISABLED_KEY)
 }
 
 // Cache for compiled functions and state. Both use compound keys (`nodeId:fn`,

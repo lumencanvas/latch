@@ -242,6 +242,17 @@ export function migrateStoredNode<N extends { data?: Record<string, unknown>; no
 function applyNodeData(flow: FlowState, nodeId: string, data: Record<string, unknown>): void {
   const node = flow.nodes.find((n) => n.id === nodeId)
   if (!node) return
+  // A control write may disable code but never re-enable it (only "Enable code", or editing the
+  // source, does), and never change what kind of node this is: a control from someone else's flow
+  // could otherwise do either past the import trust prompt.
+  if (CODE_DISABLED_KEY in data && data[CODE_DISABLED_KEY] !== true) {
+    data = { ...data }
+    delete data[CODE_DISABLED_KEY]
+  }
+  if ('nodeType' in data && data.nodeType !== (node.data as Record<string, unknown>)?.nodeType) {
+    data = { ...data }
+    delete data.nodeType
+  }
   const next = { ...node.data, ...data }
   const code = typeof next.nodeType === 'string' && isCodeNodeType(next.nodeType)
     ? CODE_NODE_TYPES[next.nodeType].codeKey

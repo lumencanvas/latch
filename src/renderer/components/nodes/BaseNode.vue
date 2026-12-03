@@ -50,6 +50,7 @@ const NODE_PREVIEWS: Record<string, Component> = {
 import NodeConnectionStatus from '@/components/connections/NodeConnectionStatus.vue'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import NodeView from '@/components/controls/NodeView.vue'
+import { safeDynamicControls } from '@/services/security/flowTrust'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()
@@ -202,7 +203,7 @@ const outputs = computed(() => {
 // Dynamic controls are stored in node.data._dynamicControls (used by shader nodes)
 const controls = computed(() => {
   const staticControls = definition.value?.controls ?? []
-  const dynamicControls = (props.data?._dynamicControls as Array<{
+  const dynamicControls = safeDynamicControls<{
     id: string
     type: string
     label: string
@@ -210,7 +211,7 @@ const controls = computed(() => {
     props?: Record<string, unknown>
     when?: WhenSchema
     visibleWhen?: { controlId: string; value: unknown }
-  }>) ?? []
+  }>(props.data?.nodeType, props.data?._dynamicControls)
 
   // Merge: static first, then dynamic (avoiding duplicates)
   const staticIds = new Set(staticControls.map(c => c.id))

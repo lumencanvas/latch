@@ -23,6 +23,7 @@ import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/
 import { fitRect } from '@/services/output/windows'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
+import { safeDynamicControls } from '@/services/security/flowTrust'
 
 /**
  * `player`: the standalone player (roadmap decision 8′) shows this view without the editor: no
@@ -167,7 +168,7 @@ const tileSources = computed<TileSource[]>(() => {
     if (!node) continue // belongs to another flow (or a deleted node)
     const nodeType = node.data?.nodeType as string
     const definition = nodesStore.getDefinition(nodeType)
-    const dyn = (node.data?._dynamicControls as ControlDefinition[] | undefined) ?? []
+    const dyn = safeDynamicControls<ControlDefinition>(nodeType, node.data?._dynamicControls)
     const control = definition?.controls.find(c => c.id === exposed.controlId) ?? dyn.find(c => c.id === exposed.controlId)
     if (!control) continue
     const nodeLabel = (node.data?.label as string) || definition?.name || nodeType

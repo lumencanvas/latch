@@ -7,7 +7,7 @@ import { useRuntimeStore } from '@/stores/runtime'
 import { areTypesCompatible, getPortType } from '@/utils/connections'
 import { parseEndpoint } from '@/services/fileFormat'
 import { REDACTED_SECRET } from '@/services/connections/redactSecrets'
-import { CODE_DISABLED_KEY, CODE_NODE_TYPES, isCodeNodeType } from '@/services/security/flowTrust'
+import { CODE_DISABLED_KEY, CODE_NODE_TYPES, isCodeNodeType, safeDynamicControls } from '@/services/security/flowTrust'
 import { parseUniformsFromCode, generateInputsFromUniforms, generateControlsFromUniforms } from '@/services/visual/ShaderPresets'
 import { ToolError } from './types'
 
@@ -38,7 +38,7 @@ export function effectivePorts(def: NodeDefinition | undefined, data: Record<str
 /** All controls a node has, including ones a shader made from its uniforms. */
 export function effectiveControls(def: NodeDefinition | undefined, data: Record<string, unknown>): ControlDefinition[] {
   const out = [...(def?.controls ?? [])]
-  for (const c of (data._dynamicControls as ControlDefinition[] | undefined) ?? []) {
+  for (const c of safeDynamicControls<ControlDefinition>(data.nodeType, data._dynamicControls)) {
     if (c && typeof c.id === 'string' && !out.some((d) => d.id === c.id)) out.push(c)
   }
   return out

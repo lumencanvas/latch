@@ -64,7 +64,7 @@ const error = computed(() => {
 })
 
 // Imported from an untrusted file with its code disabled (import trust prompt).
-const codeDisabled = computed(() => props.data?.[CODE_DISABLED_KEY] === true)
+const codeDisabled = computed(() => !!props.data && CODE_DISABLED_KEY in props.data)
 
 function enableCode() {
   flowsStore.enableNodeCode(props.id)
