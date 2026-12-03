@@ -774,6 +774,7 @@ export class ExecutionEngine {
 
     if (this.executionMode === 'dirty') {
       await this.executeFrameDirty(executionOrderSnapshot, nodeByIdSnapshot, deltaTime, gen)
+      if (gen !== this.runGeneration) return
     } else {
       // Full mode: execute every node in topological order, every frame.
       let executed = 0

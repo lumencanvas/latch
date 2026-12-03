@@ -36,7 +36,12 @@ export const CODE_NODE_TYPES: Readonly<Record<string, { codeKey: string; what: s
 export const CODE_DISABLED_KEY = '_codeDisabled'
 
 /** Keys a node's own controls may never name: what makes a node what it is. */
-const NOT_A_CONTROL = new Set(['nodeType', 'label', 'definition'])
+const NOT_A_CONTROL = new Set([
+  'nodeType', 'label', 'definition',
+  // Internal data keys. Not every `_` id: a Subflow node's parameters are named by its port ids,
+  // nanoids, which can start with `_`.
+  '_codeDisabled', '_dynamicControls', '_dynamicInputs', '_dynamicOutputs', '_unknownType', '_savedVersion',
+])
 
 /**
  * A node's own controls (`_dynamicControls`: a Shader's uniforms, a Subflow node's parameters), as
@@ -50,7 +55,7 @@ export function safeDynamicControls<T>(nodeType: unknown, list: unknown): T[] {
   const codeKey = typeof nodeType === 'string' && isCodeNodeType(nodeType) ? CODE_NODE_TYPES[nodeType].codeKey : null
   return list.filter((c): c is T => {
     const id = c && typeof c === 'object' ? (c as { id?: unknown }).id : undefined
-    return typeof id === 'string' && !id.startsWith('_') && id !== codeKey && !NOT_A_CONTROL.has(id)
+    return typeof id === 'string' && id !== codeKey && !NOT_A_CONTROL.has(id)
   })
 }
 

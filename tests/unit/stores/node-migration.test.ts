@@ -195,5 +195,12 @@ describe('a migrate() that throws', () => {
     expect((out.data as Record<string, unknown>).old).toBe(7)
     expect(out.nodeVersion).toBe(1)
   })
+
+  it('saves such a node at its old version, so a fixed migrate() still runs', async () => {
+    const { versionToSave } = await import('@/services/nodeMigrations')
+    expect(versionToSave('mig-probe', { old: 7, _savedVersion: 1 })).toBe(1)
+    expect(versionToSave('mig-probe', { speed: 7 })).toBe(2)
+    expect(versionToSave('mig-probe', { speed: 7, _savedVersion: 5 })).toBe(5) // from a newer LATCH
+  })
 })
 

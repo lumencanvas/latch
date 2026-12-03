@@ -55,6 +55,12 @@ function checkControls(def: NodeDefinition, data: Record<string, unknown>, value
     }
     // The masked placeholder from a read, written back, means "leave the saved secret alone".
     if (raw === REDACTED_SECRET && isSecretControl(c)) continue
+    // A text value read with a credential masked in it: writing it back would replace the real key
+    // with the mask. The person changes those.
+    if (typeof raw === 'string' && raw.includes(REDACTED_SECRET)) {
+      report.rejected.push({ id, error: 'it holds a credential agents can\'t see (masked in what you read); ask the person to change it' })
+      continue
+    }
     const r = coerceControlValue(c, raw)
     if (!r.ok) { report.rejected.push({ id, error: r.error }); continue }
     report.applied[id] = r.value
@@ -112,7 +118,7 @@ export const editTools: AgentTool<never>[] = [
         inputs: describePorts(ports.inputs),
         outputs: describePorts(ports.outputs),
         ...(report.clamped.length ? { clamped: report.clamped } : {}),
-        ...((node.data as Record<string, unknown>)[CODE_DISABLED_KEY] ? { note: CODE_NOTE } : {}),
+        ...(CODE_DISABLED_KEY in (node.data as Record<string, unknown>) ? { note: CODE_NOTE } : {}),
       }
     },
   },

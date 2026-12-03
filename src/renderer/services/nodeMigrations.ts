@@ -56,5 +56,8 @@ export function savedVersion(v: unknown): number {
 export function versionToSave(type: string, data: Record<string, unknown>): number {
   const saved = savedVersion(data._savedVersion)
   if (data._unknownType === true || !type) return saved
-  return Math.max(currentNodeVersion(type), data._savedVersion === undefined ? 1 : saved)
+  // `_savedVersion` is set only on data not migrated here: from a newer LATCH (above current), or
+  // whose migrate() failed (below it). Either way it is saved as it came, so a later LATCH (or a
+  // fixed migrate) still migrates it, rather than taking old data for current.
+  return data._savedVersion === undefined ? currentNodeVersion(type) : saved
 }

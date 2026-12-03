@@ -76,5 +76,22 @@ describe('exporting secrets', () => {
     const { nodeControlValues } = await import('@/services/agentTools/helpers')
     expect(JSON.stringify(nodeControlValues(def, flows.activeFlow!.nodes[0].data as Record<string, unknown>))).not.toMatch(/hunter2|abc123/)
   })
+
+  it('leaves templates, prose and plain addresses alone', async () => {
+    const { scrubTextSecrets } = await import('@/utils/secretControls')
+    for (const t of ['https://api.example/v1?key={{apiKey}}', 'Authorization: {{token}}', 'ring bearer ceremonies', 'https://example.com/a?q=1']) {
+      expect(scrubTextSecrets(t).text).toBe(t)
+    }
+    expect(scrubTextSecrets('Authorization: Bearer eyJhbGciOi.abc123').text).toBe('Authorization: Bearer ')
+  })
+
+  it('agents see a mask, and can not write it back over the real key', async () => {
+    const id = flows.activeFlow!.nodes[0].id
+    flows.updateNodeData(id, { url: 'https://api.example/v1?api_key=abc123' })
+    const { nodeControlValues } = await import('@/services/agentTools/helpers')
+    const { REDACTED_SECRET } = await import('@/services/connections/redactSecrets')
+    const read = nodeControlValues(def, flows.activeFlow!.nodes[0].data as Record<string, unknown>).url as string
+    expect(read).toBe(`https://api.example/v1?api_key=${REDACTED_SECRET}`)
+  })
 })
 

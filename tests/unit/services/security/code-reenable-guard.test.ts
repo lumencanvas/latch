@@ -45,10 +45,11 @@ describe('imported code stays disabled', () => {
   it('never offers a dynamic control named like an internal key, the source or the type', () => {
     const list = [
       { id: CODE_DISABLED_KEY, type: 'toggle' }, { id: 'code', type: 'select' }, { id: 'nodeType', type: 'select' },
-      { id: '_anything', type: 'number' }, { id: 'uTime', type: 'number' },
+      { id: '_dynamicInputs', type: 'text' }, { id: '_x7Qp', type: 'number' }, { id: 'uTime', type: 'number' },
     ]
-    expect(safeDynamicControls<{ id: string }>('function', list).map((c) => c.id)).toEqual(['uTime'])
-    expect(safeDynamicControls<{ id: string }>('shader', list).map((c) => c.id)).toEqual(['code', 'uTime']) // a shader's `code` is GLSL, not a code node
+    // `_x7Qp`: a Subflow parameter named by a nanoid port id, which can start with `_`.
+    expect(safeDynamicControls<{ id: string }>('function', list).map((c) => c.id)).toEqual(['_x7Qp', 'uTime'])
+    expect(safeDynamicControls<{ id: string }>('shader', list).map((c) => c.id)).toEqual(['code', '_x7Qp', 'uTime']) // a shader's `code` is GLSL, not a code node
     expect(safeDynamicControls('function', 'not a list')).toEqual([])
   })
 
@@ -80,4 +81,15 @@ describe('imported code stays disabled', () => {
     flows.enableNodeCode(id)
     expect(CODE_DISABLED_KEY in (flows.flows[0].nodes[0].data as Record<string, unknown>)).toBe(false)
   })
+
+  it('a node saved with the flag set to false still counts as disabled, and can be enabled', async () => {
+    const flows = useFlowsStore()
+    await flows.importFlowsWithTrustPrompt(file([]))
+    const id = flows.flows[0].nodes[0].id
+    flows.flows[0].nodes[0].data = { ...flows.flows[0].nodes[0].data, [CODE_DISABLED_KEY]: false }
+    expect(run(flows.flows[0].nodes[0].data as Record<string, unknown>).get('error')).toMatch(/Code disabled/)
+    expect(flows.enableNodeCode(id)).toBe(true)
+    expect(CODE_DISABLED_KEY in (flows.flows[0].nodes[0].data as Record<string, unknown>)).toBe(false)
+  })
 })
+

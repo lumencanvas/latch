@@ -270,7 +270,7 @@ function applyNodeData(flow: FlowState, nodeId: string, data: Record<string, unk
     ? CODE_NODE_TYPES[next.nodeType].codeKey
     : null
   if (
-    code && next[CODE_DISABLED_KEY] && !(CODE_DISABLED_KEY in data) &&
+    code && CODE_DISABLED_KEY in next && !(CODE_DISABLED_KEY in data) &&
     code in data && data[code] !== (node.data as Record<string, unknown>)?.[code]
   ) {
     delete next[CODE_DISABLED_KEY]
@@ -1942,6 +1942,22 @@ export const useFlowsStore = defineStore('flows', {
       return loaded
     },
 
+    /** Why this flow JSON can't be imported (a structural problem validation finds), or null. */
+    whyNotImportable(jsonString: string): string | null {
+      try {
+        const raw = JSON.parse(jsonString)
+        if (!fileFormat.looksLikeLatchFile(raw)) return null // importFlows reports that itself
+        const getDef = useNodesStore().getDefinition
+        for (const doc of fileFormat.migrateToExport(raw).exportedFlows) {
+          const broken = unimportable(doc, getDef)
+          if (broken) return broken
+        }
+      } catch {
+        return null
+      }
+      return null
+    },
+
     /**
      * Import EXTERNAL flow JSON (a file the user picked / dropped) behind the trust prompt.
      * When the file carries executable code (Function/Expression nodes) the user is shown
@@ -1952,6 +1968,9 @@ export const useFlowsStore = defineStore('flows', {
       jsonString: string,
       options: { replace?: boolean } = {}
     ): Promise<ImportReport> {
+      // A file that can't be imported is refused before anyone is asked to trust it.
+      const problem = this.whyNotImportable(jsonString)
+      if (problem) return { success: false, message: `Can't import this file: ${problem}`, count: 0 }
       let docs: fileFormat.LatchFlowDoc[] = []
       try {
         const raw = JSON.parse(jsonString)
@@ -1978,7 +1997,7 @@ export const useFlowsStore = defineStore('flows', {
     enableNodeCode(nodeId: string) {
       for (const flow of this.flows) {
         const node = flow.nodes.find((n) => n.id === nodeId)
-        if (node && (node.data as Record<string, unknown>)?.[CODE_DISABLED_KEY]) {
+        if (node && CODE_DISABLED_KEY in ((node.data as Record<string, unknown>) ?? {})) {
           const data = { ...node.data }
           delete data[CODE_DISABLED_KEY]
           node.data = data
