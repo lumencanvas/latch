@@ -6,6 +6,21 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03, latest: avatars' faces blacked out under Body → Avatar (`post-1.10.0`, local)
+
+Maintainer: "for avatar node, the avatar is blacked out in face and some other areas" (Mirror Me's
+Boxy and the moheeb model). Not a material bug: Avatar, Alive and Face → Avatar render correctly on
+their own and with synthetic face data. Reproduced by running real MediaPipe Pose (0.10.35) on
+LATCH's own render of the moheeb model standing upright: its world depth tilts the body ~40° toward
+the camera (shoulders z −0.33 at y −0.39, nose −0.53), Body → Avatar copied the lean, the avatar
+bowed, and close up the camera saw the top of the head and a face turned down into shadow.
+**6d339e6**: the landmarks are first turned about the side axis until hips→shoulders is upright
+(side bends and limbs relative to the body kept); a **Lean** toggle (off) keeps the old behaviour.
+Same landmarks after the fix: upright, face lit. Tests: a solver test with a 40° depth tilt (fails
+without the fix); character and docs suites green. A full-suite run under machine load average
+50–60 (other processes) timed out unrelated tests; rerun when the machine is quiet. Not checked: the
+live camera (the maintainer's prompt). Worth the maintainer trying Mirror Me again.
+
 ## 2026-12-03, later: third audit pass; plans and parity evaluated (`post-1.10.0`, local)
 
 Maintainer: "audit, update handoff, then evaluate where we are at with various plans and parity".
