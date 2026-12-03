@@ -21,6 +21,8 @@
   [headers.values]
     Cross-Origin-Opener-Policy = "same-origin"
     Cross-Origin-Embedder-Policy = "credentialless"
+    # Files are what their type says (no sniffing a JSON or text response into a script).
+    X-Content-Type-Options = "nosniff"
 
 [[redirects]]
   from = "/*"
