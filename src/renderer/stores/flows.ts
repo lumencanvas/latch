@@ -354,6 +354,18 @@ interface DocImportResult {
 }
 
 /**
+ * Why a document can't be imported at all, or null. Validation's errors are structural (duplicate or
+ * missing node ids, a file from a newer LATCH, controls that aren't plain data): importing anyway
+ * gave two nodes one id, or nodes without ports wired to nothing, with no sign but a console warning.
+ */
+function unimportable(doc: fileFormat.LatchFlowDoc, getDef: GetDef): string | null {
+  const v = fileFormat.validateDocument(doc, { isKnownType: (t: string) => !!getDef(t) })
+  if (v.ok) return null
+  const newer = v.errors.find((e) => e.startsWith('formatVersion'))
+  return newer ? 'it was made by a newer LATCH; update LATCH to open it' : v.errors.slice(0, 3).join('; ')
+}
+
+/**
  * Reconstruct an in-memory `FlowState` from a v2 document: rebuild Vue Flow
  * nodes (label from the registry, position from layout), per-node-migrate stale
  * data, render an unknown `type` as a placeholder whose ports are derived from
@@ -1190,6 +1202,11 @@ export const useFlowsStore = defineStore('flows', {
         const doc = exported.exportedFlows[0]
         if (!doc) return null
         const getDef = useNodesStore().getDefinition
+        const broken = unimportable(doc, getDef)
+        if (broken) {
+          console.error(`Failed to import flow: ${broken}`)
+          return null
+        }
         const { flow } = docToFlowState(doc, getDef)
         if ((options.codePolicy ?? 'disable') === 'disable') disableCodeNodes([flow])
         flow.id = nanoid() // single-flow import always gets a fresh id
@@ -1798,6 +1815,10 @@ export const useFlowsStore = defineStore('flows', {
         }
 
         const getDef = useNodesStore().getDefinition
+        for (const doc of exported.exportedFlows) {
+          const broken = unimportable(doc, getDef)
+          if (broken) return { success: false, message: `Can't import this file: ${broken}`, count: 0 }
+        }
         const results = exported.exportedFlows.map((doc) => docToFlowState(doc, getDef))
         const importedFlows = results.map((r) => r.flow)
         const disabledCode =
