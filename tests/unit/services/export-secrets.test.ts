@@ -64,4 +64,17 @@ describe('exporting secrets', () => {
     expect(asked).not.toHaveBeenCalled()
     expect(written).toHaveLength(1)
   })
+
+  it('counts and leaves out credentials typed into text too (a login in a URL, a key parameter)', async () => {
+    const id = flows.activeFlow!.nodes[0].id
+    flows.updateNodeData(id, { apiKey: '', url: 'https://bob:hunter2@api.example/v1?api_key=abc123&q=1' })
+    expect(flows.secretsInExport(flowId)).toBe(2) // was 0: no prompt at all
+    const url = JSON.parse(flows.exportFlow(flowId, { secrets: 'remove' })).flow.nodes[0].controls.url as string
+    expect(url).not.toMatch(/hunter2|abc123/)
+    expect(url).toContain('api.example/v1')
+    expect(flows.activeFlow!.nodes[0].data.url).toContain('hunter2') // the live flow keeps it
+    const { nodeControlValues } = await import('@/services/agentTools/helpers')
+    expect(JSON.stringify(nodeControlValues(def, flows.activeFlow!.nodes[0].data as Record<string, unknown>))).not.toMatch(/hunter2|abc123/)
+  })
 })
+

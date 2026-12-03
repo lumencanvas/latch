@@ -83,3 +83,30 @@ export function scrubTextSecrets(text: string): { text: string; count: number } 
     .replace(BEARER, (_m, b: string) => { count++; return b })
   return { text: out, count }
 }
+
+/**
+ * Take credentials out of every text value of a flow file, in place (node settings, presets and
+ * scenes), but not a code node's source (`codeKeyOf`: code travels as written). Returns how many it
+ * found; `count: true` only counts. Password fields are `replaceDocSecrets`' job; this covers a key
+ * typed into a URL, a header or a webhook address.
+ */
+export function scrubDocTextSecrets(doc: SecretDoc, codeKeyOf: (type: string) => string | undefined, opts: { count?: boolean } = {}): number {
+  let found = 0
+  const scrub = (values: Record<string, unknown> | undefined, skip?: string) => {
+    for (const [k, v] of Object.entries(values ?? {})) {
+      if (typeof v !== 'string' || k === skip) continue
+      const r = scrubTextSecrets(v)
+      if (!r.count) continue
+      found += r.count
+      if (!opts.count) values![k] = r.text
+    }
+  }
+  const flows = (doc.exportedFlows ? doc.exportedFlows.map((d) => d.flow) : [doc.flow]).filter((f): f is SecretFlow => !!f)
+  for (const f of flows) {
+    for (const n of f.nodes ?? []) scrub(n.controls, codeKeyOf(n.type))
+    for (const list of Object.values(f.presets ?? {})) for (const p of list ?? []) scrub(p.values)
+    for (const sc of f.scenes ?? []) for (const values of Object.values(sc.values ?? {})) scrub(values)
+  }
+  return found
+}
+

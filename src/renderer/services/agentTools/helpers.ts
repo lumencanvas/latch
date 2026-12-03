@@ -1,4 +1,4 @@
-import { isSecretControl, replaceDocSecrets, type SecretDoc } from '@/utils/secretControls'
+import { isSecretControl, replaceDocSecrets, scrubDocTextSecrets, scrubTextSecrets, type SecretDoc } from '@/utils/secretControls'
 import type { Node } from '@vue-flow/core'
 import * as THREE from 'three'
 import { useFlowsStore } from '@/stores/flows'
@@ -71,7 +71,10 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
   for (const c of effectiveControls(def, data)) {
     if (!(c.id in data)) continue
     const v = data[c.id]
-    out[c.id] = isSecretControl(c) && v !== '' && v !== undefined && v !== null ? REDACTED_SECRET : v
+    if (isSecretControl(c) && v !== '' && v !== undefined && v !== null) out[c.id] = REDACTED_SECRET
+    // A key typed into a URL, header or webhook address, not into a password field; not code.
+    else if (typeof v === 'string' && !(isCodeNodeType(data.nodeType as string) && CODE_NODE_TYPES[data.nodeType as string].codeKey === c.id)) out[c.id] = scrubTextSecrets(v).text
+    else out[c.id] = v
   }
   return out
 }
@@ -82,6 +85,7 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
  */
 export function redactDocSecrets(doc: SecretDoc) {
   replaceDocSecrets(doc, useNodesStore().getDefinition, REDACTED_SECRET)
+  scrubDocTextSecrets(doc, (type) => (isCodeNodeType(type) ? CODE_NODE_TYPES[type].codeKey : undefined))
 }
 
 /** A node's data shaped the way the editor creates it (label + definition + nodeType). */
