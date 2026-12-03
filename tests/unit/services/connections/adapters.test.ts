@@ -320,24 +320,25 @@ describe('BaseAdapter', () => {
     })
 
     it('should reset reconnect attempts on successful connect', async () => {
+      vi.useFakeTimers()
       const autoReconnectAdapter = new TestAdapter(createConfig({ autoReconnect: true }))
 
       // First connect
       await autoReconnectAdapter.connect()
 
-      // Simulate reconnect scenario
+      // The link drops: a reconnect is scheduled and counted
       autoReconnectAdapter.testHandleUnexpectedDisconnect()
+      expect(autoReconnectAdapter.getReconnectAttempts()).toBeGreaterThan(0)
 
-      // The state machine should track this
-      const attemptsAfterDisconnect = autoReconnectAdapter.getReconnectAttempts()
-
-      // Connect again (simulating successful reconnect)
-      await autoReconnectAdapter.connect()
+      // The scheduled reconnect succeeds
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(autoReconnectAdapter.status).toBe('connected')
 
       // Attempts should be reset
       expect(autoReconnectAdapter.getReconnectAttempts()).toBe(0)
 
       autoReconnectAdapter.dispose()
+      vi.useRealTimers()
     })
   })
 

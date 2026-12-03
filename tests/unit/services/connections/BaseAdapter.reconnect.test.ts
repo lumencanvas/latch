@@ -40,7 +40,7 @@ class TestAdapter extends BaseAdapter {
   protected async doSend(_data: unknown, _options?: SendOptions): Promise<void> {}
 
   // Expose the protected drop hook a subclass would call on an unexpected disconnect.
-  simulateDrop(reason = 'link lost'): void {
+  simulateDrop(reason: string | undefined = 'link lost'): void {
     (this as unknown as { handleUnexpectedDisconnect: (e?: string) => void }).handleUnexpectedDisconnect(reason)
   }
 }
@@ -91,6 +91,19 @@ describe('BaseAdapter auto-reconnect', () => {
     expect(adapter.status).toBe('connected')
   })
 
+  it('treats a drop reported without a reason (a plain socket close) as lost, and reconnects', async () => {
+    // MQTT, WebSocket and OSC report a server dropping the link only as a close, with no error.
+    adapter = new TestAdapter(makeConfig())
+    await adapter.connect()
+
+    adapter.simulateDrop(undefined)
+    expect(adapter.status).not.toBe('connected')
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(adapter.doConnectCalls).toBe(2)
+    expect(adapter.status).toBe('connected')
+  })
+
   it('keeps retrying across a transient failure and eventually reconnects', async () => {
     adapter = new TestAdapter(makeConfig())
     await adapter.connect()
@@ -107,7 +120,7 @@ describe('BaseAdapter auto-reconnect', () => {
     adapter = new TestAdapter(makeConfig({ autoReconnect: false }))
     await adapter.connect()
 
-    adapter.simulateDrop()
+    adapter.simulateDrop(undefined) // a plain close, as MQTT/WebSocket/OSC report it
     await vi.advanceTimersByTimeAsync(1000)
 
     // Left in a connectable state (error) with no adapter-driven retry — the node
