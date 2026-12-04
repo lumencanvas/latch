@@ -58,6 +58,7 @@ export class ModelCache<E, P = unknown> {
   private users = new Map<string, Set<string>>()
   private usedBy = new Map<string, Used | null>()
   private loading = new Map<string, { promise: Promise<Loaded>; listeners: Set<(p: P) => void> }>()
+  private running = new Map<string, Promise<void>>()
 
   get(task: string, model: string): E | undefined {
     return this.entries.get(cacheKey(task, model))
@@ -123,6 +124,27 @@ export class ModelCache<E, P = unknown> {
     this.users.delete(key)
     this.usedBy.delete(key)
     return entry
+  }
+
+  /**
+   * Run `fn` on a task's model once nothing else is using it; runs on other models aren't held up.
+   * Two runs at once on one model's sessions interfere: Janus-Pro answering for VLA while it drew for
+   * Text to Image answered "TheTheThe…", and the picture crawled.
+   */
+  async exclusive<T>(task: string, model: string, fn: () => Promise<T>): Promise<T> {
+    const key = cacheKey(task, model)
+    const before = this.running.get(key) ?? Promise.resolve()
+    const mine = before.then(fn)
+    const settled = mine.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.running.set(key, settled)
+    try {
+      return await mine
+    } finally {
+      if (this.running.get(key) === settled) this.running.delete(key)
+    }
   }
 
   /** Forget every entry, returning them to dispose. */

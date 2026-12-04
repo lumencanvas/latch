@@ -104,6 +104,37 @@ describe('ModelCache', () => {
   })
 })
 
+describe('one run at a time on a model', () => {
+  it("Janus-Pro answering (VLA) waits for its drawing (Text to Image) to finish", async () => {
+    const cache = new ModelCache<string>()
+    await cache.acquire('text-to-image', JANUS, loaded('janus'))
+    await cache.acquire('image-text-to-text', JANUS, loaded('janus'))
+    const order: string[] = []
+    const drawing = deferred<void>()
+    const draw = cache.exclusive('text-to-image', JANUS, async () => { order.push('draw start'); await drawing.promise; order.push('draw end'); return 'picture' })
+    const answer = cache.exclusive('image-text-to-text', JANUS, async () => { order.push('answer'); return 'words' })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(order).toEqual(['draw start'])
+    drawing.resolve()
+    expect(await draw).toBe('picture')
+    expect(await answer).toBe('words')
+    expect(order).toEqual(['draw start', 'draw end', 'answer'])
+  })
+
+  it('a run that fails lets the next one go, and different models run side by side', async () => {
+    const cache = new ModelCache<string>()
+    const gate = deferred<void>()
+    const failing = cache.exclusive('image-to-text', SMOL, async () => { throw new Error('boom') })
+    const next = cache.exclusive('image-text-to-text', SMOL, async () => 'ok')
+    const other = cache.exclusive('depth-estimation', 'x/depth', async () => { await gate.promise; return 'depth' })
+    await expect(failing).rejects.toThrow('boom')
+    expect(await next).toBe('ok') // not held behind the depth run
+    gate.resolve()
+    expect(await other).toBe('depth')
+  })
+})
+
 describe('loadFailureMessage', () => {
   it("adds each rung's own error, which is where the reason is", () => {
     const err = new LadderError(JANUS, [
