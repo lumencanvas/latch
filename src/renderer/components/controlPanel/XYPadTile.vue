@@ -4,18 +4,26 @@
  * window once pressed; arrows nudge by 0.01 (Shift 0.1). Out of ControlPanelView (refactor 3.5);
  * the view writes the values to the node.
  */
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 
 const props = defineProps<{ label: string; x: number; y: number; editMode: boolean }>()
 const emit = defineEmits<{ update: [value: { x: number; y: number }] }>()
 
 const dragEl = ref<HTMLElement | null>(null)
 
+// The point as last set: what the store holds, even before the panel re-renders (see FaderTile).
+let current = { x: props.x, y: props.y }
+watch([() => props.x, () => props.y], ([x, y]) => { current = { x, y } })
+function update(v: { x: number; y: number }) {
+  current = v
+  emit('update', v)
+}
+
 function setFromPointer(el: HTMLElement, e: PointerEvent) {
   const rect = el.getBoundingClientRect()
   const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
   const y = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height))
-  emit('update', { x, y })
+  update({ x, y })
 }
 
 function startDrag(e: PointerEvent) {
@@ -41,7 +49,7 @@ function onKeydown(e: KeyboardEvent) {
   const m = moves[e.key]
   if (!m) return
   e.preventDefault()
-  emit('update', { x: clamp(props.x + m[0]), y: clamp(props.y + m[1]) })
+  update({ x: clamp(current.x + m[0]), y: clamp(current.y + m[1]) })
 }
 
 onMounted(() => {

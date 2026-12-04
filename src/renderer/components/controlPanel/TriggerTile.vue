@@ -4,14 +4,22 @@
  * key repeat does nothing more); released on lift, leave, cancel or blur. Out of ControlPanelView
  * (refactor 3.5); the view writes the value to the node.
  */
+import { watch } from 'vue'
 import { Zap } from '@lucide/vue'
 
 const props = defineProps<{ label: string; value: unknown; editMode: boolean }>()
 const emit = defineEmits<{ update: [on: boolean] }>()
 
+// The value as last set: what the store holds, even before the panel re-renders (see FaderTile).
+let current = props.value
+watch(() => props.value, (v) => { current = v })
+
 function set(on: boolean) {
   if (props.editMode) return
-  if ((props.value as boolean) !== on) emit('update', on)
+  if ((current as boolean) !== on) {
+    current = on
+    emit('update', on)
+  }
 }
 
 function onKey(e: KeyboardEvent, on: boolean) {

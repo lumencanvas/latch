@@ -4,18 +4,27 @@
  * (150px is the full range), or use the keys of an ARIA slider. Out of ControlPanelView
  * (refactor 3.5); the view writes the value to the node.
  */
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 
 const props = defineProps<{ label: string; value: number; editMode: boolean }>()
 const emit = defineEmits<{ update: [value: number] }>()
 
 const drag = ref<{ startY: number; startValue: number } | null>(null)
 
+// The value as last set: what the store holds, even before the panel re-renders (an event straight
+// after another, as from a script, must see the first one's value, as when this read the store).
+let current = props.value
+watch(() => props.value, (v) => { current = v })
+function update(v: number) {
+  current = v
+  emit('update', v)
+}
+
 function startDrag(e: PointerEvent) {
   if (props.editMode) return // Don't interact with controls in edit mode
   e.preventDefault()
   e.stopPropagation()
-  drag.value = { startY: e.clientY, startValue: props.value }
+  drag.value = { startY: e.clientY, startValue: current }
 }
 
 function onPointerMove(e: PointerEvent) {
@@ -24,7 +33,7 @@ function onPointerMove(e: PointerEvent) {
   const sensitivity = 1 / 150 // 150px for full range
   let newValue = drag.value.startValue + deltaY * sensitivity
   newValue = Math.max(0, Math.min(1, newValue))
-  emit('update', newValue)
+  update(newValue)
 }
 
 function onPointerUp() {
@@ -33,7 +42,7 @@ function onPointerUp() {
 
 // Keyboard: an ARIA slider (arrows ±0.01, Shift ±0.1, Home/End, PageUp/Down ±0.1).
 function onKeydown(e: KeyboardEvent) {
-  const cur = props.value
+  const cur = current
   const step = e.shiftKey ? 0.1 : 0.01
   let next: number | null = null
   switch (e.key) {
@@ -46,7 +55,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   if (next === null) return
   e.preventDefault()
-  emit('update', Math.round(Math.max(0, Math.min(1, next)) * 1000) / 1000)
+  update(Math.round(Math.max(0, Math.min(1, next)) * 1000) / 1000)
 }
 
 onMounted(() => {

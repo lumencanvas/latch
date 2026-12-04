@@ -139,8 +139,7 @@ describe('the hand-built tiles', () => {
     window.dispatchEvent(pointer('pointerup', {}))
     window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 0 }))
     expect(data(s.id).value).toBeCloseTo(0.7)
-    await flushPromises() // the tile shows the new value (a browser re-renders between any two events)
-    await track.trigger('keydown', { key: 'ArrowUp' })
+    await track.trigger('keydown', { key: 'ArrowUp' }) // straight after the drag: no render between
     expect(data(s.id).value).toBe(0.71)
     await track.trigger('keydown', { key: 'End' })
     expect(data(s.id).value).toBe(1)
@@ -163,7 +162,6 @@ describe('the hand-built tiles', () => {
     window.dispatchEvent(pointer('pointerup', {}))
     window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 0 }))
     expect(data(p.id).x).toBe(0.5)
-    await flushPromises()
     await pad.trigger('keydown', { key: 'ArrowRight' })
     expect(data(p.id).x).toBe(0.51)
     expect(data(p.id).y).toBeCloseTo(0.1) // nudged from where the drag left it
@@ -184,6 +182,10 @@ describe('the hand-built tiles', () => {
     await btn.trigger('keyup', { key: ' ' })
     expect(data(t.id).value).toBe(false)
     await btn.trigger('keydown', { key: 'Enter', repeat: true })
+    expect(data(t.id).value).toBe(false)
+    // Pressed and released from a script, with no render in between: released, not stuck on.
+    btn.element.dispatchEvent(pointer('pointerdown', {}))
+    btn.element.dispatchEvent(pointer('pointerup', {}))
     expect(data(t.id).value).toBe(false)
   })
 })
