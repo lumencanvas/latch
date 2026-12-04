@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SampleKind } from '@/services/assets/samples'
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { X, Code, ChevronRight, Crosshair, Check, Trash2, Pencil, Settings, Bug, Info } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
@@ -22,6 +22,7 @@ import type { HttpConnectionConfig, HttpEndpointTemplate } from '@/services/conn
 import DebugPanel from '@/components/debug/DebugPanel.vue'
 import { evaluateWhen } from '@/composables/useControlHelpers'
 import { useFlowHistory } from '@/composables/useFlowHistory'
+import { useLabelEditing } from '@/composables/useLabelEditing'
 import { safeDynamicControls } from '@/services/security/flowTrust'
 
 const uiStore = useUIStore()
@@ -237,11 +238,6 @@ function formatValue(value: unknown): string {
   return String(value)
 }
 
-// Label editing
-const isEditingLabel = ref(false)
-const editedLabel = ref('')
-const labelInputRef = ref<HTMLInputElement | null>(null)
-
 // Template editor state
 const templateEditorVisible = ref(false)
 const templateEditorConnectionId = ref('')
@@ -252,36 +248,11 @@ const nodeLabel = computed(() => {
   return (inspectedNode.value.data?.label as string) || nodeDefinition.value?.name || 'Node'
 })
 
-function startEditingLabel() {
-  editedLabel.value = nodeLabel.value
-  isEditingLabel.value = true
-  nextTick(() => {
-    labelInputRef.value?.focus()
-    labelInputRef.value?.select()
-  })
-}
-
-function saveLabel() {
-  if (isEditingLabel.value && inspectedNode.value) {
-    const trimmed = editedLabel.value.trim()
-    if (trimmed && trimmed !== nodeLabel.value) {
-      const id = inspectedNode.value.id
-      // Its own undo step (a rename is one action, not a burst of control edits).
-      withHistory(`Rename to ${trimmed}`, () => flowsStore.updateNodeData(id, { label: trimmed }))
-    }
-    isEditingLabel.value = false
-  }
-}
-
-function onLabelKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter') {
-    e.preventDefault()
-    saveLabel()
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    isEditingLabel.value = false
-  }
-}
+// Label editing: a rename is its own undo step (one action, not a burst of control edits).
+const { isEditingLabel, editedLabel, labelInputRef, startEditingLabel, saveLabel, onLabelKeydown } = useLabelEditing(nodeLabel, (label) => {
+  const id = inspectedNode.value?.id
+  if (id) withHistory(`Rename to ${label}`, () => flowsStore.updateNodeData(id, { label }))
+})
 
 // Reset editing state when node changes
 watch(inspectedNode, () => {
