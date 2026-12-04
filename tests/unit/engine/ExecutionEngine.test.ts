@@ -5,6 +5,7 @@ import { ExecutionEngine, shouldRenderFrame, clampDelta, MAX_FRAME_DELTA, coerce
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useNodesStore } from '@/stores/nodes'
+import { setOverride, clearOverride } from '@/engine/overrides'
 
 /**
  * Characterization tests for ExecutionEngine.
@@ -200,6 +201,13 @@ describe('ExecutionEngine', () => {
     await engine.executeFrame()
 
     expect(seen).toEqual({ maxTokens: 512, mix: 0.5, prefix: '' })
+
+    // Through an override too: a scene morph from a blank Max Tokens (review 1.10.2, second round).
+    setOverride('n', 'maxTokens', '')
+    setOverride('n', 'mix', 0.8)
+    await engine.executeFrame()
+    clearOverride('n')
+    expect(seen).toEqual({ maxTokens: 512, mix: 0.8, prefix: '' })
   })
 
   it('merges multiple inputs into one node (diamond converges)', async () => {

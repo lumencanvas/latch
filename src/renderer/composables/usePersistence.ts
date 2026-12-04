@@ -8,7 +8,7 @@ import { useHistoryStore } from '@/stores/history'
 import { flowStorage, settingsStorage, initializeDatabase, type PersistedFlow } from '@/services/database'
 import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
 import type { Node, Edge } from '@vue-flow/core'
-import { fixLegacyNodeData } from '@/utils/legacyNodeData'
+import { clearBlankNumbers, fixLegacyNodeData } from '@/utils/legacyNodeData'
 import { sanitizeBindings } from '@/services/input/bindings'
 import { sanitizeMotions } from '@/services/input/recordMotion'
 import { announceFlowChange, onFlowChangeElsewhere, type FlowChange } from '@/services/crossTab'
@@ -203,7 +203,7 @@ export function usePersistence() {
       id: persisted.id,
       name: persisted.name,
       description: persisted.description,
-      nodes: fixLegacyNodeData(migratedNodes as Node[], persisted.edges as Edge[], (n) => savedVersionById.get(n.id) ?? 1),
+      nodes: clearBlankNumbers(fixLegacyNodeData(migratedNodes as Node[], persisted.edges as Edge[], (n) => savedVersionById.get(n.id) ?? 1), getDef),
       edges: persisted.edges,
       createdAt: persisted.createdAt,
       updatedAt: persisted.updatedAt,

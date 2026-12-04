@@ -12,7 +12,7 @@ import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings
 import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
 import { leaveOutDocSecrets, listDocSecrets, type DocSecret } from '@/utils/secretControls'
 import { currentNodeVersion, nodeInitialData, nodeMigrate, savedVersion, versionToSave } from '@/services/nodeMigrations'
-import { fixLegacyNodeData } from '@/utils/legacyNodeData'
+import { clearBlankNumbers, fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
 import { freshNodeIds, renameListedNodeIds, renewNodeIds } from '@/utils/renewNodeIds'
@@ -443,7 +443,7 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
     id: doc.flow.id || nanoid(),
     name: doc.flow.name,
     description: doc.flow.description ?? '',
-    nodes: fixLegacyNodeData(nodes, edges, (n) => savedVersionById.get(n.id) ?? 1),
+    nodes: clearBlankNumbers(fixLegacyNodeData(nodes, edges, (n) => savedVersionById.get(n.id) ?? 1), getDef),
     edges,
     createdAt: now,
     updatedAt: now,

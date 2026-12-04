@@ -607,7 +607,7 @@ export class ExecutionEngine {
     }
     // Runtime overrides (E12) on top: a morph or MIDI CC moving a control without touching the store.
     const overrides = getOverrides(node.id)
-    if (overrides) for (const [key, value] of overrides) controlMap.set(key, value)
+    if (overrides) for (const [key, value] of overrides) if (!isBlankNumber(definition, key, value)) controlMap.set(key, value)
 
     // Capability context (SECURITY_MODEL step 2) resolved from the AUTHORITATIVE registry
     // definition — never the node's embedded copy — so a community node can't spoof its

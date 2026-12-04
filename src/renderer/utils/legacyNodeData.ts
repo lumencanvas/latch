@@ -42,3 +42,34 @@ export function fixLegacyNodeData(nodes: Node[], edges: Edge[], savedVersion: (n
   })
   return changed ? out : nodes
 }
+
+/**
+ * A number or slider control saved blank (`''`) holds no number: it loads unset, so the node shows
+ * and runs its default and a scene takes the default. Files and player links from 1.9–1.10.1
+ * blanked the LLM nodes' Max Tokens as if it were a secret. A blank text control stays blank.
+ * Returns the nodes with fixes applied (the same array when nothing changed).
+ */
+export function clearBlankNumbers(
+  nodes: Node[],
+  getDef: (type: string) => { controls?: ReadonlyArray<{ id: string; type: string }> } | undefined,
+): Node[] {
+  let changed = false
+  const out = nodes.map((n) => {
+    const type = nodeTypeOf(n)
+    const controls = type ? getDef(type)?.controls : undefined
+    if (!controls) return n
+    const data = (n.data ?? {}) as Record<string, unknown>
+    let next: Record<string, unknown> | null = null
+    for (const c of controls) {
+      const v = data[c.id]
+      if ((c.type === 'number' || c.type === 'slider') && typeof v === 'string' && v.trim() === '') {
+        next ??= { ...data }
+        delete next[c.id]
+      }
+    }
+    if (!next) return n
+    changed = true
+    return { ...n, data: next }
+  })
+  return changed ? out : nodes
+}
