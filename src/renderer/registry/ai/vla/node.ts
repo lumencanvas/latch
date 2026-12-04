@@ -15,7 +15,7 @@ const definition: NodeDefinition = {
   icon: 'bot',
   platforms: ['web', 'electron'],
   inputs: [
-    { id: 'image', type: 'data', label: 'Image' },
+    { id: 'image', type: 'texture', label: 'Image', description: 'A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.' },
     { id: 'instruction', type: 'string', label: 'Instruction' },
     { id: 'trigger', type: 'trigger', label: 'Run' },
   ],
@@ -43,7 +43,7 @@ const definition: NodeDefinition = {
     overview:
       'Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in. Set Engine to Your endpoint for a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B, Gemma 4, Qwen 3.5).',
     tips: [
-      'Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.',
+      'Wire a Webcam (or any picture) into Image and pulse Run; read the Action output.',
       'Phrase the Instruction to constrain the output, e.g. "Reply with exactly one of: left, right, forward, stop."',
       'Wire Action into an LLM, Switch, or expression node to drive behavior; Done pulses when a result lands.',
       'SmolVLM 256M is fastest; 500M is more capable. Raise Frame Interval on live video to limit cost.',
@@ -93,7 +93,7 @@ export const vlaExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   if (state !== 'not-loaded' && !supported) {
     outputs.set('action', '')
     if (imageInput) {
-      outputs.set('error', 'Unsupported image input. Use Webcam Snapshot or Texture to Data.')
+      outputs.set('error', 'Unsupported image input. Wire a Webcam, Image Loader or another texture.')
     }
   }
   return outputs

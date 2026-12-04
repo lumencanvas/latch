@@ -1354,10 +1354,9 @@ export const gallerySnippets: FlowSnippet[] = [
     category: 'ai',
     persona: 'AI & voice',
     requires: ['camera', 'model'],
-    relatedNodes: ['webcam', 'texture-to-data', 'vla', 'changed', 'monitor', 'bellows-speak', 'text-overlay', 'main-output'],
+    relatedNodes: ['webcam', 'vla', 'changed', 'monitor', 'bellows-speak', 'text-overlay', 'main-output'],
     nodes: [
       node('sn-1', 'webcam', 0, 0),
-      node('sn-2', 'texture-to-data', 320, 0, { continuous: true }),
       node('sn-3', 'vla', 640, 0, { instruction: 'Describe what you see in one short sentence.', maxTokens: 40, interval: 240 }),
       node('sn-4', 'changed', 960, 0),
       node('sn-5', 'monitor', 1280, 220, { label: 'New description' }),
@@ -1367,8 +1366,7 @@ export const gallerySnippets: FlowSnippet[] = [
       node('sn-9', 'main-output', 1280, 460),
     ],
     edges: wires(
-      'sn-1.texture > sn-2.texture',
-      'sn-2.data > sn-3.image',
+      'sn-1.texture > sn-3.image',
       'sn-3.action > sn-4.value',
       'sn-4.changed > sn-5.value',
       'sn-4.result > sn-6.text',

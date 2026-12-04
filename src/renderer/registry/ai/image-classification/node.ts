@@ -13,7 +13,7 @@ const definition: NodeDefinition = {
   icon: 'scan',
   platforms: ['web', 'electron'],
   inputs: [
-    { id: 'image', type: 'data', label: 'Image' },
+    { id: 'image', type: 'texture', label: 'Image', description: 'A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.' },
     { id: 'trigger', type: 'trigger', label: 'Classify' },
   ],
   outputs: [
@@ -76,7 +76,7 @@ export const imageClassificationExecutor: NodeExecutorFn = (ctx: ExecutionContex
   // A present-but-unconvertible image is a node input error (distinct from "no input").
   // Only when the model is loaded — otherwise "model not loaded" takes precedence.
   if (state !== 'not-loaded' && imageInput && !supported) {
-    outputs.set('error', 'Unsupported image input type. Use Webcam Snapshot or Texture to Data node.')
+    outputs.set('error', 'Unsupported image input. Wire a Webcam, Image Loader or another texture.')
   }
   return outputs
 }

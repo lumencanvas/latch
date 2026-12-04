@@ -17,7 +17,7 @@ const definition: NodeDefinition = {
   icon: 'image',
   platforms: ['web', 'electron'],
   inputs: [
-    { id: 'image', type: 'data', label: 'Image' },
+    { id: 'image', type: 'texture', label: 'Image', description: 'A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.' },
     { id: 'trigger', type: 'trigger', label: 'Caption' },
   ],
   outputs: [
@@ -34,7 +34,7 @@ const definition: NodeDefinition = {
   ],
   tags: ['image captioning', 'caption', 'describe', 'vision', 'smolvlm', 'endpoint', 'ollama', 'janus', 'ai'],
   info: {
-    overview: 'Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).',
+    overview: 'Generates a natural language description of an image using a vision-language model. Takes a picture (a Webcam, an image, any texture) and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).',
     tips: [
       'Increase the frame interval when processing live video to reduce CPU and memory usage.',
       'Feed the caption output into Text Generate or Sentiment Analysis for further language processing.',
@@ -81,7 +81,7 @@ export const imageCaptioningExecutor: NodeExecutorFn = (ctx: ExecutionContext) =
   if (state !== 'not-loaded' && !supported) {
     outputs.set('caption', '')
     if (imageInput) {
-      outputs.set('error', 'Unsupported image input type. Use Webcam Snapshot or Texture to Data node.')
+      outputs.set('error', 'Unsupported image input. Wire a Webcam, Image Loader or another texture.')
     }
   }
   return outputs

@@ -6944,10 +6944,10 @@ Converts text into a numeric embedding vector using a transformer model. The res
 
 ### `image-captioning` (Caption Image)
 
-Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
+Generates a natural language description of an image using a vision-language model. Takes a picture (a Webcam, an image, any texture) and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
 
 - Inputs:
-  - `image` data
+  - `image` texture: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.
   - `trigger` trigger
 - Outputs:
   - `caption` string
@@ -6969,7 +6969,7 @@ Generates a natural language description of an image using a vision-language mod
 Classifies images using a Vision Transformer model and returns ranked labels with confidence scores. Outputs the top K predictions along with the highest-scoring label and its score. Useful for sorting, filtering, or reacting to visual content.
 
 - Inputs:
-  - `image` data
+  - `image` texture: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.
   - `trigger` trigger
 - Outputs:
   - `labels` data
@@ -7242,7 +7242,7 @@ Separates a person from the background in a video feed using MediaPipe Selfie Se
 Detects and locates objects in images using a transformer-based model. Returns a list of detected objects with bounding boxes, labels, and confidence scores. The threshold control filters out low-confidence detections.
 
 - Inputs:
-  - `image` data
+  - `image` texture: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.
   - `trigger` trigger
 - Outputs:
   - `objects` data
@@ -7572,7 +7572,7 @@ A stateful, incrementally-built RAG corpus. Pulse Add to store the current Vecto
 Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in. Set Engine to Your endpoint for a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B, Gemma 4, Qwen 3.5).
 
 - Inputs:
-  - `image` data
+  - `image` texture: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.
   - `instruction` string
   - `trigger` trigger
 - Outputs:
@@ -7589,7 +7589,7 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
   - `interval` (number; default `120`; 1 to 600)
   - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu)); used when engine = local): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
-  - Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.
+  - Wire a Webcam (or any picture) into Image and pulse Run; read the Action output.
   - Phrase the Instruction to constrain the output, e.g. "Reply with exactly one of: left, right, forward, stop."
   - Wire Action into an LLM, Switch, or expression node to drive behavior; Done pulses when a result lands.
   - SmolVLM 256M is fastest; 500M is more capable. Raise Frame Interval on live video to limit cost.
