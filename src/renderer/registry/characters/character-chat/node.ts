@@ -138,7 +138,8 @@ const definition: NodeDefinition = {
     { id: 'send', type: 'trigger', label: 'Send', description: 'Sends the message. A reply still being written ends where it is' },
     { id: 'stop', type: 'trigger', label: 'Stop', description: 'Stops the reply; what it had written stays in the conversation' },
     { id: 'reset', type: 'trigger', label: 'Reset', description: 'Starts the conversation over from the greeting' },
-    { id: 'actions', type: 'string', label: 'Actions', description: "Speech Actions' Prompt: the tags the character may use, added to its system prompt" },
+    // Feedback: Speech Actions reads this node's reply, so its Prompt coming back is a loop otherwise.
+    { id: 'actions', type: 'string', label: 'Actions', feedback: true, description: "Speech Actions' Prompt: the tags the character may use, added to its system prompt" },
   ],
   outputs: [
     { id: 'reply', type: 'string', label: 'Reply', description: 'The last whole reply, with its tags' },

@@ -323,8 +323,9 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 - The Voice wire only listens: send the voice to an Audio Output too to hear it.
 - Open and Vowel are outputs: light a mouth LED or drive a shader with them.
 - Works with Alive: its face keeps the mood while Lip Sync moves the mouth. Between words Lip Sync lets go of the mouth, so a Face → Avatar or the Avatar's Expression shows.
+- Text to Speech's system voice can't be heard by the page: wire the text it says into Text, and its Spoken and Speaking, and the mouth shapes each word as the voice reaches it.
 
-**Works well with:** [Avatar](#avatar), [Alive](#alive), [Bellows Speak](./audio.md#bellows-speak), [Bellows Singer](./audio.md#bellows-singer), [Audio Input](./inputs.md#audio-input)
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Bellows Speak](./audio.md#bellows-speak), [Bellows Singer](./audio.md#bellows-singer), [Audio Input](./inputs.md#audio-input), [Text to Speech](./ai.md#text-to-speech), [Speech Actions](#speech-actions)
 
 | Property | Value |
 |----------|-------|
@@ -341,6 +342,9 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 | `object` | `object3d` | Avatar: From an Avatar (or Alive) |
 | `audio` | `audio` | Voice: Speak, Singer, Vocal Keys or Beatbox for an exact mouth; any audio by its level |
 | `strength` | `number` | Strength: Overrides the control, 0–1 |
+| `text` | `string` | Text: What a voice Lip Sync can't hear is saying (the system voice): Speech Actions' Say, or Text to Speech's text. With Spoken and Speaking |
+| `spoken` | `number` | Spoken: Text to Speech's Spoken: each word's mouth as the voice reaches it |
+| `speaking` | `boolean` | Speaking: Text to Speech's Speaking: when its first word starts |
 
 ### Outputs
 
@@ -349,7 +353,7 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 | `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
 | `open` | `number` | Open: How open the mouth is, 0–1 |
 | `vowel` | `string` | Vowel: The strongest mouth shape now: aa, ih, ou, ee, oh, or empty when closed |
-| `source` | `string` | Source: voice (a bellows voice's own mouth), level (read from the sound) or silent |
+| `source` | `string` | Source: voice (a bellows voice's own mouth), level (read from the sound), words (from Text and Spoken) or silent |
 
 ### Controls
 

@@ -151,6 +151,37 @@ describe('lip-sync (Lip Sync)', () => {
     expect(out.get('source')).not.toBe('voice')
   })
 
+  it("follows a voice it can't hear by its words: each word's mouth as Spoken reaches it, closed when it ends", async () => {
+    const av = avatar()
+    const text = 'Hello there, Boxy'
+    const open = () => Math.max(...['aa', 'ih', 'ou', 'ee', 'oh'].map((v) => av.exprs.get(v) ?? 0))
+    const run = (spoken: number, speaking: boolean, n = 1) =>
+      runFrames(spec, Array.from({ length: n }, () => ({ inputs: { object: av.root, text, spoken, speaking }, deltaTime: 1 / 60 })), 'w1')
+
+    let out = (await run(0, false, 3)).at(-1)!
+    expect(out.get('source')).toBe('silent') // the text is in, the voice hasn't started
+    expect(open()).toBe(0)
+
+    out = (await run(0, true, 6)).at(-1)!
+    expect(out.get('source')).toBe('words')
+    expect(open()).toBeGreaterThan(0.05)
+
+    out = (await run(text.indexOf('there'), true, 6)).at(-1)!
+    expect(out.get('source')).toBe('words')
+
+    await run(text.length, false, 1) // the voice ends
+    out = (await run(text.length, false, 60)).at(-1)! // it closes smoothly
+    expect(out.get('source')).toBe('silent')
+    expect(open()).toBe(0)
+  })
+
+  it('without Spoken wired, Text changes nothing (the mouth follows the audio as before)', async () => {
+    const av = avatar()
+    const [out] = await runFrames(spec, [{ inputs: { object: av.root, text: 'Hello there' } }], 'w2')
+    expect(out.get('source')).toBe('silent')
+    expect(av.exprs.size).toBe(0)
+  })
+
   it('stopping disconnects the listener and closes the mouth; a plain model is refused', async () => {
     const av = avatar()
     const mic = audio()

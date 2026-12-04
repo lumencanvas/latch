@@ -13,8 +13,10 @@ import type { ArticulatorFrame } from '@hackbuild/lipsync/articulatory'
  * Lip Sync (parity plan 6.4): an avatar's mouth moves with a sound. From a bellows voice (Speak,
  * Singer, Vocal Keys, Beatbox) it follows the jaw, lips and tongue the voice is actually sounding,
  * by `@hackbuild/lipsync`'s articulatory map; from any other audio (a microphone, a file, a TTS
- * voice) it reads the level and the vowel colour of the sound. It writes the five VRM mouth shapes
- * (aa, ih, ou, ee, oh), which every avatar has or maps.
+ * voice) it reads the level and the vowel colour of the sound. A voice it can't hear (the system
+ * voice speaks outside the page) it follows by its words: Text, and Text to Speech's Spoken and
+ * Speaking, shape each word from its spelling as the voice reaches it (1.11.0 D). It writes the five
+ * VRM mouth shapes (aa, ih, ou, ee, oh), which every avatar has or maps.
  */
 
 interface LipLib {
@@ -55,6 +57,33 @@ interface LipState {
   spectrum: Uint8Array<ArrayBuffer>
   /** Writing the mouth: between words it closes it once and lets go (a camera mouth or an expression shows). */
   speaking: boolean
+  /** Following a voice by its words: the text, where each word starts, the next one to say. */
+  words: { text: string; starts: number[]; words: string[]; next: number; voiced: boolean } | null
+}
+
+/**
+ * Words mode: each word goes on the timeline as the voice reaches it (its mouth from its spelling,
+ * its length from its letters, until the next word). The voice starting over, or a new text, begins
+ * again from the word it's at; the voice ending closes the mouth.
+ */
+function followWords(st: LipState, text: string, spoken: number, voiced: boolean): void {
+  let w = st.words
+  if (!w || w.text !== text) {
+    if (w?.voiced) st.lip.stop()
+    const found = [...text.matchAll(/\S+/g)]
+    w = st.words = { text, starts: found.map((m) => m.index ?? 0), words: found.map((m) => m[0]), next: 0, voiced: false }
+  }
+  if (voiced && !w.voiced) {
+    st.lip.stop()
+    w.next = 0
+    while (w.next + 1 < w.starts.length && w.starts[w.next + 1] <= spoken) w.next++
+    if (w.next < w.words.length) st.lip.push({ type: 'word', time: st.t, text: w.words[w.next++] })
+  } else if (voiced) {
+    while (w.next < w.starts.length && w.starts[w.next] <= spoken) st.lip.push({ type: 'word', time: st.t, text: w.words[w.next++] })
+  } else if (w.voiced) {
+    st.lip.push({ type: 'end', time: st.t })
+  }
+  w.voiced = voiced
 }
 
 function closeMouth(avatar: Avatar | null): void {
@@ -105,12 +134,20 @@ const definition: NodeDefinition = {
     { id: 'object', type: 'object3d', label: 'Avatar', description: 'From an Avatar (or Alive)' },
     { id: 'audio', type: 'audio', label: 'Voice', description: 'Speak, Singer, Vocal Keys or Beatbox for an exact mouth; any audio by its level' },
     { id: 'strength', type: 'number', label: 'Strength', description: 'Overrides the control, 0–1' },
+    {
+      id: 'text',
+      type: 'string',
+      label: 'Text',
+      description: "What a voice Lip Sync can't hear is saying (the system voice): Speech Actions' Say, or Text to Speech's text. With Spoken and Speaking",
+    },
+    { id: 'spoken', type: 'number', label: 'Spoken', description: "Text to Speech's Spoken: each word's mouth as the voice reaches it" },
+    { id: 'speaking', type: 'boolean', label: 'Speaking', description: "Text to Speech's Speaking: when its first word starts" },
   ],
   outputs: [
     { id: 'object', type: 'object3d', label: 'Avatar', description: 'The same avatar: on to Scene 3D' },
     { id: 'open', type: 'number', label: 'Open', description: 'How open the mouth is, 0–1' },
     { id: 'vowel', type: 'string', label: 'Vowel', description: 'The strongest mouth shape now: aa, ih, ou, ee, oh, or empty when closed' },
-    { id: 'source', type: 'string', label: 'Source', description: 'voice (a bellows voice\'s own mouth), level (read from the sound) or silent' },
+    { id: 'source', type: 'string', label: 'Source', description: 'voice (a bellows voice\'s own mouth), level (read from the sound), words (from Text and Spoken) or silent' },
   ],
   controls: [
     { id: 'strength', type: 'slider', label: 'Strength', default: 1, description: 'How far the mouth moves', props: { min: 0, max: 1, step: 0.01 } },
@@ -129,8 +166,9 @@ const definition: NodeDefinition = {
       'The Voice wire only listens: send the voice to an Audio Output too to hear it.',
       'Open and Vowel are outputs: light a mouth LED or drive a shader with them.',
       'Works with Alive: its face keeps the mood while Lip Sync moves the mouth. Between words Lip Sync lets go of the mouth, so a Face → Avatar or the Avatar\'s Expression shows.',
+      "Text to Speech's system voice can't be heard by the page: wire the text it says into Text, and its Spoken and Speaking, and the mouth shapes each word as the voice reaches it.",
     ],
-    pairsWith: ['avatar', 'avatar-presence', 'bellows-speak', 'bellows-singer', 'audio-input'],
+    pairsWith: ['avatar', 'avatar-presence', 'bellows-speak', 'bellows-singer', 'audio-input', 'text-to-speech', 'speech-actions'],
   },
 }
 
@@ -147,7 +185,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   let st = lipStates.get(ctx.nodeId)
   if (!st) {
-    st = { avatar: null, lip: new l.LipSync(), t: 0, audio: null, analyser: null, wave: new Float32Array(FFT), spectrum: new Uint8Array(FFT / 2), speaking: false }
+    st = { avatar: null, lip: new l.LipSync(), t: 0, audio: null, analyser: null, wave: new Float32Array(FFT), spectrum: new Uint8Array(FFT / 2), speaking: false, words: null }
     lipStates.set(ctx.nodeId, st)
   }
   const avatar = handle?.avatar ?? null
@@ -178,8 +216,12 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     } else {
       st.lip.setLevel(0)
     }
+    if (ctx.inputs.has('spoken')) {
+      const spoken = Math.max(0, ctx.num('spoken'))
+      followWords(st, ctx.str('text'), spoken, ctx.inputs.has('speaking') ? ctx.level('speaking') : spoken > 0)
+    }
     frame = st.lip.update(st.t, dt)
-    out.set('source', frame.source === 'silent' ? 'silent' : 'level')
+    out.set('source', frame.source === 'silent' ? 'silent' : frame.source === 'timeline' ? 'words' : 'level')
   }
 
   const strength = Math.min(1, Math.max(0, ctx.num('strength', 1)))

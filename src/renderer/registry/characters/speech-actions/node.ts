@@ -118,8 +118,15 @@ const definition: NodeDefinition = {
       feedback: true,
       description: "From Text to Speech's Spoken: each cue fires as the voice reaches it. Without it, cues fire as the text arrives",
     },
-    { id: 'expressions', type: 'array', label: 'Expressions', description: "The Avatar's Expressions: the moods it can show. Without them: happy, sad, angry, relaxed and surprised" },
-    { id: 'clips', type: 'array', label: 'Clips', description: "The Avatar's or Motion's Clips: its gestures and postures" },
+    // Feedback: Mood may drive the Avatar these come from, and Gesture the Motion (a loop otherwise).
+    {
+      id: 'expressions',
+      type: 'array',
+      label: 'Expressions',
+      feedback: true,
+      description: "The Avatar's Expressions: the moods it can show. Without them: happy, sad, angry, relaxed and surprised",
+    },
+    { id: 'clips', type: 'array', label: 'Clips', feedback: true, description: "The Avatar's or Motion's Clips: its gestures and postures" },
   ],
   outputs: [
     { id: 'say', type: 'string', label: 'Say', description: "The reply without its tags: to Text to Speech's Text" },

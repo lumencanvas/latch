@@ -95,6 +95,27 @@ describe('feedback inputs', () => {
   })
 })
 
+describe('the character loops, with the real nodes', () => {
+  it('Speech Actions reads the Avatar and Motion it drives, and Character Chat the Speech Actions it feeds', () => {
+    setActivePinia(createPinia())
+    const nodes = useNodesStore()
+    for (const d of allNodes) if (!nodes.getDefinition(d.id)) nodes.register(d)
+    const types: Record<string, string> = { av: 'avatar', mo: 'avatar-motion', sa: 'speech-actions', cc: 'character-chat' }
+    const graph = Object.entries(types).map(([id, t]) => node(id, t))
+    const wires = [
+      edge('av', 'object', 'mo', 'object'),
+      edge('cc', 'text', 'sa', 'text'),
+      edge('sa', 'prompt', 'cc', 'actions'),
+      edge('av', 'expressions', 'sa', 'expressions'),
+      edge('sa', 'mood', 'av', 'expression'),
+      edge('mo', 'clips', 'sa', 'clips'),
+      edge('sa', 'gesture', 'mo', 'clip'),
+    ]
+    const isFeedback = (e: Edge) => !!nodes.getDefinition(types[e.target])!.inputs.find((p) => p.id === e.targetHandle)?.feedback
+    expect(topologicalSort(graph, wires, isFeedback)).toEqual(['cc', 'sa', 'av', 'mo'])
+  })
+})
+
 describe('barge-in, with the real nodes', () => {
   it("Speech to Text's Talking is a feedback input, so the loop the tip describes runs", () => {
     setActivePinia(createPinia())
