@@ -20,6 +20,7 @@ import * as ort from 'onnxruntime-web'
 import { JSEP_FILES, pinOrtWasm, type OrtWasmEnv } from './ortRuntime'
 import { isChatModel } from './textGenFormat'
 import { ModelCache, isJanus, isVlm, loadFailureMessage } from './modelCache'
+import { withSessionKeys } from './sessionKeys'
 import { transformersWeightCache, weightStore, type FileProgress } from './weightCache'
 import { WeightError, sha256Hex } from '@hackbuild/weights'
 import { createVadPool, SILERO } from './sileroVad'
@@ -226,7 +227,7 @@ function respond(response: WorkerResponse): void {
  */
 function janusDevice(device: string | undefined): unknown {
   return device === 'webgpu'
-    ? { prepare_inputs_embeds: 'wasm', language_model: 'webgpu', lm_head: 'webgpu', gen_head: 'webgpu', gen_img_embeds: 'webgpu', image_decode: 'webgpu' }
+    ? withSessionKeys({ prepare_inputs_embeds: 'wasm', language_model: 'webgpu', lm_head: 'webgpu', gen_head: 'webgpu', gen_img_embeds: 'webgpu', image_decode: 'webgpu' })
     : device
 }
 /** Families transformers.js loads as image-text-to-text models (SmolVLM loads as Vision2Seq). */
@@ -308,7 +309,9 @@ async function loadModel(msg: LoadModelMessage, emit: (p: LoadProgress) => void)
 
     // One attempt on one device and precision. A ladder walks several; without one (old callers),
     // the single device/dtype from the options is used.
-    const attempt = async (device: string | undefined, dtype: unknown) => {
+    const attempt = async (device: string | undefined, perFileDtype: unknown) => {
+      // Per-file precisions under their session keys too, or transformers.js fetches files it won't use.
+      const dtype = withSessionKeys(perFileDtype)
       if (isJanus(msg.task, msg.model) || msg.task === 'text-to-image') {
         // Janus-Pro: its processor and a multi-modality model, one copy for drawing (Text to Image),
         // answering and captioning (its own chat format). On the GPU, the input-embedding graph runs
