@@ -22,7 +22,7 @@ import {
 const uiStore = useUIStore()
 const flowsStore = useFlowsStore()
 const nodesStore = useNodesStore()
-const { recordParamEdit } = useFlowHistory()
+const { recordParamEdit, withHistory } = useFlowHistory()
 
 const dialogRef = ref<HTMLElement | null>(null)
 const { onKeydown } = useDialogA11y({
@@ -215,15 +215,17 @@ function dropChain(spec: NodeChainSpec) {
   const step = (flowsStore.activeFlow?.nodes.length ?? 0) % 6
   const base = { x: 320 + step * 32, y: 180 + step * 32 }
   const idMap = new Map<string, string>()
-  spec.nodes.forEach((n, i) => {
-    const node = flowsStore.addNode(n.nodeType, { x: base.x + i * 280, y: base.y + i * 48 }, n.data)
-    if (node) idMap.set(n.key, node.id)
+  withHistory(spec.nodes.length === 1 ? 'Add device node' : 'Add BLE nodes', () => {
+    spec.nodes.forEach((n, i) => {
+      const node = flowsStore.addNode(n.nodeType, { x: base.x + i * 280, y: base.y + i * 48 }, n.data)
+      if (node) idMap.set(n.key, node.id)
+    })
+    for (const e of spec.edges) {
+      const s = idMap.get(e.from)
+      const t = idMap.get(e.to)
+      if (s && t) flowsStore.addEdge(s, e.fromPort, t, e.toPort)
+    }
   })
-  for (const e of spec.edges) {
-    const s = idMap.get(e.from)
-    const t = idMap.get(e.to)
-    if (s && t) flowsStore.addEdge(s, e.fromPort, t, e.toPort)
-  }
   const ids = Array.from(idMap.values())
   if (ids.length > 0) uiStore.selectNodes(ids)
   uiStore.notify(

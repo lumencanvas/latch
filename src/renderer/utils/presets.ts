@@ -10,7 +10,7 @@
  * imported file must not be a way to slip code past the import trust check.
  */
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
-import { CODE_NODE_TYPES, isCodeNodeType } from '@/services/security/flowTrust'
+import { codeKeyOf } from '@/services/security/flowTrust'
 import { isSecretControl } from '@/utils/secretControls'
 
 export interface NodePreset {
@@ -33,7 +33,7 @@ export interface Scene {
 export function isPresettable(c: Pick<ControlDefinition, 'id' | 'type' | 'props'>, nodeType: string | undefined): boolean {
   // Secrets (tokens, passwords) stay on the node: a preset or scene is shared and exported freely.
   if (c.type === 'code' || c.id.startsWith('_') || isSecretControl(c)) return false
-  return !(nodeType && isCodeNodeType(nodeType) && CODE_NODE_TYPES[nodeType].codeKey === c.id)
+  return !(nodeType && codeKeyOf(nodeType) === c.id)
 }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)

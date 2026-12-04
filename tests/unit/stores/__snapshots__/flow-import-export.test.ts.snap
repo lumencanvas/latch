@@ -1,0 +1,3002 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`exporting > a flow alone, a flow with its subflows, the active flow, a missing flow > active, alone 1`] = `
+"{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "n1",
+    "name": "Plain",
+    "kind": "main",
+    "nodes": [
+      {
+        "id": "n2",
+        "type": "slider",
+        "version": 1,
+        "controls": {}
+      }
+    ],
+    "edges": []
+  },
+  "layout": {
+    "nodes": {
+      "n2": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  }
+}"
+`;
+
+exports[`exporting > a flow alone, a flow with its subflows, the active flow, a missing flow > with subflows 1`] = `
+"{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "activeFlowId": "MAIN",
+  "exportedFlows": [
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "MAIN",
+        "name": "Show",
+        "kind": "main",
+        "nodes": [
+          {
+            "id": "fn",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { out: 1 }"
+            }
+          },
+          {
+            "id": "gh",
+            "type": "made-up-node",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "http",
+            "type": "http-request",
+            "version": 1,
+            "controls": {
+              "password": "x",
+              "url": "https://user:pw@example.com/?api_key=abc"
+            }
+          },
+          {
+            "id": "in",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "SUB"
+            }
+          },
+          {
+            "id": "sl",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.25
+            }
+          },
+          {
+            "id": "ws",
+            "type": "bellows-workstation",
+            "version": 2,
+            "controls": {
+              "_dynamicInputs": [
+                {
+                  "id": "level_t1",
+                  "label": "Drums Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t2",
+                  "label": "Bass Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t3",
+                  "label": "Chords Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t4",
+                  "label": "Lead Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t5",
+                  "label": "Arpeggio Level",
+                  "type": "number"
+                }
+              ],
+              "tracks": [
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t1",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.2,
+                  "role": "drums",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t2",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0,
+                  "role": "bass",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t3",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.35,
+                  "role": "chords",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t4",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.35,
+                  "role": "lead",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t5",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.2,
+                  "role": "arp",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "sl:value",
+            "to": "in:p1"
+          },
+          {
+            "id": "e2",
+            "from": "gh:out",
+            "to": "sl:min"
+          }
+        ]
+      },
+      "layout": {
+        "nodes": {
+          "fn": {
+            "x": 0,
+            "y": 0
+          },
+          "gh": {
+            "x": 0,
+            "y": 0
+          },
+          "http": {
+            "x": 0,
+            "y": 0
+          },
+          "in": {
+            "x": 0,
+            "y": 0
+          },
+          "sl": {
+            "x": 0,
+            "y": 0
+          },
+          "ws": {
+            "x": 0,
+            "y": 0
+          }
+        }
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "SUB",
+        "name": "Gain stage",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "si",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portId": "p1",
+              "portName": "Gain",
+              "portType": "number"
+            }
+          },
+          {
+            "id": "sm",
+            "type": "multiply",
+            "version": 1,
+            "controls": {
+              "b": 3
+            }
+          },
+          {
+            "id": "so",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portId": "p2",
+              "portName": "Out"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "se1",
+            "from": "si:value",
+            "to": "sm:a"
+          },
+          {
+            "id": "se2",
+            "from": "sm:result",
+            "to": "so:value"
+          }
+        ],
+        "ports": {
+          "inputs": [],
+          "outputs": []
+        }
+      },
+      "layout": {
+        "nodes": {
+          "si": {
+            "x": 50,
+            "y": 50
+          },
+          "sm": {
+            "x": 200,
+            "y": 50
+          },
+          "so": {
+            "x": 400,
+            "y": 50
+          }
+        }
+      }
+    }
+  ]
+}"
+`;
+
+exports[`exporting > downloads: one flow by its name, all flows by date > all flows 1`] = `
+"{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "activeFlowId": "n1",
+  "exportedFlows": [
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "MAIN",
+        "name": "Show",
+        "kind": "main",
+        "nodes": [
+          {
+            "id": "fn",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { out: 1 }"
+            }
+          },
+          {
+            "id": "gh",
+            "type": "made-up-node",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "http",
+            "type": "http-request",
+            "version": 1,
+            "controls": {
+              "password": "",
+              "url": "https://example.com/?api_key="
+            }
+          },
+          {
+            "id": "in",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "SUB"
+            }
+          },
+          {
+            "id": "sl",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.25
+            }
+          },
+          {
+            "id": "ws",
+            "type": "bellows-workstation",
+            "version": 2,
+            "controls": {
+              "_dynamicInputs": [
+                {
+                  "id": "level_t1",
+                  "label": "Drums Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t2",
+                  "label": "Bass Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t3",
+                  "label": "Chords Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t4",
+                  "label": "Lead Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t5",
+                  "label": "Arpeggio Level",
+                  "type": "number"
+                }
+              ],
+              "tracks": [
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t1",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.2,
+                  "role": "drums",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t2",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0,
+                  "role": "bass",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t3",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.35,
+                  "role": "chords",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t4",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.35,
+                  "role": "lead",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t5",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.2,
+                  "role": "arp",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "sl:value",
+            "to": "in:p1"
+          },
+          {
+            "id": "e2",
+            "from": "gh:out",
+            "to": "sl:min"
+          }
+        ]
+      },
+      "layout": {
+        "nodes": {
+          "fn": {
+            "x": 0,
+            "y": 0
+          },
+          "gh": {
+            "x": 0,
+            "y": 0
+          },
+          "http": {
+            "x": 0,
+            "y": 0
+          },
+          "in": {
+            "x": 0,
+            "y": 0
+          },
+          "sl": {
+            "x": 0,
+            "y": 0
+          },
+          "ws": {
+            "x": 0,
+            "y": 0
+          }
+        }
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "SUB",
+        "name": "Gain stage",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "si",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portId": "p1",
+              "portName": "Gain",
+              "portType": "number"
+            }
+          },
+          {
+            "id": "sm",
+            "type": "multiply",
+            "version": 1,
+            "controls": {
+              "b": 3
+            }
+          },
+          {
+            "id": "so",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portId": "p2",
+              "portName": "Out"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "se1",
+            "from": "si:value",
+            "to": "sm:a"
+          },
+          {
+            "id": "se2",
+            "from": "sm:result",
+            "to": "so:value"
+          }
+        ],
+        "ports": {
+          "inputs": [],
+          "outputs": []
+        }
+      },
+      "layout": {
+        "nodes": {
+          "si": {
+            "x": 50,
+            "y": 50
+          },
+          "sm": {
+            "x": 200,
+            "y": 50
+          },
+          "so": {
+            "x": 400,
+            "y": 50
+          }
+        }
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "n1",
+        "name": "Plain",
+        "kind": "main",
+        "nodes": [
+          {
+            "id": "n2",
+            "type": "slider",
+            "version": 1,
+            "controls": {}
+          }
+        ],
+        "edges": []
+      },
+      "layout": {
+        "nodes": {
+          "n2": {
+            "x": 0,
+            "y": 0
+          }
+        }
+      }
+    }
+  ]
+}"
+`;
+
+exports[`exporting > secrets: listed, left out, some kept > first kept 1`] = `
+"{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "activeFlowId": "MAIN",
+  "exportedFlows": [
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "MAIN",
+        "name": "Show",
+        "kind": "main",
+        "nodes": [
+          {
+            "id": "fn",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { out: 1 }"
+            }
+          },
+          {
+            "id": "gh",
+            "type": "made-up-node",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "http",
+            "type": "http-request",
+            "version": 1,
+            "controls": {
+              "password": "",
+              "url": "https://user:pw@example.com/?api_key=abc"
+            }
+          },
+          {
+            "id": "in",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "SUB"
+            }
+          },
+          {
+            "id": "sl",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.25
+            }
+          },
+          {
+            "id": "ws",
+            "type": "bellows-workstation",
+            "version": 2,
+            "controls": {
+              "_dynamicInputs": [
+                {
+                  "id": "level_t1",
+                  "label": "Drums Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t2",
+                  "label": "Bass Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t3",
+                  "label": "Chords Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t4",
+                  "label": "Lead Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t5",
+                  "label": "Arpeggio Level",
+                  "type": "number"
+                }
+              ],
+              "tracks": [
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t1",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.2,
+                  "role": "drums",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t2",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0,
+                  "role": "bass",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t3",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.35,
+                  "role": "chords",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t4",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.35,
+                  "role": "lead",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t5",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.2,
+                  "role": "arp",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "sl:value",
+            "to": "in:p1"
+          },
+          {
+            "id": "e2",
+            "from": "gh:out",
+            "to": "sl:min"
+          }
+        ]
+      },
+      "layout": {
+        "nodes": {
+          "fn": {
+            "x": 0,
+            "y": 0
+          },
+          "gh": {
+            "x": 0,
+            "y": 0
+          },
+          "http": {
+            "x": 0,
+            "y": 0
+          },
+          "in": {
+            "x": 0,
+            "y": 0
+          },
+          "sl": {
+            "x": 0,
+            "y": 0
+          },
+          "ws": {
+            "x": 0,
+            "y": 0
+          }
+        }
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "SUB",
+        "name": "Gain stage",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "si",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portId": "p1",
+              "portName": "Gain",
+              "portType": "number"
+            }
+          },
+          {
+            "id": "sm",
+            "type": "multiply",
+            "version": 1,
+            "controls": {
+              "b": 3
+            }
+          },
+          {
+            "id": "so",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portId": "p2",
+              "portName": "Out"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "se1",
+            "from": "si:value",
+            "to": "sm:a"
+          },
+          {
+            "id": "se2",
+            "from": "sm:result",
+            "to": "so:value"
+          }
+        ],
+        "ports": {
+          "inputs": [],
+          "outputs": []
+        }
+      },
+      "layout": {
+        "nodes": {
+          "si": {
+            "x": 50,
+            "y": 50
+          },
+          "sm": {
+            "x": 200,
+            "y": 50
+          },
+          "so": {
+            "x": 400,
+            "y": 50
+          }
+        }
+      }
+    }
+  ]
+}"
+`;
+
+exports[`exporting > secrets: listed, left out, some kept > left out 1`] = `
+"{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "activeFlowId": "MAIN",
+  "exportedFlows": [
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "MAIN",
+        "name": "Show",
+        "kind": "main",
+        "nodes": [
+          {
+            "id": "fn",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { out: 1 }"
+            }
+          },
+          {
+            "id": "gh",
+            "type": "made-up-node",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "http",
+            "type": "http-request",
+            "version": 1,
+            "controls": {
+              "password": "",
+              "url": "https://example.com/?api_key="
+            }
+          },
+          {
+            "id": "in",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "SUB"
+            }
+          },
+          {
+            "id": "sl",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.25
+            }
+          },
+          {
+            "id": "ws",
+            "type": "bellows-workstation",
+            "version": 2,
+            "controls": {
+              "_dynamicInputs": [
+                {
+                  "id": "level_t1",
+                  "label": "Drums Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t2",
+                  "label": "Bass Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t3",
+                  "label": "Chords Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t4",
+                  "label": "Lead Level",
+                  "type": "number"
+                },
+                {
+                  "id": "level_t5",
+                  "label": "Arpeggio Level",
+                  "type": "number"
+                }
+              ],
+              "tracks": [
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t1",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.2,
+                  "role": "drums",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t2",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0,
+                  "role": "bass",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t3",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.35,
+                  "role": "chords",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t4",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.35,
+                  "role": "lead",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                },
+                {
+                  "delay": 0,
+                  "density": 1,
+                  "hits": 0,
+                  "id": "t5",
+                  "level": 1,
+                  "macros": {},
+                  "mute": false,
+                  "octave": 0,
+                  "pan": 0,
+                  "reverb": 0.2,
+                  "role": "arp",
+                  "rot": 0,
+                  "solo": false,
+                  "sound": ""
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "sl:value",
+            "to": "in:p1"
+          },
+          {
+            "id": "e2",
+            "from": "gh:out",
+            "to": "sl:min"
+          }
+        ]
+      },
+      "layout": {
+        "nodes": {
+          "fn": {
+            "x": 0,
+            "y": 0
+          },
+          "gh": {
+            "x": 0,
+            "y": 0
+          },
+          "http": {
+            "x": 0,
+            "y": 0
+          },
+          "in": {
+            "x": 0,
+            "y": 0
+          },
+          "sl": {
+            "x": 0,
+            "y": 0
+          },
+          "ws": {
+            "x": 0,
+            "y": 0
+          }
+        }
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "SUB",
+        "name": "Gain stage",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "si",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portId": "p1",
+              "portName": "Gain",
+              "portType": "number"
+            }
+          },
+          {
+            "id": "sm",
+            "type": "multiply",
+            "version": 1,
+            "controls": {
+              "b": 3
+            }
+          },
+          {
+            "id": "so",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portId": "p2",
+              "portName": "Out"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "se1",
+            "from": "si:value",
+            "to": "sm:a"
+          },
+          {
+            "id": "se2",
+            "from": "sm:result",
+            "to": "so:value"
+          }
+        ],
+        "ports": {
+          "inputs": [],
+          "outputs": []
+        }
+      },
+      "layout": {
+        "nodes": {
+          "si": {
+            "x": 50,
+            "y": 50
+          },
+          "sm": {
+            "x": 200,
+            "y": 50
+          },
+          "so": {
+            "x": 400,
+            "y": 50
+          }
+        }
+      }
+    }
+  ]
+}"
+`;
+
+exports[`exporting > secrets: listed, left out, some kept > listed 1`] = `
+[
+  {
+    "control": "URL",
+    "flowName": "Show",
+    "key": "["MAIN","node","http","url"]",
+    "kind": "in text",
+    "preview": "https://•••@example.com/?api_key=•••",
+    "where": "HTTP Request",
+  },
+  {
+    "control": "password",
+    "flowName": "Show",
+    "key": "["MAIN","node","http","password"]",
+    "kind": "field",
+    "preview": "•••",
+    "where": "HTTP Request",
+  },
+]
+`;
+
+exports[`importing > a file merged into the library: the report, code disabled, where it lands > library 1`] = `
+{
+  "active": "MAIN",
+  "flows": [
+    {
+      "description": "",
+      "dirty": false,
+      "edges": [],
+      "id": "n1",
+      "isSubflow": false,
+      "name": "Open",
+      "nodes": [],
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "e1",
+          "source": "sl",
+          "sourceHandle": "value",
+          "target": "in",
+          "targetHandle": "p1",
+        },
+        {
+          "id": "e2",
+          "source": "gh",
+          "sourceHandle": "out",
+          "target": "sl",
+          "targetHandle": "min",
+        },
+      ],
+      "id": "MAIN",
+      "isSubflow": false,
+      "name": "Show",
+      "nodes": [
+        {
+          "data": {
+            "label": "Slider",
+            "nodeType": "slider",
+            "value": 0.25,
+          },
+          "id": "sl",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "_codeDisabled": true,
+            "code": "return { out: 1 }",
+            "label": "Function",
+            "nodeType": "function",
+          },
+          "id": "fn",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "function",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [
+              {
+                "id": "level_t1",
+                "label": "Drums Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t2",
+                "label": "Bass Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t3",
+                "label": "Chords Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t4",
+                "label": "Lead Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t5",
+                "label": "Arpeggio Level",
+                "type": "number",
+              },
+            ],
+            "label": "Bellows Workstation",
+            "nodeType": "bellows-workstation",
+            "tracks": [
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t1",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "drums",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t2",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0,
+                "role": "bass",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t3",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "chords",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t4",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "lead",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t5",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "arp",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+            ],
+          },
+          "id": "ws",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [],
+            "_dynamicOutputs": [
+              {
+                "id": "out",
+                "label": "out",
+                "type": "any",
+              },
+            ],
+            "_savedVersion": 1,
+            "_unknownType": true,
+            "label": "Unknown: made-up-node",
+            "nodeType": "made-up-node",
+          },
+          "id": "gh",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow",
+            "nodeType": "subflow",
+            "subflowId": "SUB",
+          },
+          "id": "in",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "HTTP Request",
+            "nodeType": "http-request",
+            "password": "x",
+            "url": "https://user:pw@example.com/?api_key=abc",
+          },
+          "id": "http",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+      ],
+      "open": true,
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "se1",
+          "source": "si",
+          "sourceHandle": "value",
+          "target": "sm",
+          "targetHandle": "a",
+        },
+        {
+          "id": "se2",
+          "source": "sm",
+          "sourceHandle": "result",
+          "target": "so",
+          "targetHandle": "value",
+        },
+      ],
+      "id": "SUB",
+      "isSubflow": true,
+      "name": "Gain stage",
+      "nodes": [
+        {
+          "data": {
+            "label": "Subflow Input",
+            "nodeType": "subflow-input",
+            "portId": "p1",
+            "portName": "Gain",
+            "portType": "number",
+          },
+          "id": "si",
+          "position": {
+            "x": 50,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "b": 3,
+            "label": "Multiply",
+            "nodeType": "multiply",
+          },
+          "id": "sm",
+          "position": {
+            "x": 200,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow Output",
+            "nodeType": "subflow-output",
+            "portId": "p2",
+            "portName": "Out",
+          },
+          "id": "so",
+          "position": {
+            "x": 400,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+      ],
+      "open": true,
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+  ],
+}
+`;
+
+exports[`importing > a file merged into the library: the report, code disabled, where it lands > report 1`] = `
+{
+  "count": 2,
+  "disabledCode": 1,
+  "droppedEdges": 1,
+  "flowIds": [
+    "MAIN",
+    "SUB",
+  ],
+  "message": "Imported 2 flows (9 nodes), migrated 1 node, 1 unknown node kept as a placeholder, dropped 1 dangling edge, 1 code node disabled until you enable it",
+  "migrated": 1,
+  "success": true,
+  "unknownNodes": 1,
+}
+`;
+
+exports[`importing > one flow (importFlow): a fresh flow id, active, code disabled unless trusted; null when refused > library 1`] = `
+{
+  "active": "n2",
+  "flows": [
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "e1",
+          "source": "sl",
+          "sourceHandle": "value",
+          "target": "in",
+          "targetHandle": "p1",
+        },
+        {
+          "id": "e2",
+          "source": "gh",
+          "sourceHandle": "out",
+          "target": "sl",
+          "targetHandle": "min",
+        },
+      ],
+      "id": "n1",
+      "isSubflow": false,
+      "name": "Show",
+      "nodes": [
+        {
+          "data": {
+            "label": "Slider",
+            "nodeType": "slider",
+            "value": 0.25,
+          },
+          "id": "sl",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "_codeDisabled": true,
+            "code": "return { out: 1 }",
+            "label": "Function",
+            "nodeType": "function",
+          },
+          "id": "fn",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "function",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [
+              {
+                "id": "level_t1",
+                "label": "Drums Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t2",
+                "label": "Bass Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t3",
+                "label": "Chords Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t4",
+                "label": "Lead Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t5",
+                "label": "Arpeggio Level",
+                "type": "number",
+              },
+            ],
+            "label": "Bellows Workstation",
+            "nodeType": "bellows-workstation",
+            "tracks": [
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t1",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "drums",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t2",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0,
+                "role": "bass",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t3",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "chords",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t4",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "lead",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t5",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "arp",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+            ],
+          },
+          "id": "ws",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [],
+            "_dynamicOutputs": [
+              {
+                "id": "out",
+                "label": "out",
+                "type": "any",
+              },
+            ],
+            "_savedVersion": 1,
+            "_unknownType": true,
+            "label": "Unknown: made-up-node",
+            "nodeType": "made-up-node",
+          },
+          "id": "gh",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow",
+            "nodeType": "subflow",
+            "subflowId": "SUB",
+          },
+          "id": "in",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "HTTP Request",
+            "nodeType": "http-request",
+            "password": "x",
+            "url": "https://user:pw@example.com/?api_key=abc",
+          },
+          "id": "http",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+      ],
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "n9",
+          "source": "n3",
+          "sourceHandle": "value",
+          "target": "n7",
+          "targetHandle": "p1",
+        },
+        {
+          "id": "n10",
+          "source": "n6",
+          "sourceHandle": "out",
+          "target": "n3",
+          "targetHandle": "min",
+        },
+      ],
+      "id": "n2",
+      "isSubflow": false,
+      "name": "Show",
+      "nodes": [
+        {
+          "data": {
+            "label": "Slider",
+            "nodeType": "slider",
+            "value": 0.25,
+          },
+          "id": "n3",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "code": "return { out: 1 }",
+            "label": "Function",
+            "nodeType": "function",
+          },
+          "id": "n4",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "function",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [
+              {
+                "id": "level_t1",
+                "label": "Drums Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t2",
+                "label": "Bass Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t3",
+                "label": "Chords Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t4",
+                "label": "Lead Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t5",
+                "label": "Arpeggio Level",
+                "type": "number",
+              },
+            ],
+            "label": "Bellows Workstation",
+            "nodeType": "bellows-workstation",
+            "tracks": [
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t1",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "drums",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t2",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0,
+                "role": "bass",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t3",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "chords",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t4",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "lead",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t5",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "arp",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+            ],
+          },
+          "id": "n5",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [],
+            "_dynamicOutputs": [
+              {
+                "id": "out",
+                "label": "out",
+                "type": "any",
+              },
+            ],
+            "_savedVersion": 1,
+            "_unknownType": true,
+            "label": "Unknown: made-up-node",
+            "nodeType": "made-up-node",
+          },
+          "id": "n6",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow",
+            "nodeType": "subflow",
+            "subflowId": "SUB",
+          },
+          "id": "n7",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "HTTP Request",
+            "nodeType": "http-request",
+            "password": "x",
+            "url": "https://user:pw@example.com/?api_key=abc",
+          },
+          "id": "n8",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+      ],
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+  ],
+}
+`;
+
+exports[`importing > refusals leave the library as it was > reports 1`] = `
+[
+  {
+    "count": 0,
+    "message": "Import failed: Unexpected token 'o', "not json" is not valid JSON",
+    "success": false,
+  },
+  {
+    "count": 0,
+    "message": "Invalid file: not a LATCH flow",
+    "success": false,
+  },
+  {
+    "count": 0,
+    "message": "Invalid file: no flows found",
+    "success": false,
+  },
+  {
+    "count": 0,
+    "message": "Can't import this file: Duplicate node id: sl",
+    "success": false,
+  },
+  {
+    "count": 0,
+    "message": "Can't import this file: it was made by a newer LATCH; update LATCH to open it",
+    "success": false,
+  },
+]
+`;
+
+exports[`importing > replacing the library > library 1`] = `
+{
+  "active": "n1",
+  "flows": [
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "e1",
+          "source": "sl",
+          "sourceHandle": "value",
+          "target": "in",
+          "targetHandle": "p1",
+        },
+        {
+          "id": "e2",
+          "source": "gh",
+          "sourceHandle": "out",
+          "target": "sl",
+          "targetHandle": "min",
+        },
+      ],
+      "id": "MAIN",
+      "isSubflow": false,
+      "name": "Show",
+      "nodes": [
+        {
+          "data": {
+            "label": "Slider",
+            "nodeType": "slider",
+            "value": 0.25,
+          },
+          "id": "sl",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "code": "return { out: 1 }",
+            "label": "Function",
+            "nodeType": "function",
+          },
+          "id": "fn",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "function",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [
+              {
+                "id": "level_t1",
+                "label": "Drums Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t2",
+                "label": "Bass Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t3",
+                "label": "Chords Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t4",
+                "label": "Lead Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t5",
+                "label": "Arpeggio Level",
+                "type": "number",
+              },
+            ],
+            "label": "Bellows Workstation",
+            "nodeType": "bellows-workstation",
+            "tracks": [
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t1",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "drums",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t2",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0,
+                "role": "bass",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t3",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "chords",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t4",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "lead",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t5",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "arp",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+            ],
+          },
+          "id": "ws",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [],
+            "_dynamicOutputs": [
+              {
+                "id": "out",
+                "label": "out",
+                "type": "any",
+              },
+            ],
+            "_savedVersion": 1,
+            "_unknownType": true,
+            "label": "Unknown: made-up-node",
+            "nodeType": "made-up-node",
+          },
+          "id": "gh",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow",
+            "nodeType": "subflow",
+            "subflowId": "SUB",
+          },
+          "id": "in",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "HTTP Request",
+            "nodeType": "http-request",
+            "password": "x",
+            "url": "https://user:pw@example.com/?api_key=abc",
+          },
+          "id": "http",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+      ],
+      "open": true,
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "se1",
+          "source": "si",
+          "sourceHandle": "value",
+          "target": "sm",
+          "targetHandle": "a",
+        },
+        {
+          "id": "se2",
+          "source": "sm",
+          "sourceHandle": "result",
+          "target": "so",
+          "targetHandle": "value",
+        },
+      ],
+      "id": "SUB",
+      "isSubflow": true,
+      "name": "Gain stage",
+      "nodes": [
+        {
+          "data": {
+            "label": "Subflow Input",
+            "nodeType": "subflow-input",
+            "portId": "p1",
+            "portName": "Gain",
+            "portType": "number",
+          },
+          "id": "si",
+          "position": {
+            "x": 50,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "b": 3,
+            "label": "Multiply",
+            "nodeType": "multiply",
+          },
+          "id": "sm",
+          "position": {
+            "x": 200,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow Output",
+            "nodeType": "subflow-output",
+            "portId": "p2",
+            "portName": "Out",
+          },
+          "id": "so",
+          "position": {
+            "x": 400,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+      ],
+      "open": true,
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+  ],
+}
+`;
+
+exports[`importing > replacing the library > report 1`] = `
+{
+  "count": 2,
+  "droppedEdges": 1,
+  "flowIds": [
+    "MAIN",
+    "SUB",
+  ],
+  "message": "Imported 2 flows (9 nodes), migrated 1 node, 1 unknown node kept as a placeholder, dropped 1 dangling edge",
+  "migrated": 1,
+  "success": true,
+  "unknownNodes": 1,
+}
+`;
+
+exports[`importing > the same file again: flows renamed "(imported)", subflow nodes follow, the file's active flow follows > library 1`] = `
+{
+  "active": "n14",
+  "flows": [
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "e1",
+          "source": "sl",
+          "sourceHandle": "value",
+          "target": "in",
+          "targetHandle": "p1",
+        },
+        {
+          "id": "e2",
+          "source": "gh",
+          "sourceHandle": "out",
+          "target": "sl",
+          "targetHandle": "min",
+        },
+      ],
+      "id": "MAIN",
+      "isSubflow": false,
+      "name": "Show",
+      "nodes": [
+        {
+          "data": {
+            "label": "Slider",
+            "nodeType": "slider",
+            "value": 0.25,
+          },
+          "id": "sl",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "code": "return { out: 1 }",
+            "label": "Function",
+            "nodeType": "function",
+          },
+          "id": "fn",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "function",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [
+              {
+                "id": "level_t1",
+                "label": "Drums Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t2",
+                "label": "Bass Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t3",
+                "label": "Chords Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t4",
+                "label": "Lead Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t5",
+                "label": "Arpeggio Level",
+                "type": "number",
+              },
+            ],
+            "label": "Bellows Workstation",
+            "nodeType": "bellows-workstation",
+            "tracks": [
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t1",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "drums",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t2",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0,
+                "role": "bass",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t3",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "chords",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t4",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "lead",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t5",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "arp",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+            ],
+          },
+          "id": "ws",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [],
+            "_dynamicOutputs": [
+              {
+                "id": "out",
+                "label": "out",
+                "type": "any",
+              },
+            ],
+            "_savedVersion": 1,
+            "_unknownType": true,
+            "label": "Unknown: made-up-node",
+            "nodeType": "made-up-node",
+          },
+          "id": "gh",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow",
+            "nodeType": "subflow",
+            "subflowId": "SUB",
+          },
+          "id": "in",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "HTTP Request",
+            "nodeType": "http-request",
+            "password": "x",
+            "url": "https://user:pw@example.com/?api_key=abc",
+          },
+          "id": "http",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+      ],
+      "open": true,
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "se1",
+          "source": "si",
+          "sourceHandle": "value",
+          "target": "sm",
+          "targetHandle": "a",
+        },
+        {
+          "id": "se2",
+          "source": "sm",
+          "sourceHandle": "result",
+          "target": "so",
+          "targetHandle": "value",
+        },
+      ],
+      "id": "SUB",
+      "isSubflow": true,
+      "name": "Gain stage",
+      "nodes": [
+        {
+          "data": {
+            "label": "Subflow Input",
+            "nodeType": "subflow-input",
+            "portId": "p1",
+            "portName": "Gain",
+            "portType": "number",
+          },
+          "id": "si",
+          "position": {
+            "x": 50,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "b": 3,
+            "label": "Multiply",
+            "nodeType": "multiply",
+          },
+          "id": "sm",
+          "position": {
+            "x": 200,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow Output",
+            "nodeType": "subflow-output",
+            "portId": "p2",
+            "portName": "Out",
+          },
+          "id": "so",
+          "position": {
+            "x": 400,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+      ],
+      "open": true,
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "n10",
+          "source": "n1",
+          "sourceHandle": "value",
+          "target": "n5",
+          "targetHandle": "p1",
+        },
+        {
+          "id": "n11",
+          "source": "n4",
+          "sourceHandle": "out",
+          "target": "n1",
+          "targetHandle": "min",
+        },
+      ],
+      "id": "n14",
+      "isSubflow": false,
+      "name": "Show (imported)",
+      "nodes": [
+        {
+          "data": {
+            "label": "Slider",
+            "nodeType": "slider",
+            "value": 0.25,
+          },
+          "id": "n1",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "code": "return { out: 1 }",
+            "label": "Function",
+            "nodeType": "function",
+          },
+          "id": "n2",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "function",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [
+              {
+                "id": "level_t1",
+                "label": "Drums Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t2",
+                "label": "Bass Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t3",
+                "label": "Chords Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t4",
+                "label": "Lead Level",
+                "type": "number",
+              },
+              {
+                "id": "level_t5",
+                "label": "Arpeggio Level",
+                "type": "number",
+              },
+            ],
+            "label": "Bellows Workstation",
+            "nodeType": "bellows-workstation",
+            "tracks": [
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t1",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "drums",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t2",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0,
+                "role": "bass",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t3",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "chords",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t4",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.35,
+                "role": "lead",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+              {
+                "delay": 0,
+                "density": 1,
+                "hits": 0,
+                "id": "t5",
+                "level": 1,
+                "macros": {},
+                "mute": false,
+                "octave": 0,
+                "pan": 0,
+                "reverb": 0.2,
+                "role": "arp",
+                "rot": 0,
+                "solo": false,
+                "sound": "",
+              },
+            ],
+          },
+          "id": "n3",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "_dynamicInputs": [],
+            "_dynamicOutputs": [
+              {
+                "id": "out",
+                "label": "out",
+                "type": "any",
+              },
+            ],
+            "_savedVersion": 1,
+            "_unknownType": true,
+            "label": "Unknown: made-up-node",
+            "nodeType": "made-up-node",
+          },
+          "id": "n4",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow",
+            "nodeType": "subflow",
+            "subflowId": "n15",
+          },
+          "id": "n5",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "HTTP Request",
+            "nodeType": "http-request",
+            "password": "x",
+            "url": "https://user:pw@example.com/?api_key=abc",
+          },
+          "id": "n6",
+          "position": {
+            "x": 0,
+            "y": 0,
+          },
+          "type": "custom",
+        },
+      ],
+      "open": true,
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+    {
+      "description": "",
+      "dirty": true,
+      "edges": [
+        {
+          "id": "n12",
+          "source": "n7",
+          "sourceHandle": "value",
+          "target": "n8",
+          "targetHandle": "a",
+        },
+        {
+          "id": "n13",
+          "source": "n8",
+          "sourceHandle": "result",
+          "target": "n9",
+          "targetHandle": "value",
+        },
+      ],
+      "id": "n15",
+      "isSubflow": true,
+      "name": "Gain stage (imported)",
+      "nodes": [
+        {
+          "data": {
+            "label": "Subflow Input",
+            "nodeType": "subflow-input",
+            "portId": "p1",
+            "portName": "Gain",
+            "portType": "number",
+          },
+          "id": "n7",
+          "position": {
+            "x": 50,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "b": 3,
+            "label": "Multiply",
+            "nodeType": "multiply",
+          },
+          "id": "n8",
+          "position": {
+            "x": 200,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+        {
+          "data": {
+            "label": "Subflow Output",
+            "nodeType": "subflow-output",
+            "portId": "p2",
+            "portName": "Out",
+          },
+          "id": "n9",
+          "position": {
+            "x": 400,
+            "y": 50,
+          },
+          "type": "custom",
+        },
+      ],
+      "open": true,
+      "subflowInputs": [],
+      "subflowOutputs": [],
+    },
+  ],
+}
+`;
+
+exports[`importing > the same file again: flows renamed "(imported)", subflow nodes follow, the file's active flow follows > report 1`] = `
+{
+  "count": 2,
+  "droppedEdges": 1,
+  "flowIds": [
+    "n14",
+    "n15",
+  ],
+  "message": "Imported 2 flows (9 nodes), migrated 1 node, 1 unknown node kept as a placeholder, dropped 1 dangling edge",
+  "migrated": 1,
+  "success": true,
+  "unknownNodes": 1,
+}
+`;
+
+exports[`importing > whyNotImportable > newer 1`] = `"it was made by a newer LATCH; update LATCH to open it"`;
+
+exports[`the file picker > imports the picked file through the trust prompt > report 1`] = `
+{
+  "count": 2,
+  "droppedEdges": 1,
+  "flowIds": [
+    "MAIN",
+    "SUB",
+  ],
+  "message": "Imported 2 flows (9 nodes), migrated 1 node, 1 unknown node kept as a placeholder, dropped 1 dangling edge",
+  "migrated": 1,
+  "success": true,
+  "unknownNodes": 1,
+}
+`;
+
+exports[`the sample flow > replaces the library with it, everything to be saved; false when missing or offline > loaded 1`] = `
+{
+  "active": "H1LtzHlbzBSFBybz49qZz",
+  "dirty": true,
+  "names": [
+    "Starter Flow",
+  ],
+  "nodes": [
+    19,
+  ],
+}
+`;
+
+exports[`the trust prompt > refuses a broken file before asking > report 1`] = `
+{
+  "count": 0,
+  "message": "Can't import this file: it was made by a newer LATCH; update LATCH to open it",
+  "success": false,
+}
+`;

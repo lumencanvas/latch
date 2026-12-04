@@ -1,15 +1,17 @@
 import type { Node, Edge } from '@vue-flow/core'
-import { takePress } from './nodePresses'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
-import { risingEdge, isHigh } from './trigger'
+import { createExecutionContext, type NodeExecutorFn } from './context'
+import { buildGraphIndex, readNodeInputs } from './graphIndex'
+import { PURE_NODE_TYPES, controlSnapshot, snapshotsEqual, outputsDiffer, anyUpstreamChanged, type ExecutionMode } from './dirtyMode'
 import { getOverrides } from './overrides'
-import { resolveConnectionHandle, type ConnectionCapabilityContext } from './connection'
+import type { ConnectionCapabilityContext } from './connection'
 import { nodeTrust } from '@/services/security/trust'
-import type { ConnectionHandle } from '@/services/connections/ConnectionHandle'
 import type { LifecycleHooks } from './nodeState'
-import { startHiddenTicker, type TickerFactory } from './hiddenTicker'
+import type { TickerFactory } from './hiddenTicker'
+import { FrameDriver } from './frameDriver'
+export { shouldRenderFrame } from './frameDriver'
 import { errorChanged, reportNodeError } from './errorEvents'
 
 /** A node's name for error events: its label, else its type. */
@@ -35,45 +37,14 @@ import { setExpandedOrigins } from '@/services/flowOfNode'
  */
 export const MAX_FRAME_DELTA = 0.25
 
-/**
- * Pure FPS-cap gate: should a frame execute now given the last execution time
- * and the target fps? `targetFps <= 0` means uncapped (always execute). The 1ms
- * tolerance prevents a 60fps cap from skipping every other frame due to rAF
- * timestamp jitter.
- */
-export function shouldRenderFrame(now: number, lastRenderTime: number, targetFps: number): boolean {
-  if (targetFps <= 0) return true
-  const interval = 1000 / targetFps
-  return now - lastRenderTime >= interval - 1
-}
-
 /** Pure delta clamp — see {@link MAX_FRAME_DELTA}. */
 export function clampDelta(deltaSeconds: number, max: number = MAX_FRAME_DELTA): number {
   return deltaSeconds > max ? max : deltaSeconds
 }
 
-export type ExecutionMode = 'full' | 'dirty'
-
-/**
- * Node types whose executor is a verified PURE function of (inputs, controls):
- * no module-level state, no time (`ctx.deltaTime`/`totalTime`/`frameCount`), no
- * randomness, no side effects. Only these may be SKIPPED in dirty mode when their
- * inputs and controls are unchanged. Everything else always runs (safe default —
- * a misclassification can never freeze a node, only forgo a speedup).
- *
- * Verified by direct reading of `engine/executors/index.ts` (2026-06-14). Notable
- * exclusions: `gate` (module state), `smooth` (deltaTime), `random` (Math.random),
- * and all timing/stateful nodes. See docs/agents/AUDIT_2026-06-14.md. Grow this set only
- * after reading the executor.
- */
-export const PURE_NODE_TYPES: ReadonlySet<string> = new Set([
-  'constant',
-  'add', 'subtract', 'multiply', 'divide',
-  'map-range', 'clamp', 'abs', 'trig', 'atan2', 'power', 'vector-math', 'modulo',
-  'min', 'max',
-  'lerp', 'step', 'smoothstep', 'remap', 'quantize', 'wrap',
-  'compare', 'and', 'or', 'not', 'select', 'switch',
-])
+// Dirty-mode pieces (the mode type, the pure-node allow-list) live in ./dirtyMode; re-exported here.
+export { PURE_NODE_TYPES } from './dirtyMode'
+export type { ExecutionMode } from './dirtyMode'
 
 /**
  * Result of executing a node
@@ -85,147 +56,29 @@ export interface ExecutionResult {
   duration: number
 }
 
-/**
- * Context passed to node executors
- */
-export interface ExecutionContext {
-  nodeId: string
-  inputs: Map<string, unknown>
-  controls: Map<string, unknown>
-  definition: NodeDefinition
-  deltaTime: number
-  totalTime: number
-  frameCount: number
-  /**
-   * Output port ids of this node that have at least one wire. Lets a source whose sound
-   * otherwise plays on its own (bellows → master) leave that path only while its output is
-   * wired. Absent in contexts built outside the engine (tests) → treat as "nothing wired".
-   */
-  connectedOutputs?: ReadonlySet<string>
-  /**
-   * Runtime overrides for this node's controls (E12: scene morphs, MIDI CC). Already merged into
-   * `controls`; the typed accessors also rank them above a wired input.
-   */
-  overrides?: ReadonlyMap<string, unknown>
-  /** input ?? control ?? fallback, coerced to a finite number (NaN/±Infinity → fallback). */
-  num(id: string, fallback?: number): number
-  /** input ?? control ?? fallback, coerced to a boolean. */
-  bool(id: string, fallback?: boolean): boolean
-  /** input ?? control ?? fallback, coerced to a string. */
-  str(id: string, fallback?: string): string
-  /** Rising edge (low→high transition) of an input/control this frame (= risingEdge). */
-  trig(id: string): boolean
-  /** Whether an input/control is currently high (= isHigh). */
-  level(id: string): boolean
-  /**
-   * Resolve the no-secret {@link ConnectionHandle} for this node's selected
-   * connection (the broker holds the credential), auto-connecting with a shared
-   * throttle. Returns `null` when unselected / unavailable / protocol mismatch.
-   */
-  connection<T extends ConnectionHandle = ConnectionHandle>(
-    opts?: { controlId?: string; protocol?: string }
-  ): T | null
-}
-
-/** The plain data fields of a context; the typed accessors are added by the factory. */
-export type ExecutionContextData = Omit<
-  ExecutionContext,
-  'num' | 'bool' | 'str' | 'trig' | 'level' | 'connection'
->
-
-/**
- * Build an {@link ExecutionContext} with the typed input accessors wired up. The
- * production construction site and any test that needs a context should go through
- * this so executors can rely on `ctx.num/bool/str/trig/level` (EXTENSIBILITY §5.2).
- * Accessors read `input ?? control` for the given id, then fall back to the
- * supplied default. Additive: raw `ctx.inputs.get()` keeps working unchanged.
- */
-export function createExecutionContext(
-  data: ExecutionContextData,
-  cap?: ConnectionCapabilityContext
-): ExecutionContext {
-  // `cap` is CLOSED OVER, never placed on the returned ctx — so an executor (esp. an
-  // untrusted community one) can't reach or mutate its own trust tier to spoof `core`
-  // and bypass the capability gate (SECURITY_MODEL step 2; audit finding).
-  // `input ?? control`: a connected input falls through to the control not only when
-  // absent (undefined) but also when it emits `null`, matching the documented accessor
-  // semantics (EXTENSIBILITY §5.2) so a null-emitting upstream can't mask the control.
-  // E12: an override (scene morph, MIDI CC) wins over a wired input as well as the control.
-  const read = (id: string): unknown =>
-    data.overrides?.has(id) ? data.overrides.get(id) : (data.inputs.get(id) ?? data.controls.get(id))
-  return {
-    ...data,
-    num(id, fallback = 0) {
-      const v = read(id)
-      const n =
-        typeof v === 'number' ? v
-        : typeof v === 'boolean' ? (v ? 1 : 0)
-        : typeof v === 'string' ? parseFloat(v)
-        : NaN
-      return Number.isFinite(n) ? n : fallback
-    },
-    bool(id, fallback = false) {
-      const v = read(id)
-      if (v === undefined || v === null) return fallback
-      if (typeof v === 'boolean') return v
-      if (typeof v === 'number') return v !== 0
-      if (typeof v === 'string') return v === 'true' || v === '1'
-      return Boolean(v)
-    },
-    str(id, fallback = '') {
-      const v = read(id)
-      if (v === undefined || v === null) return fallback
-      if (typeof v === 'string') return v
-      if (typeof v === 'number' || typeof v === 'boolean') return String(v)
-      return fallback
-    },
-    trig(id) {
-      // The input's rising edge, or a press of the node's button of the same name (nodePresses).
-      // Both are read every frame, so the edge state stays current while a button is used.
-      const edge = risingEdge(data.nodeId, id, read(id))
-      return takePress(data.nodeId, id) || edge
-    },
-    level(id) {
-      return isHigh(read(id))
-    },
-    connection<T extends ConnectionHandle = ConnectionHandle>(opts?: {
-      controlId?: string
-      protocol?: string
-    }): T | null {
-      return resolveConnectionHandle<T>(read, opts, cap)
-    },
-  }
-}
-
-/**
- * Node executor function type
- */
-export type NodeExecutorFn = (ctx: ExecutionContext) => Promise<Map<string, unknown>> | Map<string, unknown>
-
-/**
- * Coerce an input value to its target port's declared primitive type. Honors the
- * connection matrix's promised number/boolean/string coercions
- * (`utils/connections.ts`: number→{string,boolean}, boolean→{number,string}) that
- * the engine previously skipped — e.g. a boolean into a `number` port arrived as
- * `true`, so `true + 0 === 1` and `?? 0` never caught it (the "coercion lie",
- * AUDIT §D). Conservative: only primitive number/boolean/string targets are
- * coerced, and only when the value's runtime type mismatches; `any`, trigger,
- * textures, 3D types, `data`, and unknown/placeholder ports pass through untouched.
- */
-export function coerceToPortType(value: unknown, portType: string | undefined): unknown {
-  switch (portType) {
-    case 'number':
-      return typeof value === 'boolean' ? (value ? 1 : 0) : value
-    case 'boolean':
-      return typeof value === 'number' ? value !== 0 : value
-    case 'string':
-      return typeof value === 'number' || typeof value === 'boolean' ? String(value) : value
-    default:
-      return value
-  }
-}
+// The executor context (types, factory, port coercion) lives in ./context; re-exported here.
+export { createExecutionContext, coerceToPortType } from './context'
+export type { ExecutionContext, ExecutionContextData, NodeExecutorFn } from './context'
 
 const NO_WIRED_OUTPUTS: ReadonlySet<string> = new Set()
+
+/** A definition's number and slider controls, by id (kept per definition: read every frame). */
+const numericControls = new WeakMap<NodeDefinition, ReadonlySet<string>>()
+function numericControlIds(def: NodeDefinition): ReadonlySet<string> {
+  let ids = numericControls.get(def)
+  if (!ids) {
+    ids = new Set(def.controls.filter((c) => c.type === 'number' || c.type === 'slider').map((c) => c.id))
+    numericControls.set(def, ids)
+  }
+  return ids
+}
+
+/**
+ * A number or slider saved blank holds no number: it runs on its default, like an emptied field
+ * (which is saved unset). Files and player links from 1.9–1.10.1 blanked Max Tokens this way.
+ */
+const isBlankNumber = (def: NodeDefinition | undefined, key: string, value: unknown): boolean =>
+  typeof value === 'string' && value.trim() === '' && !!def?.controls && numericControlIds(def).has(key)
 
 /**
  * Execution engine for running flow graphs
@@ -247,7 +100,6 @@ export class ExecutionEngine {
   private instanceOutputs: Map<string, Map<string, string>> = new Map()
   /** Each visible instance's expanded nodes, for surfacing an error inside it on the instance. */
   private instanceMembers: Map<string, string[]> = new Map()
-  private edges: Edge[] = []
   private executionOrder: string[] = []
   /** target nodeId -> source nodeIds (incoming adjacency), for dirty-mode change propagation. */
   private sourcesByTarget: Map<string, string[]> = new Map()
@@ -284,7 +136,6 @@ export class ExecutionEngine {
   private acceptAsyncResults: boolean = true
   private nodeOutputs: Map<string, Map<string, unknown>> = new Map()
   private executors: Map<string, NodeExecutorFn> = new Map()
-  private animationFrameId: number | null = null
   private startTime: number = 0
   private lastFrameTime: number = 0
   private frameCount: number = 0
@@ -297,35 +148,13 @@ export class ExecutionEngine {
    */
   private lifecycles: readonly LifecycleHooks[] = []
 
-  // --- Render-loop lifecycle (Phase 1) ---
-  /** Target frames per second; 0 = uncapped (run at the display refresh rate). */
-  private targetFps: number = 0
-  /** Timestamp of the last executed frame, for the FPS-cap gate. */
-  private lastRenderTime: number = 0
-  /** True when the loop was paused because the tab/document was hidden. */
-  private autoPausedByVisibility: boolean = false
-  /** Bound visibility handler; stored so it can be removed. */
-  private visibilityHandler: (() => void) | null = null
-  /**
-   * Monotonic token identifying the currently-active loop. Any loop whose
-   * captured token no longer matches must not re-arm. This prevents a second
-   * concurrent loop if the loop is paused (stop/pause/hidden) during the async
-   * `await executeFrame()` gap and then resumed.
-   */
-  private loopToken: number = 0
-
-  // --- Frame driver (node parity plan, E10) ---
-  /**
-   * Holds that keep the engine running while the page is hidden (an output window, a
-   * recorder, a schedule). Without one, a hidden page pauses as before.
-   */
-  private keepAwakeHolds = new Map<number, string>()
-  private keepAwakeSeq = 0
-  /** Stops the hidden-page ticker; null when it isn't running. */
-  private stopHiddenTicker: (() => void) | null = null
-  private tickerFactory: TickerFactory = startHiddenTicker
-  /** A frame is executing; the rAF loop, tick() and the hidden ticker never overlap. */
-  private frameInFlight = false
+  /** The rAF loop, FPS cap, hidden-page driving and keep-awake holds (engine/frameDriver.ts). */
+  private driver = new FrameDriver({
+    isRunning: () => this.runtimeStore.isRunning,
+    generation: () => this.runGeneration,
+    executeFrame: (gen) => this.executeFrame(gen),
+    resetFrameTime: () => { this.lastFrameTime = 0 },
+  })
   /**
    * Bumped by start() and stop(). A frame, a node or a deferred result from an earlier run checks it
    * and stops: without it a node still awaiting (a model, a camera frame) when Stop was pressed came
@@ -333,8 +162,6 @@ export class ExecutionEngine {
    * and a frame that never finished blocked every later run.
    */
   private runGeneration = 0
-  /** When an output window last drove a frame; the worker clock stands down meanwhile. */
-  private lastExternalTickAt = -Infinity
 
   /**
    * Register a node executor. `opts.pure`/`opts.deferred` let a DYNAMICALLY-registered node type
@@ -416,127 +243,19 @@ export class ExecutionEngine {
     }
 
     this.nodes = nodes
-    // Rebuild the id->node lookup so executeFrame() can resolve nodes in O(1)
-    // instead of an O(n) Array.find() per node (O(n^2) per frame).
-    this.nodeById = new Map(nodes.map((n) => [n.id, n]))
-    this.edges = edges
-    // Incoming adjacency (target -> sources) for dirty-mode change propagation, and the edges
-    // themselves for reading inputs (a scan of every edge per node made each frame O(nodes × edges)).
-    this.sourcesByTarget = new Map()
-    this.edgesByTarget = new Map()
-    for (const edge of edges) {
-      const into = this.edgesByTarget.get(edge.target)
-      if (into) into.push(edge)
-      else this.edgesByTarget.set(edge.target, [edge])
-    }
-    for (const edge of edges) {
-      const arr = this.sourcesByTarget.get(edge.target)
-      if (arr) arr.push(edge.source)
-      else this.sourcesByTarget.set(edge.target, [edge.source])
-    }
-    this.wiredOutputs = new Map()
-    for (const edge of edges) {
-      if (!edge.sourceHandle) continue
-      const set = this.wiredOutputs.get(edge.source)
-      if (set) set.add(edge.sourceHandle)
-      else this.wiredOutputs.set(edge.source, new Set([edge.sourceHandle]))
-    }
-    this.executionOrder = this.topologicalSort()
+    const index = buildGraphIndex(nodes, edges)
+    this.nodeById = index.nodeById
+    this.edgesByTarget = index.edgesByTarget
+    this.sourcesByTarget = index.sourcesByTarget
+    this.wiredOutputs = index.wiredOutputs
+    this.executionOrder = index.executionOrder
   }
 
-  /**
-   * Perform topological sort to determine execution order
-   * Uses Kahn's algorithm
-   */
-  private topologicalSort(): string[] {
-    // Build adjacency list and in-degree count
-    const inDegree = new Map<string, number>()
-    const adjacency = new Map<string, string[]>()
-
-    // Initialize
-    for (const node of this.nodes) {
-      inDegree.set(node.id, 0)
-      adjacency.set(node.id, [])
-    }
-
-    // Build graph from edges
-    for (const edge of this.edges) {
-      const neighbors = adjacency.get(edge.source) ?? []
-      neighbors.push(edge.target)
-      adjacency.set(edge.source, neighbors)
-
-      const degree = inDegree.get(edge.target) ?? 0
-      inDegree.set(edge.target, degree + 1)
-    }
-
-    // Find all nodes with no incoming edges
-    const queue: string[] = []
-    for (const [nodeId, degree] of inDegree) {
-      if (degree === 0) {
-        queue.push(nodeId)
-      }
-    }
-
-    // Process queue
-    const result: string[] = []
-    while (queue.length > 0) {
-      const nodeId = queue.shift()!
-      result.push(nodeId)
-
-      const neighbors = adjacency.get(nodeId) ?? []
-      for (const neighbor of neighbors) {
-        const degree = (inDegree.get(neighbor) ?? 1) - 1
-        inDegree.set(neighbor, degree)
-        if (degree === 0) {
-          queue.push(neighbor)
-        }
-      }
-    }
-
-    // Check for cycles
-    if (result.length !== this.nodes.length) {
-      console.warn('Graph contains cycles, some nodes will not be executed')
-    }
-
-    return result
-  }
-
-  /**
-   * Get inputs for a node from connected outputs
-   */
+  /** A node's inputs, read from its wires (engine/graphIndex.ts). */
   private getNodeInputs(nodeId: string): Map<string, unknown> {
-    const inputs = new Map<string, unknown>()
-
-    // Resolve the target node's declared input types once, so each value can be
-    // coerced to its port's type at the boundary (the connection matrix promises
-    // number/boolean/string coercion the engine otherwise never performed).
     const targetType = this.nodeById.get(nodeId)?.data?.nodeType as string | undefined
     const targetDef = targetType ? this.nodesStore.getDefinition(targetType) : undefined
-
-    // The edges that target this node (in their original order, so the last wire still wins)
-    for (const edge of this.edgesByTarget.get(nodeId) ?? []) {
-      if (edge.targetHandle && edge.sourceHandle) {
-        const sourceOutputs = this.nodeOutputs.get(edge.source)
-        if (sourceOutputs) {
-          const value = sourceOutputs.get(edge.sourceHandle)
-          if (value !== undefined) {
-            const port = targetDef?.inputs.find((p) => p.id === edge.targetHandle)
-            const coerced = coerceToPortType(value, port?.type)
-            if (port?.multiple) {
-              // A `multiple` input collects every connected wire (e.g. scene-3d
-              // `objects`) instead of the last edge silently winning.
-              const prev = inputs.get(edge.targetHandle) as unknown[] | undefined
-              const items = Array.isArray(coerced) ? coerced : [coerced]
-              inputs.set(edge.targetHandle, prev ? [...prev, ...items] : items)
-            } else {
-              inputs.set(edge.targetHandle, coerced)
-            }
-          }
-        }
-      }
-    }
-
-    return inputs
+    return readNodeInputs(this.edgesByTarget.get(nodeId) ?? [], this.nodeOutputs, targetDef)
   }
 
   /**
@@ -582,14 +301,14 @@ export class ExecutionEngine {
       for (const [key, value] of Object.entries(node.data)) {
         // Exclude metadata fields. An unset value (an emptied number field) leaves the default in
         // place, as it would after a save and reload (JSON drops undefined).
-        if (value !== undefined && key !== 'label' && key !== 'nodeType' && key !== 'definition') {
+        if (value !== undefined && key !== 'label' && key !== 'nodeType' && key !== 'definition' && !isBlankNumber(definition, key, value)) {
           controlMap.set(key, value)
         }
       }
     }
     // Runtime overrides (E12) on top: a morph or MIDI CC moving a control without touching the store.
     const overrides = getOverrides(node.id)
-    if (overrides) for (const [key, value] of overrides) controlMap.set(key, value)
+    if (overrides) for (const [key, value] of overrides) if (!isBlankNumber(definition, key, value)) controlMap.set(key, value)
 
     // Capability context (SECURITY_MODEL step 2) resolved from the AUTHORITATIVE registry
     // definition — never the node's embedded copy — so a community node can't spoof its
@@ -818,31 +537,26 @@ export class ExecutionEngine {
         if (v !== undefined) outputs.set(portId, v)
       }
       this.nodeOutputs.set(instance, outputs)
-      let softError: string | null = null
-      for (const id of this.instanceMembers.get(instance) ?? []) {
-        const err = this.runtimeStore.getNodeMetrics(id)?.lastError
-        if (err) {
-          const inner = this.nodeById.get(id)
-          softError = `${inner ? errorInfo(inner).node : id}: ${err}`
-          break
-        }
-      }
+      const softError = this.firstInnerError(this.instanceMembers.get(instance) ?? [])
       this.runtimeStore.updateNodeMetrics(instance, { outputValues: Object.fromEntries(outputs), softError })
     }
     // A Replicator shows its own outputs (it runs): only the first error inside its copies is folded.
     for (const [owner, members] of this.instanceMembers) {
       if (this.instanceOutputs.has(owner)) continue
-      let softError: string | null = null
-      for (const id of members) {
-        const err = this.runtimeStore.getNodeMetrics(id)?.lastError
-        if (err) {
-          const inner = this.nodeById.get(id)
-          softError = `${inner ? errorInfo(inner).node : id}: ${err}`
-          break
-        }
-      }
-      this.runtimeStore.updateNodeMetrics(owner, { softError })
+      this.runtimeStore.updateNodeMetrics(owner, { softError: this.firstInnerError(members) })
     }
+  }
+
+  /** The first error among `members` (nodes run inside an instance), as "<node>: <error>"; null if none. */
+  private firstInnerError(members: Iterable<string>): string | null {
+    for (const id of members) {
+      const err = this.runtimeStore.getNodeMetrics(id)?.lastError
+      if (err) {
+        const inner = this.nodeById.get(id)
+        return `${inner ? errorInfo(inner).node : id}: ${err}`
+      }
+    }
+    return null
   }
 
   /**
@@ -874,11 +588,11 @@ export class ExecutionEngine {
       let curControls: Map<string, unknown> | null = null
       let mustRun = true
       if (pure) {
-        curControls = this.getControlSnapshot(node)
+        curControls = controlSnapshot(node)
         const neverRan = !this.nodeOutputs.has(nodeId)
         const prevControls = this.prevControlSnapshots.get(nodeId)
-        const controlsChanged = !prevControls || !this.snapshotsEqual(prevControls, curControls)
-        const inputsChanged = this.anyUpstreamChanged(nodeId, changed)
+        const controlsChanged = !prevControls || !snapshotsEqual(prevControls, curControls)
+        const inputsChanged = anyUpstreamChanged(this.sourcesByTarget.get(nodeId), changed)
         mustRun = neverRan || controlsChanged || inputsChanged
       }
 
@@ -889,61 +603,13 @@ export class ExecutionEngine {
         // A deferred async result that landed out-of-band counts as a change too
         // (delete doubles as has-and-clear).
         const asyncChanged = this.pendingAsyncChange.delete(nodeId)
-        if (asyncChanged || this.outputsDiffer(prevOutputs, result.outputs)) changed.add(nodeId)
+        if (asyncChanged || outputsDiffer(prevOutputs, result.outputs)) changed.add(nodeId)
         if (pure && curControls) this.prevControlSnapshots.set(nodeId, curControls)
       }
       // Skipped: outputs are unchanged and intentionally not added to `changed`.
     }
 
     this.lastFrameExecutedCount = executed
-  }
-
-  /** Snapshot a node's controls (node.data minus engine metadata) for change detection. */
-  private getControlSnapshot(node: Node): Map<string, unknown> {
-    const snap = new Map<string, unknown>()
-    const data = node.data as Record<string, unknown> | undefined
-    if (data) {
-      for (const [key, value] of Object.entries(data)) {
-        if (key !== 'label' && key !== 'nodeType' && key !== 'definition') {
-          snap.set(key, value)
-        }
-      }
-    }
-    // A pure node must re-run when an override (E12) changes, even though node.data didn't.
-    const overrides = getOverrides(node.id)
-    if (overrides) for (const [key, value] of overrides) snap.set(key, value)
-    return snap
-  }
-
-  /** Equal iff same keys and each value is identical (Object.is). Objects compare by ref. */
-  private snapshotsEqual(a: Map<string, unknown>, b: Map<string, unknown>): boolean {
-    if (a.size !== b.size) return false
-    for (const [key, value] of a) {
-      if (!b.has(key) || !Object.is(value, b.get(key))) return false
-    }
-    return true
-  }
-
-  /** Conservative output comparison: any added/removed key or non-identical value ⇒ changed. */
-  private outputsDiffer(
-    prev: Map<string, unknown> | undefined,
-    next: Map<string, unknown>,
-  ): boolean {
-    if (!prev || prev.size !== next.size) return true
-    for (const [key, value] of next) {
-      if (!prev.has(key) || !Object.is(prev.get(key), value)) return true
-    }
-    return false
-  }
-
-  /** True if any node feeding this one changed its output this frame. */
-  private anyUpstreamChanged(nodeId: string, changed: Set<string>): boolean {
-    const sources = this.sourcesByTarget.get(nodeId)
-    if (!sources) return false
-    for (const src of sources) {
-      if (changed.has(src)) return true
-    }
-    return false
   }
 
   /**
@@ -1018,9 +684,9 @@ export class ExecutionEngine {
     if (this.runtimeStore.isRunning) return
 
     this.runGeneration++
-    this.frameInFlight = false
+    this.driver.releaseFrame()
     this.startTime = performance.now()
-    this.resetFrameTiming()
+    this.driver.resetFrameTiming()
     this.frameCount = 0
     // Clear stale outputs from previous execution
     this.nodeOutputs.clear()
@@ -1033,57 +699,7 @@ export class ExecutionEngine {
     for (const l of this.lifecycles) l.onStart?.()
     this.runtimeStore.start()
 
-    this.addVisibilityListener()
-    this.scheduleLoop()
-    // Started in a hidden page (e.g. by a schedule): take the hidden path straight away.
-    if (typeof document !== 'undefined' && document.hidden) this.onVisibilityChange()
-  }
-
-  /**
-   * Schedule the requestAnimationFrame loop. Shared by start(), resume(), and
-   * visibility-driven resume so timing/FPS-cap behavior stays consistent.
-   */
-  private scheduleLoop(): void {
-    // Claim a fresh token; any previously-running loop is now superseded.
-    const token = ++this.loopToken
-
-    const loop = async (timestamp?: number) => {
-      if (!this.runtimeStore.isRunning || token !== this.loopToken) return
-
-      // FPS cap: only execute when enough time has elapsed (uncapped by default).
-      await this.runFrame(timestamp ?? performance.now(), this.targetFps)
-
-      // Re-arm only if this loop is still the active one (it may have been
-      // stopped/paused/hidden during the await above).
-      if (this.runtimeStore.isRunning && token === this.loopToken) {
-        this.animationFrameId = requestAnimationFrame(loop)
-      }
-    }
-
-    this.animationFrameId = requestAnimationFrame(loop)
-  }
-
-  /**
-   * One frame through the FPS cap, never overlapping another: the rAF loop, `tick()` and the
-   * hidden-page ticker all come through here and share `lastRenderTime`.
-   */
-  private async runFrame(now: number, fpsCap: number): Promise<void> {
-    if (this.frameInFlight || !this.runtimeStore.isRunning) return
-    if (!shouldRenderFrame(now, this.lastRenderTime, fpsCap)) return
-    this.lastRenderTime = now
-    const gen = this.runGeneration
-    this.frameInFlight = true
-    try {
-      await this.executeFrame(gen)
-    } finally {
-      // A frame of an earlier run doesn't hold up this one: stop() already let go of its flag.
-      if (gen === this.runGeneration) this.frameInFlight = false
-    }
-  }
-
-  /** The cap for frames driven from outside the rAF loop (ticker, output windows). */
-  private get drivenFpsCap(): number {
-    return this.targetFps || 60
+    this.driver.run()
   }
 
   /**
@@ -1091,21 +707,12 @@ export class ExecutionEngine {
    * Output windows, recorders and schedules hold this; the reason is for diagnostics.
    */
   keepAwake(reason: string): () => void {
-    const id = ++this.keepAwakeSeq
-    this.keepAwakeHolds.set(id, reason)
-    if (this.autoPausedByVisibility && this.runtimeStore.isRunning) this.startHiddenDriving()
-    let released = false
-    return () => {
-      if (released) return
-      released = true
-      this.keepAwakeHolds.delete(id)
-      if (this.keepAwakeHolds.size === 0) this.stopHiddenDriving()
-    }
+    return this.driver.keepAwake(reason)
   }
 
   /** What is keeping the engine awake while hidden (empty = it pauses when hidden). */
   getKeepAwakeReasons(): string[] {
-    return [...this.keepAwakeHolds.values()]
+    return this.driver.getKeepAwakeReasons()
   }
 
   /**
@@ -1113,89 +720,13 @@ export class ExecutionEngine {
    * hidden. A no-op while the editor's own loop is running (or stopped/paused), so a window
    * can call it on every frame.
    */
-  async tick(now: number = performance.now()): Promise<void> {
-    if (!this.autoPausedByVisibility) return
-    this.lastExternalTickAt = now
-    await this.runFrame(now, this.drivenFpsCap)
+  tick(now: number = performance.now()): Promise<void> {
+    return this.driver.tick(now)
   }
 
   /** Test seam: replace the hidden-page clock. */
   setHiddenTickerFactory(factory: TickerFactory): void {
-    this.tickerFactory = factory
-  }
-
-  private startHiddenDriving(): void {
-    if (this.stopHiddenTicker) return
-    this.stopHiddenTicker = this.tickerFactory(this.drivenFpsCap, () => {
-      const now = performance.now()
-      // A visible output window is driving frames: let it.
-      if (now - this.lastExternalTickAt < 100) return
-      // The ticker is the clock: only skip a near-duplicate frame. Holding it to the fps cap
-      // would drop ticks whose message arrived a hair early (measured ~38 of 60 per second).
-      void this.runFrame(now, this.drivenFpsCap * 2)
-    })
-  }
-
-  private stopHiddenDriving(): void {
-    this.stopHiddenTicker?.()
-    this.stopHiddenTicker = null
-  }
-
-  /** Invalidate the active loop so a pending re-arm is suppressed. */
-  private invalidateLoop(): void {
-    this.loopToken++
-  }
-
-  /** Reset frame timing so the next frame reports a normal delta, not a spike. */
-  private resetFrameTiming(): void {
-    this.lastFrameTime = 0
-    this.lastRenderTime = 0
-  }
-
-  /**
-   * Pause/resume the loop when the document is hidden/visible. Backgrounded tabs
-   * already throttle rAF; doing this explicitly also lets us reset timing on
-   * return so time-based nodes don't jump, and stops burning the frame budget
-   * when nothing is visible (battery/thermal — important on mobile).
-   */
-  private onVisibilityChange(): void {
-    if (typeof document === 'undefined') return
-
-    if (document.hidden) {
-      if (this.runtimeStore.isRunning && !this.autoPausedByVisibility) {
-        if (this.animationFrameId !== null) {
-          cancelAnimationFrame(this.animationFrameId)
-          this.animationFrameId = null
-        }
-        // Suppress re-arm if a frame is mid-await right now.
-        this.invalidateLoop()
-        this.autoPausedByVisibility = true
-        // Something needs frames while hidden: a worker clock drives them (rAF won't).
-        if (this.keepAwakeHolds.size > 0) this.startHiddenDriving()
-      }
-    } else if (this.autoPausedByVisibility) {
-      this.autoPausedByVisibility = false
-      this.stopHiddenDriving()
-      if (this.runtimeStore.isRunning) {
-        this.resetFrameTiming()
-        this.scheduleLoop()
-      }
-    }
-  }
-
-  private addVisibilityListener(): void {
-    if (this.visibilityHandler || typeof document === 'undefined') return
-    this.visibilityHandler = () => this.onVisibilityChange()
-    document.addEventListener('visibilitychange', this.visibilityHandler)
-  }
-
-  private removeVisibilityListener(): void {
-    if (this.visibilityHandler && typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', this.visibilityHandler)
-    }
-    this.visibilityHandler = null
-    this.autoPausedByVisibility = false
-    this.stopHiddenDriving()
+    this.driver.setHiddenTickerFactory(factory)
   }
 
   /**
@@ -1203,27 +734,20 @@ export class ExecutionEngine {
    * rate. A positive value throttles execution — useful on battery/mobile.
    */
   setTargetFps(fps: number): void {
-    this.targetFps = Number.isFinite(fps) && fps > 0 ? fps : 0
+    this.driver.setTargetFps(fps)
   }
 
   /** Current target fps (0 = uncapped). */
   getTargetFps(): number {
-    return this.targetFps
+    return this.driver.getTargetFps()
   }
 
   /**
    * Stop the execution loop
    */
   stop(): void {
-    if (this.animationFrameId !== null) {
-      cancelAnimationFrame(this.animationFrameId)
-      this.animationFrameId = null
-    }
-
-    this.invalidateLoop()
     this.runGeneration++
-    this.frameInFlight = false
-    this.removeVisibilityListener()
+    this.driver.stop()
     this.runtimeStore.stop()
     this.nodeOutputs.clear()
     this.prevControlSnapshots.clear()
@@ -1243,15 +767,8 @@ export class ExecutionEngine {
    * Pause the execution loop
    */
   pause(): void {
-    if (this.animationFrameId !== null) {
-      cancelAnimationFrame(this.animationFrameId)
-      this.animationFrameId = null
-    }
-
-    // User-initiated pause: drop visibility handling so a tab focus change
-    // doesn't silently resume execution behind the user's back.
-    this.invalidateLoop()
-    this.removeVisibilityListener()
+    // User-initiated: a tab focus change mustn't resume execution behind the user's back.
+    this.driver.pause()
     this.runtimeStore.pause()
   }
 
@@ -1262,10 +779,7 @@ export class ExecutionEngine {
     if (!this.runtimeStore.isPaused) return
 
     this.runtimeStore.resume()
-    this.resetFrameTiming()
-    this.addVisibilityListener()
-    this.scheduleLoop()
-    if (typeof document !== 'undefined' && document.hidden) this.onVisibilityChange()
+    this.driver.resume()
   }
 
   /**

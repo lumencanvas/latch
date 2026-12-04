@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, nextTick, onMounted, onUnmounted, type Component } from 'vue'
+import { computed, ref, onMounted, onUnmounted, type Component } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import {
@@ -20,6 +20,7 @@ import { useAgentStore } from '@/stores/agent'
 import { formatMs } from '@/services/perf/nodeCosts'
 import { formatPortValue } from '@/utils/formatPortValue'
 import { useFlowHistory } from '@/composables/useFlowHistory'
+import { useLabelEditing } from '@/composables/useLabelEditing'
 import { getExecutionEngine } from '@/engine/ExecutionEngine'
 import TexturePreview from '@/components/preview/TexturePreview.vue'
 import ColorRampPreview from '@/components/preview/ColorRampPreview.vue'
@@ -106,9 +107,6 @@ const isCollapsed = computed(() => props.data?._collapsed === true)
 // screen-tall column on the canvas.
 const MAX_INLINE_CONTROLS = 8
 const hoveredPort = ref<string | null>(null)
-const isEditingLabel = ref(false)
-const editedLabel = ref('')
-const labelInputRef = ref<HTMLInputElement | null>(null)
 const isLoading = ref(false)
 let loadingCheckInterval: number | null = null
 
@@ -150,6 +148,8 @@ const definition = computed<NodeDefinition | null>(() => {
 const nodeLabel = computed(() => {
   return props.data?.label ?? props.data?.nodeType ?? 'Node'
 })
+const { isEditingLabel, editedLabel, labelInputRef, startEditingLabel, saveLabel, onLabelKeydown } =
+  useLabelEditing(nodeLabel, (label) => flowsStore.updateNodeData(props.id, { label }))
 
 const categoryIcon = computed(() => {
   if (!definition.value) return fallbackCategoryIcon
@@ -390,39 +390,6 @@ function openInProperties() {
   uiStore.openPropertiesPanel()
 }
 
-function startEditingLabel() {
-  editedLabel.value = nodeLabel.value
-  isEditingLabel.value = true
-  nextTick(() => {
-    labelInputRef.value?.focus()
-    labelInputRef.value?.select()
-  })
-}
-
-function saveLabel() {
-  if (isEditingLabel.value) {
-    const trimmed = editedLabel.value.trim()
-    if (trimmed && trimmed !== nodeLabel.value) {
-      flowsStore.updateNodeData(props.id, { label: trimmed })
-    }
-    isEditingLabel.value = false
-  }
-}
-
-function cancelEditLabel() {
-  isEditingLabel.value = false
-  editedLabel.value = ''
-}
-
-function onLabelKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter') {
-    e.preventDefault()
-    saveLabel()
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    cancelEditLabel()
-  }
-}
 </script>
 
 <template>

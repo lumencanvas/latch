@@ -1,0 +1,237 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`engine trace > a deferred node: the frame goes on, its result lands on a later frame 1`] = `
+{
+  "after": [
+    {
+      "badges": {},
+      "outputs": {
+        "after": {
+          "result": 41,
+        },
+        "k": {
+          "value": 4,
+        },
+        "s": {
+          "value": 40,
+        },
+      },
+      "ran": [
+        "k",
+        "s",
+        "after",
+      ],
+    },
+    {
+      "badges": {},
+      "outputs": {
+        "after": {
+          "result": 41,
+        },
+        "k": {
+          "value": 4,
+        },
+        "s": {
+          "value": 40,
+        },
+      },
+      "ran": [
+        "k",
+        "after",
+      ],
+    },
+  ],
+  "first": [
+    {
+      "badges": {},
+      "outputs": {
+        "after": {
+          "result": 1,
+        },
+        "k": {
+          "value": 4,
+        },
+        "s": {},
+      },
+      "ran": [
+        "k",
+        "s",
+        "after",
+      ],
+    },
+    {
+      "badges": {},
+      "outputs": {
+        "after": {
+          "result": 1,
+        },
+        "k": {
+          "value": 4,
+        },
+        "s": {},
+      },
+      "ran": [
+        "k",
+        "after",
+      ],
+    },
+  ],
+}
+`;
+
+exports[`engine trace > a diamond, a cycle beside it, and a node with no executor 1`] = `
+[
+  {
+    "badges": {},
+    "outputs": {
+      "j": {
+        "result": 10,
+      },
+      "k": {
+        "value": 3,
+      },
+      "l": {
+        "result": 4,
+      },
+      "r": {
+        "result": 6,
+      },
+    },
+    "ran": [
+      "k",
+      "l",
+      "r",
+      "j",
+    ],
+  },
+  {
+    "badges": {},
+    "outputs": {
+      "j": {
+        "result": 10,
+      },
+      "k": {
+        "value": 3,
+      },
+      "l": {
+        "result": 4,
+      },
+      "r": {
+        "result": 6,
+      },
+    },
+    "ran": [
+      "k",
+      "l",
+      "r",
+      "j",
+    ],
+  },
+]
+`;
+
+exports[`engine trace > a node that throws: its badge, and the nodes after it 1`] = `
+[
+  {
+    "badges": {
+      "t": "boom",
+    },
+    "outputs": {
+      "after": {
+        "result": 1,
+      },
+      "k": {
+        "value": 1,
+      },
+    },
+    "ran": [
+      "k",
+      "t",
+      "after",
+    ],
+  },
+  {
+    "badges": {
+      "t": "boom",
+    },
+    "outputs": {
+      "after": {
+        "result": 1,
+      },
+      "k": {
+        "value": 1,
+      },
+    },
+    "ran": [
+      "k",
+      "t",
+      "after",
+    ],
+  },
+]
+`;
+
+exports[`engine trace > a subflow instance: its inner nodes run in place, its output reads the inner result 1`] = `
+[
+  {
+    "badges": {},
+    "outputs": {
+      "I": {
+        "y": 105,
+      },
+      "I/add": {
+        "result": 105,
+      },
+      "I/in": {
+        "value": 5,
+      },
+      "I/out": {
+        "value": 105,
+      },
+      "after": {
+        "result": 106,
+      },
+      "k": {
+        "value": 5,
+      },
+    },
+    "ran": [
+      "k",
+      "I/in",
+      "I/add",
+      "I/out",
+      "after",
+    ],
+  },
+  {
+    "badges": {},
+    "outputs": {
+      "I": {
+        "y": 105,
+      },
+      "I/add": {
+        "result": 105,
+      },
+      "I/in": {
+        "value": 5,
+      },
+      "I/out": {
+        "value": 105,
+      },
+      "after": {
+        "result": 106,
+      },
+      "k": {
+        "value": 5,
+      },
+    },
+    "ran": [
+      "k",
+      "I/in",
+      "I/add",
+      "I/out",
+      "after",
+    ],
+  },
+]
+`;

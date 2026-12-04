@@ -41,11 +41,19 @@ export function beginAdding(bones: readonly Object3D[]): void {
   }
 }
 
-/** After adding: remember what was left on the bones. */
+const finite = (q: Quaternion) => Number.isFinite(q.x) && Number.isFinite(q.y) && Number.isFinite(q.z) && Number.isFinite(q.w)
+
+/**
+ * After adding: remember what was left on the bones. An addition that left a bone not finite (NaN
+ * from bad tracking) is dropped, back to the pose under it: NaN never equals itself, so it would
+ * otherwise never be taken off, and the bone and all it carries would stay gone.
+ */
 export function endAdding(bones: readonly Object3D[]): void {
   for (const b of bones) {
     const r = records.get(b)
-    if (r) r.left = (r.left ?? new Quaternion()).copy(b.quaternion)
+    if (!r) continue
+    if (!finite(b.quaternion) && finite(r.under)) b.quaternion.copy(r.under)
+    r.left = (r.left ?? new Quaternion()).copy(b.quaternion)
   }
 }
 

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { useRuntimeStore } from '@/stores/runtime'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import type { NodeDefinition, UISchema } from '@/stores/nodes'
 import NodeView from '@/components/controls/NodeView.vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
@@ -296,7 +296,7 @@ describe('NodeView (Tier A interpreter)', () => {
     expect(buttons).toHaveLength(1) // not on the readout
     expect(mountView({ rows: [{ widgets: [{ type: 'env', bind: 'amount' }] }] }, {}, 'panel').find('.nv-expose').exists()).toBe(false) // nor on an editor
     await buttons[0].trigger('click')
-    const store = useUIStore()
+    const store = useControlPanelStore()
     expect(store.isControlExposed('n1', 'amount')).toBe(true)
     expect(w.find('.nv-expose').classes()).toContain('active')
     await w.find('.nv-expose').trigger('click')

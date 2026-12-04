@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useFlowsStore } from '@/stores/flows'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 
 /**
  * Control Panel layout. The working list spans every flow (keyed by tile id; each flow saves its
@@ -15,7 +15,7 @@ describe('ui store — control panel layout', () => {
   })
 
   it('autoLayoutAll replaces only the given tiles (other flows keep their layout)', () => {
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     ui.updateControlLayout('other-flow-node', { x: 7, y: 9, w: 3, h: 3 })
     ui.autoLayoutAll([{ id: 'a', nodeType: 'knob' }, { id: 'b', nodeType: 'slider' }], 12)
     expect(ui.controlPanelLayout.find(l => l.nodeId === 'other-flow-node')).toMatchObject({ x: 7, y: 9 })
@@ -23,7 +23,7 @@ describe('ui store — control panel layout', () => {
   })
 
   it('ensureControlLayouts packs new tiles around this panel only, writes once, is idempotent', () => {
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     // A tile from another flow sitting at the origin must not push new tiles away.
     ui.updateControlLayout('elsewhere', { x: 0, y: 0, w: 4, h: 4 })
     const added = ui.ensureControlLayouts([{ key: 'k', nodeType: 'knob' }], 12)
@@ -33,7 +33,7 @@ describe('ui store — control panel layout', () => {
   })
 
   it('placeControlTile: a move onto a neighbour settles in the nearest free cell', () => {
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     ui.autoLayoutAll([{ id: 'a', nodeType: 'knob' }, { id: 'b', nodeType: 'knob' }], 12)
     const scope = new Set(['a', 'b'])
     const a = ui.controlPanelLayout.find(l => l.nodeId === 'a')!
@@ -43,7 +43,7 @@ describe('ui store — control panel layout', () => {
   })
 
   it('placeControlTile: an overlapping resize is rejected, a free one applies (clamped to the grid)', () => {
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     ui.updateControlLayout('a', { x: 0, y: 0, w: 3, h: 3 })
     ui.updateControlLayout('b', { x: 3, y: 0, w: 3, h: 3 })
     const scope = new Set(['a', 'b'])
@@ -55,7 +55,7 @@ describe('ui store — control panel layout', () => {
 
   it('exposeControl is saved in the flow holding the node (it used to be lost on reload)', () => {
     const flows = useFlowsStore()
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     const f = flows.createFlow('A')
     const n = flows.addNode('constant', { x: 0, y: 0 })!
     ui.exposeControl(n.id, 'value', 'Value')
@@ -66,7 +66,7 @@ describe('ui store — control panel layout', () => {
 
   it('cleanupExposedControls keeps controls whose node lives in another flow, and prunes stale tiles', () => {
     const flows = useFlowsStore()
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     flows.createFlow('A')
     const a = flows.addNode('constant', { x: 0, y: 0 })!
     flows.createFlow('B')
@@ -94,7 +94,7 @@ describe('duplicateFlow gives the copy its own node ids and Control Panel', () =
 
   it('remaps nodes/edges, copies tiles + exposed controls, and moving one tile leaves the other', () => {
     const flows = useFlowsStore()
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     const src = flows.createFlow('Orig')
     src.nodes.push(
       { id: 'n1', type: 'custom', position: { x: 0, y: 0 }, data: { nodeType: 'constant' } },

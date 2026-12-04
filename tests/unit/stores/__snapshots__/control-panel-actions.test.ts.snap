@@ -1,0 +1,923 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`exposed controls > expose, expose again, update, reorder, unexpose > after expose 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "flowId": "n1",
+      "group": "default",
+      "id": "n2:value",
+      "label": "Value",
+      "nodeId": "n2",
+      "order": 0,
+      "size": "medium",
+    },
+    {
+      "controlId": "value",
+      "flowId": "n1",
+      "group": "fx",
+      "id": "n3:value",
+      "label": "Slider",
+      "nodeId": "n3",
+      "order": 0,
+      "size": "large",
+    },
+    {
+      "controlId": "min",
+      "flowId": "n1",
+      "group": "fx",
+      "id": "n3:min",
+      "label": "Min",
+      "nodeId": "n3",
+      "order": 1,
+      "size": "medium",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "default",
+            "id": "n2:value",
+            "label": "Value",
+            "nodeId": "n2",
+            "order": 0,
+            "size": "medium",
+          },
+          {
+            "controlId": "value",
+            "group": "fx",
+            "id": "n3:value",
+            "label": "Slider",
+            "nodeId": "n3",
+            "order": 0,
+            "size": "large",
+          },
+          {
+            "controlId": "min",
+            "group": "fx",
+            "id": "n3:min",
+            "label": "Min",
+            "nodeId": "n3",
+            "order": 1,
+            "size": "medium",
+          },
+        ],
+        "layout": [],
+      },
+      "dirty": true,
+      "id": "n1",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [],
+  "storage": {},
+}
+`;
+
+exports[`exposed controls > expose, expose again, update, reorder, unexpose > after unexpose 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "flowId": "n1",
+      "group": "default",
+      "id": "n2:value",
+      "label": "Value",
+      "nodeId": "n2",
+      "order": 0,
+      "size": "medium",
+    },
+    {
+      "controlId": "value",
+      "flowId": "n1",
+      "group": "fx",
+      "id": "n3:value",
+      "label": "Slider",
+      "nodeId": "n3",
+      "order": 1,
+      "size": "large",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "default",
+            "id": "n2:value",
+            "label": "Value",
+            "nodeId": "n2",
+            "order": 0,
+            "size": "medium",
+          },
+          {
+            "controlId": "value",
+            "group": "fx",
+            "id": "n3:value",
+            "label": "Slider",
+            "nodeId": "n3",
+            "order": 1,
+            "size": "large",
+          },
+        ],
+        "layout": [],
+      },
+      "dirty": true,
+      "id": "n1",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [],
+  "storage": {},
+}
+`;
+
+exports[`exposed controls > expose, expose again, update, reorder, unexpose > by group 1`] = `
+[
+  [
+    "default",
+    [
+      "n2:value",
+    ],
+  ],
+  [
+    "fx",
+    [
+      "n3:min",
+      "n3:value",
+    ],
+  ],
+]
+`;
+
+exports[`exposed controls > groups: add, update, remove (controls go back to default), default kept > group removed 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "flowId": "n1",
+      "group": "default",
+      "id": "n2:value",
+      "label": "Value",
+      "nodeId": "n2",
+      "order": 0,
+      "size": "medium",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "default",
+            "id": "n2:value",
+            "label": "Value",
+            "nodeId": "n2",
+            "order": 0,
+            "size": "medium",
+          },
+        ],
+        "layout": [],
+      },
+      "dirty": true,
+      "id": "n1",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+    {
+      "collapsed": true,
+      "id": "group-1796299201000",
+      "name": "Audio",
+      "order": 2,
+    },
+  ],
+  "layout": [],
+  "storage": {
+    "clasp-control-groups": "[{"id":"default","name":"Controls","order":0,"collapsed":false},{"id":"group-1796299201000","name":"Audio","order":2,"collapsed":true}]",
+  },
+}
+`;
+
+exports[`exposed controls > groups: add, update, remove (controls go back to default), default kept > groups added 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "flowId": "n1",
+      "group": "group-1796299200000",
+      "id": "n2:value",
+      "label": "Value",
+      "nodeId": "n2",
+      "order": 0,
+      "size": "medium",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "group-1796299200000",
+            "id": "n2:value",
+            "label": "Value",
+            "nodeId": "n2",
+            "order": 0,
+            "size": "medium",
+          },
+        ],
+        "layout": [],
+      },
+      "dirty": true,
+      "id": "n1",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+    {
+      "collapsed": false,
+      "color": "#f00",
+      "id": "group-1796299200000",
+      "name": "Lights",
+      "order": 1,
+    },
+    {
+      "collapsed": true,
+      "id": "group-1796299201000",
+      "name": "Audio",
+      "order": 2,
+    },
+  ],
+  "layout": [],
+  "storage": {
+    "clasp-control-groups": "[{"id":"default","name":"Controls","order":0,"collapsed":false},{"id":"group-1796299200000","name":"Lights","order":1,"collapsed":false,"color":"#f00"},{"id":"group-1796299201000","name":"Audio","order":2,"collapsed":true}]",
+  },
+}
+`;
+
+exports[`flows > duplicate: clone onto new ids (exposed and tiles), nothing for an empty map 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "flowId": "n1",
+      "group": "default",
+      "id": "n2:value",
+      "label": "Value",
+      "nodeId": "n2",
+      "order": 0,
+      "size": "medium",
+    },
+    {
+      "controlId": "value",
+      "group": "default",
+      "id": "copy-a:value",
+      "label": "Value",
+      "nodeId": "copy-a",
+      "order": 0,
+      "size": "medium",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "default",
+            "id": "n2:value",
+            "label": "Value",
+            "nodeId": "n2",
+            "order": 0,
+            "size": "medium",
+          },
+        ],
+        "layout": [
+          {
+            "h": 2,
+            "manuallyPlaced": true,
+            "nodeId": "n2:value",
+            "w": 2,
+            "x": 1,
+            "y": 1,
+          },
+        ],
+      },
+      "dirty": true,
+      "id": "n1",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [
+    {
+      "flowId": "n1",
+      "h": 2,
+      "manuallyPlaced": true,
+      "nodeId": "n2:value",
+      "w": 2,
+      "x": 1,
+      "y": 1,
+    },
+    {
+      "h": 2,
+      "manuallyPlaced": true,
+      "nodeId": "copy-a:value",
+      "w": 2,
+      "x": 1,
+      "y": 1,
+    },
+  ],
+  "storage": {},
+}
+`;
+
+exports[`flows > sync from flows, carrying entries in memory; replace one flow (another tab) > after replace 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "group": "default",
+      "id": "nowhere:value",
+      "label": "In no flow",
+      "nodeId": "nowhere",
+      "order": 1,
+      "size": "medium",
+    },
+    {
+      "controlId": "value",
+      "flowId": "n3",
+      "group": "default",
+      "id": "n4:value",
+      "label": "B from the other tab",
+      "nodeId": "n4",
+      "order": 3,
+      "size": "small",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": null,
+      "dirty": true,
+      "id": "n1",
+    },
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "default",
+            "id": "n4:value",
+            "label": "B in memory",
+            "nodeId": "n4",
+            "order": 0,
+            "size": "medium",
+          },
+        ],
+        "layout": [],
+      },
+      "dirty": true,
+      "id": "n3",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [
+    {
+      "flowId": "n3",
+      "h": 2,
+      "nodeId": "n4:value",
+      "w": 2,
+      "x": 5,
+      "y": 5,
+    },
+  ],
+  "storage": {
+    "latch-control-panel-in-flows": "1",
+  },
+}
+`;
+
+exports[`flows > sync from flows, carrying entries in memory; replace one flow (another tab) > after replace with none 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "group": "default",
+      "id": "nowhere:value",
+      "label": "In no flow",
+      "nodeId": "nowhere",
+      "order": 1,
+      "size": "medium",
+    },
+    {
+      "controlId": "value",
+      "flowId": "n3",
+      "group": "default",
+      "id": "n4:value",
+      "label": "B from the other tab",
+      "nodeId": "n4",
+      "order": 3,
+      "size": "small",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": null,
+      "dirty": true,
+      "id": "n1",
+    },
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "default",
+            "id": "n4:value",
+            "label": "B in memory",
+            "nodeId": "n4",
+            "order": 0,
+            "size": "medium",
+          },
+        ],
+        "layout": [],
+      },
+      "dirty": true,
+      "id": "n3",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [
+    {
+      "flowId": "n3",
+      "h": 2,
+      "nodeId": "n4:value",
+      "w": 2,
+      "x": 5,
+      "y": 5,
+    },
+  ],
+  "storage": {
+    "latch-control-panel-in-flows": "1",
+  },
+}
+`;
+
+exports[`flows > sync from flows, carrying entries in memory; replace one flow (another tab) > after sync 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "flowId": "n3",
+      "group": "default",
+      "id": "n4:value",
+      "label": "B in memory",
+      "nodeId": "n4",
+      "order": 0,
+      "size": "medium",
+    },
+    {
+      "controlId": "value",
+      "group": "default",
+      "id": "nowhere:value",
+      "label": "In no flow",
+      "nodeId": "nowhere",
+      "order": 1,
+      "size": "medium",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": null,
+      "dirty": true,
+      "id": "n1",
+    },
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "default",
+            "id": "n4:value",
+            "label": "B in memory",
+            "nodeId": "n4",
+            "order": 0,
+            "size": "medium",
+          },
+        ],
+        "layout": [],
+      },
+      "dirty": true,
+      "id": "n3",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [],
+  "storage": {
+    "latch-control-panel-in-flows": "1",
+  },
+}
+`;
+
+exports[`flows > two flows holding the same node ids (libraries from before fresh ids on import) > cleanup with the node in another flow 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "flowId": "n3",
+      "group": "default",
+      "id": "n2:value",
+      "label": "Value",
+      "nodeId": "n2",
+      "order": 0,
+      "size": "medium",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": null,
+      "dirty": true,
+      "id": "n1",
+    },
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "default",
+            "id": "n2:value",
+            "label": "Value",
+            "nodeId": "n2",
+            "order": 0,
+            "size": "medium",
+          },
+        ],
+        "layout": [
+          {
+            "h": 2,
+            "manuallyPlaced": true,
+            "nodeId": "n2",
+            "w": 3,
+            "x": 2,
+            "y": 2,
+          },
+        ],
+      },
+      "dirty": true,
+      "id": "n3",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [
+    {
+      "flowId": "n3",
+      "h": 2,
+      "manuallyPlaced": true,
+      "nodeId": "n2",
+      "w": 3,
+      "x": 2,
+      "y": 2,
+    },
+  ],
+  "storage": {},
+}
+`;
+
+exports[`flows > two flows holding the same node ids (libraries from before fresh ids on import) > exposed once, with both flows holding the node 1`] = `
+{
+  "exposed": [
+    {
+      "controlId": "value",
+      "flowId": "n3",
+      "group": "default",
+      "id": "n2:value",
+      "label": "Value",
+      "nodeId": "n2",
+      "order": 0,
+      "size": "medium",
+    },
+  ],
+  "flows": [
+    {
+      "controlPanel": null,
+      "dirty": true,
+      "id": "n1",
+    },
+    {
+      "controlPanel": {
+        "exposed": [
+          {
+            "controlId": "value",
+            "group": "default",
+            "id": "n2:value",
+            "label": "Value",
+            "nodeId": "n2",
+            "order": 0,
+            "size": "medium",
+          },
+        ],
+        "layout": [
+          {
+            "h": 2,
+            "manuallyPlaced": true,
+            "nodeId": "n2",
+            "w": 3,
+            "x": 2,
+            "y": 2,
+          },
+        ],
+      },
+      "dirty": true,
+      "id": "n3",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [
+    {
+      "flowId": "n3",
+      "h": 2,
+      "manuallyPlaced": true,
+      "nodeId": "n2",
+      "w": 3,
+      "x": 2,
+      "y": 2,
+    },
+  ],
+  "storage": {},
+}
+`;
+
+exports[`tile layout > get (creates once), update (manual on move), remove, prune, replace, first fit, collision, snap > after get and update 1`] = `
+{
+  "exposed": [],
+  "flows": [
+    {
+      "controlPanel": {
+        "exposed": [],
+        "layout": [
+          {
+            "h": 4,
+            "manuallyPlaced": true,
+            "nodeId": "n2",
+            "w": 2,
+            "x": 6,
+            "y": 0,
+          },
+          {
+            "h": 3,
+            "manuallyPlaced": false,
+            "nodeId": "n3",
+            "w": 5,
+            "x": 2,
+            "y": 0,
+          },
+        ],
+      },
+      "dirty": true,
+      "id": "n1",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [
+    {
+      "flowId": "n1",
+      "h": 4,
+      "manuallyPlaced": true,
+      "nodeId": "n2",
+      "w": 2,
+      "x": 6,
+      "y": 0,
+    },
+    {
+      "flowId": "n1",
+      "h": 3,
+      "manuallyPlaced": false,
+      "nodeId": "n3",
+      "w": 5,
+      "x": 2,
+      "y": 0,
+    },
+    {
+      "h": 3,
+      "manuallyPlaced": true,
+      "nodeId": "new-tile",
+      "w": 4,
+      "x": 1,
+      "y": 9,
+    },
+    {
+      "h": 3,
+      "manuallyPlaced": false,
+      "nodeId": "other-tile",
+      "w": 2,
+      "x": 0,
+      "y": 0,
+    },
+  ],
+  "storage": {},
+}
+`;
+
+exports[`tile layout > get (creates once), update (manual on move), remove, prune, replace, first fit, collision, snap > after replace, remove, prune 1`] = `
+{
+  "exposed": [],
+  "flows": [
+    {
+      "controlPanel": {
+        "exposed": [],
+        "layout": [
+          {
+            "h": 4,
+            "manuallyPlaced": true,
+            "nodeId": "n2",
+            "w": 2,
+            "x": 6,
+            "y": 0,
+          },
+          {
+            "h": 2,
+            "nodeId": "n3",
+            "w": 2,
+            "x": 0,
+            "y": 4,
+          },
+        ],
+      },
+      "dirty": true,
+      "id": "n1",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [
+    {
+      "flowId": "n1",
+      "h": 4,
+      "manuallyPlaced": true,
+      "nodeId": "n2",
+      "w": 2,
+      "x": 6,
+      "y": 0,
+    },
+    {
+      "flowId": "n1",
+      "h": 2,
+      "nodeId": "n3",
+      "w": 2,
+      "x": 0,
+      "y": 4,
+    },
+    {
+      "h": 2,
+      "nodeId": "third",
+      "w": 2,
+      "x": 2,
+      "y": 4,
+    },
+  ],
+  "storage": {},
+}
+`;
+
+exports[`tile layout > get (creates once), update (manual on move), remove, prune, replace, first fit, collision, snap > first fit, all tiles 1`] = `
+{
+  "x": 8,
+  "y": 0,
+}
+`;
+
+exports[`tile layout > get (creates once), update (manual on move), remove, prune, replace, first fit, collision, snap > first fit, scoped 1`] = `
+{
+  "x": 7,
+  "y": 0,
+}
+`;
+
+exports[`tile layout > tile keys with a suffix belong to their node 1`] = `
+{
+  "exposed": [],
+  "flows": [
+    {
+      "controlPanel": {
+        "exposed": [],
+        "layout": [
+          {
+            "h": 2,
+            "manuallyPlaced": true,
+            "nodeId": "n2:value",
+            "w": 3,
+            "x": 0,
+            "y": 0,
+          },
+        ],
+      },
+      "dirty": true,
+      "id": "n1",
+    },
+  ],
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "default",
+      "name": "Controls",
+      "order": 0,
+    },
+  ],
+  "layout": [
+    {
+      "flowId": "n1",
+      "h": 2,
+      "manuallyPlaced": true,
+      "nodeId": "n2:value",
+      "w": 3,
+      "x": 0,
+      "y": 0,
+    },
+  ],
+  "storage": {},
+}
+`;

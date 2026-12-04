@@ -6,6 +6,7 @@ import { mount } from '@vue/test-utils'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import PropertiesPanel from '@/components/layout/PropertiesPanel.vue'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import NodeView from '@/components/controls/NodeView.vue'
@@ -142,6 +143,25 @@ describe('PropertiesPanel — renaming a node', () => {
     expect(label()).toBe('Kick drum')
     expect(useFlowHistory().undo()).toBe(true)
     expect(label()).toBeUndefined()
+  })
+})
+
+describe('PropertiesPanel — deleting the node', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('undo brings back its exposed control and tile, as a canvas delete does (third review)', async () => {
+    const { wrapper, nodeId } = mountPanel()
+    const flowsStore = useFlowsStore()
+    const ui = useControlPanelStore()
+    const { useFlowHistory } = await import('@/composables/useFlowHistory')
+    ui.exposeControl(nodeId, 'amount', 'Amount')
+    ui.ensureControlLayouts([{ key: nodeId, nodeType: 'panel-test' }], 12)
+    await wrapper.find('.delete-node-btn').trigger('click')
+    expect(flowsStore.activeFlow!.nodes).toEqual([])
+    expect(useFlowHistory().undo()).toBe(true)
+    expect(flowsStore.activeFlow!.nodes.map((n) => n.id)).toEqual([nodeId])
+    expect(ui.exposedControls.map((c) => c.nodeId)).toEqual([nodeId])
+    expect(ui.controlPanelLayout.map((l) => l.nodeId)).toContain(nodeId)
   })
 })
 

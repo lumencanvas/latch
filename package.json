@@ -1,6 +1,6 @@
 {
   "name": "latch",
-  "version": "1.10.1",
+  "version": "1.10.2",
   "description": "The Ultimate Creative Flow Programming Engine",
   "author": "LumenCanvas",
   "license": "MIT",
@@ -89,7 +89,7 @@
     "three.quarks": "0.18.0",
     "tone": "^15.1.22",
     "vue": "^3.5.46",
-    "vue-router": "^4.6.5",
+    "vue-router": "^5.6.1",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

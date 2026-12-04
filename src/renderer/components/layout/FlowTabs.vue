@@ -2,14 +2,14 @@
 import { ref, computed, nextTick, onUnmounted } from 'vue'
 import { Plus, X } from '@lucide/vue'
 import { useFlowsStore } from '@/stores/flows'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { usePersistence } from '@/composables/usePersistence'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { copyFlow, exportFlowFile } from '@/services/security/exportSecrets'
 import { copyPlayerLink, exportPlayerFile } from '@/services/player/share'
 
 const flowsStore = useFlowsStore()
-const uiStore = useUIStore()
+const controlPanel = useControlPanelStore()
 const { deleteFlow: deleteFlowFromDb, saveFlow } = usePersistence()
 
 // Tabs show the OPEN main flows; closed ones live on in the Flows library (sidebar).
@@ -227,13 +227,14 @@ function cancelRename() {
 }
 
 async function duplicateFlow() {
-  if (contextMenu.value.flowId) {
+  const from = contextMenu.value.flowId
+  if (from) {
     // The copy gets fresh node ids; carry the original's Control Panel over to them.
-    const newFlow = flowsStore.duplicateFlow(contextMenu.value.flowId, (idMap) => uiStore.cloneControlPanelForNodes(idMap))
+    const newFlow = flowsStore.duplicateFlow(from, (idMap) => controlPanel.cloneControlPanelForNodes(idMap, from))
     if (newFlow) {
       flowsStore.setActiveFlow(newFlow.id)
-      // Save the duplicated flow to the database
-      await saveFlow(newFlow.id)
+      // Save the duplicated flow to the database, with the original's connections (its nodes name them)
+      await saveFlow(newFlow.id, { connectionsFrom: from })
     }
   }
   contextMenu.value.visible = false

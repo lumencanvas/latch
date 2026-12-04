@@ -6,6 +6,201 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04, latest: 1.10.2 audited and prepared (`release-1.10.2`)
+
+On the maintainer's "get to a point where u can confidently publish whats done to production".
+
+**What's in it**
+- `release-1.10.2` was fast-forwarded to the refactor stack's head, so 1.10.2 = W1–W3 (minus dirty
+  mode, his call) + the W4 refactor 3.1–3.6.
+- vue-router 5 (`toolchain-router5`, rebased).
+- Five fixes from the release audit.
+- "Prepare 1.10.2": version and CHANGELOG.
+
+**The audit** (`AUDIT_2026-12-04_1.10.2-release.md`)
+- Every pinned CDN file was checked live (142 files, all match).
+- All 1.10.2 tests survive the refactor.
+- A clean `npm ci` works.
+- Chrome checks on the production build, the player included.
+- A real 1.10.1 → 1.10.2 upgrade with both tabs open.
+- One cold review; its findings were then re-checked.
+
+**Fixed**
+- Flows sharing node ids keep their Control Panel after the upgrade (one-time copy).
+- Held fader, XY pad and trigger let go when Edit Layout turns on.
+- CLASP Video Send no longer leaks its client after a Stop mid-handshake.
+- A `SubflowNameDialog` test flake (Vue's same-millisecond event guard).
+
+**Seen, not changed:** see the audit. Mainly, there's no `vite:preloadError` handler, so tabs open across a deploy need a reload.
+
+**After the deploy**
+- The maintainer reloads Mirror Me and checks the avatar's head with a real camera; the head fix ships in this release.
+- Desktop builds stay blocked on Apple's agreement.
+
+---
+
+## 2026-12-04, later: W4 refactor 3.5–3.6, reviews 4 and 5 (`refactor-clasp` → `refactor-cpview`, local)
+
+Branch order continues: … → refactor-editorview → refactor-clasp (3.6) → refactor-cpview (3.5).
+- **Review 4** (cold, 3.2 + 3.4): the engine split preserves behaviour (a long differential run
+  against the pre-split engine gave identical traces). One parity break fixed (c08d6a64): a second
+  Ctrl+G with the subflow dialog open put focus back in the name before the dialog became a
+  component, and does again. It noted the frame-trace test covers no frame driver, dirty mode or
+  coercion; older tests cover those.
+- **3.6** (7c95032e): `engine/executors/clasp.ts` (1,752 lines) → `clasp/connections.ts`,
+  `messages.ts`, `video.ts` and `index.ts`. Moved verbatim; same import path and exports; one lazy
+  chunk of the same size.
+- **3.5**: characterization first (f1dac4db: tile drag/resize/keys, fader, XY, trigger, scope loop,
+  output tiles, perform mode). Composables `useTileLayout`, `usePerformMode`, `useScopeTiles`,
+  `useOutputTiles` (ec260730). Tile components `components/controlPanel/{FaderTile,XYPadTile,
+  TriggerTile}.vue` with their styles (0d5a672a). ControlPanelView: 2,117 → 1,477 lines.
+  - The scope and output canvases stay in the view: they share one loop and one surface
+    subscription per tile, and as components each would run its own loop.
+  - No ExposedControlTile: it would only wrap ControlRenderer.
+- **Review 5** (cold, 3.5 + 3.6): the CLASP split, the composables and the CSS fix preserve
+  behaviour. Two breaks in the tile components, both fixed:
+  - 1deb10bd: tiles read their value as last set, as the store read did; scripted events no longer
+    leave the trigger stuck on.
+  - b7198b03: each held fader and XY pad follows only its own finger. Before 3.5 the last one
+    pressed took the drag, and after 0d5a672a both followed every finger.
+- **Bugs found on the way** (in 1.10.2 and shipped versions; candidates for a cherry-pick):
+  - 60e27960: each tile carried its bare node type as a class, so the pad's `.xy-pad` rule made
+    XY tiles `position: relative`. A second XY tile stacked below the first instead of sitting at
+    its cell. `.exposed-control` also cut exposed tiles' padding. Seen in Chrome. The class is now
+    `tile-<type>`.
+  - 39ac6b7a: Stop during a frame left a CLASP connection reconnecting in the background until
+    reload. In Chrome, `import()` of a loaded module lets a queued click run first, and the nodes
+    imported their module on every call. Now the module loads once (`lazyClaspExecutor` in
+    `claspRuntime`), and a first call that loads across a Stop starts nothing. Reproduced on the
+    pre-split build, fixed and Chrome-checked.
+- **Chrome** (prod build, `vite preview` :5198):
+  - fader and XY drags, edit-mode tile drag, Play (the scope draws at 60 fps);
+  - perform mode, and Escape back to the editor;
+  - the moved tiles' computed styles match the old rules;
+  - CLASP: chunk loads, backoff, Stop ends it.
+
+  Scratch flows deleted (store, IndexedDB, broadcast).
+- **Seen, not changed:**
+  - Deleting a flow leaves its panel entries in localStorage until the Control Panel next mounts
+    (same family as audit §5 #9).
+  - Since 0d5a672a, the tiles' window listeners run before `useTileLayout`'s, the reverse of what
+    ec260730's message says. It changes nothing: the drags are separate.
+- Gates at refactor-cpview (b7198b03): typecheck; lint 0 errors / 46 old warnings; 481 files /
+  4,836 tests; vite build; `docs:nodes`/`docs:llm` no diff.
+- **Next:** the stack waits on 1.10.2. The maintainer decides whether to cherry-pick 60e27960 and
+  39ac6b7a into it.
+
+---
+
+## 2026-12-03, later still: third review of 1.10.2 (`release-1.10.2`, local)
+
+A cold reviewer read the second review's fixes and refactor 3.3. Five bugs and risks, all fixed
+with tests (`AUDIT_2026-12-03_1.10.2.md` §5):
+- f6e5f0d9: a saved subflow wire now waits while its node is deleted, comes back into an input that
+  had other wires, and survives undo/redo of a switch; only deleting it on purpose forgets it.
+- fad40eb9: another tab's delete keeps a flow this tab is still writing (as unsaved changes, with
+  the note) and never deletes stored rows (it could remove a third tab's save).
+- 990aefa4: deleting from the Properties panel keeps the node's panel tile for undo.
+Ship 1.10.2 still needs the maintainer's word. Refactor stack rebased on it.
+
+---
+
+## 2026-12-03, later: W3 items 2–3 and a second review (`release-1.10.2`, local)
+
+Maintainer: "audit and continue". Record: `AUDIT_2026-12-03_1.10.2.md` §3–4.
+- **W3 item 3** (ef1e4c01): each flow saved with its own connections, writes in order with deletes.
+  **W3 item 2** (9c7a131d): undo/redo apply only the recorded step; subflow port wires come back
+  with the port. Blank Max Tokens, second round (2935f071).
+- **Second cold review**: 2 bugs, 2 risks, all fixed failing-first (d07cf347 canvas deletes and drawn
+  wires are undo steps, through `useGraphEdits`; 71d72f88 stale saved subflow wires; ad74a4d4 a
+  copy's connections through a failed save, writes of one flow in order, a remote delete over a late
+  write). Its nits are in the audit's §3.
+- **W4 refactor** (branches stacked on this one, local): 3.1 done (`flowDoc`, `subflowOps`,
+  `flowImportExport`; first review: no bugs, one risk fixed above); 3.3 done (`stores/controlPanel.ts`,
+  then entries flow-aware), on `refactor-controlpanel`. Each rebased on the fixes above.
+- **For the maintainer:** ship 1.10.2 with these? (his word: push, PR, merge deploys latch.design).
+  W3 item 4 (dirty mode) is his call.
+- Gates (release-1.10.2 at ad74a4d4): typecheck, lint (0 errors, 46 old warnings), 466 files / 4,726 tests, vite build.
+## 2026-12-04: W4 refactor 3.1–3.4 (`refactor-codekey` → … → `refactor-editorview`, local, stacked on `release-1.10.2`)
+
+Branch order: refactor-codekey → refactor-flowdoc → refactor-subflowops → refactor-controlpanel →
+refactor-engine → refactor-editorview. Each step behind characterization tests; every gate green at
+each head (lint 0 errors / 46 old warnings; 479 files / 4,819 tests at refactor-editorview; build;
+`docs:nodes`/`docs:llm` no diff). Rebased twice onto the release fixes (the subflow-wire stash now
+lives in `stores/flows/subflowOps.ts`, taking a `getDefinition` so the module reads no store).
+- 3.1: `stores/flows/subflowOps.ts`, `services/flowImportExport` out of `stores/flows.ts`.
+- 3.3: `stores/controlPanel.ts` out of `stores/ui.ts` (1,093 → 496); entries carry their flow in
+  memory (never saved). Chrome-checked (expose, tile drag, auto-layout, scenes, reload, duplicate,
+  two flows with the same node ids). The third 1.10.2 review read it: behaviour-preserving; one
+  saved-data difference kept (audit §5 #9).
+- 3.2: `engine/context.ts`, `graphIndex.ts`, `frameDriver.ts`, `dirtyMode.ts` out of
+  `ExecutionEngine.ts` (1,296 → 835), behind a frame-trace snapshot (`engine-trace.test.ts`). Public
+  API unchanged (re-exports). The run-generation test reaches the frame runner on the driver.
+- 3.4: `useClipboardActions`, `useSubflowActions`, `useWireSuggestions`, `useNodeDrop`,
+  `useSnippetPlacement`, `useEditorShortcuts`, `components/canvas/SubflowNameDialog.vue` out of
+  `EditorView.vue` (1,800 → 927), each with tests (the view had none). Chrome-checked: starter card
+  insert/undo/redo, copy/paste/duplicate/delete/undo, wire dropped on empty canvas → picker → wired
+  node, sidebar drag and tap-to-add, subflow dialog (focus, Enter), open, unpack/undo, example
+  placement; no console errors.
+- Seen, not changed: after inserting a starter or making a subflow the canvas ends with nothing
+  selected (Vue Flow's selection sync overrides the store's); ⌘E straight after a click can miss the
+  selection.
+- Next: 3.5 ControlPanelView, 3.6 clasp executors; then a cold review of 3.2 + 3.4.
+
+## 2026-12-03, later: W4 refactor begun (`refactor-codekey` → `refactor-flowdoc`, local, stacked on `release-1.10.2`)
+
+Per REFACTOR_PLAN_2026-12 (characterization first, one change per commit, cold review, Chrome check):
+- §2 shared pieces: `codeKeyOf` in flowTrust replaces six copies (b8ed1f9); `utils/download.ts`
+  (`downloadBlob`/`downloadText`/`fileSlug`) for flows, all flows, player file, recordings (e6b84bc;
+  before it, 92cafef makes flow/player downloads keep their URL a minute like recordings);
+  `useLabelEditing` for BaseNode + PropertiesPanel (da941ef, tests through both components);
+  `firstInnerError` in the engine (059db34, plus the missing instance-error test). Cold review: no
+  bugs; one stray comment removed (5d52a97).
+- §2 nodeData: not extracted. Both load paths already share one migration source; the plan's
+  "different behaviour" came down to malformed version stamps in files, fixed on its own (38db123:
+  a file node at version 0/−3/1.5 now migrates from 1, as IndexedDB loads do). `resolveVueFlowType`
+  is already one rule (nodeTypeIds); the one difference left: a node saved as type `default` keeps
+  it on IndexedDB load. Not changed.
+- 3.1 first step: `services/flowDoc.ts` (flowStateToDoc, docToFlowState, unimportable,
+  migrateStoredNode, Subflow parameter controls; 323 lines) out of `stores/flows.ts` (2,059 → 1,754),
+  behind a round-trip snapshot test (c9c57cb, ba61d0e). Checked in Chrome: Starter Flow import,
+  export, re-import, reload from IndexedDB.
+- Found on the way, existing behaviour: a file lists nodes sorted by id, so re-importing reorders
+  them in the editor (z-order). Left as is.
+- Next: 3.1 `subflowOps` (≈600 lines of subflow actions) and `flowImportExport`, then 3.3 Control
+  Panel store (flow-aware entries), engine 3.2, views.
+
+## 2026-12-03, late: 1.10.1 shipped; W1–W3 and the real head-missing cause (`release-1.10.2`, local)
+
+Maintainer: "read [the kickoff] and proceed"; mid-session "avatar still has head missing"; then "keep
+going and audit … keep going on all remaining work" (with Mirror Me open on latch.design, read only).
+Record: `AUDIT_2026-12-03_1.10.2.md`.
+- **1.10.1 shipped** on his word (#19, 836b469). Everything below is on `release-1.10.2`, local, not
+  pushed: W1 per-item export secrets (1303c7e); W2 runtime pinned by SHA-256: MediaPipe, ONNX Runtime,
+  Kokoro (8ab2be4), EmulatorJS file by file (4d22f2e) plus a fresh ROM URL per Load (200d492), WebLLM
+  model libraries by commit + hash (b8ec73a), the @hackbuild CDN loaders out of reach (e6dd32c); W3
+  item 1, fresh ids for re-imported nodes (2aa53fa). Desktop: the packaged app's CSP checked with the
+  pins (build with `npm run package`; plain `electron-forge package` reuses a stale `dist-electron`).
+- **Head missing, real cause** (96b7c7d): Face Mesh's head angles were NaN for every face since
+  January (tasks-vision's matrix is `{rows, columns, data}`, read as a plain array; the service typed
+  MediaPipe as `any`). Face → Avatar eased the NaN into the neck/head bones and the pose layer could
+  never restore them. Seen in his tab (bones and `headRotation` NaN). The 1.10.1 Lean change was a
+  real but different fix; the NaN was missed because that check ran MediaPipe beside the app, not
+  through its Face Mesh path. Typing the tasks from the package found Audio Classifier never reporting
+  (array of per-chunk results; wrong sample rate): fixed too. NaN guards in Face → Avatar, Body →
+  Avatar and the pose layer. Face Mesh's Pitch/Yaw/Roll now say which way is +.
+- **Cold review** (one reviewer): no blockers; 6 fixed with failing-first tests: Max Tokens was
+  treated as a secret (exports emptied it → 0 tokens), EmulatorJS retry after a script failure and
+  per-instance refusal reports, an unreadable cached runtime file, Catch Errors entries across an
+  import's flows and inside subflows, merge import's duplicate flow ids and the Starter Flow opening
+  the old copy. Checked in Chrome (:5198 preview of the branch).
+- **For the maintainer:** ship 1.10.2? (needs his word: push, PR, merge deploys latch.design). After
+  the deploy, reload Mirror Me and check the head with the real camera (not checked here with a live
+  camera). His dev server on :5173 runs `release-1.12`, which predates the 1.10.1 fixes.
+- **Open:** W3 items 2–4; (the blank Max Tokens in old exports and player links: fixed, 22189147);
+  W4 refactor (REFACTOR_PLAN_2026-12) not started.
+- Gates: typecheck, lint (0 errors; 46 old warnings in untouched tests), 462 files / 4,698 tests, vite build.
+
 ## 2026-12-03, end: decisions 28–31, plans, kickoff for a fresh session
 
 Maintainer: credentials may be included in exports if the person wants ("a modal that asks them");

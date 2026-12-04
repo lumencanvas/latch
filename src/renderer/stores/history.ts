@@ -113,6 +113,11 @@ export const useHistoryStore = defineStore('history', {
      * Undo the last change and return the state to restore
      */
     undo(flowId: string): FlowSnapshot | null {
+      return this.undoEntry(flowId)?.before ?? null
+    },
+
+    /** Undo's step: the entry taken off the undo stack (and put on the redo stack), or null. */
+    undoEntry(flowId: string): HistoryEntry | null {
       const undoStack = this.undoStacks.get(flowId)
       if (!undoStack || undoStack.length === 0) return null
 
@@ -126,13 +131,18 @@ export const useHistoryStore = defineStore('history', {
       }
       redoStack.push(entry)
 
-      return entry.before
+      return entry
     },
 
     /**
      * Redo the last undone change and return the state to restore
      */
     redo(flowId: string): FlowSnapshot | null {
+      return this.redoEntry(flowId)?.after ?? null
+    },
+
+    /** Redo's step: the entry taken off the redo stack (and put back on the undo stack), or null. */
+    redoEntry(flowId: string): HistoryEntry | null {
       const redoStack = this.redoStacks.get(flowId)
       if (!redoStack || redoStack.length === 0) return null
 
@@ -146,7 +156,7 @@ export const useHistoryStore = defineStore('history', {
       }
       undoStack.push(entry)
 
-      return entry.after
+      return entry
     },
 
     /**
@@ -183,4 +193,71 @@ export function createSnapshot(nodes: Node[], edges: Edge[]): FlowSnapshot {
     edges: JSON.parse(JSON.stringify(edges)),
     timestamp: Date.now(),
   }
+}
+
+type Item = { id: string } & Record<string, unknown>
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+const copy = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)))
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** `item` with each field that differs between `from` and `to` set as in `to` (a node's data key by key). */
+function stepFields(item: Item, from: Item, to: Item): Item {
+  const out: Item = { ...item }
+  for (const k of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    if (k === 'id') continue
+    if (k === 'data' && isRecord(from.data) && isRecord(to.data)) {
+      const data: Record<string, unknown> = { ...(isRecord(item.data) ? item.data : {}) }
+      for (const dk of new Set([...Object.keys(from.data), ...Object.keys(to.data)])) {
+        if (same(from.data[dk], to.data[dk])) continue
+        if (dk in to.data) data[dk] = copy(to.data[dk])
+        else delete data[dk]
+      }
+      out.data = data
+    } else if (!same(from[k], to[k])) {
+      if (k in to) out[k] = copy(to[k])
+      else delete out[k]
+    }
+  }
+  return out
+}
+
+/**
+ * The list as it is now, with only the step from `from` to `to` applied: what the step removes goes,
+ * what it adds comes back (after the item it followed), what it changes changes field by field.
+ * Anything else, changed since or never recorded, stays as it is.
+ */
+function stepList(current: readonly Item[], from: readonly Item[], to: readonly Item[]): Item[] {
+  const fromById = new Map(from.map((x) => [x.id, x]))
+  const toById = new Map(to.map((x) => [x.id, x]))
+  const out: Item[] = []
+  for (const item of current) {
+    const f = fromById.get(item.id)
+    const t = toById.get(item.id)
+    if (f && !t) continue
+    out.push(f && t && !same(f, t) ? stepFields(item, f, t) : item)
+  }
+  to.forEach((t, i) => {
+    if (fromById.has(t.id) || out.some((x) => x.id === t.id)) return
+    let at = 0
+    for (let j = i - 1; j >= 0; j--) {
+      const k = out.findIndex((x) => x.id === to[j].id)
+      if (k !== -1) { at = k + 1; break }
+    }
+    out.splice(at, 0, copy(t))
+  })
+  return out
+}
+
+/**
+ * Apply one recorded step (undo: after → before; redo: before → after) to the flow as it is now,
+ * changing only what the step changed: edits since then that history never recorded (a scene
+ * recall, an engine write-back, a control moved by MIDI) are kept. A node removed since isn't
+ * brought back, and no wire is left without both its ends.
+ */
+export function applyStep(nodes: readonly Node[], edges: readonly Edge[], from: FlowSnapshot, to: FlowSnapshot): { nodes: Node[]; edges: Edge[] } {
+  const nextNodes = stepList(copy(nodes) as unknown as Item[], from.nodes as unknown as Item[], to.nodes as unknown as Item[]) as unknown as Node[]
+  const ids = new Set(nextNodes.map((n) => n.id))
+  const nextEdges = (stepList(copy(edges) as unknown as Item[], from.edges as unknown as Item[], to.edges as unknown as Item[]) as unknown as Edge[])
+    .filter((e) => ids.has(e.source) && ids.has(e.target))
+  return { nodes: nextNodes, edges: nextEdges }
 }

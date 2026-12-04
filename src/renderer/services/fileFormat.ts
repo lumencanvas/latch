@@ -16,6 +16,7 @@
  */
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
 import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
+import { savedVersion } from '@/services/nodeMigrations'
 
 export const FORMAT = 'latch-flow' as const
 export const FORMAT_VERSION = 2 as const
@@ -711,7 +712,8 @@ export type NodeMigrationResolver = (type: string) => NodeMigrationInfo | undefi
 export function migrateNode(node: NodeRecord, resolver: NodeMigrationResolver): { node: NodeRecord; migrated: boolean } {
   const info = resolver(node.type)
   if (!info) return { node, migrated: false }
-  const saved = num(node.version, 1)
+  // A missing or malformed stamp counts as 1, as on the IndexedDB load path (migrate() never sees 0).
+  const saved = savedVersion(node.version)
   if (saved >= info.version) {
     // Already current — only re-stamp if the saved version was malformed/older-stamp.
     return saved === node.version ? { node, migrated: false } : { node: { ...node, version: info.version }, migrated: false }

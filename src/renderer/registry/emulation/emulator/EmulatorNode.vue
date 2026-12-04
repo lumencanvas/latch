@@ -81,13 +81,19 @@ async function onLoad() {
   error.value = null
   if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null }
   try {
-    const url = await assetsStore.getAssetUrl(romId.value)
-    if (!url) throw new Error('ROM not found')
+    const shared = await assetsStore.getAssetUrl(romId.value)
+    if (!shared) throw new Error('ROM not found')
+    // EmulatorJS revokes a blob: URL once it has read it, and the asset store hands everyone the
+    // same URL for an asset: give it a copy of its own, or the next Load (and anything else showing
+    // this asset) gets a dead URL.
+    const rom = await fetch(shared)
+    if (!rom.ok) throw new Error('ROM not found')
+    const url = URL.createObjectURL(await rom.blob())
     if (currentRomUrl) URL.revokeObjectURL(currentRomUrl)
     currentRomUrl = url
     const key = resolvedCoreKey.value
     const spec = coreSpec(key)
-    loader.boot({
+    await loader.boot({
       core: spec.core,
       gameUrl: url,
       gameName: romName.value ?? 'game',
@@ -99,7 +105,13 @@ async function onLoad() {
         loading.value = false
         if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null }
       },
+      onError: (message) => {
+        error.value = message
+        loading.value = false
+        if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null }
+      },
     })
+    if (!loading.value) return // stopped, or refused, while loading
     // If the core never reports a start (bad ROM, network, wrong core), don't leave
     // the Load button stuck disabled.
     loadWatchdog = window.setTimeout(() => {

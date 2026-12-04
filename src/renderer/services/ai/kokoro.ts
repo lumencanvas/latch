@@ -11,8 +11,7 @@ import type { KokoroModule } from '@hackbuild/speak'
 export const KOKORO_JS = {
   url: 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js',
   sha256: '6067712fe4c43cdb36c762f860a5ab8d96ea1d9c8882466438eb9f3d0d20be8f',
-  /** Where its onnxruntime fetches its WASM loader (the transformers.js it bundles). */
-  wasmBase: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/',
+  // Its ONNX Runtime (transformers.js 3.5.1's) is pinned too: KOKORO_TRANSFORMERS in runtimePins.
 }
 
 /** Shown before Kokoro loads, and kept with the agreement. */

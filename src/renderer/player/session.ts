@@ -5,7 +5,7 @@
  * flows store is in memory, and storage is scoped to the flow before this module loads.
  */
 import { useFlowsStore } from '@/stores/flows'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { useNodesStore } from '@/stores/nodes'
 import * as fileFormat from '@/services/fileFormat'
 import {
@@ -68,8 +68,8 @@ export async function loadPlayerFlow(json: string, flow: PlayerFlow): Promise<{ 
   flows.syncSubflowInstances()
   // The editor fills the panel from saved flows as it loads them; here, from the link's flows only
   // (never the browser's old panel entries, which belong to the viewer's own flows).
-  const ui = useUIStore()
-  for (const f of flows.flows) ui.replaceControlPanelForFlow(f)
+  const controlPanel = useControlPanelStore()
+  for (const f of flows.flows) controlPanel.replaceControlPanelForFlow(f)
   return { codeRuns: codePolicy === 'trust' }
 }
 

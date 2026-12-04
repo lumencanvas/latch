@@ -24,7 +24,7 @@ import WaveformEditor, { type WaveformData } from '@/components/controls/Wavefor
 import XYPad, { type XYValue } from '@/components/controls/XYPad.vue'
 import TrackListEditor from '@/components/controls/TrackListEditor.vue'
 import { useFlowsStore } from '@/stores/flows'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { normalizeTracks, trackPorts, type Track } from '@/services/audio/workstation/tracks'
 
 const props = defineProps<{
@@ -96,17 +96,17 @@ const rows = computed(() => {
 
 // The Properties panel's "expose to Control Panel", for the widgets bound to a control (auto-layout
 // nodes have it on every control; a `ui` node lost it when its panel became this view).
-const uiStore = useUIStore()
+const controlPanel = useControlPanelStore()
 function exposable(w: UIWidget): boolean {
   // Values a Control Panel widget can hold (primitives and knobs), not editors of whole structures.
   return props.surface === 'panel' && !!props.nodeId && w.source !== 'output' && (PRIMITIVES.has(w.type) || w.type === 'knob') && !!controlFor(w.bind)
 }
 function isExposed(w: UIWidget): boolean {
-  return uiStore.isControlExposed(props.nodeId, w.bind)
+  return controlPanel.isControlExposed(props.nodeId, w.bind)
 }
 function toggleExposed(w: UIWidget): void {
-  if (isExposed(w)) uiStore.unexposeControl(props.nodeId, w.bind)
-  else uiStore.exposeControl(props.nodeId, w.bind, w.label ?? controlFor(w.bind)?.label ?? w.bind)
+  if (isExposed(w)) controlPanel.unexposeControl(props.nodeId, w.bind)
+  else controlPanel.exposeControl(props.nodeId, w.bind, w.label ?? controlFor(w.bind)?.label ?? w.bind)
 }
 
 function controlFor(bind: string): ControlDefinition | undefined {

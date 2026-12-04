@@ -106,6 +106,18 @@ describe('avatar-face (Face → Avatar)', () => {
     expect(pitch(a.bones.neck) + pitch(a.bones.head)).toBeCloseTo(-10 * Math.PI / 180, 2)
   })
 
+  it("keeps the head when a head rotation isn't a number (NaN, as Face Mesh sent until 1.10.2), and still turns after", async () => {
+    const a = makeSkeletonAvatar()
+    handles.push(a.handle)
+    const finite = (o: THREE.Object3D) => [o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w].every(Number.isFinite)
+    for (const head of [true, false]) {
+      await frames(10, { object: a.root, blendshapes: { jawOpen: 0 }, headRotation: { pitch: NaN, yaw: NaN, roll: NaN } }, { head })
+      expect(finite(a.bones.neck) && finite(a.bones.head)).toBe(true)
+    }
+    await frames(20, { object: a.root, blendshapes: { jawOpen: 0 }, headRotation: { pitch: 0, yaw: 30, roll: 0 } }, { smoothing: 0, mirror: false })
+    expect(yaw(a.bones.neck) + yaw(a.bones.head)).toBeCloseTo(30 * Math.PI / 180, 2)
+  })
+
   it('owns the face while tracking (an Alive\'s resting face can\'t leak in), and lets go once the face is lost', async () => {
     const a = makeSkeletonAvatar()
     handles.push(a.handle)

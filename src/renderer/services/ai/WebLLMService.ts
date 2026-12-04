@@ -19,6 +19,7 @@
  * with a clear message rather than throwing.
  */
 import { markModelUsed } from './modelStorage'
+import { createPinnedEngine, type WebLLMLike } from './webllmPinned'
 import { isWebGPUAvailable } from './webgpu'
 
 // Structural types — deliberately NOT imported from @mlc-ai/web-llm so this module
@@ -96,14 +97,18 @@ export interface GenerationRequest {
 
 const IDLE: GenState = { status: 'idle', text: '', progress: 0 }
 
-/** Real engine factory: dynamic-import WebLLM + spin up its worker. Browser-only. */
+/**
+ * Real engine factory: dynamic-import WebLLM + spin up its worker, with the model's library pinned
+ * (webllmPinned.ts). Browser-only.
+ */
 const defaultEngineFactory: EngineFactory = async (modelId, onProgress) => {
   const webllm = await import('@mlc-ai/web-llm')
-  const worker = new Worker(new URL('./webllm.worker.ts', import.meta.url), { type: 'module' })
-  const engine = await webllm.CreateWebWorkerMLCEngine(worker, modelId, {
-    initProgressCallback: (r: { progress: number; text: string }) =>
-      onProgress({ progress: r.progress, text: r.text }),
-  })
+  const { engine, worker } = await createPinnedEngine(
+    webllm as unknown as WebLLMLike<Awaited<ReturnType<typeof webllm.CreateWebWorkerMLCEngine>>>,
+    () => new Worker(new URL('./webllm.worker.ts', import.meta.url), { type: 'module' }),
+    modelId,
+    (r) => onProgress({ progress: r.progress, text: r.text }),
+  )
   return {
     engine: engine as unknown as LLMEngine,
     dispose: async () => {

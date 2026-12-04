@@ -83,6 +83,19 @@ describe('subflow runtime', () => {
     expect(useRuntimeStore().getNodeMetrics('I')?.outputValues?.y).toBe(6)
   })
 
+  it("shows the first error inside an instance on the instance, named by the inner node, and clears it", async () => {
+    flows.broken = subflow('broken', [node('S', 'subflow', { subflowId: 'gone' })], [edge('S', 'y', 'out', 'value')])
+    engine.updateGraph([node('I', 'subflow', { subflowId: 'broken' })], [])
+    await frames(1)
+    const shown = String(useRuntimeStore().getNodeMetrics('I')?.lastError)
+    expect(shown).toMatch(/not found/)
+    expect(shown).toMatch(/^[^:]+: /) // "<inner node>: <its error>"
+    flows.broken = plusOne()
+    engine.updateGraph([node('I', 'subflow', { subflowId: 'broken' })], [])
+    await frames(1)
+    expect(useRuntimeStore().getNodeMetrics('I')?.lastError ?? null).toBeNull()
+  })
+
   it('an unwired input lets the inner node use its own control (or the default value)', async () => {
     engine.updateGraph([node('I', 'subflow', { subflowId: 'plus-one' })], [])
     await frames(1)
@@ -269,7 +282,8 @@ describe('instance-qualified ids (SUBFLOW_RUNTIME §3)', () => {
     const root = join(__dirname, '../../../src/renderer')
     const allowed = new Set([
       'components/modals/AIModelManagerModal.vue', 'registry/timing/chord-detect/node.ts', 'registry/audio/sfz-instrument/sfzManager.ts',
-      'engine/executors/mqtt.ts', 'engine/executors/clasp.ts', 'services/ai/AIInference.ts', 'services/ai/modelInventory.ts', 'services/assets/AssetStorage.ts',
+      'engine/executors/mqtt.ts', 'engine/executors/clasp/video.ts', 'services/ai/AIInference.ts', 'services/ai/modelInventory.ts', 'services/assets/AssetStorage.ts',
+      'utils/renewNodeIds.ts', // splits a Watch entry's `instance/inner` path into its node ids, on purpose
     ])
     const hits: string[] = []
     const walk = (dir: string) => {

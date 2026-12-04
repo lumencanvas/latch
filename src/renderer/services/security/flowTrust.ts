@@ -52,7 +52,7 @@ const NOT_A_CONTROL = new Set([
  */
 export function safeDynamicControls<T>(nodeType: unknown, list: unknown): T[] {
   if (!Array.isArray(list)) return []
-  const codeKey = typeof nodeType === 'string' && isCodeNodeType(nodeType) ? CODE_NODE_TYPES[nodeType].codeKey : null
+  const codeKey = codeKeyOf(nodeType)
   return list.filter((c): c is T => {
     const id = c && typeof c === 'object' ? (c as { id?: unknown }).id : undefined
     return typeof id === 'string' && id !== codeKey && !NOT_A_CONTROL.has(id)
@@ -61,6 +61,11 @@ export function safeDynamicControls<T>(nodeType: unknown, list: unknown): T[] {
 
 export function isCodeNodeType(type: string): boolean {
   return Object.prototype.hasOwnProperty.call(CODE_NODE_TYPES, type)
+}
+
+/** The control holding a code node's source (`CODE_NODE_TYPES`); undefined for any other type. */
+export function codeKeyOf(type: unknown): string | undefined {
+  return typeof type === 'string' && isCodeNodeType(type) ? CODE_NODE_TYPES[type].codeKey : undefined
 }
 
 export interface CodeNodeEntry {
@@ -170,7 +175,7 @@ export function summarizeFlowTrust(
     for (const n of doc.flow.nodes ?? []) {
       // Hosts: in what was saved, and in the defaults (flows don't save a setting left at its default).
       // A code node's own source isn't scanned: code can reach anywhere, which its prompt says.
-      const codeKey = CODE_NODE_TYPES[n.type]?.codeKey
+      const codeKey = codeKeyOf(n.type)
       const saved = n.controls ?? {}
       for (const [id, v] of Object.entries(saved)) if (id !== codeKey) hostsIn(id, v, hosts)
       for (const c of getDef(n.type)?.controls ?? []) {

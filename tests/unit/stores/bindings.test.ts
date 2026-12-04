@@ -142,8 +142,10 @@ describe('MIDI learn and key mapping', () => {
 
     const json = flows.exportFlow(flows.activeFlowId!)
     expect(JSON.parse(json).flow.bindings).toEqual([{ id: b.id, nodeId, controlId: 'amount', source: { kind: 'midi', device: '', channel: 0, type: 'cc', number: 7 } }])
-    const id = flows.importFlows(json, { codePolicy: 'trust' }).flowIds![0]
-    expect(flows.getFlowById(id)!.bindings).toEqual(flows.activeFlow!.bindings)
+    // The copy's node has a new id (the original is open), and its mapping follows it.
+    const copy = flows.getFlowById(flows.importFlows(json, { codePolicy: 'trust' }).flowIds![0])!
+    expect(copy.bindings).toEqual([{ ...flows.activeFlow!.bindings![0], id: expect.any(String), nodeId: copy.nodes[0].id }])
+    expect(copy.nodes[0].id).not.toBe(nodeId)
 
     store.remove(b.id)
     expect(flows.activeFlow!.bindings).toBeUndefined()

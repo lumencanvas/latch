@@ -442,9 +442,9 @@ Detects 468 face landmarks and blendshapes from a video feed using MediaPipe Fac
 | `landmarks` | `data` | Landmarks (468 pts) |
 | `blendshapes` | `data` | Blendshapes |
 | `headRotation` | `data` | Head Rotation |
-| `pitch` | `number` | Pitch |
-| `yaw` | `number` | Yaw |
-| `roll` | `number` | Roll |
+| `pitch` | `number` | Pitch: Degrees: + looking down, − looking up |
+| `yaw` | `number` | Yaw: Degrees: + turned to the person's left, − to their right |
+| `roll` | `number` | Roll: Degrees: + head tilted toward the person's right shoulder |
 | `faceBox` | `data` | Face Box |
 | `mouthOpen` | `number` | Mouth Open |
 | `eyeBlinkLeft` | `number` | Eye Blink L |

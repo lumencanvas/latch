@@ -11,8 +11,9 @@ import { ExecutionEngine } from '@/engine/ExecutionEngine'
 const node = (id: string, nodeType: string): Node => ({ id, type: 'default', position: { x: 0, y: 0 }, data: { nodeType } }) as unknown as Node
 const edge = (s: string, t: string): Edge => ({ id: `${s}->${t}`, source: s, target: t, sourceHandle: 'out', targetHandle: 'in' }) as unknown as Edge
 const flush = () => new Promise((r) => setTimeout(r, 0))
-/** One frame through the engine's own frame runner (what the rAF loop calls), uncapped. */
-const frame = (e: ExecutionEngine, now: number) => (e as unknown as { runFrame(now: number, cap: number): Promise<void> }).runFrame(now, 0)
+/** One frame through the engine's frame driver (what the rAF loop calls), uncapped. */
+const frame = (e: ExecutionEngine, now: number) =>
+  (e as unknown as { driver: { runFrame(now: number, cap: number): Promise<void> } }).driver.runFrame(now, 0)
 
 describe('ExecutionEngine run generation', () => {
   let engine: ExecutionEngine

@@ -7,20 +7,22 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { X } from '@lucide/vue'
 import { usePresetsStore } from '@/stores/presets'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { useFlowsStore } from '@/stores/flows'
 
 /** `player`: in the standalone player scenes are recalled and morphed, not made, renamed or deleted. */
 defineProps<{ player?: boolean }>()
 
 const presets = usePresetsStore()
-const ui = useUIStore()
+const controlPanel = useControlPanelStore()
 const flows = useFlowsStore()
 
 const scenes = computed(() => presets.scenes())
 const hasExposed = computed(() => {
-  const ids = new Set(flows.activeFlow?.nodes.map((n) => n.id) ?? [])
-  return ui.exposedControls.some((e) => ids.has(e.nodeId))
+  const flow = flows.activeFlow
+  if (!flow) return false
+  const ids = new Set(flow.nodes.map((n) => n.id))
+  return controlPanel.exposedIn(flow.id).some((e) => ids.has(e.nodeId))
 })
 const name = ref('')
 const message = ref('')

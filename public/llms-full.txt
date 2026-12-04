@@ -7079,9 +7079,9 @@ Detects 468 face landmarks and blendshapes from a video feed using MediaPipe Fac
   - `landmarks` data
   - `blendshapes` data
   - `headRotation` data
-  - `pitch` number
-  - `yaw` number
-  - `roll` number
+  - `pitch` number: Degrees: + looking down, − looking up
+  - `yaw` number: Degrees: + turned to the person's left, − to their right
+  - `roll` number: Degrees: + head tilted toward the person's right shoulder
   - `faceBox` data
   - `mouthOpen` number
   - `eyeBlinkLeft` number

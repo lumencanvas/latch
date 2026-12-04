@@ -67,7 +67,7 @@ describe('flows between tabs', () => {
   })
 
   it("takes the other tab's Control Panel for a flow it reloads (no flip-flopping exposures)", async () => {
-    const { useUIStore: ui } = await import('@/stores/ui')
+    const { useControlPanelStore: ui } = await import('@/stores/controlPanel')
     const stored = db.get('A')!
     db.set('A', { ...stored, nodes: [{ id: 'n1', type: 'custom', position: { x: 0, y: 0 }, data: { nodeType: 'lfo' } }], controlPanel: { exposed: [], layout: [] } })
     ui().exposedControls = [{ id: 'x', nodeId: 'n1', controlId: 'frequency', label: 'F' } as never]

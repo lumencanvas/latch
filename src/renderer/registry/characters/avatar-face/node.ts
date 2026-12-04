@@ -106,7 +106,10 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const smoothing = ctx.num('smoothing', 0.5)
   const mirror = ctx.bool('mirror', true)
   const raw = ctx.inputs.get('blendshapes')
-  const rot = ctx.inputs.get('headRotation') as { pitch?: number; yaw?: number; roll?: number } | null | undefined
+  const rot = ctx.inputs.get('headRotation') as { pitch?: unknown; yaw?: unknown; roll?: unknown } | null | undefined
+  // Degrees, or 0 for anything that isn't a finite number: one NaN eased into the head would stay
+  // there for good (Face Mesh gave NaN for every face until 1.10.2, and the head vanished).
+  const angle = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
   const shapes = raw && typeof raw === 'object' && Object.keys(raw).length ? (raw as Record<string, number>) : null
   const detected = !!shapes || !!rot
   out.set('detected', detected)
@@ -136,9 +139,9 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   // Head: Face Mesh gives degrees; a reflection turns and tilts the other way.
   const s = mirror ? -1 : 1
   const turn = ctx.bool('head', true) && rot ? Math.max(0, ctx.num('turn', 1)) : 0
-  st.yaw = ease(st.yaw, s * (rot?.yaw ?? 0) * DEG * turn, smoothing, dt)
-  st.pitch = ease(st.pitch, (ctx.bool('flipPitch', false) ? -1 : 1) * (rot?.pitch ?? 0) * DEG * turn, smoothing, dt)
-  st.roll = ease(st.roll, s * (rot?.roll ?? 0) * DEG * turn, smoothing, dt)
+  st.yaw = ease(st.yaw, s * angle(rot?.yaw) * DEG * turn, smoothing, dt)
+  st.pitch = ease(st.pitch, (ctx.bool('flipPitch', false) ? -1 : 1) * angle(rot?.pitch) * DEG * turn, smoothing, dt)
+  st.roll = ease(st.roll, s * angle(rot?.roll) * DEG * turn, smoothing, dt)
   const b = avatar.bones as Partial<Record<string, THREE.Object3D>>
   const chain = [b.neck, b.head].filter((x): x is THREE.Object3D => !!x)
   if (chain.length) {

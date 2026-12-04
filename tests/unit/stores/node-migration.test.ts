@@ -147,8 +147,9 @@ describe('per-node migration, edge cases (1.8.0 audit item 6)', () => {
     expect(n1.version).toBe(3)
     expect(n1.controls).toEqual({ speed: 2, fromTheFuture: true }) // the version mark isn't a control
 
+    // `n1` is open (flow S), so the imported copy's node has a new id: find it by type.
     const id = flows.importFlows(JSON.stringify(v1Doc(3)), { codePolicy: 'trust' }).flowIds![0]
-    expect(JSON.parse(flows.exportFlow(id)).flow.nodes.find((n: { id: string }) => n.id === 'n1').version).toBe(3)
+    expect(JSON.parse(flows.exportFlow(id)).flow.nodes.find((n: { type: string }) => n.type === 'mig-probe').version).toBe(3)
   })
 
   it("doesn't save a placeholder's \"Unknown: …\" label as a rename", () => {
