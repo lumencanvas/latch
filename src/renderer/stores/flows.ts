@@ -238,8 +238,6 @@ export function migrateStoredNode<N extends { data?: Record<string, unknown>; no
   return { ...node, data: next, nodeVersion: current }
 }
 
-/** A code node's source key (credentials in it travel as written: it's code). */
-
 /**
  * Write control values into a node of `flow` (the one write path for node data). A user who EDITS a
  * disabled code node's source has seen it: editing re-enables it. Only a real change counts (an
