@@ -39,11 +39,11 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Subflows](./subflows.md) | 5 | Create reusable node groups with custom inputs and outputs in LATCH. |
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
-| [Characters](./characters.md) | 8 | Characters nodes in LATCH. |
+| [Characters](./characters.md) | 9 | Characters nodes in LATCH. |
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 394 nodes in 22 categories.**
+**Total: 395 nodes in 22 categories.**
 
 ## Node Categories
 
@@ -525,6 +525,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Look At](./characters.md#look-at) | Turns an object, or an avatar's head, toward a point or another object |
 | [Motion](./characters.md#motion) | Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar's own clips |
 | [Reach](./characters.md#reach) | An avatar's arm reaches for a point or an object |
+| [Speech Actions](./characters.md#speech-actions) | A character acts as it speaks: tags in a reply ([happy] Hello! *waves*) become moods, gestures and postures that fire as the voice reaches them |
 
 ### [CONDUYT](./conduyt.md)
 

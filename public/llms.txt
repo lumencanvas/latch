@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 394 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 395 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -456,6 +456,7 @@ the full reference.
 - `lip-sync`: Moves an avatar's mouth with a voice: the exact mouth of a bellows voice, or any sound by its level
 - `look-at`: Turns an object, or an avatar's head, toward a point or another object
 - `reach`: An avatar's arm reaches for a point or an object
+- `speech-actions`: A character acts as it speaks: tags in a reply ([happy] Hello! *waves*) become moods, gestures and postures that fire as the voice reaches them
 
 ### CONDUYT
 

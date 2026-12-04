@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { load, checkRedistribution, type VrmMetaLike } from '@hackbuild/avatar'
 import { loadAvatar } from '@hackbuild/avatar/three'
 import { vrmHook } from '@hackbuild/avatar/vrm'
-import { vrmInfo, licenceLine } from './logic'
+import { vrmInfo, licenceLine, expressionNames } from './logic'
 
 /**
  * The real libraries (no mocks) on the example character made by scripts/make-avatar-demo.mjs:
@@ -20,6 +20,8 @@ describe('avatar-demo.vrm through @hackbuild/avatar', () => {
     expect(avatar.vrm).not.toBeNull()
     for (const b of ['hips', 'head', 'leftUpperArm', 'rightHand', 'leftFoot'] as const) expect(avatar.bones[b]).toBeTruthy()
     expect(avatar.wardrobe.parts.map((p) => p.name)).toContain('Hat')
+    // Its expressions, for Speech Actions: the mood it can show, the mouth shapes and the blinks.
+    expect(expressionNames(avatar)).toEqual(expect.arrayContaining(['happy', 'aa', 'ou', 'blink', 'blinkLeft']))
     const info = vrmInfo((avatar.vrm?.vrm as { meta?: unknown }).meta)
     expect(info).toMatchObject({ title: 'Boxy', authors: 'LATCH' })
     const verdict = checkRedistribution(avatar.vrm?.meta as VrmMetaLike, { modified: false })

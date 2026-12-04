@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 394 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 395 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
+- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, `speech-actions`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -7509,6 +7509,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
   - `speaking` boolean
   - `level` number: The voice's loudness, 0–1, for a mouth or a light (Kokoro)
   - `status` string
+  - `spoken` number: How many characters of the text the voice has reached; the whole length once it's done. Wire it into Speech Actions' Spoken so an avatar acts as the voice reaches each tag
 - Controls:
   - `text` (text; default `""`)
   - `autoSpeak` (toggle; default `false`)
@@ -7524,6 +7525,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
   - Some browsers require a user interaction on the page before audio will play.
   - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
   - Kokoro runs in its own worker, so a long sentence never stalls the visuals.
+  - Spoken follows the voice word by word. Some system voices (network ones) report no words: there it's estimated from the time.
 
 ### `text-transformation` (Text Transform)
 
@@ -9523,6 +9525,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
   - `warnings` string
   - `clips` array: The animations in the file (a Motion node plays them)
   - `parts` array: Its wardrobe parts (hair, top, shoes…), by name
+  - `expressions` array: The expressions it can show (happy, aa, blink…), by name: for Speech Actions
 - Controls:
   - `file` (asset-picker; default —): A .vrm, .glb or .fbx from your library, or a sample
   - `url` (text; default `""`): A model on the web (used instead of the file)
@@ -9726,6 +9729,35 @@ Makes an avatar reach out with one arm: for a point given in metres from its fee
   - A Mouse 3D or hand-tracking point into X/Y/Z makes the avatar reach where you point.
   - Two Reach nodes, one per arm, for both hands.
   - Put Reach last in the chain, after Alive and Look At: anything that turns the chest after it moves the hand off the point.
+
+### `speech-actions` (Speech Actions)
+
+Lets a character act while it speaks. A language model writes tags in its reply, like [happy] Hello! *waves*; Speech Actions takes them out, so Say holds only what to say, and fires each one as the voice reaches it: a mood for the face, a gesture to play once, or a posture to hold. The tags are limited to what this avatar can do: wire the Avatar's Expressions and Clips, and Prompt lists them for the LLM's system prompt, so it uses only those. Tags it can't match are dropped, as stage directions.
+
+- Inputs:
+  - `text` string: The reply with its tags, whole or still streaming (an LLM's Text)
+  - `done` trigger: The reply is complete: wire the LLM's Done. Without it, each new text is a whole reply
+  - `spoken` number: From Text to Speech's Spoken: each cue fires as the voice reaches it. Without it, cues fire as the text arrives
+  - `expressions` array: The Avatar's Expressions: the moods it can show. Without them: happy, sad, angry, relaxed and surprised
+  - `clips` array: The Avatar's or Motion's Clips: its gestures and postures
+- Outputs:
+  - `say` string: The reply without its tags: to Text to Speech's Text
+  - `ready` trigger: Fires when the whole reply is in Say: to Text to Speech's Speak
+  - `mood` string: The mood now (neutral when none): to Alive's Mood or the Avatar's Expression
+  - `amount` number: How strong the mood is, 0–1; it fades after a while
+  - `gesture` string: The clip to play (its name without Clips): to Motion's Clip
+  - `gestureFired` trigger: Fires as the voice reaches a gesture: to Motion's Play
+  - `posture` string: The posture held now (its clip with Clips wired), empty when none
+  - `cues` array: This reply's cues: kind, name and where in Say
+  - `prompt` string: Lines for the LLM's system prompt: the tags it may use
+- Controls:
+  - `mode` (select; default `tags`; one of `tags` (Tags only), `hybrid` (Tags, and from the words)): Tags only, or also moods and gestures found in what is said (no model: by its words)
+- Tips:
+  - Chain: LLM Text → Reply, LLM Done → Done; Say → Text to Speech's Text, Ready → its Speak; its Spoken → Spoken.
+  - Mood and Amount → Alive's Mood and Amount; Gesture → Motion's Clip and Play Gesture → its Play.
+  - Add Prompt to the LLM's system prompt (a Template node), so it knows which tags it may use.
+  - Keep the reply with its tags in the chat history, so the model keeps tagging.
+  - Without Spoken wired, cues fire as the text arrives, not as it is said.
 
 ## CONDUYT nodes (`conduyt`)
 

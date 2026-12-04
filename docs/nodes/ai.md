@@ -1337,8 +1337,9 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
 - Some browsers require a user interaction on the page before audio will play.
 - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
 - Kokoro runs in its own worker, so a long sentence never stalls the visuals.
+- Spoken follows the voice word by word. Some system voices (network ones) report no words: there it's estimated from the time.
 
-**Works well with:** [Speech to Text](#speech-to-text), [LLM (Streaming)](#llm-streaming), [LLM → JSON](#llm--json), [Record Audio](./outputs.md#record-audio), [String Template](./string.md#string-template)
+**Works well with:** [Speech to Text](#speech-to-text), [LLM (Streaming)](#llm-streaming), [LLM → JSON](#llm--json), [Record Audio](./outputs.md#record-audio), [String Template](./string.md#string-template), [Speech Actions](./characters.md#speech-actions)
 
 | Property | Value |
 |----------|-------|
@@ -1363,6 +1364,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
 | `speaking` | `boolean` | Speaking |
 | `level` | `number` | Level: The voice's loudness, 0–1, for a mouth or a light (Kokoro) |
 | `status` | `string` | Status |
+| `spoken` | `number` | Spoken: How many characters of the text the voice has reached; the whole length once it's done. Wire it into Speech Actions' Spoken so an avatar acts as the voice reaches each tag |
 
 ### Controls
 

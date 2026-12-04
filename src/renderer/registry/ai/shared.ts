@@ -1026,6 +1026,13 @@ export interface TTSState {
   lastStopHigh?: boolean
   speaking: boolean
   utterance: SpeechSynthesisUtterance | null
+  /** How many characters of `spokenText` the voice has reached: the Spoken output. */
+  spoken?: number
+  spokenText?: string
+  /** The voice reported a word boundary, so Spoken needn't be estimated. */
+  boundaries?: boolean
+  /** performance.now() when the current sentence began playing. */
+  startedAt?: number | null
 }
 export const ttsState = new Map<string, TTSState>()
 
@@ -1037,6 +1044,8 @@ export function disposeTTSNode(nodeId: string): void {
     if (state.utterance) {
       state.utterance.onend = null
       state.utterance.onerror = null
+      state.utterance.onstart = null
+      state.utterance.onboundary = null
     }
     ttsState.delete(nodeId)
   }
