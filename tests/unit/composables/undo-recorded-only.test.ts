@@ -79,7 +79,7 @@ describe('undo and redo take back only what was recorded', () => {
     const b = flows.addNode('add', { x: 200, y: 0 })!
     h.withHistory('Wire', () => flows.addEdge(a.id, 'result', b.id, 'a'))
     h.withHistory('Move', () => flows.updateNodePosition(a.id, { x: 50, y: 50 }))
-    flows.removeNode(a.id) // by an agent tool, outside history
+    flows.removeNode(a.id) // straight through the store, outside history
     h.undo()
     h.undo()
     expect(node(a.id)).toBeUndefined()
@@ -152,5 +152,58 @@ describe('wires to a subflow port come back with the port', () => {
     h.undo()
     flows.syncSubflowInstances()
     expect(main.edges.map((e) => [e.source, e.sourceHandle, e.target, e.targetHandle])).toEqual([[i1.id, out1.id, i2.id, in2.id]])
+  })
+
+  /** A Subflow node running S1, its output wired to an Add's input; `sw` switches it, recorded. */
+  function switchable() {
+    const s1 = flows.createSubflow('S1')
+    const out = flows.addSubflowOutput(s1.id, 'Out', 'number')!
+    const s2 = flows.createSubflow('S2')
+    const main = flows.createFlow('Main')
+    const inst = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: s1.id })!
+    const add = flows.addNode('add', { x: 300, y: 0 })!
+    flows.syncSubflowInstances()
+    flows.addEdge(inst.id, out.id, add.id, 'a')
+    // As the Properties panel does it: a control edit, recorded when its 500 ms burst ends, by which
+    // time App.vue's sync has removed the wire, so the step holds the wire's removal too.
+    const sw = (to: string) => {
+      h.recordParamEdit(inst.id, 'Subflow', () => flows.updateNodeData(inst.id, { subflowId: to }))
+      flows.syncSubflowInstances()
+      vi.advanceTimersByTime(600)
+    }
+    return { s1, s2, main, inst, add, out, sw }
+  }
+
+  it("a wire back by undo, then deleted, isn't brought back by a later sync (review)", () => {
+    const { s1, s2, main, sw } = switchable()
+    sw(s2.id)
+    expect(main.edges).toEqual([])
+    h.undo()
+    flows.syncSubflowInstances() // the ports signature changed: App.vue syncs
+    expect(main.edges).toHaveLength(1)
+    flows.removeEdges([main.edges[0].id])
+    flows.addSubflowInput(s1.id, 'Another', 'number') // any later sync
+    flows.syncSubflowInstances()
+    expect(main.edges).toEqual([])
+  })
+
+  it('switching away and back twice leaves one wire, not two with one id (review)', () => {
+    const { s1, s2, main, sw } = switchable()
+    sw(s2.id)
+    h.undo()
+    flows.syncSubflowInstances()
+    sw(s2.id)
+    sw(s1.id)
+    expect(main.edges).toHaveLength(1)
+    expect(new Set(main.edges.map((e) => e.id)).size).toBe(1)
+  })
+
+  it('a wire stays out if its input was wired to something else meanwhile', () => {
+    const { s1, s2, main, add, sw } = switchable()
+    sw(s2.id)
+    const c = flows.addNode('constant', { x: 0, y: 200 })!
+    flows.addEdge(c.id, 'value', add.id, 'a')
+    sw(s1.id)
+    expect(main.edges.map((e) => e.source)).toEqual([c.id])
   })
 })

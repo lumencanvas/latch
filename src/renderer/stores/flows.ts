@@ -1439,8 +1439,9 @@ export const useFlowsStore = defineStore('flows', {
             !(e.target === node.id && !inIds.has(e.targetHandle ?? '')) && !(e.source === node.id && !outIds.has(e.sourceHandle ?? '')))
           if (kept.length !== flow.edges.length) {
             pruned += flow.edges.length - kept.length
-            const gone = flow.edges.filter((e) => !kept.includes(e))
-            prunedSubflowWires.set(flow.id, [...(prunedSubflowWires.get(flow.id) ?? []), ...JSON.parse(JSON.stringify(gone))])
+            const gone: Edge[] = JSON.parse(JSON.stringify(flow.edges.filter((e) => !kept.includes(e))))
+            const goneIds = new Set(gone.map((e) => e.id))
+            prunedSubflowWires.set(flow.id, [...(prunedSubflowWires.get(flow.id) ?? []).filter((e) => !goneIds.has(e.id)), ...gone])
             flow.edges = kept
             flow.dirty = true
             flow.updatedAt = new Date()
@@ -1448,7 +1449,10 @@ export const useFlowsStore = defineStore('flows', {
         }
       }
       // A port that came back (its removal undone inside the subflow) brings back the wires removed
-      // with it, once every instance has its ports again and both ends of the wire are there.
+      // with it, once every instance has its ports again and both ends of the wire are there. A saved
+      // wire is forgotten once it is back by any means (an undo step that held its removal, another
+      // tab), once an end is gone, or once its input has another wire: only a wire still waiting for
+      // its port is kept, so a wire deleted later never comes back.
       for (const flow of this.flows) {
         const stash = prunedSubflowWires.get(flow.id)
         if (!stash?.length) continue
@@ -1460,11 +1464,23 @@ export const useFlowsStore = defineStore('flows', {
           const ports = n.data?.[list]
           return Array.isArray(ports) && ports.some((p: { id?: unknown }) => p?.id === (handle ?? ''))
         }
-        const back = stash.filter((e) =>
-          hasPort(e.source, e.sourceHandle, '_dynamicOutputs') && hasPort(e.target, e.targetHandle, '_dynamicInputs') &&
-          !flow.edges.some((x) => x.id === e.id || (x.source === e.source && x.sourceHandle === e.sourceHandle && x.target === e.target && x.targetHandle === e.targetHandle)))
+        const same = (x: Edge, e: Edge) =>
+          x.id === e.id || (x.source === e.source && x.sourceHandle === e.sourceHandle && x.target === e.target && x.targetHandle === e.targetHandle)
+        const waiting: Edge[] = []
+        const back: Edge[] = []
+        for (const e of stash) {
+          if (flow.edges.some((x) => same(x, e)) || back.some((x) => same(x, e))) continue
+          if (!byId.has(e.source) || !byId.has(e.target)) continue
+          if (!hasPort(e.source, e.sourceHandle, '_dynamicOutputs') || !hasPort(e.target, e.targetHandle, '_dynamicInputs')) {
+            waiting.push(e)
+            continue
+          }
+          if (flow.edges.some((x) => x.target === e.target && x.targetHandle === e.targetHandle)) continue
+          back.push(e)
+        }
+        if (waiting.length) prunedSubflowWires.set(flow.id, waiting)
+        else prunedSubflowWires.delete(flow.id)
         if (!back.length) continue
-        prunedSubflowWires.set(flow.id, stash.filter((e) => !back.includes(e)))
         flow.edges = [...flow.edges, ...back]
         flow.dirty = true
         flow.updatedAt = new Date()
