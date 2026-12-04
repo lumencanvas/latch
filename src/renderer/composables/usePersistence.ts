@@ -581,8 +581,11 @@ export function usePersistence() {
     // copy into them; it can touch any flow, and autosave only fires on the active flow's edits,
     // so save every dirty flow now and only then mark the import done.
     const { importedLegacy } = controlPanel.syncControlPanelFromFlows()
+    // Flows sharing node ids (from before imports renewed them) each get the entries they showed.
+    const shared = controlPanel.shareEntriesOfSharedNodes()
     const saved = await saveDirtyFlows()
     if (importedLegacy && saved) controlPanel.markControlPanelImported()
+    if (shared && saved) controlPanel.markControlPanelPerFlow()
     // A flow that arrives later (import, paste, duplicate, example) brings its panel with it.
     watch(
       () => flowsStore.flows.map((f) => f.id).join('|'),

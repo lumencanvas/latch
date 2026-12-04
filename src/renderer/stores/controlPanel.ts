@@ -76,6 +76,8 @@ const STORAGE_KEY_CONTROL_GROUPS = 'clasp-control-groups'
 const STORAGE_KEY_CONTROL_LAYOUT = 'latch-control-layout'
 /** Set once the old localStorage panel entries have been imported into flows (E4). */
 const STORAGE_KEY_CONTROL_PANEL_IN_FLOWS = 'latch-control-panel-in-flows'
+/** Set once flows sharing node ids got their own copies of the entries (`shareEntriesOfSharedNodes`). */
+const STORAGE_KEY_CONTROL_PANEL_PER_FLOW = 'latch-control-panel-per-flow'
 
 // Grid packing (priorities, default sizes, collision, reflow) is pure and lives
 // in utils/controlPanelLayout.ts; this store only owns state + persistence.
@@ -255,6 +257,47 @@ export const useControlPanelStore = defineStore('controlPanel', {
      */
     markControlPanelImported() {
       if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY_CONTROL_PANEL_IN_FLOWS, '1')
+    },
+
+    /**
+     * Once per library, on load. Before entries carried their flow (1.10.1 and earlier), the panel
+     * showed an entry in every flow holding its node but saved it in only one of them, and two
+     * flows could hold the same node ids (the same file imported twice, before imports renewed
+     * ids). Each flow holding such a node now gets its own copy of the entries for it, so it shows
+     * the panel it showed before. Returns whether it ran; mark it with `markControlPanelPerFlow()`
+     * once the flows are saved, so entries taken out of a flow later don't come back.
+     */
+    shareEntriesOfSharedNodes(): boolean {
+      if (typeof localStorage === 'undefined' || localStorage.getItem(STORAGE_KEY_CONTROL_PANEL_PER_FLOW) === '1') return false
+      const flowsStore = flowsOrNull()
+      if (!flowsStore) return false
+      const holders = new Map<string, string[]>() // node id → the flows holding it
+      for (const f of flowsStore.flows) for (const n of f.nodes) holders.set(n.id, [...(holders.get(n.id) ?? []), f.id])
+      const copies = <T extends { flowId?: string; nodeId: string }>(list: T[], idOf: (e: T) => string): T[] => {
+        const have = new Set(list.map((e) => `${e.flowId ?? ''}\n${idOf(e)}`))
+        const added: T[] = []
+        for (const e of list) {
+          if (!e.flowId) continue
+          for (const flowId of holders.get(tileNodeId(e.nodeId)) ?? []) {
+            const k = `${flowId}\n${idOf(e)}`
+            if (have.has(k)) continue
+            have.add(k)
+            added.push({ ...e, flowId })
+          }
+        }
+        return added
+      }
+      const exposed = copies(this.exposedControls, (c) => c.id)
+      const layout = copies(this.controlPanelLayout, (l) => l.nodeId)
+      if (exposed.length) this.exposedControls = [...this.exposedControls, ...exposed]
+      if (layout.length) this.controlPanelLayout = [...this.controlPanelLayout, ...layout]
+      if (exposed.length || layout.length) this.persistControlPanel()
+      return true
+    },
+
+    /** Record that `shareEntriesOfSharedNodes` ran and its flows were saved. */
+    markControlPanelPerFlow() {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY_CONTROL_PANEL_PER_FLOW, '1')
     },
 
     /**
