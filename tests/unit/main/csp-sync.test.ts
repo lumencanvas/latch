@@ -2,32 +2,24 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-// The packaged CSP allows only the exact jsdelivr paths LATCH loads code from. If the
-// onnxruntime-web pin in ai.worker.ts moves without the CSP, AI nodes silently break in
-// the desktop build — keep them in lockstep.
-describe('Electron CSP stays in sync with CDN code loaders', () => {
+// Runtime code from jsDelivr (MediaPipe, ONNX Runtime, FFmpeg, kokoro-js and its ONNX Runtime) is
+// fetched, checked by SHA-256 and run from blob: URLs (decision 30), so the packaged CSP never lists
+// jsDelivr as a script source: on desktop anything unpinned fails instead of running.
+describe('Electron CSP and the pinned runtime code', () => {
   const root = resolve(__dirname, '../../..')
   const protocol = readFileSync(resolve(root, 'src/main/protocol.ts'), 'utf8')
+  const scriptSrc = protocol.match(/"script-src [^"]*"/)![0]
 
-  it('allows the onnxruntime-web build the AI worker points at', () => {
-    const worker = readFileSync(resolve(root, 'src/renderer/services/ai/ai.worker.ts'), 'utf8')
-    const m = worker.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/onnxruntime-web@[^/'"]+\//)
-    expect(m).not.toBeNull()
-    expect(protocol).toContain(m![0])
-  })
-
-  it('allows the MediaPipe wasm path and not all of jsdelivr', () => {
-    expect(protocol).toContain('https://cdn.jsdelivr.net/npm/@mediapipe/')
+  it('runs downloaded runtime code from blob: only, never straight from jsDelivr', () => {
+    expect(scriptSrc).toContain('blob:')
+    expect(scriptSrc).not.toContain('cdn.jsdelivr.net')
     expect(protocol).not.toMatch(/https:\/\/cdn\.jsdelivr\.net[ "]/)
   })
 
-  it("allows Kokoro's pinned onnxruntime loader, and nothing wider of transformers.js", () => {
-    const kokoro = readFileSync(resolve(root, 'src/renderer/services/ai/kokoro.ts'), 'utf8')
-    const m = kokoro.match(/wasmBase: '(https:\/\/cdn\.jsdelivr\.net\/npm\/@huggingface\/transformers@[\d.]+\/dist\/)'/)
-    expect(m).not.toBeNull()
-    expect(protocol).toContain(m![1])
-    expect(protocol).not.toContain('https://cdn.jsdelivr.net/npm/@huggingface/transformers/')
-    const scriptSrc = protocol.match(/"script-src [^"]*"/)![0]
-    expect(scriptSrc).not.toContain('kokoro-js') // fetched and checked, then run from blob:, never allowed as a script source
+  it('allows only the pinned EmulatorJS release besides', () => {
+    const ejs = readFileSync(resolve(root, 'src/renderer/services/emulation/emulatorjs.ts'), 'utf8')
+    const v = ejs.match(/EJS_VERSION = '([\d.]+)'/)![1]
+    expect(scriptSrc).toContain(`https://cdn.emulatorjs.org/${v}/`)
+    expect(scriptSrc.match(/https:\/\/[^\s"]+/g)).toEqual([`https://cdn.emulatorjs.org/${v}/`])
   })
 })

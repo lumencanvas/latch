@@ -9,6 +9,7 @@
  * stopped when the last FFmpeg node is deleted.
  */
 import { defineLifecycle } from '@/engine/nodeState'
+import { fetchPinned, matchesPin, sha256Base64 } from '@/services/security/pinnedFetch'
 
 export const FFMPEG_CORE_VERSION = '0.12.10'
 const CORE_BASE = `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${FFMPEG_CORE_VERSION}/dist/esm`
@@ -53,53 +54,17 @@ export function engineStatus(): Readonly<EngineStatus> {
 
 const openCache = () => (typeof caches !== 'undefined' ? caches.open(CACHE_NAME).catch(() => null) : Promise.resolve(null))
 
-export async function sha256Base64(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  let bin = ''
-  for (const b of digest) bin += String.fromCharCode(b)
-  return btoa(bin)
-}
+export { sha256Base64 }
 
 /** Is this exactly the pinned core file? */
-export async function isPinnedCore(bytes: Uint8Array<ArrayBuffer>, file: CoreFile): Promise<boolean> {
-  const pin = CORE_FILES[file]
-  return bytes.length === pin.size && (await sha256Base64(bytes)) === pin.sha256
+export function isPinnedCore(bytes: Uint8Array<ArrayBuffer>, file: CoreFile): Promise<boolean> {
+  return matchesPin(bytes, CORE_FILES[file])
 }
 
 /** Fetch a core file through Cache Storage, checked against its pin, reporting progress; returns a blob: URL. */
 async function cachedBlobUrl(file: CoreFile, progress?: (f: number) => void): Promise<string> {
-  const { type, size } = CORE_FILES[file]
-  const url = `${CORE_BASE}/${file}`
-  const cache = await openCache()
-  const hit = (await cache?.match(url)) ?? null
-  if (hit) {
-    const bytes = new Uint8Array(await hit.arrayBuffer())
-    if (await isPinnedCore(bytes, file)) {
-      progress?.(1)
-      return URL.createObjectURL(new Blob([bytes], { type }))
-    }
-    await cache?.delete(url) // a bad copy: fetch it again
-  }
-  const net = await fetch(url)
-  if (!net.ok || !net.body) throw new Error(`couldn't download FFmpeg (${net.status})`)
-  // Progress against the pinned size: Content-Length is the compressed size when jsdelivr compresses.
-  const reader = net.body.getReader()
-  const chunks: Uint8Array[] = []
-  let got = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    chunks.push(value)
-    got += value.length
-    progress?.(Math.min(1, got / size))
-  }
-  const bytes = new Uint8Array(got)
-  let at = 0
-  for (const c of chunks) { bytes.set(c, at); at += c.length }
-  if (!(await isPinnedCore(bytes, file))) {
-    throw new Error("FFmpeg's download was incomplete or not the expected file: check the connection and try again")
-  }
-  await cache?.put(url, new Response(bytes, { headers: { 'content-type': type } })).catch(() => {})
+  const { type, sha256, size } = CORE_FILES[file]
+  const bytes = await fetchPinned({ url: `${CORE_BASE}/${file}`, type, sha256, size }, { cache: CACHE_NAME, progress, what: 'FFmpeg' })
   return URL.createObjectURL(new Blob([bytes], { type }))
 }
 

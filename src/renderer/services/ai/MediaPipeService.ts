@@ -10,6 +10,16 @@
  * Uses @mediapipe/tasks-vision for all tasks.
  */
 
+import { pinnedBlobUrl } from '@/services/security/pinnedFetch'
+import {
+  MEDIAPIPE_AUDIO,
+  MEDIAPIPE_AUDIO_VERSION,
+  MEDIAPIPE_VISION,
+  MEDIAPIPE_VISION_VERSION,
+  pinOf,
+  type RuntimeFiles,
+} from '@/services/security/runtimePins'
+
 // MediaPipe types - using 'any' for runtime types to avoid InstanceType issues with private constructors
 // The actual types are checked at runtime when the module is imported
 type FilesetResolver = typeof import('@mediapipe/tasks-vision')['FilesetResolver']
@@ -310,11 +320,24 @@ export function extractBlendshapeValues(
 /**
  * Installed `@mediapipe/tasks-{vision,audio}` versions. The JS glue is bundled from node_modules,
  * the WASM is fetched from the CDN, and they MUST be the same release. Bump these together with
- * the packages (the packages' `exports` map blocks importing their package.json; a unit test
- * asserts these match node_modules so an upgrade can't silently skew them).
+ * the packages and their pins in `runtimePins.ts` (unit tests check both against node_modules).
  */
-export const MEDIAPIPE_VISION_VERSION = '0.10.35'
-export const MEDIAPIPE_AUDIO_VERSION = '0.10.35'
+export { MEDIAPIPE_VISION_VERSION, MEDIAPIPE_AUDIO_VERSION }
+
+/**
+ * A MediaPipe fileset whose loader script and WASM are the pinned files, checked before either
+ * runs and handed to MediaPipe as blob: URLs (it loads the script with a <script> tag and the WASM
+ * by URL). The SIMD build where the browser has SIMD, as MediaPipe itself would pick.
+ */
+async function pinnedFileset(rt: RuntimeFiles, prefix: 'vision' | 'audio', simd: boolean): Promise<{ wasmLoaderPath: string; wasmBinaryPath: string }> {
+  const stem = `${prefix}_wasm${simd ? '' : '_nosimd'}_internal`
+  const opts = { cache: rt.cache, what: rt.what }
+  const [wasmLoaderPath, wasmBinaryPath] = await Promise.all([
+    pinnedBlobUrl(pinOf(rt, `${stem}.js`), opts),
+    pinnedBlobUrl(pinOf(rt, `${stem}.wasm`), opts),
+  ])
+  return { wasmLoaderPath, wasmBinaryPath }
+}
 
 class MediaPipeServiceImpl {
   private filesetResolver: Awaited<ReturnType<FilesetResolver['forVisionTasks']>> | null = null
@@ -334,10 +357,8 @@ class MediaPipeServiceImpl {
   // MediaPipe requires monotonically increasing timestamps
   private lastTimestamp: Map<string, number> = new Map()
 
-  // CDN URLs for MediaPipe WASM files — PINNED to the installed JS package version. `@latest`
-  // served a newer WASM (e.g. 1.x) to the bundled 0.10.x JS glue: the two must match exactly.
-  private readonly WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VISION_VERSION}/wasm`
-  private readonly AUDIO_WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@${MEDIAPIPE_AUDIO_VERSION}/wasm`
+  // MediaPipe's WASM comes from jsDelivr at the installed JS package's release (`@latest` served a
+  // newer WASM to the bundled 0.10.x JS glue: the two must match), pinned by SHA-256 (runtimePins).
   private readonly MODEL_BASE = 'https://storage.googleapis.com/mediapipe-models'
 
   // =========================================================================
@@ -374,14 +395,14 @@ class MediaPipeServiceImpl {
     if (this.filesetResolver) return
 
     const { FilesetResolver } = await import('@mediapipe/tasks-vision')
-    this.filesetResolver = await FilesetResolver.forVisionTasks(this.WASM_URL)
+    this.filesetResolver = await pinnedFileset(MEDIAPIPE_VISION, 'vision', await FilesetResolver.isSimdSupported())
   }
 
   private async ensureAudioFileset(): Promise<void> {
     if (this.audioFilesetResolver) return
 
     const { FilesetResolver } = await import('@mediapipe/tasks-audio')
-    this.audioFilesetResolver = await FilesetResolver.forAudioTasks(this.AUDIO_WASM_URL)
+    this.audioFilesetResolver = await pinnedFileset(MEDIAPIPE_AUDIO, 'audio', await FilesetResolver.isSimdSupported())
   }
 
   async loadHandLandmarker(): Promise<void> {

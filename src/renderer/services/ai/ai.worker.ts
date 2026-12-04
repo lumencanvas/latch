@@ -17,6 +17,7 @@ import {
   RawImage,
 } from '@huggingface/transformers'
 import * as ort from 'onnxruntime-web'
+import { JSEP_FILES, pinOrtWasm, type OrtWasmEnv } from './ortRuntime'
 import { isChatModel } from './textGenFormat'
 import { transformersWeightCache, weightStore, type FileProgress } from './weightCache'
 import { WeightError, sha256Hex } from '@hackbuild/weights'
@@ -51,18 +52,37 @@ function useWeightStore(): Promise<void> {
   return weightsReady
 }
 
-// onnxruntime-web (the raw ORT backing the YOLO sessions — a SEPARATE package from
-// the ORT that transformers.js bundles, so it is NOT configured by the lines above)
-// ships its WASM backend as sibling files (ort-wasm-simd-threaded.{wasm,mjs}). Vite
-// doesn't emit those next to the worker chunk, so ORT's default relative wasmPaths
-// resolve to index.html and WebAssembly.instantiate aborts with "expected magic word
-// 00 61 73 6d, found 3c 21 44 4f" (the leading "<!DO" of the HTML 404 page). Point ORT
-// at the matching build on jsdelivr (CORS-enabled → loads under the app's
-// credentialless COEP). onnxruntime-web is a TRANSITIVE dep (via @huggingface/
-// transformers), so it is NOT pinned in package.json — after any transformers bump,
-// re-sync this version string with the output of `npm ls onnxruntime-web`.
-ort.env.wasm.wasmPaths =
-  'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/'
+// Both copies of ONNX Runtime in this worker load their WASM backend pinned (ortRuntime.ts).
+let rawOrtReady: Promise<void> | null = null
+/** LATCH's own ORT: its JSEP backend, pinned. */
+function pinRawOrt(): Promise<void> {
+  if (!rawOrtReady) {
+    const p = pinOrtWasm(ort.env.wasm, JSEP_FILES)
+    rawOrtReady = p
+    p.catch(() => { if (rawOrtReady === p) rawOrtReady = null })
+  }
+  return rawOrtReady
+}
+
+/** A session of LATCH's own ORT, once its runtime is pinned. */
+async function createOrtSession(model: string | Uint8Array, opts?: ort.InferenceSession.SessionOptions): Promise<ort.InferenceSession> {
+  await pinRawOrt()
+  return typeof model === 'string' ? ort.InferenceSession.create(model, opts) : ort.InferenceSession.create(model, opts)
+}
+
+let transformersOrtReady: Promise<void> | null = null
+/**
+ * transformers.js's ORT: the files it chose at import (asyncify; the plain build on Safari before
+ * 26 without WebGPU), pinned. `env.backends.onnx` shares its `wasm` settings object with that ORT.
+ */
+function pinTransformersOrt(progress?: (f: number) => void): Promise<void> {
+  if (!transformersOrtReady) {
+    const p = pinOrtWasm((env.backends.onnx as { wasm: OrtWasmEnv }).wasm, undefined, progress)
+    transformersOrtReady = p
+    p.catch(() => { if (transformersOrtReady === p) transformersOrtReady = null })
+  }
+  return transformersOrtReady
+}
 
 // Pipeline cache
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -290,6 +310,14 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
 
     storeProgress.set(msg.model, (p) => pipelineOptions.progress_callback({ status: 'progress', file: p.file, loaded: p.loaded, total: p.total ?? undefined }))
 
+    // transformers.js's ONNX Runtime, pinned, before its first session (once per worker). Its
+    // download shows as one more file; a copy already cached shows nothing.
+    let ortDownloading = false
+    await pinTransformersOrt((f) => {
+      if (f < 1) ortDownloading = true
+      if (ortDownloading) pipelineOptions.progress_callback({ status: f < 1 ? 'progress' : 'done', file: 'onnxruntime', progress: f * 100 })
+    })
+
     // One attempt on one device and precision. A ladder walks several; without one (old callers),
     // the single device/dtype from the options is used.
     const attempt = async (device: string | undefined, dtype: unknown) => {
@@ -377,7 +405,7 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
 
 // ===========================================================================
 // YOLO (v8/v9/GELAN) ONNX — raw onnxruntime-web session (not a transformers
-// pipeline). Reuses the ort instance transformers already configured at import.
+// pipeline), on LATCH's own ORT (createOrtSession).
 // ===========================================================================
 
 const YOLO_SIZE = 640
@@ -404,13 +432,13 @@ function getYoloSession(url: string, onProgress?: (fraction: number) => void): P
             { url, licence: 'see the model card' },
             { onProgress: (q) => { if (q.total) onProgress?.(q.loaded / q.total) } },
           )
-          return await ort.InferenceSession.create(new Uint8Array(await blob.arrayBuffer()), opts)
+          return await createOrtSession(new Uint8Array(await blob.arrayBuffer()), opts)
         } catch (e) {
           if (e instanceof WeightError && (e.code === 'quota' || e.code === 'sha256')) throw e
           console.warn('[AI Worker] YOLO weights not from the store, fetching directly:', e)
         }
       }
-      return ort.InferenceSession.create(url, opts)
+      return createOrtSession(url, opts)
     })().catch((e) => {
       yoloSessions.delete(url) // don't cache a failed load — allow retry
       throw e
@@ -432,7 +460,7 @@ function runYolo(session: ort.InferenceSession, feeds: Record<string, ort.Tensor
 
 // Silero VAD (Speech Recognition's Voice mode): its small sessions share the same run queue.
 const vadPool = createVadPool(
-  ort as unknown as OrtLike,
+  { Tensor: ort.Tensor, InferenceSession: { create: (m: ArrayBuffer | Uint8Array, o?: Record<string, unknown>) => createOrtSession(m instanceof Uint8Array ? m : new Uint8Array(m), o) } } as unknown as OrtLike,
   (session, feeds) => {
     const run = yoloRunTail.then(() => (session as OrtSessionLike).run(feeds))
     yoloRunTail = run.catch(() => undefined)
@@ -480,10 +508,10 @@ function stemSession(quality: string, onProgress: (f: number) => void): Promise<
       const opts = { graphOptimizationLevel: 'disabled' as const, enableCpuMemArena: false }
       if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
         try {
-          return await ort.InferenceSession.create(bytes, { ...opts, executionProviders: ['webgpu'] })
+          return await createOrtSession(bytes, { ...opts, executionProviders: ['webgpu'] })
         } catch { /* no usable WebGPU for this graph: WASM below */ }
       }
-      return ort.InferenceSession.create(bytes, { ...opts, executionProviders: ['wasm'] })
+      return createOrtSession(bytes, { ...opts, executionProviders: ['wasm'] })
     })()
     p.catch(() => stemSessions.delete(pin.file))
     stemSessions.set(pin.file, p)
@@ -554,7 +582,7 @@ async function handleAudioToMidi(msg: InferenceMessage): Promise<void> {
   try {
     const [mono, opts] = msg.args as [Float32Array, { detail: 'tight' | 'normal' | 'loose'; drums: boolean; melody: boolean; tempo: number }]
     if (!pitchSession) {
-      pitchSession = fetchPinned(BASIC_PITCH_ONNX, 'Basic Pitch').then((b) => ort.InferenceSession.create(b, { executionProviders: ['wasm'] }))
+      pitchSession = fetchPinned(BASIC_PITCH_ONNX, 'Basic Pitch').then((b) => createOrtSession(b, { executionProviders: ['wasm'] }))
       pitchSession.catch(() => { pitchSession = null })
     }
     if (!dspCore) {
