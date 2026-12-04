@@ -178,6 +178,30 @@ describe('ExecutionEngine', () => {
     expect(seen).toBe(7)
   })
 
+  it("a number or slider saved blank ('') runs on its default; a blank text stays blank", async () => {
+    // Files and player links from 1.9–1.10.1 blanked the LLM nodes' Max Tokens as if it were a
+    // secret; `Math.floor('')` asked the model for 0 tokens.
+    const nodes = useNodesStore()
+    nodes.register({
+      id: 'withdef4', name: 'WD4', version: '1.0.0', category: 'data', description: '', icon: 'box',
+      platforms: ['web'], inputs: [], outputs: [],
+      controls: [
+        { id: 'maxTokens', type: 'number', label: 'Max Tokens', default: 512 },
+        { id: 'mix', type: 'slider', label: 'Mix', default: 0.5 },
+        { id: 'prefix', type: 'string', label: 'Prefix', default: '> ' },
+      ],
+    })
+    let seen: Record<string, unknown> = {}
+    engine.registerExecutor('withdef4', (ctx: ExecutionContext) => {
+      seen = { maxTokens: ctx.controls.get('maxTokens'), mix: ctx.controls.get('mix'), prefix: ctx.controls.get('prefix') }
+      return new Map<string, unknown>()
+    })
+    engine.updateGraph([node('n', 'withdef4', { maxTokens: '', mix: '  ', prefix: '' })], [])
+    await engine.executeFrame()
+
+    expect(seen).toEqual({ maxTokens: 512, mix: 0.5, prefix: '' })
+  })
+
   it('merges multiple inputs into one node (diamond converges)', async () => {
     const inputs: Record<string, unknown> = {}
     engine.registerExecutor('a', () => new Map<string, unknown>([['out', 1]]))

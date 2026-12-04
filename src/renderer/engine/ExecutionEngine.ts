@@ -227,6 +227,24 @@ export function coerceToPortType(value: unknown, portType: string | undefined): 
 
 const NO_WIRED_OUTPUTS: ReadonlySet<string> = new Set()
 
+/** A definition's number and slider controls, by id (kept per definition: read every frame). */
+const numericControls = new WeakMap<NodeDefinition, ReadonlySet<string>>()
+function numericControlIds(def: NodeDefinition): ReadonlySet<string> {
+  let ids = numericControls.get(def)
+  if (!ids) {
+    ids = new Set(def.controls.filter((c) => c.type === 'number' || c.type === 'slider').map((c) => c.id))
+    numericControls.set(def, ids)
+  }
+  return ids
+}
+
+/**
+ * A number or slider saved blank holds no number: it runs on its default, like an emptied field
+ * (which is saved unset). Files and player links from 1.9–1.10.1 blanked Max Tokens this way.
+ */
+const isBlankNumber = (def: NodeDefinition | undefined, key: string, value: unknown): boolean =>
+  typeof value === 'string' && value.trim() === '' && !!def?.controls && numericControlIds(def).has(key)
+
 /**
  * Execution engine for running flow graphs
  */
@@ -582,7 +600,7 @@ export class ExecutionEngine {
       for (const [key, value] of Object.entries(node.data)) {
         // Exclude metadata fields. An unset value (an emptied number field) leaves the default in
         // place, as it would after a save and reload (JSON drops undefined).
-        if (value !== undefined && key !== 'label' && key !== 'nodeType' && key !== 'definition') {
+        if (value !== undefined && key !== 'label' && key !== 'nodeType' && key !== 'definition' && !isBlankNumber(definition, key, value)) {
           controlMap.set(key, value)
         }
       }
