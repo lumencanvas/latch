@@ -359,8 +359,9 @@ audio; data, files, FFmpeg and hardware (1.6.0); 3D effects, environment light a
 category (1.7.0); Schedule, MIDI devices and MIDI Clock, tabs in step and versioned node data
 (1.8.0); MIDI learn and key mapping, MIDI files (1.8.1); subflows that run, the Replicator, 3D for
 creative coders (camera modes, clips, formats, Text 3D, picking, particles) and projection mapping
-(1.9.0); the Timeline and the standalone player (1.10.0, in progress). Still to come: characters, AI,
-kiosk mode, and more platform work.
+(1.9.0); the Timeline, the standalone player, characters and avatars, AI voices and models, Segment
+Everything and GPU Particles (1.10.0). Still to come: character chat, depth to 3D, Gaussian splats,
+physics, WebXR, kiosk mode, and more platform work.
 
 ---
 
