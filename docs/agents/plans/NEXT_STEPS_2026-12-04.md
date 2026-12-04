@@ -45,7 +45,12 @@ still the maintainer's call). This plan takes W5's first item (characters) as **
 - **Caption, Classify, Detect Objects and VLA take a texture,** so a Webcam wires in directly.
 - Commits and the Chrome checks are in HANDOFF (2026-12-04, latest).
 
-### A. Maintenance (S)
+### A. Maintenance (S) — done, 2026-12-04
+
+Done as below, plus two found in the audit before it: an AI run that runs out of memory says what
+to do (8a824740), and **feedback inputs** (e3f8d1f9). A wiring loop silently stopped every node on
+it; the barge-in loop Text to Speech's own tip describes was one. An input declared `feedback` now
+closes a loop, and nodes a loop stops say so.
 
 1. **Panel-copy flag:** set `latch-control-panel-per-flow` once a later save of every dirty flow
    succeeds, not only the first. Test: the first save fails, a retry succeeds, the flag is set, and
@@ -58,7 +63,7 @@ still the maintainer's call). This plan takes W5's first item (characters) as **
      reloading on its own.
 3. **Patch and minor dependency updates** (listed above), behind the gates.
 
-### B. Speech Actions (S–M)
+### B. Speech Actions (S–M) — done, 2026-12-04 (1db2fd6f)
 
 What it's for: an LLM writes `[happy] Hello! *waves*`, the voice says "Hello!", and the avatar
 smiles and waves as the voice reaches each tag (`@hackbuild/act`).
@@ -84,7 +89,10 @@ smiles and waves as the voice reaches each tag (`@hackbuild/act`).
     - Prompt: the lines to add to an LLM's system prompt, listing the tags it may use.
 - With no Spoken wired, cues fire as the text arrives, and the node's help says so.
 
-### C. Character (7.7, M)
+### C. Character (7.7, M) — done, 2026-12-04 (ba852f95)
+
+As planned, with one change of approach: the greeting goes in the system prompt, not as the first
+turn, because Gemma's and Mistral's templates refuse a conversation that starts with the character.
 
 - **`character-chat`:** a chat with a persona from a Character Card (V1–V3, JSON or PNG, through
   `@hackbuild/character`).
@@ -101,7 +109,14 @@ smiles and waves as the voice reaches each tag (`@hackbuild/act`).
 - Speech Actions' Prompt can be wired into the card's system prompt, so the character tags its
   lines.
 
-### D. The Talking Head example (S)
+### D. The Talking Head example (S) — done, 2026-12-04 (c691bb60), as "Talk with Boxy"
+
+A `talking-head` example already existed (Speak → Lip Sync), so this one is `talk-with-boxy`.
+Differences from the plan:
+- Lip Sync gained Text, Spoken and Speaking: Text to Speech gives no audio to read, and the system
+  voice speaks outside the page.
+- No gestures: Boxy has no clips, and Motion holds a one-shot clip's last frame (the wave's is
+  arm-up). Gestures want a layer that returns to idle; see After 1.11.0.
 
 - **The chain:** Character → Speech Actions → Text to Speech (Spoken goes back to Speech Actions) →
   Lip Sync on the Avatar.
@@ -132,6 +147,8 @@ smiles and waves as the voice reaches each tag (`@hackbuild/act`).
    - TypeScript 7 with vue-tsc 3.
 3. MediaPipe tasks 1.x, with new pins.
 4. Long-term memory for Character (`@hackbuild/memory`).
+5. Gestures that return to idle: Motion (or a gesture layer) plays a one-shot clip and blends back,
+   so Speech Actions' gestures work on any avatar with clips.
 
 ## Still the maintainer's
 

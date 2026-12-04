@@ -6,7 +6,73 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-04, latest: AI model loading fixed on `release-1.11.0` (local, not pushed)
+## 2026-12-04, latest: 1.11.0 built on `release-1.11.0` (local, not pushed)
+
+On the maintainer's "ultrathink audit then continue": an audit of the AI-loading commits, then plan
+sections A–D of `plans/NEXT_STEPS_2026-12-04.md` (now marked done there, with what changed).
+
+**Commits** (after 5a5edb4c)
+- 8a824740 — An inference that runs out of memory says to unload models in the AI Model Manager or
+  reload.
+- 6353f8e1 — A1: the one-time panel upgrades are marked done when a later save succeeds.
+- dc54b2dc — A2: "LATCH was updated" with Reload (saves first) when a deploy replaced a chunk; "Part
+  of LATCH didn't load" when the server still serves this build. Never reloads by itself.
+- 5339c2ab, e2b39972 — A3: patch/minor updates (vue 3.5.47, vite 8.4.1, electron 43.9.1, …);
+  `import.meta.dirname` in the Vite configs.
+- e3f8d1f9 — **Feedback inputs.** A wiring loop silently stopped every node on it and after it
+  (Kahn's sort drops them, with a console warning only). Text to Speech's own barge-in tip wired
+  one. `PortDefinition.feedback` takes a wire out of the order (it reads the previous frame); loop
+  nodes now get a badge saying why they don't run. Speech to Text's Talking is one.
+- 1db2fd6f — B: **Speech Actions** (`@hackbuild/act` 0.1.4, exact); Text to Speech's **Spoken**
+  (Kokoro progress, system-voice word boundaries, or an estimate); the Avatar's **Expressions**.
+  Also fixed: a cancelled utterance's late `end` cleared Speaking for the next one.
+- ba852f95 — C: **Character Chat** (`@hackbuild/character` 0.1.5, exact; wasm inlined). The engines
+  take a whole conversation (`messages`). The greeting goes in the system prompt, and the sent turns
+  start with the person and alternate (Gemma/Mistral templates refuse otherwise). Boxy's card is a
+  CC0 sample.
+- c691bb60 — D: **Talk with Boxy**. Lip Sync follows words (Text, Spoken, Speaking) for voices it
+  can't hear. Speech Actions' Expressions/Clips and Character Chat's Actions are feedback inputs
+  (each closes a loop in real wiring). The starter guard now fails a starter with a wiring loop.
+
+**Checked**
+- Gates at 2fbf74e0: typecheck; lint 0 errors (46 warnings); 491 files, 5,009 tests; build:web.
+- Production build in Chrome (:5211): Talk with Boxy runs every node at 67 fps; Play loads the card,
+  the greeting goes through Speech Actions to the system voice (13 word boundaries, volume 0), and
+  Boxy's mouth moves and closes after. Scratch flow deleted from the store and IndexedDB.
+- The update notice, on a simulated deploy; the packaged desktop app (Electron 43.9.1) boots
+  (app://latch, isolated, WebGPU, 394 nodes then). Its CSP allows the character wasm and card
+  fetches (read, not re-run).
+- Not checked live: a chat reply (this Chrome's built-in model is "downloadable", a multi-GB
+  download, not started; covered by unit tests through chatRuns), Kokoro (GPL opt-in is the
+  maintainer's).
+
+**Cold review** (one agent, given the code): four bugs, all in the new character nodes; fixed in
+2fbf74e0, each with a test that fails without it.
+- Character Chat: a lorebook with a non-text key made every Send throw (unanswered turns piled up).
+- Speech Actions: a tags-only reply never acted with a voice wired.
+- Kokoro: Spoken stopped short when the last piece had nothing to speak (an emoji, `*waves*`).
+- Lip Sync: a reply streaming in mid-sentence moved the mouth to the new words; a stale Spoken
+  without Speaking moved it with no voice. Word mode now needs Speaking.
+- Its low-confidence note (a late vocabulary losing the greeting's tags) didn't hold: the reply is
+  re-fed. Following it found a real one: Done for the same text again (Reset's greeting, a repeated
+  reply) was ignored, so it wasn't spoken. Fixed in the same commit. `act`'s 2.5 s gesture cooldown
+  is by design.
+
+**Seen, not changed**
+- Unloading a model in the AI Model Manager while a run uses it disposes it under the run.
+- The main AI worker has no out-of-memory restart (the generative one does).
+- `npm audit`: dompurify, glob, image-size, minimatch; all pre-existing, all dev/build tools.
+- `@hackbuild/presence`'s `captureGazeRest` (opt-in) could improve gaze later.
+- Gestures: Motion holds a one-shot clip's last frame, so Talk with Boxy has none (plan, After 5).
+
+**Prepared:** version 1.11.0 and its CHANGELOG entry.
+
+**Next:** ship 1.11.0 on the maintainer's word (merge, tag, deploy). Still his: whether the update
+notice should reload by itself, and whether the AI fixes go out first as 1.10.3.
+
+---
+
+## 2026-12-04: AI model loading fixed on `release-1.11.0` (local, not pushed)
 
 On the maintainer's "plan out next steps then carry it out", interrupted by three reports from
 latch.design. The plan is `plans/NEXT_STEPS_2026-12-04.md`. The reports came first:
