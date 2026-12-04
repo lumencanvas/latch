@@ -7426,7 +7426,7 @@ Transcribes audio to text in the browser, with Whisper or Moonshine (pick the mo
 - Inputs:
   - `audio` audio
   - `trigger` trigger
-  - `talking` boolean: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In
+  - `talking` boolean: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In. It reads the voice a frame late, so the voice can be one this node stops
 - Outputs:
   - `text` string
   - `partial` string

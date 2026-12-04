@@ -128,6 +128,8 @@ interface PortDefinition {
   required?: boolean             // must be connected (default false)
   multiple?: boolean             // allow multiple connections (default false)
   default?: unknown              // value when unconnected
+  when?: WhenSchema              // show the port only in these modes (a wired port always shows)
+  feedback?: boolean             // its wire reads last frame's value and may close a loop (below)
 }
 
 type DataType =
@@ -138,6 +140,13 @@ type DataType =
 ```
 
 Connection legality is decided by the type matrix in `src/renderer/utils/connections.ts`.
+
+**Loops.** The engine runs nodes in wiring order and runs no node on a cycle, nor any after one
+(it only warns). A loop works only through a `feedback` input: its wire doesn't count for the
+order, and it reads what its source output at the end of the previous frame. Declare one where a
+node naturally listens back to something it drives: Speech to Text's Talking (the voice it stops
+with Barge In) and Speech Actions' Spoken (the voice it feeds). Send and Receive also carry values
+without a wire.
 
 ### Controls
 

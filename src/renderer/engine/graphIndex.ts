@@ -17,9 +17,14 @@ export interface GraphIndex {
   /** source nodeId → its output port ids that have a wire (ExecutionContext.connectedOutputs). */
   wiredOutputs: Map<string, Set<string>>
   executionOrder: string[]
+  /** Nodes with a wire into a feedback input: dirty mode always runs them (the change came last frame). */
+  feedbackTargets: Set<string>
 }
 
-export function buildGraphIndex(nodes: Node[], edges: Edge[]): GraphIndex {
+/** Whether a wire goes into a feedback input (`PortDefinition.feedback`), given the graph's nodes. */
+export type IsFeedbackEdge = (edge: Edge, nodeById: ReadonlyMap<string, Node>) => boolean
+
+export function buildGraphIndex(nodes: Node[], edges: Edge[], isFeedback?: IsFeedbackEdge): GraphIndex {
   // The id->node lookup lets executeFrame() resolve nodes in O(1) instead of an O(n) Array.find()
   // per node (O(n^2) per frame).
   const nodeById = new Map(nodes.map((n) => [n.id, n]))
@@ -44,11 +49,16 @@ export function buildGraphIndex(nodes: Node[], edges: Edge[]): GraphIndex {
     if (set) set.add(edge.sourceHandle)
     else wiredOutputs.set(edge.source, new Set([edge.sourceHandle]))
   }
-  return { nodeById, edgesByTarget, sourcesByTarget, wiredOutputs, executionOrder: topologicalSort(nodes, edges) }
+  const feedback = isFeedback ? (e: Edge) => isFeedback(e, nodeById) : undefined
+  const feedbackTargets = new Set(feedback ? edges.filter(feedback).map((e) => e.target) : [])
+  return { nodeById, edgesByTarget, sourcesByTarget, wiredOutputs, executionOrder: topologicalSort(nodes, edges, feedback), feedbackTargets }
 }
 
-/** The run order, by Kahn's algorithm. Nodes on a cycle are left out (with a warning). */
-export function topologicalSort(nodes: readonly Node[], edges: readonly Edge[]): string[] {
+/**
+ * The run order, by Kahn's algorithm. Wires into feedback inputs don't count, so they may close a
+ * loop. Nodes on any other cycle, and those after them, are left out (with a warning).
+ */
+export function topologicalSort(nodes: readonly Node[], edges: readonly Edge[], isFeedback?: (edge: Edge) => boolean): string[] {
   // Build adjacency list and in-degree count
   const inDegree = new Map<string, number>()
   const adjacency = new Map<string, string[]>()
@@ -61,6 +71,7 @@ export function topologicalSort(nodes: readonly Node[], edges: readonly Edge[]):
 
   // Build graph from edges
   for (const edge of edges) {
+    if (isFeedback?.(edge)) continue // read from the previous frame: no ordering constraint
     const neighbors = adjacency.get(edge.source) ?? []
     neighbors.push(edge.target)
     adjacency.set(edge.source, neighbors)
