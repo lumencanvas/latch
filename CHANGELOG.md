@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.10.2: pick which secrets an export carries, runtime code checked before it runs, undo that takes back only your edit
+
+- **Choose which secrets go with an export.** Copy and Export asked all or nothing and gave only a
+  count. The prompt now lists every value that holds a secret (the node, the control, a password
+  field or a key inside text, masked), none ticked, with **Include all**; only what you tick goes.
+  Player links still leave every secret out, and AI agents still read them masked.
+- **Code LATCH downloads is checked before it runs.** MediaPipe, ONNX Runtime (the AI worker's and
+  Kokoro's), every EmulatorJS file and WebLLM's model libraries now come from fixed releases and are
+  checked by SHA-256 first; a file that doesn't match is refused and the node says why. WebLLM's
+  libraries load from a fixed commit instead of a moving branch. On desktop, no CDN may run scripts.
+  MediaPipe, ONNX Runtime, Kokoro, EmulatorJS and WebLLM's libraries download once more after the
+  update (checked copies are kept apart), so an offline rig needs the network once.
+- **The avatar keeps its head.** Face Mesh read MediaPipe's head matrices wrongly, so every head
+  angle was NaN and Face → Avatar made the head vanish. The angles now come through with the right
+  signs, and avatars ignore a value that isn't a number instead of breaking. Audio Classifier, which
+  never reported anything, now does.
+- **Undo takes back only your edit.** Undo put the whole graph back as it was, so it also undid
+  scene recalls, MIDI moves, engine write-backs and agent edits made since. Undo and redo now apply
+  just the recorded step. Deleting on the canvas or in the Properties panel and drawing a wire are
+  undo steps; undoing a removed subflow port brings its wires back in the flows that use it.
+- **Importing a flow you already have makes a real copy.** A re-imported flow kept its node ids, so
+  the original's Control Panel, scenes, bindings and motions moved to the copy. When an imported
+  node id is already in your library, every imported node gets a new id and everything pointing at it follows.
+  A backup imported into an empty library keeps its ids.
+- **Each flow keeps its own connections.** Renaming a flow in the library, closing its tab, or
+  creating or duplicating a flow could save the open flow's connections into it. A flow's writes now
+  land in order, a deleted flow can't come back from a write still on its way, and a delete in
+  another tab no longer loses edits this tab is still saving.
+- **Old exports with a blank Max Tokens run again.** Exports since 1.9.0 and player links since
+  1.10.0 left the LLM nodes' Max Tokens blank, which they read as 0; a blank number now loads as its
+  default.
+- **Control Panel:** XY pad tiles sit where you put them (the pad's own style moved its tile), two
+  faders or two XY pads can be played at once, one finger each, a trigger, fader or pad held when
+  Edit Layout turns on lets go, and a node deleted from the Properties panel gets its tile back
+  when you undo.
+- **CLASP:** pressing Stop while a CLASP node was starting no longer leaves a connection
+  reconnecting in the background, nor Video Send a sending connection open, until the page is
+  reloaded.
+- EmulatorJS: Game Boy Color games boot (they asked for a core that doesn't exist), and loading the
+  same ROM again works.
+- Downloads of flows and player files that start late are no longer cut off. A file whose node
+  version is malformed loads it as version 1, as stored flows do.
+- Under the hood: the largest files (the flows store, the engine, the editor, the Control Panel, the
+  CLASP executors) are split into smaller parts with behaviour unchanged, pinned by new tests.
+  Updated: vue-router 5.
+
 ## 1.10.1: security, engine and save fixes; links that notice a drop; code editors take Space
 
 - **Security fix: an imported flow can no longer switch its own disabled code back on.** A flow (a
