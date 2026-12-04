@@ -193,6 +193,24 @@ describe('the hand-built tiles', () => {
     window.dispatchEvent(pointer('pointerup', { pointerId: 2 }))
   })
 
+  it('a fader or XY pad held when Edit Layout turns on lets go (another finger taps the button)', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.2 })!
+    const xy = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!
+    await open()
+    const rect = { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} } as DOMRect
+    const pad = w!.get('.control-widget .xy-pad').element
+    vi.spyOn(pad, 'getBoundingClientRect').mockReturnValue(rect)
+    w!.get('.fader-track').element.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientY: 100 }))
+    pad.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 50, clientY: 50 }))
+    window.dispatchEvent(pointer('pointerdown', { pointerId: 3 }))
+    window.dispatchEvent(pointer('pointerup', { pointerId: 3 }))
+    await button('Edit Layout').trigger('click')
+    window.dispatchEvent(pointer('pointermove', { pointerId: 1, clientY: 25 }))
+    window.dispatchEvent(pointer('pointermove', { pointerId: 2, clientX: 90, clientY: 10 }))
+    expect(data(s.id).value).toBe(0.2)
+    expect([data(xy.id).x, data(xy.id).y]).toEqual([0.5, 0.5])
+  })
+
   it('XY pad: press and drag set x/y from the point; arrows nudge', async () => {
     const p = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!
     await open()

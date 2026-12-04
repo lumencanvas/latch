@@ -11,6 +11,8 @@ const props = defineProps<{ label: string; value: number; editMode: boolean }>()
 const emit = defineEmits<{ update: [value: number] }>()
 
 const drag = ref<{ pointerId: number; startY: number; startValue: number } | null>(null)
+// Edit Layout turning on lets go of a held fader: its finger then moves tiles, not the value.
+watch(() => props.editMode, (on) => { if (on) drag.value = null })
 
 // The value as last set: what the store holds, even before the panel re-renders (an event straight
 // after another, as from a script, must see the first one's value, as when this read the store).

@@ -10,6 +10,8 @@ const props = defineProps<{ label: string; x: number; y: number; editMode: boole
 const emit = defineEmits<{ update: [value: { x: number; y: number }] }>()
 
 const drag = ref<{ pointerId: number; el: HTMLElement } | null>(null)
+// Edit Layout turning on lets go of a held pad (see FaderTile).
+watch(() => props.editMode, (on) => { if (on) drag.value = null })
 
 // The point as last set: what the store holds, even before the panel re-renders (see FaderTile).
 let current = { x: props.x, y: props.y }
