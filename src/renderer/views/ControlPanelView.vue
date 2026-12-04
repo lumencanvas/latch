@@ -11,13 +11,16 @@ import type { Node } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
-import { Sliders, Zap, Settings, GripVertical, LayoutGrid } from '@lucide/vue'
+import { Sliders, Settings, GripVertical, LayoutGrid } from '@lucide/vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
 import EnvelopeEditor from '@/components/controls/EnvelopeEditor.vue'
 import EQEditor from '@/components/controls/EQEditor.vue'
 import WaveformEditor from '@/components/controls/WaveformEditor.vue'
 import PianoKeyboard from '@/components/controls/PianoKeyboard.vue'
 import GamepadDisplay from '@/components/controls/GamepadDisplay.vue'
+import FaderTile from '@/components/controlPanel/FaderTile.vue'
+import XYPadTile from '@/components/controlPanel/XYPadTile.vue'
+import TriggerTile from '@/components/controlPanel/TriggerTile.vue'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
@@ -64,12 +67,6 @@ const GRID_COLS = computed(() => Math.max(4, Math.floor(containerWidth.value / C
 // appears automatically and renders with NodeView or generically, and leaves this list.
 const controlNodeTypes = ['slider', 'knob', 'trigger', 'xy-pad', 'lfo', 'envelope-visual', 'parametric-eq', 'wavetable', 'keyboard', 'synth', 'gamepad-visual']
 const monitorNodeTypes = ['monitor', 'oscilloscope', 'main-output']
-
-// Fader drag state (separate from control dragging)
-const faderDrag = ref<{ nodeId: string; startY: number; startValue: number } | null>(null)
-
-// XY pad drag state
-const xyDrag = ref<{ nodeId: string; el: HTMLElement } | null>(null)
 
 // Screen-reader announcements for keyboard tile moves.
 const liveAnnounce = ref('')
@@ -263,94 +260,6 @@ function updateNodeLabel(nodeId: string, label: string) {
   if (trimmed) flowsStore.updateNodeData(nodeId, { label: trimmed })
 }
 
-function setXYFromPointer(nodeId: string, el: HTMLElement, e: PointerEvent) {
-  const rect = el.getBoundingClientRect()
-  const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-  const y = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height))
-  flowsStore.updateNodeData(nodeId, { x, y })
-}
-
-// Fader and XY drags follow the pointer anywhere in the window (tile moves and resizes: useTileLayout).
-function onPointerMove(e: PointerEvent) {
-  if (faderDrag.value) {
-    const deltaY = faderDrag.value.startY - e.clientY
-    const sensitivity = 1 / 150 // 150px for full range
-    let newValue = faderDrag.value.startValue + deltaY * sensitivity
-    newValue = Math.max(0, Math.min(1, newValue))
-    updateControlValue(faderDrag.value.nodeId, 'value', newValue)
-  }
-  if (xyDrag.value) setXYFromPointer(xyDrag.value.nodeId, xyDrag.value.el, e)
-}
-
-function onPointerUp() {
-  faderDrag.value = null
-  xyDrag.value = null
-}
-
-// Fader handlers
-function startFaderDrag(e: PointerEvent, nodeId: string) {
-  if (editMode.value) return // Don't interact with controls in edit mode
-  e.preventDefault()
-  e.stopPropagation()
-  const currentValue = getControlValue(nodeId, 'value', 0.5) as number
-  faderDrag.value = {
-    nodeId,
-    startY: e.clientY,
-    startValue: currentValue,
-  }
-}
-
-// Keyboard: fader is an ARIA slider (arrows ±0.01, Shift ±0.1, Home/End, PageUp/Down ±0.1).
-function onFaderKeydown(e: KeyboardEvent, nodeId: string) {
-  const cur = getControlValue(nodeId, 'value', 0.5) as number
-  const step = e.shiftKey ? 0.1 : 0.01
-  let next: number | null = null
-  switch (e.key) {
-    case 'ArrowUp': case 'ArrowRight': next = cur + step; break
-    case 'ArrowDown': case 'ArrowLeft': next = cur - step; break
-    case 'PageUp': next = cur + 0.1; break
-    case 'PageDown': next = cur - 0.1; break
-    case 'Home': next = 0; break
-    case 'End': next = 1; break
-  }
-  if (next === null) return
-  e.preventDefault()
-  updateControlValue(nodeId, 'value', Math.round(Math.max(0, Math.min(1, next)) * 1000) / 1000)
-}
-
-function startXYDrag(e: PointerEvent, nodeId: string) {
-  if (editMode.value) return
-  const el = e.currentTarget as HTMLElement
-  e.preventDefault()
-  xyDrag.value = { nodeId, el }
-  setXYFromPointer(nodeId, el, e)
-}
-
-function onXYKeydown(e: KeyboardEvent, nodeId: string) {
-  const step = e.shiftKey ? 0.1 : 0.01
-  const x = getControlValue(nodeId, 'x', 0.5) as number
-  const y = getControlValue(nodeId, 'y', 0.5) as number
-  const clamp = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000
-  const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }
-  const m = moves[e.key]
-  if (!m) return
-  e.preventDefault()
-  flowsStore.updateNodeData(nodeId, { x: clamp(x + m[0]), y: clamp(y + m[1]) })
-}
-
-// Trigger: pointer press/release + Space/Enter so it works from the keyboard.
-function setTrigger(nodeId: string, on: boolean) {
-  if (editMode.value) return
-  if ((getControlValue(nodeId, 'value', false) as boolean) !== on) updateControlValue(nodeId, 'value', on)
-}
-
-function onTriggerKey(e: KeyboardEvent, nodeId: string, on: boolean) {
-  if (e.key !== ' ' && e.key !== 'Enter') return
-  e.preventDefault()
-  if (on && e.repeat) return
-  setTrigger(nodeId, on)
-}
-
 // View switching. (Setting the view mode alone didn't navigate: the views are routes.)
 const router = props.player ? null : useRouter()
 function goToEditor() {
@@ -399,9 +308,6 @@ function autoLayoutAll() {
 let resizeObserver: ResizeObserver | null = null
 
 onMounted(() => {
-  window.addEventListener('pointermove', onPointerMove)
-  window.addEventListener('pointerup', onPointerUp)
-  window.addEventListener('pointercancel', onPointerUp)
   // Drop layout entries / exposed controls whose node no longer exists in any
   // open flow (deleted nodes used to leave tiles in localStorage forever).
   controlPanel.cleanupExposedControls(flowsStore.flows.flatMap(f => f.nodes.map(n => n.id)))
@@ -423,9 +329,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerup', onPointerUp)
-  window.removeEventListener('pointercancel', onPointerUp)
   resizeObserver?.disconnect()
 })
 </script>
@@ -644,32 +547,12 @@ onUnmounted(() => {
 
               <!-- Slider as Fader -->
               <template v-else-if="nodeType === 'slider'">
-                <div class="fader-container">
-                  <div
-                    class="fader-track"
-                    role="slider"
-                    tabindex="0"
-                    :aria-label="label"
-                    aria-valuemin="0"
-                    aria-valuemax="1"
-                    :aria-valuenow="(getControlValue(node.id, 'value', 0.5) as number)"
-                    :aria-valuetext="(getControlValue(node.id, 'value', 0.5) as number).toFixed(2)"
-                    @pointerdown="startFaderDrag($event, node.id)"
-                    @keydown="onFaderKeydown($event, node.id)"
-                  >
-                    <div
-                      class="fader-fill"
-                      :style="{ height: `${(getControlValue(node.id, 'value', 0.5) as number) * 100}%` }"
-                    />
-                    <div
-                      class="fader-thumb"
-                      :style="{ bottom: `${(getControlValue(node.id, 'value', 0.5) as number) * 100}%` }"
-                    />
-                  </div>
-                  <div class="fader-value">
-                    {{ (getControlValue(node.id, 'value', 0.5) as number).toFixed(2) }}
-                  </div>
-                </div>
+                <FaderTile
+                  :label="label"
+                  :value="(getControlValue(node.id, 'value', 0.5) as number)"
+                  :edit-mode="editMode"
+                  @update="(v: number) => updateControlValue(node.id, 'value', v)"
+                />
               </template>
 
               <!-- Knob node - uses RotaryKnob -->
@@ -687,45 +570,23 @@ onUnmounted(() => {
 
               <!-- Trigger -->
               <template v-else-if="nodeType === 'trigger'">
-                <button
-                  class="trigger-btn"
-                  :class="{ active: getControlValue(node.id, 'value', false) }"
-                  :aria-label="`${label} (hold)`"
-                  :aria-pressed="!!getControlValue(node.id, 'value', false)"
-                  @pointerdown="setTrigger(node.id, true)"
-                  @pointerup="setTrigger(node.id, false)"
-                  @pointerleave="setTrigger(node.id, false)"
-                  @pointercancel="setTrigger(node.id, false)"
-                  @keydown="onTriggerKey($event, node.id, true)"
-                  @keyup="onTriggerKey($event, node.id, false)"
-                  @blur="setTrigger(node.id, false)"
-                >
-                  <Zap :size="24" />
-                </button>
+                <TriggerTile
+                  :label="label"
+                  :value="getControlValue(node.id, 'value', false)"
+                  :edit-mode="editMode"
+                  @update="(on: boolean) => updateControlValue(node.id, 'value', on)"
+                />
               </template>
 
               <!-- XY Pad -->
               <template v-else-if="nodeType === 'xy-pad'">
-                <div
-                  class="xy-pad"
-                  tabindex="0"
-                  role="application"
-                  :aria-label="`${label} XY pad: X ${(getControlValue(node.id, 'x', 0.5) as number).toFixed(2)}, Y ${(getControlValue(node.id, 'y', 0.5) as number).toFixed(2)}. Arrow keys move.`"
-                  @pointerdown="startXYDrag($event, node.id)"
-                  @keydown="onXYKeydown($event, node.id)"
-                >
-                  <div
-                    class="xy-cursor"
-                    :style="{
-                      left: `${(getControlValue(node.id, 'x', 0.5) as number) * 100}%`,
-                      bottom: `${(getControlValue(node.id, 'y', 0.5) as number) * 100}%`
-                    }"
-                  />
-                </div>
-                <div class="xy-values">
-                  <span>X: {{ (getControlValue(node.id, 'x', 0.5) as number).toFixed(2) }}</span>
-                  <span>Y: {{ (getControlValue(node.id, 'y', 0.5) as number).toFixed(2) }}</span>
-                </div>
+                <XYPadTile
+                  :label="label"
+                  :x="(getControlValue(node.id, 'x', 0.5) as number)"
+                  :y="(getControlValue(node.id, 'y', 0.5) as number)"
+                  :edit-mode="editMode"
+                  @update="flowsStore.updateNodeData(node.id, $event)"
+                />
               </template>
 
               <!-- Visual Gamepad -->
@@ -1357,116 +1218,6 @@ onUnmounted(() => {
   z-index: 1;
 }
 
-/* Fader (vertical slider) */
-.fader-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: 100%;
-  gap: 8px;
-}
-
-.fader-track {
-  position: relative;
-  width: 12px;
-  flex: 1;
-  min-height: 80px;
-  background: #1a1a1a;
-  border: 1px solid #333;
-  border-radius: 6px;
-  cursor: ns-resize;
-  overflow: hidden;
-}
-
-.fader-fill {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: linear-gradient(to top, var(--accent-color, #00d4aa), var(--accent-color, #00d4aa)88, transparent);
-  border-radius: 0 0 5px 5px;
-  transition: height 0.05s ease-out;
-}
-
-.fader-thumb {
-  position: absolute;
-  left: -4px;
-  right: -4px;
-  height: 8px;
-  background: var(--accent-color, #00d4aa);
-  border: 2px solid #fff;
-  border-radius: 3px;
-  transform: translateY(50%);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-  transition: bottom 0.05s ease-out;
-}
-
-.fader-value {
-  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
-  font-size: 11px;
-  color: #888;
-}
-
-/* Trigger Button */
-.trigger-btn {
-  width: 56px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #1a1a1a;
-  border: 2px solid var(--accent-color, #ef4444);
-  border-radius: 50%;
-  color: var(--accent-color, #ef4444);
-  cursor: pointer;
-  transition: all 0.1s;
-}
-
-.trigger-btn:hover {
-  background: #222;
-}
-
-.trigger-btn.active {
-  background: var(--accent-color, #ef4444);
-  color: #000;
-  transform: scale(0.95);
-  box-shadow: 0 0 20px var(--accent-color, #ef4444);
-}
-
-/* XY Pad */
-.xy-pad {
-  width: 100%;
-  flex: 1;
-  min-height: 60px;
-  background: #111;
-  border: 1px solid #333;
-  border-radius: 4px;
-  position: relative;
-  cursor: crosshair;
-}
-
-.xy-cursor {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  background: var(--accent-color, #ec4899);
-  border: 2px solid #fff;
-  border-radius: 50%;
-  transform: translate(-50%, 50%);
-  pointer-events: none;
-  box-shadow: 0 0 8px var(--accent-color, #ec4899);
-}
-
-.xy-values {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
-  font-size: 9px;
-  color: #666;
-  margin-top: 4px;
-}
-
 /* LFO Controls */
 .lfo-controls {
   display: flex;
@@ -1554,18 +1305,13 @@ onUnmounted(() => {
   z-index: 1;
 }
 
-/* Touch: pointer drags must not scroll/zoom the page. */
+/* Touch: pointer drags must not scroll/zoom the page (the fader and XY pad say so themselves). */
 .control-item.edit-mode-item,
-.fader-track,
-.xy-pad,
 .resize-handle {
   touch-action: none;
 }
 
-.control-item:focus-visible,
-.fader-track:focus-visible,
-.xy-pad:focus-visible,
-.trigger-btn:focus-visible {
+.control-item:focus-visible {
   outline: 2px solid #3b82f6;
   outline-offset: 2px;
 }

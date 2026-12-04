@@ -139,6 +139,7 @@ describe('the hand-built tiles', () => {
     window.dispatchEvent(pointer('pointerup', {}))
     window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 0 }))
     expect(data(s.id).value).toBeCloseTo(0.7)
+    await flushPromises() // the tile shows the new value (a browser re-renders between any two events)
     await track.trigger('keydown', { key: 'ArrowUp' })
     expect(data(s.id).value).toBe(0.71)
     await track.trigger('keydown', { key: 'End' })
@@ -162,8 +163,12 @@ describe('the hand-built tiles', () => {
     window.dispatchEvent(pointer('pointerup', {}))
     window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 0 }))
     expect(data(p.id).x).toBe(0.5)
+    await flushPromises()
     await pad.trigger('keydown', { key: 'ArrowRight' })
     expect(data(p.id).x).toBe(0.51)
+    expect(data(p.id).y).toBeCloseTo(0.1) // nudged from where the drag left it
+    await pad.trigger('keydown', { key: 'ArrowUp', shiftKey: true })
+    expect(data(p.id).y).toBe(0.2)
   })
 
   it('trigger: held while pressed, from the pointer or Space; a key repeat does nothing more', async () => {

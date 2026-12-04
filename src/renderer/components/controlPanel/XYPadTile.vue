@@ -1,0 +1,125 @@
+<script setup lang="ts">
+/**
+ * An XY Pad node's Control Panel tile: press and drag to set x and y (0–1, y up), anywhere in the
+ * window once pressed; arrows nudge by 0.01 (Shift 0.1). Out of ControlPanelView (refactor 3.5);
+ * the view writes the values to the node.
+ */
+import { ref, onMounted, onUnmounted } from 'vue'
+
+const props = defineProps<{ label: string; x: number; y: number; editMode: boolean }>()
+const emit = defineEmits<{ update: [value: { x: number; y: number }] }>()
+
+const dragEl = ref<HTMLElement | null>(null)
+
+function setFromPointer(el: HTMLElement, e: PointerEvent) {
+  const rect = el.getBoundingClientRect()
+  const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+  const y = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height))
+  emit('update', { x, y })
+}
+
+function startDrag(e: PointerEvent) {
+  if (props.editMode) return
+  const el = e.currentTarget as HTMLElement
+  e.preventDefault()
+  dragEl.value = el
+  setFromPointer(el, e)
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (dragEl.value) setFromPointer(dragEl.value, e)
+}
+
+function onPointerUp() {
+  dragEl.value = null
+}
+
+function onKeydown(e: KeyboardEvent) {
+  const step = e.shiftKey ? 0.1 : 0.01
+  const clamp = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000
+  const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }
+  const m = moves[e.key]
+  if (!m) return
+  e.preventDefault()
+  emit('update', { x: clamp(props.x + m[0]), y: clamp(props.y + m[1]) })
+}
+
+onMounted(() => {
+  window.addEventListener('pointermove', onPointerMove)
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
+})
+onUnmounted(() => {
+  window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('pointercancel', onPointerUp)
+})
+</script>
+
+<template>
+  <div
+    class="xy-pad"
+    tabindex="0"
+    role="application"
+    :aria-label="`${label} XY pad: X ${x.toFixed(2)}, Y ${y.toFixed(2)}. Arrow keys move.`"
+    @pointerdown="startDrag"
+    @keydown="onKeydown"
+  >
+    <div
+      class="xy-cursor"
+      :style="{
+        left: `${x * 100}%`,
+        bottom: `${y * 100}%`
+      }"
+    />
+  </div>
+  <div class="xy-values">
+    <span>X: {{ x.toFixed(2) }}</span>
+    <span>Y: {{ y.toFixed(2) }}</span>
+  </div>
+</template>
+
+<style scoped>
+.xy-pad {
+  width: 100%;
+  flex: 1;
+  min-height: 60px;
+  background: #111;
+  border: 1px solid #333;
+  border-radius: 4px;
+  position: relative;
+  cursor: crosshair;
+}
+
+.xy-cursor {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--accent-color, #ec4899);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  transform: translate(-50%, 50%);
+  pointer-events: none;
+  box-shadow: 0 0 8px var(--accent-color, #ec4899);
+}
+
+.xy-values {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
+  font-size: 9px;
+  color: #666;
+  margin-top: 4px;
+}
+
+/* Touch: a drag must not scroll or zoom the page. */
+.xy-pad {
+  touch-action: none;
+}
+
+.xy-pad:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+</style>
