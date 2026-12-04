@@ -836,31 +836,26 @@ export class ExecutionEngine {
         if (v !== undefined) outputs.set(portId, v)
       }
       this.nodeOutputs.set(instance, outputs)
-      let softError: string | null = null
-      for (const id of this.instanceMembers.get(instance) ?? []) {
-        const err = this.runtimeStore.getNodeMetrics(id)?.lastError
-        if (err) {
-          const inner = this.nodeById.get(id)
-          softError = `${inner ? errorInfo(inner).node : id}: ${err}`
-          break
-        }
-      }
+      const softError = this.firstInnerError(this.instanceMembers.get(instance) ?? [])
       this.runtimeStore.updateNodeMetrics(instance, { outputValues: Object.fromEntries(outputs), softError })
     }
     // A Replicator shows its own outputs (it runs): only the first error inside its copies is folded.
     for (const [owner, members] of this.instanceMembers) {
       if (this.instanceOutputs.has(owner)) continue
-      let softError: string | null = null
-      for (const id of members) {
-        const err = this.runtimeStore.getNodeMetrics(id)?.lastError
-        if (err) {
-          const inner = this.nodeById.get(id)
-          softError = `${inner ? errorInfo(inner).node : id}: ${err}`
-          break
-        }
-      }
-      this.runtimeStore.updateNodeMetrics(owner, { softError })
+      this.runtimeStore.updateNodeMetrics(owner, { softError: this.firstInnerError(members) })
     }
+  }
+
+  /** The first error among `members` (nodes run inside an instance), as "<node>: <error>"; null if none. */
+  private firstInnerError(members: Iterable<string>): string | null {
+    for (const id of members) {
+      const err = this.runtimeStore.getNodeMetrics(id)?.lastError
+      if (err) {
+        const inner = this.nodeById.get(id)
+        return `${inner ? errorInfo(inner).node : id}: ${err}`
+      }
+    }
+    return null
   }
 
   /**

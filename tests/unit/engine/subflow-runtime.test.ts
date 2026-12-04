@@ -83,6 +83,19 @@ describe('subflow runtime', () => {
     expect(useRuntimeStore().getNodeMetrics('I')?.outputValues?.y).toBe(6)
   })
 
+  it("shows the first error inside an instance on the instance, named by the inner node, and clears it", async () => {
+    flows.broken = subflow('broken', [node('S', 'subflow', { subflowId: 'gone' })], [edge('S', 'y', 'out', 'value')])
+    engine.updateGraph([node('I', 'subflow', { subflowId: 'broken' })], [])
+    await frames(1)
+    const shown = String(useRuntimeStore().getNodeMetrics('I')?.lastError)
+    expect(shown).toMatch(/not found/)
+    expect(shown).toMatch(/^[^:]+: /) // "<inner node>: <its error>"
+    flows.broken = plusOne()
+    engine.updateGraph([node('I', 'subflow', { subflowId: 'broken' })], [])
+    await frames(1)
+    expect(useRuntimeStore().getNodeMetrics('I')?.lastError ?? null).toBeNull()
+  })
+
   it('an unwired input lets the inner node use its own control (or the default value)', async () => {
     engine.updateGraph([node('I', 'subflow', { subflowId: 'plus-one' })], [])
     await frames(1)
