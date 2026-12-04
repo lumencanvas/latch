@@ -3,11 +3,10 @@
  * the selected instance's subflow, and unpack an instance back into its nodes. Each edit is one undo
  * step. Out of EditorView (refactor 3.4).
  */
-import { ref, nextTick } from 'vue'
+import { ref } from 'vue'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { useFlowHistory } from '@/composables/useFlowHistory'
-import { useDialogA11y } from '@/composables/useDialogA11y'
 import { hostsSubflow } from '@/engine/expandGraph'
 
 export interface SubflowActionDeps {
@@ -28,13 +27,6 @@ export function useSubflowActions(deps: SubflowActionDeps) {
     name: '',
     nodeIds: [],
   })
-  const subflowNameInput = ref<HTMLInputElement | null>(null)
-  const subflowDialogRef = ref<HTMLElement | null>(null)
-  const { onKeydown: onSubflowNameKeydown } = useDialogA11y({
-    isOpen: () => subflowNameModal.value.visible,
-    container: subflowDialogRef,
-    onClose: cancelSubflowName,
-  })
 
   /**
    * Create a subflow from selected nodes
@@ -45,12 +37,8 @@ export function useSubflowActions(deps: SubflowActionDeps) {
       deps.showError('Select at least one node to create a subflow')
       return
     }
-    // Open the name modal; the actual creation happens on confirm (see confirmSubflowName).
+    // Open the name modal (SubflowNameDialog); the creation happens on confirm (confirmSubflowName).
     subflowNameModal.value = { visible: true, name: 'My Subflow', nodeIds: [...selectedNodeIds] }
-    nextTick(() => {
-      subflowNameInput.value?.focus()
-      subflowNameInput.value?.select()
-    })
   }
 
   function cancelSubflowName() {
@@ -138,7 +126,7 @@ export function useSubflowActions(deps: SubflowActionDeps) {
   }
 
   return {
-    subflowNameModal, subflowNameInput, subflowDialogRef, onSubflowNameKeydown,
+    subflowNameModal,
     createSubflowFromSelection, cancelSubflowName, confirmSubflowName, editSelectedSubflow, unpackSelectedSubflow,
   }
 }
