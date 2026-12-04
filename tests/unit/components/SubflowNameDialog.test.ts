@@ -15,6 +15,9 @@ async function open(name = 'My Subflow') {
   await w.setProps({ open: true })
   await nextTick()
   await nextTick()
+  // Vue ignores an event at a listener attached in the same millisecond (one rendered by that very
+  // event); Escape here reaches the overlay's listener after the input's, so wait as a person would.
+  await new Promise((r) => setTimeout(r, 2))
   return w
 }
 const input = () => document.querySelector<HTMLInputElement>('.subflow-name-input')!
