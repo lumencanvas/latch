@@ -21,6 +21,8 @@ export type DeviceChooserUpdate =
   | { requestId: number; kind: 'bluetooth' | 'serial' | 'hid' | 'screen'; closed: true; devices?: undefined }
 
 type FileChange = { eventType: string; packageName: string; filename: string }
+/** Desktop updates (src/main/updates.ts; kept in step by hand: the preload can't import main code). */
+type UpdateState = { current: string; latest: string | null; ready: boolean }
 
 contextBridge.exposeInMainWorld('electronAPI', {
   // Platform info
@@ -86,6 +88,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   power: {
     keepAwake: (on: boolean) => ipcRenderer.invoke('power:keepAwake', on === true),
   },
+
+  // Desktop updates: the state, and the notice's button (install on macOS, else the release page)
+  updates: {
+    get: () => ipcRenderer.invoke('updates:get'),
+    install: () => ipcRenderer.invoke('updates:install'),
+    onChange: (callback: (state: UpdateState) => void) => {
+      const subscription = (_: Electron.IpcRendererEvent, state: UpdateState) => callback(state)
+      ipcRenderer.on('updates:changed', subscription)
+      return () => ipcRenderer.removeListener('updates:changed', subscription)
+    },
+  },
 })
 
 // Type definitions for renderer
@@ -126,6 +139,11 @@ declare global {
       }
       power?: {
         keepAwake: (on: boolean) => Promise<boolean>
+      }
+      updates?: {
+        get: () => Promise<UpdateState>
+        install: () => Promise<boolean>
+        onChange: (callback: (state: UpdateState) => void) => () => void
       }
     }
   }
