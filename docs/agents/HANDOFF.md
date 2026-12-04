@@ -6,6 +6,59 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04, later: W4 refactor 3.5–3.6, reviews 4 and 5 (`refactor-clasp` → `refactor-cpview`, local)
+
+Branch order continues: … → refactor-editorview → refactor-clasp (3.6) → refactor-cpview (3.5).
+- **Review 4** (cold, 3.2 + 3.4): the engine split preserves behaviour (a long differential run
+  against the pre-split engine gave identical traces). One parity break fixed (c08d6a64): a second
+  Ctrl+G with the subflow dialog open put focus back in the name before the dialog became a
+  component, and does again. It noted the frame-trace test covers no frame driver, dirty mode or
+  coercion; older tests cover those.
+- **3.6** (7c95032e): `engine/executors/clasp.ts` (1,752 lines) → `clasp/connections.ts`,
+  `messages.ts`, `video.ts` and `index.ts`. Moved verbatim; same import path and exports; one lazy
+  chunk of the same size.
+- **3.5**: characterization first (f1dac4db: tile drag/resize/keys, fader, XY, trigger, scope loop,
+  output tiles, perform mode). Composables `useTileLayout`, `usePerformMode`, `useScopeTiles`,
+  `useOutputTiles` (ec260730). Tile components `components/controlPanel/{FaderTile,XYPadTile,
+  TriggerTile}.vue` with their styles (0d5a672a). ControlPanelView: 2,117 → 1,477 lines.
+  - The scope and output canvases stay in the view: they share one loop and one surface
+    subscription per tile, and as components each would run its own loop.
+  - No ExposedControlTile: it would only wrap ControlRenderer.
+- **Review 5** (cold, 3.5 + 3.6): the CLASP split, the composables and the CSS fix preserve
+  behaviour. Two breaks in the tile components, both fixed:
+  - 1deb10bd: tiles read their value as last set, as the store read did; scripted events no longer
+    leave the trigger stuck on.
+  - b7198b03: each held fader and XY pad follows only its own finger. Before 3.5 the last one
+    pressed took the drag, and after 0d5a672a both followed every finger.
+- **Bugs found on the way** (in 1.10.2 and shipped versions; candidates for a cherry-pick):
+  - 60e27960: each tile carried its bare node type as a class, so the pad's `.xy-pad` rule made
+    XY tiles `position: relative`. A second XY tile stacked below the first instead of sitting at
+    its cell. `.exposed-control` also cut exposed tiles' padding. Seen in Chrome. The class is now
+    `tile-<type>`.
+  - 39ac6b7a: Stop during a frame left a CLASP connection reconnecting in the background until
+    reload. In Chrome, `import()` of a loaded module lets a queued click run first, and the nodes
+    imported their module on every call. Now the module loads once (`lazyClaspExecutor` in
+    `claspRuntime`), and a first call that loads across a Stop starts nothing. Reproduced on the
+    pre-split build, fixed and Chrome-checked.
+- **Chrome** (prod build, `vite preview` :5198):
+  - fader and XY drags, edit-mode tile drag, Play (the scope draws at 60 fps);
+  - perform mode, and Escape back to the editor;
+  - the moved tiles' computed styles match the old rules;
+  - CLASP: chunk loads, backoff, Stop ends it.
+
+  Scratch flows deleted (store, IndexedDB, broadcast).
+- **Seen, not changed:**
+  - Deleting a flow leaves its panel entries in localStorage until the Control Panel next mounts
+    (same family as audit §5 #9).
+  - Since 0d5a672a, the tiles' window listeners run before `useTileLayout`'s, the reverse of what
+    ec260730's message says. It changes nothing: the drags are separate.
+- Gates at refactor-cpview (b7198b03): typecheck; lint 0 errors / 46 old warnings; 481 files /
+  4,836 tests; vite build; `docs:nodes`/`docs:llm` no diff.
+- **Next:** the stack waits on 1.10.2. The maintainer decides whether to cherry-pick 60e27960 and
+  39ac6b7a into it.
+
+---
+
 ## 2026-12-03, later still: third review of 1.10.2 (`release-1.10.2`, local)
 
 A cold reviewer read the second review's fixes and refactor 3.3. Five bugs and risks, all fixed
