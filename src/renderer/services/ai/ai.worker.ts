@@ -19,6 +19,7 @@ import {
 import * as ort from 'onnxruntime-web'
 import { JSEP_FILES, pinOrtWasm, type OrtWasmEnv } from './ortRuntime'
 import { isChatModel } from './textGenFormat'
+import { ModelCache, isJanus, isVlm, loadFailureMessage } from './modelCache'
 import { transformersWeightCache, weightStore, type FileProgress } from './weightCache'
 import { WeightError, sha256Hex } from '@hackbuild/weights'
 import { createVadPool, SILERO } from './sileroVad'
@@ -84,9 +85,12 @@ function pinTransformersOrt(progress?: (f: number) => void): Promise<void> {
   return transformersOrtReady
 }
 
-// Pipeline cache
+/** Load progress as the worker reports it: the aggregate percentage, and the file it came from. */
+interface LoadProgress { progress: number; status?: string; file?: string }
+
+// Loaded models. Models that serve several tasks (vision-language models, Janus-Pro) load once.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const pipelines = new Map<string, any>()
+const models = new ModelCache<any, LoadProgress>()
 
 // Image pixels arrive as a transferred Uint8ClampedArray (zero-copy) or, as a
 // fallback, a plain number[]. Use the typed array directly when possible. The
@@ -216,11 +220,6 @@ function respond(response: WorkerResponse): void {
   self.postMessage(response)
 }
 
-// Vision-language models (SmolVLM, LFM2-VL) serve two tasks: answering about an image
-// (image-text-to-text) and captioning (image-to-text, asked to describe). They load once per
-// model whichever task asks, and are disposed when the last task using them unloads.
-const VLM_MODEL_RE = /smolvlm|lfm2-vl|qwen3\.5|gemma-4|janus/i
-const JANUS_RE = /janus/i
 /**
  * Janus-Pro's graphs on the GPU, except the input embeddings on the CPU, as transformers.js's own Janus
  * example and hackbuild's records run it.
@@ -232,32 +231,23 @@ function janusDevice(device: string | undefined): unknown {
 }
 /** Families transformers.js loads as image-text-to-text models (SmolVLM loads as Vision2Seq). */
 const IMAGE_TEXT_RE = /lfm2-vl|qwen3\.5|gemma-4/i
-function isVlm(task: string, model: string): boolean {
-  return task === 'image-text-to-text' || (task === 'image-to-text' && VLM_MODEL_RE.test(model))
-}
-const vlmUsers = new Map<string, Set<string>>()
-/** The device and precision each loaded model ended up on. */
-const usedByKey = new Map<string, { device: string; dtype: unknown }>()
 
-// Get cache key for pipeline
-function getCacheKey(task: string, model: string): string {
-  return isVlm(task, model) ? `vlm:${model}` : `${task}:${model}`
-}
-
-// Handle model loading
+// Handle model loading. A model another task already loaded, or is loading, is shared: a shared model
+// reports where it actually runs, and a load in flight reports its progress to every task waiting.
 async function handleLoad(msg: LoadModelMessage): Promise<void> {
-  const key = getCacheKey(msg.task, msg.model)
-
-  // Already loaded?
-  if (pipelines.has(key)) {
-    vlmUsers.get(key)?.add(msg.task)
-    // A shared model (a VLM already loaded for its other task) reports where it actually runs.
-    respond({ type: 'loaded', id: msg.id, success: true, used: usedByKey.get(key) ?? null, failures: [] })
-    return
-  }
-
   try {
+    const { used, failures } = await models.acquire(msg.task, msg.model, (emit) => loadModel(msg, emit), (p) => respond({ type: 'progress', id: msg.id, ...p }))
+    respond({ type: 'loaded', id: msg.id, success: true, used, failures })
+  } catch (error) {
+    const message = loadFailureMessage(error)
+    console.error(`[AI Worker] Failed to load model: ${message}`)
+    respond({ type: 'loaded', id: msg.id, success: false, error: message })
+  }
+}
 
+/** Load one model for its task, walking its ladder of devices and precisions. */
+async function loadModel(msg: LoadModelMessage, emit: (p: LoadProgress) => void): Promise<{ entry: unknown; used: { device: string; dtype: unknown } | null; failures: Array<{ device: string; dtype: unknown; kind: string; error: string }> }> {
+  try {
     // Apply cache setting if provided
     if (msg.options?.useBrowserCache !== undefined) {
       env.useBrowserCache = msg.options.useBrowserCache
@@ -298,9 +288,7 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
 
         aggregateProgress = Math.max(0, Math.min(99, aggregateProgress))
 
-        respond({
-          type: 'progress',
-          id: msg.id,
+        emit({
           progress: aggregateProgress,
           status: progress.status,
           file: progress.file,
@@ -321,13 +309,15 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
     // One attempt on one device and precision. A ladder walks several; without one (old callers),
     // the single device/dtype from the options is used.
     const attempt = async (device: string | undefined, dtype: unknown) => {
-      if (isVlm(msg.task, msg.model) && JANUS_RE.test(msg.model)) {
-        // Janus-Pro reading pictures: its own model class and chat format (as Text to Image draws).
+      if (isJanus(msg.task, msg.model) || msg.task === 'text-to-image') {
+        // Janus-Pro: its processor and a multi-modality model, one copy for drawing (Text to Image),
+        // answering and captioning (its own chat format). On the GPU, the input-embedding graph runs
+        // on the CPU (as transformers.js's own Janus demo does) and the rest on WebGPU.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const processor = await (AutoProcessor as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback })
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const model = await (MultiModalityCausalLM as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback, dtype, device: janusDevice(device) })
-        return { processor, model, vlm: true, janusVlm: true, modelId: msg.model }
+        return { processor, model, janus: true, vlm: true, janusVlm: true, modelId: msg.model }
       }
       if (isVlm(msg.task, msg.model)) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -343,17 +333,6 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const model = await (Cls as any).from_pretrained(msg.model, loadOpts)
         return { processor, model, vlm: true, modelId: msg.model }
-      }
-      if (msg.task === 'text-to-image') {
-        // Janus-Pro: its processor and a multi-modality model. On the GPU, the input-embedding graph
-        // runs on the CPU (as transformers.js's own Janus demo does) and the rest on WebGPU.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const processor = await (AutoProcessor as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback })
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const loadOpts: Record<string, any> = { progress_callback: pipelineOptions.progress_callback, dtype, device: janusDevice(device) }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const model = await (MultiModalityCausalLM as any).from_pretrained(msg.model, loadOpts)
-        return { processor, model, janus: true }
       }
       if (msg.task === 'mask-generation') {
         // SlimSAM: an image encoder (run once per image, cached) and a small prompt decoder.
@@ -387,17 +366,11 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
     } else {
       const device = msg.options?.device === 'webgpu' ? 'webgpu' : undefined
       const dtype = msg.options?.dtype && msg.options.dtype !== 'fp32' ? msg.options.dtype : undefined
-      pipe = await attempt(device, dtype ?? (isVlm(msg.task, msg.model) ? 'fp32' : undefined))
+      // Janus-Pro takes its own precisions whichever task loads it first: it serves all three.
+      pipe = await attempt(device, dtype ?? (isVlm(msg.task, msg.model) && !isJanus(msg.task, msg.model) ? 'fp32' : undefined))
       used = { device: device ?? 'wasm', dtype }
     }
-    pipelines.set(key, pipe)
-    if (used) usedByKey.set(key, used)
-    if (isVlm(msg.task, msg.model)) vlmUsers.set(key, new Set([msg.task]))
-    respond({ type: 'loaded', id: msg.id, success: true, used, failures })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.error(`[AI Worker] Failed to load model: ${message}`)
-    respond({ type: 'loaded', id: msg.id, success: false, error: message })
+    return { entry: pipe, used, failures }
   } finally {
     storeProgress.delete(msg.model)
   }
@@ -646,7 +619,7 @@ async function releaseYoloSession(p: Promise<ort.InferenceSession>): Promise<voi
 }
 
 // Release every cached YOLO session (worker dispose / cache clear). These hold
-// WASM memory (~29–102 MB per model) that the pipelines map cleanup doesn't touch.
+// WASM memory (~29–102 MB per model) that the model cache cleanup doesn't touch.
 function releaseAllYoloSessions(): void {
   for (const p of yoloSessions.values()) void releaseYoloSession(p)
   yoloSessions.clear()
@@ -764,11 +737,10 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
     return
   }
 
-  const key = getCacheKey(msg.task, msg.model)
-  const pipe = pipelines.get(key)
+  const pipe = models.get(msg.task, msg.model)
 
   if (!pipe) {
-    console.error('[AI Worker] Pipeline not found for key:', key)
+    console.error('[AI Worker] Model not loaded:', msg.task, msg.model)
     respond({
       type: 'result',
       id: msg.id,
@@ -1131,18 +1103,9 @@ function disposePipe(pipe: any): void {
 
 // Handle model unload
 function handleUnload(msg: UnloadModelMessage): void {
-  const key = getCacheKey(msg.task, msg.model)
-  const pipe = pipelines.get(key)
-  const users = vlmUsers.get(key)
-  users?.delete(msg.task)
-
-  // A VLM still used by its other task stays loaded.
-  if (pipe && !(users && users.size > 0)) {
-    disposePipe(pipe)
-    pipelines.delete(key)
-    vlmUsers.delete(key)
-    usedByKey.delete(key)
-  }
+  // A model another task still uses (a VLM, Janus-Pro) stays loaded.
+  const pipe = models.release(msg.task, msg.model)
+  if (pipe) disposePipe(pipe)
 
   // YOLO sessions are keyed by model URL (msg.model carries it), not the
   // task:model pair, so release them on the side.
@@ -1157,17 +1120,13 @@ function handleUnload(msg: UnloadModelMessage): void {
 
 // Handle model check
 function handleCheck(msg: CheckModelMessage): void {
-  const key = getCacheKey(msg.task, msg.model)
-  const loaded = pipelines.has(key)
+  const loaded = models.has(msg.task, msg.model)
   respond({ type: 'checkResult', id: msg.id, loaded })
 }
 
 // Handle dispose all
 function handleDispose(msg: DisposeMessage): void {
-  for (const [, pipe] of pipelines) {
-    disposePipe(pipe)
-  }
-  pipelines.clear()
+  for (const pipe of models.clear()) disposePipe(pipe)
   releaseAllYoloSessions()
   vadPool.releaseAll()
   respond({ type: 'result', id: msg.id, success: true })
@@ -1182,10 +1141,7 @@ function handleSetCache(msg: SetCacheMessage): void {
 // Handle cache clear
 async function handleClearCache(msg: ClearCacheMessage): Promise<void> {
   // Dispose all loaded models first
-  for (const [, pipe] of pipelines) {
-    disposePipe(pipe)
-  }
-  pipelines.clear()
+  for (const pipe of models.clear()) disposePipe(pipe)
   releaseAllYoloSessions()
   vadPool.releaseAll()
 

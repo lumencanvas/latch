@@ -15,6 +15,7 @@ import { aiEnvNow, fitFor, getAiEnv, rungsFor } from './modelRecords'
 import { collectTransferables, type SerializedImage } from './imageTransfer'
 import { markModelUsed, requestPersistentStorage } from './modelStorage'
 import { WorkerFacade } from '@/services/worker/WorkerFacade'
+import { isOutOfMemory } from './modelCache'
 import { deriveAiModels } from './models/transformers/derive'
 import { setModelSelectResolver } from '@/engine/defineNode'
 
@@ -643,11 +644,34 @@ class AIInferenceService extends WorkerFacade {
 
       return true
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      let message = error instanceof Error ? error.message : String(error)
+      // A load that ran out of memory leaves behind the parts transformers.js had loaded, so that
+      // worker can make no new sessions (generation makes small ones as it goes). Only a new worker
+      // gets the memory back.
+      if (GENERATIVE_TASKS.has(task) && isOutOfMemory(message) && this.generative.running) {
+        this.restartGenerativeLane()
+        message += ' The AI worker for generative models restarted to free its memory: load the models you were using there again.'
+      }
       console.error(`[AIInference] Failed to load model: ${message}`)
       this.updateModelInfo(key, { state: 'error', error: message })
-      throw error
+      throw message === (error instanceof Error ? error.message : String(error)) ? error : new Error(message)
     }
+  }
+
+  /**
+   * A new worker for the generative tasks. The models loaded in the old one are forgotten: Text to
+   * Image loads its model again on Generate, and the Model Manager shows the rest as not loaded.
+   * Requests still running there fail. The reason must not read as out of memory, or their own
+   * failed loads would restart it again.
+   */
+  private restartGenerativeLane(): void {
+    this.generative.stop('The AI worker restarted to free memory')
+    for (const key of [...this._loadedModels]) {
+      if (!GENERATIVE_TASKS.has(key.slice(0, key.indexOf(':')))) continue
+      this._loadedModels.delete(key)
+      this._modelInfo.delete(key)
+    }
+    this.notifyListeners()
   }
 
   // Unload a model
