@@ -334,6 +334,19 @@ describe('node-data migration', () => {
     expect(old.controls).toEqual({ a: 1, b: 2 })
   })
 
+  it('reads a malformed version stamp as 1, as the IndexedDB load path does', () => {
+    const froms: number[] = []
+    const spy: NodeMigrationResolver = (t) => (t === 'add' ? { version: 2, migrate: (c, from) => { froms.push(from); return c } } : undefined)
+    for (const version of [0, -3, 1.5, Number.NaN, '2' as unknown as number, undefined as unknown as number]) {
+      const { node, migrated } = migrateNode({ id: 'n', type: 'add', version, controls: {} }, spy)
+      expect(migrated).toBe(true)
+      expect(node.version).toBe(2)
+    }
+    expect(froms).toEqual([1, 1, 1, 1, 1, 1])
+    // A stamp past the current one (data from a newer LATCH) is kept as it is.
+    expect(migrateNode({ id: 'n', type: 'add', version: 3, controls: {} }, spy).node.version).toBe(3)
+  })
+
   it('leaves an already-current node untouched', () => {
     const cur = { id: 'n_b', type: 'monitor', version: 1, controls: { x: 1 } }
     const { node, migrated } = migrateNode(cur, resolver)
