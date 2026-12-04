@@ -1,6 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
+import { lazyClaspExecutor } from '@/engine/executors/claspRuntime'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'clasp-video-send',
@@ -49,10 +49,7 @@ const definition: NodeDefinition = {
 
 // executors/clasp/ imports Pinia stores that transitively re-enter the nodeRegistry
 // glob; a static import here would form a load-time cycle (undefined executor at glob
-// time). Defer to first call via dynamic import — clasp executors are async, and the
-// module is already loaded at startup through executors/index.ts, so this is a cached
-// lookup, not an extra network/parse cost.
-const executor = async (ctx: ExecutionContext) =>
-  (await import('@/engine/executors/clasp')).claspVideoSendExecutor(ctx)
+// time). It loads on the first call instead, and is called directly after that.
+const executor = lazyClaspExecutor((m) => m.claspVideoSendExecutor)
 
 export default defineNode({ definition, executor })

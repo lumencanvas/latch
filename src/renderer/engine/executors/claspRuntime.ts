@@ -12,6 +12,9 @@
  */
 
 import { defineLifecycle } from '../nodeState'
+import type { NodeExecutorFn } from '../ExecutionEngine'
+
+type ClaspModule = typeof import('./clasp')
 
 interface ClaspModuleApi {
   disposeClaspNode: (nodeId: string) => void
@@ -31,8 +34,32 @@ export function disposeClaspNode(nodeId: string): void {
   claspModule?.disposeClaspNode(nodeId)
 }
 
+/** Teardowns so far (each Stop): a call that waited for the module across one starts nothing. */
+let teardowns = 0
+
 export function disposeAllClaspConnections(): void {
+  teardowns++
   claspModule?.disposeAllClaspConnections()
+}
+
+let loaded: ClaspModule | null = null
+
+/**
+ * A CLASP node's executor: `pick` from executors/clasp/, loaded on the first call and called
+ * directly after that. Importing it on every call let a Stop in: Chrome runs queued tasks before
+ * even a loaded module's `import()` resolves, so a click on Stop tore everything down and the
+ * executor then ran anyway, making a connection that reconnected with the flow stopped. A first
+ * call that loads across a Stop returns no outputs and starts nothing.
+ */
+export function lazyClaspExecutor(pick: (m: ClaspModule) => NodeExecutorFn): NodeExecutorFn {
+  return (ctx) => {
+    if (loaded) return pick(loaded)(ctx)
+    const at = teardowns
+    return import('./clasp').then((m) => {
+      loaded = m
+      return at === teardowns ? pick(m)(ctx) : new Map<string, unknown>()
+    })
+  }
 }
 
 export function getClaspConnectionStatus(): Map<string, { status: string; session: string | null; subscribers: number }> {
@@ -45,5 +72,5 @@ export function getClaspConnectionStatus(): Map<string, { status: string; sessio
 defineLifecycle({
   label: 'clasp',
   gc: (validNodeIds) => claspModule?.gcClaspState(validNodeIds),
-  disposeAll: () => claspModule?.disposeAllClaspConnections(),
+  disposeAll: disposeAllClaspConnections,
 })
