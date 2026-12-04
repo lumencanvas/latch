@@ -556,6 +556,15 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 30 | Runtime code from CDNs (same) | Pin by SHA-256 (as FFmpeg's core is); don't self-host. MediaPipe WASM, the onnxruntime-web dev build, transformers 3.5.1 `dist/`, EmulatorJS, WebLLM model libraries (NEXT_STEPS W2). |
 | 31 | Large files (same) | Split with separation of concerns, reuse and behaviour parity, one file per change behind characterization tests (`REFACTOR_PLAN_2026-12.md`). |
 
+| 32 | Player on its own origin (2026-12-04, maintainer) | **Not now**: the player stays on `latch.design/play`. |
+| 33 | Dirty execution mode (2026-12-04, "do whatever makes sense") | **Removed.** It could only skip the cheap pure math nodes (microseconds each), so it bought nothing measurable and added a second engine path. |
+| 34 | Live2D (2026-12-04, maintainer) | **Go**, no licence worry (it reads their format). Cubism Core is loaded from Live2D's CDN at runtime, pinned by SHA-256 (30), never bundled. |
+| 35 | DMX (same) | **DMX Out over Web Serial** (Enttec Pro framing and Open DMX) in 1.12.0; Art-Net/sACN on the desktop through the bundled CLASP in 1.13.0. `plans/INSTALLATIONS_PLAN_2026-12.md`. |
+| 36 | Bundled CLASP (same) | The desktop app runs CLASP's own `clasp` router and `clasp-service` bridges from the release binaries, pinned. Off until turned on, localhost unless a token is set, and bridges patched through to the nodes. 1.13.0, after a spike. A CLASP build with every protocol is asked of the maintainer then. |
+| 37 | Kiosk mode (decision 9, same) | **Build it** with K1's watchdog in 1.12.0 (plan above). |
+| 38 | Update notice reloading by itself (same) | **No.** A show or unsaved work would be cut off; it keeps its Reload button. Installations use the desktop kiosk. |
+| 39 | Desktop updates (decision 12, same) | Now that releases publish: macOS updates itself (update.electronjs.org); Windows and Linux get a notice with a download link. First in 1.12.0. |
+
 **Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped); Live2D (Cubism Core licence);
 whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);
 whether to send the CONDUYT note upstream; the hardware hand tests.

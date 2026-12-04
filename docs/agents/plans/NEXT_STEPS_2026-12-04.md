@@ -138,7 +138,13 @@ Differences from the plan:
 - **Reviews:** one cold review.
 - **Ships on the maintainer's word.**
 
-## After 1.11.0 (in order, no decision needed)
+## After 1.11.0: superseded 2026-12-04 by the maintainer's word
+
+The order is now `INSTALLATIONS_PLAN_2026-12.md`: 1.12.0 (desktop updates, DMX Out, kiosk + K1,
+dirty mode removed, the two Character Chat items), 1.13.0 (bundled CLASP), then Live2D and the list
+below.
+
+## After 1.11.0 (the list, still to do after the installations plan)
 
 1. 5.9 Depth to 3D (`@hackbuild/depth-mesh`), then 5.10 Gaussian Splats (Spark).
 2. W6:
@@ -153,6 +159,13 @@ Differences from the plan:
    card files at a size with a clear error (audit 1.11.0, low).
 
 ## Still the maintainer's
+
+Settled 2026-12-04 (roadmap §6, 32–39): the player's own origin (not now), dirty mode (removed),
+kiosk (build), DMX (build), Live2D (go), the update notice (no auto-reload), Apple's agreement
+(signed). Left: none of the old list. New, for 1.13: a CLASP release built with every protocol.
+
+## Previously the maintainer's (kept for the record)
+
 
 - Dirty mode.
 - Apple's agreement, then "Re-run failed jobs".
