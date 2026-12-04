@@ -8,7 +8,9 @@ import { getOverrides } from './overrides'
 import type { ConnectionCapabilityContext } from './connection'
 import { nodeTrust } from '@/services/security/trust'
 import type { LifecycleHooks } from './nodeState'
-import { startHiddenTicker, type TickerFactory } from './hiddenTicker'
+import type { TickerFactory } from './hiddenTicker'
+import { FrameDriver } from './frameDriver'
+export { shouldRenderFrame } from './frameDriver'
 import { errorChanged, reportNodeError } from './errorEvents'
 
 /** A node's name for error events: its label, else its type. */
@@ -33,18 +35,6 @@ import { setExpandedOrigins } from '@/services/flowOfNode'
  * jumping forward by seconds in one frame.
  */
 export const MAX_FRAME_DELTA = 0.25
-
-/**
- * Pure FPS-cap gate: should a frame execute now given the last execution time
- * and the target fps? `targetFps <= 0` means uncapped (always execute). The 1ms
- * tolerance prevents a 60fps cap from skipping every other frame due to rAF
- * timestamp jitter.
- */
-export function shouldRenderFrame(now: number, lastRenderTime: number, targetFps: number): boolean {
-  if (targetFps <= 0) return true
-  const interval = 1000 / targetFps
-  return now - lastRenderTime >= interval - 1
-}
 
 /** Pure delta clamp — see {@link MAX_FRAME_DELTA}. */
 export function clampDelta(deltaSeconds: number, max: number = MAX_FRAME_DELTA): number {
@@ -164,7 +154,6 @@ export class ExecutionEngine {
   private acceptAsyncResults: boolean = true
   private nodeOutputs: Map<string, Map<string, unknown>> = new Map()
   private executors: Map<string, NodeExecutorFn> = new Map()
-  private animationFrameId: number | null = null
   private startTime: number = 0
   private lastFrameTime: number = 0
   private frameCount: number = 0
@@ -177,35 +166,13 @@ export class ExecutionEngine {
    */
   private lifecycles: readonly LifecycleHooks[] = []
 
-  // --- Render-loop lifecycle (Phase 1) ---
-  /** Target frames per second; 0 = uncapped (run at the display refresh rate). */
-  private targetFps: number = 0
-  /** Timestamp of the last executed frame, for the FPS-cap gate. */
-  private lastRenderTime: number = 0
-  /** True when the loop was paused because the tab/document was hidden. */
-  private autoPausedByVisibility: boolean = false
-  /** Bound visibility handler; stored so it can be removed. */
-  private visibilityHandler: (() => void) | null = null
-  /**
-   * Monotonic token identifying the currently-active loop. Any loop whose
-   * captured token no longer matches must not re-arm. This prevents a second
-   * concurrent loop if the loop is paused (stop/pause/hidden) during the async
-   * `await executeFrame()` gap and then resumed.
-   */
-  private loopToken: number = 0
-
-  // --- Frame driver (node parity plan, E10) ---
-  /**
-   * Holds that keep the engine running while the page is hidden (an output window, a
-   * recorder, a schedule). Without one, a hidden page pauses as before.
-   */
-  private keepAwakeHolds = new Map<number, string>()
-  private keepAwakeSeq = 0
-  /** Stops the hidden-page ticker; null when it isn't running. */
-  private stopHiddenTicker: (() => void) | null = null
-  private tickerFactory: TickerFactory = startHiddenTicker
-  /** A frame is executing; the rAF loop, tick() and the hidden ticker never overlap. */
-  private frameInFlight = false
+  /** The rAF loop, FPS cap, hidden-page driving and keep-awake holds (engine/frameDriver.ts). */
+  private driver = new FrameDriver({
+    isRunning: () => this.runtimeStore.isRunning,
+    generation: () => this.runGeneration,
+    executeFrame: (gen) => this.executeFrame(gen),
+    resetFrameTime: () => { this.lastFrameTime = 0 },
+  })
   /**
    * Bumped by start() and stop(). A frame, a node or a deferred result from an earlier run checks it
    * and stops: without it a node still awaiting (a model, a camera frame) when Stop was pressed came
@@ -213,8 +180,6 @@ export class ExecutionEngine {
    * and a frame that never finished blocked every later run.
    */
   private runGeneration = 0
-  /** When an output window last drove a frame; the worker clock stands down meanwhile. */
-  private lastExternalTickAt = -Infinity
 
   /**
    * Register a node executor. `opts.pure`/`opts.deferred` let a DYNAMICALLY-registered node type
@@ -785,9 +750,9 @@ export class ExecutionEngine {
     if (this.runtimeStore.isRunning) return
 
     this.runGeneration++
-    this.frameInFlight = false
+    this.driver.releaseFrame()
     this.startTime = performance.now()
-    this.resetFrameTiming()
+    this.driver.resetFrameTiming()
     this.frameCount = 0
     // Clear stale outputs from previous execution
     this.nodeOutputs.clear()
@@ -800,57 +765,7 @@ export class ExecutionEngine {
     for (const l of this.lifecycles) l.onStart?.()
     this.runtimeStore.start()
 
-    this.addVisibilityListener()
-    this.scheduleLoop()
-    // Started in a hidden page (e.g. by a schedule): take the hidden path straight away.
-    if (typeof document !== 'undefined' && document.hidden) this.onVisibilityChange()
-  }
-
-  /**
-   * Schedule the requestAnimationFrame loop. Shared by start(), resume(), and
-   * visibility-driven resume so timing/FPS-cap behavior stays consistent.
-   */
-  private scheduleLoop(): void {
-    // Claim a fresh token; any previously-running loop is now superseded.
-    const token = ++this.loopToken
-
-    const loop = async (timestamp?: number) => {
-      if (!this.runtimeStore.isRunning || token !== this.loopToken) return
-
-      // FPS cap: only execute when enough time has elapsed (uncapped by default).
-      await this.runFrame(timestamp ?? performance.now(), this.targetFps)
-
-      // Re-arm only if this loop is still the active one (it may have been
-      // stopped/paused/hidden during the await above).
-      if (this.runtimeStore.isRunning && token === this.loopToken) {
-        this.animationFrameId = requestAnimationFrame(loop)
-      }
-    }
-
-    this.animationFrameId = requestAnimationFrame(loop)
-  }
-
-  /**
-   * One frame through the FPS cap, never overlapping another: the rAF loop, `tick()` and the
-   * hidden-page ticker all come through here and share `lastRenderTime`.
-   */
-  private async runFrame(now: number, fpsCap: number): Promise<void> {
-    if (this.frameInFlight || !this.runtimeStore.isRunning) return
-    if (!shouldRenderFrame(now, this.lastRenderTime, fpsCap)) return
-    this.lastRenderTime = now
-    const gen = this.runGeneration
-    this.frameInFlight = true
-    try {
-      await this.executeFrame(gen)
-    } finally {
-      // A frame of an earlier run doesn't hold up this one: stop() already let go of its flag.
-      if (gen === this.runGeneration) this.frameInFlight = false
-    }
-  }
-
-  /** The cap for frames driven from outside the rAF loop (ticker, output windows). */
-  private get drivenFpsCap(): number {
-    return this.targetFps || 60
+    this.driver.run()
   }
 
   /**
@@ -858,21 +773,12 @@ export class ExecutionEngine {
    * Output windows, recorders and schedules hold this; the reason is for diagnostics.
    */
   keepAwake(reason: string): () => void {
-    const id = ++this.keepAwakeSeq
-    this.keepAwakeHolds.set(id, reason)
-    if (this.autoPausedByVisibility && this.runtimeStore.isRunning) this.startHiddenDriving()
-    let released = false
-    return () => {
-      if (released) return
-      released = true
-      this.keepAwakeHolds.delete(id)
-      if (this.keepAwakeHolds.size === 0) this.stopHiddenDriving()
-    }
+    return this.driver.keepAwake(reason)
   }
 
   /** What is keeping the engine awake while hidden (empty = it pauses when hidden). */
   getKeepAwakeReasons(): string[] {
-    return [...this.keepAwakeHolds.values()]
+    return this.driver.getKeepAwakeReasons()
   }
 
   /**
@@ -880,89 +786,13 @@ export class ExecutionEngine {
    * hidden. A no-op while the editor's own loop is running (or stopped/paused), so a window
    * can call it on every frame.
    */
-  async tick(now: number = performance.now()): Promise<void> {
-    if (!this.autoPausedByVisibility) return
-    this.lastExternalTickAt = now
-    await this.runFrame(now, this.drivenFpsCap)
+  tick(now: number = performance.now()): Promise<void> {
+    return this.driver.tick(now)
   }
 
   /** Test seam: replace the hidden-page clock. */
   setHiddenTickerFactory(factory: TickerFactory): void {
-    this.tickerFactory = factory
-  }
-
-  private startHiddenDriving(): void {
-    if (this.stopHiddenTicker) return
-    this.stopHiddenTicker = this.tickerFactory(this.drivenFpsCap, () => {
-      const now = performance.now()
-      // A visible output window is driving frames: let it.
-      if (now - this.lastExternalTickAt < 100) return
-      // The ticker is the clock: only skip a near-duplicate frame. Holding it to the fps cap
-      // would drop ticks whose message arrived a hair early (measured ~38 of 60 per second).
-      void this.runFrame(now, this.drivenFpsCap * 2)
-    })
-  }
-
-  private stopHiddenDriving(): void {
-    this.stopHiddenTicker?.()
-    this.stopHiddenTicker = null
-  }
-
-  /** Invalidate the active loop so a pending re-arm is suppressed. */
-  private invalidateLoop(): void {
-    this.loopToken++
-  }
-
-  /** Reset frame timing so the next frame reports a normal delta, not a spike. */
-  private resetFrameTiming(): void {
-    this.lastFrameTime = 0
-    this.lastRenderTime = 0
-  }
-
-  /**
-   * Pause/resume the loop when the document is hidden/visible. Backgrounded tabs
-   * already throttle rAF; doing this explicitly also lets us reset timing on
-   * return so time-based nodes don't jump, and stops burning the frame budget
-   * when nothing is visible (battery/thermal — important on mobile).
-   */
-  private onVisibilityChange(): void {
-    if (typeof document === 'undefined') return
-
-    if (document.hidden) {
-      if (this.runtimeStore.isRunning && !this.autoPausedByVisibility) {
-        if (this.animationFrameId !== null) {
-          cancelAnimationFrame(this.animationFrameId)
-          this.animationFrameId = null
-        }
-        // Suppress re-arm if a frame is mid-await right now.
-        this.invalidateLoop()
-        this.autoPausedByVisibility = true
-        // Something needs frames while hidden: a worker clock drives them (rAF won't).
-        if (this.keepAwakeHolds.size > 0) this.startHiddenDriving()
-      }
-    } else if (this.autoPausedByVisibility) {
-      this.autoPausedByVisibility = false
-      this.stopHiddenDriving()
-      if (this.runtimeStore.isRunning) {
-        this.resetFrameTiming()
-        this.scheduleLoop()
-      }
-    }
-  }
-
-  private addVisibilityListener(): void {
-    if (this.visibilityHandler || typeof document === 'undefined') return
-    this.visibilityHandler = () => this.onVisibilityChange()
-    document.addEventListener('visibilitychange', this.visibilityHandler)
-  }
-
-  private removeVisibilityListener(): void {
-    if (this.visibilityHandler && typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', this.visibilityHandler)
-    }
-    this.visibilityHandler = null
-    this.autoPausedByVisibility = false
-    this.stopHiddenDriving()
+    this.driver.setHiddenTickerFactory(factory)
   }
 
   /**
@@ -970,27 +800,20 @@ export class ExecutionEngine {
    * rate. A positive value throttles execution — useful on battery/mobile.
    */
   setTargetFps(fps: number): void {
-    this.targetFps = Number.isFinite(fps) && fps > 0 ? fps : 0
+    this.driver.setTargetFps(fps)
   }
 
   /** Current target fps (0 = uncapped). */
   getTargetFps(): number {
-    return this.targetFps
+    return this.driver.getTargetFps()
   }
 
   /**
    * Stop the execution loop
    */
   stop(): void {
-    if (this.animationFrameId !== null) {
-      cancelAnimationFrame(this.animationFrameId)
-      this.animationFrameId = null
-    }
-
-    this.invalidateLoop()
     this.runGeneration++
-    this.frameInFlight = false
-    this.removeVisibilityListener()
+    this.driver.stop()
     this.runtimeStore.stop()
     this.nodeOutputs.clear()
     this.prevControlSnapshots.clear()
@@ -1010,15 +833,8 @@ export class ExecutionEngine {
    * Pause the execution loop
    */
   pause(): void {
-    if (this.animationFrameId !== null) {
-      cancelAnimationFrame(this.animationFrameId)
-      this.animationFrameId = null
-    }
-
-    // User-initiated pause: drop visibility handling so a tab focus change
-    // doesn't silently resume execution behind the user's back.
-    this.invalidateLoop()
-    this.removeVisibilityListener()
+    // User-initiated: a tab focus change mustn't resume execution behind the user's back.
+    this.driver.pause()
     this.runtimeStore.pause()
   }
 
@@ -1029,10 +845,7 @@ export class ExecutionEngine {
     if (!this.runtimeStore.isPaused) return
 
     this.runtimeStore.resume()
-    this.resetFrameTiming()
-    this.addVisibilityListener()
-    this.scheduleLoop()
-    if (typeof document !== 'undefined' && document.hidden) this.onVisibilityChange()
+    this.driver.resume()
   }
 
   /**
