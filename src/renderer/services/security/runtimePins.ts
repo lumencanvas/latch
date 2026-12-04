@@ -18,7 +18,8 @@ export interface RuntimeFiles {
 }
 
 const JSD = 'https://cdn.jsdelivr.net/npm'
-const typeOf = (name: string) => (name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript')
+const TYPES: Record<string, string> = { wasm: 'application/wasm', css: 'text/css', json: 'application/json', data: 'application/octet-stream' }
+const typeOf = (name: string) => TYPES[name.slice(name.lastIndexOf('.') + 1)] ?? 'text/javascript'
 
 /** The pin for one file of a runtime; throws for a file that isn't pinned (it is never fetched). */
 export function pinOf(rt: RuntimeFiles, name: string): Pin {

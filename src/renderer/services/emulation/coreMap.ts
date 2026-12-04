@@ -82,7 +82,8 @@ export const EMU_CORES: Record<string, EmuCoreSpec> = {
     padAlias: { a: 'a', b: 'b', select: 'select', start: 'start', ...PAD_DIRS },
   },
   gbc: {
-    key: 'gbc', core: 'gbc', label: 'Game Boy Color', maxPlayers: 1, extensions: ['gbc'],
+    // EmulatorJS has no `gbc` system: its `gb` core (Gambatte) plays both.
+    key: 'gbc', core: 'gb', label: 'Game Boy Color', maxPlayers: 1, extensions: ['gbc'],
     leftStick: 'dpad', rightStick: null,
     touchIndex: { b: 0, a: 8, select: 2, start: 3, ...DIRS },
     padAlias: { a: 'a', b: 'b', select: 'select', start: 'start', ...PAD_DIRS },

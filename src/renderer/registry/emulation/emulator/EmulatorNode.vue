@@ -87,7 +87,7 @@ async function onLoad() {
     currentRomUrl = url
     const key = resolvedCoreKey.value
     const spec = coreSpec(key)
-    loader.boot({
+    await loader.boot({
       core: spec.core,
       gameUrl: url,
       gameName: romName.value ?? 'game',
@@ -99,7 +99,13 @@ async function onLoad() {
         loading.value = false
         if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null }
       },
+      onError: (message) => {
+        error.value = message
+        loading.value = false
+        if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null }
+      },
     })
+    if (!loading.value) return // stopped, or refused, while loading
     // If the core never reports a start (bad ROM, network, wrong core), don't leave
     // the Load button stuck disabled.
     loadWatchdog = window.setTimeout(() => {

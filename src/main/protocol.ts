@@ -86,21 +86,21 @@ const MIME: Record<string, string> = {
 }
 
 /**
- * Content-Security-Policy for the packaged renderer. Scripts are limited to our own origin, blob:
- * and EmulatorJS's pinned release. Runtime code downloaded from jsDelivr (MediaPipe, ONNX Runtime,
- * FFmpeg, kokoro-js and its ONNX Runtime) is fetched, checked by SHA-256 and run from blob: URLs
- * (decision 30, services/security/runtimePins.ts), so jsDelivr is never a script source: anything
- * unpinned fails here instead of running. `unsafe-eval` is required by the Function/Expression/custom
+ * Content-Security-Policy for the packaged renderer. Scripts are limited to our own origin and
+ * blob:. Runtime code downloaded from CDNs (MediaPipe, ONNX Runtime, FFmpeg, kokoro-js and its ONNX
+ * Runtime, EmulatorJS) is fetched, checked by SHA-256 and run from blob: URLs (decision 30,
+ * services/security/runtimePins.ts), so no CDN is a script or style source: anything unpinned fails
+ * here instead of running. `unsafe-eval` is required by the Function/Expression/custom
  * nodes (`new Function`), `wasm-unsafe-eval` by every wasm runtime, `blob:` by the pinned runtimes,
  * Monaco workers and the bellows AudioWorklet.
  * Network access stays open (http/ws/MQTT/CLASP nodes talk to user-chosen hosts).
  */
 export const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.emulatorjs.org/4.2.3/",
+  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.emulatorjs.org/4.2.3/",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https: http:",
   "media-src 'self' data: blob: mediastream: https: http:",
