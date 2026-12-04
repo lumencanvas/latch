@@ -75,6 +75,19 @@ const stopRun = (nodeId: string) => {
 const states = defineNodeState<ChatNodeState>({ label: 'character-chat', dispose: (_s, nodeId) => stopRun(nodeId) })
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
+const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+/**
+ * A card's lorebook with only text keys and content: the library keeps a number among the keys, or
+ * secondary keys that aren't a list, and its matcher throws on them.
+ */
+function cleanBook(book: CharacterBook | undefined): CharacterBook | undefined {
+  if (!book || !Array.isArray(book.entries)) return undefined
+  const entries = book.entries
+    .filter((e) => e && typeof e === 'object')
+    .map((e) => ({ ...e, keys: strs(e.keys), secondary_keys: strs(e.secondary_keys), content: str(e.content) }))
+  return { ...book, entries }
+}
 
 function cardText(data: Record<string, unknown>): CardText {
   return {
@@ -116,7 +129,7 @@ async function load(st: ChatNodeState, source: string, user: string): Promise<vo
     const card = lib.core.upgrade(lib.core.read(bytes).card)
     const data = card.data as unknown as Record<string, unknown>
     st.lib = lib
-    st.card = { text: cardText(data), book: card.data.character_book }
+    st.card = { text: cardText(data), book: cleanBook(card.data.character_book) }
     restart(st, user)
   } catch (e) {
     if (gen === st.gen) st.error = `Couldn't read the character card: ${e instanceof Error ? e.message : String(e)}`
@@ -266,7 +279,12 @@ const executor = (ctx: ExecutionContext) => {
       const book = card.book
       const depth = book?.scan_depth ?? LORE_DEPTH
       const budget = book?.token_budget ? book.token_budget * 4 : LORE_CHARS
-      const lore = lib.activeLore(book, loreScanText(st.history, depth), { budgetChars: budget }).map((e) => e.content)
+      let lore: string[] = []
+      try {
+        lore = lib.activeLore(book, loreScanText(st.history, depth), { budgetChars: budget }).map((e) => e.content)
+      } catch {
+        // A lorebook the matcher can't read adds nothing; the chat goes on.
+      }
       const system = fill(systemPrompt(card.text, { lore, greeting: st.greeting, actions: ctx.str('actions') }))
       const messages = [{ role: 'system' as const, content: system }, ...turnsToSend(st.history)]
       const maxTokens = Math.floor(ctx.num('maxTokens', 256))

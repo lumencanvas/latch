@@ -23,6 +23,8 @@ export interface KokoroState {
   /** How many characters of `spokenText`, the sentence being said, the voice has reached. */
   spoken: number
   spokenText: string
+  /** Counts each say and stop: a say whose promise resolves after another began isn't the end. */
+  said: number
 }
 
 /** The audio context, its output sent into LATCH's master bus instead of straight to the speakers. */
@@ -67,7 +69,7 @@ export function kokoroFor(nodeId: string, voice: string, rate: number): KokoroSt
     return had
   }
   const { ctx, out } = masterContext()
-  const st: KokoroState = { speaker: null as unknown as Speaker, out, voice: { voice, rate }, status: '', error: '', spoken: 0, spokenText: '' }
+  const st: KokoroState = { speaker: null as unknown as Speaker, out, voice: { voice, rate }, status: '', error: '', spoken: 0, spokenText: '', said: 0 }
   st.speaker = createSpeaker({
     ctx,
     engines: [kokoroEngine({ runtime: async () => kokoroModule(), allowGplPhonemizer: true, device: 'wasm', voice })],

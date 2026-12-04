@@ -58,21 +58,23 @@ interface LipState {
   /** Writing the mouth: between words it closes it once and lets go (a camera mouth or an expression shows). */
   speaking: boolean
   /** Following a voice by its words: the text, where each word starts, the next one to say. */
-  words: { text: string; starts: number[]; words: string[]; next: number; voiced: boolean } | null
+  words: { text: string; starts: number[]; words: string[]; next: number; voiced: boolean; spoken: number } | null
 }
 
 /**
  * Words mode: each word goes on the timeline as the voice reaches it (its mouth from its spelling,
- * its length from its letters, until the next word). The voice starting over, or a new text, begins
- * again from the word it's at; the voice ending closes the mouth.
+ * its length from its letters, until the next word). A new text waits while the voice is still on
+ * the old one (a reply streams in while the last is said), and is taken when the voice ends or starts
+ * over (Spoken drops); then it begins from the word the voice is at. The voice ending closes the mouth.
  */
 function followWords(st: LipState, text: string, spoken: number, voiced: boolean): void {
   let w = st.words
-  if (!w || w.text !== text) {
+  if (!w || (w.text !== text && (!w.voiced || spoken < w.spoken))) {
     if (w?.voiced) st.lip.stop()
     const found = [...text.matchAll(/\S+/g)]
-    w = st.words = { text, starts: found.map((m) => m.index ?? 0), words: found.map((m) => m[0]), next: 0, voiced: false }
+    w = st.words = { text, starts: found.map((m) => m.index ?? 0), words: found.map((m) => m[0]), next: 0, voiced: false, spoken }
   }
+  w.spoken = spoken
   if (voiced && !w.voiced) {
     st.lip.stop()
     w.next = 0
@@ -140,8 +142,8 @@ const definition: NodeDefinition = {
       label: 'Text',
       description: "What a voice Lip Sync can't hear is saying (the system voice): Speech Actions' Say, or Text to Speech's text. With Spoken and Speaking",
     },
-    { id: 'spoken', type: 'number', label: 'Spoken', description: "Text to Speech's Spoken: each word's mouth as the voice reaches it" },
-    { id: 'speaking', type: 'boolean', label: 'Speaking', description: "Text to Speech's Speaking: when its first word starts" },
+    { id: 'spoken', type: 'number', label: 'Spoken', description: "Text to Speech's Spoken: each word's mouth as the voice reaches it. Needs Speaking" },
+    { id: 'speaking', type: 'boolean', label: 'Speaking', description: "Text to Speech's Speaking: when the voice starts and stops. Needs Spoken" },
   ],
   outputs: [
     { id: 'object', type: 'object3d', label: 'Avatar', description: 'The same avatar: on to Scene 3D' },
@@ -216,9 +218,9 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     } else {
       st.lip.setLevel(0)
     }
-    if (ctx.inputs.has('spoken')) {
-      const spoken = Math.max(0, ctx.num('spoken'))
-      followWords(st, ctx.str('text'), spoken, ctx.inputs.has('speaking') ? ctx.level('speaking') : spoken > 0)
+    // Spoken stays at the end after the voice stops, so it can't say when a voice speaks: Speaking does.
+    if (ctx.inputs.has('spoken') && ctx.inputs.has('speaking')) {
+      followWords(st, ctx.str('text'), Math.max(0, ctx.num('spoken')), ctx.level('speaking'))
     }
     frame = st.lip.update(st.t, dt)
     out.set('source', frame.source === 'silent' ? 'silent' : frame.source === 'timeline' ? 'words' : 'level')

@@ -23,8 +23,17 @@ vi.mock('@/services/audio/AudioManager', () => ({ audioManager: { getMasterOutpu
 vi.mock('@hackbuild/speak', () => ({
   kokoroEngine: (o: unknown) => ({ id: 'kokoro', o }),
   createSpeaker: (opts: Record<string, unknown>) => {
-    // `say` starts a new utterance at once, as the real speaker's does.
-    const s = { utterance: 0, say: vi.fn(async (_t: string) => { s.utterance++ }), stop: vi.fn(), dispose: vi.fn(), speaking: true, level: () => 0.4, opts }
+    // `say` starts a new utterance at once, as the real speaker's does, and resolves when the test
+    // says it has played (or was stopped): `played` holds each say's resolver.
+    const s = {
+      utterance: 0,
+      played: [] as Array<() => void>,
+      say: vi.fn((_t: string) => {
+        s.utterance++
+        return new Promise<void>((r) => s.played.push(r))
+      }),
+      stop: vi.fn(), dispose: vi.fn(), speaking: true, level: () => 0.4, opts,
+    }
     h.speakers.push(s as never)
     return s
   },
@@ -221,5 +230,29 @@ describe('Spoken: how far the voice has got', () => {
     sp.opts.onProgress({ utterance: sp.utterance, offset: 20, kind: 'end' }) // the last segment, before the trailing space
     out = await runNode(spec, { nodeId: 'k5', inputs: {}, controls })
     expect(out.get('spoken')).toBe(controls.text.length)
+  })
+
+  it("Kokoro reaches the end when the sentence has played, even when its last piece had nothing to say; not when it was stopped", async () => {
+    agreeToKokoro()
+    const controls = { text: 'See you soon! 🙂 *waves*', engine: 'kokoro' }
+    await runNode(spec, { nodeId: 'k6', inputs: { trigger: true }, controls })
+    const sp = h.speakers[0] as unknown as { utterance: number; played: Array<() => void>; opts: { onProgress: (p: { utterance: number; offset: number; kind: string }) => void } }
+    sp.opts.onProgress({ utterance: sp.utterance, offset: 13, kind: 'end' }) // "See you soon!" ends; the rest is never reported
+    let out = await runNode(spec, { nodeId: 'k6', inputs: {}, controls })
+    expect(out.get('spoken')).toBe(13)
+    sp.played[0]()
+    await Promise.resolve()
+    out = await runNode(spec, { nodeId: 'k6', inputs: {}, controls })
+    expect(out.get('spoken')).toBe(controls.text.length)
+
+    // Stopped part way: its say resolves too, but the words after weren't said.
+    await runNode(spec, { nodeId: 'k6', inputs: { trigger: false }, controls })
+    await runNode(spec, { nodeId: 'k6', inputs: { trigger: true }, controls })
+    sp.opts.onProgress({ utterance: sp.utterance, offset: 4, kind: 'word' })
+    await runNode(spec, { nodeId: 'k6', inputs: { stop: true }, controls })
+    sp.played[1]()
+    await Promise.resolve()
+    out = await runNode(spec, { nodeId: 'k6', inputs: {}, controls })
+    expect(out.get('spoken')).toBe(4)
   })
 })

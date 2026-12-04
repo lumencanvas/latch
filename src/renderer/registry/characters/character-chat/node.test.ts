@@ -180,6 +180,21 @@ describe('Character Chat', () => {
     expect(out.get('reply')).toBe(GREETING)
   })
 
+  it('a lorebook with a number among its keys, or secondary keys that are not a list, still chats', async () => {
+    const card = JSON.parse(CARD.toString())
+    card.data.character_book.entries[0].keys = [5, 'hat']
+    card.data.character_book.entries[1] = { ...card.data.character_book.entries[1], selective: true, secondary_keys: 'flow' }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(card)))
+    const { h, sent } = endpoint(['I love it!'])
+    await loaded(h)
+    run({ message: 'Nice hat. Press play?', send: 1 }, {}, h)
+    await flush()
+    const out = run({ message: 'Nice hat. Press play?', send: 0 }, {}, h)
+    expect(out.get('_error')).toBeNull()
+    expect(out.get('reply')).toBe('I love it!')
+    expect(sent(0)[0].content).toContain("Boxy's hat is a small box") // its text key still works
+  })
+
   it("a file that isn't a card says so", async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('not a card'))
     const { h } = endpoint([])

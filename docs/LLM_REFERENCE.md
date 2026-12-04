@@ -9699,8 +9699,8 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
   - `audio` audio: Speak, Singer, Vocal Keys or Beatbox for an exact mouth; any audio by its level
   - `strength` number: Overrides the control, 0–1
   - `text` string: What a voice Lip Sync can't hear is saying (the system voice): Speech Actions' Say, or Text to Speech's text. With Spoken and Speaking
-  - `spoken` number: Text to Speech's Spoken: each word's mouth as the voice reaches it
-  - `speaking` boolean: Text to Speech's Speaking: when its first word starts
+  - `spoken` number: Text to Speech's Spoken: each word's mouth as the voice reaches it. Needs Speaking
+  - `speaking` boolean: Text to Speech's Speaking: when the voice starts and stops. Needs Spoken
 - Outputs:
   - `object` object3d: The same avatar: on to Scene 3D
   - `open` number: How open the mouth is, 0–1

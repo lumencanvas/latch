@@ -134,13 +134,21 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     }
     const ks = kokoroFor(ctx.nodeId, (ctx.controls.get('kokoroVoice') as string) || 'af_heart', rate)
     setParam(ks.out.gain, volume) // only on a change: each write reschedules the param (D5)
-    if (stopped) ks.speaker.stop()
+    if (stopped) {
+      ks.speaker.stop()
+      ks.said++ // its say() resolves now: not an end
+    }
     if (shouldSpeak && !stopped) {
       ks.speaker.stop()
       ks.error = ''
       ks.spoken = 0
       ks.spokenText = text
-      ks.speaker.say(text).catch((e) => {
+      const said = ++ks.said
+      // Resolves when it has played (or was stopped): the end, when no report of it came (a last
+      // piece with nothing to speak, such as an emoji or an action).
+      ks.speaker.say(text).then(() => {
+        if (ks.said === said) ks.spoken = text.length
+      }, (e) => {
         ks.error = `Kokoro: ${e instanceof Error ? e.message : String(e)}`
       })
     }

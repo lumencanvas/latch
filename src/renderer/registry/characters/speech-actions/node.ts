@@ -220,14 +220,24 @@ const executor = (ctx: ExecutionContext) => {
       ready = true
     }
   }
-  if (ctx.trig('done') && !st.finished) {
-    take(st, st.director.finish())
-    st.finished = true
-    ready = true
+  if (ctx.trig('done')) {
+    // Done for a reply already whole is the same text again as a new reply (Character Chat's Reset
+    // brings back its greeting; a model can answer the same twice): it's said, and acted, again.
+    if (st.finished && text) {
+      begin(st, spoken)
+      take(st, st.director.feed(text))
+      st.reply = text
+    }
+    if (!st.finished) {
+      take(st, st.director.finish())
+      st.finished = true
+      ready = true
+    }
   }
 
-  // Fire what the voice has reached (all of it, with no voice wired).
-  if (spoken === null) st.director.reached(st.say.length)
+  // Fire what the voice has reached: all of it with no voice wired, or when the reply is only tags
+  // (the voice says nothing, so Spoken never moves for it).
+  if (spoken === null || (st.finished && !st.say.trim())) st.director.reached(st.say.length)
   else {
     if (!st.armed && spoken < st.lastSpoken) st.armed = true
     st.lastSpoken = spoken
