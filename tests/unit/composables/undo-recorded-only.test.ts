@@ -207,3 +207,109 @@ describe('wires to a subflow port come back with the port', () => {
     expect(main.edges.map((e) => e.source)).toEqual([c.id])
   })
 })
+
+describe('saved subflow wires, third review', () => {
+  /** Main: instance I of S, its Out wired into an Add; returns what the cases need. */
+  function wiredOut() {
+    const sub = flows.createSubflow('S')
+    const out = flows.addSubflowOutput(sub.id, 'Out', 'number')!
+    const main = flows.createFlow('Main')
+    const inst = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: sub.id })!
+    const add = flows.addNode('add', { x: 300, y: 0 })!
+    flows.syncSubflowInstances()
+    flows.addEdge(inst.id, out.id, add.id, 'a')
+    const removePort = () => {
+      flows.setActiveFlow(sub.id)
+      h.withHistory('Delete port', () => flows.removeNodes([out.nodeId]))
+      flows.syncSubflowInstances()
+      flows.setActiveFlow(main.id)
+    }
+    return { sub, out, main, inst, add, removePort }
+  }
+  const wires = (f: { edges: { source: string; target: string }[] }) => f.edges.map((e) => `${e.source}>${e.target}`)
+
+  it('a wire whose node was deleted, then the delete undone, still comes back with its port', () => {
+    const { sub, main, inst, add, removePort } = wiredOut()
+    removePort()
+    h.withHistory('Delete instance', () => flows.removeNodes([inst.id]))
+    flows.syncSubflowInstances()
+    h.undo() // the instance is back
+    flows.syncSubflowInstances()
+    flows.setActiveFlow(sub.id)
+    h.undo() // the port is back
+    flows.syncSubflowInstances()
+    expect(wires(main)).toEqual([`${inst.id}>${add.id}`])
+  })
+
+  it('a wire into an input that had another wire beside it comes back', () => {
+    const { main, inst, add, removePort } = wiredOut()
+    const c = flows.addNode('constant', { x: 0, y: 200 })!
+    flows.addEdge(c.id, 'value', add.id, 'a')
+    removePort()
+    flows.setActiveFlow(flows.flows.find((f) => f.name === 'S')!.id)
+    h.undo()
+    flows.syncSubflowInstances()
+    expect(wires(main).sort()).toEqual([`${c.id}>${add.id}`, `${inst.id}>${add.id}`].sort())
+  })
+
+  it('a wire into a many-wire input wired anew meanwhile still comes back', () => {
+    const sub = flows.createSubflow('S')
+    const out = flows.addSubflowOutput(sub.id, 'Obj', 'any')!
+    const main = flows.createFlow('Main')
+    const inst = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: sub.id })!
+    const scene = flows.addNode('scene-3d', { x: 300, y: 0 })!
+    const many = useNodesStore().getDefinition('scene-3d')!.inputs.find((p) => p.multiple)!
+    flows.syncSubflowInstances()
+    flows.addEdge(inst.id, out.id, scene.id, many.id)
+    flows.setActiveFlow(sub.id)
+    h.withHistory('Delete port', () => flows.removeNodes([out.nodeId]))
+    flows.syncSubflowInstances()
+    flows.setActiveFlow(main.id)
+    const box = flows.addNode('box-3d', { x: 0, y: 200 })!
+    const boxOut = useNodesStore().getDefinition('box-3d')!.outputs[0].id
+    flows.addEdge(box.id, boxOut, scene.id, many.id)
+    flows.setActiveFlow(sub.id)
+    h.undo()
+    flows.syncSubflowInstances()
+    expect(wires(main).sort()).toEqual([`${box.id}>${scene.id}`, `${inst.id}>${scene.id}`].sort())
+  })
+
+  it('switch away, undo, redo, then switch back by hand: the wire comes back', () => {
+    const s1 = flows.createSubflow('S1')
+    const out = flows.addSubflowOutput(s1.id, 'Out', 'number')!
+    const s2 = flows.createSubflow('S2')
+    const main = flows.createFlow('Main')
+    const inst = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: s1.id })!
+    const add = flows.addNode('add', { x: 300, y: 0 })!
+    flows.syncSubflowInstances()
+    flows.addEdge(inst.id, out.id, add.id, 'a')
+    const sw = (to: string) => {
+      h.recordParamEdit(inst.id, 'Subflow', () => flows.updateNodeData(inst.id, { subflowId: to }))
+      flows.syncSubflowInstances()
+      vi.advanceTimersByTime(600)
+    }
+    sw(s2.id)
+    h.undo(); flows.syncSubflowInstances()
+    expect(main.edges).toHaveLength(1)
+    h.redo(); flows.syncSubflowInstances()
+    expect(main.edges).toHaveLength(0)
+    sw(s1.id)
+    expect(wires(main)).toEqual([`${inst.id}>${add.id}`])
+  })
+
+  it('a wire deleted on purpose after it came back stays deleted when its port goes and returns', () => {
+    const { sub, main, removePort } = wiredOut()
+    removePort()
+    flows.setActiveFlow(sub.id)
+    h.undo()
+    flows.syncSubflowInstances()
+    expect(main.edges).toHaveLength(1)
+    flows.setActiveFlow(main.id)
+    flows.removeEdges([main.edges[0].id])
+    removePort()
+    flows.setActiveFlow(sub.id)
+    h.undo()
+    flows.syncSubflowInstances()
+    expect(main.edges).toEqual([])
+  })
+})

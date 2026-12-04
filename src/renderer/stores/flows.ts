@@ -471,9 +471,22 @@ const SUBFLOW_PORT_GAP = 340
 
 /**
  * Wires removed from subflow instances because their port went, by flow. When the port comes back
- * (undoing its removal inside the subflow), so do they, if both their ends are still there.
+ * (undoing its removal inside the subflow, or switching the node back), so do they, if both their
+ * ends are there. `waiting`: the wire is out and its port was missing at the last sync, so the port
+ * coming back brings it back; a wire back some other way (an undo step) is kept, not waiting, so
+ * that it can wait again if it goes with its port again. `alongside`: the other wires into its
+ * input when it was removed; a single-wire input wired anew since is left as it is.
  */
-const prunedSubflowWires = new Map<string, Edge[]>()
+interface PrunedWire { edge: Edge; waiting: boolean; alongside: string[] }
+const prunedSubflowWires = new Map<string, PrunedWire[]>()
+/** Wires deleted on purpose never come back with a port. */
+function forgetPrunedWires(flowId: string, edgeIds: ReadonlySet<string>): void {
+  const list = prunedSubflowWires.get(flowId)
+  if (!list) return
+  const left = list.filter((w) => !edgeIds.has(w.edge.id))
+  if (left.length) prunedSubflowWires.set(flowId, left)
+  else prunedSubflowWires.delete(flowId)
+}
 
 export interface SubflowPort {
   id: string
@@ -1038,6 +1051,7 @@ export const useFlowsStore = defineStore('flows', {
       if (!this.activeFlow) return
 
       this.activeFlow.edges = this.activeFlow.edges.filter((e) => e.id !== edgeId)
+      forgetPrunedWires(this.activeFlow.id, new Set([edgeId]))
       this.activeFlow.updatedAt = new Date()
       this.activeFlow.dirty = true
     },
@@ -1047,6 +1061,7 @@ export const useFlowsStore = defineStore('flows', {
 
       const idsSet = new Set(edgeIds)
       this.activeFlow.edges = this.activeFlow.edges.filter((e) => !idsSet.has(e.id))
+      forgetPrunedWires(this.activeFlow.id, idsSet)
       this.activeFlow.updatedAt = new Date()
       this.activeFlow.dirty = true
     },
@@ -1441,18 +1456,23 @@ export const useFlowsStore = defineStore('flows', {
             pruned += flow.edges.length - kept.length
             const gone: Edge[] = JSON.parse(JSON.stringify(flow.edges.filter((e) => !kept.includes(e))))
             const goneIds = new Set(gone.map((e) => e.id))
-            prunedSubflowWires.set(flow.id, [...(prunedSubflowWires.get(flow.id) ?? []).filter((e) => !goneIds.has(e.id)), ...gone])
+            const entries = gone.map((edge) => ({
+              edge,
+              waiting: true,
+              alongside: kept.filter((x) => x.target === edge.target && x.targetHandle === edge.targetHandle).map((x) => x.id),
+            }))
+            prunedSubflowWires.set(flow.id, [...(prunedSubflowWires.get(flow.id) ?? []).filter((w) => !goneIds.has(w.edge.id)), ...entries])
             flow.edges = kept
             flow.dirty = true
             flow.updatedAt = new Date()
           }
         }
       }
-      // A port that came back (its removal undone inside the subflow) brings back the wires removed
-      // with it, once every instance has its ports again and both ends of the wire are there. A saved
-      // wire is forgotten once it is back by any means (an undo step that held its removal, another
-      // tab), once an end is gone, or once its input has another wire: only a wire still waiting for
-      // its port is kept, so a wire deleted later never comes back.
+      // A port that came back brings back the wires removed with it, once both ends of the wire and
+      // both its ports are there. A wire is only brought back at the sync that sees its port return
+      // (`waiting`): one that is out while its port is there was deleted on purpose and is forgotten.
+      // A wire whose node is gone keeps waiting (undoing that delete brings the node back).
+      const nodes = useNodesStore()
       for (const flow of this.flows) {
         const stash = prunedSubflowWires.get(flow.id)
         if (!stash?.length) continue
@@ -1464,21 +1484,36 @@ export const useFlowsStore = defineStore('flows', {
           const ports = n.data?.[list]
           return Array.isArray(ports) && ports.some((p: { id?: unknown }) => p?.id === (handle ?? ''))
         }
+        const takesMany = (id: string, handle: string | null | undefined) => {
+          const type = byId.get(id)?.data?.nodeType
+          if (hostsSubflow(type)) return false
+          return !!nodes.getDefinition(type)?.inputs.find((p) => p.id === handle)?.multiple
+        }
         const same = (x: Edge, e: Edge) =>
           x.id === e.id || (x.source === e.source && x.sourceHandle === e.sourceHandle && x.target === e.target && x.targetHandle === e.targetHandle)
-        const waiting: Edge[] = []
+        const kept: PrunedWire[] = []
         const back: Edge[] = []
-        for (const e of stash) {
-          if (flow.edges.some((x) => same(x, e)) || back.some((x) => same(x, e))) continue
-          if (!byId.has(e.source) || !byId.has(e.target)) continue
-          if (!hasPort(e.source, e.sourceHandle, '_dynamicOutputs') || !hasPort(e.target, e.targetHandle, '_dynamicInputs')) {
-            waiting.push(e)
+        for (const w of stash) {
+          const e = w.edge
+          if (flow.edges.some((x) => same(x, e)) || back.some((x) => same(x, e))) {
+            kept.push({ ...w, waiting: false }) // in place: may wait again if its port goes again
             continue
           }
-          if (flow.edges.some((x) => x.target === e.target && x.targetHandle === e.targetHandle)) continue
+          if (!byId.has(e.source) || !byId.has(e.target)) {
+            kept.push(w)
+            continue
+          }
+          if (!hasPort(e.source, e.sourceHandle, '_dynamicOutputs') || !hasPort(e.target, e.targetHandle, '_dynamicInputs')) {
+            kept.push({ ...w, waiting: true })
+            continue
+          }
+          if (!w.waiting) continue // deleted while its port was there: forgotten
+          const taken = flow.edges.some((x) => x.target === e.target && x.targetHandle === e.targetHandle && !w.alongside.includes(x.id))
+          if (taken && !takesMany(e.target, e.targetHandle)) continue
           back.push(e)
+          kept.push({ ...w, waiting: false })
         }
-        if (waiting.length) prunedSubflowWires.set(flow.id, waiting)
+        if (kept.length) prunedSubflowWires.set(flow.id, kept)
         else prunedSubflowWires.delete(flow.id)
         if (!back.length) continue
         flow.edges = [...flow.edges, ...back]
