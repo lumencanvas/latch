@@ -545,7 +545,13 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
         const connConfig = connection.config || { url: 'wss://relay.clasp.to', name: 'latch-send', token: '' }
         const builder = new ClaspBuilder(connConfig.url).name(`${connConfig.name || 'latch'}-send`).reconnect(false)
         if (connConfig.token) builder.token(connConfig.token)
-        state.sendClient = await builder.connect()
+        const client = await builder.connect()
+        if (videoSendState.get(nodeId) !== state) {
+          // Stopped (or removed) while connecting: what Stop tore down no longer holds this client.
+          try { client.close() } catch { /* ignore */ }
+          return outputs
+        }
+        state.sendClient = client
       } catch (e) {
         console.error('[CLASP Video Send] Failed to create send client:', e)
         outputs.set('broadcasting', false)
@@ -628,6 +634,8 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
 
     try {
       const support = await VideoEncoder.isConfigSupported(encoderConfig)
+      // Stopped meanwhile: Stop closed this encoder and the send client already.
+      if (videoSendState.get(nodeId) !== state) return outputs
       if (!support.supported) {
         encoderConfig.hardwareAcceleration = 'prefer-software'
       }
