@@ -4,6 +4,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { createExecutionContext, type NodeExecutorFn } from './context'
 import { buildGraphIndex, readNodeInputs } from './graphIndex'
+import { PURE_NODE_TYPES, controlSnapshot, snapshotsEqual, outputsDiffer, anyUpstreamChanged, type ExecutionMode } from './dirtyMode'
 import { getOverrides } from './overrides'
 import type { ConnectionCapabilityContext } from './connection'
 import { nodeTrust } from '@/services/security/trust'
@@ -41,28 +42,9 @@ export function clampDelta(deltaSeconds: number, max: number = MAX_FRAME_DELTA):
   return deltaSeconds > max ? max : deltaSeconds
 }
 
-export type ExecutionMode = 'full' | 'dirty'
-
-/**
- * Node types whose executor is a verified PURE function of (inputs, controls):
- * no module-level state, no time (`ctx.deltaTime`/`totalTime`/`frameCount`), no
- * randomness, no side effects. Only these may be SKIPPED in dirty mode when their
- * inputs and controls are unchanged. Everything else always runs (safe default —
- * a misclassification can never freeze a node, only forgo a speedup).
- *
- * Verified by direct reading of `engine/executors/index.ts` (2026-06-14). Notable
- * exclusions: `gate` (module state), `smooth` (deltaTime), `random` (Math.random),
- * and all timing/stateful nodes. See docs/agents/AUDIT_2026-06-14.md. Grow this set only
- * after reading the executor.
- */
-export const PURE_NODE_TYPES: ReadonlySet<string> = new Set([
-  'constant',
-  'add', 'subtract', 'multiply', 'divide',
-  'map-range', 'clamp', 'abs', 'trig', 'atan2', 'power', 'vector-math', 'modulo',
-  'min', 'max',
-  'lerp', 'step', 'smoothstep', 'remap', 'quantize', 'wrap',
-  'compare', 'and', 'or', 'not', 'select', 'switch',
-])
+// Dirty-mode pieces (the mode type, the pure-node allow-list) live in ./dirtyMode; re-exported here.
+export { PURE_NODE_TYPES } from './dirtyMode'
+export type { ExecutionMode } from './dirtyMode'
 
 /**
  * Result of executing a node
@@ -606,11 +588,11 @@ export class ExecutionEngine {
       let curControls: Map<string, unknown> | null = null
       let mustRun = true
       if (pure) {
-        curControls = this.getControlSnapshot(node)
+        curControls = controlSnapshot(node)
         const neverRan = !this.nodeOutputs.has(nodeId)
         const prevControls = this.prevControlSnapshots.get(nodeId)
-        const controlsChanged = !prevControls || !this.snapshotsEqual(prevControls, curControls)
-        const inputsChanged = this.anyUpstreamChanged(nodeId, changed)
+        const controlsChanged = !prevControls || !snapshotsEqual(prevControls, curControls)
+        const inputsChanged = anyUpstreamChanged(this.sourcesByTarget.get(nodeId), changed)
         mustRun = neverRan || controlsChanged || inputsChanged
       }
 
@@ -621,61 +603,13 @@ export class ExecutionEngine {
         // A deferred async result that landed out-of-band counts as a change too
         // (delete doubles as has-and-clear).
         const asyncChanged = this.pendingAsyncChange.delete(nodeId)
-        if (asyncChanged || this.outputsDiffer(prevOutputs, result.outputs)) changed.add(nodeId)
+        if (asyncChanged || outputsDiffer(prevOutputs, result.outputs)) changed.add(nodeId)
         if (pure && curControls) this.prevControlSnapshots.set(nodeId, curControls)
       }
       // Skipped: outputs are unchanged and intentionally not added to `changed`.
     }
 
     this.lastFrameExecutedCount = executed
-  }
-
-  /** Snapshot a node's controls (node.data minus engine metadata) for change detection. */
-  private getControlSnapshot(node: Node): Map<string, unknown> {
-    const snap = new Map<string, unknown>()
-    const data = node.data as Record<string, unknown> | undefined
-    if (data) {
-      for (const [key, value] of Object.entries(data)) {
-        if (key !== 'label' && key !== 'nodeType' && key !== 'definition') {
-          snap.set(key, value)
-        }
-      }
-    }
-    // A pure node must re-run when an override (E12) changes, even though node.data didn't.
-    const overrides = getOverrides(node.id)
-    if (overrides) for (const [key, value] of overrides) snap.set(key, value)
-    return snap
-  }
-
-  /** Equal iff same keys and each value is identical (Object.is). Objects compare by ref. */
-  private snapshotsEqual(a: Map<string, unknown>, b: Map<string, unknown>): boolean {
-    if (a.size !== b.size) return false
-    for (const [key, value] of a) {
-      if (!b.has(key) || !Object.is(value, b.get(key))) return false
-    }
-    return true
-  }
-
-  /** Conservative output comparison: any added/removed key or non-identical value ⇒ changed. */
-  private outputsDiffer(
-    prev: Map<string, unknown> | undefined,
-    next: Map<string, unknown>,
-  ): boolean {
-    if (!prev || prev.size !== next.size) return true
-    for (const [key, value] of next) {
-      if (!prev.has(key) || !Object.is(prev.get(key), value)) return true
-    }
-    return false
-  }
-
-  /** True if any node feeding this one changed its output this frame. */
-  private anyUpstreamChanged(nodeId: string, changed: Set<string>): boolean {
-    const sources = this.sourcesByTarget.get(nodeId)
-    if (!sources) return false
-    for (const src of sources) {
-      if (changed.has(src)) return true
-    }
-    return false
   }
 
   /**
