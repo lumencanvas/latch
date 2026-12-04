@@ -39,7 +39,7 @@ src/renderer/
 │   ├── nodeState.ts       # defineNodeState / defineLifecycle (self-registering cleanup)
 │   ├── trigger.ts         # canonical TRIGGER value + rising-edge helper
 │   ├── connection.ts
-│   └── executors/         # index.ts (barrel + builtin assembly), components.ts (nodeTypes), clasp.ts
+│   └── executors/         # index.ts (barrel + builtin assembly), components.ts (nodeTypes), clasp/
 │   │                      # (store-coupled shared module), visual.ts/ai.ts (re-export shims), + standalone
 │   │                      # files (websocket/mqtt/http/subflow/opencv…). Category behavior now lives in
 │   │                      # registry/<cat>/shared.ts + each node.ts (Workstream B).
@@ -62,7 +62,7 @@ Concern separation: **definition** (`registry/`) is deliberately co-located with
 Workstream B, each `node.ts` *defines* its executor inline via `defineNode(...)`, with any state/helpers
 shared across a category in `registry/<cat>/shared.ts` (locality of behavior for node authoring) — while the
 **engine** that runs them stays a separate, injected layer. (The `clasp` category is the one documented
-exception: its store-coupled executors stay in `engine/executors/clasp.ts` and its node.ts lazy-import them.)
+exception: its store-coupled executors stay in `engine/executors/clasp/` and its node.ts lazy-import them.)
 
 ---
 
