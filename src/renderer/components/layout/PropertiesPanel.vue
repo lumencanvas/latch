@@ -198,12 +198,9 @@ function deleteNode() {
 
   const nodeId = inspectedNode.value.id
 
-  // Remove from flow (one undo step)
+  // Remove from flow (one undo step). Its exposed controls and tile stay, as for a canvas delete,
+  // so undo brings them back; the Control Panel prunes those of nodes gone when it mounts.
   graphEdits.deleteSelection([nodeId], [])
-
-  // Clean up exposed controls
-  const remainingNodeIds = flowsStore.activeNodes.map(n => n.id)
-  uiStore.cleanupExposedControls(remainingNodeIds)
 
   // Clear selection and inspection
   uiStore.clearSelection()

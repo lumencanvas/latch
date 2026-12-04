@@ -145,6 +145,25 @@ describe('PropertiesPanel — renaming a node', () => {
   })
 })
 
+describe('PropertiesPanel — deleting the node', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('undo brings back its exposed control and tile, as a canvas delete does (third review)', async () => {
+    const { wrapper, nodeId } = mountPanel()
+    const flowsStore = useFlowsStore()
+    const ui = useUIStore()
+    const { useFlowHistory } = await import('@/composables/useFlowHistory')
+    ui.exposeControl(nodeId, 'amount', 'Amount')
+    ui.ensureControlLayouts([{ key: nodeId, nodeType: 'panel-test' }], 12)
+    await wrapper.find('.delete-node-btn').trigger('click')
+    expect(flowsStore.activeFlow!.nodes).toEqual([])
+    expect(useFlowHistory().undo()).toBe(true)
+    expect(flowsStore.activeFlow!.nodes.map((n) => n.id)).toEqual([nodeId])
+    expect(ui.exposedControls.map((c) => c.nodeId)).toEqual([nodeId])
+    expect(ui.controlPanelLayout.map((l) => l.nodeId)).toContain(nodeId)
+  })
+})
+
 describe('PropertiesPanel — conditional visibility via evaluateWhen', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
