@@ -4,8 +4,11 @@
  * Tests gesture recognition, face mesh helpers, and data extraction
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import * as THREE from 'three'
 import {
+  mediaPipeService,
+  pickAudioChunk,
   extractFingerTips,
   recognizeGesture,
   extractHeadRotation,
@@ -13,6 +16,8 @@ import {
   extractBlendshapeValues,
   type Point3D,
 } from '@/services/ai/MediaPipeService'
+
+const DEG = Math.PI / 180
 
 // Helper to create a Point3D
 const point = (x: number, y: number, z: number = 0): Point3D => ({ x, y, z })
@@ -167,60 +172,68 @@ describe('MediaPipeService - recognizeGesture', () => {
 })
 
 describe('MediaPipeService - extractHeadRotation', () => {
-  it('should return zeros for invalid matrix', () => {
-    const result = extractHeadRotation(new Float32Array([1, 2, 3]))
+  // MediaPipe's facial transformation matrix: 4×4, column-major (THREE.Matrix4.elements is too), with
+  // the face's place in the camera frame as its translation.
+  const faceMatrix = (pitch: number, yaw: number, roll: number) =>
+    new THREE.Matrix4()
+      .makeRotationFromEuler(new THREE.Euler(pitch * DEG, yaw * DEG, roll * DEG, 'YXZ'))
+      .setPosition(1.2, -4.3, -23.1).elements
 
-    expect(result.pitch).toBe(0)
-    expect(result.yaw).toBe(0)
-    expect(result.roll).toBe(0)
+  it('returns zeros for anything that is not a finite 4×4 matrix', () => {
+    expect(extractHeadRotation(new Float32Array([1, 2, 3]))).toEqual({ pitch: 0, yaw: 0, roll: 0 })
+    expect(extractHeadRotation(faceMatrix(10, 20, 0).map((v, i) => (i === 9 ? NaN : v)))).toEqual({ pitch: 0, yaw: 0, roll: 0 })
   })
 
-  it('should extract rotation from identity matrix', () => {
-    // 4x4 identity matrix
-    const identity = new Float32Array([
-      1, 0, 0, 0,
-      0, 1, 0, 0,
-      0, 0, 1, 0,
-      0, 0, 0, 1,
-    ])
-
-    const result = extractHeadRotation(identity)
-
-    expect(result.pitch).toBeCloseTo(0, 1)
-    expect(result.yaw).toBeCloseTo(0, 1)
-    expect(result.roll).toBeCloseTo(0, 1)
+  it('reads the angles back from a column-major matrix, the translation ignored', () => {
+    for (const [p, y, r] of [[0, 0, 0], [12, 0, 0], [0, -25, 0], [0, 0, 8], [-15, 30, -6]]) {
+      const got = extractHeadRotation(faceMatrix(p, y, r))
+      expect(got.pitch).toBeCloseTo(p, 4)
+      expect(got.yaw).toBeCloseTo(y, 4)
+      expect(got.roll).toBeCloseTo(r, 4)
+    }
   })
 
-  it('should detect pitch rotation (looking up/down)', () => {
-    // Matrix with pitch rotation (around X axis)
-    const angle = Math.PI / 4 // 45 degrees
-    const matrix = new Float32Array([
-      1, 0, 0, 0,
-      0, Math.cos(angle), -Math.sin(angle), 0,
-      0, Math.sin(angle), Math.cos(angle), 0,
-      0, 0, 0, 1,
-    ])
+  it('reads a matrix MediaPipe gave for a face looking a little down (rounded)', () => {
+    const got = extractHeadRotation([1, 0.015, -0.017, 0, -0.012, 0.982, 0.188, 0, 0.02, -0.188, 0.982, 0, 1.242, -4.3, -23.119, 1])
+    expect(got.pitch).toBeCloseTo(10.84, 1)
+    expect(got.yaw).toBeCloseTo(1.17, 1)
+    expect(got.roll).toBeCloseTo(0.88, 1)
+  })
+})
 
-    const result = extractHeadRotation(matrix)
-
-    // Pitch should be approximately 45 degrees
-    expect(Math.abs(result.pitch)).toBeGreaterThan(30)
+describe('MediaPipeService - results in the shapes tasks-vision and tasks-audio give them', () => {
+  type Internals = { faceLandmarker: unknown; audioClassifier: unknown }
+  const internals = mediaPipeService as unknown as Internals
+  afterEach(() => {
+    internals.faceLandmarker = null
+    internals.audioClassifier = null
   })
 
-  it('should detect yaw rotation (looking left/right)', () => {
-    // Matrix with yaw rotation (around Y axis)
-    const angle = Math.PI / 4 // 45 degrees
-    const matrix = new Float32Array([
-      Math.cos(angle), 0, Math.sin(angle), 0,
-      0, 1, 0, 0,
-      -Math.sin(angle), 0, Math.cos(angle), 0,
-      0, 0, 0, 1,
+  it("passes on each face's matrix data, so its head rotation is real, not NaN", async () => {
+    const data = [1, 0.015, -0.017, 0, -0.012, 0.982, 0.188, 0, 0.02, -0.188, 0.982, 0, 1.242, -4.3, -23.119, 1]
+    internals.faceLandmarker = {
+      detectForVideo: () => ({ faceLandmarks: [[point(0.5, 0.5)]], faceBlendshapes: [], facialTransformationMatrixes: [{ rows: 4, columns: 4, data }] }),
+    }
+    const face = await mediaPipeService.detectFace({ readyState: 4 } as HTMLVideoElement, 1000)
+    expect(face!.transformationMatrixes).toHaveLength(1)
+    expect(extractHeadRotation(face!.transformationMatrixes[0]).pitch).toBeCloseTo(10.84, 1)
+  })
+
+  it('classifies audio at its own sample rate and reports the first chunk with categories', async () => {
+    const classify = vi.fn(() => [
+      { classifications: [{ categories: [{ categoryName: 'Speech', score: 0.9, index: 0, displayName: '' }], headIndex: 0, headName: '' }], timestampMs: 0 },
+      { classifications: [{ categories: [], headIndex: 0, headName: '' }], timestampMs: 975 },
     ])
+    internals.audioClassifier = { classify }
+    const buffer = new Float32Array(16000)
+    const result = await mediaPipeService.classifyAudio(buffer, 16000)
+    expect(classify).toHaveBeenCalledWith(buffer, 16000)
+    expect(result).toEqual({ categories: [{ categoryName: 'Speech', score: 0.9 }], timestampMs: 0 })
+  })
 
-    const result = extractHeadRotation(matrix)
-
-    // Yaw should be approximately 45 degrees
-    expect(Math.abs(result.yaw)).toBeGreaterThan(30)
+  it('reports nothing when no chunk has categories', () => {
+    expect(pickAudioChunk([{ classifications: [{ categories: [] }] }])).toBeNull()
+    expect(pickAudioChunk([])).toBeNull()
   })
 })
 
@@ -440,117 +453,6 @@ describe('MediaPipeService - Audio Classification Categories', () => {
         expect(isMusic).toBe(false)
       }
     })
-  })
-})
-
-describe('MediaPipeService - Audio Resampling', () => {
-  // Linear interpolation resampling helper (same as in MediaPipeService)
-  function resampleAudio(audioBuffer: Float32Array, sampleRate: number, targetSampleRate: number): Float32Array {
-    if (sampleRate === targetSampleRate) {
-      return audioBuffer
-    }
-
-    const ratio = sampleRate / targetSampleRate
-    const outputLength = Math.floor(audioBuffer.length / ratio)
-    const processedBuffer = new Float32Array(outputLength)
-
-    for (let i = 0; i < outputLength; i++) {
-      const srcIndex = i * ratio
-      const srcIndexFloor = Math.floor(srcIndex)
-      const srcIndexCeil = Math.min(srcIndexFloor + 1, audioBuffer.length - 1)
-      const fraction = srcIndex - srcIndexFloor
-      processedBuffer[i] = audioBuffer[srcIndexFloor] * (1 - fraction) + audioBuffer[srcIndexCeil] * fraction
-    }
-
-    return processedBuffer
-  }
-
-  it('should not resample when sample rates match', () => {
-    const input = new Float32Array([0.1, 0.2, 0.3, 0.4, 0.5])
-    const result = resampleAudio(input, 16000, 16000)
-
-    expect(result.length).toBe(input.length)
-    expect(result).toEqual(input)
-  })
-
-  it('should downsample from 48kHz to 16kHz correctly', () => {
-    // Create a simple sine wave at 48kHz
-    const inputLength = 48000 // 1 second at 48kHz
-    const input = new Float32Array(inputLength)
-    for (let i = 0; i < inputLength; i++) {
-      input[i] = Math.sin(2 * Math.PI * 440 * i / 48000) // 440Hz sine
-    }
-
-    const result = resampleAudio(input, 48000, 16000)
-
-    // Output should be 1/3 the length (48000 / 3 = 16000)
-    expect(result.length).toBe(16000)
-  })
-
-  it('should downsample from 44100Hz to 16kHz correctly', () => {
-    const inputLength = 44100
-    const input = new Float32Array(inputLength)
-    for (let i = 0; i < inputLength; i++) {
-      input[i] = Math.sin(2 * Math.PI * 440 * i / 44100)
-    }
-
-    const result = resampleAudio(input, 44100, 16000)
-
-    // 44100 / 16000 = 2.75625, so output ≈ 16000
-    const expectedLength = Math.floor(inputLength / (44100 / 16000))
-    expect(result.length).toBe(expectedLength)
-  })
-
-  it('should handle edge case of single sample', () => {
-    const input = new Float32Array([0.5])
-    const result = resampleAudio(input, 48000, 16000)
-
-    // With ratio 3, single sample produces 0 outputs (floor(1/3) = 0)
-    expect(result.length).toBe(0)
-  })
-
-  it('should handle edge case of very short buffer', () => {
-    const input = new Float32Array([0.1, 0.2, 0.3])
-    const result = resampleAudio(input, 48000, 16000)
-
-    // 3 samples / 3 ratio = 1 sample
-    expect(result.length).toBe(1)
-    expect(result[0]).toBeCloseTo(0.1, 5) // First sample
-  })
-
-  it('should use linear interpolation for fractional indices', () => {
-    // Create input where interpolation is clearly needed
-    const input = new Float32Array([0.0, 1.0, 0.0, 1.0])
-
-    // Resample at ratio 2 (4 samples -> 2 samples)
-    const result = resampleAudio(input, 32000, 16000)
-
-    expect(result.length).toBe(2)
-    // At index 0: srcIndex = 0, value = 0.0
-    expect(result[0]).toBeCloseTo(0.0, 5)
-    // At index 1: srcIndex = 2, value = 0.0
-    expect(result[1]).toBeCloseTo(0.0, 5)
-  })
-
-  it('should preserve DC offset', () => {
-    // All samples at 0.5
-    const input = new Float32Array(48000).fill(0.5)
-    const result = resampleAudio(input, 48000, 16000)
-
-    // All output samples should be 0.5
-    for (let i = 0; i < result.length; i++) {
-      expect(result[i]).toBeCloseTo(0.5, 5)
-    }
-  })
-
-  it('should handle negative values correctly', () => {
-    const input = new Float32Array([-0.5, -0.3, -0.1, 0.1, 0.3, 0.5])
-    const result = resampleAudio(input, 48000, 16000)
-
-    // With ratio 3, we get 2 samples
-    expect(result.length).toBe(2)
-    // Values should be interpolated correctly
-    expect(result[0]).toBeLessThan(0) // First value negative
   })
 })
 

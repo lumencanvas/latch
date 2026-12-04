@@ -85,6 +85,19 @@ describe('pose solver (spike measure)', () => {
     expect(Math.max(...err.frames)).toBeLessThan(12)
   })
 
+  it('treats a landmark that is not a finite number as unseen, so no bone turns NaN', () => {
+    const a = skeleton()
+    pose(a)
+    const lms = landmarks(a)
+    lms[LM.leftElbow] = { ...lms[LM.leftElbow], x: NaN }
+    lms[LM.nose] = { ...lms[LM.nose], z: Infinity }
+    for (const b of Object.values(a.bones)) b.quaternion.identity()
+    solvePose(a.bones, a.root, lms, false, OPTS)
+    for (const [n, b] of Object.entries(a.bones)) {
+      expect([b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w].every(Number.isFinite), n).toBe(true)
+    }
+  })
+
   it('leaves alone what it cannot see (a seated person: legs out of frame)', () => {
     const a = skeleton()
     pose(a)

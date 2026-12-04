@@ -51,7 +51,9 @@ export function toAvatarSpace(lms: readonly Landmark[], mirror: boolean): { p: T
       continue
     }
     p.push(new THREE.Vector3(mirror ? -src.x : src.x, -src.y, -src.z))
-    v.push(typeof src.visibility === 'number' ? src.visibility : 1)
+    // A point that isn't finite counts as unseen: it would turn every bone it reaches to NaN.
+    const ok = Number.isFinite(src.x) && Number.isFinite(src.y) && Number.isFinite(src.z)
+    v.push(!ok ? 0 : typeof src.visibility === 'number' ? src.visibility : 1)
   }
   return { p, v }
 }

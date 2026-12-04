@@ -20,23 +20,17 @@ import {
   type RuntimeFiles,
 } from '@/services/security/runtimePins'
 
-// MediaPipe types - using 'any' for runtime types to avoid InstanceType issues with private constructors
-// The actual types are checked at runtime when the module is imported
+// MediaPipe's own types (type-only: erased from the build; the runtime itself is fetched pinned).
+// They were `any` until 1.10.2, which hid that a face's transformation matrix is a `Matrix`
+// ({ rows, columns, data }), not an array: every head rotation came out NaN.
 type FilesetResolver = typeof import('@mediapipe/tasks-vision')['FilesetResolver']
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type HandLandmarker = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type FaceLandmarker = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type PoseLandmarker = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type ObjectDetector = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type ImageSegmenter = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type GestureRecognizer = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AudioClassifier = any
+type HandLandmarker = import('@mediapipe/tasks-vision').HandLandmarker
+type FaceLandmarker = import('@mediapipe/tasks-vision').FaceLandmarker
+type PoseLandmarker = import('@mediapipe/tasks-vision').PoseLandmarker
+type ObjectDetector = import('@mediapipe/tasks-vision').ObjectDetector
+type ImageSegmenter = import('@mediapipe/tasks-vision').ImageSegmenter
+type GestureRecognizer = import('@mediapipe/tasks-vision').GestureRecognizer
+type AudioClassifier = import('@mediapipe/tasks-audio').AudioClassifier
 
 // ============================================================================
 // Result Types
@@ -64,7 +58,8 @@ export interface Classifications {
 export interface FaceResult {
   landmarks: Point3D[][]
   blendshapes: Classifications[]
-  transformationMatrixes: Float32Array[]
+  /** Each face's transformation matrix: 4×4, column-major (MediaPipe's `Matrix.data`). */
+  transformationMatrixes: ArrayLike<number>[]
 }
 
 export interface PoseResult {
@@ -245,23 +240,33 @@ export interface FaceBox {
 }
 
 /**
- * Extract head rotation from face transformation matrix
+ * The chunk to report from an audio classification: the first that has categories. The node sends
+ * about one model chunk (1 s against YAMNet's 0.975 s), so a later chunk holds only the remainder.
  */
-export function extractHeadRotation(matrix: Float32Array): HeadRotation {
-  if (matrix.length < 16) {
-    return { pitch: 0, yaw: 0, roll: 0 }
+export function pickAudioChunk(
+  results: ReadonlyArray<{ classifications: ReadonlyArray<{ categories: Array<{ categoryName: string; score: number }> }>; timestampMs?: number }> | null | undefined,
+): { categories: Array<{ categoryName: string; score: number }>; timestampMs?: number } | null {
+  for (const r of results ?? []) {
+    const head = r.classifications[0]
+    if (head?.categories.length) return { categories: head.categories, timestampMs: r.timestampMs }
   }
+  return null
+}
 
-  // Extract rotation from 4x4 transformation matrix
-  const r02 = matrix[2]
-  const r10 = matrix[4], r11 = matrix[5], r12 = matrix[6]
-  const r22 = matrix[10]
-
-  // Calculate Euler angles
-  const pitch = Math.asin(-r12) * (180 / Math.PI)
-  const yaw = Math.atan2(r02, r22) * (180 / Math.PI)
-  const roll = Math.atan2(r10, r11) * (180 / Math.PI)
-
+/**
+ * Head rotation in degrees from a face's transformation matrix (4×4, column-major, as MediaPipe
+ * gives it: the canonical face, facing the camera, to the face seen). Euler angles in YXZ order, in
+ * the camera's frame (x to the image's right, y up, z toward the camera). Zeros for anything that
+ * isn't a finite 4×4 matrix.
+ */
+export function extractHeadRotation(matrix: ArrayLike<number>): HeadRotation {
+  if (!matrix || matrix.length < 16) return { pitch: 0, yaw: 0, roll: 0 }
+  const m = (row: number, col: number) => matrix[col * 4 + row]
+  const deg = 180 / Math.PI
+  const pitch = Math.asin(Math.min(1, Math.max(-1, -m(1, 2)))) * deg
+  const yaw = Math.atan2(m(0, 2), m(2, 2)) * deg
+  const roll = Math.atan2(m(1, 0), m(1, 1)) * deg
+  if (![pitch, yaw, roll].every(Number.isFinite)) return { pitch: 0, yaw: 0, roll: 0 }
   return { pitch, yaw, roll }
 }
 
@@ -614,7 +619,7 @@ class MediaPipeServiceImpl {
       return {
         landmarks: result.faceLandmarks,
         blendshapes: result.faceBlendshapes || [],
-        transformationMatrixes: result.facialTransformationMatrixes || [],
+        transformationMatrixes: (result.facialTransformationMatrixes ?? []).map((m) => m.data),
       }
     } catch (error) {
       console.error('[MediaPipe] Face detection error:', error)
@@ -782,39 +787,14 @@ class MediaPipeServiceImpl {
     }
 
     try {
-      // MediaPipe Audio Classifier expects audio at specific sample rates
-      // Resample if necessary (YAMNet typically expects 16kHz)
-      let processedBuffer = audioBuffer
-      const expectedSampleRate = 16000
-
-      if (sampleRate !== expectedSampleRate) {
-        // Simple linear interpolation resampling
-        const ratio = sampleRate / expectedSampleRate
-        const outputLength = Math.floor(audioBuffer.length / ratio)
-        processedBuffer = new Float32Array(outputLength)
-
-        for (let i = 0; i < outputLength; i++) {
-          const srcIndex = i * ratio
-          const srcIndexFloor = Math.floor(srcIndex)
-          const srcIndexCeil = Math.min(srcIndexFloor + 1, audioBuffer.length - 1)
-          const fraction = srcIndex - srcIndexFloor
-          processedBuffer[i] = audioBuffer[srcIndexFloor] * (1 - fraction) + audioBuffer[srcIndexCeil] * fraction
-        }
-      }
-
-      const result = this.audioClassifier.classify(processedBuffer)
-
-      if (!result || !result.classifications || result.classifications.length === 0) {
-        return null
-      }
-
-      const classification = result.classifications[0]
+      // classify() takes the samples at their own rate (it resamples to the model's; left out, it
+      // assumes 48 kHz) and returns one result per chunk of the model's input (YAMNet: 0.975 s).
+      const results = this.audioClassifier.classify(audioBuffer, sampleRate)
+      const chunk = pickAudioChunk(results)
+      if (!chunk) return null
       return {
-        categories: classification.categories.map((c: { categoryName: string; score: number }) => ({
-          categoryName: c.categoryName,
-          score: c.score,
-        })),
-        timestampMs: classification.timestampMs ?? Date.now(),
+        categories: chunk.categories.map((c) => ({ categoryName: c.categoryName, score: c.score })),
+        timestampMs: chunk.timestampMs ?? Date.now(),
       }
     } catch (error) {
       console.error('[MediaPipe] Audio classification error:', error)
