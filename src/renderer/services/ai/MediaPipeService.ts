@@ -226,10 +226,11 @@ export function recognizeGesture(landmarks: Point3D[]): GestureType {
 // Face Mesh Helpers
 // ============================================================================
 
+/** Degrees, 0 facing the camera; directions are the person's own (what Face → Avatar expects, mirror off). */
 export interface HeadRotation {
-  pitch: number  // Up/down (negative = looking up)
-  yaw: number    // Left/right (negative = looking left)
-  roll: number   // Tilt (negative = tilting left)
+  pitch: number  // nod: + looking down, − looking up
+  yaw: number    // turn: + to their left (the image's right), − to their right
+  roll: number   // tilt: + top of the head toward their right shoulder, − toward their left
 }
 
 export interface FaceBox {
