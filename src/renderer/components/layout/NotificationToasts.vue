@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { CheckCircle2, AlertTriangle, XCircle, Info, X } from '@lucide/vue'
-import { useUIStore, type NotificationLevel } from '@/stores/ui'
+import { useUIStore, type AppNotification, type NotificationLevel } from '@/stores/ui'
 
 const uiStore = useUIStore()
+
+/** A toast's button: the toast goes, then its action runs. */
+function runAction(n: AppNotification): void {
+  uiStore.dismissNotification(n.id)
+  void n.action?.run()
+}
 
 const ICONS: Record<NotificationLevel, typeof Info> = {
   info: Info,
@@ -31,6 +37,13 @@ const ICONS: Record<NotificationLevel, typeof Info> = {
           class="toast-icon"
         />
         <span class="toast-message">{{ n.message }}</span>
+        <button
+          v-if="n.action"
+          class="toast-action"
+          @click="runAction(n)"
+        >
+          {{ n.action.label }}
+        </button>
         <button
           class="toast-close"
           title="Dismiss"
@@ -90,6 +103,21 @@ const ICONS: Record<NotificationLevel, typeof Info> = {
   flex: 1;
   line-height: var(--line-height-tight);
   word-break: break-word;
+}
+
+.toast-action {
+  flex-shrink: 0;
+  padding: 2px var(--space-2);
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-neutral-700);
+  background: var(--color-neutral-300);
+  border: 1px solid var(--color-neutral-400);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.toast-action:hover {
+  background: var(--color-neutral-400);
 }
 
 .toast-close {

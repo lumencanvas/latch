@@ -8,11 +8,18 @@ export type ViewMode = 'editor' | 'controlPanel'
 
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'error'
 
+/** A button on a toast: what it says and what it does. */
+export interface NotificationAction {
+  label: string
+  run: () => void | Promise<void>
+}
+
 /** A transient, user-facing toast message. */
 export interface AppNotification {
   id: number
   level: NotificationLevel
   message: string
+  action?: NotificationAction
 }
 
 /** Target for "pair-from-node": bind a paired device to an existing node's `deviceId`. */
@@ -479,10 +486,11 @@ export const useUIStore = defineStore('ui', {
     /**
      * Show a transient toast. Returns its id. A non-positive `durationMs` keeps
      * it until dismissed manually (use for errors the user should acknowledge).
+     * `action` adds a button (such as Reload).
      */
-    notify(message: string, level: NotificationLevel = 'info', durationMs = 6000): number {
+    notify(message: string, level: NotificationLevel = 'info', durationMs = 6000, action?: NotificationAction): number {
       const id = ++notificationSeq
-      this.notifications.push({ id, level, message })
+      this.notifications.push(action ? { id, level, message, action } : { id, level, message })
       if (durationMs > 0) {
         setTimeout(() => this.dismissNotification(id), durationMs)
       }
