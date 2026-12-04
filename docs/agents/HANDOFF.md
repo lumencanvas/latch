@@ -6,6 +6,37 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03, late: 1.10.1 shipped; W1–W3 and the real head-missing cause (`release-1.10.2`, local)
+
+Maintainer: "read [the kickoff] and proceed"; mid-session "avatar still has head missing"; then "keep
+going and audit … keep going on all remaining work" (with Mirror Me open on latch.design, read only).
+Record: `AUDIT_2026-12-03_1.10.2.md`.
+- **1.10.1 shipped** on his word (#19, 836b469). Everything below is on `release-1.10.2`, local, not
+  pushed: W1 per-item export secrets (1303c7e); W2 runtime pinned by SHA-256: MediaPipe, ONNX Runtime,
+  Kokoro (8ab2be4), EmulatorJS file by file (4d22f2e) plus a fresh ROM URL per Load (200d492), WebLLM
+  model libraries by commit + hash (b8ec73a), the @hackbuild CDN loaders out of reach (e6dd32c); W3
+  item 1, fresh ids for re-imported nodes (2aa53fa). Desktop: the packaged app's CSP checked with the
+  pins (build with `npm run package`; plain `electron-forge package` reuses a stale `dist-electron`).
+- **Head missing, real cause** (96b7c7d): Face Mesh's head angles were NaN for every face since
+  January (tasks-vision's matrix is `{rows, columns, data}`, read as a plain array; the service typed
+  MediaPipe as `any`). Face → Avatar eased the NaN into the neck/head bones and the pose layer could
+  never restore them. Seen in his tab (bones and `headRotation` NaN). The 1.10.1 Lean change was a
+  real but different fix; the NaN was missed because that check ran MediaPipe beside the app, not
+  through its Face Mesh path. Typing the tasks from the package found Audio Classifier never reporting
+  (array of per-chunk results; wrong sample rate): fixed too. NaN guards in Face → Avatar, Body →
+  Avatar and the pose layer. Face Mesh's Pitch/Yaw/Roll now say which way is +.
+- **Cold review** (one reviewer): no blockers; 6 fixed with failing-first tests: Max Tokens was
+  treated as a secret (exports emptied it → 0 tokens), EmulatorJS retry after a script failure and
+  per-instance refusal reports, an unreadable cached runtime file, Catch Errors entries across an
+  import's flows and inside subflows, merge import's duplicate flow ids and the Starter Flow opening
+  the old copy. Checked in Chrome (:5198 preview of the branch).
+- **For the maintainer:** ship 1.10.2? (needs his word: push, PR, merge deploys latch.design). After
+  the deploy, reload Mirror Me and check the head with the real camera (not checked here with a live
+  camera). His dev server on :5173 runs `release-1.12`, which predates the 1.10.1 fixes.
+- **Open:** a number field cleared to `''` reaches executors as `''` (Max Tokens → 0); W3 items 2–4;
+  W4 refactor (REFACTOR_PLAN_2026-12) not started.
+- Gates: typecheck, lint (0 errors; 46 old warnings in untouched tests), 462 files / 4,698 tests, vite build.
+
 ## 2026-12-03, end: decisions 28–31, plans, kickoff for a fresh session
 
 Maintainer: credentials may be included in exports if the person wants ("a modal that asks them");
