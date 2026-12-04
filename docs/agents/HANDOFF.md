@@ -6,6 +6,23 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03, later: W3 items 2–3 and a second review (`release-1.10.2`, local)
+
+Maintainer: "audit and continue". Record: `AUDIT_2026-12-03_1.10.2.md` §3–4.
+- **W3 item 3** (ef1e4c01): each flow saved with its own connections, writes in order with deletes.
+  **W3 item 2** (9c7a131d): undo/redo apply only the recorded step; subflow port wires come back
+  with the port. Blank Max Tokens, second round (2935f071).
+- **Second cold review**: 2 bugs, 2 risks, all fixed failing-first (d07cf347 canvas deletes and drawn
+  wires are undo steps, through `useGraphEdits`; 71d72f88 stale saved subflow wires; ad74a4d4 a
+  copy's connections through a failed save, writes of one flow in order, a remote delete over a late
+  write). Its nits are in the audit's §3.
+- **W4 refactor** (branches stacked on this one, local): 3.1 done (`flowDoc`, `subflowOps`,
+  `flowImportExport`; first review: no bugs, one risk fixed above); 3.3 done (`stores/controlPanel.ts`,
+  then entries flow-aware), on `refactor-controlpanel`. Each rebased on the fixes above.
+- **For the maintainer:** ship 1.10.2 with these? (his word: push, PR, merge deploys latch.design).
+  W3 item 4 (dirty mode) is his call.
+- Gates (release-1.10.2 at ad74a4d4): typecheck, lint (0 errors, 46 old warnings), 466 files / 4,726 tests, vite build.
+
 ## 2026-12-03, late: 1.10.1 shipped; W1–W3 and the real head-missing cause (`release-1.10.2`, local)
 
 Maintainer: "read [the kickoff] and proceed"; mid-session "avatar still has head missing"; then "keep
