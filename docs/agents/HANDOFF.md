@@ -33,7 +33,7 @@ Record: `AUDIT_2026-12-03_1.10.2.md`.
 - **For the maintainer:** ship 1.10.2? (needs his word: push, PR, merge deploys latch.design). After
   the deploy, reload Mirror Me and check the head with the real camera (not checked here with a live
   camera). His dev server on :5173 runs `release-1.12`, which predates the 1.10.1 fixes.
-- **Open:** a number field cleared to `''` reaches executors as `''` (Max Tokens → 0); W3 items 2–4;
+- **Open:** W3 items 2–4; (the blank Max Tokens in old exports and player links: fixed, 22189147);
   W4 refactor (REFACTOR_PLAN_2026-12) not started.
 - Gates: typecheck, lint (0 errors; 46 old warnings in untouched tests), 462 files / 4,698 tests, vite build.
 
