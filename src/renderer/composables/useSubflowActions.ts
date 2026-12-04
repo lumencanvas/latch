@@ -22,10 +22,12 @@ export function useSubflowActions(deps: SubflowActionDeps) {
   const { startBatch, endBatch } = useFlowHistory()
 
   // Subflow-name modal (replaces the native window.prompt — styled + focus-trapped + validated).
-  const subflowNameModal = ref<{ visible: boolean; name: string; nodeIds: string[] }>({
+  // `request` counts the asks, so the dialog refocuses the name when asked again while open.
+  const subflowNameModal = ref<{ visible: boolean; name: string; nodeIds: string[]; request: number }>({
     visible: false,
     name: '',
     nodeIds: [],
+    request: 0,
   })
 
   /**
@@ -38,7 +40,7 @@ export function useSubflowActions(deps: SubflowActionDeps) {
       return
     }
     // Open the name modal (SubflowNameDialog); the creation happens on confirm (confirmSubflowName).
-    subflowNameModal.value = { visible: true, name: 'My Subflow', nodeIds: [...selectedNodeIds] }
+    subflowNameModal.value = { visible: true, name: 'My Subflow', nodeIds: [...selectedNodeIds], request: subflowNameModal.value.request + 1 }
   }
 
   function cancelSubflowName() {

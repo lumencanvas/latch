@@ -157,7 +157,7 @@ describe('subflow actions', () => {
     expect(showError).toHaveBeenCalledWith('Select at least one node to create a subflow')
     ui.selectNodes([a, m])
     sub.createSubflowFromSelection()
-    expect(sub.subflowNameModal.value).toEqual({ visible: true, name: 'My Subflow', nodeIds: [a, m] })
+    expect(sub.subflowNameModal.value).toEqual({ visible: true, name: 'My Subflow', nodeIds: [a, m], request: 1 })
     sub.subflowNameModal.value.name = '   '
     sub.confirmSubflowName()
     expect(sub.subflowNameModal.value.visible).toBe(true) // blank name: stays open

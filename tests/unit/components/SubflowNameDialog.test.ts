@@ -50,6 +50,16 @@ describe('SubflowNameDialog', () => {
     expect(d.emitted('confirm')).toBeUndefined()
   })
 
+  it('asked again while open (Ctrl+G once more), the name gets focus back, selected (review 4)', async () => {
+    const d = await open()
+    button('Cancel').focus()
+    expect(document.activeElement).toBe(button('Cancel'))
+    await d.setProps({ request: 2 })
+    await nextTick()
+    expect(document.activeElement).toBe(input())
+    expect([input().selectionStart, input().selectionEnd]).toEqual([0, 'My Subflow'.length])
+  })
+
   it('a blank name disables Create', async () => {
     await open('   ')
     expect(button('Create').disabled).toBe(true)

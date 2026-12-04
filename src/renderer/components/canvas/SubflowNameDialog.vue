@@ -7,7 +7,11 @@
 import { ref, watch, nextTick } from 'vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 
-const props = defineProps<{ open: boolean }>()
+const props = defineProps<{
+  open: boolean
+  /** Bumped on every request to name a subflow, so asking again while open refocuses the name. */
+  request?: number
+}>()
 const name = defineModel<string>('name', { required: true })
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
@@ -19,8 +23,8 @@ const { onKeydown } = useDialogA11y({
   onClose: () => emit('cancel'),
 })
 
-// Opened: the name is ready to type over.
-watch(() => props.open, (open) => {
+// Opened, or asked again while open (Ctrl+G once more): the name is ready to type over.
+watch([() => props.open, () => props.request], ([open]) => {
   if (!open) return
   nextTick(() => {
     input.value?.focus()

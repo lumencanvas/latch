@@ -572,6 +572,7 @@ onUnmounted(() => {
     <SubflowNameDialog
       v-model:name="subflowNameModal.name"
       :open="subflowNameModal.visible"
+      :request="subflowNameModal.request"
       @confirm="confirmSubflowName"
       @cancel="cancelSubflowName"
     />
