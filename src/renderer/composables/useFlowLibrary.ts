@@ -83,7 +83,7 @@ export function useFlowLibrary() {
     const copy = flows.duplicateFlow(id, (idMap) => ui.cloneControlPanelForNodes(idMap))
     if (copy) {
       flows.setActiveFlow(copy.id)
-      await saveFlow(copy.id)
+      await saveFlow(copy.id, { connectionsFrom: id })
     }
   }
 
