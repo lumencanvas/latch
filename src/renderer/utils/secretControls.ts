@@ -11,11 +11,14 @@ export function isSecretControl(c: Pick<ControlDefinition, 'id' | 'props'>): boo
 }
 
 export type SecretFlow = {
+  id?: string
+  name?: string
   nodes?: Array<{ id?: string; type: string; controls?: Record<string, unknown> }>
-  presets?: Record<string, Array<{ values?: Record<string, unknown> }>>
-  scenes?: Array<{ values?: Record<string, Record<string, unknown>> }>
+  presets?: Record<string, Array<{ name?: string; values?: Record<string, unknown> }>>
+  scenes?: Array<{ id?: string; name?: string; values?: Record<string, Record<string, unknown>> }>
 }
-export type SecretDoc = { flow?: SecretFlow; exportedFlows?: Array<{ flow?: SecretFlow }> }
+type SecretLayout = { nodes?: Record<string, { label?: string } | undefined> }
+export type SecretDoc = { flow?: SecretFlow; layout?: SecretLayout; exportedFlows?: Array<{ flow?: SecretFlow; layout?: SecretLayout }> }
 
 /**
  * Visit every secret value set in a flow file (a single document, or a flow with its subflows), in
@@ -47,13 +50,6 @@ function eachSecret(doc: SecretDoc, getDef: (type: string) => NodeDefinition | u
 /** Replace every secret set in a flow file with `replacement`, in place. */
 export function replaceDocSecrets(doc: SecretDoc, getDef: (type: string) => NodeDefinition | undefined, replacement: unknown): void {
   eachSecret(doc, getDef, () => replacement)
-}
-
-/** How many secrets a flow file holds. */
-export function countDocSecrets(doc: SecretDoc, getDef: (type: string) => NodeDefinition | undefined): number {
-  let n = 0
-  eachSecret(doc, getDef, () => { n++; return undefined })
-  return n
 }
 
 // ── Secrets inside text ──────────────────────────────────────────────────────
@@ -112,3 +108,100 @@ export function scrubDocTextSecrets(doc: SecretDoc, codeKeyOf: (type: string) =>
   return found
 }
 
+
+// ── Choosing which secrets your own export carries (decision 28) ─────────────
+
+/** One value in a flow file that holds a secret: a row of the export prompt's list. */
+export interface DocSecret {
+  /** Which value it is (flow, node or preset or scene, control): what the person's choice is keyed by. */
+  key: string
+  flowName: string
+  /** The node holding it; a preset or a scene says so (`Scene “Drop” · HTTP Request`). */
+  where: string
+  /** The control's label. */
+  control: string
+  /** A password-type field (empty in the copy when left out), or credentials in text (cut out of it). */
+  kind: 'field' | 'in text'
+  /** The value with its secrets masked; never the secret itself. */
+  preview: string
+}
+
+const MASK = '•••'
+type GetDef = (type: string) => NodeDefinition | undefined
+type CodeKeyOf = (type: string) => string | undefined
+type SecretValue = Omit<DocSecret, 'preview'> & { values: Record<string, unknown>; id: string }
+
+/**
+ * Visit every value in a flow file that holds a secret, once each: a password, token or key
+ * field (`isSecretControl`), or else text carrying credentials (`scrubTextSecrets`), but never a
+ * code node's source. In node settings, presets and scenes, in every flow of the file.
+ */
+function eachSecretValue(doc: SecretDoc, getDef: GetDef, codeKeyOf: CodeKeyOf, visit: (s: SecretValue) => void): void {
+  for (const d of [doc, ...(doc.exportedFlows ?? [])]) {
+    const flow = d?.flow
+    if (!flow) continue
+    const flowId = flow.id ?? ''
+    const flowName = flow.name ?? ''
+    const typeOf = new Map((flow.nodes ?? []).map((n) => [n.id, n.type]))
+    const nodeLabel = (id: string | undefined, type: string | undefined) =>
+      (id ? d.layout?.nodes?.[id]?.label : undefined) || (type ? getDef(type)?.name : undefined) || type || 'A node'
+    const each = (values: Record<string, unknown> | undefined, type: string | undefined, where: string, place: unknown[]) => {
+      if (!values || typeof values !== 'object') return
+      const def = type ? getDef(type) : undefined
+      const codeKey = type ? codeKeyOf(type) : undefined
+      for (const id of Object.keys(values)) {
+        const v = values[id]
+        if (v === '' || v == null) continue
+        const c = def?.controls.find((x) => x.id === id) ?? { id }
+        let kind: DocSecret['kind'] | undefined
+        if (isSecretControl(c)) kind = 'field'
+        else if (typeof v === 'string' && id !== codeKey && id !== 'code' && scrubTextSecrets(v).count) kind = 'in text'
+        if (!kind) continue
+        const control = (c as { label?: string }).label || id
+        visit({ key: JSON.stringify([flowId, ...place, id]), flowName, where, control, kind, values, id })
+      }
+    }
+    for (const n of flow.nodes ?? []) each(n.controls, n.type, nodeLabel(n.id, n.type), ['node', n.id])
+    for (const [type, list] of Object.entries(flow.presets ?? {})) {
+      ;(Array.isArray(list) ? list : []).forEach((p, i) =>
+        each(p?.values, type, `${getDef(type)?.name ?? type} preset “${p?.name ?? i + 1}”`, ['preset', type, i]))
+    }
+    ;(Array.isArray(flow.scenes) ? flow.scenes : []).forEach((sc, i) => {
+      for (const [nodeId, row] of Object.entries(sc?.values ?? {})) {
+        const type = typeOf.get(nodeId)
+        each(row, type, `Scene “${sc?.name ?? i + 1}” · ${nodeLabel(nodeId, type)}`, ['scene', sc?.id ?? i, nodeId])
+      }
+    })
+  }
+}
+
+/** A one-line, masked look at a value, short enough for a list row. */
+function previewOf(s: SecretValue): string {
+  if (s.kind === 'field') return MASK
+  const t = scrubTextSecrets(String(s.values[s.id]), MASK).text.replace(/\s+/g, ' ').trim()
+  return t.length > 72 ? `${t.slice(0, 44)}…${t.slice(-27)}` : t
+}
+
+/** Every value in a flow file that holds a secret, for the export prompt to list. */
+export function listDocSecrets(doc: SecretDoc, getDef: GetDef, codeKeyOf: CodeKeyOf): DocSecret[] {
+  const out: DocSecret[] = []
+  eachSecretValue(doc, getDef, codeKeyOf, (s) => {
+    out.push({ key: s.key, flowName: s.flowName, where: s.where, control: s.control, kind: s.kind, preview: previewOf(s) })
+  })
+  return out
+}
+
+/**
+ * Leave secrets out of a flow file, in place, except the values whose keys are in `keep`: a
+ * password field is emptied (whoever opens it types their own), credentials in text are cut out
+ * and the rest of the text stays. Code is never touched. Returns how many values it changed.
+ */
+export function leaveOutDocSecrets(doc: SecretDoc, getDef: GetDef, codeKeyOf: CodeKeyOf, keep?: ReadonlySet<string>): number {
+  let n = 0
+  eachSecretValue(doc, getDef, codeKeyOf, (s) => {
+    if (keep?.has(s.key)) return
+    s.values[s.id] = s.kind === 'field' ? '' : scrubTextSecrets(String(s.values[s.id])).text
+    n++
+  })
+  return n
+}

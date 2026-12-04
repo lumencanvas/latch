@@ -10,7 +10,7 @@ import { subflowDefault, PARAM_PORT_TYPES } from '@/utils/subflowDefault'
 import * as fileFormat from '@/services/fileFormat'
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
 import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
-import { countDocSecrets, replaceDocSecrets, scrubDocTextSecrets } from '@/utils/secretControls'
+import { leaveOutDocSecrets, listDocSecrets, type DocSecret } from '@/utils/secretControls'
 import { currentNodeVersion, nodeInitialData, nodeMigrate, savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
@@ -475,9 +475,20 @@ export interface SubflowPort {
   nodeId: string // ID of the SubflowInput/SubflowOutput node inside the subflow
 }
 
-/** Export choices: `secrets: 'remove'` blanks passwords, tokens and keys in the copy. */
+/**
+ * Export choices: `secrets: 'remove'` leaves passwords, tokens and keys out of the copy (fields
+ * empty, credentials cut out of text); `{ keep }` leaves out all but those values (keys from
+ * `secretsInExport`); `'keep'` (the default) writes them all.
+ */
 export interface ExportOptions {
-  secrets?: 'keep' | 'remove'
+  secrets?: 'keep' | 'remove' | { keep: ReadonlySet<string> }
+}
+
+/** Leave secrets out of export documents (copies, not the flow) as `secrets` says. */
+function leaveOutSecrets(docs: fileFormat.LatchFlowDoc[], secrets: ExportOptions['secrets']): void {
+  if (!secrets || secrets === 'keep') return
+  const getDef = useNodesStore().getDefinition
+  for (const d of docs) leaveOutDocSecrets(d, getDef, codeKeyOf, secrets === 'remove' ? undefined : secrets.keep)
 }
 
 export interface FlowState {
@@ -1152,7 +1163,7 @@ export const useFlowsStore = defineStore('flows', {
       const subflows = this.subflowsUsedBy(flow)
       const docs = [flow, ...subflows].map((f) => flowStateToDoc(f, getDef))
       // Left out: blank, so whoever opens it types their own (the docs are copies, not the flow).
-      if (opts.secrets === 'remove') for (const d of docs) { replaceDocSecrets(d, getDef, ''); scrubDocTextSecrets(d, codeKeyOf) }
+      leaveOutSecrets(docs, opts.secrets)
       if (!subflows.length) return fileFormat.serializeDocument(docs[0])
       return fileFormat.serializeExport({
         format: fileFormat.FORMAT,
@@ -1162,16 +1173,16 @@ export const useFlowsStore = defineStore('flows', {
       })
     },
 
-    /** How many secrets (passwords, tokens, keys) an export of this flow (or of every flow) would carry. */
-    secretsInExport(flowId: string | null): number {
+    /**
+     * The values holding secrets (passwords, tokens, keys, credentials in text) that an export of
+     * this flow, with its subflows, or of every flow (`null`) would carry.
+     */
+    secretsInExport(flowId: string | null): DocSecret[] {
       const getDef = useNodesStore().getDefinition
       const flow = flowId ? this.flows.find((f) => f.id === flowId) : undefined
-      if (flowId && !flow) return 0
+      if (flowId && !flow) return []
       const all = flow ? [flow, ...this.subflowsUsedBy(flow)] : this.flows
-      return all.reduce((n, f) => {
-        const doc = flowStateToDoc(f, getDef)
-        return n + countDocSecrets(doc, getDef) + scrubDocTextSecrets(doc, codeKeyOf, { count: true })
-      }, 0)
+      return all.flatMap((f) => listDocSecrets(flowStateToDoc(f, getDef), getDef, codeKeyOf))
     },
 
     /** The subflows a flow runs, nested ones included (each once; never the flow itself). */
@@ -1776,7 +1787,7 @@ export const useFlowsStore = defineStore('flows', {
     exportAllFlows(opts: ExportOptions = {}): void {
       const getDef = useNodesStore().getDefinition
       const docs = this.flows.map((flow) => flowStateToDoc(flow, getDef))
-      if (opts.secrets === 'remove') for (const d of docs) { replaceDocSecrets(d, getDef, ''); scrubDocTextSecrets(d, codeKeyOf) }
+      leaveOutSecrets(docs, opts.secrets)
       const json = fileFormat.serializeExport({
         format: fileFormat.FORMAT,
         formatVersion: fileFormat.FORMAT_VERSION,
