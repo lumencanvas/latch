@@ -1,0 +1,2269 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > grouped: flows 1`] = `
+[
+  {
+    "description": "",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "n43",
+        "source": "n2",
+        "sourceHandle": "value",
+        "target": "n42",
+        "targetHandle": "n25",
+      },
+      {
+        "id": "n44",
+        "source": "n6",
+        "sourceHandle": "text",
+        "target": "n42",
+        "targetHandle": "n28",
+      },
+      {
+        "id": "n45",
+        "source": "n8",
+        "sourceHandle": "object",
+        "target": "n42",
+        "targetHandle": "n31",
+      },
+      {
+        "id": "n46",
+        "source": "n9",
+        "sourceHandle": "object",
+        "target": "n42",
+        "targetHandle": "n34",
+      },
+      {
+        "id": "n47",
+        "source": "n42",
+        "sourceHandle": "n37",
+        "target": "n5",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n48",
+        "source": "n42",
+        "sourceHandle": "n40",
+        "target": "n5",
+        "targetHandle": "b",
+      },
+    ],
+    "id": "n1",
+    "isSubflow": false,
+    "name": "Main",
+    "nodes": [
+      {
+        "ariaLabel": "constant node",
+        "data": {
+          "nodeType": "constant",
+          "value": 5,
+        },
+        "id": "n2",
+        "position": {
+          "x": 0,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "add node",
+        "data": {
+          "b": 0,
+          "nodeType": "add",
+        },
+        "id": "n5",
+        "position": {
+          "x": 600,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "textbox node",
+        "data": {
+          "nodeType": "textbox",
+          "text": "hi",
+        },
+        "id": "n6",
+        "position": {
+          "x": 0,
+          "y": 300,
+        },
+        "type": "textbox",
+      },
+      {
+        "ariaLabel": "mesh-3d node",
+        "data": {
+          "nodeType": "mesh-3d",
+        },
+        "id": "n8",
+        "position": {
+          "x": 0,
+          "y": 500,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "mesh-3d node",
+        "data": {
+          "nodeType": "mesh-3d",
+        },
+        "id": "n9",
+        "position": {
+          "x": 0,
+          "y": 700,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "_dynamicControls": [
+            {
+              "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+              "id": "n25",
+              "label": "A",
+              "props": {
+                "placeholder": "inner node's own",
+              },
+              "type": "number",
+            },
+            {
+              "default": "",
+              "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+              "id": "n28",
+              "label": "Input",
+              "type": "text",
+            },
+          ],
+          "_dynamicInputs": [
+            {
+              "id": "n25",
+              "label": "A",
+              "type": "number",
+            },
+            {
+              "id": "n28",
+              "label": "Input",
+              "type": "string",
+            },
+            {
+              "id": "n31",
+              "label": "Objects",
+              "type": "object3d",
+            },
+            {
+              "id": "n34",
+              "label": "Objects",
+              "type": "object3d",
+            },
+          ],
+          "_dynamicOutputs": [
+            {
+              "id": "n37",
+              "label": "Result",
+              "type": "number",
+            },
+            {
+              "id": "n40",
+              "label": "Length",
+              "type": "number",
+            },
+          ],
+          "label": "Group",
+          "nodeType": "subflow",
+          "subflowId": "n18",
+        },
+        "id": "n42",
+        "position": {
+          "x": 287.5,
+          "y": 222.5,
+        },
+        "type": "custom",
+      },
+    ],
+    "subflowInputs": [],
+    "subflowOutputs": [],
+  },
+  {
+    "category": "subflows",
+    "description": "",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "n23",
+        "source": "n19",
+        "sourceHandle": "result",
+        "target": "n20",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n26",
+        "source": "n24",
+        "sourceHandle": "value",
+        "target": "n19",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n29",
+        "source": "n27",
+        "sourceHandle": "value",
+        "target": "n21",
+        "targetHandle": "input",
+      },
+      {
+        "id": "n32",
+        "source": "n30",
+        "sourceHandle": "value",
+        "target": "n22",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n35",
+        "source": "n33",
+        "sourceHandle": "value",
+        "target": "n22",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n38",
+        "source": "n20",
+        "sourceHandle": "result",
+        "target": "n36",
+        "targetHandle": "value",
+      },
+      {
+        "id": "n41",
+        "source": "n21",
+        "sourceHandle": "length",
+        "target": "n39",
+        "targetHandle": "value",
+      },
+    ],
+    "icon": "box",
+    "id": "n18",
+    "isSubflow": true,
+    "name": "Group",
+    "nodes": [
+      {
+        "ariaLabel": "add node",
+        "data": {
+          "b": 2,
+          "nodeType": "add",
+        },
+        "id": "n19",
+        "position": {
+          "x": 150,
+          "y": 80,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "multiply node",
+        "data": {
+          "b": 3,
+          "nodeType": "multiply",
+        },
+        "id": "n20",
+        "position": {
+          "x": 350,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "string-length node",
+        "data": {
+          "nodeType": "string-length",
+        },
+        "id": "n21",
+        "position": {
+          "x": 200,
+          "y": 370,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "scene-3d node",
+        "data": {
+          "nodeType": "scene-3d",
+        },
+        "id": "n22",
+        "position": {
+          "x": 250,
+          "y": 670,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "A",
+          "nodeType": "subflow-input",
+          "portId": "n25",
+          "portName": "A",
+          "portType": "number",
+        },
+        "id": "n24",
+        "position": {
+          "x": -190,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Input",
+          "nodeType": "subflow-input",
+          "portId": "n28",
+          "portName": "Input",
+          "portType": "string",
+        },
+        "id": "n27",
+        "position": {
+          "x": -190,
+          "y": 190,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Objects",
+          "nodeType": "subflow-input",
+          "portId": "n31",
+          "portName": "Objects",
+          "portType": "object3d",
+        },
+        "id": "n30",
+        "position": {
+          "x": -190,
+          "y": 330,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Objects",
+          "nodeType": "subflow-input",
+          "portId": "n34",
+          "portName": "Objects",
+          "portType": "object3d",
+        },
+        "id": "n33",
+        "position": {
+          "x": -190,
+          "y": 470,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Result",
+          "nodeType": "subflow-output",
+          "portId": "n37",
+          "portName": "Result",
+          "portType": "number",
+        },
+        "id": "n36",
+        "position": {
+          "x": 690,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Length",
+          "nodeType": "subflow-output",
+          "portId": "n40",
+          "portName": "Length",
+          "portType": "number",
+        },
+        "id": "n39",
+        "position": {
+          "x": 690,
+          "y": 190,
+        },
+        "type": "custom",
+      },
+    ],
+    "subflowInputs": [
+      {
+        "id": "n25",
+        "name": "A",
+        "nodeId": "n24",
+        "type": "number",
+      },
+      {
+        "id": "n28",
+        "name": "Input",
+        "nodeId": "n27",
+        "type": "string",
+      },
+      {
+        "id": "n31",
+        "name": "Objects",
+        "nodeId": "n30",
+        "type": "object3d",
+      },
+      {
+        "id": "n34",
+        "name": "Objects",
+        "nodeId": "n33",
+        "type": "object3d",
+      },
+    ],
+    "subflowOutputs": [
+      {
+        "id": "n37",
+        "name": "Result",
+        "nodeId": "n36",
+        "type": "number",
+      },
+      {
+        "id": "n40",
+        "name": "Length",
+        "nodeId": "n39",
+        "type": "number",
+      },
+    ],
+  },
+]
+`;
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > grouped: result 1`] = `
+{
+  "active": "n1",
+  "made": {
+    "instance": "n42",
+    "subflow": "n18",
+  },
+}
+`;
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > port removed: flows 1`] = `
+[
+  {
+    "description": "",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "n44",
+        "source": "n6",
+        "sourceHandle": "text",
+        "target": "n42",
+        "targetHandle": "n28",
+      },
+      {
+        "id": "n45",
+        "source": "n8",
+        "sourceHandle": "object",
+        "target": "n42",
+        "targetHandle": "n31",
+      },
+      {
+        "id": "n46",
+        "source": "n9",
+        "sourceHandle": "object",
+        "target": "n42",
+        "targetHandle": "n34",
+      },
+      {
+        "id": "n47",
+        "source": "n42",
+        "sourceHandle": "n37",
+        "target": "n5",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n48",
+        "source": "n42",
+        "sourceHandle": "n40",
+        "target": "n5",
+        "targetHandle": "b",
+      },
+    ],
+    "id": "n1",
+    "isSubflow": false,
+    "name": "Main",
+    "nodes": [
+      {
+        "ariaLabel": "constant node",
+        "data": {
+          "nodeType": "constant",
+          "value": 5,
+        },
+        "id": "n2",
+        "position": {
+          "x": 0,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "add node",
+        "data": {
+          "b": 0,
+          "nodeType": "add",
+        },
+        "id": "n5",
+        "position": {
+          "x": 600,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "textbox node",
+        "data": {
+          "nodeType": "textbox",
+          "text": "hi",
+        },
+        "id": "n6",
+        "position": {
+          "x": 0,
+          "y": 300,
+        },
+        "type": "textbox",
+      },
+      {
+        "ariaLabel": "mesh-3d node",
+        "data": {
+          "nodeType": "mesh-3d",
+        },
+        "id": "n8",
+        "position": {
+          "x": 0,
+          "y": 500,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "mesh-3d node",
+        "data": {
+          "nodeType": "mesh-3d",
+        },
+        "id": "n9",
+        "position": {
+          "x": 0,
+          "y": 700,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "_dynamicControls": [
+            {
+              "default": "",
+              "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+              "id": "n28",
+              "label": "Input",
+              "type": "text",
+            },
+            {
+              "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+              "id": "n50",
+              "label": "Amount",
+              "props": {
+                "placeholder": "inner node's own",
+              },
+              "type": "number",
+            },
+          ],
+          "_dynamicInputs": [
+            {
+              "id": "n28",
+              "label": "Input",
+              "type": "string",
+            },
+            {
+              "id": "n31",
+              "label": "Objects",
+              "type": "object3d",
+            },
+            {
+              "id": "n34",
+              "label": "Objects",
+              "type": "object3d",
+            },
+            {
+              "id": "n50",
+              "label": "Amount",
+              "type": "number",
+            },
+          ],
+          "_dynamicOutputs": [
+            {
+              "id": "n37",
+              "label": "Result",
+              "type": "number",
+            },
+            {
+              "id": "n40",
+              "label": "Length",
+              "type": "number",
+            },
+          ],
+          "label": "Group",
+          "nodeType": "subflow",
+          "subflowId": "n18",
+        },
+        "id": "n42",
+        "position": {
+          "x": 287.5,
+          "y": 222.5,
+        },
+        "type": "custom",
+      },
+    ],
+    "subflowInputs": [],
+    "subflowOutputs": [],
+  },
+  {
+    "category": "subflows",
+    "description": "",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "n23",
+        "source": "n19",
+        "sourceHandle": "result",
+        "target": "n20",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n29",
+        "source": "n27",
+        "sourceHandle": "value",
+        "target": "n21",
+        "targetHandle": "input",
+      },
+      {
+        "id": "n32",
+        "source": "n30",
+        "sourceHandle": "value",
+        "target": "n22",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n35",
+        "source": "n33",
+        "sourceHandle": "value",
+        "target": "n22",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n38",
+        "source": "n20",
+        "sourceHandle": "result",
+        "target": "n36",
+        "targetHandle": "value",
+      },
+      {
+        "id": "n41",
+        "source": "n21",
+        "sourceHandle": "length",
+        "target": "n39",
+        "targetHandle": "value",
+      },
+    ],
+    "icon": "box",
+    "id": "n18",
+    "isSubflow": true,
+    "name": "Group",
+    "nodes": [
+      {
+        "ariaLabel": "add node",
+        "data": {
+          "b": 2,
+          "nodeType": "add",
+        },
+        "id": "n19",
+        "position": {
+          "x": 150,
+          "y": 80,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "multiply node",
+        "data": {
+          "b": 3,
+          "nodeType": "multiply",
+        },
+        "id": "n20",
+        "position": {
+          "x": 350,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "string-length node",
+        "data": {
+          "nodeType": "string-length",
+        },
+        "id": "n21",
+        "position": {
+          "x": 200,
+          "y": 370,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "scene-3d node",
+        "data": {
+          "nodeType": "scene-3d",
+        },
+        "id": "n22",
+        "position": {
+          "x": 250,
+          "y": 670,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Input",
+          "nodeType": "subflow-input",
+          "portId": "n28",
+          "portName": "Input",
+          "portType": "string",
+        },
+        "id": "n27",
+        "position": {
+          "x": -190,
+          "y": 190,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Objects",
+          "nodeType": "subflow-input",
+          "portId": "n31",
+          "portName": "Objects",
+          "portType": "object3d",
+        },
+        "id": "n30",
+        "position": {
+          "x": -190,
+          "y": 330,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Objects",
+          "nodeType": "subflow-input",
+          "portId": "n34",
+          "portName": "Objects",
+          "portType": "object3d",
+        },
+        "id": "n33",
+        "position": {
+          "x": -190,
+          "y": 470,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Result",
+          "nodeType": "subflow-output",
+          "portId": "n37",
+          "portName": "Result",
+          "portType": "number",
+        },
+        "id": "n36",
+        "position": {
+          "x": 690,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Length",
+          "nodeType": "subflow-output",
+          "portId": "n40",
+          "portName": "Length",
+          "portType": "number",
+        },
+        "id": "n39",
+        "position": {
+          "x": 690,
+          "y": 190,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Amount",
+          "nodeType": "subflow-input",
+          "portId": "n50",
+          "portName": "Amount",
+          "portType": "number",
+        },
+        "id": "n49",
+        "position": {
+          "x": 50,
+          "y": 450,
+        },
+        "type": "custom",
+      },
+    ],
+    "subflowInputs": [
+      {
+        "id": "n28",
+        "name": "Input",
+        "nodeId": "n27",
+        "type": "string",
+      },
+      {
+        "id": "n31",
+        "name": "Objects",
+        "nodeId": "n30",
+        "type": "object3d",
+      },
+      {
+        "id": "n34",
+        "name": "Objects",
+        "nodeId": "n33",
+        "type": "object3d",
+      },
+      {
+        "id": "n50",
+        "name": "Amount",
+        "nodeId": "n49",
+        "type": "number",
+      },
+    ],
+    "subflowOutputs": [
+      {
+        "id": "n37",
+        "name": "Result",
+        "nodeId": "n36",
+        "type": "number",
+      },
+      {
+        "id": "n40",
+        "name": "Length",
+        "nodeId": "n39",
+        "type": "number",
+      },
+    ],
+  },
+]
+`;
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > port removed: result 1`] = `
+{
+  "pruned": 1,
+  "updated": 1,
+}
+`;
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > ports added: flows 1`] = `
+[
+  {
+    "description": "",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "n43",
+        "source": "n2",
+        "sourceHandle": "value",
+        "target": "n42",
+        "targetHandle": "n25",
+      },
+      {
+        "id": "n44",
+        "source": "n6",
+        "sourceHandle": "text",
+        "target": "n42",
+        "targetHandle": "n28",
+      },
+      {
+        "id": "n45",
+        "source": "n8",
+        "sourceHandle": "object",
+        "target": "n42",
+        "targetHandle": "n31",
+      },
+      {
+        "id": "n46",
+        "source": "n9",
+        "sourceHandle": "object",
+        "target": "n42",
+        "targetHandle": "n34",
+      },
+      {
+        "id": "n47",
+        "source": "n42",
+        "sourceHandle": "n37",
+        "target": "n5",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n48",
+        "source": "n42",
+        "sourceHandle": "n40",
+        "target": "n5",
+        "targetHandle": "b",
+      },
+    ],
+    "id": "n1",
+    "isSubflow": false,
+    "name": "Main",
+    "nodes": [
+      {
+        "ariaLabel": "constant node",
+        "data": {
+          "nodeType": "constant",
+          "value": 5,
+        },
+        "id": "n2",
+        "position": {
+          "x": 0,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "add node",
+        "data": {
+          "b": 0,
+          "nodeType": "add",
+        },
+        "id": "n5",
+        "position": {
+          "x": 600,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "textbox node",
+        "data": {
+          "nodeType": "textbox",
+          "text": "hi",
+        },
+        "id": "n6",
+        "position": {
+          "x": 0,
+          "y": 300,
+        },
+        "type": "textbox",
+      },
+      {
+        "ariaLabel": "mesh-3d node",
+        "data": {
+          "nodeType": "mesh-3d",
+        },
+        "id": "n8",
+        "position": {
+          "x": 0,
+          "y": 500,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "mesh-3d node",
+        "data": {
+          "nodeType": "mesh-3d",
+        },
+        "id": "n9",
+        "position": {
+          "x": 0,
+          "y": 700,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "_dynamicControls": [
+            {
+              "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+              "id": "n25",
+              "label": "A",
+              "props": {
+                "placeholder": "inner node's own",
+              },
+              "type": "number",
+            },
+            {
+              "default": "",
+              "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+              "id": "n28",
+              "label": "Input",
+              "type": "text",
+            },
+            {
+              "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+              "id": "n50",
+              "label": "Amount",
+              "props": {
+                "placeholder": "inner node's own",
+              },
+              "type": "number",
+            },
+          ],
+          "_dynamicInputs": [
+            {
+              "id": "n25",
+              "label": "A",
+              "type": "number",
+            },
+            {
+              "id": "n28",
+              "label": "Input",
+              "type": "string",
+            },
+            {
+              "id": "n31",
+              "label": "Objects",
+              "type": "object3d",
+            },
+            {
+              "id": "n34",
+              "label": "Objects",
+              "type": "object3d",
+            },
+            {
+              "id": "n50",
+              "label": "Amount",
+              "type": "number",
+            },
+          ],
+          "_dynamicOutputs": [
+            {
+              "id": "n37",
+              "label": "Result",
+              "type": "number",
+            },
+            {
+              "id": "n40",
+              "label": "Length",
+              "type": "number",
+            },
+            {
+              "id": "n52",
+              "label": "Side",
+              "type": "any",
+            },
+          ],
+          "label": "Group",
+          "nodeType": "subflow",
+          "subflowId": "n18",
+        },
+        "id": "n42",
+        "position": {
+          "x": 287.5,
+          "y": 222.5,
+        },
+        "type": "custom",
+      },
+    ],
+    "subflowInputs": [],
+    "subflowOutputs": [],
+  },
+  {
+    "category": "subflows",
+    "description": "",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "n23",
+        "source": "n19",
+        "sourceHandle": "result",
+        "target": "n20",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n26",
+        "source": "n24",
+        "sourceHandle": "value",
+        "target": "n19",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n29",
+        "source": "n27",
+        "sourceHandle": "value",
+        "target": "n21",
+        "targetHandle": "input",
+      },
+      {
+        "id": "n32",
+        "source": "n30",
+        "sourceHandle": "value",
+        "target": "n22",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n35",
+        "source": "n33",
+        "sourceHandle": "value",
+        "target": "n22",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n38",
+        "source": "n20",
+        "sourceHandle": "result",
+        "target": "n36",
+        "targetHandle": "value",
+      },
+      {
+        "id": "n41",
+        "source": "n21",
+        "sourceHandle": "length",
+        "target": "n39",
+        "targetHandle": "value",
+      },
+    ],
+    "icon": "box",
+    "id": "n18",
+    "isSubflow": true,
+    "name": "Group",
+    "nodes": [
+      {
+        "ariaLabel": "add node",
+        "data": {
+          "b": 2,
+          "nodeType": "add",
+        },
+        "id": "n19",
+        "position": {
+          "x": 150,
+          "y": 80,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "multiply node",
+        "data": {
+          "b": 3,
+          "nodeType": "multiply",
+        },
+        "id": "n20",
+        "position": {
+          "x": 350,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "string-length node",
+        "data": {
+          "nodeType": "string-length",
+        },
+        "id": "n21",
+        "position": {
+          "x": 200,
+          "y": 370,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "scene-3d node",
+        "data": {
+          "nodeType": "scene-3d",
+        },
+        "id": "n22",
+        "position": {
+          "x": 250,
+          "y": 670,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "A",
+          "nodeType": "subflow-input",
+          "portId": "n25",
+          "portName": "A",
+          "portType": "number",
+        },
+        "id": "n24",
+        "position": {
+          "x": -190,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Input",
+          "nodeType": "subflow-input",
+          "portId": "n28",
+          "portName": "Input",
+          "portType": "string",
+        },
+        "id": "n27",
+        "position": {
+          "x": -190,
+          "y": 190,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Objects",
+          "nodeType": "subflow-input",
+          "portId": "n31",
+          "portName": "Objects",
+          "portType": "object3d",
+        },
+        "id": "n30",
+        "position": {
+          "x": -190,
+          "y": 330,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Objects",
+          "nodeType": "subflow-input",
+          "portId": "n34",
+          "portName": "Objects",
+          "portType": "object3d",
+        },
+        "id": "n33",
+        "position": {
+          "x": -190,
+          "y": 470,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Result",
+          "nodeType": "subflow-output",
+          "portId": "n37",
+          "portName": "Result",
+          "portType": "number",
+        },
+        "id": "n36",
+        "position": {
+          "x": 690,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Length",
+          "nodeType": "subflow-output",
+          "portId": "n40",
+          "portName": "Length",
+          "portType": "number",
+        },
+        "id": "n39",
+        "position": {
+          "x": 690,
+          "y": 190,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Amount",
+          "nodeType": "subflow-input",
+          "portId": "n50",
+          "portName": "Amount",
+          "portType": "number",
+        },
+        "id": "n49",
+        "position": {
+          "x": 50,
+          "y": 450,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Side",
+          "nodeType": "subflow-output",
+          "portId": "n52",
+          "portName": "Side",
+          "portType": "any",
+        },
+        "id": "n51",
+        "position": {
+          "x": 400,
+          "y": 250,
+        },
+        "type": "custom",
+      },
+    ],
+    "subflowInputs": [
+      {
+        "id": "n25",
+        "name": "A",
+        "nodeId": "n24",
+        "type": "number",
+      },
+      {
+        "id": "n28",
+        "name": "Input",
+        "nodeId": "n27",
+        "type": "string",
+      },
+      {
+        "id": "n31",
+        "name": "Objects",
+        "nodeId": "n30",
+        "type": "object3d",
+      },
+      {
+        "id": "n34",
+        "name": "Objects",
+        "nodeId": "n33",
+        "type": "object3d",
+      },
+      {
+        "id": "n50",
+        "name": "Amount",
+        "nodeId": "n49",
+        "type": "number",
+      },
+    ],
+    "subflowOutputs": [
+      {
+        "id": "n37",
+        "name": "Result",
+        "nodeId": "n36",
+        "type": "number",
+      },
+      {
+        "id": "n40",
+        "name": "Length",
+        "nodeId": "n39",
+        "type": "number",
+      },
+      {
+        "id": "n52",
+        "name": "Side",
+        "nodeId": "n51",
+        "type": "any",
+      },
+    ],
+  },
+]
+`;
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > ports added: result 1`] = `
+{
+  "extra": {
+    "id": "n50",
+    "name": "Amount",
+    "nodeId": "n49",
+    "type": "number",
+  },
+  "side": {
+    "id": "n52",
+    "name": "Side",
+    "nodeId": "n51",
+    "type": "any",
+  },
+  "sync": {
+    "pruned": 0,
+    "updated": 1,
+  },
+}
+`;
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > replicator: main 1`] = `
+{
+  "description": "",
+  "dirty": true,
+  "edges": [
+    {
+      "id": "n44",
+      "source": "n6",
+      "sourceHandle": "text",
+      "target": "n42",
+      "targetHandle": "n28",
+    },
+    {
+      "id": "n45",
+      "source": "n8",
+      "sourceHandle": "object",
+      "target": "n42",
+      "targetHandle": "n31",
+    },
+    {
+      "id": "n46",
+      "source": "n9",
+      "sourceHandle": "object",
+      "target": "n42",
+      "targetHandle": "n34",
+    },
+    {
+      "id": "n47",
+      "source": "n42",
+      "sourceHandle": "n37",
+      "target": "n5",
+      "targetHandle": "a",
+    },
+    {
+      "id": "n48",
+      "source": "n42",
+      "sourceHandle": "n40",
+      "target": "n5",
+      "targetHandle": "b",
+    },
+  ],
+  "id": "n1",
+  "isSubflow": false,
+  "name": "Main",
+  "nodes": [
+    {
+      "ariaLabel": "constant node",
+      "data": {
+        "nodeType": "constant",
+        "value": 5,
+      },
+      "id": "n2",
+      "position": {
+        "x": 0,
+        "y": 0,
+      },
+      "type": "custom",
+    },
+    {
+      "ariaLabel": "add node",
+      "data": {
+        "b": 0,
+        "nodeType": "add",
+      },
+      "id": "n5",
+      "position": {
+        "x": 600,
+        "y": 0,
+      },
+      "type": "custom",
+    },
+    {
+      "ariaLabel": "textbox node",
+      "data": {
+        "nodeType": "textbox",
+        "text": "hi",
+      },
+      "id": "n6",
+      "position": {
+        "x": 0,
+        "y": 300,
+      },
+      "type": "textbox",
+    },
+    {
+      "ariaLabel": "mesh-3d node",
+      "data": {
+        "nodeType": "mesh-3d",
+      },
+      "id": "n8",
+      "position": {
+        "x": 0,
+        "y": 500,
+      },
+      "type": "custom",
+    },
+    {
+      "ariaLabel": "mesh-3d node",
+      "data": {
+        "nodeType": "mesh-3d",
+      },
+      "id": "n9",
+      "position": {
+        "x": 0,
+        "y": 700,
+      },
+      "type": "custom",
+    },
+    {
+      "data": {
+        "_dynamicControls": [
+          {
+            "default": "",
+            "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+            "id": "n28",
+            "label": "Input",
+            "type": "text",
+          },
+          {
+            "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+            "id": "n50",
+            "label": "Amount",
+            "props": {
+              "placeholder": "inner node's own",
+            },
+            "type": "number",
+          },
+        ],
+        "_dynamicInputs": [
+          {
+            "id": "n28",
+            "label": "Input",
+            "type": "string",
+          },
+          {
+            "id": "n31",
+            "label": "Objects",
+            "type": "object3d",
+          },
+          {
+            "id": "n34",
+            "label": "Objects",
+            "type": "object3d",
+          },
+          {
+            "id": "n50",
+            "label": "Amount",
+            "type": "number",
+          },
+        ],
+        "_dynamicOutputs": [
+          {
+            "id": "n37",
+            "label": "Result",
+            "type": "number",
+          },
+          {
+            "id": "n40",
+            "label": "Length",
+            "type": "number",
+          },
+        ],
+        "label": "Group",
+        "nodeType": "subflow",
+        "subflowId": "n18",
+      },
+      "id": "n42",
+      "position": {
+        "x": 287.5,
+        "y": 222.5,
+      },
+      "type": "custom",
+    },
+    {
+      "ariaLabel": "replicator node",
+      "data": {
+        "_dynamicControls": [
+          {
+            "default": "",
+            "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+            "id": "n28",
+            "label": "Input",
+            "type": "text",
+          },
+          {
+            "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+            "id": "n50",
+            "label": "Amount",
+            "props": {
+              "placeholder": "inner node's own",
+            },
+            "type": "number",
+          },
+        ],
+        "_dynamicInputs": [
+          {
+            "id": "n28",
+            "label": "Input",
+            "type": "string",
+          },
+          {
+            "id": "n31",
+            "label": "Objects",
+            "type": "object3d",
+          },
+          {
+            "id": "n34",
+            "label": "Objects",
+            "type": "object3d",
+          },
+          {
+            "id": "n50",
+            "label": "Amount",
+            "type": "number",
+          },
+        ],
+        "_dynamicOutputs": [
+          {
+            "id": "n37",
+            "label": "Result (list)",
+            "type": "any",
+          },
+          {
+            "id": "n40",
+            "label": "Length (list)",
+            "type": "any",
+          },
+        ],
+        "nodeType": "replicator",
+        "subflowId": "n18",
+      },
+      "id": "n53",
+      "position": {
+        "x": 900,
+        "y": 0,
+      },
+      "type": "custom",
+    },
+  ],
+  "subflowInputs": [],
+  "subflowOutputs": [],
+}
+`;
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > replicator: result 1`] = `
+{
+  "pruned": 0,
+  "updated": 1,
+}
+`;
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > unpacked: flows 1`] = `
+[
+  {
+    "description": "",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "n58",
+        "source": "n54",
+        "sourceHandle": "result",
+        "target": "n55",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n59",
+        "source": "n8",
+        "sourceHandle": "object",
+        "target": "n57",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n60",
+        "source": "n9",
+        "sourceHandle": "object",
+        "target": "n57",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n62",
+        "source": "n61",
+        "sourceHandle": "text",
+        "target": "n56",
+        "targetHandle": "input",
+      },
+      {
+        "id": "n64",
+        "source": "n63",
+        "sourceHandle": "value",
+        "target": "n54",
+        "targetHandle": "b",
+      },
+      {
+        "id": "n65",
+        "source": "n55",
+        "sourceHandle": "result",
+        "target": "n5",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n66",
+        "source": "n56",
+        "sourceHandle": "length",
+        "target": "n5",
+        "targetHandle": "b",
+      },
+    ],
+    "id": "n1",
+    "isSubflow": false,
+    "name": "Main",
+    "nodes": [
+      {
+        "ariaLabel": "constant node",
+        "data": {
+          "nodeType": "constant",
+          "value": 5,
+        },
+        "id": "n2",
+        "position": {
+          "x": 0,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "add node",
+        "data": {
+          "b": 0,
+          "nodeType": "add",
+        },
+        "id": "n5",
+        "position": {
+          "x": 600,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "textbox node",
+        "data": {
+          "nodeType": "textbox",
+          "text": "hi",
+        },
+        "id": "n6",
+        "position": {
+          "x": 0,
+          "y": 300,
+        },
+        "type": "textbox",
+      },
+      {
+        "ariaLabel": "mesh-3d node",
+        "data": {
+          "nodeType": "mesh-3d",
+        },
+        "id": "n8",
+        "position": {
+          "x": 0,
+          "y": 500,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "mesh-3d node",
+        "data": {
+          "nodeType": "mesh-3d",
+        },
+        "id": "n9",
+        "position": {
+          "x": 0,
+          "y": 700,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "replicator node",
+        "data": {
+          "_dynamicControls": [
+            {
+              "default": "",
+              "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+              "id": "n28",
+              "label": "Input",
+              "type": "text",
+            },
+            {
+              "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+              "id": "n50",
+              "label": "Amount",
+              "props": {
+                "placeholder": "inner node's own",
+              },
+              "type": "number",
+            },
+          ],
+          "_dynamicInputs": [
+            {
+              "id": "n28",
+              "label": "Input",
+              "type": "string",
+            },
+            {
+              "id": "n31",
+              "label": "Objects",
+              "type": "object3d",
+            },
+            {
+              "id": "n34",
+              "label": "Objects",
+              "type": "object3d",
+            },
+            {
+              "id": "n50",
+              "label": "Amount",
+              "type": "number",
+            },
+          ],
+          "_dynamicOutputs": [
+            {
+              "id": "n37",
+              "label": "Result (list)",
+              "type": "any",
+            },
+            {
+              "id": "n40",
+              "label": "Length (list)",
+              "type": "any",
+            },
+          ],
+          "nodeType": "replicator",
+          "subflowId": "n18",
+        },
+        "id": "n53",
+        "position": {
+          "x": 900,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "add node",
+        "data": {
+          "b": 2,
+          "nodeType": "add",
+        },
+        "id": "n54",
+        "position": {
+          "x": 287.5,
+          "y": 252.5,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "multiply node",
+        "data": {
+          "b": 3,
+          "nodeType": "multiply",
+        },
+        "id": "n55",
+        "position": {
+          "x": 487.5,
+          "y": 222.5,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "string-length node",
+        "data": {
+          "nodeType": "string-length",
+        },
+        "id": "n56",
+        "position": {
+          "x": 337.5,
+          "y": 542.5,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "scene-3d node",
+        "data": {
+          "nodeType": "scene-3d",
+        },
+        "id": "n57",
+        "position": {
+          "x": 387.5,
+          "y": 842.5,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "Input node",
+        "data": {
+          "label": "Input",
+          "nodeType": "textbox",
+          "text": "fallback",
+        },
+        "id": "n61",
+        "position": {
+          "x": 27.5,
+          "y": 222.5,
+        },
+        "type": "textbox",
+      },
+      {
+        "ariaLabel": "Amount node",
+        "data": {
+          "label": "Amount",
+          "nodeType": "constant",
+          "value": 4,
+        },
+        "id": "n63",
+        "position": {
+          "x": 27.5,
+          "y": 462.5,
+        },
+        "type": "custom",
+      },
+    ],
+    "subflowInputs": [],
+    "subflowOutputs": [],
+  },
+  {
+    "category": "subflows",
+    "description": "",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "n23",
+        "source": "n19",
+        "sourceHandle": "result",
+        "target": "n20",
+        "targetHandle": "a",
+      },
+      {
+        "id": "n29",
+        "source": "n27",
+        "sourceHandle": "value",
+        "target": "n21",
+        "targetHandle": "input",
+      },
+      {
+        "id": "n32",
+        "source": "n30",
+        "sourceHandle": "value",
+        "target": "n22",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n35",
+        "source": "n33",
+        "sourceHandle": "value",
+        "target": "n22",
+        "targetHandle": "objects",
+      },
+      {
+        "id": "n38",
+        "source": "n20",
+        "sourceHandle": "result",
+        "target": "n36",
+        "targetHandle": "value",
+      },
+      {
+        "id": "n41",
+        "source": "n21",
+        "sourceHandle": "length",
+        "target": "n39",
+        "targetHandle": "value",
+      },
+      {
+        "id": "amount-wire",
+        "source": "n49",
+        "sourceHandle": "value",
+        "target": "n19",
+        "targetHandle": "b",
+      },
+    ],
+    "icon": "box",
+    "id": "n18",
+    "isSubflow": true,
+    "name": "Group",
+    "nodes": [
+      {
+        "ariaLabel": "add node",
+        "data": {
+          "b": 2,
+          "nodeType": "add",
+        },
+        "id": "n19",
+        "position": {
+          "x": 150,
+          "y": 80,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "multiply node",
+        "data": {
+          "b": 3,
+          "nodeType": "multiply",
+        },
+        "id": "n20",
+        "position": {
+          "x": 350,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "string-length node",
+        "data": {
+          "nodeType": "string-length",
+        },
+        "id": "n21",
+        "position": {
+          "x": 200,
+          "y": 370,
+        },
+        "type": "custom",
+      },
+      {
+        "ariaLabel": "scene-3d node",
+        "data": {
+          "nodeType": "scene-3d",
+        },
+        "id": "n22",
+        "position": {
+          "x": 250,
+          "y": 670,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "defaultValue": "fallback",
+          "label": "Input",
+          "nodeType": "subflow-input",
+          "portId": "n28",
+          "portName": "Input",
+          "portType": "string",
+        },
+        "id": "n27",
+        "position": {
+          "x": -190,
+          "y": 190,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Objects",
+          "nodeType": "subflow-input",
+          "portId": "n31",
+          "portName": "Objects",
+          "portType": "object3d",
+        },
+        "id": "n30",
+        "position": {
+          "x": -190,
+          "y": 330,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Objects",
+          "nodeType": "subflow-input",
+          "portId": "n34",
+          "portName": "Objects",
+          "portType": "object3d",
+        },
+        "id": "n33",
+        "position": {
+          "x": -190,
+          "y": 470,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Result",
+          "nodeType": "subflow-output",
+          "portId": "n37",
+          "portName": "Result",
+          "portType": "number",
+        },
+        "id": "n36",
+        "position": {
+          "x": 690,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Length",
+          "nodeType": "subflow-output",
+          "portId": "n40",
+          "portName": "Length",
+          "portType": "number",
+        },
+        "id": "n39",
+        "position": {
+          "x": 690,
+          "y": 190,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Amount",
+          "nodeType": "subflow-input",
+          "portId": "n50",
+          "portName": "Amount",
+          "portType": "number",
+        },
+        "id": "n49",
+        "position": {
+          "x": 50,
+          "y": 450,
+        },
+        "type": "custom",
+      },
+    ],
+    "subflowInputs": [
+      {
+        "id": "n28",
+        "name": "Input",
+        "nodeId": "n27",
+        "type": "string",
+      },
+      {
+        "id": "n31",
+        "name": "Objects",
+        "nodeId": "n30",
+        "type": "object3d",
+      },
+      {
+        "id": "n34",
+        "name": "Objects",
+        "nodeId": "n33",
+        "type": "object3d",
+      },
+      {
+        "id": "n50",
+        "name": "Amount",
+        "nodeId": "n49",
+        "type": "number",
+      },
+    ],
+    "subflowOutputs": [
+      {
+        "id": "n37",
+        "name": "Result",
+        "nodeId": "n36",
+        "type": "number",
+      },
+      {
+        "id": "n40",
+        "name": "Length",
+        "nodeId": "n39",
+        "type": "number",
+      },
+    ],
+  },
+]
+`;
+
+exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack > unpacked: new node ids 1`] = `
+[
+  "n54",
+  "n55",
+  "n56",
+  "n57",
+  "n61",
+  "n63",
+]
+`;
+
+exports[`subflow actions, exactly > ports from port nodes: dropped in by hand, copied, moved, malformed records > ports rebuilt 1`] = `
+{
+  "dirty": true,
+  "ins": [
+    {
+      "id": "n3",
+      "name": "A",
+      "nodeId": "n2",
+      "type": "number",
+    },
+    {
+      "id": "n5",
+      "name": "B",
+      "nodeId": "n4",
+      "type": "string",
+    },
+    {
+      "id": "n8",
+      "name": "Hand",
+      "nodeId": "hand",
+      "type": "any",
+    },
+    {
+      "id": "n9",
+      "name": "A copy",
+      "nodeId": "copyA",
+      "type": "number",
+    },
+  ],
+  "nodes": [
+    {
+      "data": {
+        "label": "A",
+        "nodeType": "subflow-input",
+        "portId": "n3",
+        "portName": "A",
+        "portType": "number",
+      },
+      "id": "n2",
+      "position": {
+        "x": 50,
+        "y": 50,
+      },
+      "type": "custom",
+    },
+    {
+      "data": {
+        "label": "B",
+        "nodeType": "subflow-input",
+        "portId": "n5",
+        "portName": "B",
+        "portType": "string",
+      },
+      "id": "n4",
+      "position": {
+        "x": 50,
+        "y": 150,
+      },
+      "type": "custom",
+    },
+    {
+      "data": {
+        "label": "Out",
+        "nodeType": "subflow-output",
+        "portId": "n7",
+        "portName": "Out",
+        "portType": "any",
+      },
+      "id": "n6",
+      "position": {
+        "x": 400,
+        "y": 50,
+      },
+      "type": "custom",
+    },
+    {
+      "data": {
+        "label": "Hand",
+        "nodeType": "subflow-input",
+        "portId": "n8",
+      },
+      "id": "hand",
+      "position": {
+        "x": 0,
+        "y": -100,
+      },
+      "type": "custom",
+    },
+    {
+      "data": {
+        "label": "A",
+        "nodeType": "subflow-input",
+        "portId": "n9",
+        "portName": "A copy",
+        "portType": "number",
+      },
+      "id": "copyA",
+      "position": {
+        "x": 0,
+        "y": 400,
+      },
+      "type": "custom",
+    },
+  ],
+  "outs": [
+    {
+      "id": "n7",
+      "name": "Out",
+      "nodeId": "n6",
+      "type": "any",
+    },
+  ],
+}
+`;
