@@ -775,7 +775,8 @@ export const useFlowsStore = defineStore('flows', {
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
-      URL.revokeObjectURL(url)
+      // Give the download time to start before the URL goes (as recordings do).
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
     },
 
     /**
@@ -1898,7 +1899,8 @@ export const useFlowsStore = defineStore('flows', {
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
-      URL.revokeObjectURL(url)
+      // Give the download time to start before the URL goes (as recordings do).
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
 
       console.log(`[Flows] Exported ${this.flows.length} flows`)
     },

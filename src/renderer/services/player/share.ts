@@ -162,7 +162,8 @@ export function exportPlayerFile(flowId: string): boolean {
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
-  URL.revokeObjectURL(href)
+  // Give the download time to start before the URL goes (as recordings do).
+  setTimeout(() => URL.revokeObjectURL(href), 60_000)
   ui.notify(`Player file saved: open it to play, or send it. ${notes(s)}`, 'success', 10000)
   return true
 }
