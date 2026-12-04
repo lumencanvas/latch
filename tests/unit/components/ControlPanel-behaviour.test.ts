@@ -1,0 +1,255 @@
+/**
+ * Characterization of ControlPanelView before it is split (refactor 3.5): editing the layout
+ * (drag, resize, keyboard), the hand-built tiles (fader, XY pad, trigger), the scope loop, the
+ * output tiles, and perform mode in the editor. Everything goes through the DOM, so these hold
+ * whichever file owns the code.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { useFlowsStore } from '@/stores/flows'
+import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
+import { useUIStore } from '@/stores/ui'
+import { useRuntimeStore } from '@/stores/runtime'
+import { useControlPanelStore } from '@/stores/controlPanel'
+
+const h = vi.hoisted(() => ({
+  push: vi.fn(),
+  unsub: vi.fn(),
+  detach: vi.fn(),
+  subscribe: vi.fn(),
+  attach: vi.fn(),
+  draw: vi.fn(),
+}))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: h.push }) }))
+vi.mock('@/services/output/surface', () => ({
+  drawOutputSurface: h.draw,
+  peekOutputSurface: () => undefined,
+  subscribeOutputSurface: h.subscribe,
+}))
+vi.mock('@/services/input/pointer', () => ({ attachPointerSurface: h.attach }))
+
+import ControlPanelView from '@/views/ControlPanelView.vue'
+
+vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+
+const def = (id: string, name: string) => ({
+  id, name, version: '1', category: 'inputs', description: '', icon: 'x', platforms: ['web'], inputs: [], outputs: [], controls: [],
+}) as unknown as NodeDefinition
+
+let w: VueWrapper | null = null
+let flows: ReturnType<typeof useFlowsStore>
+
+beforeEach(() => {
+  localStorage.clear()
+  setActivePinia(createPinia())
+  useUIStore()
+  useRuntimeStore()
+  const nodes = useNodesStore()
+  for (const [id, name] of [['slider', 'Slider'], ['trigger', 'Trigger'], ['xy-pad', 'XY Pad'], ['oscilloscope', 'Scope'], ['main-output', 'Main Output']]) {
+    nodes.register(def(id, name))
+  }
+  flows = useFlowsStore()
+  flows.createFlow('Panel')
+  for (const f of Object.values(h)) f.mockReset()
+  h.subscribe.mockReturnValue(h.unsub)
+  h.attach.mockReturnValue(h.detach)
+})
+afterEach(() => { w?.unmount(); w = null; document.body.innerHTML = '' })
+
+async function open(props: Record<string, unknown> = {}) {
+  w = mount(ControlPanelView, { props, attachTo: document.body })
+  await flushPromises()
+  return w
+}
+const layoutOf = (key: string) => useControlPanelStore().tilesIn(flows.activeFlow!.id).find((l) => l.nodeId === key)!
+const pointer = (type: string, init: PointerEventInit) => new PointerEvent(type, { bubbles: true, button: 0, ...init })
+const data = (id: string) => flows.activeFlow!.nodes.find((n) => n.id === id)!.data
+const button = (label: string) => w!.findAll('button').find((b) => b.text().trim() === label)!
+
+describe('editing the layout', () => {
+  it('a tile dragged two cells right lands there, once, on release', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+    await open()
+    expect(layoutOf(s.id)).toMatchObject({ x: 0, y: 0, w: 2, h: 4 })
+    await button('Edit Layout').trigger('click')
+    const tile = w!.get('.control-item').element
+    tile.dispatchEvent(pointer('pointerdown', { clientX: 10, clientY: 10 }))
+    window.dispatchEvent(pointer('pointermove', { clientX: 130, clientY: 10 }))
+    await flushPromises()
+    expect(w!.get('.control-item').classes()).toContain('dragging')
+    expect((tile as HTMLElement).style.left).toBe('120px')
+    expect(layoutOf(s.id).x).toBe(0) // nothing saved mid-drag
+    window.dispatchEvent(pointer('pointerup', {}))
+    await flushPromises()
+    expect(layoutOf(s.id)).toMatchObject({ x: 2, y: 0 })
+    expect(w!.get('.control-item').classes()).not.toContain('dragging')
+  })
+
+  it('the resize handle grows a tile; outside edit mode a tile is not a drag handle', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 })!
+    await open()
+    w!.get('.control-item').element.dispatchEvent(pointer('pointerdown', { clientX: 10, clientY: 10 }))
+    window.dispatchEvent(pointer('pointermove', { clientX: 130, clientY: 130 }))
+    window.dispatchEvent(pointer('pointerup', {}))
+    expect(layoutOf(s.id)).toMatchObject({ x: 0, y: 0 })
+    await button('Edit Layout').trigger('click')
+    w!.get('.resize-handle').element.dispatchEvent(pointer('pointerdown', { clientX: 100, clientY: 200 }))
+    window.dispatchEvent(pointer('pointermove', { clientX: 160, clientY: 260 }))
+    await flushPromises()
+    expect(w!.get('.control-item').classes()).toContain('resizing')
+    window.dispatchEvent(pointer('pointerup', {}))
+    await flushPromises()
+    expect(layoutOf(s.id)).toMatchObject({ w: 3, h: 5 })
+  })
+
+  it('arrows move a focused tile and announce it; Shift+arrows resize it', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 })!
+    await open()
+    await button('Edit Layout').trigger('click')
+    const tile = w!.get('.control-item')
+    expect(tile.attributes('tabindex')).toBe('0')
+    await tile.trigger('keydown', { key: 'ArrowDown' })
+    expect(layoutOf(s.id)).toMatchObject({ x: 0, y: 1 })
+    expect(w!.get('.sr-only[aria-live]').text()).toBe('Slider: column 1, row 2, 2 by 4')
+    await tile.trigger('keydown', { key: 'ArrowRight', shiftKey: true })
+    expect(layoutOf(s.id)).toMatchObject({ w: 3, h: 4 })
+    await button('Done').trigger('click')
+    await tile.trigger('keydown', { key: 'ArrowDown' })
+    expect(layoutOf(s.id).y).toBe(1)
+  })
+
+  it('stops listening on the window when it closes', async () => {
+    await open()
+    const off = vi.spyOn(window, 'removeEventListener')
+    w!.unmount(); w = null
+    expect(off.mock.calls.map((c) => c[0])).toEqual(expect.arrayContaining(['pointermove', 'pointerup', 'pointercancel']))
+    off.mockRestore()
+  })
+})
+
+describe('the hand-built tiles', () => {
+  it('fader: drag up raises the value (150px is the full range); arrows step it; not in edit mode', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.2 })!
+    await open()
+    const track = w!.get('.fader-track')
+    track.element.dispatchEvent(pointer('pointerdown', { clientX: 0, clientY: 100 }))
+    window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 25 }))
+    expect(data(s.id).value).toBeCloseTo(0.7)
+    window.dispatchEvent(pointer('pointerup', {}))
+    window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 0 }))
+    expect(data(s.id).value).toBeCloseTo(0.7)
+    await track.trigger('keydown', { key: 'ArrowUp' })
+    expect(data(s.id).value).toBe(0.71)
+    await track.trigger('keydown', { key: 'End' })
+    expect(data(s.id).value).toBe(1)
+    await button('Edit Layout').trigger('click')
+    track.element.dispatchEvent(pointer('pointerdown', { clientX: 0, clientY: 100 }))
+    window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 200 }))
+    expect(data(s.id).value).toBe(1)
+  })
+
+  it('XY pad: press and drag set x/y from the point; arrows nudge', async () => {
+    const p = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!
+    await open()
+    const pad = w!.get('.control-widget .xy-pad') // the tile itself has the class `xy-pad` too
+    vi.spyOn(pad.element, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} } as DOMRect)
+    pad.element.dispatchEvent(pointer('pointerdown', { clientX: 25, clientY: 25 }))
+    expect([data(p.id).x, data(p.id).y]).toEqual([0.25, 0.75])
+    window.dispatchEvent(pointer('pointermove', { clientX: 50, clientY: 90 }))
+    expect(data(p.id).x).toBe(0.5)
+    expect(data(p.id).y).toBeCloseTo(0.1)
+    window.dispatchEvent(pointer('pointerup', {}))
+    window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 0 }))
+    expect(data(p.id).x).toBe(0.5)
+    await pad.trigger('keydown', { key: 'ArrowRight' })
+    expect(data(p.id).x).toBe(0.51)
+  })
+
+  it('trigger: held while pressed, from the pointer or Space; a key repeat does nothing more', async () => {
+    const t = flows.addNode('trigger', { x: 0, y: 0 }, { value: false })!
+    await open()
+    const btn = w!.get('.trigger-btn')
+    await btn.trigger('pointerdown')
+    expect(data(t.id).value).toBe(true)
+    await btn.trigger('pointerup')
+    expect(data(t.id).value).toBe(false)
+    await btn.trigger('keydown', { key: ' ' })
+    expect(data(t.id).value).toBe(true)
+    await btn.trigger('keyup', { key: ' ' })
+    expect(data(t.id).value).toBe(false)
+    await btn.trigger('keydown', { key: 'Enter', repeat: true })
+    expect(data(t.id).value).toBe(false)
+  })
+})
+
+describe('scopes and outputs', () => {
+  it('the scope loop runs while the flow runs, and stops on Stop and on close', async () => {
+    const raf = vi.fn(() => 7)
+    const caf = vi.fn()
+    vi.stubGlobal('requestAnimationFrame', raf)
+    vi.stubGlobal('cancelAnimationFrame', caf)
+    flows.addNode('oscilloscope', { x: 0, y: 0 })!
+    const rt = useRuntimeStore()
+    rt.status = 'running'
+    await open()
+    expect(raf).toHaveBeenCalledTimes(1)
+    rt.status = 'stopped'
+    await flushPromises()
+    expect(caf).toHaveBeenCalledWith(7)
+    rt.status = 'running'
+    await flushPromises()
+    expect(raf).toHaveBeenCalledTimes(2)
+    caf.mockClear()
+    w!.unmount(); w = null
+    expect(caf).toHaveBeenCalledWith(7)
+    vi.unstubAllGlobals()
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  })
+
+  it('an output tile draws the output surface when it changes and is a pointer surface; closing lets go', async () => {
+    const o = flows.addNode('main-output', { x: 0, y: 0 })!
+    await open()
+    const canvas = w!.get('.output-canvas').element
+    expect(h.subscribe).toHaveBeenCalledWith(o.id, expect.any(Function))
+    expect(h.attach).toHaveBeenCalledWith(canvas, 'control-panel')
+    expect(h.draw).toHaveBeenCalledWith(o.id, canvas)
+    h.draw.mockClear()
+    h.subscribe.mock.calls[0][1]()
+    expect(h.draw).toHaveBeenCalledWith(o.id, canvas)
+    w!.unmount(); w = null
+    expect(h.unsub).toHaveBeenCalled()
+    expect(h.detach).toHaveBeenCalled()
+  })
+})
+
+describe('perform mode in the editor', () => {
+  it('shows the output beside the panel; Escape ends it and goes back to the editor', async () => {
+    const o = flows.addNode('main-output', { x: 0, y: 0 })!
+    const ui = useUIStore()
+    ui.startPerform(o.id)
+    await open()
+    expect(w!.find('.perform-canvas').exists()).toBe(true)
+    expect(w!.find('.control-panel-header').exists()).toBe(false)
+    expect(w!.get('.perform-hint').text()).toContain('Press Escape')
+    expect(h.attach).toHaveBeenCalledWith(w!.get('.perform-canvas').element, 'control-panel')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(ui.performOutputId).toBeNull()
+    expect(ui.viewMode).toBe('editor')
+    expect(h.push).toHaveBeenCalledWith({ name: 'editor' })
+  })
+
+  it('closing the panel any other way ends perform mode and lets go of the output', async () => {
+    const o = flows.addNode('main-output', { x: 0, y: 0 })!
+    const ui = useUIStore()
+    ui.startPerform(o.id)
+    await open()
+    const subscribed = h.subscribe.mock.calls.length
+    expect(subscribed).toBeGreaterThan(0)
+    w!.unmount(); w = null
+    expect(ui.performOutputId).toBeNull()
+    expect(h.unsub.mock.calls.length).toBeGreaterThanOrEqual(subscribed)
+    expect(h.detach).toHaveBeenCalled()
+  })
+})
