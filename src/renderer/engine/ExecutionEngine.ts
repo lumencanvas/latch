@@ -2,7 +2,8 @@ import type { Node, Edge } from '@vue-flow/core'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
-import { createExecutionContext, coerceToPortType, type NodeExecutorFn } from './context'
+import { createExecutionContext, type NodeExecutorFn } from './context'
+import { buildGraphIndex, readNodeInputs } from './graphIndex'
 import { getOverrides } from './overrides'
 import type { ConnectionCapabilityContext } from './connection'
 import { nodeTrust } from '@/services/security/trust'
@@ -127,7 +128,6 @@ export class ExecutionEngine {
   private instanceOutputs: Map<string, Map<string, string>> = new Map()
   /** Each visible instance's expanded nodes, for surfacing an error inside it on the instance. */
   private instanceMembers: Map<string, string[]> = new Map()
-  private edges: Edge[] = []
   private executionOrder: string[] = []
   /** target nodeId -> source nodeIds (incoming adjacency), for dirty-mode change propagation. */
   private sourcesByTarget: Map<string, string[]> = new Map()
@@ -296,127 +296,19 @@ export class ExecutionEngine {
     }
 
     this.nodes = nodes
-    // Rebuild the id->node lookup so executeFrame() can resolve nodes in O(1)
-    // instead of an O(n) Array.find() per node (O(n^2) per frame).
-    this.nodeById = new Map(nodes.map((n) => [n.id, n]))
-    this.edges = edges
-    // Incoming adjacency (target -> sources) for dirty-mode change propagation, and the edges
-    // themselves for reading inputs (a scan of every edge per node made each frame O(nodes × edges)).
-    this.sourcesByTarget = new Map()
-    this.edgesByTarget = new Map()
-    for (const edge of edges) {
-      const into = this.edgesByTarget.get(edge.target)
-      if (into) into.push(edge)
-      else this.edgesByTarget.set(edge.target, [edge])
-    }
-    for (const edge of edges) {
-      const arr = this.sourcesByTarget.get(edge.target)
-      if (arr) arr.push(edge.source)
-      else this.sourcesByTarget.set(edge.target, [edge.source])
-    }
-    this.wiredOutputs = new Map()
-    for (const edge of edges) {
-      if (!edge.sourceHandle) continue
-      const set = this.wiredOutputs.get(edge.source)
-      if (set) set.add(edge.sourceHandle)
-      else this.wiredOutputs.set(edge.source, new Set([edge.sourceHandle]))
-    }
-    this.executionOrder = this.topologicalSort()
+    const index = buildGraphIndex(nodes, edges)
+    this.nodeById = index.nodeById
+    this.edgesByTarget = index.edgesByTarget
+    this.sourcesByTarget = index.sourcesByTarget
+    this.wiredOutputs = index.wiredOutputs
+    this.executionOrder = index.executionOrder
   }
 
-  /**
-   * Perform topological sort to determine execution order
-   * Uses Kahn's algorithm
-   */
-  private topologicalSort(): string[] {
-    // Build adjacency list and in-degree count
-    const inDegree = new Map<string, number>()
-    const adjacency = new Map<string, string[]>()
-
-    // Initialize
-    for (const node of this.nodes) {
-      inDegree.set(node.id, 0)
-      adjacency.set(node.id, [])
-    }
-
-    // Build graph from edges
-    for (const edge of this.edges) {
-      const neighbors = adjacency.get(edge.source) ?? []
-      neighbors.push(edge.target)
-      adjacency.set(edge.source, neighbors)
-
-      const degree = inDegree.get(edge.target) ?? 0
-      inDegree.set(edge.target, degree + 1)
-    }
-
-    // Find all nodes with no incoming edges
-    const queue: string[] = []
-    for (const [nodeId, degree] of inDegree) {
-      if (degree === 0) {
-        queue.push(nodeId)
-      }
-    }
-
-    // Process queue
-    const result: string[] = []
-    while (queue.length > 0) {
-      const nodeId = queue.shift()!
-      result.push(nodeId)
-
-      const neighbors = adjacency.get(nodeId) ?? []
-      for (const neighbor of neighbors) {
-        const degree = (inDegree.get(neighbor) ?? 1) - 1
-        inDegree.set(neighbor, degree)
-        if (degree === 0) {
-          queue.push(neighbor)
-        }
-      }
-    }
-
-    // Check for cycles
-    if (result.length !== this.nodes.length) {
-      console.warn('Graph contains cycles, some nodes will not be executed')
-    }
-
-    return result
-  }
-
-  /**
-   * Get inputs for a node from connected outputs
-   */
+  /** A node's inputs, read from its wires (engine/graphIndex.ts). */
   private getNodeInputs(nodeId: string): Map<string, unknown> {
-    const inputs = new Map<string, unknown>()
-
-    // Resolve the target node's declared input types once, so each value can be
-    // coerced to its port's type at the boundary (the connection matrix promises
-    // number/boolean/string coercion the engine otherwise never performed).
     const targetType = this.nodeById.get(nodeId)?.data?.nodeType as string | undefined
     const targetDef = targetType ? this.nodesStore.getDefinition(targetType) : undefined
-
-    // The edges that target this node (in their original order, so the last wire still wins)
-    for (const edge of this.edgesByTarget.get(nodeId) ?? []) {
-      if (edge.targetHandle && edge.sourceHandle) {
-        const sourceOutputs = this.nodeOutputs.get(edge.source)
-        if (sourceOutputs) {
-          const value = sourceOutputs.get(edge.sourceHandle)
-          if (value !== undefined) {
-            const port = targetDef?.inputs.find((p) => p.id === edge.targetHandle)
-            const coerced = coerceToPortType(value, port?.type)
-            if (port?.multiple) {
-              // A `multiple` input collects every connected wire (e.g. scene-3d
-              // `objects`) instead of the last edge silently winning.
-              const prev = inputs.get(edge.targetHandle) as unknown[] | undefined
-              const items = Array.isArray(coerced) ? coerced : [coerced]
-              inputs.set(edge.targetHandle, prev ? [...prev, ...items] : items)
-            } else {
-              inputs.set(edge.targetHandle, coerced)
-            }
-          }
-        }
-      }
-    }
-
-    return inputs
+    return readNodeInputs(this.edgesByTarget.get(nodeId) ?? [], this.nodeOutputs, targetDef)
   }
 
   /**
