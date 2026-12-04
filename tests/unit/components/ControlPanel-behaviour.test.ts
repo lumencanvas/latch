@@ -183,6 +183,25 @@ describe('the hand-built tiles', () => {
   })
 })
 
+describe('tile classes', () => {
+  it("a tile's class names its node type with a prefix, so a widget's own class can't style the tile", async () => {
+    // `.xy-pad` and `.exposed-control` style the widgets inside; on the tile root they made XY tiles
+    // position: relative (misplaced, stacked in flow) and shrank exposed tiles' padding.
+    useNodesStore().register({ ...def('constant', 'Constant'), controls: [{ id: 'value', type: 'number', label: 'Value', default: 0 }] } as NodeDefinition)
+    const k = flows.addNode('constant', { x: 0, y: 0 }, { value: 1 })!
+    useControlPanelStore().exposeControl(k.id, 'value', 'Value')
+    flows.addNode('xy-pad', { x: 0, y: 0 })
+    await open()
+    const roots = w!.findAll('.control-item').map((t) => t.classes())
+    expect(roots.some((c) => c.includes('tile-xy-pad'))).toBe(true)
+    expect(roots.some((c) => c.includes('tile-exposed-control'))).toBe(true)
+    for (const c of roots) expect(c).not.toEqual(expect.arrayContaining(['xy-pad']))
+    for (const c of roots) expect(c).not.toEqual(expect.arrayContaining(['exposed-control']))
+    expect(w!.findAll('.control-widget .xy-pad')).toHaveLength(1)
+    expect(w!.findAll('.control-widget .exposed-control')).toHaveLength(1)
+  })
+})
+
 describe('scopes and outputs', () => {
   it('the scope loop runs while the flow runs, and stops on Stop and on close', async () => {
     const raf = vi.fn(() => 7)

@@ -537,12 +537,13 @@ onUnmounted(() => {
             aria-live="polite"
           >{{ liveAnnounce }}</span>
 
-          <!-- Control Items - Cardless floating controls -->
+          <!-- Control Items - Cardless floating controls. The node type is a `tile-` class: as a bare
+               class it matched the widgets' own (.xy-pad, .exposed-control) and they styled the tile. -->
           <div
             v-for="{ key, node, nodeType, label, layout, isMonitor, accentColor, control, definition } in controlNodes"
             :key="key"
             class="control-item"
-            :class="[nodeType, {
+            :class="[`tile-${nodeType}`, {
               dragging: dragging?.nodeId === key,
               resizing: resizing?.nodeId === key,
               'edit-mode-item': editMode
