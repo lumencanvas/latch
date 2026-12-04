@@ -87,6 +87,19 @@ let connectionsLoads = 0
 const writing = new Map<string, Promise<unknown>>()
 /** Flows being deleted in this tab: no save may write them meanwhile. */
 const deleting = new Set<string>()
+/**
+ * A copy not yet saved, and the flow whose stored connections it takes (its nodes name them),
+ * until its first save lands: a failed first save mustn't leave it with none.
+ */
+const connectionsOrigin = new Map<string, string>()
+
+/** A flow's stored connections; for a copy not yet saved, its original's; none for a new flow. */
+async function storedConnections(flowId: string): Promise<NonNullable<PersistedFlow['connections']>> {
+  const own = (await flowStorage.getById(flowId))?.connections
+  if (own) return own
+  const origin = connectionsOrigin.get(flowId)
+  return (origin ? (await flowStorage.getById(origin))?.connections : undefined) ?? []
+}
 
 function trackWrite<T>(flowId: string, write: Promise<T>): Promise<T> {
   const all = Promise.allSettled([writing.get(flowId), write])
@@ -273,15 +286,18 @@ export function usePersistence() {
   }
 
   /**
-   * Write a flow's snapshot. Connections that weren't live are the ones stored for `connectionsFrom`
-   * (the flow itself; for a copy, its original), none for a new flow. Nothing is written for a flow
-   * deleted or being deleted meanwhile; returns whether it was written.
+   * Write a flow's snapshot, after any write of it already on its way (so they land in order).
+   * Connections that weren't live are the stored ones (`storedConnections`). Nothing is written for
+   * a flow deleted or being deleted meanwhile; returns whether it was written.
    */
-  function write(persisted: PersistedFlow, connectionsFrom: string = persisted.id): Promise<boolean> {
+  function write(persisted: PersistedFlow): Promise<boolean> {
+    const earlier = writesOf(persisted.id)
     return trackWrite(persisted.id, (async () => {
-      if (persisted.connections === undefined) persisted.connections = (await flowStorage.getById(connectionsFrom))?.connections ?? []
+      await earlier
+      if (persisted.connections === undefined) persisted.connections = await storedConnections(persisted.id)
       if (deleting.has(persisted.id) || !flowsStore.getFlowById(persisted.id)) return false
       await flowStorage.save(persisted)
+      connectionsOrigin.delete(persisted.id)
       return true
     })())
   }
@@ -296,11 +312,14 @@ export function usePersistence() {
 
     isSaving.value = true
 
+    if (opts.connectionsFrom && opts.connectionsFrom !== flowId) connectionsOrigin.set(flowId, opts.connectionsFrom)
     // Clean as of the snapshot: an edit during the write marks it dirty again (and autosave runs).
     const persisted = toPersistedFlow(flow, opts.connectionsFrom)
     flowsStore.markFlowSaved(flowId)
     try {
-      if (!(await write(persisted, opts.connectionsFrom))) return
+      if (!(await write(persisted))) return
+      // Deleted meanwhile (here, or in another tab while this write was on its way): not saved.
+      if (deleting.has(flowId)) return
       announceFlowChange({ kind: 'saved', flowId })
       lastSaveTime.value = new Date()
       noteSaved()
@@ -373,8 +392,21 @@ export function usePersistence() {
         uiStore.notify(`"${local.name}" was deleted in another tab. It stays here because it has unsaved changes; saving keeps it.`, 'warning')
         return
       }
+      // A write of it from this tab, already on its way, may land after the other tab's delete and
+      // bring it back: let it land (unannounced), then delete it again.
+      deleting.add(local.id)
+      try {
+        await writesOf(local.id)
+        // A later change to it (another tab saved it again) arrived meanwhile: that one wins.
+        if (changeSeq.get(change.flowId) !== seq) return
+        await flowStorage.delete(local.id)
+      } finally {
+        deleting.delete(local.id)
+      }
+      if (changeSeq.get(change.flowId) !== seq || !flowsStore.getFlowById(local.id)) return
       const wasActive = flowsStore.activeFlowId === local.id
       flowsStore.deleteFlow(local.id)
+      connectionsOrigin.delete(local.id)
       void forgetFlowValues(local.id) // this tab's copies of its Store values
       if (wasActive && flowsStore.openFlows.length) flowsStore.setActiveFlow(flowsStore.openFlows[0].id)
       return
@@ -527,10 +559,10 @@ export function usePersistence() {
         if (newFlowId && newFlowId !== oldFlowId) {
           const load = ++connectionsLoads
           await writesOf(newFlowId)
-          const persisted = await flowStorage.getById(newFlowId)
+          const stored = await storedConnections(newFlowId)
           if (load !== connectionsLoads || flowsStore.activeFlowId !== newFlowId) return
           // The flow has none (a new flow): clear the previous flow's.
-          useConnectionsStore().replaceConnections(persisted?.connections ?? [])
+          useConnectionsStore().replaceConnections(stored)
           liveConnectionsOf = newFlowId
         }
       }

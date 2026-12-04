@@ -13,17 +13,24 @@ type Row = { id: string; name: string; connections?: unknown[] } & Record<string
 const io = vi.hoisted(() => {
   const db = new Map<string, Row>()
   const held = { get: new Set<string>(), save: new Set<string>(), del: new Set<string>() }
+  /** Flows whose next save fails (as a full disk would). */
+  const failSave = new Set<string>()
   const waiting: Array<{ kind: keyof typeof held; id: string; go: () => void }> = []
   const gate = (kind: keyof typeof held, id: string) =>
     held[kind].has(id) ? new Promise<void>((go) => waiting.push({ kind, id, go })) : Promise.resolve()
   const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
-  return { db, held, waiting, gate, clone }
+  return { db, held, failSave, waiting, gate, clone }
 })
 vi.mock('@/services/database', () => ({
   flowStorage: {
     getAll: async () => [...io.db.values()].map(io.clone),
     getById: async (id: string) => { await io.gate('get', id); return io.db.has(id) ? io.clone(io.db.get(id)) : undefined },
-    save: async (flow: Row) => { const row = io.clone(flow); await io.gate('save', flow.id); io.db.set(flow.id, row) },
+    save: async (flow: Row) => {
+      const row = io.clone(flow)
+      await io.gate('save', flow.id)
+      if (io.failSave.delete(flow.id)) throw new Error('QuotaExceededError')
+      io.db.set(flow.id, row)
+    },
     delete: async (id: string) => { await io.gate('del', id); io.db.delete(id) },
   },
   settingsStorage: { get: async () => undefined, save: async () => {}, getDefaults: () => ({}) },
@@ -60,6 +67,7 @@ let persistence: ReturnType<typeof usePersistence>
 beforeEach(async () => {
   io.db.clear()
   for (const s of Object.values(io.held)) s.clear()
+  io.failSave.clear()
   io.waiting.length = 0
   conns.list = []
   __resetCrossTabForTest()
@@ -106,6 +114,31 @@ describe("each flow keeps its own connections, whichever is open", () => {
       flows.setActiveFlow('A')
       await settle()
     }
+  })
+
+  it("a copy whose first save fails still gets its original's on the next (review)", async () => {
+    const copy = flows.duplicateFlow('B')!
+    io.failSave.add(copy.id)
+    flows.setActiveFlow(copy.id)
+    await persistence.saveFlow(copy.id, { connectionsFrom: 'B' })
+    await settle()
+    expect(io.db.has(copy.id)).toBe(false)
+    expect(conns.list).toEqual([broker('b')]) // shown while it's open
+    await persistence.saveFlow(copy.id)
+    expect(io.db.get(copy.id)!.connections).toEqual([broker('b')])
+  })
+
+  it("a copy's second save, started before the first lands, lands after it with the same (review)", async () => {
+    const copy = flows.duplicateFlow('B')!
+    io.held.save.add(copy.id)
+    const first = persistence.saveFlow(copy.id, { connectionsFrom: 'B' })
+    await settle()
+    flows.renameFlow(copy.id, 'Copy, renamed')
+    const second = persistence.saveFlow(copy.id)
+    await settle()
+    await release('save', copy.id)
+    await Promise.all([first, second])
+    expect(io.db.get(copy.id)).toMatchObject({ name: 'Copy, renamed', connections: [broker('b')] })
   })
 
   it('autosave of a flow changed in the background', async () => {
@@ -164,6 +197,27 @@ describe("another tab's save arriving while this tab is saving the same flow", (
 })
 
 describe('deleting a flow while a save of it is on its way', () => {
+  it("another tab's delete waits for this tab's write, and the flow stays deleted (review)", async () => {
+    const channel = new BroadcastChannel('latch-flows')
+    const heard: Array<{ kind: string; flowId: string }> = []
+    channel.onmessage = (e) => heard.push(e.data)
+    io.held.save.add('B')
+    flows.renameFlow('B', 'Show B, edited here')
+    flows.getFlowById('B')!.dirty = false // saved as of the snapshot, as saveFlow marks it
+    const saving = persistence.saveFlow('B')
+    await settle()
+    io.db.delete('B') // the other tab deletes it, and says so
+    channel.postMessage({ kind: 'deleted', flowId: 'B' })
+    await new Promise((r) => setTimeout(r, 30))
+    await release('save', 'B')
+    await saving
+    await new Promise((r) => setTimeout(r, 30))
+    channel.close()
+    expect(io.db.has('B')).toBe(false)
+    expect(flows.getFlowById('B')).toBeUndefined()
+    expect(heard.filter((m) => m.flowId === 'B' && m.kind === 'saved')).toEqual([])
+  })
+
   it('a save already writing lands first; the delete still wins', async () => {
     io.held.save.add('B')
     flows.renameFlow('B', 'Show B, edited')
