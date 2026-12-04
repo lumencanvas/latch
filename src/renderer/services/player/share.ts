@@ -11,6 +11,7 @@ import { isElectron } from '@/utils/platform'
 import { PLAYER_PATH } from '@/player/route'
 import { encodePayload, LONG_LINK_CHARS, MAX_LINK_CHARS } from './payload'
 import { scrubDocTextSecrets, type SecretDoc } from '@/utils/secretControls'
+import { downloadText, fileSlug } from '@/utils/download'
 import { codeKeyOf, isCodeNodeType } from '@/services/security/flowTrust'
 
 /** Where links made in the desktop app (or anywhere not served over http) point. */
@@ -154,16 +155,7 @@ export function exportPlayerFile(flowId: string): boolean {
     ui.notify(TOO_LONG, 'error', 10000)
     return false
   }
-  const blob = new Blob([launcherHtml(s.name, s.url)], { type: 'text/html' })
-  const href = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = href
-  a.download = `${s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'flow'}.html`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  // Give the download time to start before the URL goes (as recordings do).
-  setTimeout(() => URL.revokeObjectURL(href), 60_000)
+  downloadText(launcherHtml(s.name, s.url), `${fileSlug(s.name)}.html`, 'text/html')
   ui.notify(`Player file saved: open it to play, or send it. ${notes(s)}`, 'success', 10000)
   return true
 }

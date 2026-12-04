@@ -8,6 +8,7 @@
 import * as Tone from 'tone'
 import { pickMime, record } from '@hackbuild/media'
 import { audioManager } from '@/services/audio/AudioManager'
+import { downloadBlob } from '@/utils/download'
 
 /** Audio-only MIME types, best first. */
 export const AUDIO_TYPES = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm']
@@ -138,17 +139,7 @@ export function fileNameFor(template: string, ext: string, d = new Date()): stri
 }
 
 /** Save a finished file through the browser's download. Replaceable for tests and checks. */
-export let saveFile = (blob: Blob, name: string): void => {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  // Give the download time to start before the URL goes.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
-}
+export let saveFile = (blob: Blob, name: string): void => downloadBlob(blob, name)
 
 /** Test and browser-check seam: replace how files are saved. Returns a restore function. */
 export function setSaveFile(fn: (blob: Blob, name: string) => void): () => void {

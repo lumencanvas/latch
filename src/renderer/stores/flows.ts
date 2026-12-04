@@ -17,6 +17,7 @@ import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
 import { freshNodeIds, renameListedNodeIds, renewNodeIds } from '@/utils/renewNodeIds'
 import type { NodePreset, Scene } from '@/utils/presets'
+import { downloadText, fileSlug } from '@/utils/download'
 import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType, needsTrustPrompt, requestImportTrust, summarizeFlowTrust } from '@/services/security/flowTrust'
 
 /**
@@ -766,17 +767,7 @@ export const useFlowsStore = defineStore('flows', {
     exportFlowFile(flowId: string, opts: ExportOptions = {}): void {
       const flow = this.flows.find((f) => f.id === flowId)
       if (!flow) return
-      const blob = new Blob([this.exportFlow(flowId, opts)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      const slug = flow.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'flow'
-      a.download = `${slug}.latch.json`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      // Give the download time to start before the URL goes (as recordings do).
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      downloadText(this.exportFlow(flowId, opts), `${fileSlug(flow.name)}.latch.json`, 'application/json')
     },
 
     /**
@@ -1890,17 +1881,7 @@ export const useFlowsStore = defineStore('flows', {
         activeFlowId: this.activeFlowId ?? undefined,
         exportedFlows: docs,
       })
-      const blob = new Blob([json], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `latch-project-${new Date().toISOString().split('T')[0]}.json`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      // Give the download time to start before the URL goes (as recordings do).
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      downloadText(json, `latch-project-${new Date().toISOString().split('T')[0]}.json`, 'application/json')
 
       console.log(`[Flows] Exported ${this.flows.length} flows`)
     },
