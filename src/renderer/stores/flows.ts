@@ -6,64 +6,25 @@ import type { Raw } from 'vue'
 import { isCustomNodeTypeId } from '@/registry/nodeTypeIds'
 import { useHistoryStore } from './history'
 import { useNodesStore } from './nodes'
-import * as fileFormat from '@/services/fileFormat'
 import type { ControlBinding } from '@/services/input/bindings'
 import type { Motion } from '@/services/input/recordMotion'
-import { leaveOutDocSecrets, listDocSecrets, type DocSecret } from '@/utils/secretControls'
+import type { DocSecret } from '@/utils/secretControls'
 import { nodeInitialData } from '@/services/nodeMigrations'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
-import { freshNodeIds, renameListedNodeIds, renewNodeIds } from '@/utils/renewNodeIds'
+import { renameListedNodeIds } from '@/utils/renewNodeIds'
 import type { NodePreset, Scene } from '@/utils/presets'
-import { downloadText, fileSlug } from '@/utils/download'
-import { flowStateToDoc, docToFlowState, unimportable, resolveVueFlowType } from '@/services/flowDoc'
+import { resolveVueFlowType } from '@/services/flowDoc'
 // Persistence loads stored nodes through this; it lives with the file conversion now.
 export { migrateStoredNode } from '@/services/flowDoc'
 import * as subflowOps from './flows/subflowOps'
 // Exported from this module before the subflow edits moved out; still reachable here.
 export { syncSubflowPorts } from './flows/subflowOps'
-import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType, needsTrustPrompt, requestImportTrust, summarizeFlowTrust } from '@/services/security/flowTrust'
-
-/** Structured result of an import (back-compat superset of the old shape). */
-export interface ImportReport {
-  success: boolean
-  message: string
-  count: number
-  /** Nodes upgraded by a `migrate()` during load. */
-  migrated?: number
-  /** Unknown-type nodes kept as placeholders (preserving data + wires). */
-  unknownNodes?: number
-  /** Dangling edges dropped (an endpoint did not resolve). */
-  droppedEdges?: number
-  /** Non-fatal structural problems surfaced during a best-effort import. */
-  warnings?: string[]
-  /** Ids of the flows this import added (so a caller can open/activate them). */
-  flowIds?: string[]
-  /** Code (Function/Expression) nodes imported with their code disabled. */
-  disabledCode?: number
-}
-
-/**
- * What an import does with code-bearing (Function/Expression) nodes:
- * `disable` stamps them `_codeDisabled` so their executor refuses to run the source;
- * `trust` imports them live. Defaults to `disable` — an import is external input.
- */
-export type ImportCodePolicy = 'trust' | 'disable'
-
-/** Stamp every code node in the flows as disabled (the "open with code disabled" choice). */
-function disableCodeNodes(flows: FlowState[]): number {
-  let n = 0
-  for (const flow of flows) {
-    for (const node of flow.nodes) {
-      const type = (node.data as Record<string, unknown> | undefined)?.nodeType
-      if (typeof type === 'string' && isCodeNodeType(type)) {
-        node.data = { ...node.data, [CODE_DISABLED_KEY]: true }
-        n++
-      }
-    }
-  }
-  return n
-}
+import { CODE_DISABLED_KEY, codeKeyOf } from '@/services/security/flowTrust'
+import * as flowIO from '@/services/flowImportExport'
+import type { ExportOptions, ImportCodePolicy, ImportReport } from '@/services/flowImportExport'
+// Their home before the move; callers import them from here.
+export type { ExportOptions, ImportCodePolicy, ImportReport } from '@/services/flowImportExport'
 
 /**
  * Write control values into a node of `flow` (the one write path for node data). A user who EDITS a
@@ -105,22 +66,6 @@ export interface SubflowPort {
   name: string
   type: string // 'number', 'string', 'any', 'texture', 'audio', etc.
   nodeId: string // ID of the SubflowInput/SubflowOutput node inside the subflow
-}
-
-/**
- * Export choices: `secrets: 'remove'` leaves passwords, tokens and keys out of the copy (fields
- * empty, credentials cut out of text); `{ keep }` leaves out all but those values (keys from
- * `secretsInExport`); `'keep'` (the default) writes them all.
- */
-export interface ExportOptions {
-  secrets?: 'keep' | 'remove' | { keep: ReadonlySet<string> }
-}
-
-/** Leave secrets out of export documents (copies, not the flow) as `secrets` says. */
-function leaveOutSecrets(docs: fileFormat.LatchFlowDoc[], secrets: ExportOptions['secrets']): void {
-  if (!secrets || secrets === 'keep') return
-  const getDef = useNodesStore().getDefinition
-  for (const d of docs) leaveOutDocSecrets(d, getDef, codeKeyOf, secrets === 'remove' ? undefined : secrets.keep)
 }
 
 export interface FlowState {
@@ -167,28 +112,6 @@ export interface FlowState {
 export interface FlowControlPanel {
   exposed: ExposedControl[]
   layout: ControlLayout[]
-}
-
-/**
- * An imported flow's nodes keep their ids unless one is already open (or appears twice in the
- * import): then every imported node gets a new one (renewNodeIds), so a copy shares no Control
- * Panel, scenes, bindings, motions or running state with the original (audit 2026-12-03 #16).
- */
-function renewCollidingNodeIds(imported: FlowState[], open: readonly FlowState[]): void {
-  const seen = new Set(open.flatMap((f) => f.nodes.map((n) => n.id)))
-  let collides = false
-  for (const f of imported) {
-    for (const n of f.nodes) {
-      if (seen.has(n.id)) collides = true
-      seen.add(n.id)
-    }
-  }
-  if (!collides) return
-  // Each flow its own new ids (a file could hold one id in two flows); Watch lists see them all.
-  const maps = imported.map(freshNodeIds)
-  const named = new Map<string, string>()
-  for (const m of maps) for (const [from, to] of m) if (!named.has(from)) named.set(from, to)
-  imported.forEach((f, i) => renewNodeIds(f, maps[i], named))
 }
 
 interface FlowsStoreState {
@@ -388,7 +311,7 @@ export const useFlowsStore = defineStore('flows', {
     exportFlowFile(flowId: string, opts: ExportOptions = {}): void {
       const flow = this.flows.find((f) => f.id === flowId)
       if (!flow) return
-      downloadText(this.exportFlow(flowId, opts), `${fileSlug(flow.name)}.latch.json`, 'application/json')
+      flowIO.downloadFlowFile(flow.name, this.exportFlow(flowId, opts))
     },
 
     /**
@@ -796,28 +719,14 @@ export const useFlowsStore = defineStore('flows', {
       }
     },
 
-    // Serialization — writes the `.latch` v2 format (FILE_FORMAT_SPEC). Legacy
-    // v1.0 / v1.0.0 files remain readable via migrateToExport on import.
     /**
-     * One flow as a file. A flow that uses subflows is written with them (every subflow it reaches,
-     * nested ones too) as a multi-flow file, so it runs where it's opened; any other flow is a
-     * single document, as before.
+     * One flow as a file (`.latch` v2), with every subflow it runs; the active flow when no id is
+     * given; '{}' for a flow that isn't there.
      */
     exportFlow(flowId?: string, opts: ExportOptions = {}): string {
       const flow = flowId ? this.flows.find((f) => f.id === flowId) : this.activeFlow
       if (!flow) return '{}'
-      const getDef = useNodesStore().getDefinition
-      const subflows = this.subflowsUsedBy(flow)
-      const docs = [flow, ...subflows].map((f) => flowStateToDoc(f, getDef))
-      // Left out: blank, so whoever opens it types their own (the docs are copies, not the flow).
-      leaveOutSecrets(docs, opts.secrets)
-      if (!subflows.length) return fileFormat.serializeDocument(docs[0])
-      return fileFormat.serializeExport({
-        format: fileFormat.FORMAT,
-        formatVersion: fileFormat.FORMAT_VERSION,
-        activeFlowId: flow.id,
-        exportedFlows: docs,
-      })
+      return flowIO.exportFlowJson(flow, this.flows, useNodesStore().getDefinition, opts)
     },
 
     /**
@@ -825,58 +734,17 @@ export const useFlowsStore = defineStore('flows', {
      * this flow, with its subflows, or of every flow (`null`) would carry.
      */
     secretsInExport(flowId: string | null): DocSecret[] {
-      const getDef = useNodesStore().getDefinition
       const flow = flowId ? this.flows.find((f) => f.id === flowId) : undefined
       if (flowId && !flow) return []
-      const all = flow ? [flow, ...this.subflowsUsedBy(flow)] : this.flows
-      return all.flatMap((f) => listDocSecrets(flowStateToDoc(f, getDef), getDef, codeKeyOf))
+      return flowIO.secretsInFlows(flow ? [flow, ...this.subflowsUsedBy(flow)] : this.flows, useNodesStore().getDefinition)
     },
 
     /** The subflows a flow runs, nested ones included (each once; never the flow itself). */
     subflowsUsedBy(flow: FlowState): FlowState[] {
-      const found = new Map<string, FlowState>()
-      const visit = (f: FlowState) => {
-        for (const n of f.nodes) {
-          const id = hostsSubflow(n.data?.nodeType) ? n.data?.subflowId : undefined
-          if (typeof id !== 'string' || id === flow.id || found.has(id)) continue
-          const sub = this.flows.find((x) => x.id === id && x.isSubflow)
-          if (!sub) continue
-          found.set(id, sub)
-          visit(sub)
-        }
-      }
-      visit(flow)
-      return [...found.values()]
+      return flowIO.subflowsUsedBy(flow, this.flows)
     },
-
     importFlow(json: string, options: { codePolicy?: ImportCodePolicy } = {}): FlowState | null {
-      try {
-        const raw = JSON.parse(json)
-        if (!fileFormat.looksLikeLatchFile(raw)) {
-          console.error('Failed to import flow: not a LATCH flow file')
-          return null
-        }
-        const exported = fileFormat.migrateToExport(raw)
-        const doc = exported.exportedFlows[0]
-        if (!doc) return null
-        const getDef = useNodesStore().getDefinition
-        const broken = unimportable(doc, getDef)
-        if (broken) {
-          console.error(`Failed to import flow: ${broken}`)
-          return null
-        }
-        const { flow } = docToFlowState(doc, getDef)
-        if ((options.codePolicy ?? 'disable') === 'disable') disableCodeNodes([flow])
-        flow.id = nanoid() // single-flow import always gets a fresh id
-        renewCollidingNodeIds([flow], this.flows)
-        flow.dirty = true
-        this.flows.push(flow)
-        this.activeFlowId = flow.id
-        return flow
-      } catch (e) {
-        console.error('Failed to import flow:', e)
-        return null
-      }
+      return flowIO.importFlowInto(this, json, useNodesStore().getDefinition, options)
     },
 
     // =========================================================================
@@ -944,16 +812,7 @@ export const useFlowsStore = defineStore('flows', {
      * Export all flows to a JSON file and trigger download
      */
     exportAllFlows(opts: ExportOptions = {}): void {
-      const getDef = useNodesStore().getDefinition
-      const docs = this.flows.map((flow) => flowStateToDoc(flow, getDef))
-      leaveOutSecrets(docs, opts.secrets)
-      const json = fileFormat.serializeExport({
-        format: fileFormat.FORMAT,
-        formatVersion: fileFormat.FORMAT_VERSION,
-        activeFlowId: this.activeFlowId ?? undefined,
-        exportedFlows: docs,
-      })
-      downloadText(json, `latch-project-${new Date().toISOString().split('T')[0]}.json`, 'application/json')
+      flowIO.downloadLibraryFile(flowIO.exportLibraryJson(this.flows, this.activeFlowId, useNodesStore().getDefinition, opts))
 
       console.log(`[Flows] Exported ${this.flows.length} flows`)
     },
@@ -965,129 +824,27 @@ export const useFlowsStore = defineStore('flows', {
       jsonString: string,
       options: { replace?: boolean; codePolicy?: ImportCodePolicy } = {}
     ): ImportReport {
-      try {
-        const raw = JSON.parse(jsonString)
-        if (!fileFormat.looksLikeLatchFile(raw)) {
-          return { success: false, message: 'Invalid file: not a LATCH flow', count: 0 }
-        }
-        const exported = fileFormat.migrateToExport(raw)
-        if (exported.exportedFlows.length === 0) {
-          return { success: false, message: 'Invalid file: no flows found', count: 0 }
-        }
-
-        const getDef = useNodesStore().getDefinition
-        for (const doc of exported.exportedFlows) {
-          const broken = unimportable(doc, getDef)
-          if (broken) return { success: false, message: `Can't import this file: ${broken}`, count: 0 }
-        }
-        const results = exported.exportedFlows.map((doc) => docToFlowState(doc, getDef))
-        const importedFlows = results.map((r) => r.flow)
-        const disabledCode =
-          (options.codePolicy ?? 'disable') === 'disable' ? disableCodeNodes(importedFlows) : 0
-
-        // Dirty until written: Save and autosave write only flows with unsaved changes.
-        for (const f of importedFlows) { f.open = true; f.dirty = true }
-        if (options.replace) {
-          this.flows = importedFlows
-        } else {
-          // Merge: add imported flows, re-id duplicates.
-          renewCollidingNodeIds(importedFlows, this.flows)
-          const open = new Set(this.flows.map((f) => f.id))
-          const taken = new Set(open)
-          const newId = new Map<string, string>()
-          for (const flow of importedFlows) {
-            if (taken.has(flow.id)) {
-              const id = nanoid()
-              // What the file means by an id it shares with an open flow is its own copy. An id the
-              // file holds twice keeps meaning its first flow, so only the first clash is recorded.
-              if (open.has(flow.id) && !newId.has(flow.id)) newId.set(flow.id, id)
-              flow.id = id
-              flow.name = `${flow.name} (imported)`
-            }
-            taken.add(flow.id)
-            this.flows.push(flow)
-          }
-          if (exported.activeFlowId && newId.has(exported.activeFlowId)) exported.activeFlowId = newId.get(exported.activeFlowId)!
-          // Subflow nodes in the file run the file's subflows, under their new ids.
-          if (newId.size) {
-            for (const flow of importedFlows) {
-              for (const n of flow.nodes) {
-                const id = hostsSubflow(n.data?.nodeType) ? newId.get(n.data?.subflowId as string) : undefined
-                if (id) n.data = { ...n.data, subflowId: id }
-              }
-            }
-          }
-        }
-
-        // Set active flow if specified and present.
-        if (exported.activeFlowId && this.flows.some((f) => f.id === exported.activeFlowId)) {
-          this.activeFlowId = exported.activeFlowId
-        } else if (this.flows.length > 0 && !this.activeFlowId) {
-          this.activeFlowId = this.flows[0].id
-        }
-
-        const totals = results.reduce(
-          (a, r) => ({ migrated: a.migrated + r.migrated, unknown: a.unknown + r.unknownNodes, dropped: a.dropped + r.droppedEdges }),
-          { migrated: 0, unknown: 0, dropped: 0 }
-        )
-        const warnings = results.flatMap((r) => r.errors)
-        const nodeCount = importedFlows.reduce((a, f) => a + f.nodes.length, 0)
-        const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-        const parts = [`Imported ${plural(importedFlows.length, 'flow')} (${plural(nodeCount, 'node')})`]
-        if (totals.migrated) parts.push(`migrated ${plural(totals.migrated, 'node')}`)
-        if (totals.unknown) parts.push(`${plural(totals.unknown, 'unknown node')} kept as ${totals.unknown === 1 ? 'a placeholder' : 'placeholders'}`)
-        if (totals.dropped) parts.push(`dropped ${plural(totals.dropped, 'dangling edge')}`)
-        if (disabledCode) parts.push(`${plural(disabledCode, 'code node')} disabled until you enable ${disabledCode === 1 ? 'it' : 'them'}`)
-        if (warnings.length) parts.push(`${plural(warnings.length, 'warning')}`)
-
-        console.log(`[Flows] ${parts.join(', ')}`)
-        if (warnings.length) console.warn('[Flows] Import warnings:', warnings)
-        return {
-          success: true,
-          message: parts.join(', '),
-          count: importedFlows.length,
-          flowIds: importedFlows.map((f) => f.id),
-          migrated: totals.migrated,
-          unknownNodes: totals.unknown,
-          droppedEdges: totals.dropped,
-          ...(disabledCode ? { disabledCode } : {}),
-          ...(warnings.length ? { warnings } : {}),
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
-        console.error('[Flows] Import failed:', message)
-        return { success: false, message: `Import failed: ${message}`, count: 0 }
-      }
+      return flowIO.importFlowsInto(this, jsonString, useNodesStore().getDefinition, options)
     },
 
     /**
      * Load sample flow from public folder
      */
     async loadSampleFlow(): Promise<boolean> {
-      try {
-        const response = await fetch('./sample-flow.json')
-        if (!response.ok) {
-          console.warn('[Flows] Sample flow not found')
-          return false
+      const text = await flowIO.fetchSampleFlow()
+      if (text === null) return false
+      // The bundled sample is first-party (shipped with the app), not external input.
+      const result = this.importFlows(text, { replace: true, codePolicy: 'trust' })
+
+      if (result.success) {
+        console.log('[Flows] Loaded sample flow')
+        for (const flow of this.flows) {
+          flow.dirty = true
         }
-
-        const text = await response.text()
-        // The bundled sample is first-party (shipped with the app), not external input.
-        const result = this.importFlows(text, { replace: true, codePolicy: 'trust' })
-
-        if (result.success) {
-          console.log('[Flows] Loaded sample flow')
-          for (const flow of this.flows) {
-            flow.dirty = true
-          }
-          return true
-        }
-
-        return false
-      } catch (error) {
-        console.warn('[Flows] Failed to load sample flow:', error)
-        return false
+        return true
       }
+
+      return false
     },
 
     /**
@@ -1095,34 +852,12 @@ export const useFlowsStore = defineStore('flows', {
      * Only loads if this is the first visit (checks localStorage)
      */
     async loadSampleFlowIfFirstVisit(): Promise<boolean> {
-      const FIRST_VISIT_KEY = 'latch_has_visited'
-
-      if (localStorage.getItem(FIRST_VISIT_KEY)) {
-        return false
-      }
-
-      const loaded = await this.loadSampleFlow()
-      if (loaded) {
-        localStorage.setItem(FIRST_VISIT_KEY, 'true')
-        console.log('[Flows] Loaded sample flow for first-time user')
-      }
-      return loaded
+      return flowIO.onFirstVisit(() => this.loadSampleFlow())
     },
 
     /** Why this flow JSON can't be imported (a structural problem validation finds), or null. */
     whyNotImportable(jsonString: string): string | null {
-      try {
-        const raw = JSON.parse(jsonString)
-        if (!fileFormat.looksLikeLatchFile(raw)) return null // importFlows reports that itself
-        const getDef = useNodesStore().getDefinition
-        for (const doc of fileFormat.migrateToExport(raw).exportedFlows) {
-          const broken = unimportable(doc, getDef)
-          if (broken) return broken
-        }
-      } catch {
-        return null
-      }
-      return null
+      return flowIO.whyNotImportable(jsonString, useNodesStore().getDefinition)
     },
 
     /**
@@ -1135,25 +870,8 @@ export const useFlowsStore = defineStore('flows', {
       jsonString: string,
       options: { replace?: boolean } = {}
     ): Promise<ImportReport> {
-      // A file that can't be imported is refused before anyone is asked to trust it.
-      const problem = this.whyNotImportable(jsonString)
-      if (problem) return { success: false, message: `Can't import this file: ${problem}`, count: 0 }
-      let docs: fileFormat.LatchFlowDoc[] = []
-      try {
-        const raw = JSON.parse(jsonString)
-        if (fileFormat.looksLikeLatchFile(raw)) docs = fileFormat.migrateToExport(raw).exportedFlows
-      } catch {
-        // Malformed input: fall through — importFlows produces the proper error report.
-      }
-      const summary = summarizeFlowTrust(docs, useNodesStore().getDefinition)
-      // Fail closed: with no prompt shown the policy is still 'disable' — a no-op when the file
-      // truly has no code nodes, and a backstop for anything the summary failed to see.
-      let codePolicy: ImportCodePolicy = 'disable'
-      if (needsTrustPrompt(summary)) {
-        const decision = await requestImportTrust(summary)
-        if (decision === 'cancel') return { success: false, message: 'Import cancelled', count: 0 }
-        codePolicy = decision
-      }
+      const codePolicy = await flowIO.importCodePolicy(jsonString, useNodesStore().getDefinition)
+      if (typeof codePolicy !== 'string') return codePolicy // refused, or cancelled
       return this.importFlows(jsonString, { ...options, codePolicy })
     },
 
@@ -1180,33 +898,7 @@ export const useFlowsStore = defineStore('flows', {
      * Trigger file picker for import
      */
     async promptImport(options: { replace?: boolean } = {}): Promise<ImportReport> {
-      return new Promise((resolve) => {
-        const input = document.createElement('input')
-        input.type = 'file'
-        input.accept = '.json'
-
-        input.onchange = async (e) => {
-          const file = (e.target as HTMLInputElement).files?.[0]
-          if (!file) {
-            resolve({ success: false, message: 'No file selected', count: 0 })
-            return
-          }
-
-          try {
-            const text = await file.text()
-            resolve(await this.importFlowsWithTrustPrompt(text, options))
-          } catch (error) {
-            const message = error instanceof Error ? error.message : 'Unknown error'
-            resolve({ success: false, message: `Failed to read file: ${message}`, count: 0 })
-          }
-        }
-
-        input.oncancel = () => {
-          resolve({ success: false, message: 'Import cancelled', count: 0 })
-        }
-
-        input.click()
-      })
+      return flowIO.pickFlowFile((text) => this.importFlowsWithTrustPrompt(text, options))
     },
   },
 })
