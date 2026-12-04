@@ -370,6 +370,7 @@ export function usePersistence() {
       // Out of memory before its Store values are forgotten, so its nodes can't write them back
       // meanwhile (callers' own deleteFlow after this is then a no-op).
       flowsStore.deleteFlow(flowId)
+      connectionsOrigin.delete(flowId)
     } finally {
       deleting.delete(flowId)
     }
@@ -388,22 +389,13 @@ export function usePersistence() {
       deletedHere.delete(change.flowId)
       const local = flowsStore.getFlowById(change.flowId)
       if (!local) return
-      if (local.dirty) {
+      // Edits still being written count as unsaved: the write lands after the other tab's delete and
+      // keeps them, as saving would. Only memory is touched here: the stored row is the other tab's
+      // business (deleting it again could delete a third tab's save of it).
+      if (local.dirty || writing.has(local.id)) {
         uiStore.notify(`"${local.name}" was deleted in another tab. It stays here because it has unsaved changes; saving keeps it.`, 'warning')
         return
       }
-      // A write of it from this tab, already on its way, may land after the other tab's delete and
-      // bring it back: let it land (unannounced), then delete it again.
-      deleting.add(local.id)
-      try {
-        await writesOf(local.id)
-        // A later change to it (another tab saved it again) arrived meanwhile: that one wins.
-        if (changeSeq.get(change.flowId) !== seq) return
-        await flowStorage.delete(local.id)
-      } finally {
-        deleting.delete(local.id)
-      }
-      if (changeSeq.get(change.flowId) !== seq || !flowsStore.getFlowById(local.id)) return
       const wasActive = flowsStore.activeFlowId === local.id
       flowsStore.deleteFlow(local.id)
       connectionsOrigin.delete(local.id)

@@ -197,25 +197,34 @@ describe("another tab's save arriving while this tab is saving the same flow", (
 })
 
 describe('deleting a flow while a save of it is on its way', () => {
-  it("another tab's delete waits for this tab's write, and the flow stays deleted (review)", async () => {
+  it("another tab's delete while this tab is writing the flow keeps it here, and stored (third review)", async () => {
     const channel = new BroadcastChannel('latch-flows')
-    const heard: Array<{ kind: string; flowId: string }> = []
-    channel.onmessage = (e) => heard.push(e.data)
     io.held.save.add('B')
     flows.renameFlow('B', 'Show B, edited here')
-    flows.getFlowById('B')!.dirty = false // saved as of the snapshot, as saveFlow marks it
-    const saving = persistence.saveFlow('B')
+    const saving = persistence.saveFlow('B') // marks it clean as it starts writing
     await settle()
+    expect(flows.getFlowById('B')!.dirty).toBe(false)
     io.db.delete('B') // the other tab deletes it, and says so
     channel.postMessage({ kind: 'deleted', flowId: 'B' })
     await new Promise((r) => setTimeout(r, 30))
+    expect(flows.getFlowById('B')?.name).toBe('Show B, edited here') // the edit isn't thrown away
+    flows.renameFlow('B', 'Show B, edited again') // and editing on is fine
     await release('save', 'B')
     await saving
     await new Promise((r) => setTimeout(r, 30))
     channel.close()
-    expect(io.db.has('B')).toBe(false)
+    expect(io.db.get('B')?.name).toBe('Show B, edited here')
+    expect(flows.getFlowById('B')?.name).toBe('Show B, edited again')
+  })
+
+  it("another tab's delete of a saved flow leaves the stored row to the tabs (a third tab may have saved it)", async () => {
+    const channel = new BroadcastChannel('latch-flows')
+    io.db.set('B', row('B', 'Show B, saved by a third tab'))
+    channel.postMessage({ kind: 'deleted', flowId: 'B' })
+    await new Promise((r) => setTimeout(r, 30))
+    channel.close()
     expect(flows.getFlowById('B')).toBeUndefined()
-    expect(heard.filter((m) => m.flowId === 'B' && m.kind === 'saved')).toEqual([])
+    expect(io.db.get('B')?.name).toBe('Show B, saved by a third tab')
   })
 
   it('a save already writing lands first; the delete still wins', async () => {
