@@ -6,7 +6,7 @@ import {
   Activity,
   Terminal,
   MessageSquare,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'

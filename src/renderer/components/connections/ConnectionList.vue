@@ -8,7 +8,7 @@
 
 import { computed, type Component } from 'vue'
 import { storeToRefs } from 'pinia'
-import { Plug, Unplug, AlertCircle, Loader2, Radio, RadioTower, Globe, Cable, Bluetooth, Usb, Plus } from 'lucide-vue-next'
+import { Plug, Unplug, AlertCircle, Loader2, Radio, RadioTower, Globe, Cable, Bluetooth, Usb, Plus } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
 import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
 import type { BaseConnectionConfig, ConnectionTypeDefinition } from '@/services/connections/types'

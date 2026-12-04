@@ -10,7 +10,7 @@ import { useUIStore } from '@/stores/ui'
 import { isElectron } from '@/utils/platform'
 import { PLAYER_PATH } from '@/player/route'
 import { encodePayload, LONG_LINK_CHARS, MAX_LINK_CHARS } from './payload'
-import { scrubTextSecrets } from '@/utils/secretControls'
+import { scrubDocTextSecrets, type SecretDoc } from '@/utils/secretControls'
 import { CODE_NODE_TYPES, isCodeNodeType } from '@/services/security/flowTrust'
 
 /** Where links made in the desktop app (or anywhere not served over http) point. */
@@ -38,45 +38,20 @@ export interface PlayerShare {
   codeNodes: number
 }
 
-interface NodeLike { type: string; controls?: Record<string, unknown> }
-interface FlowLike {
-  nodes?: NodeLike[]
-  presets?: Record<string, Array<{ values?: Record<string, unknown> }>>
-  scenes?: Array<{ values?: Record<string, Record<string, unknown>> }>
-}
-type DocLike = { flow?: FlowLike; exportedFlows?: Array<{ flow?: FlowLike }> }
-
+type DocLike = SecretDoc
+type FlowLike = NonNullable<DocLike['flow']>
 const flowsOf = (doc: DocLike): FlowLike[] =>
   (doc.exportedFlows ? doc.exportedFlows.map((d) => d.flow) : [doc.flow]).filter((f): f is FlowLike => !!f)
-
-/** Take credentials out of every text value (node settings, presets, scenes), but not code. */
-function scrubDoc(doc: DocLike): number {
-  let count = 0
-  const scrub = (values: Record<string, unknown> | undefined, skip?: string) => {
-    for (const [k, v] of Object.entries(values ?? {})) {
-      if (typeof v !== 'string' || k === skip) continue
-      const r = scrubTextSecrets(v)
-      if (r.count) {
-        values![k] = r.text
-        count += r.count
-      }
-    }
-  }
-  for (const f of flowsOf(doc)) {
-    for (const n of f.nodes ?? []) scrub(n.controls, isCodeNodeType(n.type) ? CODE_NODE_TYPES[n.type].codeKey : undefined)
-    for (const list of Object.values(f.presets ?? {})) for (const p of list ?? []) scrub(p.values)
-    for (const sc of f.scenes ?? []) for (const values of Object.values(sc.values ?? {})) scrub(values)
-  }
-  return count
-}
+const codeKeyOf = (type: string): string | undefined => (isCodeNodeType(type) ? CODE_NODE_TYPES[type].codeKey : undefined)
 
 export function makePlayerShare(flowId: string): PlayerShare | null {
   const flows = useFlowsStore()
   const flow = flows.getFlowById(flowId)
   if (!flow) return null
   // Secrets never travel (8′c): password and key settings blanked, then credentials in any text.
+  // (Export with secrets left out also takes credentials out of text; count those for the note.)
   const doc = JSON.parse(flows.exportFlow(flowId, { secrets: 'remove' })) as DocLike
-  const scrubbed = scrubDoc(doc)
+  const scrubbed = scrubDocTextSecrets(JSON.parse(flows.exportFlow(flowId)) as DocLike, codeKeyOf, { count: true })
   const url = `${playerOrigin()}${PLAYER_PATH}#${encodePayload(JSON.stringify(doc))}`
   const getDef = useNodesStore().getDefinition
   const left = new Set<string>()

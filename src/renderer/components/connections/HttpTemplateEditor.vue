@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { X, Plus, Trash2, Play, Loader2 } from 'lucide-vue-next'
+import { X, Plus, Trash2, Play, Loader2 } from '@lucide/vue'
 import type { HttpEndpointTemplate, HttpTemplateParameter, HttpConnectionConfig } from '@/services/connections/types'
 import { useConnectionsStore } from '@/stores/connections'
 import { HttpAdapterImpl } from '@/services/connections/adapters/HttpAdapter'

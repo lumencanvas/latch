@@ -24,7 +24,7 @@ export interface CategorySpec {
   readonly label: string
   /**
    * The category's icon. Pass a **component** (e.g. `import { Sparkles } from
-   * 'lucide-vue-next'`) to actually RENDER an icon in the palette / node header —
+   * '@lucide/vue'`) to actually RENDER an icon in the palette / node header —
    * `getCategoryIcon` returns it directly. A **string** is accepted as inert
    * metadata (a name/label) but does NOT resolve to a component, so a string-only
    * drop-in renders the neutral fallback icon. (The built-in categories seed a

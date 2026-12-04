@@ -6,7 +6,7 @@
  * CLASP Bridge provides OSC, MIDI, and Serial bridging to the browser.
  */
 
-import { Cable, Download, Monitor, Apple, Terminal } from 'lucide-vue-next'
+import { Cable, Download, Monitor, Apple, Terminal } from '@lucide/vue'
 
 const BRIDGE_DOWNLOAD_URL = 'https://github.com/lumencanvas/clasp-bridge/releases'
 

@@ -64,4 +64,34 @@ describe('exporting secrets', () => {
     expect(asked).not.toHaveBeenCalled()
     expect(written).toHaveLength(1)
   })
+
+  it('counts and leaves out credentials typed into text too (a login in a URL, a key parameter)', async () => {
+    const id = flows.activeFlow!.nodes[0].id
+    flows.updateNodeData(id, { apiKey: '', url: 'https://bob:hunter2@api.example/v1?api_key=abc123&q=1' })
+    expect(flows.secretsInExport(flowId)).toBe(2) // was 0: no prompt at all
+    const url = JSON.parse(flows.exportFlow(flowId, { secrets: 'remove' })).flow.nodes[0].controls.url as string
+    expect(url).not.toMatch(/hunter2|abc123/)
+    expect(url).toContain('api.example/v1')
+    expect(flows.activeFlow!.nodes[0].data.url).toContain('hunter2') // the live flow keeps it
+    const { nodeControlValues } = await import('@/services/agentTools/helpers')
+    expect(JSON.stringify(nodeControlValues(def, flows.activeFlow!.nodes[0].data as Record<string, unknown>))).not.toMatch(/hunter2|abc123/)
+  })
+
+  it('leaves templates, prose and plain addresses alone', async () => {
+    const { scrubTextSecrets } = await import('@/utils/secretControls')
+    for (const t of ['https://api.example/v1?key={{apiKey}}', 'Authorization: {{token}}', 'ring bearer ceremonies', 'https://example.com/a?q=1']) {
+      expect(scrubTextSecrets(t).text).toBe(t)
+    }
+    expect(scrubTextSecrets('Authorization: Bearer eyJhbGciOi.abc123').text).toBe('Authorization: Bearer ')
+  })
+
+  it('agents see a mask, and can not write it back over the real key', async () => {
+    const id = flows.activeFlow!.nodes[0].id
+    flows.updateNodeData(id, { url: 'https://api.example/v1?api_key=abc123' })
+    const { nodeControlValues } = await import('@/services/agentTools/helpers')
+    const { REDACTED_SECRET } = await import('@/services/connections/redactSecrets')
+    const read = nodeControlValues(def, flows.activeFlow!.nodes[0].data as Record<string, unknown>).url as string
+    expect(read).toBe(`https://api.example/v1?api_key=${REDACTED_SECRET}`)
+  })
 })
+

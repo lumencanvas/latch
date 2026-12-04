@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { GitFork, Plus, X } from 'lucide-vue-next'
+import { GitFork, Plus, X } from '@lucide/vue'
 import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 

@@ -716,7 +716,16 @@ export function migrateNode(node: NodeRecord, resolver: NodeMigrationResolver): 
     // Already current — only re-stamp if the saved version was malformed/older-stamp.
     return saved === node.version ? { node, migrated: false } : { node: { ...node, version: info.version }, migrated: false }
   }
-  const controls = info.migrate ? info.migrate({ ...node.controls }, saved) : node.controls
+  let controls = node.controls
+  if (info.migrate) {
+    try {
+      controls = info.migrate({ ...node.controls }, saved)
+    } catch (e) {
+      // Kept as saved, at its old version (the flows store keeps that version for the next save).
+      console.error(`[fileFormat] ${node.type}: migrating from version ${saved} failed; kept as saved.`, e)
+      return { node, migrated: false }
+    }
+  }
   return { node: { ...node, version: info.version, controls }, migrated: true }
 }
 

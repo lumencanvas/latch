@@ -10,7 +10,7 @@ import { subflowDefault, PARAM_PORT_TYPES } from '@/utils/subflowDefault'
 import * as fileFormat from '@/services/fileFormat'
 import { sanitizeBindings, type ControlBinding } from '@/services/input/bindings'
 import { sanitizeMotions, type Motion } from '@/services/input/recordMotion'
-import { countDocSecrets, replaceDocSecrets } from '@/utils/secretControls'
+import { countDocSecrets, replaceDocSecrets, scrubDocTextSecrets } from '@/utils/secretControls'
 import { currentNodeVersion, nodeInitialData, nodeMigrate, savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
@@ -229,10 +229,22 @@ export function migrateStoredNode<N extends { data?: Record<string, unknown>; no
   const controls: Record<string, unknown> = {}
   const kept: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(data)) (isControlKey(k) ? controls : kept)[k] = v
+  let migrated: Record<string, unknown>
+  try {
+    migrated = migrate({ ...controls }, from)
+  } catch (e) {
+    // A migrate() that throws must not stop the library loading (which also left autosave off):
+    // keep the data as saved, and its version, so it migrates once the node's code is fixed.
+    console.error(`[flows] ${type}: migrating saved data from version ${from} failed; kept as saved.`, e)
+    return { ...node, data: { ...data, _savedVersion: from }, nodeVersion: from }
+  }
   const next = { ...kept }
-  for (const [k, v] of Object.entries(migrate({ ...controls }, from))) if (isControlKey(k)) next[k] = v
+  for (const [k, v] of Object.entries(migrated)) if (isControlKey(k)) next[k] = v
   return { ...node, data: next, nodeVersion: current }
 }
+
+/** A code node's source key (credentials in it travel as written: it's code). */
+const codeKeyOf = (type: string): string | undefined => (isCodeNodeType(type) ? CODE_NODE_TYPES[type].codeKey : undefined)
 
 /**
  * Write control values into a node of `flow` (the one write path for node data). A user who EDITS a
@@ -242,12 +254,23 @@ export function migrateStoredNode<N extends { data?: Record<string, unknown>; no
 function applyNodeData(flow: FlowState, nodeId: string, data: Record<string, unknown>): void {
   const node = flow.nodes.find((n) => n.id === nodeId)
   if (!node) return
+  // A control write may disable code but never re-enable it (only "Enable code", or editing the
+  // source, does), and never change what kind of node this is: a control from someone else's flow
+  // could otherwise do either past the import trust prompt.
+  if (CODE_DISABLED_KEY in data && data[CODE_DISABLED_KEY] !== true) {
+    data = { ...data }
+    delete data[CODE_DISABLED_KEY]
+  }
+  if ('nodeType' in data && data.nodeType !== (node.data as Record<string, unknown>)?.nodeType) {
+    data = { ...data }
+    delete data.nodeType
+  }
   const next = { ...node.data, ...data }
   const code = typeof next.nodeType === 'string' && isCodeNodeType(next.nodeType)
     ? CODE_NODE_TYPES[next.nodeType].codeKey
     : null
   if (
-    code && next[CODE_DISABLED_KEY] && !(CODE_DISABLED_KEY in data) &&
+    code && CODE_DISABLED_KEY in next && !(CODE_DISABLED_KEY in data) &&
     code in data && data[code] !== (node.data as Record<string, unknown>)?.[code]
   ) {
     delete next[CODE_DISABLED_KEY]
@@ -331,6 +354,18 @@ interface DocImportResult {
 }
 
 /**
+ * Why a document can't be imported at all, or null. Validation's errors are structural (duplicate or
+ * missing node ids, a file from a newer LATCH, controls that aren't plain data): importing anyway
+ * gave two nodes one id, or nodes without ports wired to nothing, with no sign but a console warning.
+ */
+function unimportable(doc: fileFormat.LatchFlowDoc, getDef: GetDef): string | null {
+  const v = fileFormat.validateDocument(doc, { isKnownType: (t: string) => !!getDef(t) })
+  if (v.ok) return null
+  const newer = v.errors.find((e) => e.startsWith('formatVersion'))
+  return newer ? 'it was made by a newer LATCH; update LATCH to open it' : v.errors.slice(0, 3).join('; ')
+}
+
+/**
  * Reconstruct an in-memory `FlowState` from a v2 document: rebuild Vue Flow
  * nodes (label from the registry, position from layout), per-node-migrate stale
  * data, render an unknown `type` as a placeholder whose ports are derived from
@@ -378,8 +413,9 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
       if (!RESERVED_DATA_KEYS.has(k)) data[k] = v
     }
     data.label = ln.label ?? def?.name ?? `Unknown: ${nr.type}`
-    // Data from a newer LATCH: not migrated here; keep its version for the next save.
-    if (def && savedVersion(nr.version) > currentNodeVersion(nr.type)) data._savedVersion = savedVersion(nr.version)
+    // Data from a newer LATCH (not migrated here), or whose migrate() failed (fileFormat keeps it as
+    // saved): keep its version for the next save, so it isn't stamped current unmigrated.
+    if (def && savedVersion(nr.version) !== currentNodeVersion(nr.type)) data._savedVersion = savedVersion(nr.version)
     if (!def) {
       data._unknownType = true
       data._savedVersion = savedVersion(nr.version)
@@ -527,8 +563,9 @@ export const useFlowsStore = defineStore('flows', {
       return state.flows
     },
 
+    /** Any flow with unsaved changes (the header's Save saves them all; closing the tab warns). */
     hasUnsavedChanges(): boolean {
-      return this.activeFlow?.dirty ?? false
+      return this.flows.some((f) => f.dirty)
     },
 
     getFlowById: (state) => (id: string): FlowState | undefined => {
@@ -1115,7 +1152,7 @@ export const useFlowsStore = defineStore('flows', {
       const subflows = this.subflowsUsedBy(flow)
       const docs = [flow, ...subflows].map((f) => flowStateToDoc(f, getDef))
       // Left out: blank, so whoever opens it types their own (the docs are copies, not the flow).
-      if (opts.secrets === 'remove') for (const d of docs) replaceDocSecrets(d, getDef, '')
+      if (opts.secrets === 'remove') for (const d of docs) { replaceDocSecrets(d, getDef, ''); scrubDocTextSecrets(d, codeKeyOf) }
       if (!subflows.length) return fileFormat.serializeDocument(docs[0])
       return fileFormat.serializeExport({
         format: fileFormat.FORMAT,
@@ -1131,7 +1168,10 @@ export const useFlowsStore = defineStore('flows', {
       const flow = flowId ? this.flows.find((f) => f.id === flowId) : undefined
       if (flowId && !flow) return 0
       const all = flow ? [flow, ...this.subflowsUsedBy(flow)] : this.flows
-      return all.reduce((n, f) => n + countDocSecrets(flowStateToDoc(f, getDef), getDef), 0)
+      return all.reduce((n, f) => {
+        const doc = flowStateToDoc(f, getDef)
+        return n + countDocSecrets(doc, getDef) + scrubDocTextSecrets(doc, codeKeyOf, { count: true })
+      }, 0)
     },
 
     /** The subflows a flow runs, nested ones included (each once; never the flow itself). */
@@ -1162,6 +1202,11 @@ export const useFlowsStore = defineStore('flows', {
         const doc = exported.exportedFlows[0]
         if (!doc) return null
         const getDef = useNodesStore().getDefinition
+        const broken = unimportable(doc, getDef)
+        if (broken) {
+          console.error(`Failed to import flow: ${broken}`)
+          return null
+        }
         const { flow } = docToFlowState(doc, getDef)
         if ((options.codePolicy ?? 'disable') === 'disable') disableCodeNodes([flow])
         flow.id = nanoid() // single-flow import always gets a fresh id
@@ -1731,7 +1776,7 @@ export const useFlowsStore = defineStore('flows', {
     exportAllFlows(opts: ExportOptions = {}): void {
       const getDef = useNodesStore().getDefinition
       const docs = this.flows.map((flow) => flowStateToDoc(flow, getDef))
-      if (opts.secrets === 'remove') for (const d of docs) replaceDocSecrets(d, getDef, '')
+      if (opts.secrets === 'remove') for (const d of docs) { replaceDocSecrets(d, getDef, ''); scrubDocTextSecrets(d, codeKeyOf) }
       const json = fileFormat.serializeExport({
         format: fileFormat.FORMAT,
         formatVersion: fileFormat.FORMAT_VERSION,
@@ -1770,6 +1815,10 @@ export const useFlowsStore = defineStore('flows', {
         }
 
         const getDef = useNodesStore().getDefinition
+        for (const doc of exported.exportedFlows) {
+          const broken = unimportable(doc, getDef)
+          if (broken) return { success: false, message: `Can't import this file: ${broken}`, count: 0 }
+        }
         const results = exported.exportedFlows.map((doc) => docToFlowState(doc, getDef))
         const importedFlows = results.map((r) => r.flow)
         const disabledCode =
@@ -1893,6 +1942,22 @@ export const useFlowsStore = defineStore('flows', {
       return loaded
     },
 
+    /** Why this flow JSON can't be imported (a structural problem validation finds), or null. */
+    whyNotImportable(jsonString: string): string | null {
+      try {
+        const raw = JSON.parse(jsonString)
+        if (!fileFormat.looksLikeLatchFile(raw)) return null // importFlows reports that itself
+        const getDef = useNodesStore().getDefinition
+        for (const doc of fileFormat.migrateToExport(raw).exportedFlows) {
+          const broken = unimportable(doc, getDef)
+          if (broken) return broken
+        }
+      } catch {
+        return null
+      }
+      return null
+    },
+
     /**
      * Import EXTERNAL flow JSON (a file the user picked / dropped) behind the trust prompt.
      * When the file carries executable code (Function/Expression nodes) the user is shown
@@ -1903,6 +1968,9 @@ export const useFlowsStore = defineStore('flows', {
       jsonString: string,
       options: { replace?: boolean } = {}
     ): Promise<ImportReport> {
+      // A file that can't be imported is refused before anyone is asked to trust it.
+      const problem = this.whyNotImportable(jsonString)
+      if (problem) return { success: false, message: `Can't import this file: ${problem}`, count: 0 }
       let docs: fileFormat.LatchFlowDoc[] = []
       try {
         const raw = JSON.parse(jsonString)
@@ -1929,7 +1997,7 @@ export const useFlowsStore = defineStore('flows', {
     enableNodeCode(nodeId: string) {
       for (const flow of this.flows) {
         const node = flow.nodes.find((n) => n.id === nodeId)
-        if (node && (node.data as Record<string, unknown>)?.[CODE_DISABLED_KEY]) {
+        if (node && CODE_DISABLED_KEY in ((node.data as Record<string, unknown>) ?? {})) {
           const data = { ...node.data }
           delete data[CODE_DISABLED_KEY]
           node.data = data

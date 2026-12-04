@@ -29,19 +29,23 @@ from `docs/` on 2026-11-29 with its layout unchanged, so links between these fil
 
 ## Governing specs & plans (current)
 
-- [plans/ROADMAP_2026-06-28.md](plans/ROADMAP_2026-06-28.md) — the canonical roadmap.
+- [plans/NEXT_STEPS_2026-12-03.md](plans/NEXT_STEPS_2026-12-03.md) — **the work order now** (W1–W6) and [plans/REFACTOR_PLAN_2026-12.md](plans/REFACTOR_PLAN_2026-12.md) — breaking up the large files with parity.
+- [plans/ROADMAP_2026-12.md](plans/ROADMAP_2026-12.md) — **the plan of record**: order, releases and
+  the maintainer's decisions (§6). Its §2 status tables were last true on 2026-12-01; for current status
+  read [plans/STATUS_2026-12-03.md](plans/STATUS_2026-12-03.md) (every plan and parity, checked against the code).
+- [plans/NODE_PARITY_PLAN_2026-11.md](plans/NODE_PARITY_PLAN_2026-11.md) — the design reference for each node
+  item (§5); against TouchDesigner, Max, Pd and Node-RED. [plans/PARITY_CHECK_2026-12-02.md](plans/PARITY_CHECK_2026-12-02.md) checks the gap list.
 - [plans/EXTENSIBILITY_ARCHITECTURE_2026-06-28.md](plans/EXTENSIBILITY_ARCHITECTURE_2026-06-28.md) — the extensibility design + risk register.
 - [plans/POLICIES_2026-06-28.md](plans/POLICIES_2026-06-28.md) — the frozen-contract / versioning policies.
 - [plans/FILE_FORMAT_SPEC_2026-06-28.md](plans/FILE_FORMAT_SPEC_2026-06-28.md) — the `.latch` file format.
 - [plans/SECURITY_MODEL_2026-06-28.md](plans/SECURITY_MODEL_2026-06-28.md) + [SECURITY_MODEL_IMPL_2026-07-01.md](plans/SECURITY_MODEL_IMPL_2026-07-01.md) — the custom-node trust model.
 - [plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md](plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md) — the `ui` schema / NodeView design.
 - [plans/MODEL_REGISTRY_IMPL_2026-06-30.md](plans/MODEL_REGISTRY_IMPL_2026-06-30.md) · [CONNECTION_HANDLE_IMPL_2026-06-29.md](plans/CONNECTION_HANDLE_IMPL_2026-06-29.md) — the model/connection subsystems.
-- [plans/BLE_DEVICE_MANAGER_2026-07-13.md](plans/BLE_DEVICE_MANAGER_2026-07-13.md) — **design (in progress)**: BLE device-recognition manager + Muse 2 / thermal-printer device nodes (Threads B/C; B1 green-lit).
-- [plans/BELLOWSJS_EVALUATION_2026-07-13.md](plans/BELLOWSJS_EVALUATION_2026-07-13.md) — **design (in progress)**: first-party bellowsjs integration (add alongside Tone.js, layered/flexible surface; Thread D).
-- [plans/SUBFLOW_REBUILD_SPEC_2026-06-28.md](plans/SUBFLOW_REBUILD_SPEC_2026-06-28.md) — the subflow runtime rebuild (subflows' authoring UI exists; runtime is being rebuilt).
-- [plans/MODERNIZATION_PLAN_2026.md](plans/MODERNIZATION_PLAN_2026.md) — the phased modernization effort.
-- [plans/NODE_PARITY_PLAN_2026-11.md](plans/NODE_PARITY_PLAN_2026-11.md) — **draft**: nodes and features to match TouchDesigner, Max, Pd and Node-RED, built on bellows, `@hackbuild/*`, CLASP and CONDUYT.
-- [NODE_LIBRARY_REVIEW_2026-06-18.md](NODE_LIBRARY_REVIEW_2026-06-18.md) — the active node backlog.
+- [plans/SUBFLOW_RUNTIME_2026-11.md](plans/SUBFLOW_RUNTIME_2026-11.md) — subflows (built; the June
+  [SUBFLOW_REBUILD_SPEC](plans/SUBFLOW_REBUILD_SPEC_2026-06-28.md) is its background).
+- [plans/WEBMCP_PLAN.md](plans/WEBMCP_PLAN.md) — agent access (phases 0–2 and 4 built) · [plans/G1_BUFFERS_GPU_COMPUTE_2026-12.md](plans/G1_BUFFERS_GPU_COMPUTE_2026-12.md) — buffers and GPU compute (built).
+- [plans/BLE_DEVICE_MANAGER_2026-07-13.md](plans/BLE_DEVICE_MANAGER_2026-07-13.md), [plans/BELLOWSJS_EVALUATION_2026-07-13.md](plans/BELLOWSJS_EVALUATION_2026-07-13.md),
+  [plans/AI_MODELS_PLAN_2026-11.md](plans/AI_MODELS_PLAN_2026-11.md), [plans/MODERNIZATION_PLAN_2026.md](plans/MODERNIZATION_PLAN_2026.md) — built or nearly; what's left is in the status doc.
 
 ## Strategy & positioning
 
@@ -51,8 +55,9 @@ from `docs/` on 2026-11-29 with its layout unchanged, so links between these fil
 
 ## Handoff
 
-- [HANDOFF.md](HANDOFF.md) — the running log.
-- [handoff/NEXT_SESSION_KICKOFF.md](handoff/NEXT_SESSION_KICKOFF.md) — current session kickoff.
+- [HANDOFF.md](HANDOFF.md) — the running log, newest first: start a session from its top entry.
+- [handoff/NEXT_SESSION_KICKOFF.md](handoff/NEXT_SESSION_KICKOFF.md) — the prompt to start a fresh session (2026-12-03).
+- `handoff/SESSION_HANDOFF.md` and `archive/NEXT_SESSION_KICKOFF_2026-07.md` are July snapshots (historical).
 
 ## Historical & dated reference
 
@@ -61,6 +66,8 @@ not current truth:
 
 - Audits: `AUDIT_2026-06-14/16/19/28.md`, `A11Y_APP_AUDIT_2026-07-03.md`, `VISUAL_SYSTEM_AUDIT.md`,
   `MODERNIZATION_ASSESSMENT_2026-06.md`.
+- `plans/ROADMAP_2026-06-28.md` (June's roadmap) and `NODE_LIBRARY_REVIEW_2026-06-18.md` (June's node
+  backlog): superseded by the December roadmap and the parity plan.
 - Older plans under `plans/`: `MASTER_PLAN.md`, `PHASE_0_FOUNDATION.md`, `UI_REDESIGN_PLAN.md`,
   `UX_ANALYSIS.md`, `NODE_CONSOLIDATION_PLAN.md`, `POLISH_*_PLAN.md`, `EDITOR_COMPONENTIZATION_PLAN.md`,
   `AI_WEB_WORKERS_PLAN.md`, `OPENCV_WORKER_MIGRATION_2026-06-26.md`, `VISION_NODES_PLAN_2026-06-22.md`,

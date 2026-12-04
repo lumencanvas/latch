@@ -6,7 +6,7 @@
  * Shown on the CLASP connection configuration page.
  */
 
-import { Info, ExternalLink, Cable, ChevronDown } from 'lucide-vue-next'
+import { Info, ExternalLink, Cable, ChevronDown } from '@lucide/vue'
 
 const CLASP_DOCS_URL = 'https://github.com/lumencanvas/clasp'
 const BRIDGE_DOWNLOAD_URL = 'https://github.com/lumencanvas/clasp-bridge/releases'

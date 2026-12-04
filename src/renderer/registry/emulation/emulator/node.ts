@@ -62,4 +62,16 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: emulatorExecutor })
+/**
+ * Version 2: EmulatorJS is pinned to a release (the moving `stable` path ran unreviewed script). A
+ * saved CDN path (the old default, `stable`, `latest` or another release) becomes the pinned one;
+ * a same-origin path stays.
+ */
+export function migrate(data: Record<string, unknown>, from: number): Record<string, unknown> {
+  if (from >= 2) return data
+  const p = data.pathToData
+  if (typeof p === 'string' && /^https:\/\/cdn\.emulatorjs\.org\//i.test(p.trim())) return { ...data, pathToData: DEFAULT_EJS_DATA }
+  return data
+}
+
+export default defineNode({ definition, executor: emulatorExecutor, version: 2, migrate })

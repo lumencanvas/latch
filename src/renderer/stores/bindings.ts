@@ -24,6 +24,7 @@ import {
   BindingEngine, describeSource, isBindableControl, isTypingTarget, keyRefusal, midiSourceOf, sameSource,
   type BindingSource, type ControlBinding, type PressMode,
 } from '@/services/input/bindings'
+import { safeDynamicControls } from '@/services/security/flowTrust'
 
 /** How long a knob rests before its value is written to the flow (while playing). */
 export const COMMIT_MS = 400
@@ -104,7 +105,7 @@ export const useBindingsStore = defineStore('bindings', {
       const type = node?.data?.nodeType as string | undefined
       if (!node || !type) return undefined
       const def = useNodesStore().getDefinition(type)
-      const dyn = (node.data?._dynamicControls as ControlDefinition[] | undefined) ?? []
+      const dyn = safeDynamicControls<ControlDefinition>(type, node.data?._dynamicControls)
       const c = def?.controls.find((x) => x.id === controlId) ?? dyn.find((x) => x.id === controlId)
       return c && isBindableControl(c, type) ? c : undefined
     },

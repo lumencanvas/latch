@@ -85,7 +85,7 @@ describe('category.ts template', () => {
   const cat = categoryTs({ id: 'neon', label: 'Neon', icon: 'Sparkles', color: '#f0f' })
   it('emits a defineCategory with a lucide component icon', () => {
     expect(cat).toContain(`import { defineCategory } from '@/engine/defineCategory'`)
-    expect(cat).toContain(`import { Sparkles } from 'lucide-vue-next'`)
+    expect(cat).toContain(`import { Sparkles } from '@lucide/vue'`)
     expect(cat).toContain(`id: 'neon'`)
     expect(cat).toContain(`label: 'Neon'`)
     expect(cat).toContain('icon: Sparkles')

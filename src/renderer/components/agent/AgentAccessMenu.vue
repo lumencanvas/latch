@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { Bot, Copy, Check, Pause, Play, RotateCcw } from 'lucide-vue-next'
+import { Bot, Copy, Check, Pause, Play, RotateCcw } from '@lucide/vue'
 import { useAgentStore } from '@/stores/agent'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'

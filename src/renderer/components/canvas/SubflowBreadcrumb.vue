@@ -6,7 +6,7 @@
  * its Subflow Inputs give their Default.
  */
 import { computed, onMounted, onUnmounted } from 'vue'
-import { ChevronRight, CornerLeftUp } from 'lucide-vue-next'
+import { ChevronRight, CornerLeftUp } from '@lucide/vue'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { isTypingTarget } from '@/services/input/bindings'

@@ -93,7 +93,7 @@ export class MqttAdapterImpl extends BaseAdapter {
         if (this.mqttConfig.will?.topic) {
           options.will = {
             topic: this.mqttConfig.will.topic,
-            payload: Buffer.from(this.mqttConfig.will.payload || ''),
+            payload: this.mqttConfig.will.payload || '', // a string: there's no Buffer in the browser
             qos: this.mqttConfig.will.qos ?? 0,
             retain: this.mqttConfig.will.retain ?? false,
           }
@@ -137,18 +137,18 @@ export class MqttAdapterImpl extends BaseAdapter {
 
         client.on('close', () => {
           clearTimeout(timeout)
+          if (this.client !== client) return // let go on purpose (disconnect), or replaced
           this.client = null
+          // Closed before the broker accepted us (no-op once connected). In the browser mqtt.js
+          // reports a refused WebSocket only as a close, so without this the connect never
+          // settled and the link stayed "connecting" past its timeout.
+          reject(new Error('Connection closed before the broker accepted it'))
 
           if (!this._disposed) {
             this.handleUnexpectedDisconnect()
           }
         })
 
-        client.on('offline', () => {
-          if (this.stateMachine.isConnected()) {
-            this.handleUnexpectedDisconnect('Connection went offline')
-          }
-        })
       } catch (e) {
         const error = e instanceof Error ? e : new Error(String(e))
         reject(error)
@@ -157,14 +157,12 @@ export class MqttAdapterImpl extends BaseAdapter {
   }
 
   protected async doDisconnect(): Promise<void> {
-    if (this.client) {
-      await new Promise<void>((resolve) => {
-        this.client!.end(false, {}, () => {
-          this.client = null
-          resolve()
-        })
-      })
-    }
+    const client = this.client
+    if (!client) return
+    // Let go first: mqtt.js emits close before end() calls back, and a close from the current
+    // client is a drop (which schedules a reconnect and undid the Disconnect).
+    this.client = null
+    await new Promise<void>((resolve) => client.end(false, {}, () => resolve()))
   }
 
   protected async doSend(data: unknown, options?: SendOptions): Promise<void> {
@@ -178,10 +176,7 @@ export class MqttAdapterImpl extends BaseAdapter {
     }
 
     const message = typeof data === 'string' ? data : JSON.stringify(data)
-    this.client.publish(topic, message, {
-      qos: options?.qos ?? 0,
-      retain: options?.retain ?? false,
-    })
+    await this.publishNow(this.client, topic, message, { qos: options?.qos ?? 0, retain: options?.retain ?? false })
   }
 
   /**
@@ -207,15 +202,27 @@ export class MqttAdapterImpl extends BaseAdapter {
   /**
    * Publish a message to a topic
    */
-  publish(topic: string, message: unknown, options?: { qos?: 0 | 1 | 2; retain?: boolean }): void {
+  publish(topic: string, message: unknown, options?: { qos?: 0 | 1 | 2; retain?: boolean }): Promise<void> {
     if (!this.client || !this.client.connected) {
       throw new Error('Not connected')
     }
 
     const payload = typeof message === 'string' ? message : JSON.stringify(message)
-    this.client.publish(topic, payload, {
-      qos: options?.qos ?? 0,
-      retain: options?.retain ?? false,
+    return this.publishNow(this.client, topic, payload, { qos: options?.qos ?? 0, retain: options?.retain ?? false })
+  }
+
+  /**
+   * Settles when the client has sent it (QoS 0) or the broker acknowledged it. mqtt.js reports a
+   * refused publish only to this callback: since 5.17 an MQTT 5 message over the broker's limits
+   * (size, QoS, retain) is refused in the client instead of being sent.
+   */
+  private publishNow(client: MqttClient, topic: string, payload: string, opts: { qos: 0 | 1 | 2; retain: boolean }): Promise<void> {
+    return new Promise((resolve, reject) => {
+      client.publish(topic, payload, opts, (err) => {
+        if (!err) return resolve()
+        this.emitError(err)
+        reject(err)
+      })
     })
   }
 

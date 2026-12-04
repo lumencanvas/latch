@@ -2,7 +2,7 @@
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { Accessibility } from 'lucide-vue-next'
+import { Accessibility } from '@lucide/vue'
 import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'

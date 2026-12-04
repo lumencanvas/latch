@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SampleKind } from '@/services/assets/samples'
 import { computed, ref, watch, nextTick } from 'vue'
-import { X, Code, ChevronRight, Crosshair, Check, Trash2, Pencil, Settings, Bug, Info } from 'lucide-vue-next'
+import { X, Code, ChevronRight, Crosshair, Check, Trash2, Pencil, Settings, Bug, Info } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, categoryMeta, type NodeDefinition, type WhenSchema, type ControlDefinition } from '@/stores/nodes'
@@ -21,6 +21,7 @@ import type { HttpConnectionConfig, HttpEndpointTemplate } from '@/services/conn
 import DebugPanel from '@/components/debug/DebugPanel.vue'
 import { evaluateWhen } from '@/composables/useControlHelpers'
 import { useFlowHistory } from '@/composables/useFlowHistory'
+import { safeDynamicControls } from '@/services/security/flowTrust'
 
 const uiStore = useUIStore()
 const flowsStore = useFlowsStore()
@@ -83,7 +84,7 @@ const nodeDefinition = computed<NodeDefinition | null>(() => {
  * node's parameters), as the node face shows them.
  */
 const panelControls = computed<ControlDefinition[]>(() => {
-  const own = (inspectedNode.value?.data?._dynamicControls as ControlDefinition[] | undefined) ?? []
+  const own = safeDynamicControls<ControlDefinition>(inspectedNode.value?.data?.nodeType, inspectedNode.value?.data?._dynamicControls)
   const base = nodeDefinition.value?.controls ?? []
   const ids = new Set(base.map((c) => c.id))
   return [...base, ...own.filter((c) => !ids.has(c.id))]

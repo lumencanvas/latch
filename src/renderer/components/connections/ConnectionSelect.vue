@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Settings, Plus, CheckCircle2, Loader, AlertCircle } from 'lucide-vue-next'
+import { Settings, Plus, CheckCircle2, Loader, AlertCircle } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
 
 const props = defineProps<{

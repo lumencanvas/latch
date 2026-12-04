@@ -61,25 +61,54 @@ export function countDocSecrets(doc: SecretDoc, getDef: (type: string) => NodeDe
 /** `scheme://user:password@host`: the credentials part. */
 const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@"'<>]+@/gi
 /** A query parameter that carries a key (`?api_key=…`, `&token=…`, `&sig=…`). */
-const QUERY_SECRET = /([?&](?:api[-_]?key|apikey|key|token|access[-_]?token|auth|secret|client[-_]?secret|password|pass|pwd|sig|signature|appid)=)[^&#\s"'<>]+/gi
+// Not a template placeholder (`key={{apiKey}}`): that's where the person fills in their own.
+const QUERY_SECRET = /([?&](?:api[-_]?key|apikey|key|token|access[-_]?token|auth|secret|client[-_]?secret|password|pass|pwd|sig|signature|appid)=)(?!\{\{)[^&#\s"'<>]+/gi
 /** Webhook addresses whose secret is the path itself (Slack, Discord). */
 const WEBHOOK = /\bhttps?:\/\/(?:hooks\.slack\.com\/services|(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks)\/[^\s"'<>]+/gi
 /** An Authorization header's value, or a bare bearer token. */
-const AUTH_HEADER = /(authorization["']?\s*[:=]\s*["']?)(?:(bearer|basic|token)\s+)?[^\s"',}]+/gi
-const BEARER = /\b(bearer\s+)[a-z0-9._~+/-]{8,}=*/gi
+const AUTH_HEADER = /(authorization["']?\s*[:=]\s*["']?)(?:(bearer|basic|token)\s+)?(?!\{\{)[^\s"',}]+/gi
+// Token-shaped: a digit or a dot in it ("ring bearer ceremonies" is prose).
+const BEARER = /\b(bearer\s+)(?=[a-z0-9._~+/-]*[0-9.])[a-z0-9._~+/-]{8,}=*/gi
 
 /**
  * Text with the credentials it carries taken out: logins in web addresses, key-like query
  * parameters, webhook addresses, Authorization headers and bearer tokens. For what travels in a
  * player link (decision 8′c), where a password field isn't the only place a key can be.
  */
-export function scrubTextSecrets(text: string): { text: string; count: number } {
+export function scrubTextSecrets(text: string, mask = ''): { text: string; count: number } {
   let count = 0
   const out = text
-    .replace(WEBHOOK, (m) => { count++; return m.replace(/(services|webhooks)\/.*/i, '$1/') })
-    .replace(URL_USERINFO, (_m, scheme: string) => { count++; return scheme })
-    .replace(QUERY_SECRET, (_m, name: string) => { count++; return name })
-    .replace(AUTH_HEADER, (_m, name: string, kind?: string) => { count++; return `${name}${kind ? `${kind} ` : ''}` })
-    .replace(BEARER, (_m, b: string) => { count++; return b })
+    .replace(WEBHOOK, (m) => { count++; return m.replace(/(services|webhooks)\/.*/i, `$1/${mask}`) })
+    .replace(URL_USERINFO, (_m, scheme: string) => { count++; return mask ? `${scheme}${mask}@` : scheme })
+    .replace(QUERY_SECRET, (_m, name: string) => { count++; return `${name}${mask}` })
+    .replace(AUTH_HEADER, (_m, name: string, kind?: string) => { count++; return `${name}${kind ? `${kind} ` : ''}${mask}` })
+    .replace(BEARER, (_m, b: string) => { count++; return `${b}${mask}` })
   return { text: out, count }
 }
+
+/**
+ * Take credentials out of every text value of a flow file, in place (node settings, presets and
+ * scenes), but not a code node's source (`codeKeyOf`: code travels as written). Returns how many it
+ * found; `count: true` only counts. Password fields are `replaceDocSecrets`' job; this covers a key
+ * typed into a URL, a header or a webhook address.
+ */
+export function scrubDocTextSecrets(doc: SecretDoc, codeKeyOf: (type: string) => string | undefined, opts: { count?: boolean; mask?: string } = {}): number {
+  let found = 0
+  const scrub = (values: Record<string, unknown> | undefined, skip?: string) => {
+    for (const [k, v] of Object.entries(values ?? {})) {
+      if (typeof v !== 'string' || k === skip || k === 'code') continue // code (a Shader's GLSL too) travels as written
+      const r = scrubTextSecrets(v, opts.mask)
+      if (!r.count) continue
+      found += r.count
+      if (!opts.count) values![k] = r.text
+    }
+  }
+  const flows = (doc.exportedFlows ? doc.exportedFlows.map((d) => d.flow) : [doc.flow]).filter((f): f is SecretFlow => !!f)
+  for (const f of flows) {
+    for (const n of f.nodes ?? []) scrub(n.controls, codeKeyOf(n.type))
+    for (const list of Object.values(f.presets ?? {})) for (const p of list ?? []) scrub(p.values)
+    for (const sc of f.scenes ?? []) for (const values of Object.values(sc.values ?? {})) scrub(values)
+  }
+  return found
+}
+

@@ -439,12 +439,12 @@ export function usePersistence() {
    */
   function startAutoSave(): void {
     // Watch for flow changes and auto-save
+    // Any flow with unsaved changes, not only the open one: the engine writes into subflows, a
+    // deleted port prunes wires in the flows that use it, the Control Panel splits across flows.
     watch(
-      () => flowsStore.activeFlow?.dirty,
-      (isDirty) => {
-        if (isDirty) {
-          debouncedSave()
-        }
+      () => flowsStore.flows.filter((f) => f.dirty).map((f) => f.id).join('|'),
+      (dirtyIds) => {
+        if (dirtyIds) debouncedSave()
       }
     )
 
@@ -496,7 +496,12 @@ export function usePersistence() {
   async function initialize(): Promise<void> {
     await initializeDatabase()
     await loadSettings()
-    await loadFlows()
+    try {
+      await loadFlows()
+    } catch (e) {
+      // Whatever loaded is in memory: still save it, and still hear the other tabs.
+      console.error('[persistence] Loading the library stopped partway:', e)
+    }
     // Other tabs' saves and deletes (services/crossTab.ts).
     onFlowChangeElsewhere((change) => { void applyFlowChangeElsewhere(change) })
     // Control Panel state lives in the flows (E4). The first run also merges the old localStorage

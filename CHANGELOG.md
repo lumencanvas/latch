@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.10.1: security, engine and save fixes; links that notice a drop; code editors take Space
+
+- **Security fix: an imported flow can no longer switch its own disabled code back on.** A flow (a
+  file, a paste, a share link or an AI agent's import) could carry a Function node with its code
+  disabled plus a Control Panel control that turned it back on with one touch. A node's own controls
+  can no longer name its internal settings, its code or its type; a control can disable code but
+  never enable it (only **Enable code** does), and a code editor never becomes a Control Panel tile.
+- **Credentials typed into text are left out too.** Copy and Export without secrets, and what AI
+  agents read, now take out logins in URLs, key parameters, webhook addresses and Authorization
+  headers, not only password fields (player links already did). A flow whose only credential is in a
+  URL now asks before it is exported. Templates such as `{{token}}` and code stay as written.
+- **Stop stops.** A frame still running at Stop (waiting on a model or a camera frame) no longer
+  carries on and brings back what Stop cleared: a synth after a MediaPipe node kept sounding. One node
+  that never finishes can no longer freeze the engine, Stop and Play included.
+- **Code editors in Chrome take Space and Enter again.** Since Monaco moved to a new kind of text input
+  in Chrome, the canvas took the keys it has no use for, so neither could be typed.
+- **Links notice a drop.** An MQTT, WebSocket, OSC or CLASP link the server closes now shows
+  "Connection lost" and reconnects when set to, instead of showing connected for good. MQTT:
+  Disconnect stays disconnected (it came back 5 seconds later), an unreachable broker fails instead
+  of connecting forever, a Last Will works in the browser, and a publish the broker refuses shows on
+  the MQTT node's Error. Nodes no longer dial a link that is reconnecting by itself (an error showed
+  for the whole outage); WebSocket drops give the server's reason.
+- **Body → Avatar stands upright.** Webcam depth reads an upright person as leaning about 40° toward
+  the camera, so the avatar bowed and, up close, its face turned down into shadow and looked blacked
+  out. The lean is taken out now, at a desk too (hips out of view); a **Lean** toggle brings the old
+  behaviour back.
+- **Saving:** a node whose upgrade fails no longer stops your flows loading and switches autosave
+  off; it stays as saved and upgrades once fixed. Autosave covers every flow with unsaved changes,
+  not only the open one (changes made in another flow, such as inside a subflow, were lost on close).
+- **Import refuses a broken file and says why** (two nodes sharing an id; a file from a newer LATCH
+  says to update) instead of opening nodes with no ports.
+- Emulator: EmulatorJS loads from its 4.2.3 release instead of the moving `stable` path, whatever path
+  a flow asks for.
+- An HTTP connection's headers go only to its own server. latch.design is served with
+  `X-Content-Type-Options: nosniff`.
+- Updated: Pinia 4, Monaco 0.58 (no known advisories), MediaPipe 0.10.35, mqtt 5.17, Dexie 4.4,
+  Electron 43.8.13, icons from `@lucide/vue`. Removed pixi.js and 4,500 lines nothing loaded.
+
 ## 1.10.0: characters and avatars, AI voices and models, Segment Everything, GPU Particles, Timeline, the player; 394 nodes
 
 What was planned as 1.10 to 1.13, shipped together.

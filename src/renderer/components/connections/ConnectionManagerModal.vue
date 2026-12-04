@@ -8,7 +8,7 @@
 
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { Plug, X, CheckCircle } from 'lucide-vue-next'
+import { Plug, X, CheckCircle } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
 import ConnectionList from './ConnectionList.vue'
 import ProtocolSelector from './ProtocolSelector.vue'

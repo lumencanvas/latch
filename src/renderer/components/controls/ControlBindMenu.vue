@@ -7,7 +7,7 @@
  * a banner says what to do; Escape cancels.
  */
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { Keyboard, Piano, X, ListTree, Circle, Square, Pause, Play } from 'lucide-vue-next'
+import { Keyboard, Piano, X, ListTree, Circle, Square, Pause, Play } from '@lucide/vue'
 import { useBindingsStore } from '@/stores/bindings'
 import { useMotionsStore } from '@/stores/motions'
 import { useUIStore } from '@/stores/ui'

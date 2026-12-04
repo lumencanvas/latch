@@ -1,4 +1,4 @@
-# G1: buffers and GPU compute (spike), 2026-12-04
+# G1: buffers and GPU compute (spike), 2026-12-02
 
 Roadmap item G1 ("From the comparison review"): a **buffer** port type and a **Compute** node feeding
 instanced points and particles, the answer to TouchDesigner's POPs. The review's open question: can
@@ -70,7 +70,7 @@ taking a buffer, saving buffers in flows (they are runtime data, never saved).
 - Electron: WebGPU is on in Electron's Chromium; check the packaged app on Windows/Linux GPUs.
 - Mobile Safari has WebGPU since iOS 26: the fallback path matters less each release.
 
-## Spike result (2026-12-04, local branch `spike-g1`, 2dc555e)
+## Spike result (2026-12-02, local branch `spike-g1`, 2dc555e)
 
 Built as scoped: `buffer` port type, `services/gpu/compute.ts` (shared device, WGSL particle template,
 double-buffered readback, device-loss rebuild), **GPU Particles** (Swirl / Fountain / Orbit / Custom

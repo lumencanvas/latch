@@ -10,7 +10,7 @@ import type { Node } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
-import { Sliders, Zap, Settings, GripVertical, LayoutGrid } from 'lucide-vue-next'
+import { Sliders, Zap, Settings, GripVertical, LayoutGrid } from '@lucide/vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
 import EnvelopeEditor from '@/components/controls/EnvelopeEditor.vue'
 import EQEditor from '@/components/controls/EQEditor.vue'
@@ -23,6 +23,7 @@ import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/
 import { fitRect } from '@/services/output/windows'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
+import { safeDynamicControls } from '@/services/security/flowTrust'
 
 /**
  * `player`: the standalone player (roadmap decision 8′) shows this view without the editor: no
@@ -167,9 +168,11 @@ const tileSources = computed<TileSource[]>(() => {
     if (!node) continue // belongs to another flow (or a deleted node)
     const nodeType = node.data?.nodeType as string
     const definition = nodesStore.getDefinition(nodeType)
-    const dyn = (node.data?._dynamicControls as ControlDefinition[] | undefined) ?? []
+    const dyn = safeDynamicControls<ControlDefinition>(nodeType, node.data?._dynamicControls)
     const control = definition?.controls.find(c => c.id === exposed.controlId) ?? dyn.find(c => c.id === exposed.controlId)
-    if (!control) continue
+    // A code editor is never a tile, whatever a flow's saved panel lists (internal keys never
+    // resolve: safeDynamicControls leaves them out).
+    if (!control || control.type === 'code') continue
     const nodeLabel = (node.data?.label as string) || definition?.name || nodeType
     out.push({
       key: exposed.id,

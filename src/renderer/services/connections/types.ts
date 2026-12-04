@@ -245,6 +245,8 @@ export type ConnectionAdapterEventHandler<K extends keyof ConnectionAdapterEvent
 export interface ConnectionAdapter {
   /** Current connection status */
   readonly status: ConnectionStatus
+  /** Whether a connect would be taken now (not while connecting or reconnecting on its own). */
+  canConnect?(): boolean
   /** Protocol identifier */
   readonly protocol: string
   /** Connection ID */

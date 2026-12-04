@@ -17,6 +17,8 @@ export const mqttState = defineNodeState<{
   lastTopic: string | null
   /** What arrived between frames (every message counts, plan E1). */
   inbox: Inbox<{ data: unknown; topic: string | null }>
+  /** The last publish the client or broker refused, until one goes through. */
+  publishError?: string | null
 }>({ label: 'mqtt' })
 
 // Active subscription per node. The dispose callback is the FULL teardown — release the
@@ -142,7 +144,10 @@ export const mqttExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   // 60×/s (an MQTT publish is a discrete event, not continuous state). Mirrors http.ts.
   if (fire && publishData !== undefined && topic && isConnected) {
     try {
-      conn.publish(topic, publishData, { qos })
+      conn.publish(topic, publishData, { qos }).then(
+        () => { state.publishError = null },
+        (e: unknown) => { state.publishError = `Publish refused: ${e instanceof Error ? e.message : String(e)}` },
+      )
     } catch (e) {
       console.error('[MQTT] Publish error:', e)
     }
@@ -159,7 +164,7 @@ export const mqttExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   outputs.set('messages', got.batch.map((m) => m.data))
   outputs.set('dropped', got.dropped)
   outputs.set('connected', isConnected)
-  outputs.set('error', null)
+  outputs.set('error', state.publishError ?? null)
 
   return outputs
 }

@@ -173,3 +173,34 @@ describe('initial data for new nodes', () => {
     expect(flows.addNode('plain', { x: 0, y: 0 })!.data).toEqual({ nodeType: 'plain' })
   })
 })
+
+describe('a migrate() that throws', () => {
+  beforeEach(() => {
+    migrate.mockImplementation(() => { throw new Error('bug in migrate') })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => { vi.mocked(console.error).mockRestore(); migrate.mockReset() })
+
+  it('keeps an imported node as saved, at its old version, and imports the rest', () => {
+    const report = flows.importFlows(JSON.stringify(v1Doc(1)), { codePolicy: 'trust' })
+    expect(report.success).toBe(true)
+    const id = flows.flows[0].id
+    expect(nodeData(id, 'n1').old).toBe(7) // as saved, not lost
+    expect(nodeData(id, 'n1')._savedVersion).toBe(1) // migrates once the node's code is fixed
+  })
+
+  it('keeps a stored node as saved instead of stopping the load', () => {
+    const node = { id: 'n1', type: 'custom', position: { x: 0, y: 0 }, data: { nodeType: 'mig-probe', old: 7 }, nodeVersion: 1 }
+    const out = migrateStoredNode(node as never)
+    expect((out.data as Record<string, unknown>).old).toBe(7)
+    expect(out.nodeVersion).toBe(1)
+  })
+
+  it('saves such a node at its old version, so a fixed migrate() still runs', async () => {
+    const { versionToSave } = await import('@/services/nodeMigrations')
+    expect(versionToSave('mig-probe', { old: 7, _savedVersion: 1 })).toBe(1)
+    expect(versionToSave('mig-probe', { speed: 7 })).toBe(2)
+    expect(versionToSave('mig-probe', { speed: 7, _savedVersion: 5 })).toBe(5) // from a newer LATCH
+  })
+})
+

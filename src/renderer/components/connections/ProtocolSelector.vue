@@ -7,7 +7,7 @@
 
 import { computed, type Component } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ChevronRight, Plug, Radio, RadioTower, Globe, Cable, Bluetooth, Usb } from 'lucide-vue-next'
+import { ChevronRight, Plug, Radio, RadioTower, Globe, Cable, Bluetooth, Usb } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
 import { isElectron } from '@/utils/platform'
 import type { ConnectionTypeDefinition } from '@/services/connections/types'

@@ -1,4 +1,4 @@
-import { Film } from 'lucide-vue-next'
+import { Film } from '@lucide/vue'
 import { defineCategory } from '@/engine/defineCategory'
 
 /** FFmpeg (node parity plan, 4.8): media conversion with ffmpeg.wasm, in the browser and desktop. */

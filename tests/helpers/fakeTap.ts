@@ -8,6 +8,7 @@ export function fakeTapModule(actual: Record<string, unknown>) {
   const pending: Array<[Float32Array, Float32Array]> = []
   const sources: unknown[] = []
   const state = { disposed: 0 }
+  const starting: Promise<unknown>[] = []
   const tap = {
     sampleRate: 48000,
     setSource: (n: unknown) => sources.push(n),
@@ -27,9 +28,11 @@ export function fakeTapModule(actual: Record<string, unknown>) {
         if (slot.analyzer) return { tap, analyzer: slot.analyzer }
         if (!slot.starting) {
           slot.starting = true
-          void make(48000).then((a) => {
-            slot.analyzer = a
-          })
+          starting.push(
+            make(48000).then((a) => {
+              slot.analyzer = a
+            }),
+          )
         }
         return null
       },
@@ -47,6 +50,8 @@ export function fakeTapModule(actual: Record<string, unknown>) {
         pending.push([l, l])
       }
     },
+    /** Resolves once every analyser asked for so far exists (it loads through a dynamic import). */
+    ready: () => Promise.all(starting).then(() => undefined),
     sources,
     state,
   }

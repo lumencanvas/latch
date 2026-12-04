@@ -21,7 +21,7 @@ import {
   Type,
   Send,
   Puzzle,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import type { Component } from 'vue'
 import { categoryMeta, type NodeCategory } from '@/stores/nodes'
 

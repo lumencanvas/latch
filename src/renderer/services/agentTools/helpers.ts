@@ -1,4 +1,4 @@
-import { isSecretControl, replaceDocSecrets, type SecretDoc } from '@/utils/secretControls'
+import { isSecretControl, replaceDocSecrets, scrubDocTextSecrets, scrubTextSecrets, type SecretDoc } from '@/utils/secretControls'
 import type { Node } from '@vue-flow/core'
 import * as THREE from 'three'
 import { useFlowsStore } from '@/stores/flows'
@@ -7,7 +7,7 @@ import { useRuntimeStore } from '@/stores/runtime'
 import { areTypesCompatible, getPortType } from '@/utils/connections'
 import { parseEndpoint } from '@/services/fileFormat'
 import { REDACTED_SECRET } from '@/services/connections/redactSecrets'
-import { CODE_DISABLED_KEY, CODE_NODE_TYPES, isCodeNodeType } from '@/services/security/flowTrust'
+import { CODE_DISABLED_KEY, CODE_NODE_TYPES, isCodeNodeType, safeDynamicControls } from '@/services/security/flowTrust'
 import { parseUniformsFromCode, generateInputsFromUniforms, generateControlsFromUniforms } from '@/services/visual/ShaderPresets'
 import { ToolError } from './types'
 
@@ -38,7 +38,7 @@ export function effectivePorts(def: NodeDefinition | undefined, data: Record<str
 /** All controls a node has, including ones a shader made from its uniforms. */
 export function effectiveControls(def: NodeDefinition | undefined, data: Record<string, unknown>): ControlDefinition[] {
   const out = [...(def?.controls ?? [])]
-  for (const c of (data._dynamicControls as ControlDefinition[] | undefined) ?? []) {
+  for (const c of safeDynamicControls<ControlDefinition>(data.nodeType, data._dynamicControls)) {
     if (c && typeof c.id === 'string' && !out.some((d) => d.id === c.id)) out.push(c)
   }
   return out
@@ -71,7 +71,10 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
   for (const c of effectiveControls(def, data)) {
     if (!(c.id in data)) continue
     const v = data[c.id]
-    out[c.id] = isSecretControl(c) && v !== '' && v !== undefined && v !== null ? REDACTED_SECRET : v
+    if (isSecretControl(c) && v !== '' && v !== undefined && v !== null) out[c.id] = REDACTED_SECRET
+    // A key typed into a URL, header or webhook address, not into a password field; not code.
+    else if (typeof v === 'string' && !(isCodeNodeType(data.nodeType as string) && CODE_NODE_TYPES[data.nodeType as string].codeKey === c.id)) out[c.id] = scrubTextSecrets(v, REDACTED_SECRET).text
+    else out[c.id] = v
   }
   return out
 }
@@ -82,6 +85,7 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
  */
 export function redactDocSecrets(doc: SecretDoc) {
   replaceDocSecrets(doc, useNodesStore().getDefinition, REDACTED_SECRET)
+  scrubDocTextSecrets(doc, (type) => (isCodeNodeType(type) ? CODE_NODE_TYPES[type].codeKey : undefined), { mask: REDACTED_SECRET })
 }
 
 /** A node's data shaped the way the editor creates it (label + definition + nodeType). */
@@ -224,7 +228,7 @@ export function nodeBrief(node: Node): Record<string, unknown> {
     id: node.id,
     type: nodeType(node),
     label: data.label,
-    ...(data[CODE_DISABLED_KEY] ? { codeDisabled: true } : {}),
+    ...(CODE_DISABLED_KEY in data ? { codeDisabled: true } : {}),
     ...(metrics?.lastError ? { error: metrics.lastError } : {}),
   }
 }

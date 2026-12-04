@@ -35,7 +35,8 @@ export interface MqttHandle extends ConnectionHandle {
   subscribe(topic: string, qos?: 0 | 1 | 2): void
   unsubscribe(topic: string): void
   onMessage(cb: (message: { topic?: string; data: unknown }) => void): () => void
-  publish(topic: string, data: unknown, opts?: { qos?: 0 | 1 | 2; retain?: boolean }): void
+  /** Settles when sent (QoS 0) or acknowledged; rejects when the client or broker refuses it. */
+  publish(topic: string, data: unknown, opts?: { qos?: 0 | 1 | 2; retain?: boolean }): Promise<void>
 }
 
 export interface WebSocketHandle extends ConnectionHandle {

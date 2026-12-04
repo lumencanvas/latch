@@ -958,6 +958,9 @@ The order follows the dependencies:
 
 ## 11. Tracking
 
+Current status of everything below: `STATUS_2026-12-03.md`.
+
+
 | # | Item | Nodes / features | Phase | Status |
 |---|---|---|---|---|
 | E0 | Render-target leak | GC by prefix, delete test | 0 (M0) | **done** |
@@ -982,11 +985,11 @@ The order follows the dependencies:
 | 2.2 | Output | `output-window`, fullscreen, perform mode, Electron popup policy | 2 | **done** |
 | 2.3 | Presets | node presets, scenes, morph, `scene-morph` | 2 | **done** |
 | 2.4 | MIDI | Messages select, `midi-output` messages, `midi-clock`, `midi-file-player`, `midi-file-recorder`, learn and key mapping | 2 | done (1.8.0 + `release-1.8.1`) |
-| 2.5 | Scheduler | `schedule` | 2 | todo |
+| 2.5 | Scheduler | `schedule` | 2 | **done** (1.8.0) |
 | 3.x | Audio | `mixer`, `panner-3d`, `audio-noise`, `audio-player` sampler features, `looper`, `sfz-instrument`, `audio-analyzer` attack/release, `audio-features`, `loudness`, `key-detect`, `note-pattern`, offline render, `audio-code` | 3 | done (3.1–3.7 + E11); audited 2026-11-30, 14 fixes (`docs/agents/AUDIT_2026-11-30_PHASE3-4.1.md`) |
 | 4.x | Data and show | `csv`, `xml`, `yaml`, `html-select`, `split`, `join`, `batch`, `file-open`, `file-save`, `store`, `catch-errors`, `dmx-out`, osc via bridge, `conduyt-board`, `stream-deck` | 4 | 4.1–4.5, 4.7 done; 4.8 first nodes done; 4.6 skipped (maintainer) |
 | 4.8 | FFmpeg | new `ffmpeg` category (wasm): convert, trim, extract audio/frames, frames-to-video, gif, probe, raw command; licence (x264 is GPL) and ~30 MB loading checked first | 4 | convert, trim, probe, gif **done** (GPL core, maintainer 2026-11-30); extract/frames-to-video/command later |
-| 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | 5.1 effects, 5.2 environment **done**; rest todo |
-| 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | todo |
-| 7.x | AI | `text-to-image`, `stem-split`, `audio-to-midi`, `segment-everything`, voices, `llm-json`, `character-chat`, `agent`, chat backends, `eeg-classify` | 7 | todo |
-| 8.x | Platform | subflows + `replicator`, `timeline`, record motion, projection mapping, control over CLASP, desktop bridge, Syphon | 8 | todo |
+| 5.x | 3D | render-3d effects, `environment-3d`, camera modes, `clip-player`, formats, `line-3d`, `text-3d`, `lathe-3d`, `heightfield-3d`, `pick-3d`, `particles-3d`, `depth-mesh-3d`, `splat-3d`, `physics-world`, `physics-body`, WebXR | 5 | 5.1–5.8 **done** (1.10.0, with Text 3D); 5.9 depth to 3D open; 5.10–5.12 deferred past 1.12 (now due) |
+| 6.x | Characters | `avatar`, `avatar-face`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, clips, `avatar-pose`, examples | 6 | **done** (1.10.0): all of 6.1–6.8 |
+| 7.x | AI | `text-to-image`, `stem-split`, `audio-to-midi`, `segment-everything`, voices, `llm-json`, `character-chat`, `agent`, chat backends, `eeg-classify` | 7 | 7.1–7.6, 7.9 **done** (1.10.0); 7.7 open; 7.8, 7.10 deferred |
+| 8.x | Platform | subflows + `replicator`, `timeline`, record motion, projection mapping, control over CLASP, desktop bridge, Syphon | 8 | 8.1–8.4 **done** (1.9.0–1.10.0); 8.5, 8.6 deferred |

@@ -8,7 +8,7 @@
 
 import { ref, computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { Plus, Plug, Unplug } from 'lucide-vue-next'
+import { Plus, Plug, Unplug } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowsStore } from '@/stores/flows'
 import ConnectionList from './ConnectionList.vue'

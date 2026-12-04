@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
 import NodePorts from '@/components/nodes/NodePorts.vue'
-import { Printer, Play } from 'lucide-vue-next'
+import { Printer, Play } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useNodesStore } from '@/stores/nodes'
 import { monochrome, type DitherMode } from '@/services/ble/escpos/escpos'

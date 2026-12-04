@@ -143,12 +143,12 @@ export class ThreeShaderRenderer {
   private displayMaterial: THREE.MeshBasicMaterial | null = null
   private blitMaterial: THREE.ShaderMaterial | null = null
 
-  // Track if we're using a shared renderer (from UnifiedRenderer)
+  // Track if we're using a renderer passed in by the caller
   private _usesSharedRenderer = false
 
   constructor(sharedRenderer?: THREE.WebGLRenderer) {
     if (sharedRenderer) {
-      // Use shared renderer from UnifiedRenderer
+      // Use the renderer passed in
       this.renderer = sharedRenderer
       this.canvas = sharedRenderer.domElement
       this._usesSharedRenderer = true
@@ -195,7 +195,7 @@ export class ThreeShaderRenderer {
   }
 
   /**
-   * Check if using shared renderer from UnifiedRenderer
+   * Check if using a renderer passed in by the caller
    */
   usesSharedRenderer(): boolean {
     return this._usesSharedRenderer

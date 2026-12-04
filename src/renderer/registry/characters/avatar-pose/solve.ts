@@ -63,6 +63,13 @@ export interface PoseOptions {
   legs: boolean
   /** Landmarks below this visibility (0–1) don't move their bones. */
   minVisibility: number
+  /**
+   * Lean toward or away from the camera, read from depth. Off: the whole body is first turned about
+   * its side axis until the hips-to-shoulders line is upright. MediaPipe's depth tilts an upright
+   * person about 40° toward the camera (shoulders read ~30 cm in front of the hips, the head more),
+   * which bowed the avatar until the camera saw the top of its head instead of its face.
+   */
+  lean?: boolean
   /** How far toward the solved pose this frame (1 = all the way; smoothing gives less). */
   amount: number
 }
@@ -111,6 +118,25 @@ function aim(bone: THREE.Object3D | undefined, child: THREE.Object3D | undefined
   touched.add(bone)
 }
 
+const COS_FULL = Math.cos((45 * Math.PI) / 180)
+const COS_NONE = Math.cos((75 * Math.PI) / 180)
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
+
+/**
+ * The lean toward (+) or away from the camera, in radians, to take out of an up-pointing body line
+ * (z forward). All of it while the line leans up to 45° (MediaPipe's depth reads about 40° for an
+ * upright person); fading to none at 75°, and as the line turns sideways (lying on one side, a
+ * cartwheel), where y and z are mostly noise. Never a jump: upside down and lying flat get none.
+ */
+export function leanCorrection(line: THREE.Vector3): number {
+  const len = line.length()
+  const yz = Math.hypot(line.y, line.z)
+  if (len < 1e-6 || yz < 1e-6) return 0
+  const upright = clamp01((line.y / yz - COS_NONE) / (COS_FULL - COS_NONE))
+  const facing = clamp01((yz / len - 0.5) / 0.3)
+  return Math.atan2(line.z, line.y) * upright * facing
+}
+
 /** Poses the avatar's normalized bones from MediaPipe world landmarks. Returns the bones it moved. */
 export function solvePose(bones: Bones, root: THREE.Object3D, lms: readonly Landmark[], mirror: boolean, o: PoseOptions): Set<THREE.Object3D> {
   const touched = new Set<THREE.Object3D>()
@@ -122,6 +148,21 @@ export function solvePose(bones: Bones, root: THREE.Object3D, lms: readonly Land
 
   const shouldersSeen = seen(LM.leftShoulder, LM.rightShoulder)
   const hipsSeen = seen(LM.leftHip, LM.rightHip)
+  if (!o.lean) {
+    // Take out the lean depth reads (see PoseOptions.lean): a turn about x only, so a side bend and
+    // limbs relative to the body stay as tracked. Measured on the hips-to-shoulders line, or with
+    // the hips out of view (at a desk) on the shoulders-to-ears line, which depth tilts the same way.
+    const ref = shouldersSeen && hipsSeen
+      ? mid(LM.leftShoulder, LM.rightShoulder).sub(mid(LM.leftHip, LM.rightHip))
+      : shouldersSeen && seen(LM.leftEar, LM.rightEar)
+        ? mid(LM.leftEar, LM.rightEar).sub(mid(LM.leftShoulder, LM.rightShoulder))
+        : null
+    const angle = ref ? leanCorrection(ref) : 0
+    if (angle !== 0) {
+      const upright = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -angle)
+      for (const q of p) q.applyQuaternion(upright)
+    }
+  }
   const up = shouldersSeen && hipsSeen ? mid(LM.leftShoulder, LM.rightShoulder).sub(mid(LM.leftHip, LM.rightHip)) : new THREE.Vector3(0, 1, 0)
   const chestFrame = shouldersSeen ? frame(p[LM.leftShoulder].clone().sub(p[LM.rightShoulder]), up) : null
 

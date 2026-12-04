@@ -2,11 +2,11 @@
 import { computed, ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { Code2 } from 'lucide-vue-next'
+import { Code2 } from '@lucide/vue'
 import { categoryMeta, dataTypeMeta, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
-import '@/services/monaco/monacoEnv' // set MonacoEnvironment.getWorker before this node creates its editor
+import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv' // also sets MonacoEnvironment.getWorker before this node creates its editor
 import * as monaco from 'monaco-editor'
 import { CODE_DISABLED_KEY } from '@/services/security/flowTrust'
 
@@ -64,7 +64,7 @@ const error = computed(() => {
 })
 
 // Imported from an untrusted file with its code disabled (import trust prompt).
-const codeDisabled = computed(() => props.data?.[CODE_DISABLED_KEY] === true)
+const codeDisabled = computed(() => !!props.data && CODE_DISABLED_KEY in props.data)
 
 function enableCode() {
   flowsStore.enableNodeCode(props.id)
@@ -79,6 +79,7 @@ function initEditor() {
 
   // Configure Monaco for embedded use
   editor.value = monaco.editor.create(editorContainer.value, {
+    ...MONACO_TEXT_INPUT,
     value: code.value,
     language: 'javascript',
     theme: 'vs-dark',

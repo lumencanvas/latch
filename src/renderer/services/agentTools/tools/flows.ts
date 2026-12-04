@@ -105,6 +105,8 @@ export const flowTools: AgentTool<never>[] = [
     inputSchema: { type: 'object', properties: { json: { type: 'string', minLength: 2, maxLength: MAX_IMPORT } }, required: ['json'] },
     execute: async (input: { json: string }) => {
       const flows = useFlowsStore()
+      const problem = flows.whyNotImportable(input.json)
+      if (problem) throw new ToolError(`Not imported: ${problem}.`)
       const before = new Set(flows.flows.map((f) => f.id))
       const ok = await useFlowLibrary().importText(input.json, { untrusted: true })
       if (!ok) throw new ToolError('Not imported: the JSON isn\'t a valid LATCH flow file.')

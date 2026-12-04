@@ -5,7 +5,7 @@
  * through the override layer (E12) and writes the flow once, when the slider is let go.
  */
 import { computed, nextTick, ref, watch } from 'vue'
-import { X } from 'lucide-vue-next'
+import { X } from '@lucide/vue'
 import { usePresetsStore } from '@/stores/presets'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'

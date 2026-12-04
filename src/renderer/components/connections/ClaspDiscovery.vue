@@ -8,7 +8,7 @@
  */
 
 import { ref, onMounted } from 'vue'
-import { Loader2, Radar, AlertCircle, Server, ChevronRight, Globe, Check } from 'lucide-vue-next'
+import { Loader2, Radar, AlertCircle, Server, ChevronRight, Globe, Check } from '@lucide/vue'
 
 const emit = defineEmits<{
   (e: 'select', url: string): void

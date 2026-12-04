@@ -1,4 +1,4 @@
-import { PersonStanding } from 'lucide-vue-next'
+import { PersonStanding } from '@lucide/vue'
 import { defineCategory } from '@/engine/defineCategory'
 
 /** Characters (parity plan Phase 6, roadmap decision 15): avatars and the nodes that bring them to life. */

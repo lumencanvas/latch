@@ -5120,6 +5120,8 @@ Warps the input texture by using a second texture as a displacement map. The bri
 
 Runs a retro game ROM in the browser with EmulatorJS (libretro cores). Upload a ROM in the editor (stored in IndexedDB), pick a system (or auto-detect from the file), and Load. The emulator canvas is exposed as a Video texture and its sound as an Audio output, so you can route them through other nodes. It shows one controller inlet per player the core supports — feed them with the Gamepad node or a CLASP receive carrying a ControllerState. Resize the node to resize the emulator. Only one emulator can run at a time.
 
+Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
+
 - Inputs:
   - `start` trigger
   - `stop` trigger
@@ -5137,7 +5139,7 @@ Runs a retro game ROM in the browser with EmulatorJS (libretro cores). Upload a 
   - `rom` (asset-picker; default —)
   - `core` (select; default `auto`; one of `auto` (Auto-detect from file), `nes` (NES), `snes` (SNES), `n64` (N64), `gb` (Game Boy), `gbc` (Game Boy Color), `gba` (GBA), `genesis` (Genesis), `sms` (Master System), `psx` (PlayStation), `pce` (PC Engine), `atari2600` (Atari 2600))
   - `volume` (number; default `0.5`; 0 to 1)
-  - `pathToData` (text; default `https://cdn.emulatorjs.org/stable/data/`)
+  - `pathToData` (text; default `https://cdn.emulatorjs.org/4.2.3/data/`)
 - Tips:
   - Upload a ROM via the ROM picker, then press Load.
   - Wire a Gamepad → Player 1, and Video → Main Output, Audio → Audio Output.
@@ -9609,6 +9611,7 @@ Moves an avatar with your body from a webcam: wire a Webcam into Pose, its World
   - `head` (toggle; default `true`): Turn off when a Face → Avatar after it turns the head
   - `arms` (toggle; default `true`)
   - `legs` (toggle; default `true`): Legs out of view (sitting at a desk) stay as they are either way
+  - `lean` (toggle; default `false`): Lean toward and away from the camera as tracked. Off keeps the body upright: depth from a webcam reads an upright person as leaning far forward. With your hips out of view, Off also straightens a neck bent toward the desk
   - `minVisibility` (slider; default `0.5`; 0 to 1): How sure Pose must be of a point before it moves a bone
   - `smoothing` (slider; default `0.5`; 0 to 0.95): Steadier but slower: 0 follows every jitter
 - Tips:

@@ -463,6 +463,12 @@ export abstract class BaseAdapter implements ConnectionAdapter {
 
     const currentState = this.stateMachine.state
 
+    // An established link that closes without an error (a broker or server dropping it: MQTT,
+    // WebSocket and OSC report only a close) is a lost connection. `connected` has no DISCONNECTED
+    // edge, so without a reason it stayed "connected", never auto-reconnected, and an executor
+    // waiting for a connectable state never re-dialled.
+    if (!error && currentState === 'connected') error = 'Connection lost'
+
     // If already in error state, don't send another event
     // Just schedule reconnect if configured
     if (currentState === 'error') {

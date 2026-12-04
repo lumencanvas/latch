@@ -2,7 +2,7 @@
 import { computed, ref, onUnmounted } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { GripHorizontal } from 'lucide-vue-next'
+import { GripHorizontal } from '@lucide/vue'
 import { dataTypeMeta } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import PianoKeyboard from '@/components/controls/PianoKeyboard.vue'

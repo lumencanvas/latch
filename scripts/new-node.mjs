@@ -201,7 +201,7 @@ ${specs}
 
 export function categoryTs({ id, label, icon, color }) {
   return `import { defineCategory } from '@/engine/defineCategory'
-import { ${icon} } from 'lucide-vue-next'
+import { ${icon} } from '@lucide/vue'
 
 // Drop-in category: this file + the node.ts files under registry/${id}/ are all it takes —
 // zero edits to stores/nodes.ts. Pass a lucide COMPONENT as \`icon\` to render it in the palette

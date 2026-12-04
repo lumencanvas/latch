@@ -7,7 +7,7 @@
  * the flow's own.
  */
 import { computed, onUnmounted, provide, ref } from 'vue'
-import { Play } from 'lucide-vue-next'
+import { Play } from '@lucide/vue'
 import { initializeNodeRegistry } from '@/registry'
 import { useExecutionEngine } from '@/composables/useExecutionEngine'
 import { usePresetsStore } from '@/stores/presets'

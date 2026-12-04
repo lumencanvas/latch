@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { ClipboardPaste, Download, MoreHorizontal, Plus, Search, Upload, Workflow } from 'lucide-vue-next'
+import { ClipboardPaste, Download, MoreHorizontal, Plus, Search, Upload, Workflow } from '@lucide/vue'
 import { useFlowsStore, type FlowState } from '@/stores/flows'
 import { useFlowLibrary, looksLikeFlowText } from '@/composables/useFlowLibrary'
 import { useDialogA11y } from '@/composables/useDialogA11y'

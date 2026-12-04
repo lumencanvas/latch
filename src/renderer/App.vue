@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { PanelLeft, PanelRight } from 'lucide-vue-next'
+import { PanelLeft, PanelRight } from '@lucide/vue'
 import { useUIStore } from './stores/ui'
 import { usePresetsStore } from '@/stores/presets'
 import { useBindingsStore } from '@/stores/bindings'
@@ -49,7 +49,7 @@ watch(() => flowsStore.subflowPortsSignature, () => {
   const { pruned } = flowsStore.syncSubflowInstances()
   if (pruned) uiStore.notify(`${pruned} wire${pruned > 1 ? 's' : ''} to a subflow port that no longer exists ${pruned > 1 ? 'were' : 'was'} removed.`, 'warning')
 }, { immediate: true })
-const { initialize, isLoading, saveActiveFlow } = usePersistence()
+const { initialize, isLoading, saveDirtyFlows } = usePersistence()
 
 // Guard against losing unsaved edits on reload/close/crash. Autosave is debounced
 // 2s, so recent edits may not have reached IndexedDB yet. Fire a best-effort flush
@@ -59,7 +59,7 @@ function handleBeforeUnload(e: BeforeUnloadEvent) {
   // closing (there are almost always unsaved changes). Desktop relies on autosave
   // + the explicit Save instead.
   if (isElectron() || !flowsStore.hasUnsavedChanges) return
-  void saveActiveFlow()
+  void saveDirtyFlows()
   e.preventDefault()
   e.returnValue = ''
 }

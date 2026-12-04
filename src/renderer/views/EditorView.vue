@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch, markRaw, nextTick } from 
 import { VueFlow, useVueFlow, Panel, ConnectionMode } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls, ControlButton } from '@vue-flow/controls'
-import { Eye, Network } from 'lucide-vue-next'
+import { Eye, Network } from '@lucide/vue'
 import { MiniMap } from '@vue-flow/minimap'
 import type { Connection, NodeChange, XYPosition } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'

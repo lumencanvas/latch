@@ -442,7 +442,7 @@ a `registry/<cat>/category.ts` that exports `defineCategory({...})`; the
 ```ts
 // src/renderer/registry/sensors/category.ts
 import { defineCategory } from '@/engine/defineCategory'
-import { Radio } from 'lucide-vue-next'
+import { Radio } from '@lucide/vue'
 
 export default defineCategory({
   id: 'sensors',

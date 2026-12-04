@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { Gamepad2 } from 'lucide-vue-next'
+import { Gamepad2 } from '@lucide/vue'
 import { dataTypeMeta } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'

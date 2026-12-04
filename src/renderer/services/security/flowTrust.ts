@@ -35,6 +35,30 @@ export const CODE_NODE_TYPES: Readonly<Record<string, { codeKey: string; what: s
 /** Node data flag that blocks a code node's executor from compiling/running its source. */
 export const CODE_DISABLED_KEY = '_codeDisabled'
 
+/** Keys a node's own controls may never name: what makes a node what it is. */
+const NOT_A_CONTROL = new Set([
+  'nodeType', 'label', 'definition',
+  // Internal data keys. Not every `_` id: a Subflow node's parameters are named by its port ids,
+  // nanoids, which can start with `_`.
+  '_codeDisabled', '_dynamicControls', '_dynamicInputs', '_dynamicOutputs', '_unknownType', '_savedVersion',
+])
+
+/**
+ * A node's own controls (`_dynamicControls`: a Shader's uniforms, a Subflow node's parameters), as
+ * they may be shown, exposed, mapped and written. They come from the node's data, so from an
+ * imported file or a share link: one named like an internal key (`_codeDisabled`), a code node's
+ * source, or `nodeType` would let a slider or a menu in someone else's flow switch their code on,
+ * replace it, or turn a node into a code node, past the import trust prompt.
+ */
+export function safeDynamicControls<T>(nodeType: unknown, list: unknown): T[] {
+  if (!Array.isArray(list)) return []
+  const codeKey = typeof nodeType === 'string' && isCodeNodeType(nodeType) ? CODE_NODE_TYPES[nodeType].codeKey : null
+  return list.filter((c): c is T => {
+    const id = c && typeof c === 'object' ? (c as { id?: unknown }).id : undefined
+    return typeof id === 'string' && id !== codeKey && !NOT_A_CONTROL.has(id)
+  })
+}
+
 export function isCodeNodeType(type: string): boolean {
   return Object.prototype.hasOwnProperty.call(CODE_NODE_TYPES, type)
 }
@@ -156,7 +180,7 @@ export function summarizeFlowTrust(
       const code = CODE_NODE_TYPES[n.type]
       if (code && Object.prototype.hasOwnProperty.call(CODE_NODE_TYPES, n.type)) {
         // An imported node that is ALREADY disabled carries no live code risk.
-        if (n.controls?.[CODE_DISABLED_KEY] !== true) {
+        if (!(n.controls && CODE_DISABLED_KEY in n.controls)) {
           codeNodes.push({
             flowName: doc.flow.name ?? 'Untitled',
             nodeId: n.id,

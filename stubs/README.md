@@ -10,6 +10,9 @@ empty local packages via `dependencies` + `overrides`:
 
 If LATCH ever needs transformers in Node (e.g. a server-side script), remove the override.
 
-`onnxruntime-common@1.24.3` is a direct dependency because `transformers.web.js` imports it
-without declaring it — it used to be hoisted only through the real `onnxruntime-node`. Keep it
-at the version `onnxruntime-node` (transformers' pin) would have brought in.
+`onnxruntime-common` is a direct dependency, pinned exactly, because `transformers.web.js`
+imports it without declaring it — it used to be hoisted only through the real `onnxruntime-node`.
+It takes only `Tensor` from it; the `onnxruntime-web/webgpu` bundle it runs on carries its own
+copy of common. Keep it on the same minor as the `onnxruntime-web` that transformers pins
+(1.31 for transformers 4.3.2: `onnxruntime-common@1.31.1`). The stub's own version string
+doesn't matter.

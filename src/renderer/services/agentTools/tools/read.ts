@@ -247,7 +247,7 @@ export const readTools: AgentTool<never>[] = [
             x: Math.round(n.position.x),
             y: Math.round(n.position.y),
             ...(input.includeControls === false ? {} : { controls: nodeControlValues(getDef(type), data) }),
-            ...(data[CODE_DISABLED_KEY] ? { codeDisabled: true } : {}),
+            ...(CODE_DISABLED_KEY in data ? { codeDisabled: true } : {}),
             ...(err ? { error: err } : {}),
           }
         }),
@@ -280,7 +280,7 @@ export const readTools: AgentTool<never>[] = [
         controls: nodeControlValues(def, data),
         inputs: ports.inputs.map((p) => ({ ...describePorts([p])[0], from: wiresIn(p.id) })),
         outputs: ports.outputs.map((p) => ({ ...describePorts([p])[0], to: wiresOut(p.id) })),
-        ...(data[CODE_DISABLED_KEY] ? { codeDisabled: true, note: 'Code is disabled until the person clicks "Enable code" on the node.' } : {}),
+        ...(CODE_DISABLED_KEY in data ? { codeDisabled: true, note: 'Code is disabled until the person clicks "Enable code" on the node.' } : {}),
         runtime: m ? { lastError: m.lastError, errorCount: m.errorCount, executionTimeMs: Math.round(m.executionTime * 100) / 100 } : null,
       }
     },
@@ -462,7 +462,7 @@ function validateFlow() {
     const def = getDef(type)
     if (!def) { problems.push({ kind: 'unknown-type', nodeId: n.id, message: `Unknown node type "${type}".` }); continue }
     if (!def.platforms.includes(platform)) problems.push({ kind: 'unavailable', nodeId: n.id, message: `${def.name} isn't available on ${platform}.` })
-    if (data[CODE_DISABLED_KEY]) problems.push({ kind: 'code-disabled', nodeId: n.id, message: `${def.name} has its code disabled; the person must click "Enable code".` })
+    if (CODE_DISABLED_KEY in data) problems.push({ kind: 'code-disabled', nodeId: n.id, message: `${def.name} has its code disabled; the person must click "Enable code".` })
     for (const p of effectivePorts(def, data).inputs) {
       if (p.required && !flow.edges.some((e) => e.target === n.id && e.targetHandle === p.id)) {
         problems.push({ kind: 'required-input', nodeId: n.id, message: `${def.name} input "${p.id}" is required but unwired.` })

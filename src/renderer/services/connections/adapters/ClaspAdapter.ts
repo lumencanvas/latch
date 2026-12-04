@@ -66,19 +66,27 @@ export class ClaspAdapterImpl extends BaseAdapter implements IClaspAdapter {
       builder.token(this.claspConfig.token)
     }
 
+    let client: Clasp
     try {
-      this.client = await builder.connect()
+      client = await builder.connect()
     } catch (e) {
       const error = e instanceof Error ? e : new Error(String(e))
       throw error
     }
+    this.client = client
+    // A relay dropping the link is reported only here (the client's own reconnect is off).
+    // Without it the connection kept showing "connected" and never reconnected.
+    client.onDisconnect((reason) => {
+      if (this.client !== client) return // closed on purpose, or replaced
+      this.client = null
+      if (!this._disposed) this.handleUnexpectedDisconnect(reason || 'Connection lost')
+    })
   }
 
   protected async doDisconnect(): Promise<void> {
-    if (this.client) {
-      this.client.close()
-      this.client = null
-    }
+    const client = this.client
+    this.client = null // first, so its close isn't taken for a drop
+    client?.close()
     this.subscriptionCallbacks.clear()
   }
 

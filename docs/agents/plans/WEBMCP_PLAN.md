@@ -22,7 +22,7 @@ the main output, manage flows), with consent, undo and secret safety built into 
   listing, create flow, build graph, validate, play (after consent), runtime state, node output
   reads, a refused bad wire, a clamped control and undo. `capture_output` has not been tested
   end to end, and neither has Electron.
-- **Phase 4 (2026-12-04):** done: the attribution glow on nodes an agent created or changed, Show
+- **Phase 4 (2026-12-02):** done: the attribution glow on nodes an agent created or changed, Show
   in the activity log, undo 100 steps during agent sessions, the user docs section. Not done: the
   `toolchange`-aware tool set (the draft's event is still moving, and `capture_output` already says
   when there is no Main Output); subflow tools (new editing tools: waits on the maintainer).

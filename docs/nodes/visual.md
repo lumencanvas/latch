@@ -806,7 +806,7 @@ Runs a retro game ROM in the browser with EmulatorJS (libretro cores). Upload a 
 | `rom` | `asset-picker` | — |  | ROM |
 | `core` | `select` | `auto` | `auto`, `nes`, `snes`, `n64`, `gb`, `gbc`, `gba`, `genesis`, … (12) | System |
 | `volume` | `number` | `0.5` | 0 – 1, step 0.05 | Volume |
-| `pathToData` | `text` | `https://cdn.emulatorjs.org/stable/data/` |  | EmulatorJS data URL |
+| `pathToData` | `text` | `https://cdn.emulatorjs.org/4.2.3/data/` |  | EmulatorJS data URL |
 
 ---
 
@@ -2621,8 +2621,6 @@ The visual system uses Three.js for all GPU rendering operations:
 |---------|----------|---------|
 | `ThreeShaderRenderer` | `services/visual/ThreeShaderRenderer.ts` | GLSL shader compilation and rendering |
 | `ThreeRenderer` | `services/visual/ThreeRenderer.ts` | 3D scene rendering |
-| `UnifiedRenderer` | `services/visual/UnifiedRenderer.ts` | PixiJS 8 + Three.js shared context (future) |
-| `TextureBridge` | `services/visual/TextureBridge.ts` | Texture format conversion (future) |
 
 ### Interop Scenarios
 
