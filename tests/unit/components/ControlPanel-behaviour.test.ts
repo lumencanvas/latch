@@ -119,11 +119,20 @@ describe('editing the layout', () => {
     expect(layoutOf(s.id).y).toBe(1)
   })
 
-  it('stops listening on the window when it closes', async () => {
-    await open()
+  it('stops listening on the window when it closes, tiles included', async () => {
+    flows.addNode('slider', { x: 0, y: 0 })
+    flows.addNode('xy-pad', { x: 0, y: 0 })
+    const on = vi.spyOn(window, 'addEventListener')
     const off = vi.spyOn(window, 'removeEventListener')
+    await open()
     w!.unmount(); w = null
-    expect(off.mock.calls.map((c) => c[0])).toEqual(expect.arrayContaining(['pointermove', 'pointerup', 'pointercancel']))
+    for (const type of ['pointermove', 'pointerup', 'pointercancel']) {
+      const added = on.mock.calls.filter((c) => c[0] === type).map((c) => c[1])
+      const removed = off.mock.calls.filter((c) => c[0] === type).map((c) => c[1])
+      expect(added.length, type).toBeGreaterThan(0)
+      for (const fn of added) expect(removed, type).toContain(fn)
+    }
+    on.mockRestore()
     off.mockRestore()
   })
 })
@@ -147,6 +156,41 @@ describe('the hand-built tiles', () => {
     track.element.dispatchEvent(pointer('pointerdown', { clientX: 0, clientY: 100 }))
     window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 200 }))
     expect(data(s.id).value).toBe(1)
+  })
+
+  it('two faders held at once: each follows only the finger that pressed it', async () => {
+    const a = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.2 })!
+    const b = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.2 })!
+    await open()
+    const [ta, tb] = w!.findAll('.fader-track').map((t) => t.element)
+    ta.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientY: 100 }))
+    tb.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientY: 100 }))
+    window.dispatchEvent(pointer('pointermove', { pointerId: 2, clientY: 25 }))
+    expect([data(a.id).value, data(b.id).value]).toEqual([0.2, expect.closeTo(0.7)])
+    window.dispatchEvent(pointer('pointermove', { pointerId: 1, clientY: 70 }))
+    expect([data(a.id).value, data(b.id).value]).toEqual([expect.closeTo(0.4), expect.closeTo(0.7)])
+    window.dispatchEvent(pointer('pointerup', { pointerId: 2 }))
+    window.dispatchEvent(pointer('pointermove', { pointerId: 1, clientY: 100 }))
+    expect([data(a.id).value, data(b.id).value]).toEqual([expect.closeTo(0.2), expect.closeTo(0.7)])
+    window.dispatchEvent(pointer('pointerup', { pointerId: 1 }))
+  })
+
+  it('two XY pads held at once: each follows only the finger that pressed it', async () => {
+    const a = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!
+    const b = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!
+    await open()
+    const rect = { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} } as DOMRect
+    const [pa, pb] = w!.findAll('.control-widget .xy-pad').map((t) => t.element)
+    vi.spyOn(pa, 'getBoundingClientRect').mockReturnValue(rect)
+    vi.spyOn(pb, 'getBoundingClientRect').mockReturnValue(rect)
+    pa.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 50, clientY: 50 }))
+    pb.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 50, clientY: 50 }))
+    window.dispatchEvent(pointer('pointermove', { pointerId: 2, clientX: 90, clientY: 10 }))
+    expect([data(a.id).x, data(b.id).x]).toEqual([0.5, 0.9])
+    window.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 10, clientY: 90 }))
+    expect([data(a.id).x, data(b.id).x]).toEqual([0.1, 0.9])
+    window.dispatchEvent(pointer('pointerup', { pointerId: 1 }))
+    window.dispatchEvent(pointer('pointerup', { pointerId: 2 }))
   })
 
   it('XY pad: press and drag set x/y from the point; arrows nudge', async () => {

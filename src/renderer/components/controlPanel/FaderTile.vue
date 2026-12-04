@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * A Slider node's Control Panel tile: a vertical fader. Drag up or down anywhere in the window
- * (150px is the full range), or use the keys of an ARIA slider. Out of ControlPanelView
+ * (150px is the full range), or use the keys of an ARIA slider. A held fader follows only the finger
+ * (pointer) that pressed it, so two faders can be played at once. Out of ControlPanelView
  * (refactor 3.5); the view writes the value to the node.
  */
 import { ref, watch, onMounted, onUnmounted } from 'vue'
@@ -9,7 +10,7 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 const props = defineProps<{ label: string; value: number; editMode: boolean }>()
 const emit = defineEmits<{ update: [value: number] }>()
 
-const drag = ref<{ startY: number; startValue: number } | null>(null)
+const drag = ref<{ pointerId: number; startY: number; startValue: number } | null>(null)
 
 // The value as last set: what the store holds, even before the panel re-renders (an event straight
 // after another, as from a script, must see the first one's value, as when this read the store).
@@ -24,11 +25,11 @@ function startDrag(e: PointerEvent) {
   if (props.editMode) return // Don't interact with controls in edit mode
   e.preventDefault()
   e.stopPropagation()
-  drag.value = { startY: e.clientY, startValue: current }
+  drag.value = { pointerId: e.pointerId, startY: e.clientY, startValue: current }
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (!drag.value) return
+  if (!drag.value || e.pointerId !== drag.value.pointerId) return
   const deltaY = drag.value.startY - e.clientY
   const sensitivity = 1 / 150 // 150px for full range
   let newValue = drag.value.startValue + deltaY * sensitivity
@@ -36,8 +37,8 @@ function onPointerMove(e: PointerEvent) {
   update(newValue)
 }
 
-function onPointerUp() {
-  drag.value = null
+function onPointerUp(e: PointerEvent) {
+  if (drag.value?.pointerId === e.pointerId) drag.value = null
 }
 
 // Keyboard: an ARIA slider (arrows ±0.01, Shift ±0.1, Home/End, PageUp/Down ±0.1).

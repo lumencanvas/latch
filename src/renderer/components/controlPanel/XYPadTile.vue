@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /**
  * An XY Pad node's Control Panel tile: press and drag to set x and y (0–1, y up), anywhere in the
- * window once pressed; arrows nudge by 0.01 (Shift 0.1). Out of ControlPanelView (refactor 3.5);
- * the view writes the values to the node.
+ * window once pressed, following only the finger (pointer) that pressed it; arrows nudge by 0.01
+ * (Shift 0.1). Out of ControlPanelView (refactor 3.5); the view writes the values to the node.
  */
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 
 const props = defineProps<{ label: string; x: number; y: number; editMode: boolean }>()
 const emit = defineEmits<{ update: [value: { x: number; y: number }] }>()
 
-const dragEl = ref<HTMLElement | null>(null)
+const drag = ref<{ pointerId: number; el: HTMLElement } | null>(null)
 
 // The point as last set: what the store holds, even before the panel re-renders (see FaderTile).
 let current = { x: props.x, y: props.y }
@@ -30,16 +30,16 @@ function startDrag(e: PointerEvent) {
   if (props.editMode) return
   const el = e.currentTarget as HTMLElement
   e.preventDefault()
-  dragEl.value = el
+  drag.value = { pointerId: e.pointerId, el }
   setFromPointer(el, e)
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (dragEl.value) setFromPointer(dragEl.value, e)
+  if (drag.value && e.pointerId === drag.value.pointerId) setFromPointer(drag.value.el, e)
 }
 
-function onPointerUp() {
-  dragEl.value = null
+function onPointerUp(e: PointerEvent) {
+  if (drag.value?.pointerId === e.pointerId) drag.value = null
 }
 
 function onKeydown(e: KeyboardEvent) {
