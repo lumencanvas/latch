@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 import { useFlowsStore } from '@/stores/flows'
-import { useHistoryStore, createSnapshot, type FlowSnapshot } from '@/stores/history'
+import { useHistoryStore, createSnapshot, applyStep, type FlowSnapshot } from '@/stores/history'
 
 /**
  * Module-level singleton state for coalescing rapid parameter (control) edits
@@ -159,14 +159,16 @@ export function useFlowHistory() {
     // Commit any pending param burst so it becomes an undoable entry first.
     flushParamEdit()
 
-    const snapshot = historyStore.undo(flowsStore.activeFlowId)
-    if (!snapshot) return false
+    const entry = historyStore.undoEntry(flowsStore.activeFlowId)
+    if (!entry) return false
 
-    // Apply the snapshot
+    // Take back what the entry recorded, and only that (applyStep).
     historyStore.setUndoingOrRedoing(true)
     try {
-      flowsStore.activeFlow.nodes = JSON.parse(JSON.stringify(snapshot.nodes))
-      flowsStore.activeFlow.edges = JSON.parse(JSON.stringify(snapshot.edges))
+      const flow = flowsStore.activeFlow
+      const next = applyStep(flow.nodes, flow.edges, entry.after, entry.before)
+      flow.nodes = next.nodes
+      flow.edges = next.edges
       // Mark dirty so autosave/persistence picks up the reverted graph — undo/redo mutate the
       // nodes/edges directly and otherwise left `dirty` false, silently dropping the change on reload.
       flowsStore.activeFlow.dirty = true
@@ -185,14 +187,16 @@ export function useFlowHistory() {
 
     flushParamEdit()
 
-    const snapshot = historyStore.redo(flowsStore.activeFlowId)
-    if (!snapshot) return false
+    const entry = historyStore.redoEntry(flowsStore.activeFlowId)
+    if (!entry) return false
 
-    // Apply the snapshot
+    // Make the entry's change again, and only that (applyStep).
     historyStore.setUndoingOrRedoing(true)
     try {
-      flowsStore.activeFlow.nodes = JSON.parse(JSON.stringify(snapshot.nodes))
-      flowsStore.activeFlow.edges = JSON.parse(JSON.stringify(snapshot.edges))
+      const flow = flowsStore.activeFlow
+      const next = applyStep(flow.nodes, flow.edges, entry.before, entry.after)
+      flow.nodes = next.nodes
+      flow.edges = next.edges
       // Mark dirty so autosave/persistence picks up the reverted graph — undo/redo mutate the
       // nodes/edges directly and otherwise left `dirty` false, silently dropping the change on reload.
       flowsStore.activeFlow.dirty = true

@@ -469,6 +469,12 @@ function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): DocImport
 /** Room between a subflow's port nodes and the nodes they connect to (wider than a node). */
 const SUBFLOW_PORT_GAP = 340
 
+/**
+ * Wires removed from subflow instances because their port went, by flow. When the port comes back
+ * (undoing its removal inside the subflow), so do they, if both their ends are still there.
+ */
+const prunedSubflowWires = new Map<string, Edge[]>()
+
 export interface SubflowPort {
   id: string
   name: string
@@ -1433,11 +1439,35 @@ export const useFlowsStore = defineStore('flows', {
             !(e.target === node.id && !inIds.has(e.targetHandle ?? '')) && !(e.source === node.id && !outIds.has(e.sourceHandle ?? '')))
           if (kept.length !== flow.edges.length) {
             pruned += flow.edges.length - kept.length
+            const gone = flow.edges.filter((e) => !kept.includes(e))
+            prunedSubflowWires.set(flow.id, [...(prunedSubflowWires.get(flow.id) ?? []), ...JSON.parse(JSON.stringify(gone))])
             flow.edges = kept
             flow.dirty = true
             flow.updatedAt = new Date()
           }
         }
+      }
+      // A port that came back (its removal undone inside the subflow) brings back the wires removed
+      // with it, once every instance has its ports again and both ends of the wire are there.
+      for (const flow of this.flows) {
+        const stash = prunedSubflowWires.get(flow.id)
+        if (!stash?.length) continue
+        const byId = new Map(flow.nodes.map((n) => [n.id, n]))
+        const hasPort = (id: string, handle: string | null | undefined, list: '_dynamicInputs' | '_dynamicOutputs') => {
+          const n = byId.get(id)
+          if (!n) return false
+          if (!hostsSubflow(n.data?.nodeType)) return true
+          const ports = n.data?.[list]
+          return Array.isArray(ports) && ports.some((p: { id?: unknown }) => p?.id === (handle ?? ''))
+        }
+        const back = stash.filter((e) =>
+          hasPort(e.source, e.sourceHandle, '_dynamicOutputs') && hasPort(e.target, e.targetHandle, '_dynamicInputs') &&
+          !flow.edges.some((x) => x.id === e.id || (x.source === e.source && x.sourceHandle === e.sourceHandle && x.target === e.target && x.targetHandle === e.targetHandle)))
+        if (!back.length) continue
+        prunedSubflowWires.set(flow.id, stash.filter((e) => !back.includes(e)))
+        flow.edges = [...flow.edges, ...back]
+        flow.dirty = true
+        flow.updatedAt = new Date()
       }
       return { updated, pruned }
     },
