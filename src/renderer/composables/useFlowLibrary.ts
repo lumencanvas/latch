@@ -82,7 +82,7 @@ export function useFlowLibrary() {
   }
 
   async function duplicateFlow(id: string): Promise<void> {
-    const copy = flows.duplicateFlow(id, (idMap) => controlPanel.cloneControlPanelForNodes(idMap))
+    const copy = flows.duplicateFlow(id, (idMap) => controlPanel.cloneControlPanelForNodes(idMap, id))
     if (copy) {
       flows.setActiveFlow(copy.id)
       await saveFlow(copy.id, { connectionsFrom: id })

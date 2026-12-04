@@ -19,13 +19,53 @@ import {
 } from '@/utils/controlPanelLayout'
 import { useFlowsStore } from './flows'
 
-/** Every node id across all open flows (exposed controls / tiles are global). */
-function allFlowNodeIds(): string[] {
+/** The flows store, or null without an active pinia (isolated tests). */
+function flowsOrNull(): ReturnType<typeof useFlowsStore> | null {
   try {
-    return useFlowsStore().flows.flatMap(f => f.nodes.map(n => n.id))
+    return useFlowsStore()
   } catch {
-    return [] // no active pinia (isolated tests) — fall back to the caller's ids
+    return null
   }
+}
+
+/** Every node id across all open flows. */
+function allFlowNodeIds(): string[] {
+  return flowsOrNull()?.flows.flatMap(f => f.nodes.map(n => n.id)) ?? [] // no pinia: the caller's ids
+}
+
+/**
+ * The flow an entry for `nodeId` goes in when the caller doesn't say: the active flow if it holds
+ * the node, else the first flow that does; undefined when none does (kept in memory only).
+ */
+function flowOf(nodeId: string): string | undefined {
+  const flows = flowsOrNull()
+  if (!flows) return undefined
+  const active = flows.activeFlow
+  if (active?.nodes.some((n) => n.id === nodeId)) return active.id
+  return flows.flows.find((f) => f.nodes.some((n) => n.id === nodeId))?.id
+}
+
+/** An entry's flow: its own, or for one that doesn't carry it, the flow holding its node. */
+function flowOfEntry(e: { flowId?: string; nodeId: string }): string | undefined {
+  return e.flowId ?? flowOf(tileNodeId(e.nodeId))
+}
+
+/** `{ flowId }` when there is one: entries for a node in no flow carry none. */
+const flowField = (flowId: string | undefined): { flowId?: string } => (flowId ? { flowId } : {})
+
+/** An entry as saved in its flow (the flow it's saved in says which; no `flowId`). */
+function withoutFlow<T extends { flowId?: string }>(e: T): Omit<T, 'flowId'> {
+  const out: T = { ...e }
+  delete out.flowId
+  return out
+}
+
+/** Whether an entry's node is still in its flow (or, when its flow isn't known, in `live`). */
+function entryAlive(e: { flowId?: string; nodeId: string }, live: ReadonlySet<string>): boolean {
+  const node = tileNodeId(e.nodeId)
+  const flowId = flowOfEntry(e)
+  const flow = flowId ? flowsOrNull()?.flows.find((f) => f.id === flowId) : undefined
+  return flow ? flow.nodes.some((n) => n.id === node) : live.has(node)
 }
 
 // LocalStorage keys
@@ -74,7 +114,16 @@ export interface ExposedControl {
   group: string // Group name for organizing controls
   order: number // Sort order within group
   size: 'small' | 'medium' | 'large' // Control size in the panel
+  /**
+   * The flow holding the node. Entries belong to a flow, not only to a node id: two flows can
+   * hold the same node ids (libraries from before fresh ids on import). In memory only: an entry
+   * is saved in its flow, without it.
+   */
+  flowId?: string
 }
+
+/** A tile's place on the grid, and (in memory) the flow it belongs to, as for exposed controls. */
+export type PanelTile = ControlLayout & { flowId?: string }
 
 /**
  * Control panel group
@@ -91,7 +140,7 @@ interface ControlPanelState {
   exposedControls: ExposedControl[]
   controlPanelGroups: ControlPanelGroup[]
   controlPanelEditMode: boolean
-  controlPanelLayout: ControlLayout[] // Positions/sizes for control nodes
+  controlPanelLayout: PanelTile[] // Positions/sizes for control nodes
   controlPanelGridSize: number // Grid cell size in pixels
 }
 
@@ -107,24 +156,31 @@ export const useControlPanelStore = defineStore('controlPanel', {
     controlPanelGridSize: 20, // 20px grid cells
   }),
 
+  getters: {
+    /** One flow's exposed controls. */
+    exposedIn: (state) => (flowId: string): ExposedControl[] =>
+      state.exposedControls.filter((c) => flowOfEntry(c) === flowId),
+    /** One flow's tiles. */
+    tilesIn: (state) => (flowId: string): PanelTile[] =>
+      state.controlPanelLayout.filter((l) => flowOfEntry(l) === flowId),
+  },
+
   actions: {
     /**
      * Save each flow's share of the Control Panel (exposed controls + tile layouts) into that flow
      * (E4), so it travels with the flow: autosave, export, import and duplicate. An entry belongs to
-     * the flow holding its node; entries for nodes in no flow stay in memory only.
+     * its flow (one made without a flow joins the flow holding its node, from then on); entries for
+     * nodes in no flow stay in memory only.
      */
     persistControlPanel() {
-      let flowsStore: ReturnType<typeof useFlowsStore>
-      try {
-        flowsStore = useFlowsStore()
-      } catch {
-        return // no active pinia (isolated tests)
+      const flowsStore = flowsOrNull()
+      if (!flowsStore) return // no active pinia (isolated tests)
+      for (const e of [...this.exposedControls, ...this.controlPanelLayout]) {
+        if (!e.flowId) Object.assign(e, flowField(flowOfEntry(e)))
       }
-      const owner = new Map<string, string>()
-      for (const f of flowsStore.flows) for (const n of f.nodes) owner.set(n.id, f.id)
       for (const f of flowsStore.flows) {
-        const exposed = this.exposedControls.filter((c) => owner.get(c.nodeId) === f.id).map((c) => ({ ...c }))
-        const layout = this.controlPanelLayout.filter((l) => owner.get(tileNodeId(l.nodeId)) === f.id).map((l) => ({ ...l }))
+        const exposed = this.exposedControls.filter((c) => c.flowId === f.id).map(withoutFlow)
+        const layout = this.controlPanelLayout.filter((l) => l.flowId === f.id).map(withoutFlow)
         const next = exposed.length || layout.length ? { exposed, layout } : undefined
         if (JSON.stringify(next) === JSON.stringify(f.controlPanel)) continue
         f.controlPanel = next
@@ -140,17 +196,15 @@ export const useControlPanelStore = defineStore('controlPanel', {
      * merges in the old browser-global localStorage entries. Returns whether it did.
      */
     syncControlPanelFromFlows(): { importedLegacy: boolean } {
-      let flowsStore: ReturnType<typeof useFlowsStore>
-      try {
-        flowsStore = useFlowsStore()
-      } catch {
-        return { importedLegacy: false }
-      }
+      const flowsStore = flowsOrNull()
+      if (!flowsStore) return { importedLegacy: false }
+      // Keyed by flow and id: two flows can hold entries for the same node id.
+      const key = (flowId: string | undefined, id: string) => `${flowId ?? ''}\n${id}`
       const exposed = new Map<string, ExposedControl>()
-      const layout = new Map<string, ControlLayout>()
+      const layout = new Map<string, PanelTile>()
       for (const f of flowsStore.flows) {
-        for (const c of f.controlPanel?.exposed ?? []) exposed.set(c.id, { ...c })
-        for (const l of f.controlPanel?.layout ?? []) layout.set(l.nodeId, { ...l })
+        for (const c of f.controlPanel?.exposed ?? []) exposed.set(key(f.id, c.id), { ...c, flowId: f.id })
+        for (const l of f.controlPanel?.layout ?? []) layout.set(key(f.id, l.nodeId), { ...l, flowId: f.id })
       }
       const legacy = typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY_CONTROL_PANEL_IN_FLOWS) !== '1'
       const carried = [
@@ -161,8 +215,14 @@ export const useControlPanelStore = defineStore('controlPanel', {
         ...this.controlPanelLayout,
         ...(legacy ? loadFromStorage<ControlLayout[]>(STORAGE_KEY_CONTROL_LAYOUT, []) : []),
       ]
-      for (const c of carried) if (!exposed.has(c.id)) exposed.set(c.id, { ...c })
-      for (const l of carriedLayout) if (!layout.has(l.nodeId)) layout.set(l.nodeId, { ...l })
+      for (const c of carried) {
+        const flowId = flowOfEntry(c)
+        if (!exposed.has(key(flowId, c.id))) exposed.set(key(flowId, c.id), { ...c, ...flowField(flowId) })
+      }
+      for (const l of carriedLayout) {
+        const flowId = flowOfEntry(l)
+        if (!layout.has(key(flowId, l.nodeId))) layout.set(key(flowId, l.nodeId), { ...l, ...flowField(flowId) })
+      }
       this.exposedControls = [...exposed.values()]
       this.controlPanelLayout = [...layout.values()]
       this.persistControlPanel()
@@ -174,15 +234,18 @@ export const useControlPanelStore = defineStore('controlPanel', {
      * Carrying this tab's old entries over (as `syncControlPanelFromFlows` does) would write them
      * back and the two tabs would undo each other's changes.
      */
-    replaceControlPanelForFlow(flow: { nodes: ReadonlyArray<{ id: string }>; controlPanel?: { exposed?: ExposedControl[]; layout?: ControlLayout[] } }) {
+    replaceControlPanelForFlow(flow: { id: string; nodes: ReadonlyArray<{ id: string }>; controlPanel?: { exposed?: ExposedControl[]; layout?: ControlLayout[] } }) {
       const ids = new Set(flow.nodes.map((n) => n.id))
+      // This flow's entries; for one without a flow, those for its nodes (as before entries had one).
+      const mine = (e: { flowId?: string; nodeId: string }) =>
+        e.flowId ? e.flowId === flow.id : ids.has(tileNodeId(e.nodeId))
       this.exposedControls = [
-        ...this.exposedControls.filter((c) => !ids.has(c.nodeId)),
-        ...(flow.controlPanel?.exposed ?? []).map((c) => ({ ...c })),
+        ...this.exposedControls.filter((c) => !mine(c)),
+        ...(flow.controlPanel?.exposed ?? []).map((c) => ({ ...c, flowId: flow.id })),
       ]
       this.controlPanelLayout = [
-        ...this.controlPanelLayout.filter((l) => !ids.has(tileNodeId(l.nodeId))),
-        ...(flow.controlPanel?.layout ?? []).map((l) => ({ ...l })),
+        ...this.controlPanelLayout.filter((l) => !mine(l)),
+        ...(flow.controlPanel?.layout ?? []).map((l) => ({ ...l, flowId: flow.id })),
       ]
     },
 
@@ -201,11 +264,13 @@ export const useControlPanelStore = defineStore('controlPanel', {
       nodeId: string,
       controlId: string,
       label: string,
-      options: { group?: string; size?: 'small' | 'medium' | 'large' } = {}
+      options: { group?: string; size?: 'small' | 'medium' | 'large'; flowId?: string } = {}
     ) {
+      // In the flow given, else the one holding the node (the active flow first).
+      const flowId = options.flowId ?? flowOf(nodeId)
       // Check if already exposed
       const existing = this.exposedControls.find(
-        (c) => c.nodeId === nodeId && c.controlId === controlId
+        (c) => flowOfEntry(c) === flowId && c.nodeId === nodeId && c.controlId === controlId
       )
       if (existing) {
         return existing
@@ -232,6 +297,7 @@ export const useControlPanelStore = defineStore('controlPanel', {
         group,
         order: maxOrder + 1,
         size: options.size ?? 'medium',
+        ...flowField(flowId),
       }
 
       this.exposedControls.push(control)
@@ -244,10 +310,13 @@ export const useControlPanelStore = defineStore('controlPanel', {
     /**
      * Copy Control Panel state (exposed controls + tile positions) onto remapped node ids —
      * used by Duplicate Flow so the copy gets its own, independent panel instead of sharing
-     * the original's (they used to share node ids, so moving a tile moved both).
+     * the original's (they used to share node ids, so moving a tile moved both). `fromFlowId`: the
+     * original, whose entries are copied (without it, every entry for a mapped node is). Each copy
+     * goes in the flow now holding its new node.
      */
-    cloneControlPanelForNodes(idMap: ReadonlyMap<string, string>) {
+    cloneControlPanelForNodes(idMap: ReadonlyMap<string, string>, fromFlowId?: string) {
       if (idMap.size === 0) return
+      const fromHere = (e: { flowId?: string; nodeId: string }) => fromFlowId === undefined || flowOfEntry(e) === fromFlowId
       const remapKey = (key: string): string | null => {
         const nodeId = tileNodeId(key)
         const to = idMap.get(nodeId)
@@ -256,12 +325,12 @@ export const useControlPanelStore = defineStore('controlPanel', {
       const exposed: ExposedControl[] = []
       for (const c of this.exposedControls) {
         const to = idMap.get(c.nodeId)
-        if (to) exposed.push({ ...c, id: `${to}:${c.controlId}`, nodeId: to })
+        if (to && fromHere(c)) exposed.push({ ...withoutFlow(c), id: `${to}:${c.controlId}`, nodeId: to, ...flowField(flowOf(to)) })
       }
-      const layouts: ControlLayout[] = []
+      const layouts: PanelTile[] = []
       for (const l of this.controlPanelLayout) {
         const key = remapKey(l.nodeId)
-        if (key) layouts.push({ ...l, nodeId: key })
+        if (key && fromHere(l)) layouts.push({ ...withoutFlow(l), nodeId: key, ...flowField(flowOf(tileNodeId(key))) })
       }
       if (exposed.length) {
         this.exposedControls = [...this.exposedControls, ...exposed]
@@ -276,9 +345,9 @@ export const useControlPanelStore = defineStore('controlPanel', {
     /**
      * Remove an exposed control
      */
-    unexposeControl(nodeId: string, controlId: string) {
+    unexposeControl(nodeId: string, controlId: string, flowId: string | undefined = flowOf(nodeId)) {
       this.exposedControls = this.exposedControls.filter(
-        (c) => !(c.nodeId === nodeId && c.controlId === controlId)
+        (c) => !(flowOfEntry(c) === flowId && c.nodeId === nodeId && c.controlId === controlId)
       )
       this.persistControlPanel()
     },
@@ -286,9 +355,9 @@ export const useControlPanelStore = defineStore('controlPanel', {
     /**
      * Check if a control is exposed
      */
-    isControlExposed(nodeId: string, controlId: string): boolean {
+    isControlExposed(nodeId: string, controlId: string, flowId: string | undefined = flowOf(nodeId)): boolean {
       return this.exposedControls.some(
-        (c) => c.nodeId === nodeId && c.controlId === controlId
+        (c) => flowOfEntry(c) === flowId && c.nodeId === nodeId && c.controlId === controlId
       )
     },
 
@@ -297,9 +366,10 @@ export const useControlPanelStore = defineStore('controlPanel', {
      */
     updateExposedControl(
       id: string,
-      updates: Partial<Pick<ExposedControl, 'label' | 'group' | 'order' | 'size'>>
+      updates: Partial<Pick<ExposedControl, 'label' | 'group' | 'order' | 'size'>>,
+      flowId: string | undefined = flowOf(tileNodeId(id)),
     ) {
-      const control = this.exposedControls.find((c) => c.id === id)
+      const control = this.exposedControls.find((c) => c.id === id && flowOfEntry(c) === flowId)
       if (control) {
         Object.assign(control, updates)
         this.persistControlPanel()
@@ -408,17 +478,16 @@ export const useControlPanelStore = defineStore('controlPanel', {
     /**
      * Clean up exposed controls (and their panel tiles) for deleted nodes.
      *
-     * Callers pass the ACTIVE flow's node ids, but exposed controls are stored
-     * globally — so a control is kept while its node still exists in ANY open
-     * flow (deleting a node in flow A used to wipe flow B's exposed controls).
-     * `otherFlowNodeIds` is supplied by the caller when known; otherwise the
-     * flows store is consulted lazily.
+     * A control is kept while its node is still in its own flow (deleting a node in flow A used to
+     * wipe flow B's exposed controls; and B holding a node with the same id kept A's). An entry
+     * whose flow isn't known is kept while its node is in `existingNodeIds` (the active flow's) or
+     * `otherFlowNodeIds` (by default, every flow's).
      */
     cleanupExposedControls(existingNodeIds: string[], otherFlowNodeIds?: Iterable<string>) {
       const keep = new Set(existingNodeIds)
       for (const id of otherFlowNodeIds ?? allFlowNodeIds()) keep.add(id)
       const before = this.exposedControls.length
-      this.exposedControls = this.exposedControls.filter((c) => keep.has(c.nodeId))
+      this.exposedControls = this.exposedControls.filter((c) => entryAlive(c, keep))
       if (this.exposedControls.length !== before) {
         this.persistControlPanel()
       }
@@ -465,10 +534,11 @@ export const useControlPanelStore = defineStore('controlPanel', {
      * Prefer {@link ensureControlLayouts} from views — it batches the writes and
      * keeps mutation out of computed getters.
      */
-    getControlLayout(nodeId: string, nodeType?: string, gridCols: number = 12): ControlLayout {
-      const existing = this.controlPanelLayout.find(l => l.nodeId === nodeId)
+    getControlLayout(nodeId: string, nodeType?: string, gridCols: number = 12, flowId: string | undefined = flowOf(tileNodeId(nodeId))): PanelTile {
+      const existing = this.controlPanelLayout.find(l => flowOfEntry(l) === flowId && l.nodeId === nodeId)
       if (existing) return existing
-      const layout = placeItem(this.controlPanelLayout, { key: nodeId, nodeType: nodeType ?? 'unknown' }, gridCols)
+      const mates = this.controlPanelLayout.filter(l => flowOfEntry(l) === flowId)
+      const layout: PanelTile = { ...placeItem(mates, { key: nodeId, nodeType: nodeType ?? 'unknown' }, gridCols), ...flowField(flowId) }
       this.controlPanelLayout.push(layout)
       this.persistControlPanel()
       return layout
@@ -477,16 +547,18 @@ export const useControlPanelStore = defineStore('controlPanel', {
     /**
      * Create layouts for any of `items` that don't have one yet, packing them
      * around the existing tiles of the SAME panel (other flows' tiles are
-     * ignored). One storage write per call. Returns true if anything was added.
+     * ignored). `flowId`: the panel's flow (by default, the one holding the
+     * first item's node). One storage write per call. Returns true if anything was added.
      */
-    ensureControlLayouts(items: readonly LayoutItem[], gridCols: number): boolean {
+    ensureControlLayouts(items: readonly LayoutItem[], gridCols: number, flowId: string | undefined = items.length ? flowOf(tileNodeId(items[0].key)) : undefined): boolean {
       const scope = new Set(items.map(i => i.key))
-      const existing = new Set(this.controlPanelLayout.map(l => l.nodeId))
+      const own = this.controlPanelLayout.filter(l => flowOfEntry(l) === flowId)
+      const existing = new Set(own.map(l => l.nodeId))
       const missing = items.filter(i => !existing.has(i.key))
       if (missing.length === 0) return false
-      const inScope = this.controlPanelLayout.filter(l => scope.has(l.nodeId))
+      const inScope = own.filter(l => scope.has(l.nodeId))
       for (const item of missing) {
-        const layout = placeItem(inScope, item, gridCols)
+        const layout: PanelTile = { ...placeItem(inScope, item, gridCols), ...flowField(flowId) }
         inScope.push(layout)
         this.controlPanelLayout.push(layout)
       }
@@ -499,13 +571,13 @@ export const useControlPanelStore = defineStore('controlPanel', {
      * replaced — tiles belonging to other flows are preserved (this used to
      * clear the whole global list, wiping every other flow's arrangement).
      */
-    autoLayoutAll(nodes: Array<{ id: string; nodeType: string; size?: { w: number; h: number } }>, gridCols: number = 12) {
-      const keys = new Set(nodes.map(n => n.id))
+    autoLayoutAll(
+      nodes: Array<{ id: string; nodeType: string; size?: { w: number; h: number } }>,
+      gridCols: number = 12,
+      flowId?: string,
+    ) {
       const fresh = autoLayout(nodes.map(n => ({ key: n.id, nodeType: n.nodeType, size: n.size })), gridCols)
-      this.controlPanelLayout = [
-        ...this.controlPanelLayout.filter(l => !keys.has(l.nodeId)),
-        ...fresh,
-      ]
+      this.replaceTiles(fresh, flowId)
       this.persistControlPanel()
     },
 
@@ -513,21 +585,36 @@ export const useControlPanelStore = defineStore('controlPanel', {
      * Replace the given tiles' layouts in one write (e.g. adopting a reflowed
      * narrow-screen packing as the saved layout). Other tiles are untouched.
      */
-    replaceControlLayouts(list: readonly ControlLayout[]) {
-      const keys = new Set(list.map(l => l.nodeId))
-      this.controlPanelLayout = [
-        ...this.controlPanelLayout.filter(l => !keys.has(l.nodeId)),
-        ...list.map(l => ({ ...l })),
-      ]
+    replaceControlLayouts(list: readonly ControlLayout[], flowId?: string) {
+      this.replaceTiles(list, flowId)
       this.persistControlPanel()
+    },
+
+    /**
+     * Put `list` in place of the tiles with the same keys in the same flows: `flowId`, else each
+     * tile's own flow (the one holding its node). Doesn't save; the callers do.
+     */
+    replaceTiles(list: readonly PanelTile[], flowId?: string) {
+      const flowFor = (key: string) => flowId ?? flowOf(tileNodeId(key))
+      const at = (f: string | undefined, key: string) => `${f ?? ''}\n${key}`
+      const replaced = new Set(list.map(l => at(flowFor(l.nodeId), l.nodeId)))
+      this.controlPanelLayout = [
+        ...this.controlPanelLayout.filter(l => !replaced.has(at(flowOfEntry(l), l.nodeId))),
+        ...list.map(l => ({ ...withoutFlow(l), ...flowField(flowFor(l.nodeId)) })),
+      ]
     },
 
     /**
      * Update layout for a control node
      * Automatically marks as manually placed when position is updated
      */
-    updateControlLayout(nodeId: string, updates: Partial<Omit<ControlLayout, 'nodeId'>>, markManual: boolean = true) {
-      const layout = this.controlPanelLayout.find(l => l.nodeId === nodeId)
+    updateControlLayout(
+      nodeId: string,
+      updates: Partial<Omit<ControlLayout, 'nodeId'>>,
+      markManual: boolean = true,
+      flowId: string | undefined = flowOf(tileNodeId(nodeId)),
+    ) {
+      const layout = this.controlPanelLayout.find(l => flowOfEntry(l) === flowId && l.nodeId === nodeId)
       if (layout) {
         Object.assign(layout, updates)
         // Mark as manually placed when user drags
@@ -542,6 +629,7 @@ export const useControlPanelStore = defineStore('controlPanel', {
           w: updates.w ?? 4,
           h: updates.h ?? 3,
           manuallyPlaced: markManual && (updates.x !== undefined || updates.y !== undefined),
+          ...flowField(flowId),
         })
       }
       this.persistControlPanel()
@@ -559,10 +647,11 @@ export const useControlPanelStore = defineStore('controlPanel', {
       gridCols: number,
       scope: ReadonlySet<string>,
       mode: 'move' | 'resize' = 'move',
-    ): ControlLayout | null {
-      const layout = this.controlPanelLayout.find(l => l.nodeId === key)
+      flowId: string | undefined = flowOf(tileNodeId(key)),
+    ): PanelTile | null {
+      const layout = this.controlPanelLayout.find(l => flowOfEntry(l) === flowId && l.nodeId === key)
       if (!layout) return null
-      const mates = this.controlPanelLayout.filter(l => scope.has(l.nodeId) && l.nodeId !== key)
+      const mates = this.controlPanelLayout.filter(l => flowOfEntry(l) === flowId && scope.has(l.nodeId) && l.nodeId !== key)
       // A resize anchors the top-left: clamp the width to the space right of x
       // (clampRect alone would slide x left to fit, then collide with a neighbour).
       const r = mode === 'resize'
@@ -582,19 +671,18 @@ export const useControlPanelStore = defineStore('controlPanel', {
     /**
      * Remove layout for a node
      */
-    removeControlLayout(nodeId: string) {
-      this.controlPanelLayout = this.controlPanelLayout.filter(l => l.nodeId !== nodeId)
+    removeControlLayout(nodeId: string, flowId: string | undefined = flowOf(tileNodeId(nodeId))) {
+      this.controlPanelLayout = this.controlPanelLayout.filter(l => !(flowOfEntry(l) === flowId && l.nodeId === nodeId))
       this.persistControlPanel()
     },
 
     /**
-     * Drop layout entries whose node no longer exists anywhere (`liveNodeIds`
-     * should cover every open flow). Stale entries otherwise accumulate in
-     * localStorage forever — removeControlLayout had no callers.
+     * Drop tiles whose node is no longer in their flow (for a tile whose flow isn't known: in
+     * `liveNodeIds`, which should cover every open flow). Stale entries otherwise accumulate.
      */
     pruneControlLayouts(liveNodeIds: ReadonlySet<string>) {
       const before = this.controlPanelLayout.length
-      this.controlPanelLayout = this.controlPanelLayout.filter(l => liveNodeIds.has(tileNodeId(l.nodeId)))
+      this.controlPanelLayout = this.controlPanelLayout.filter(l => entryAlive(l, liveNodeIds))
       if (this.controlPanelLayout.length !== before) {
         this.persistControlPanel()
       }

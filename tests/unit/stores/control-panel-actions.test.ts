@@ -158,11 +158,12 @@ describe('flows', () => {
     expect(state()).toMatchSnapshot('after sync')
 
     cp.replaceControlPanelForFlow({
+      id: fb.id,
       nodes: fb.nodes,
       controlPanel: { exposed: [{ id: `${b.id}:value`, nodeId: b.id, controlId: 'value', label: 'B from the other tab', group: 'default', order: 3, size: 'small' }], layout: [{ nodeId: `${b.id}:value`, x: 5, y: 5, w: 2, h: 2 }] },
     })
     expect(state()).toMatchSnapshot('after replace')
-    cp.replaceControlPanelForFlow({ nodes: fa.nodes })
+    cp.replaceControlPanelForFlow({ id: fa.id, nodes: fa.nodes })
     expect(state()).toMatchSnapshot('after replace with none')
   })
 

@@ -5,6 +5,7 @@ exports[`exposed controls > expose, expose again, update, reorder, unexpose > af
   "exposed": [
     {
       "controlId": "value",
+      "flowId": "n1",
       "group": "default",
       "id": "n2:value",
       "label": "Value",
@@ -14,6 +15,7 @@ exports[`exposed controls > expose, expose again, update, reorder, unexpose > af
     },
     {
       "controlId": "value",
+      "flowId": "n1",
       "group": "fx",
       "id": "n3:value",
       "label": "Slider",
@@ -23,6 +25,7 @@ exports[`exposed controls > expose, expose again, update, reorder, unexpose > af
     },
     {
       "controlId": "min",
+      "flowId": "n1",
       "group": "fx",
       "id": "n3:min",
       "label": "Min",
@@ -87,6 +90,7 @@ exports[`exposed controls > expose, expose again, update, reorder, unexpose > af
   "exposed": [
     {
       "controlId": "value",
+      "flowId": "n1",
       "group": "default",
       "id": "n2:value",
       "label": "Value",
@@ -96,6 +100,7 @@ exports[`exposed controls > expose, expose again, update, reorder, unexpose > af
     },
     {
       "controlId": "value",
+      "flowId": "n1",
       "group": "fx",
       "id": "n3:value",
       "label": "Slider",
@@ -169,6 +174,7 @@ exports[`exposed controls > groups: add, update, remove (controls go back to def
   "exposed": [
     {
       "controlId": "value",
+      "flowId": "n1",
       "group": "default",
       "id": "n2:value",
       "label": "Value",
@@ -223,6 +229,7 @@ exports[`exposed controls > groups: add, update, remove (controls go back to def
   "exposed": [
     {
       "controlId": "value",
+      "flowId": "n1",
       "group": "group-1796299200000",
       "id": "n2:value",
       "label": "Value",
@@ -284,6 +291,7 @@ exports[`flows > duplicate: clone onto new ids (exposed and tiles), nothing for 
   "exposed": [
     {
       "controlId": "value",
+      "flowId": "n1",
       "group": "default",
       "id": "n2:value",
       "label": "Value",
@@ -340,6 +348,7 @@ exports[`flows > duplicate: clone onto new ids (exposed and tiles), nothing for 
   ],
   "layout": [
     {
+      "flowId": "n1",
       "h": 2,
       "manuallyPlaced": true,
       "nodeId": "n2:value",
@@ -374,6 +383,7 @@ exports[`flows > sync from flows, carrying entries in memory; replace one flow (
     },
     {
       "controlId": "value",
+      "flowId": "n3",
       "group": "default",
       "id": "n4:value",
       "label": "B from the other tab",
@@ -417,6 +427,7 @@ exports[`flows > sync from flows, carrying entries in memory; replace one flow (
   ],
   "layout": [
     {
+      "flowId": "n3",
       "h": 2,
       "nodeId": "n4:value",
       "w": 2,
@@ -444,6 +455,7 @@ exports[`flows > sync from flows, carrying entries in memory; replace one flow (
     },
     {
       "controlId": "value",
+      "flowId": "n3",
       "group": "default",
       "id": "n4:value",
       "label": "B from the other tab",
@@ -487,6 +499,7 @@ exports[`flows > sync from flows, carrying entries in memory; replace one flow (
   ],
   "layout": [
     {
+      "flowId": "n3",
       "h": 2,
       "nodeId": "n4:value",
       "w": 2,
@@ -505,6 +518,7 @@ exports[`flows > sync from flows, carrying entries in memory; replace one flow (
   "exposed": [
     {
       "controlId": "value",
+      "flowId": "n3",
       "group": "default",
       "id": "n4:value",
       "label": "B in memory",
@@ -567,6 +581,7 @@ exports[`flows > two flows holding the same node ids (libraries from before fres
   "exposed": [
     {
       "controlId": "value",
+      "flowId": "n3",
       "group": "default",
       "id": "n2:value",
       "label": "Value",
@@ -619,6 +634,7 @@ exports[`flows > two flows holding the same node ids (libraries from before fres
   ],
   "layout": [
     {
+      "flowId": "n3",
       "h": 2,
       "manuallyPlaced": true,
       "nodeId": "n2",
@@ -636,6 +652,7 @@ exports[`flows > two flows holding the same node ids (libraries from before fres
   "exposed": [
     {
       "controlId": "value",
+      "flowId": "n3",
       "group": "default",
       "id": "n2:value",
       "label": "Value",
@@ -688,6 +705,7 @@ exports[`flows > two flows holding the same node ids (libraries from before fres
   ],
   "layout": [
     {
+      "flowId": "n3",
       "h": 2,
       "manuallyPlaced": true,
       "nodeId": "n2",
@@ -740,6 +758,7 @@ exports[`tile layout > get (creates once), update (manual on move), remove, prun
   ],
   "layout": [
     {
+      "flowId": "n1",
       "h": 4,
       "manuallyPlaced": true,
       "nodeId": "n2",
@@ -748,6 +767,7 @@ exports[`tile layout > get (creates once), update (manual on move), remove, prun
       "y": 0,
     },
     {
+      "flowId": "n1",
       "h": 3,
       "manuallyPlaced": false,
       "nodeId": "n3",
@@ -815,6 +835,7 @@ exports[`tile layout > get (creates once), update (manual on move), remove, prun
   ],
   "layout": [
     {
+      "flowId": "n1",
       "h": 4,
       "manuallyPlaced": true,
       "nodeId": "n2",
@@ -823,6 +844,7 @@ exports[`tile layout > get (creates once), update (manual on move), remove, prun
       "y": 0,
     },
     {
+      "flowId": "n1",
       "h": 2,
       "nodeId": "n3",
       "w": 2,
@@ -887,6 +909,7 @@ exports[`tile layout > tile keys with a suffix belong to their node 1`] = `
   ],
   "layout": [
     {
+      "flowId": "n1",
       "h": 2,
       "manuallyPlaced": true,
       "nodeId": "n2:value",

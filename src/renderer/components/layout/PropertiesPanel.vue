@@ -187,8 +187,7 @@ function openCodeEditor() {
 function toggleControlExposure(controlId: string, controlLabel: string) {
   if (!inspectedNode.value) return
   const nodeId = inspectedNode.value.id
-  const existing = controlPanel.exposedControls.find(c => c.nodeId === nodeId && c.controlId === controlId)
-  if (existing) {
+  if (controlPanel.isControlExposed(nodeId, controlId)) {
     controlPanel.unexposeControl(nodeId, controlId)
   } else {
     controlPanel.exposeControl(nodeId, controlId, controlLabel)

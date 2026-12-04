@@ -165,7 +165,7 @@ const tileSources = computed<TileSource[]>(() => {
       definition: performance ? definition : undefined,
     })
   }
-  for (const exposed of controlPanel.exposedControls) {
+  for (const exposed of controlPanel.exposedIn(flow.id)) {
     const node = nodeById.value.get(exposed.nodeId)
     if (!node) continue // belongs to another flow (or a deleted node)
     const nodeType = node.data?.nodeType as string
@@ -208,9 +208,10 @@ watch([layoutItems, GRID_COLS, measured], ([items, cols, ready]) => {
 }, { immediate: true })
 
 // This panel's saved layouts.
-const savedLayouts = computed<ControlLayout[]>(() =>
-  controlPanel.controlPanelLayout.filter(l => tileKeys.value.has(l.nodeId)),
-)
+const savedLayouts = computed<ControlLayout[]>(() => {
+  const flow = flowsStore.activeFlow
+  return flow ? controlPanel.tilesIn(flow.id).filter(l => tileKeys.value.has(l.nodeId)) : []
+})
 
 // A panel authored on a wide screen is re-packed (transiently, never saved)
 // when the grid is narrower than its layout — e.g. opened on a phone/tablet.

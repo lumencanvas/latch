@@ -19,8 +19,10 @@ const flows = useFlowsStore()
 
 const scenes = computed(() => presets.scenes())
 const hasExposed = computed(() => {
-  const ids = new Set(flows.activeFlow?.nodes.map((n) => n.id) ?? [])
-  return controlPanel.exposedControls.some((e) => ids.has(e.nodeId))
+  const flow = flows.activeFlow
+  if (!flow) return false
+  const ids = new Set(flow.nodes.map((n) => n.id))
+  return controlPanel.exposedIn(flow.id).some((e) => ids.has(e.nodeId))
 })
 const name = ref('')
 const message = ref('')

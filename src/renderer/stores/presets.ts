@@ -95,7 +95,7 @@ export const usePresetsStore = defineStore('presets', {
       if (!flow || !clean) return null
       const nodes = useNodesStore()
       const byId = new Map(flow.nodes.map((n) => [n.id, n]))
-      const exposed = useControlPanelStore().exposedControls.filter((e) => byId.has(e.nodeId))
+      const exposed = useControlPanelStore().exposedIn(flow.id).filter((e) => byId.has(e.nodeId))
       const values = captureScene(exposed, (nodeId, controlId) => {
         const data = byId.get(nodeId)?.data as Record<string, unknown> | undefined
         const def = data ? nodes.getDefinition(data.nodeType as string) : undefined

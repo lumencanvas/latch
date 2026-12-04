@@ -230,7 +230,7 @@ async function duplicateFlow() {
   const from = contextMenu.value.flowId
   if (from) {
     // The copy gets fresh node ids; carry the original's Control Panel over to them.
-    const newFlow = flowsStore.duplicateFlow(from, (idMap) => controlPanel.cloneControlPanelForNodes(idMap))
+    const newFlow = flowsStore.duplicateFlow(from, (idMap) => controlPanel.cloneControlPanelForNodes(idMap, from))
     if (newFlow) {
       flowsStore.setActiveFlow(newFlow.id)
       // Save the duplicated flow to the database, with the original's connections (its nodes name them)
