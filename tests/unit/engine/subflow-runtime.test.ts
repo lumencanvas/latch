@@ -270,6 +270,7 @@ describe('instance-qualified ids (SUBFLOW_RUNTIME §3)', () => {
     const allowed = new Set([
       'components/modals/AIModelManagerModal.vue', 'registry/timing/chord-detect/node.ts', 'registry/audio/sfz-instrument/sfzManager.ts',
       'engine/executors/mqtt.ts', 'engine/executors/clasp.ts', 'services/ai/AIInference.ts', 'services/ai/modelInventory.ts', 'services/assets/AssetStorage.ts',
+      'utils/renewNodeIds.ts', // splits a Watch entry's `instance/inner` path into its node ids, on purpose
     ])
     const hits: string[] = []
     const walk = (dir: string) => {

@@ -4,6 +4,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { copyFlow, resetSecretsAsker, setSecretsAsker, type SecretsChoice } from '@/services/security/exportSecrets'
+import { isSecretControl } from '@/utils/secretControls'
 
 const def = {
   id: 'secret-probe', name: 'Probe', version: '1', category: 'debug', description: '', icon: 'x', platforms: ['web'], inputs: [], outputs: [],
@@ -58,6 +59,18 @@ describe('exporting secrets', () => {
     answer = 'cancel'
     expect(await copyFlow(flowId)).toBe(false)
     expect(written).toHaveLength(2)
+  })
+
+  it('tells a token (a secret) from a token count, by control id', () => {
+    for (const id of ['token', 'accessToken', 'API_TOKEN', 'bot_token', 'tokenSecret', 'password', 'apiKey']) expect(isSecretControl({ id }), id).toBe(true)
+    for (const id of ['maxTokens', 'tokens', 'numTokens', 'tokenizer', 'url']) expect(isSecretControl({ id }), id).toBe(false)
+    // The LLM nodes' Max Tokens: kept in the file, not listed.
+    useNodesStore().register({ ...def, id: 'llm-probe', controls: [{ id: 'maxTokens', type: 'number', label: 'Max Tokens', default: 512 }] } as unknown as NodeDefinition)
+    const llm = flows.createFlow('LLM').id
+    flows.setActiveFlow(llm)
+    flows.addNode('llm-probe', { x: 0, y: 0 }, { maxTokens: 256 })
+    expect(flows.secretsInExport(llm)).toHaveLength(0)
+    expect(JSON.parse(flows.exportFlow(llm, { secrets: 'remove' })).flow.nodes[0].controls.maxTokens).toBe(256)
   })
 
   it("doesn't ask when there's nothing secret", async () => {

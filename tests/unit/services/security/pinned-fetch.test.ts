@@ -49,6 +49,23 @@ describe('pinnedFetch', () => {
     expect(fetches).toBe(1)
   })
 
+  it('replaces a cached copy that cannot be read', async () => {
+    const unreadable = { arrayBuffer: async () => { throw new DOMException('The entry is gone', 'NotReadableError') } }
+    const deleted: string[] = []
+    vi.stubGlobal('caches', {
+      open: async () => ({
+        match: async (url: string) => (store.has(url) ? new Response(store.get(url)!.slice()) : unreadable),
+        put: async (url: string, r: Response) => { store.set(url, new Uint8Array(await r.arrayBuffer())) },
+        delete: async (url: string) => { deleted.push(url); return store.delete(url) },
+      }),
+    })
+    expect(await fetchPinned(pin)).toEqual(good)
+    expect(deleted).toEqual([pin.url])
+    expect(fetches).toBe(1)
+    expect(await fetchPinned(pin)).toEqual(good) // the good copy is kept now
+    expect(fetches).toBe(1)
+  })
+
   it('shares one download between callers, and retries after a failure', async () => {
     const [a, b] = await Promise.all([fetchPinned(pin), fetchPinned(pin)])
     expect(a).toEqual(b)

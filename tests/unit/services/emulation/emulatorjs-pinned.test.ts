@@ -120,6 +120,44 @@ describe('EmulatorJS from the CDN', () => {
     expect(await emu.downloadFile('blob:rom', null, true, { responseType: 'arraybuffer', method: 'GET' })).toBe('original')
   })
 
+  it("tells only the node whose emulator asked: a stopped one's downloads go on, unheard", async () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    const loader = new EmulatorJSLoader(document.createElement('div'))
+    await boot(loader, { onError: first })
+    const old = made.at(-1)!
+    await boot(loader, { onError: second }) // Load again: the old instance isn't really gone
+    const current = made.at(-1)!
+    expect(await old.downloadFile('cores/gbc-wasm.data', null, false, { method: 'GET' })).toBe(-1)
+    expect(first).not.toHaveBeenCalled()
+    expect(second).not.toHaveBeenCalled()
+    expect(await current.downloadFile('cores/gbc-wasm.data', null, false, { method: 'GET' })).toBe(-1)
+    expect(second).toHaveBeenCalledTimes(1)
+  })
+
+  it('tries again after a script fails to run, running only the ones that did not', async () => {
+    vi.resetModules()
+    const fresh = await import('@/services/emulation/emulatorjs')
+    let scripts = 0
+    vi.mocked(document.head.appendChild).mockImplementation(<T extends Node>(el: T): T => {
+      const e = el as unknown as HTMLElement & { onload?: () => void; onerror?: () => void }
+      appended.push(e.tagName)
+      if (e.tagName === 'SCRIPT') {
+        scripts++
+        if (scripts === 3) queueMicrotask(() => e.onerror?.())
+        else { (window as unknown as { EmulatorJS: unknown }).EmulatorJS = FakeEJS; queueMicrotask(() => e.onload?.()) }
+      }
+      return el
+    })
+    const loader = new fresh.EmulatorJSLoader(document.createElement('div'))
+    await expect(loader.boot({ gameUrl: 'blob:rom', core: 'nes' })).rejects.toThrow(/didn't run/)
+    expect(appended).toEqual(['STYLE', 'SCRIPT', 'SCRIPT', 'SCRIPT'])
+    appended.length = 0
+    await loader.boot({ gameUrl: 'blob:rom', core: 'nes' })
+    expect(appended).toEqual(EMULATORJS_SCRIPTS.slice(2).map(() => 'SCRIPT')) // the third on; no second stylesheet
+    expect(made.at(-1)!.config).toMatchObject({ system: 'nes' })
+  })
+
   it('starts nothing when stopped while loading', async () => {
     const loader = new EmulatorJSLoader(document.createElement('div'))
     const booting = boot(loader)

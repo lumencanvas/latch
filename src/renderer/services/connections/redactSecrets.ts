@@ -18,13 +18,14 @@
  */
 
 import type { BaseConnectionConfig, ConnectionTypeDefinition } from './types'
+import { SECRET_ID_RE } from '@/utils/secretControls'
 
 /** Placeholder shown in place of a real secret (mirrors Node-RED's `__PWRD__`). */
 export const REDACTED_SECRET = '__latch_redacted_secret__'
 
 // A field is a secret if its config control is declared `type: 'password'`, or — as a
-// name-based safety net so an un-marked field still can't leak — its id looks secret-y.
-const SECRET_ID_RE = /pass(word|phrase)|token|secret|api[-_]?key|private[-_]?key/i
+// name-based safety net so an un-marked field still can't leak — its id looks secret-y (the same
+// rule as node controls).
 
 /** The secret field ids for a protocol type. */
 export function secretFieldIds(typeDef: ConnectionTypeDefinition | undefined): string[] {

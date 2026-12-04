@@ -55,8 +55,9 @@ async function download(pin: Pin, opts: PinnedFetchOptions): Promise<Uint8Array<
   const cache = await openCache(opts.cache ?? 'latch-runtime')
   const hit = (await cache?.match(pin.url).catch(() => undefined)) ?? null
   if (hit) {
-    const bytes = new Uint8Array(await hit.arrayBuffer())
-    if (await matchesPin(bytes, pin)) {
+    // A copy that can't be read (its storage gone bad) is a bad copy too, not a dead end.
+    const bytes = await hit.arrayBuffer().then((b) => new Uint8Array(b), () => null)
+    if (bytes && (await matchesPin(bytes, pin))) {
       opts.progress?.(1)
       return bytes
     }

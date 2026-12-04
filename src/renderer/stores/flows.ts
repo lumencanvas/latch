@@ -15,7 +15,7 @@ import { currentNodeVersion, nodeInitialData, nodeMigrate, savedVersion, version
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
-import { renameListedNodeIds, renewNodeIds } from '@/utils/renewNodeIds'
+import { freshNodeIds, renameListedNodeIds, renewNodeIds } from '@/utils/renewNodeIds'
 import type { NodePreset, Scene } from '@/utils/presets'
 import {
   CODE_DISABLED_KEY,
@@ -552,7 +552,12 @@ function renewCollidingNodeIds(imported: FlowState[], open: readonly FlowState[]
       seen.add(n.id)
     }
   }
-  if (collides) for (const f of imported) renewNodeIds(f)
+  if (!collides) return
+  // Each flow its own new ids (a file could hold one id in two flows); Watch lists see them all.
+  const maps = imported.map(freshNodeIds)
+  const named = new Map<string, string>()
+  for (const m of maps) for (const [from, to] of m) if (!named.has(from)) named.set(from, to)
+  imported.forEach((f, i) => renewNodeIds(f, maps[i], named))
 }
 
 interface FlowsStoreState {
@@ -1861,17 +1866,22 @@ export const useFlowsStore = defineStore('flows', {
         } else {
           // Merge: add imported flows, re-id duplicates.
           renewCollidingNodeIds(importedFlows, this.flows)
-          const existingIds = new Set(this.flows.map((f) => f.id))
+          const open = new Set(this.flows.map((f) => f.id))
+          const taken = new Set(open)
           const newId = new Map<string, string>()
           for (const flow of importedFlows) {
-            if (existingIds.has(flow.id)) {
+            if (taken.has(flow.id)) {
               const id = nanoid()
-              newId.set(flow.id, id)
+              // What the file means by an id it shares with an open flow is its own copy. An id the
+              // file holds twice keeps meaning its first flow, so only the first clash is recorded.
+              if (open.has(flow.id) && !newId.has(flow.id)) newId.set(flow.id, id)
               flow.id = id
               flow.name = `${flow.name} (imported)`
             }
+            taken.add(flow.id)
             this.flows.push(flow)
           }
+          if (exported.activeFlowId && newId.has(exported.activeFlowId)) exported.activeFlowId = newId.get(exported.activeFlowId)!
           // Subflow nodes in the file run the file's subflows, under their new ids.
           if (newId.size) {
             for (const flow of importedFlows) {

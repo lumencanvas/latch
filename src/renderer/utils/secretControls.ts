@@ -4,7 +4,9 @@
  */
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
 
-export const SECRET_ID_RE = /pass(word|phrase)|token|secret|api[-_]?key|private[-_]?key/i
+// `token` as a word of its own (token, accessToken, API_TOKEN), not a count: maxTokens is a length
+// limit, and leaving it out of a file broke every exported LLM node.
+export const SECRET_ID_RE = /pass(word|phrase)|token(?![a-z])|secret|api[-_]?key|private[-_]?key/i
 
 export function isSecretControl(c: Pick<ControlDefinition, 'id' | 'props'>): boolean {
   return SECRET_ID_RE.test(c.id) || (c.props as { type?: string } | undefined)?.type === 'password'

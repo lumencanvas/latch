@@ -22,8 +22,10 @@ const NODE_ID_LISTS: Readonly<Record<string, string>> = { 'catch-errors': 'nodes
 
 /**
  * `node` with the node ids its saved data lists (NODE_ID_LISTS) changed to their new ids, so a copied
- * Catch Errors watches the copy's nodes, not the original's. Other entries (names, types, ids not in
- * `ids`) are kept as written. The same node when nothing changes.
+ * Catch Errors watches the copy's nodes, not the original's. A node inside a Subflow is named by the
+ * path the engine gives it (`instance/inner`, `instance#2/inner` for For Each's copies): each step
+ * is renamed. Other entries (names, types, ids not in `ids`) are kept as written. The same node when
+ * nothing changes.
  */
 export function renameListedNodeIds(node: Node, ids: ReadonlyMap<string, string>): Node {
   const control = NODE_ID_LISTS[node.data?.nodeType as string]
@@ -31,20 +33,34 @@ export function renameListedNodeIds(node: Node, ids: ReadonlyMap<string, string>
   if (typeof spec !== 'string' || !spec) return node
   // Matched as Catch Errors matches them (logic.ts errorFilter): split on commas and newlines, trimmed, any case.
   const lower = new Map([...ids].map(([from, to]) => [from.toLowerCase(), to]))
-  const renamed = spec.replace(/[^,\n]+/g, (entry) => {
-    const id = entry.trim()
+  const step = (s: string) => {
+    const hash = s.indexOf('#')
+    const id = hash < 0 ? s : s.slice(0, hash)
     const to = lower.get(id.toLowerCase())
-    return to ? entry.replace(id, to) : entry
+    return to ? to + s.slice(id.length) : s
+  }
+  const renamed = spec.replace(/[^,\n]+/g, (entry) => {
+    const path = entry.trim()
+    const to = path.split('/').map(step).join('/')
+    return to === path ? entry : entry.replace(path, to)
   })
   return renamed === spec ? node : { ...node, data: { ...node.data, [control]: renamed } }
 }
 
-/** Renew every node id of `flow` in place; returns old id → new id. */
-export function renewNodeIds(flow: FlowState): ReadonlyMap<string, string> {
-  const ids = new Map(flow.nodes.map((n) => [n.id, nanoid()]))
+/** A new id for each of `flow`'s nodes: old id → new id. */
+export function freshNodeIds(flow: FlowState): Map<string, string> {
+  return new Map(flow.nodes.map((n) => [n.id, nanoid()]))
+}
+
+/**
+ * Renew every node id of `flow` in place to `ids` (new ones by default); returns them. `named` is
+ * what Catch Errors' Watch lists are renamed by: for flows imported together, all of their ids, as a
+ * list can name a node in another of them (a Subflow's, through its instance).
+ */
+export function renewNodeIds(flow: FlowState, ids: ReadonlyMap<string, string> = freshNodeIds(flow), named: ReadonlyMap<string, string> = ids): ReadonlyMap<string, string> {
   const to = (id: string) => ids.get(id) ?? id
 
-  flow.nodes = flow.nodes.map((n) => renameListedNodeIds({ ...n, id: to(n.id) }, ids))
+  flow.nodes = flow.nodes.map((n) => renameListedNodeIds({ ...n, id: to(n.id) }, named))
   flow.edges = flow.edges.map((e) => ({ ...e, id: nanoid(), source: to(e.source), target: to(e.target) }))
   flow.subflowInputs = flow.subflowInputs.map((p) => ({ ...p, nodeId: to(p.nodeId) }))
   flow.subflowOutputs = flow.subflowOutputs.map((p) => ({ ...p, nodeId: to(p.nodeId) }))

@@ -75,17 +75,24 @@ const PINNED = { cache: EMULATORJS.cache, what: EMULATORJS.what }
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 
 /** Told when a file EmulatorJS needs to run is refused (one emulator at a time). */
-let onRefused: ((message: string) => void) | null = null
-function refuse(message: string, name: string): void {
+type Report = ((message: string) => void) | undefined
+/**
+ * Who hears that a file was refused: the node that started the EmulatorJS instance asking. Keyed by
+ * instance, since a stopped one has no real teardown and its downloads go on; `constructing` covers
+ * any it starts before its constructor returns.
+ */
+const refusers = new WeakMap<object, (message: string) => void>()
+let constructing: Report = undefined
+function refuse(message: string, name: string, report: Report): void {
   console.error('[EmulatorJS]', message)
   // A missing report or translation doesn't stop EmulatorJS; code does.
-  if (!name.endsWith('.json')) onRefused?.(message)
+  if (!name.endsWith('.json')) report?.(message)
 }
 
 /** One of EmulatorJS's own files, checked, in the shape its download gives (or -1, its failure). */
-async function downloadPinned(name: string, progressCB: unknown, opts: { method?: string; responseType?: string } | undefined): Promise<unknown> {
+async function downloadPinned(name: string, progressCB: unknown, opts: { method?: string; responseType?: string } | undefined, report: Report): Promise<unknown> {
   if (!Object.hasOwn(EMULATORJS.files, name)) {
-    refuse(`EmulatorJS asked for ${name}, which isn't one of its pinned files, so it was not loaded`, name)
+    refuse(`EmulatorJS asked for ${name}, which isn't one of its pinned files, so it was not loaded`, name, report)
     return -1
   }
   if (opts?.method === 'HEAD') return { headers: {} }
@@ -100,7 +107,7 @@ async function downloadPinned(name: string, progressCB: unknown, opts: { method?
       return { data: text(bytes), headers: {} }
     }
   } catch (e) {
-    refuse(e instanceof Error ? e.message : String(e), name)
+    refuse(e instanceof Error ? e.message : String(e), name, report)
     return -1
   }
 }
@@ -117,10 +124,11 @@ export function pinEmulatorJSDownloads(EJS: { prototype: any }): void {
   const original = proto.downloadFile
   proto.downloadFile = function (this: any, path: unknown, progressCB: unknown, notWithPath: unknown, opts: any) {
     if (typeof path === 'string') {
+      const report = refusers.get(this) ?? constructing
       const url = notWithPath ? path : `${this.config?.dataPath ?? ''}${path}`
-      if (url.startsWith(DEFAULT_EJS_DATA)) return downloadPinned(url.slice(DEFAULT_EJS_DATA.length), progressCB, opts)
+      if (url.startsWith(DEFAULT_EJS_DATA)) return downloadPinned(url.slice(DEFAULT_EJS_DATA.length), progressCB, opts, report)
       if (url.startsWith(`${EJS_CDN}/`)) {
-        refuse(`EmulatorJS asked for ${url}, outside its pinned release, so it was not loaded`, url)
+        refuse(`EmulatorJS asked for ${url}, outside its pinned release, so it was not loaded`, url, report)
         return Promise.resolve(-1)
       }
     }
@@ -130,27 +138,36 @@ export function pinEmulatorJSDownloads(EJS: { prototype: any }): void {
 }
 
 let pinnedReady: Promise<any> | null = null
+/** What has run already: a script runs once per page (running one twice redeclares its classes). */
+const scriptsRun = new Set<string>()
+let styleAdded = false
 /**
  * EmulatorJS's scripts and stylesheet, checked, then run once per page: the sources in its loader's
  * order (the npm package's, matching the release tag; its minified build is published only on the
  * CDN, so there is nothing to check it against). Everything is checked before anything runs, so a
- * failed download leaves nothing half-loaded and the next Load tries again.
+ * failed download leaves nothing half-loaded. After any failure the next Load tries again, running
+ * only what hasn't run.
  */
 export function loadPinnedEmulatorJS(): Promise<any> {
   if (pinnedReady) return pinnedReady
   const files = Promise.all(['emulator.css', ...EMULATORJS_SCRIPTS].map((n) => fetchPinned(pinOf(EMULATORJS, n), PINNED)))
   const ready = files.then(async ([css, ...scripts]) => {
-    const style = document.createElement('style')
-    style.dataset.latch = 'emulatorjs'
-    style.textContent = text(css)
-    document.head.appendChild(style)
-    for (const bytes of scripts) {
+    if (!styleAdded) {
+      const style = document.createElement('style')
+      style.dataset.latch = 'emulatorjs'
+      style.textContent = text(css)
+      document.head.appendChild(style)
+      styleAdded = true
+    }
+    for (const [i, bytes] of scripts.entries()) {
+      const name = EMULATORJS_SCRIPTS[i]
+      if (scriptsRun.has(name)) continue
       const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }))
       try {
         await new Promise<void>((resolve, reject) => {
           const script = document.createElement('script')
           script.src = url
-          script.onload = () => resolve()
+          script.onload = () => { scriptsRun.add(name); resolve() }
           script.onerror = () => reject(new Error("EmulatorJS's scripts didn't run"))
           document.head.appendChild(script)
         })
@@ -164,7 +181,7 @@ export function loadPinnedEmulatorJS(): Promise<any> {
     return EJS
   })
   pinnedReady = ready
-  files.catch(() => { if (pinnedReady === ready) pinnedReady = null })
+  ready.catch(() => { if (pinnedReady === ready) pinnedReady = null })
   return ready
 }
 
@@ -263,22 +280,28 @@ export class EmulatorJSLoader {
     }
     const [EmulatorJS, lang] = await Promise.all([loadPinnedEmulatorJS(), pinnedLanguage()])
     if (generation !== this.generation) return // stopped while loading
-    onRefused = opts.onError ?? null
     const w = window as EJSWindow
     // As EmulatorJS's loader builds it from the EJS_* globals. Its own IndexedDB cache is off:
     // a core kept there would run unchecked next time; checked copies live in Cache Storage.
-    const emulator = new EmulatorJS(`#${this.playerId}`, {
-      gameUrl: opts.gameUrl,
-      dataPath,
-      system: opts.core,
-      gameName: opts.gameName ?? 'game',
-      volume: opts.volume ?? undefined,
-      startOnLoad: true,
-      threads: !!(opts.threaded && (globalThis as any).crossOriginIsolated),
-      disableDatabases: true,
-      shaders: { ...(w as any).EJS_SHADERS },
-      ...lang,
-    })
+    constructing = opts.onError
+    let emulator: any
+    try {
+      emulator = new EmulatorJS(`#${this.playerId}`, {
+        gameUrl: opts.gameUrl,
+        dataPath,
+        system: opts.core,
+        gameName: opts.gameName ?? 'game',
+        volume: opts.volume ?? undefined,
+        startOnLoad: true,
+        threads: !!(opts.threaded && (globalThis as any).crossOriginIsolated),
+        disableDatabases: true,
+        shaders: { ...(w as any).EJS_SHADERS },
+        ...lang,
+      })
+    } finally {
+      constructing = undefined
+    }
+    if (opts.onError) refusers.set(emulator, opts.onError)
     w.EJS_emulator = emulator
     emulator.on('start', () => {
       this.ready = true
@@ -354,6 +377,7 @@ export class EmulatorJSLoader {
   /** Stop + clear the emulator. EmulatorJS has no clean teardown, so reset globals. */
   teardown(): void {
     const w = window as EJSWindow
+    if (w.EJS_emulator) refusers.delete(w.EJS_emulator) // its downloads go on, unheard
     try { w.EJS_emulator?.callEvent?.('exit') } catch { /* ignore */ }
     try { w.EJS_emulator?.pause?.() } catch { /* ignore */ }
     this.container.innerHTML = ''
@@ -364,6 +388,5 @@ export class EmulatorJSLoader {
     delete w.EJS_emulator
     this.ready = false
     this.generation++
-    onRefused = null
   }
 }

@@ -116,6 +116,44 @@ describe('re-importing a flow that is open', () => {
     expect(flow.nodes.find((n) => n.data?.nodeType === 'catch-errors')!.data.nodes).toBe(`Webcam, ${add.id.toUpperCase()}\nnot-a-node`)
   })
 
+  it("renames a Watch entry naming a node inside the file's subflow, through its instance", () => {
+    const { flow, sub } = build()
+    const inst = flow.nodes.find((n) => n.data?.nodeType === 'subflow')!.id
+    const inner = sub.subflowInputs[0].nodeId
+    const watch = flow.nodes.find((n) => n.data?.nodeType === 'catch-errors')!
+    watch.data = { ...watch.data, nodes: `${inst}/${inner}, ${inst}#1/${inner}` }
+    const report = flows.importFlows(flows.exportFlow(flow.id), { codePolicy: 'trust' })
+    const copy = flows.getFlowById(report.flowIds![0])!
+    const subCopy = flows.getFlowById(report.flowIds![1])!
+    const copyInst = copy.nodes.find((n) => n.data?.nodeType === 'subflow')!.id
+    const copyInner = subCopy.subflowInputs[0].nodeId
+    expect(copy.nodes.find((n) => n.data?.nodeType === 'catch-errors')!.data.nodes).toBe(`${copyInst}/${copyInner}, ${copyInst}#1/${copyInner}`)
+  })
+
+  it('opens the copy a file meant, importing the same file again (the Starter Flow)', () => {
+    const { flow } = build()
+    const json = flows.exportFlow(flow.id)
+    const first = flows.importFlows(json, { codePolicy: 'trust' })
+    expect(flows.activeFlowId).toBe(first.flowIds![0])
+    const second = flows.importFlows(json, { codePolicy: 'trust' })
+    expect(flows.activeFlowId).toBe(second.flowIds![0])
+    expect(new Set(flows.flows.map((f) => f.id)).size).toBe(flows.flows.length)
+  })
+
+  it('gives each flow its own id when a file holds one id twice', () => {
+    flows.createFlow('Twice')
+    flows.addNode('slider', { x: 0, y: 0 })
+    const one = JSON.parse(flows.exportFlow(flows.activeFlowId!))
+    setActivePinia(createPinia())
+    const fresh = useFlowsStore()
+    const file = { format: one.format, formatVersion: one.formatVersion, activeFlowId: one.flow.id, exportedFlows: [one, JSON.parse(JSON.stringify(one))] }
+    const report = fresh.importFlows(JSON.stringify(file), { codePolicy: 'trust' })
+    expect(report.success).toBe(true)
+    expect(new Set(fresh.flows.map((f) => f.id)).size).toBe(2)
+    expect(new Set(fresh.flows.flatMap((f) => f.nodes.map((n) => n.id))).size).toBe(2)
+    expect(fresh.activeFlowId).toBe(one.flow.id) // the first keeps it
+  })
+
   it('keeps the ids of a flow whose nodes are not open (a backup into an empty library)', () => {
     const { flow, slider } = build()
     const json = flows.exportFlow(flow.id)
