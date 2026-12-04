@@ -30,6 +30,7 @@ import SubflowBreadcrumb from '@/components/canvas/SubflowBreadcrumb.vue'
 import SnippetSteps from '@/components/canvas/SnippetSteps.vue'
 import { validateConnection, getPortType, areTypesCompatible } from '@/utils/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
+import { useGraphEdits } from '@/composables/useGraphEdits'
 import { setAgentEditorEnv } from '@/services/agentTools'
 import { useCanvasKeyboard } from '@/composables/useCanvasKeyboard'
 import { useAutoArrange } from '@/composables/useAutoArrange'
@@ -56,6 +57,7 @@ interface ClipboardData {
 const clipboard = ref<ClipboardData | null>(null)
 
 const flowsStore = useFlowsStore()
+const graphEdits = useGraphEdits()
 const uiStore = useUIStore()
 const nodesStore = useNodesStore()
 
@@ -162,14 +164,7 @@ function getNodeMinimapColor(node: { data?: Record<string, unknown> }): string {
 onConnect((connection: Connection) => {
   connectionMade = true
   addEdges([connection])
-  if (flowsStore.activeFlow) {
-    flowsStore.addEdge(
-      connection.source,
-      connection.sourceHandle ?? '',
-      connection.target,
-      connection.targetHandle ?? ''
-    )
-  }
+  if (flowsStore.activeFlow) graphEdits.connect(connection)
 })
 
 // ── Drag-a-wire-into-empty-space → compatible-node suggestions ───────────────
@@ -793,10 +788,10 @@ function deleteSelected() {
   // Nothing selected
   if (selectedNodeIds.length === 0 && selectedEdgeIds.length === 0) return
 
-  // Remove nodes from flow
-  if (selectedNodeIds.length > 0) {
-    flowsStore.removeNodes(selectedNodeIds)
+  // One undo step for the nodes (with their wires) and the wires.
+  graphEdits.deleteSelection(selectedNodeIds, selectedEdgeIds)
 
+  if (selectedNodeIds.length > 0) {
     // Exposed controls + tile positions are NOT pruned here, so Undo brings a deleted node's
     // panel tile back where it was. The Control Panel skips tiles whose node is gone and
     // prunes them (across all flows) when it mounts.
@@ -808,11 +803,6 @@ function deleteSelected() {
     if (uiStore.inspectedNode && selectedNodeIds.includes(uiStore.inspectedNode)) {
       uiStore.setInspectedNode(null)
     }
-  }
-
-  // Remove selected edges
-  if (selectedEdgeIds.length > 0) {
-    flowsStore.removeEdges(selectedEdgeIds)
   }
 }
 

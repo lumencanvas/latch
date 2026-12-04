@@ -7,9 +7,11 @@ import { useNodeExplorerStore } from '@/stores/node-explorer'
 import { flowSnippets } from '@/data/flow-snippets'
 import NodeExplorer from '@/components/node-explorer/NodeExplorer.vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
+import { useFlowHistory } from '@/composables/useFlowHistory'
 
 const uiStore = useUIStore()
 const flowsStore = useFlowsStore()
+const { withHistory } = useFlowHistory()
 const explorerStore = useNodeExplorerStore()
 
 const dialogRef = ref<HTMLElement | null>(null)
@@ -33,7 +35,7 @@ function close() {
 
 function handleAddNode(nodeId: string) {
   // Add node to center of viewport
-  flowsStore.addNode(nodeId, { x: 400, y: 300 })
+  withHistory('Add node', () => flowsStore.addNode(nodeId, { x: 400, y: 300 }))
   close()
 }
 

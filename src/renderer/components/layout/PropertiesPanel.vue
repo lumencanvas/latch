@@ -4,6 +4,7 @@ import { computed, ref, watch, nextTick } from 'vue'
 import { X, Code, ChevronRight, Crosshair, Check, Trash2, Pencil, Settings, Bug, Info } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
+import { useGraphEdits } from '@/composables/useGraphEdits'
 import { useNodesStore, categoryMeta, type NodeDefinition, type WhenSchema, type ControlDefinition } from '@/stores/nodes'
 import { useConnectionsStore } from '@/stores/connections'
 import { useRuntimeStore } from '@/stores/runtime'
@@ -25,6 +26,7 @@ import { safeDynamicControls } from '@/services/security/flowTrust'
 
 const uiStore = useUIStore()
 const flowsStore = useFlowsStore()
+const graphEdits = useGraphEdits()
 const nodesStore = useNodesStore()
 const runtimeStore = useRuntimeStore()
 const { recordParamEdit, withHistory } = useFlowHistory()
@@ -196,8 +198,8 @@ function deleteNode() {
 
   const nodeId = inspectedNode.value.id
 
-  // Remove from flow
-  flowsStore.removeNode(nodeId)
+  // Remove from flow (one undo step)
+  graphEdits.deleteSelection([nodeId], [])
 
   // Clean up exposed controls
   const remainingNodeIds = flowsStore.activeNodes.map(n => n.id)
