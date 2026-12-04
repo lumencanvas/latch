@@ -23,12 +23,12 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src/renderer'),
-      '@engine': resolve(__dirname, 'src/engine'),
-      '@nodes': resolve(__dirname, 'src/nodes'),
-      '@platform': resolve(__dirname, 'src/platform'),
-      '@storage': resolve(__dirname, 'src/storage'),
-      '@utils': resolve(__dirname, 'src/utils'),
+      '@': resolve(import.meta.dirname, 'src/renderer'),
+      '@engine': resolve(import.meta.dirname, 'src/engine'),
+      '@nodes': resolve(import.meta.dirname, 'src/nodes'),
+      '@platform': resolve(import.meta.dirname, 'src/platform'),
+      '@storage': resolve(import.meta.dirname, 'src/storage'),
+      '@utils': resolve(import.meta.dirname, 'src/utils'),
     },
   },
 })
