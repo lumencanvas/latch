@@ -6,7 +6,60 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-04, latest: 1.10.2 audited and prepared (`release-1.10.2`)
+## 2026-12-04, latest: AI model loading fixed on `release-1.11.0` (local, not pushed)
+
+On the maintainer's "plan out next steps then carry it out", interrupted by three reports from
+latch.design. The plan is `plans/NEXT_STEPS_2026-12-04.md`. The reports came first:
+- Janus loaded for Text to Image, then for VLA, gave "every rung failed … (unknown)".
+- Text to Image then failed with `std::bad_alloc`.
+- Image nodes "meant to work with webcam" take image data, not a texture.
+
+**Causes**, found and checked on a production build in Chrome:
+- **Double load.** Text to Image and VLA cached Janus under different keys, so the second load was a
+  second 2.4 GB copy in the generative worker.
+- **Out of memory, hidden.** The copy didn't fit the worker's one wasm heap (4 GB at most). The
+  ladder's message kept each rung's kind ("unknown") but not its error.
+- **A leak that broke Generate.** transformers.js doesn't release the sessions of a load that fails
+  partway, so Generate then couldn't create its small sampling sessions.
+- **Interfering runs.** Sharing a model let two tasks run on it at once: VLA answered "TheThe…"
+  while Text to Image drew, and the picture crawled.
+- **Extra download.** Every Janus load fetched `language_model_quantized.onnx` (1.24 GB) it never
+  uses, 3.4 GB in all. transformers.js 4.3 lists files for its progress count by session key
+  (`model`) but loads them by file name (`language_model`).
+- **Wrong port type.** Caption, Classify, Detect Objects and VLA typed their Image input `data`, so
+  only a Texture to Data node in between could feed them.
+
+**Commits** (on top of the plan, a2086a60)
+- bb6cc6d5 — `services/ai/modelCache.ts`:
+  - models serving several tasks load once;
+  - loads in flight are shared;
+  - an entry stays until its last task lets go;
+  - failure messages carry each rung's error;
+  - an out-of-memory load replaces the generative worker.
+- 4da96aea — The four nodes take a texture; Narrated Camera wires the Webcam straight into VLA.
+- 94aab0cb — One inference at a time per cached model.
+- 7e3de968 — `sessionKeys.ts`: per-file precisions carry the session key as well; checked against
+  transformers.js's own `get_model_files`.
+
+**Checked in Chrome** (production build on :5211; scratch flow and the 2.4 GB of weights deleted
+after)
+- Text to Image and VLA loading Janus at once share one load and its progress.
+- Captioning then loads in 51 ms.
+- Generate draws while VLA answers sensibly about a test pattern wired straight in.
+- After 7e3de968, one load stores 2.2 GB and no 8-bit language model.
+- Gates: 486 files and 4,869 tests; typecheck; lint with 0 errors.
+
+**Next** (the plan's order)
+- A1, the panel-copy flag.
+- A2, the update notice.
+- A3, dependency updates.
+- Then Speech Actions, Character and the Talking Head.
+
+Whether these AI fixes ship sooner as a 1.10.3 patch is the maintainer's call.
+
+---
+
+## 2026-12-04: 1.10.2 audited and prepared (`release-1.10.2`)
 
 On the maintainer's "get to a point where u can confidently publish whats done to production".
 

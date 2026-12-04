@@ -33,6 +33,18 @@ still the maintainer's call). This plan takes W5's first item (characters) as **
 
 ## The plan for 1.11.0
 
+### A0. Reported from latch.design while planning (done, 2026-12-04)
+
+- **Janus-Pro for Text to Image and VLA.** It loaded twice, ran out of memory and broke Generate.
+  Now it:
+  - loads once;
+  - takes one run at a time;
+  - restarts the worker after an out-of-memory load;
+  - shows the real failure.
+- **Janus-Pro's extra download:** an 8-bit language model it never used (1.24 GB).
+- **Caption, Classify, Detect Objects and VLA take a texture,** so a Webcam wires in directly.
+- Commits and the Chrome checks are in HANDOFF (2026-12-04, latest).
+
 ### A. Maintenance (S)
 
 1. **Panel-copy flag:** set `latch-control-panel-per-flow` once a later save of every dirty flow
