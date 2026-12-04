@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest'
 import { resolve } from 'node:path'
 import { withSessionKeys } from '@/services/ai/sessionKeys'
 import janus from '@/services/ai/models/transformers/onnx-community-janus-pro-1b-onnx.model'
+import moonshine from '@/services/ai/models/transformers/onnx-community-moonshine-tiny-onnx.model'
 
 const JANUS = 'onnx-community/Janus-Pro-1B-ONNX'
 /** The parts of Janus-Pro's config.json the file list reads (its type and its language model). */
@@ -22,8 +23,9 @@ const device = { prepare_inputs_embeds: 'wasm', language_model: 'webgpu', lm_hea
 // The browser build, as the app bundles it (the Node build needs sharp, stubbed in LATCH); by path,
 // since the package doesn't export it.
 const WEB_BUILD = resolve(__dirname, '../../../../node_modules/@huggingface/transformers/dist/transformers.web.js')
-const files = async (dtype: unknown, dev: unknown): Promise<string[]> =>
-  (await import(/* @vite-ignore */ WEB_BUILD)).ModelRegistry.get_model_files(JANUS, { config: JANUS_CONFIG as never, dtype: dtype as never, device: dev as never })
+const listFiles = async (model: string, config: unknown, dtype: unknown, dev: unknown): Promise<string[]> =>
+  (await import(/* @vite-ignore */ WEB_BUILD)).ModelRegistry.get_model_files(model, { config: config as never, dtype: dtype as never, device: dev as never })
+const files = (dtype: unknown, dev: unknown) => listFiles(JANUS, JANUS_CONFIG, dtype, dev)
 
 describe('withSessionKeys', () => {
   // The default device decides which wrong file: in a browser `wasm`, so the 8-bit
@@ -42,6 +44,18 @@ describe('withSessionKeys', () => {
     expect(listed).toEqual(expect.arrayContaining([
       'onnx/prepare_inputs_embeds_q4.onnx', 'onnx/lm_head_fp16.onnx', 'onnx/gen_head_fp16.onnx', 'onnx/gen_img_embeds_fp16.onnx', 'onnx/image_decode.onnx',
     ]))
+  })
+
+  it("speech recognition (Moonshine) lists the encoder it loads, on each of its rungs", async () => {
+    // Its encoder file is `encoder_model` and its session key `model`. Its precisions equal the
+    // defaults today, so the list was right by luck; with the alias it no longer depends on that.
+    const config = { model_type: 'moonshine', architectures: ['MoonshineForConditionalGeneration'], hidden_size: 288, decoder_num_hidden_layers: 6, decoder_num_key_value_heads: 8, encoder_num_hidden_layers: 6, encoder_num_key_value_heads: 8, decoder_num_attention_heads: 8 }
+    const id = 'onnx-community/moonshine-tiny-ONNX'
+    const [gpu, cpu] = moonshine.ladder as Array<{ device: string; dtype: Record<string, string> }>
+    expect(await listFiles(id, config, withSessionKeys(gpu.dtype), gpu.device)).toEqual(expect.arrayContaining(['onnx/encoder_model.onnx', 'onnx/decoder_model_merged_q4.onnx']))
+    const onCpu = await listFiles(id, config, withSessionKeys(cpu.dtype), cpu.device)
+    expect(onCpu).toEqual(expect.arrayContaining(['onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx']))
+    expect(onCpu).not.toContain('onnx/encoder_model.onnx')
   })
 
   it('leaves a single precision, a device name and other maps alone', () => {

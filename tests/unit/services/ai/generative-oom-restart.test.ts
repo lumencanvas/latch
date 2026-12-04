@@ -93,3 +93,29 @@ describe('a generative model load that runs out of memory', () => {
     expect(ai.isModelLoaded('image-to-text', SMOL)).toBe(true)
   })
 })
+
+describe('a run that runs out of memory', () => {
+  // With every model loaded and the worker's memory full, Generate can't make its small sessions.
+  // The raw error ("Can't create a session … std::bad_alloc") didn't say what to do.
+  const RUN_BAD_ALLOC = "Can't create a session. ERROR_CODE: 6, ERROR_MESSAGE: std::bad_alloc"
+
+  it('says to unload models or reload, and keeps the original error', async () => {
+    const ai = await freshService()
+    await ai.loadModel('text-to-image', JANUS)
+    ScriptedWorker.reply = (msg) => (msg.type === 'infer' ? { type: 'result', success: false, error: RUN_BAD_ALLOC } : null)
+    const err = await ai.generateImage('a lighthouse', JANUS).catch((e: Error) => e)
+    expect(String(err)).toContain(RUN_BAD_ALLOC)
+    expect(String(err)).toMatch(/out of memory: unload AI models you aren't using in the AI Model Manager, or reload the page/i)
+    // Models stay loaded: unloading one frees room without loading the rest again.
+    expect(generativeWorkers()[0].terminated).toBe(false)
+    expect(ai.isModelLoaded('text-to-image', JANUS)).toBe(true)
+  })
+
+  it('leaves other run errors as they are', async () => {
+    const ai = await freshService()
+    await ai.loadModel('text-to-image', JANUS)
+    ScriptedWorker.reply = (msg) => (msg.type === 'infer' ? { type: 'result', success: false, error: 'Prompt is empty' } : null)
+    const err = await ai.generateImage('', JANUS).catch((e: Error) => e)
+    expect((err as Error).message).toBe('Prompt is empty')
+  })
+})

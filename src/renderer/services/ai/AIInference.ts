@@ -150,6 +150,17 @@ type ProgressCallback = (progress: number) => void
 // Default timeout for worker requests (5 minutes for model loading)
 const DEFAULT_REQUEST_TIMEOUT = 5 * 60 * 1000
 
+/**
+ * A run that ran out of memory says what to do. With the worker's memory full of loaded models,
+ * Generate can't make the small sessions it needs ("Can't create a session … std::bad_alloc").
+ * Unloading a model makes room in that worker; reloading the page starts it afresh.
+ */
+function withMemoryAdvice(error: unknown): unknown {
+  const message = error instanceof Error ? error.message : String(error)
+  if (!isOutOfMemory(message)) return error
+  return new Error(`${message}. Out of memory: unload AI models you aren't using in the AI Model Manager, or reload the page.`)
+}
+
 /** 'fp16' stays 'fp16'; a per-part dtype reads "vision fp32 · decoder q4" (names shortened). */
 function precisionText(dtype: unknown): string {
   if (typeof dtype === 'string') return dtype
@@ -289,9 +300,10 @@ class AIInferenceService extends WorkerFacade {
       onProgress,
       timeout,
     }
-    return GENERATIVE_TASKS.has(message.task as string)
+    const sent = GENERATIVE_TASKS.has(message.task as string)
       ? this.generative.send<T>(message, opts)
       : this.request<T>(message, opts)
+    return message.type === 'infer' ? sent.catch((error: unknown) => { throw withMemoryAdvice(error) }) : sent
   }
 
   // Check WebGPU availability
