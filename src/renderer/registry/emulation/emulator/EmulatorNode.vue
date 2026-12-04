@@ -81,8 +81,14 @@ async function onLoad() {
   error.value = null
   if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null }
   try {
-    const url = await assetsStore.getAssetUrl(romId.value)
-    if (!url) throw new Error('ROM not found')
+    const shared = await assetsStore.getAssetUrl(romId.value)
+    if (!shared) throw new Error('ROM not found')
+    // EmulatorJS revokes a blob: URL once it has read it, and the asset store hands everyone the
+    // same URL for an asset: give it a copy of its own, or the next Load (and anything else showing
+    // this asset) gets a dead URL.
+    const rom = await fetch(shared)
+    if (!rom.ok) throw new Error('ROM not found')
+    const url = URL.createObjectURL(await rom.blob())
     if (currentRomUrl) URL.revokeObjectURL(currentRomUrl)
     currentRomUrl = url
     const key = resolvedCoreKey.value
