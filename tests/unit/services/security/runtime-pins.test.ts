@@ -69,20 +69,32 @@ describe('runtime pins', () => {
     expect(pinOfUrl(ORT_WEB, `${ORT_WEB.base}ort-wasm-simd-threaded.asyncify.mjs`).size).toBe(53057)
   })
 
-  it('no other source file names a jsDelivr runtime path (they go through the pins)', () => {
-    const allowed = new Set(['services/security/runtimePins.ts', 'services/media/ffmpeg.ts', 'services/ai/kokoro.ts'])
-    const hits: string[] = []
+  /** LATCH's renderer sources (not tests), relative to src/renderer, with their text. */
+  const sources = (): Array<[string, string]> => {
+    const out: Array<[string, string]> = []
     const walk = (dir: string) => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
         const p = join(dir, e.name)
         if (e.isDirectory()) walk(p)
-        else if (/\.(ts|vue)$/.test(e.name) && !/\.test\.ts$/.test(e.name) && readFileSync(p, 'utf8').includes('cdn.jsdelivr.net/npm/')) {
-          const rel = p.slice(resolve(root, 'src/renderer').length + 1)
-          if (!allowed.has(rel)) hits.push(rel)
-        }
+        else if (/\.(ts|vue)$/.test(e.name) && !/\.test\.ts$/.test(e.name)) out.push([p.slice(resolve(root, 'src/renderer').length + 1), readFileSync(p, 'utf8')])
       }
     }
     walk(resolve(root, 'src/renderer'))
+    return out
+  }
+
+  it('no other source file names a jsDelivr runtime path (they go through the pins)', () => {
+    const allowed = new Set(['services/security/runtimePins.ts', 'services/media/ffmpeg.ts', 'services/ai/kokoro.ts'])
+    const hits = sources().filter(([rel, text]) => text.includes('cdn.jsdelivr.net/npm/') && !allowed.has(rel)).map(([rel]) => rel)
     expect(hits).toEqual([])
+  })
+
+  it("reaches none of the @hackbuild packages' own CDN loaders", () => {
+    // Their defaults import unpinned code from jsDelivr or esm.sh: @hackbuild/memory/ingest (pdf.js,
+    // mammoth, jszip; the package's main entry doesn't load any), @hackbuild/devices' runtime loaders,
+    // @hackbuild/chat's wllama driver and ai-env's importEsm. Using one means pinning what it loads
+    // first (decision 30).
+    const loaders = /@hackbuild\/memory\/ingest|@hackbuild\/chat\/wllama|\b(wllamaDriver|importEsm|loadTransformers|loadOrt|runtimeLoader)\b/
+    expect(sources().filter(([, text]) => loaders.test(text)).map(([rel]) => rel)).toEqual([])
   })
 })
