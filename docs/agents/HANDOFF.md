@@ -6,6 +6,39 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-04, latest: 1.10.2 audited and prepared (`release-1.10.2`)
+
+On the maintainer's "get to a point where u can confidently publish whats done to production".
+
+**What's in it**
+- `release-1.10.2` was fast-forwarded to the refactor stack's head, so 1.10.2 = W1–W3 (minus dirty
+  mode, his call) + the W4 refactor 3.1–3.6.
+- vue-router 5 (`toolchain-router5`, rebased).
+- Five fixes from the release audit.
+- "Prepare 1.10.2": version and CHANGELOG.
+
+**The audit** (`AUDIT_2026-12-04_1.10.2-release.md`)
+- Every pinned CDN file was checked live (142 files, all match).
+- All 1.10.2 tests survive the refactor.
+- A clean `npm ci` works.
+- Chrome checks on the production build, the player included.
+- A real 1.10.1 → 1.10.2 upgrade with both tabs open.
+- One cold review; its findings were then re-checked.
+
+**Fixed**
+- Flows sharing node ids keep their Control Panel after the upgrade (one-time copy).
+- Held fader, XY pad and trigger let go when Edit Layout turns on.
+- CLASP Video Send no longer leaks its client after a Stop mid-handshake.
+- A `SubflowNameDialog` test flake (Vue's same-millisecond event guard).
+
+**Seen, not changed:** see the audit. Mainly, there's no `vite:preloadError` handler, so tabs open across a deploy need a reload.
+
+**After the deploy**
+- The maintainer reloads Mirror Me and checks the avatar's head with a real camera; the head fix ships in this release.
+- Desktop builds stay blocked on Apple's agreement.
+
+---
+
 ## 2026-12-04, later: W4 refactor 3.5–3.6, reviews 4 and 5 (`refactor-clasp` → `refactor-cpview`, local)
 
 Branch order continues: … → refactor-editorview → refactor-clasp (3.6) → refactor-cpview (3.5).
