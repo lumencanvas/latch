@@ -15,6 +15,7 @@ import { currentNodeVersion, nodeInitialData, nodeMigrate, savedVersion, version
 import { fixLegacyNodeData } from '@/utils/legacyNodeData'
 import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
+import { renameListedNodeIds, renewNodeIds } from '@/utils/renewNodeIds'
 import type { NodePreset, Scene } from '@/utils/presets'
 import {
   CODE_DISABLED_KEY,
@@ -537,6 +538,23 @@ export interface FlowControlPanel {
   layout: ControlLayout[]
 }
 
+/**
+ * An imported flow's nodes keep their ids unless one is already open (or appears twice in the
+ * import): then every imported node gets a new one (renewNodeIds), so a copy shares no Control
+ * Panel, scenes, bindings, motions or running state with the original (audit 2026-12-03 #16).
+ */
+function renewCollidingNodeIds(imported: FlowState[], open: readonly FlowState[]): void {
+  const seen = new Set(open.flatMap((f) => f.nodes.map((n) => n.id)))
+  let collides = false
+  for (const f of imported) {
+    for (const n of f.nodes) {
+      if (seen.has(n.id)) collides = true
+      seen.add(n.id)
+    }
+  }
+  if (collides) for (const f of imported) renewNodeIds(f)
+}
+
 interface FlowsStoreState {
   flows: FlowState[]
   activeFlowId: string | null
@@ -791,7 +809,7 @@ export const useFlowsStore = defineStore('flows', {
       // controls, so a copy that reused them shared all of that with the original.
       const idMap = new Map<string, string>()
       for (const n of source.nodes) idMap.set(n.id, nanoid())
-      const nodes: Node[] = JSON.parse(JSON.stringify(source.nodes)).map((n: Node) => ({ ...n, id: idMap.get(n.id)! }))
+      const nodes: Node[] = JSON.parse(JSON.stringify(source.nodes)).map((n: Node) => renameListedNodeIds({ ...n, id: idMap.get(n.id)! }, idMap))
       const edges: Edge[] = JSON.parse(JSON.stringify(source.edges)).map((e: Edge) => {
         const sourceId = idMap.get(e.source) ?? e.source
         const targetId = idMap.get(e.target) ?? e.target
@@ -1221,6 +1239,7 @@ export const useFlowsStore = defineStore('flows', {
         const { flow } = docToFlowState(doc, getDef)
         if ((options.codePolicy ?? 'disable') === 'disable') disableCodeNodes([flow])
         flow.id = nanoid() // single-flow import always gets a fresh id
+        renewCollidingNodeIds([flow], this.flows)
         flow.dirty = true
         this.flows.push(flow)
         this.activeFlowId = flow.id
@@ -1841,6 +1860,7 @@ export const useFlowsStore = defineStore('flows', {
           this.flows = importedFlows
         } else {
           // Merge: add imported flows, re-id duplicates.
+          renewCollidingNodeIds(importedFlows, this.flows)
           const existingIds = new Set(this.flows.map((f) => f.id))
           const newId = new Map<string, string>()
           for (const flow of importedFlows) {
