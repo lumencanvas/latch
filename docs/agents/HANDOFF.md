@@ -14,8 +14,14 @@ console errors on load. All PR checks passed, including the four Electron builds
 Release workflow for the tag runs as before; publishing desktop builds still waits on Apple's
 agreement (notarization).
 
-Next, in order: the post-release audit (below, when written), then what's left in
-`plans/NEXT_STEPS_2026-12-04.md` "After 1.11.0".
+Post-release audit: `AUDIT_2026-12-04_1.11.0-release.md`. Live checks pass. The tag's desktop run
+failed on macOS notarization again (Apple's agreement), so desktop stays on 1.5.0. Two low items
+were added to the plan (Chrome's input quota for Character Chat, a card size cap).
+
+A pass over every request this session found none left undone. Two are waiting on the maintainer:
+the Mirror Me head with a real camera (fixed in 1.10.2), and a live chat reply on a downloaded model.
+
+Next, in order: `plans/NEXT_STEPS_2026-12-04.md` "After 1.11.0".
 
 ---
 

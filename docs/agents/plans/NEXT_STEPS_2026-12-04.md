@@ -149,6 +149,8 @@ Differences from the plan:
 4. Long-term memory for Character (`@hackbuild/memory`).
 5. Gestures that return to idle: Motion (or a gesture layer) plays a one-shot clip and blends back,
    so Speech Actions' gestures work on any avatar with clips.
+6. Character Chat: trim what's sent to the engine's real input quota (Chrome's is small), and cap
+   card files at a size with a clear error (audit 1.11.0, low).
 
 ## Still the maintainer's
 
