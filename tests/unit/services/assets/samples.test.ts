@@ -39,6 +39,7 @@ describe('the sample catalog', () => {
     expect(samplesFor('avatar').map((s) => s.id)).not.toContain('sample:dog')
     expect(samplesFor('model').map((s) => s.id)).toContain('sample:dog')
     expect(samplesFor('motion').map((s) => s.id)).toEqual(expect.arrayContaining(['sample:wave', 'sample:robot']))
+    expect(samplesFor('character').map((s) => s.id)).toEqual(['sample:boxy-card'])
   })
 })
 

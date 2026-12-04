@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 395 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 396 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `lip-sync`, `look-at`, `reach`, `speech-actions`
+- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `character-chat`, `lip-sync`, `look-at`, `reach`, `speech-actions`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -9655,6 +9655,40 @@ Brings an avatar to life without any animation files: its arms come down from th
   - Alive owns the face's moods and blink: set the mood here. The Avatar's Expression still works for mouth shapes (aa, oh…).
   - With a Clip Player before Alive, turn Arms down off; breathing and looking still play on top of the clip.
   - Blink and Breath are outputs too: drive a light or a sound from them.
+
+### `character-chat` (Character Chat)
+
+A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
+
+- Inputs:
+  - `message` string: What you say (Speech to Text's Text, or a text field); sent on Send
+  - `send` trigger: Sends the message. A reply still being written ends where it is
+  - `stop` trigger: Stops the reply; what it had written stays in the conversation
+  - `reset` trigger: Starts the conversation over from the greeting
+  - `actions` string: Speech Actions' Prompt: the tags the character may use, added to its system prompt
+- Outputs:
+  - `reply` string: The last whole reply, with its tags
+  - `text` string: The reply as it's written (the last whole one between replies): to Speech Actions' Reply
+  - `name` string: The character's name
+  - `generating` boolean
+  - `done` trigger: Fires when a reply is whole, and when the greeting arrives: to Speech Actions' Done
+  - `history` array: The conversation, from the greeting: role and content per line
+- Controls:
+  - `engine` (select; default `gpu`; one of `gpu` (This GPU), `chrome` (Chrome's built-in), `endpoint` (Your endpoint)): This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab
+  - `endpoint` (connection; default `""`; used when engine = endpoint)
+  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f32_1-MLC` (Qwen 3.5 0.8B (~1.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app); used when engine = gpu)
+  - `file` (asset-picker; default —): A Character Card (.json or .png) from your library, or a sample
+  - `url` (text; default `""`): A card on the web (used instead of the file)
+  - `user` (text; default `User`): Who the character talks to: {{user}} in the card
+  - `message` (text; default `""`)
+  - `maxTokens` (number; default `256`; 16 to 4096)
+  - `temperature` (slider; default `0.8`; 0 to 2)
+- Tips:
+  - To try it, pick the Boxy sample card and press Send with a message.
+  - For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.
+  - Reply and History keep the tags; Speech Actions takes them out before the voice.
+  - Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
+  - Long conversations send the newest turns that fit; the greeting and the card are always sent.
 
 ### `lip-sync` (Lip Sync)
 

@@ -1,0 +1,313 @@
+import { defineNode } from '@/engine/defineNode'
+import type { NodeDefinition } from '@/stores/nodes'
+import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { defineNodeState } from '@/engine/nodeState'
+import { press } from '@/engine/nodePresses'
+import { TRIGGER } from '@/engine/trigger'
+import { webLLMService } from '@/services/ai/WebLLMService'
+import { stopChat } from '@/services/ai/chatRuns'
+import { engineOf, engineState, startOnEngine } from '@/engine/executors/chatEngines'
+import { assetStorageManager } from '@/services/assets/AssetStorage'
+import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, ENGINE_CONTROL, ENDPOINT_CONTROL } from '../../ai/llm/node'
+import { cleanReply, loreScanText, systemPrompt, turnsToSend, LORE_CHARS, LORE_DEPTH, type CardText, type Turn } from './logic'
+import type { CharacterBook, CharacterCore } from '@hackbuild/character'
+
+/**
+ * Character Chat (1.11.0 C, plan 7.7): a conversation with a persona from a Character Card (V1–V3,
+ * JSON or PNG, read by `@hackbuild/character`'s wasm core). It keeps the conversation, tags and all,
+ * so a model that tags its lines for Speech Actions keeps doing it; the card's greeting is the first
+ * line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their
+ * keys. Replies run on the LLM node's engines (this GPU, Chrome's built-in model, your endpoint).
+ */
+
+type CharacterLib = typeof import('@hackbuild/character') & { core: CharacterCore }
+
+let loadingLib: Promise<CharacterLib> | null = null
+
+/** The library and its wasm core (inlined, so it loads the same on the web, the desktop app and in tests). */
+export function characterLib(): Promise<CharacterLib> {
+  if (!loadingLib) {
+    const p = Promise.all([import('@hackbuild/character'), import('@hackbuild/character/inline')]).then(async ([lib, inline]) => ({
+      ...lib,
+      core: await lib.loadCharacterCore({ base64: inline.CHARACTER_WASM_BASE64 }),
+    }))
+    loadingLib = p
+    p.catch(() => {
+      if (loadingLib === p) loadingLib = null
+    })
+  }
+  return loadingLib
+}
+
+const looksLikeUrl = (s: string) => /^(https?:|blob:|data:|\/)/.test(s)
+
+interface Card {
+  text: CardText
+  book: CharacterBook | undefined
+}
+
+interface ChatNodeState {
+  source: string
+  gen: number
+  loading: boolean
+  error: string
+  card: Card | null
+  /** The names the greeting and prompt were filled with. */
+  user: string
+  greeting: string
+  history: Turn[]
+  /** A reply is being written for the last turn. */
+  pending: boolean
+  /** The last whole reply, and Done to fire this frame (a reply ended, or the greeting arrived). */
+  reply: string
+  announce: boolean
+  runError: string
+  lib: CharacterLib | null
+  /** The History output, rebuilt when the conversation changes. */
+  shown: Array<{ role: string; content: string }> | null
+}
+
+const stopRun = (nodeId: string) => {
+  webLLMService.interrupt(nodeId)
+  stopChat(nodeId)
+}
+
+const states = defineNodeState<ChatNodeState>({ label: 'character-chat', dispose: (_s, nodeId) => stopRun(nodeId) })
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+
+function cardText(data: Record<string, unknown>): CardText {
+  return {
+    name: str(data.name).trim() || 'Character',
+    description: str(data.description),
+    personality: str(data.personality),
+    scenario: str(data.scenario),
+    first_mes: str(data.first_mes),
+    mes_example: str(data.mes_example),
+    system_prompt: str(data.system_prompt),
+    post_history_instructions: str(data.post_history_instructions),
+  }
+}
+
+/** Back to the start: the greeting, filled with today's names, is the reply again. */
+function restart(st: ChatNodeState, user: string): void {
+  st.history = []
+  st.pending = false
+  st.runError = ''
+  st.user = user
+  st.greeting = st.card && st.lib ? st.lib.fillMacros(st.card.text.first_mes, { char: st.card.text.name, user }).trim() : ''
+  st.reply = st.greeting
+  st.announce = Boolean(st.greeting)
+  st.shown = null
+}
+
+async function load(st: ChatNodeState, source: string, user: string): Promise<void> {
+  const gen = ++st.gen
+  st.loading = true
+  st.error = ''
+  try {
+    const lib = await characterLib()
+    const url = looksLikeUrl(source) ? source : await assetStorageManager.getAssetUrl(source)
+    if (!url) throw new Error("the file isn't in this browser's library")
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    if (gen !== st.gen) return
+    const card = lib.core.upgrade(lib.core.read(bytes).card)
+    const data = card.data as unknown as Record<string, unknown>
+    st.lib = lib
+    st.card = { text: cardText(data), book: card.data.character_book }
+    restart(st, user)
+  } catch (e) {
+    if (gen === st.gen) st.error = `Couldn't read the character card: ${e instanceof Error ? e.message : String(e)}`
+  } finally {
+    if (gen === st.gen) st.loading = false
+  }
+}
+
+const definition: NodeDefinition = {
+  id: 'character-chat',
+  name: 'Character Chat',
+  version: '1.0.0',
+  category: 'characters',
+  description: 'Chat with a character from a Character Card (JSON or PNG): its persona, greeting and lorebook, on the LLM engines',
+  icon: 'message-circle',
+  platforms: ['web', 'electron'],
+  inputs: [
+    { id: 'message', type: 'string', label: 'Message', description: 'What you say (Speech to Text\'s Text, or a text field); sent on Send' },
+    { id: 'send', type: 'trigger', label: 'Send', description: 'Sends the message. A reply still being written ends where it is' },
+    { id: 'stop', type: 'trigger', label: 'Stop', description: 'Stops the reply; what it had written stays in the conversation' },
+    { id: 'reset', type: 'trigger', label: 'Reset', description: 'Starts the conversation over from the greeting' },
+    { id: 'actions', type: 'string', label: 'Actions', description: "Speech Actions' Prompt: the tags the character may use, added to its system prompt" },
+  ],
+  outputs: [
+    { id: 'reply', type: 'string', label: 'Reply', description: 'The last whole reply, with its tags' },
+    { id: 'text', type: 'string', label: 'Text', description: "The reply as it's written (the last whole one between replies): to Speech Actions' Reply" },
+    { id: 'name', type: 'string', label: 'Name', description: "The character's name" },
+    { id: 'generating', type: 'boolean', label: 'Generating' },
+    { id: 'done', type: 'trigger', label: 'Done', description: "Fires when a reply is whole, and when the greeting arrives: to Speech Actions' Done" },
+    { id: 'history', type: 'array', label: 'History', description: 'The conversation, from the greeting: role and content per line' },
+  ],
+  controls: [
+    ENGINE_CONTROL,
+    ENDPOINT_CONTROL,
+    {
+      id: 'model',
+      when: { engine: 'gpu' },
+      type: 'select',
+      label: 'Model',
+      default: DEFAULT_WEBLLM_MODEL,
+      props: { options: WEBLLM_MODELS.map((m) => ({ value: m.id, label: `${m.name} (${m.size})` })) },
+    },
+    { id: 'file', type: 'asset-picker', label: 'Card', default: null, description: 'A Character Card (.json or .png) from your library, or a sample', props: { assetType: 'all', samples: 'character' } },
+    { id: 'url', type: 'text', label: 'or URL', default: '', description: 'A card on the web (used instead of the file)', props: { placeholder: 'https://…/character.png' } },
+    { id: 'user', type: 'text', label: 'Your name', default: 'User', description: 'Who the character talks to: {{user}} in the card' },
+    { id: 'message', type: 'text', label: 'Message', default: '' },
+    { id: 'maxTokens', type: 'number', label: 'Max Tokens', default: 256, props: { min: 16, max: 4096 } },
+    { id: 'temperature', type: 'slider', label: 'Temperature', default: 0.8, props: { min: 0, max: 2, step: 0.1 } },
+  ],
+  ui: {
+    rows: [
+      { widgets: [{ type: 'button', bind: 'send', label: 'Send' }, { type: 'button', bind: 'stop', label: 'Stop' }, { type: 'button', bind: 'reset', label: 'Reset' }] },
+      { widgets: [{ type: 'asset', bind: 'file', label: 'Card', props: { assetType: 'all' } }] },
+      { widgets: [{ type: 'select', bind: 'engine', label: 'Engine' }] },
+      { widgets: [{ type: 'select', bind: 'model', label: 'Model' }], when: { engine: 'gpu' } },
+      { widgets: [{ type: 'connection', bind: 'endpoint', label: 'Endpoint' }], when: { engine: 'endpoint' } },
+      { widgets: [{ type: 'text', bind: 'message', label: 'Message' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'url', label: 'or URL' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'user', label: 'Your name' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'maxTokens', label: 'Max tokens' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'slider', bind: 'temperature', label: 'Temperature' }] },
+    ],
+  },
+  tags: ['character', 'card', 'persona', 'chat', 'roleplay', 'lorebook', 'chara', 'tavern', 'llm', 'avatar', 'companion'],
+  info: {
+    overview:
+      "A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.",
+    tips: [
+      'To try it, pick the Boxy sample card and press Send with a message.',
+      "For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.",
+      "Reply and History keep the tags; Speech Actions takes them out before the voice.",
+      'Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.',
+      'Long conversations send the newest turns that fit; the greeting and the card are always sent.',
+    ],
+    pairsWith: ['speech-actions', 'text-to-speech', 'speech-recognition', 'avatar', 'llm'],
+  },
+}
+
+const executor = (ctx: ExecutionContext) => {
+  const engine = engineOf(ctx)
+  const user = ctx.str('user', 'User').trim() || 'User'
+  const asset = ctx.controls.get('file')
+  const source = ctx.str('url', '').trim() || (typeof asset === 'string' ? asset : '')
+
+  let st = states.get(ctx.nodeId)
+  if (!st) {
+    st = { source: '', gen: 0, loading: false, error: '', card: null, user, greeting: '', history: [], pending: false, reply: '', announce: false, runError: '', lib: null, shown: null }
+    states.set(ctx.nodeId, st)
+  }
+  if (source !== st.source) {
+    stopRun(ctx.nodeId)
+    st.source = source
+    st.card = null
+    st.gen++
+    st.loading = false
+    st.error = ''
+    restart(st, user)
+    if (source) void load(st, source, user)
+  }
+
+  const state = () => (engine === 'gpu' ? webLLMService.getState(ctx.nodeId) : engineState(ctx, engine))
+  let done = st.announce
+  st.announce = false
+
+  // The reply being written ends: kept in the conversation (what it had, when stopped).
+  const settle = () => {
+    if (!st.pending) return
+    const s = state()
+    if (s.status === 'done') {
+      const text = st.card ? cleanReply(s.text, st.card.text.name, st.user) : s.text.trim()
+      st.pending = false
+      if (text) {
+        st.history.push({ role: 'assistant', content: text })
+        st.shown = null
+        st.reply = text
+        done = true
+      }
+    } else if (s.status === 'error' || s.status === 'unsupported') {
+      st.pending = false
+      st.runError = s.error ?? 'The reply failed'
+    }
+  }
+
+  if (ctx.trig('reset')) {
+    stopRun(ctx.nodeId)
+    restart(st, user)
+    done = st.announce
+    st.announce = false
+  }
+  if (ctx.trig('stop')) stopRun(ctx.nodeId)
+  settle()
+
+  if (ctx.trig('send')) {
+    const message = ctx.str('message').trim()
+    if (!st.card || !st.lib) {
+      st.runError = st.loading ? 'The card is still loading' : 'Choose a character card'
+    } else if (message) {
+      if (st.pending) {
+        stopRun(ctx.nodeId)
+        settle()
+      }
+      const { card, lib } = st
+      const fill = (t: string) => lib.fillMacros(t, { char: card.text.name, user: st!.user })
+      st.history.push({ role: 'user', content: message })
+      st.shown = null
+      const book = card.book
+      const depth = book?.scan_depth ?? LORE_DEPTH
+      const budget = book?.token_budget ? book.token_budget * 4 : LORE_CHARS
+      const lore = lib.activeLore(book, loreScanText(st.history, depth), { budgetChars: budget }).map((e) => e.content)
+      const system = fill(systemPrompt(card.text, { lore, greeting: st.greeting, actions: ctx.str('actions') }))
+      const messages = [{ role: 'system' as const, content: system }, ...turnsToSend(st.history)]
+      const maxTokens = Math.floor(ctx.num('maxTokens', 256))
+      const temperature = ctx.num('temperature', 0.8)
+      st.runError = ''
+      if (engine === 'gpu') {
+        const model = ctx.str('model', DEFAULT_WEBLLM_MODEL) || DEFAULT_WEBLLM_MODEL
+        void webLLMService.startGeneration(ctx.nodeId, { model, prompt: message, messages, maxTokens, temperature })
+        st.pending = true
+      } else {
+        const why = startOnEngine(ctx, engine, { prompt: message, messages, maxTokens, temperature })
+        if (why) {
+          st.history.pop()
+          st.shown = null
+          st.runError = why
+        } else st.pending = true
+      }
+    }
+  }
+
+  const s = state()
+  const writing = st.pending && (s.status === 'loading' || s.status === 'generating')
+  const name = st.card?.text.name ?? ''
+  const text = st.pending ? cleanReply(s.text, name, st.user) : st.reply
+  st.shown ??= (st.greeting ? [{ role: 'assistant' as const, content: st.greeting }, ...st.history] : st.history).map((t) => ({ ...t }))
+  return new Map<string, unknown>([
+    ['reply', st.reply],
+    ['text', text],
+    ['name', name],
+    ['generating', writing],
+    ['done', done ? TRIGGER : 0],
+    ['history', st.shown],
+    ['_error', st.error || st.runError || null],
+  ])
+}
+
+export default defineNode({
+  definition,
+  executor,
+  actions: {
+    send: (nodeId) => press(nodeId, 'send'),
+    stop: (nodeId) => press(nodeId, 'stop'),
+    reset: (nodeId) => press(nodeId, 'reset'),
+  },
+})
