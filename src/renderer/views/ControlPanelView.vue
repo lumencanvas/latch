@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch, nextTick, inject } from 'vue'
-import { useUIStore, type ControlLayout } from '@/stores/ui'
+import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore, type ControlLayout } from '@/stores/controlPanel'
 import { needsReflow, reflow, exposedControlSize, type LayoutItem } from '@/utils/controlPanelLayout'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
@@ -32,6 +33,7 @@ import { safeDynamicControls } from '@/services/security/flowTrust'
 const props = withDefaults(defineProps<{ player?: boolean }>(), { player: false })
 
 const uiStore = useUIStore()
+const controlPanel = useControlPanelStore()
 const flowsStore = useFlowsStore()
 const nodesStore = useNodesStore()
 const runtimeStore = useRuntimeStore()
@@ -163,7 +165,7 @@ const tileSources = computed<TileSource[]>(() => {
       definition: performance ? definition : undefined,
     })
   }
-  for (const exposed of uiStore.exposedControls) {
+  for (const exposed of controlPanel.exposedControls) {
     const node = nodeById.value.get(exposed.nodeId)
     if (!node) continue // belongs to another flow (or a deleted node)
     const nodeType = node.data?.nodeType as string
@@ -202,12 +204,12 @@ const tileKeys = computed(() => new Set(tileSources.value.map(t => t.key)))
 // container width, not a guess (which made a fresh panel open "re-packed").
 const measured = ref(false)
 watch([layoutItems, GRID_COLS, measured], ([items, cols, ready]) => {
-  if (ready) uiStore.ensureControlLayouts(items, cols)
+  if (ready) controlPanel.ensureControlLayouts(items, cols)
 }, { immediate: true })
 
 // This panel's saved layouts.
 const savedLayouts = computed<ControlLayout[]>(() =>
-  uiStore.controlPanelLayout.filter(l => tileKeys.value.has(l.nodeId)),
+  controlPanel.controlPanelLayout.filter(l => tileKeys.value.has(l.nodeId)),
 )
 
 // A panel authored on a wide screen is re-packed (transiently, never saved)
@@ -277,7 +279,7 @@ function updateNodeLabel(nodeId: string, label: string) {
 // is what you see.
 function toggleEditMode() {
   if (!editMode.value && isReflowed.value) {
-    uiStore.replaceControlLayouts([...displayLayouts.value.values()])
+    controlPanel.replaceControlLayouts([...displayLayouts.value.values()])
   }
   editMode.value = !editMode.value
 }
@@ -341,7 +343,7 @@ function onPointerUp() {
     const layout = displayLayouts.value.get(d.nodeId)
     if (layout && (d.currentX !== layout.x || d.currentY !== layout.y)) {
       // Lands in the nearest free cell instead of stacking on another tile.
-      uiStore.placeControlTile(d.nodeId, { x: d.currentX, y: d.currentY, w: layout.w, h: layout.h }, GRID_COLS.value, tileKeys.value, 'move')
+      controlPanel.placeControlTile(d.nodeId, { x: d.currentX, y: d.currentY, w: layout.w, h: layout.h }, GRID_COLS.value, tileKeys.value, 'move')
     }
     dragging.value = null
   }
@@ -350,7 +352,7 @@ function onPointerUp() {
     const layout = displayLayouts.value.get(r.nodeId)
     if (layout && (r.currentW !== layout.w || r.currentH !== layout.h)) {
       // A resize that would overlap a neighbour is rejected (keeps the old size).
-      uiStore.placeControlTile(r.nodeId, { x: layout.x, y: layout.y, w: r.currentW, h: r.currentH }, GRID_COLS.value, tileKeys.value, 'resize')
+      controlPanel.placeControlTile(r.nodeId, { x: layout.x, y: layout.y, w: r.currentW, h: r.currentH }, GRID_COLS.value, tileKeys.value, 'resize')
     }
     resizing.value = null
   }
@@ -383,8 +385,8 @@ function onTileKeydown(e: KeyboardEvent, key: string, label: string, layout: Con
   e.preventDefault()
   const [dx, dy] = dir
   const placed = e.shiftKey
-    ? uiStore.placeControlTile(key, { x: layout.x, y: layout.y, w: layout.w + dx, h: layout.h + dy }, GRID_COLS.value, tileKeys.value, 'resize')
-    : uiStore.placeControlTile(key, { x: layout.x + dx, y: layout.y + dy, w: layout.w, h: layout.h }, GRID_COLS.value, tileKeys.value, 'move')
+    ? controlPanel.placeControlTile(key, { x: layout.x, y: layout.y, w: layout.w + dx, h: layout.h + dy }, GRID_COLS.value, tileKeys.value, 'resize')
+    : controlPanel.placeControlTile(key, { x: layout.x + dx, y: layout.y + dy, w: layout.w, h: layout.h }, GRID_COLS.value, tileKeys.value, 'move')
   if (placed) {
     liveAnnounce.value = `${label}: column ${placed.x + 1}, row ${placed.y + 1}, ${placed.w} by ${placed.h}`
   }
@@ -763,7 +765,7 @@ function handleKeyboardNoteOff(nodeId: string, note: number) {
 
 // Auto-layout function (this panel's tiles only, for the current width)
 function autoLayoutAll() {
-  uiStore.autoLayoutAll(layoutItems.value.map(i => ({ id: i.key, nodeType: i.nodeType, size: i.size })), GRID_COLS.value)
+  controlPanel.autoLayoutAll(layoutItems.value.map(i => ({ id: i.key, nodeType: i.nodeType, size: i.size })), GRID_COLS.value)
 }
 
 // ResizeObserver to track container width
@@ -775,7 +777,7 @@ onMounted(() => {
   window.addEventListener('pointercancel', onPointerUp)
   // Drop layout entries / exposed controls whose node no longer exists in any
   // open flow (deleted nodes used to leave tiles in localStorage forever).
-  uiStore.cleanupExposedControls(flowsStore.flows.flatMap(f => f.nodes.map(n => n.id)))
+  controlPanel.cleanupExposedControls(flowsStore.flows.flatMap(f => f.nodes.map(n => n.id)))
   if (runtimeStore.isRunning) {
     nextTick(() => {
       startScopeLoop()

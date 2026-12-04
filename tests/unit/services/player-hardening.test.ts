@@ -10,7 +10,7 @@ import { scrubTextSecrets } from '@/utils/secretControls'
 import { prunePlayerStorage, RECENT_KEY, KEEP_PLAYED } from '@/services/player/prune'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { makePlayerShare } from '@/services/player/share'
 import { decodePayload } from '@/services/player/payload'
 import { loadPlayerFlow, readPlayerFlow } from '@/player/session'
@@ -78,7 +78,7 @@ describe('the player loads the Control Panel from the link', () => {
   it("shows the author's exposed controls and layout, and none of this browser's old panel entries", async () => {
     useNodesStore().register({ id: 'knob', name: 'Knob', version: '1', category: 'inputs', description: '', icon: 'x', platforms: ['web'], inputs: [], outputs: [], controls: [{ id: 'value', type: 'slider', label: 'Value', default: 0 }] } as unknown as NodeDefinition)
     const flows = useFlowsStore()
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     const id = flows.createFlow('Panel').id
     flows.setActiveFlow(id)
     const n = flows.addNode('knob', { x: 0, y: 0 }, {})!
@@ -89,7 +89,7 @@ describe('the player loads the Control Panel from the link', () => {
     localStorage.setItem('clasp-exposed-controls', JSON.stringify([{ id: 'old', nodeId: 'someone-else', controlId: 'x' }]))
     useNodesStore().register({ id: 'knob', name: 'Knob', version: '1', category: 'inputs', description: '', icon: 'x', platforms: ['web'], inputs: [], outputs: [], controls: [{ id: 'value', type: 'slider', label: 'Value', default: 0 }] } as unknown as NodeDefinition)
     await loadPlayerFlow(json, readPlayerFlow(json))
-    expect(useUIStore().exposedControls.map((c) => [c.nodeId, c.controlId])).toEqual([[n.id, 'value']])
+    expect(useControlPanelStore().exposedControls.map((c) => [c.nodeId, c.controlId])).toEqual([[n.id, 'value']])
   })
 })
 

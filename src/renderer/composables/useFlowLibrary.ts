@@ -1,5 +1,6 @@
 import { useFlowsStore, type ImportReport } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { usePersistence } from '@/composables/usePersistence'
 import * as fileFormat from '@/services/fileFormat'
 import { copyFlow, exportAllFlows, exportFlowFile } from '@/services/security/exportSecrets'
@@ -22,6 +23,7 @@ export function looksLikeFlowText(text: string): boolean {
 export function useFlowLibrary() {
   const flows = useFlowsStore()
   const ui = useUIStore()
+  const controlPanel = useControlPanelStore()
   const { saveFlow, saveChangedFlows, deleteFlow: deleteFromDb } = usePersistence()
 
   /** After an import: persist, switch to the first new flow, report the outcome. */
@@ -80,7 +82,7 @@ export function useFlowLibrary() {
   }
 
   async function duplicateFlow(id: string): Promise<void> {
-    const copy = flows.duplicateFlow(id, (idMap) => ui.cloneControlPanelForNodes(idMap))
+    const copy = flows.duplicateFlow(id, (idMap) => controlPanel.cloneControlPanelForNodes(idMap))
     if (copy) {
       flows.setActiveFlow(copy.id)
       await saveFlow(copy.id, { connectionsFrom: id })

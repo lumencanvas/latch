@@ -8,7 +8,7 @@ import { defineStore } from 'pinia'
 import { nanoid } from 'nanoid'
 import { useFlowsStore } from './flows'
 import { useNodesStore } from './nodes'
-import { useUIStore } from './ui'
+import { useControlPanelStore } from './controlPanel'
 import { clearOverride, getOverrides, setOverride } from '@/engine/overrides'
 import { captureScene, morphScenes, presetPatch, presetValues, safeSceneRow, type NodePreset, type Scene } from '@/utils/presets'
 import { connectScenes } from '@/services/scenes'
@@ -95,7 +95,7 @@ export const usePresetsStore = defineStore('presets', {
       if (!flow || !clean) return null
       const nodes = useNodesStore()
       const byId = new Map(flow.nodes.map((n) => [n.id, n]))
-      const exposed = useUIStore().exposedControls.filter((e) => byId.has(e.nodeId))
+      const exposed = useControlPanelStore().exposedControls.filter((e) => byId.has(e.nodeId))
       const values = captureScene(exposed, (nodeId, controlId) => {
         const data = byId.get(nodeId)?.data as Record<string, unknown> | undefined
         const def = data ? nodes.getDefinition(data.nodeType as string) : undefined

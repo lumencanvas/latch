@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useFlowsStore } from '@/stores/flows'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 
 /**
  * E4 (a): exposed controls and Control Panel tile layouts belong to the flow, not the browser.
@@ -24,7 +24,7 @@ function twoFlows() {
 describe('Control Panel saved in flows', () => {
   it('splits exposed controls and tiles by the flow that holds each node', () => {
     const { a, na, b, nb } = twoFlows()
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     ui.exposeControl(na.id, 'value', 'A value')
     ui.updateControlLayout(`${na.id}:value`, { x: 1, y: 2, w: 3, h: 2 })
     ui.updateControlLayout(nb.id, { x: 5, y: 0, w: 4, h: 3 })
@@ -40,7 +40,7 @@ describe('Control Panel saved in flows', () => {
 
   it('travels in an exported .latch file and comes back with the import', () => {
     const { flows, a, na } = twoFlows()
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     ui.exposeControl(na.id, 'value', 'Gain')
     ui.updateControlLayout(`${na.id}:value`, { x: 2, y: 1, w: 3, h: 2 })
     const json = flows.exportFlow(a.id)
@@ -48,7 +48,7 @@ describe('Control Panel saved in flows', () => {
 
     setActivePinia(createPinia())
     const flows2 = useFlowsStore()
-    const ui2 = useUIStore()
+    const ui2 = useControlPanelStore()
     const imported = flows2.importFlow(json)!
     ui2.syncControlPanelFromFlows()
     expect(imported.controlPanel?.exposed[0]).toMatchObject({ nodeId: na.id, label: 'Gain' })
@@ -70,7 +70,7 @@ describe('Control Panel saved in flows', () => {
       { id: `${na.id}:value`, nodeId: na.id, controlId: 'value', label: 'Old', group: 'default', order: 0, size: 'medium' },
     ]))
     localStorage.setItem('latch-control-layout', JSON.stringify([{ nodeId: nb.id, x: 3, y: 3, w: 2, h: 2 }]))
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     expect(ui.syncControlPanelFromFlows()).toEqual({ importedLegacy: true })
     expect(a.controlPanel?.exposed[0]).toMatchObject({ label: 'Old' })
     expect(b.controlPanel?.layout[0]).toMatchObject({ nodeId: nb.id, x: 3 })
@@ -91,7 +91,7 @@ describe('Control Panel saved in flows', () => {
       exposed: [{ id: `${na.id}:value`, nodeId: na.id, controlId: 'value', label: 'Saved', group: 'default', order: 0, size: 'small' }],
       layout: [],
     }
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     expect(ui.exposedControls).toEqual([])
     ui.syncControlPanelFromFlows()
     expect(ui.exposedControls[0]).toMatchObject({ label: 'Saved', size: 'small' })

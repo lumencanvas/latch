@@ -6,6 +6,7 @@ import { mount } from '@vue/test-utils'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import PropertiesPanel from '@/components/layout/PropertiesPanel.vue'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import NodeView from '@/components/controls/NodeView.vue'
@@ -151,7 +152,7 @@ describe('PropertiesPanel — deleting the node', () => {
   it('undo brings back its exposed control and tile, as a canvas delete does (third review)', async () => {
     const { wrapper, nodeId } = mountPanel()
     const flowsStore = useFlowsStore()
-    const ui = useUIStore()
+    const ui = useControlPanelStore()
     const { useFlowHistory } = await import('@/composables/useFlowHistory')
     ui.exposeControl(nodeId, 'amount', 'Amount')
     ui.ensureControlLayouts([{ key: nodeId, nodeType: 'panel-test' }], 12)

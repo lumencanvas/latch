@@ -3,6 +3,7 @@ import { useFlowsStore, migrateStoredNode, type FlowState } from '@/stores/flows
 import { savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { useNodesStore } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { useConnectionsStore } from '@/stores/connections'
 import { useHistoryStore } from '@/stores/history'
 import { flowStorage, settingsStorage, initializeDatabase, type PersistedFlow } from '@/services/database'
@@ -132,6 +133,7 @@ function stampNodeVersion(node: Node): Node & { nodeVersion: number } {
 export function usePersistence() {
   const flowsStore = useFlowsStore()
   const uiStore = useUIStore()
+  const controlPanel = useControlPanelStore()
 
   const isLoading = ref(false)
   const isSaving = ref(false)
@@ -428,7 +430,7 @@ export function usePersistence() {
       // Keep this tab's choice of open tabs; take everything else from the saved copy.
       next.open = flowsStore.flows[i].open
       flowsStore.flows.splice(i, 1, next)
-      uiStore.replaceControlPanelForFlow(next)
+      controlPanel.replaceControlPanelForFlow(next)
       // Undo here would bring back this tab's older copy and save it over the other tab's.
       useHistoryStore().clearHistory(next.id)
       if (flowsStore.activeFlowId === next.id && liveConnectionsOf === next.id) useConnectionsStore().replaceConnections(persisted.connections ?? [])
@@ -578,14 +580,14 @@ export function usePersistence() {
     // Control Panel state lives in the flows (E4). The first run also merges the old localStorage
     // copy into them; it can touch any flow, and autosave only fires on the active flow's edits,
     // so save every dirty flow now and only then mark the import done.
-    const { importedLegacy } = uiStore.syncControlPanelFromFlows()
+    const { importedLegacy } = controlPanel.syncControlPanelFromFlows()
     const saved = await saveDirtyFlows()
-    if (importedLegacy && saved) uiStore.markControlPanelImported()
+    if (importedLegacy && saved) controlPanel.markControlPanelImported()
     // A flow that arrives later (import, paste, duplicate, example) brings its panel with it.
     watch(
       () => flowsStore.flows.map((f) => f.id).join('|'),
       () => {
-        uiStore.syncControlPanelFromFlows()
+        controlPanel.syncControlPanelFromFlows()
         debouncedSave()
       },
     )

@@ -35,7 +35,7 @@ LumenCanvas protocol).
 - `src/renderer/engine/ExecutionEngine.ts` — graph execution (topo sort, per-frame rAF loop)
 - `src/renderer/components/nodes/BaseNode.vue` — generic node UI shell
 - `src/renderer/services/` — audio / visual / ai / connections / clasp services
-- `src/renderer/stores/` — `flows` (graph), `runtime` (execution), `ui`, `assets`, `connections`, `nodes`
+- `src/renderer/stores/` — `flows` (graph), `runtime` (execution), `ui`, `controlPanel`, `assets`, `connections`, `nodes`
 - `docs/` — public docs: `nodes/` (generated node reference), `architecture/`, `AGENT_ACCESS.md`
   (WebMCP), `LLM_REFERENCE.md` (generated; everything an LLM needs to write flows).
 - `docs/agents/` — material for coding agents and the maintainer, not users: `HANDOFF.md` (the

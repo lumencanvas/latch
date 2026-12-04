@@ -10,7 +10,7 @@ import type { ControlBinding } from '@/services/input/bindings'
 import type { Motion } from '@/services/input/recordMotion'
 import type { DocSecret } from '@/utils/secretControls'
 import { nodeInitialData } from '@/services/nodeMigrations'
-import type { ExposedControl } from './ui'
+import type { ExposedControl } from './controlPanel'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
 import { renameListedNodeIds } from '@/utils/renewNodeIds'
 import type { NodePreset, Scene } from '@/utils/presets'
@@ -96,7 +96,7 @@ export interface FlowState {
   runInBackground?: boolean
   /**
    * This flow's Control Panel (E4): exposed controls and tile layouts, keyed by its node ids.
-   * Written by the ui store (persistControlPanel); omitted when empty.
+   * Written by the Control Panel store (persistControlPanel); omitted when empty.
    */
   controlPanel?: FlowControlPanel
   /** Node presets (2.3), by node type. Omitted when none. */
@@ -348,8 +348,8 @@ export const useFlowsStore = defineStore('flows', {
 
     /**
      * Copy a flow with fresh node/edge ids. `onRemap` receives old→new node ids so the
-     * caller can carry over per-node UI state (e.g. uiStore.cloneControlPanelForNodes) —
-     * passed in rather than imported to keep this store free of a ui-store cycle.
+     * caller can carry over per-node UI state (e.g. controlPanel.cloneControlPanelForNodes) —
+     * passed in rather than imported to keep this store free of a store cycle.
      */
     duplicateFlow(flowId: string, onRemap?: (idMap: ReadonlyMap<string, string>) => void): FlowState | null {
       const source = this.flows.find((f) => f.id === flowId)

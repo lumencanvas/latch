@@ -11,11 +11,11 @@ vi.mock('nanoid', () => ({ nanoid: () => `n${++ids.n}` }))
 
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { allNodes } from '@/registry'
 
 let flows: ReturnType<typeof useFlowsStore>
-let cp: ReturnType<typeof useUIStore>
+let cp: ReturnType<typeof useControlPanelStore>
 
 beforeEach(() => {
   ids.n = 0
@@ -26,7 +26,7 @@ beforeEach(() => {
   const nodes = useNodesStore()
   for (const d of allNodes) if (!nodes.getDefinition(d.id)) nodes.register(d)
   flows = useFlowsStore()
-  cp = useUIStore()
+  cp = useControlPanelStore()
 })
 afterEach(() => vi.useRealTimers())
 

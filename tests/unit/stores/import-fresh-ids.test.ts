@@ -8,18 +8,18 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useFlowsStore, type FlowState } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { allNodes } from '@/registry'
 import type { ControlBinding } from '@/services/input/bindings'
 
 let flows: ReturnType<typeof useFlowsStore>
-let ui: ReturnType<typeof useUIStore>
+let ui: ReturnType<typeof useControlPanelStore>
 beforeEach(() => {
   setActivePinia(createPinia())
   const nodes = useNodesStore()
   for (const d of allNodes) if (!nodes.getDefinition(d.id)) nodes.register(d)
   flows = useFlowsStore()
-  ui = useUIStore()
+  ui = useControlPanelStore()
   ui.exposedControls = []
   ui.controlPanelLayout = []
 })

@@ -3,6 +3,7 @@ import type { SampleKind } from '@/services/assets/samples'
 import { computed, ref, watch } from 'vue'
 import { X, Code, ChevronRight, Crosshair, Check, Trash2, Pencil, Settings, Bug, Info } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { useFlowsStore } from '@/stores/flows'
 import { useGraphEdits } from '@/composables/useGraphEdits'
 import { useNodesStore, categoryMeta, type NodeDefinition, type WhenSchema, type ControlDefinition } from '@/stores/nodes'
@@ -26,6 +27,7 @@ import { useLabelEditing } from '@/composables/useLabelEditing'
 import { safeDynamicControls } from '@/services/security/flowTrust'
 
 const uiStore = useUIStore()
+const controlPanel = useControlPanelStore()
 const flowsStore = useFlowsStore()
 const graphEdits = useGraphEdits()
 const nodesStore = useNodesStore()
@@ -185,11 +187,11 @@ function openCodeEditor() {
 function toggleControlExposure(controlId: string, controlLabel: string) {
   if (!inspectedNode.value) return
   const nodeId = inspectedNode.value.id
-  const existing = uiStore.exposedControls.find(c => c.nodeId === nodeId && c.controlId === controlId)
+  const existing = controlPanel.exposedControls.find(c => c.nodeId === nodeId && c.controlId === controlId)
   if (existing) {
-    uiStore.unexposeControl(nodeId, controlId)
+    controlPanel.unexposeControl(nodeId, controlId)
   } else {
-    uiStore.exposeControl(nodeId, controlId, controlLabel)
+    controlPanel.exposeControl(nodeId, controlId, controlLabel)
   }
 }
 
@@ -211,7 +213,7 @@ function deleteNode() {
 // Check if a control is exposed
 function isExposed(controlId: string): boolean {
   if (!inspectedNode.value) return false
-  return uiStore.isControlExposed(inspectedNode.value.id, controlId)
+  return controlPanel.isControlExposed(inspectedNode.value.id, controlId)
 }
 
 // Panel width style

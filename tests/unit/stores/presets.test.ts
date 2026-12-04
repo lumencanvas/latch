@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
-import { useUIStore } from '@/stores/ui'
+import { useControlPanelStore } from '@/stores/controlPanel'
 import { usePresetsStore } from '@/stores/presets'
 import { getOverrides } from '@/engine/overrides'
 import { findScene, writeSceneValues } from '@/services/scenes'
@@ -46,7 +46,7 @@ describe('presets store', () => {
   })
 
   it('snapshots exposed controls as scenes, recalls them, and morphs without writing until release', () => {
-    useUIStore().exposeControl(nodeId, 'gain', 'Gain')
+    useControlPanelStore().exposeControl(nodeId, 'gain', 'Gain')
     const a = presets.saveScene('A')!
     flows.updateNodeData(nodeId, { gain: 0.1 })
     const b = presets.saveScene('B')!
@@ -70,7 +70,7 @@ describe('presets store', () => {
   })
 
   it('round-trips presets and scenes through a .latch file, and drops malformed ones', () => {
-    useUIStore().exposeControl(nodeId, 'gain', 'Gain')
+    useControlPanelStore().exposeControl(nodeId, 'gain', 'Gain')
     presets.savePreset(nodeId, 'Loud')
     presets.saveScene('A')
     const json = flows.exportFlow(flows.activeFlow!.id)
@@ -125,7 +125,7 @@ describe('presets store', () => {
     presets.recallPreset(exprId, 'P')
     expect([expr().expression, expr()._codeDisabled]).toEqual(['a + b', true])
 
-    useUIStore().exposeControl(exprId, 'expression', 'Expr')
+    useControlPanelStore().exposeControl(exprId, 'expression', 'Expr')
     expect(presets.saveScene('C')!.values[exprId]).toBeUndefined()
   })
 })
