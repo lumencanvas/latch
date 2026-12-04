@@ -1,0 +1,567 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a flow in a file and in the editor > exports what it imported (the flow with its subflow), and imports that the same again > exported 1`] = `
+{
+  "activeFlowId": "MAIN",
+  "exportedFlows": [
+    {
+      "flow": {
+        "bindings": [
+          {
+            "controlId": "value",
+            "id": "b1",
+            "nodeId": "sl",
+            "source": {
+              "channel": 0,
+              "device": "",
+              "kind": "midi",
+              "number": 7,
+              "type": "cc",
+            },
+          },
+        ],
+        "category": "tests",
+        "controlPanel": {
+          "exposed": [
+            {
+              "controlId": "value",
+              "id": "sl:value",
+              "label": "Level",
+              "nodeId": "sl",
+            },
+          ],
+          "layout": [
+            {
+              "h": 1,
+              "nodeId": "sl:value",
+              "w": 2,
+              "x": 0,
+              "y": 0,
+            },
+          ],
+        },
+        "description": "A test show",
+        "edges": [
+          {
+            "from": "sl:value",
+            "id": "e1",
+            "to": "gh:in",
+          },
+          {
+            "from": "gh:out",
+            "id": "e2",
+            "to": "in:p1",
+          },
+          {
+            "from": "in:p2",
+            "id": "e3",
+            "to": "mon:value",
+          },
+        ],
+        "icon": "music",
+        "id": "MAIN",
+        "kind": "main",
+        "motions": [
+          {
+            "controlId": "value",
+            "id": "m1",
+            "length": 2,
+            "nodeId": "sl",
+            "points": [
+              [
+                0,
+                0,
+              ],
+              [
+                1,
+                1,
+              ],
+            ],
+          },
+        ],
+        "name": "Show",
+        "nodes": [
+          {
+            "controls": {
+              "keep": "me",
+            },
+            "id": "gh",
+            "type": "made-up-node",
+            "version": 3,
+          },
+          {
+            "controls": {
+              "p1": 5,
+              "subflowId": "SUB",
+            },
+            "id": "in",
+            "type": "subflow",
+            "version": 1,
+          },
+          {
+            "controls": {},
+            "id": "mon",
+            "type": "monitor",
+            "version": 1,
+          },
+          {
+            "controls": {
+              "max": 1,
+              "min": 0,
+              "value": 0.25,
+            },
+            "id": "sl",
+            "type": "slider",
+            "version": 1,
+          },
+          {
+            "controls": {
+              "future": true,
+            },
+            "id": "ws",
+            "type": "bellows-workstation",
+            "version": 99,
+          },
+        ],
+        "presets": {
+          "slider": [
+            {
+              "name": "Half",
+              "values": {
+                "value": 0.5,
+              },
+            },
+          ],
+        },
+        "runInBackground": true,
+        "scenes": [
+          {
+            "id": "sc",
+            "name": "Loud",
+            "values": {
+              "sl": {
+                "value": 0.9,
+              },
+            },
+          },
+        ],
+      },
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "layout": {
+        "nodes": {
+          "gh": {
+            "x": 100,
+            "y": 100,
+          },
+          "in": {
+            "x": 200,
+            "y": 200,
+          },
+          "mon": {
+            "x": 400,
+            "y": 200,
+          },
+          "sl": {
+            "label": "Master",
+            "x": 10,
+            "y": 20,
+          },
+          "ws": {
+            "h": 300,
+            "w": 420,
+            "x": 300,
+            "y": 0,
+          },
+        },
+      },
+    },
+    {
+      "flow": {
+        "edges": [
+          {
+            "from": "si:value",
+            "id": "se1",
+            "to": "sm:a",
+          },
+          {
+            "from": "sm:result",
+            "id": "se2",
+            "to": "so:value",
+          },
+        ],
+        "id": "SUB",
+        "kind": "subflow",
+        "name": "Gain stage",
+        "nodes": [
+          {
+            "controls": {
+              "defaultValue": "2",
+              "portId": "p1",
+              "portType": "number",
+            },
+            "id": "si",
+            "type": "subflow-input",
+            "version": 1,
+          },
+          {
+            "controls": {
+              "b": 3,
+            },
+            "id": "sm",
+            "type": "multiply",
+            "version": 1,
+          },
+          {
+            "controls": {
+              "portId": "p2",
+            },
+            "id": "so",
+            "type": "subflow-output",
+            "version": 1,
+          },
+        ],
+        "ports": {
+          "inputs": [
+            {
+              "id": "p1",
+              "name": "Gain",
+              "nodeId": "si",
+              "type": "number",
+            },
+          ],
+          "outputs": [
+            {
+              "id": "p2",
+              "name": "Out",
+              "nodeId": "so",
+              "type": "number",
+            },
+          ],
+        },
+      },
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "layout": {
+        "nodes": {
+          "si": {
+            "x": 50,
+            "y": 50,
+          },
+          "sm": {
+            "x": 200,
+            "y": 50,
+          },
+          "so": {
+            "x": 400,
+            "y": 50,
+          },
+        },
+      },
+    },
+  ],
+  "format": "latch-flow",
+  "formatVersion": 2,
+}
+`;
+
+exports[`a flow in a file and in the editor > imports a file as it always has > flows 1`] = `
+[
+  {
+    "bindings": [
+      {
+        "controlId": "value",
+        "id": "b1",
+        "nodeId": "sl",
+        "source": {
+          "channel": 0,
+          "device": "",
+          "kind": "midi",
+          "number": 7,
+          "type": "cc",
+        },
+      },
+    ],
+    "category": "tests",
+    "controlPanel": {
+      "exposed": [
+        {
+          "controlId": "value",
+          "id": "sl:value",
+          "label": "Level",
+          "nodeId": "sl",
+        },
+      ],
+      "layout": [
+        {
+          "h": 1,
+          "nodeId": "sl:value",
+          "w": 2,
+          "x": 0,
+          "y": 0,
+        },
+      ],
+    },
+    "description": "A test show",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "e1",
+        "source": "sl",
+        "sourceHandle": "value",
+        "target": "gh",
+        "targetHandle": "in",
+      },
+      {
+        "id": "e2",
+        "source": "gh",
+        "sourceHandle": "out",
+        "target": "in",
+        "targetHandle": "p1",
+      },
+      {
+        "id": "e3",
+        "source": "in",
+        "sourceHandle": "p2",
+        "target": "mon",
+        "targetHandle": "value",
+      },
+    ],
+    "icon": "music",
+    "id": "MAIN",
+    "isSubflow": false,
+    "motions": [
+      {
+        "controlId": "value",
+        "id": "m1",
+        "length": 2,
+        "nodeId": "sl",
+        "points": [
+          [
+            0,
+            0,
+          ],
+          [
+            1,
+            1,
+          ],
+        ],
+      },
+    ],
+    "name": "Show",
+    "nodes": [
+      {
+        "data": {
+          "label": "Master",
+          "max": 1,
+          "min": 0,
+          "nodeType": "slider",
+          "value": 0.25,
+        },
+        "id": "sl",
+        "position": {
+          "x": 10,
+          "y": 20,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "_savedVersion": 99,
+          "future": true,
+          "label": "Bellows Workstation",
+          "nodeType": "bellows-workstation",
+        },
+        "dimensions": {
+          "height": 300,
+          "width": 420,
+        },
+        "id": "ws",
+        "position": {
+          "x": 300,
+          "y": 0,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "_dynamicInputs": [
+            {
+              "id": "in",
+              "label": "in",
+              "type": "any",
+            },
+          ],
+          "_dynamicOutputs": [
+            {
+              "id": "out",
+              "label": "out",
+              "type": "any",
+            },
+          ],
+          "_savedVersion": 3,
+          "_unknownType": true,
+          "keep": "me",
+          "label": "Unknown: made-up-node",
+          "nodeType": "made-up-node",
+        },
+        "id": "gh",
+        "position": {
+          "x": 100,
+          "y": 100,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Subflow",
+          "nodeType": "subflow",
+          "p1": 5,
+          "subflowId": "SUB",
+        },
+        "id": "in",
+        "position": {
+          "x": 200,
+          "y": 200,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Monitor",
+          "nodeType": "monitor",
+        },
+        "id": "mon",
+        "position": {
+          "x": 400,
+          "y": 200,
+        },
+        "type": "monitor",
+      },
+    ],
+    "open": true,
+    "presets": {
+      "slider": [
+        {
+          "name": "Half",
+          "values": {
+            "value": 0.5,
+          },
+        },
+      ],
+    },
+    "runInBackground": true,
+    "scenes": [
+      {
+        "id": "sc",
+        "name": "Loud",
+        "values": {
+          "sl": {
+            "value": 0.9,
+          },
+        },
+      },
+    ],
+    "subflowInputs": [],
+    "subflowOutputs": [],
+  },
+  {
+    "description": "",
+    "dirty": true,
+    "edges": [
+      {
+        "id": "se1",
+        "source": "si",
+        "sourceHandle": "value",
+        "target": "sm",
+        "targetHandle": "a",
+      },
+      {
+        "id": "se2",
+        "source": "sm",
+        "sourceHandle": "result",
+        "target": "so",
+        "targetHandle": "value",
+      },
+    ],
+    "id": "SUB",
+    "isSubflow": true,
+    "name": "Gain stage",
+    "nodes": [
+      {
+        "data": {
+          "defaultValue": "2",
+          "label": "Subflow Input",
+          "nodeType": "subflow-input",
+          "portId": "p1",
+          "portType": "number",
+        },
+        "id": "si",
+        "position": {
+          "x": 50,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "b": 3,
+          "label": "Multiply",
+          "nodeType": "multiply",
+        },
+        "id": "sm",
+        "position": {
+          "x": 200,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+      {
+        "data": {
+          "label": "Subflow Output",
+          "nodeType": "subflow-output",
+          "portId": "p2",
+        },
+        "id": "so",
+        "position": {
+          "x": 400,
+          "y": 50,
+        },
+        "type": "custom",
+      },
+    ],
+    "open": true,
+    "subflowInputs": [
+      {
+        "id": "p1",
+        "name": "Gain",
+        "nodeId": "si",
+        "type": "number",
+      },
+    ],
+    "subflowOutputs": [
+      {
+        "id": "p2",
+        "name": "Out",
+        "nodeId": "so",
+        "type": "number",
+      },
+    ],
+  },
+]
+`;
+
+exports[`a flow in a file and in the editor > imports a file as it always has > report 1`] = `
+{
+  "count": 2,
+  "droppedEdges": 1,
+  "flowIds": [
+    "MAIN",
+    "SUB",
+  ],
+  "message": "Imported 2 flows (8 nodes), 1 unknown node kept as a placeholder, dropped 1 dangling edge",
+  "migrated": 0,
+  "success": true,
+  "unknownNodes": 1,
+}
+`;
