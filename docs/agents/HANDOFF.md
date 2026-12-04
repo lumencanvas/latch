@@ -6,6 +6,19 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-03, later still: third review of 1.10.2 (`release-1.10.2`, local)
+
+A cold reviewer read the second review's fixes and refactor 3.3. Five bugs and risks, all fixed
+with tests (`AUDIT_2026-12-03_1.10.2.md` §5):
+- f6e5f0d9: a saved subflow wire now waits while its node is deleted, comes back into an input that
+  had other wires, and survives undo/redo of a switch; only deleting it on purpose forgets it.
+- fad40eb9: another tab's delete keeps a flow this tab is still writing (as unsaved changes, with
+  the note) and never deletes stored rows (it could remove a third tab's save).
+- 990aefa4: deleting from the Properties panel keeps the node's panel tile for undo.
+Ship 1.10.2 still needs the maintainer's word. Refactor stack rebased on it.
+
+---
+
 ## 2026-12-03, later: W3 items 2–3 and a second review (`release-1.10.2`, local)
 
 Maintainer: "audit and continue". Record: `AUDIT_2026-12-03_1.10.2.md` §3–4.
