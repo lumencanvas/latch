@@ -193,6 +193,15 @@ describe('the hand-built tiles', () => {
     window.dispatchEvent(pointer('pointerup', { pointerId: 2 }))
   })
 
+  it('a trigger held when Edit Layout turns on is released', async () => {
+    const t = flows.addNode('trigger', { x: 0, y: 0 })!
+    await open()
+    w!.get('.trigger-btn').element.dispatchEvent(pointer('pointerdown', {}))
+    expect(data(t.id).value).toBe(true)
+    await button('Edit Layout').trigger('click')
+    expect(data(t.id).value).toBe(false)
+  })
+
   it('a fader or XY pad held when Edit Layout turns on lets go (another finger taps the button)', async () => {
     const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.2 })!
     const xy = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!

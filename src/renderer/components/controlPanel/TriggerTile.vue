@@ -14,13 +14,25 @@ const emit = defineEmits<{ update: [on: boolean] }>()
 let current = props.value
 watch(() => props.value, (v) => { current = v })
 
+/** Whether this tile is holding the trigger on (pressed here, not set elsewhere). */
+let held = false
+
 function set(on: boolean) {
   if (props.editMode) return
+  held = on
   if ((current as boolean) !== on) {
     current = on
     emit('update', on)
   }
 }
+
+// Edit Layout turning on releases a held trigger: its release is ignored in edit mode.
+watch(() => props.editMode, (edit) => {
+  if (!edit || !held) return
+  held = false
+  current = false
+  emit('update', false)
+})
 
 function onKey(e: KeyboardEvent, on: boolean) {
   if (e.key !== ' ' && e.key !== 'Enter') return
