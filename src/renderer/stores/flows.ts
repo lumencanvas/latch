@@ -17,14 +17,7 @@ import type { ExposedControl } from './ui'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
 import { freshNodeIds, renameListedNodeIds, renewNodeIds } from '@/utils/renewNodeIds'
 import type { NodePreset, Scene } from '@/utils/presets'
-import {
-  CODE_DISABLED_KEY,
-  CODE_NODE_TYPES,
-  isCodeNodeType,
-  needsTrustPrompt,
-  requestImportTrust,
-  summarizeFlowTrust,
-} from '@/services/security/flowTrust'
+import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType, needsTrustPrompt, requestImportTrust, summarizeFlowTrust } from '@/services/security/flowTrust'
 
 /**
  * Resolve the Vue Flow node `type`: a node whose nodeType has a dedicated custom
@@ -245,7 +238,6 @@ export function migrateStoredNode<N extends { data?: Record<string, unknown>; no
 }
 
 /** A code node's source key (credentials in it travel as written: it's code). */
-const codeKeyOf = (type: string): string | undefined => (isCodeNodeType(type) ? CODE_NODE_TYPES[type].codeKey : undefined)
 
 /**
  * Write control values into a node of `flow` (the one write path for node data). A user who EDITS a
@@ -267,9 +259,7 @@ function applyNodeData(flow: FlowState, nodeId: string, data: Record<string, unk
     delete data.nodeType
   }
   const next = { ...node.data, ...data }
-  const code = typeof next.nodeType === 'string' && isCodeNodeType(next.nodeType)
-    ? CODE_NODE_TYPES[next.nodeType].codeKey
-    : null
+  const code = codeKeyOf(next.nodeType)
   if (
     code && CODE_DISABLED_KEY in next && !(CODE_DISABLED_KEY in data) &&
     code in data && data[code] !== (node.data as Record<string, unknown>)?.[code]

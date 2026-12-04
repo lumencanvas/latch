@@ -11,7 +11,7 @@ import { isElectron } from '@/utils/platform'
 import { PLAYER_PATH } from '@/player/route'
 import { encodePayload, LONG_LINK_CHARS, MAX_LINK_CHARS } from './payload'
 import { scrubDocTextSecrets, type SecretDoc } from '@/utils/secretControls'
-import { CODE_NODE_TYPES, isCodeNodeType } from '@/services/security/flowTrust'
+import { codeKeyOf, isCodeNodeType } from '@/services/security/flowTrust'
 
 /** Where links made in the desktop app (or anywhere not served over http) point. */
 export const PUBLIC_ORIGIN = 'https://latch.design'
@@ -42,7 +42,6 @@ type DocLike = SecretDoc
 type FlowLike = NonNullable<DocLike['flow']>
 const flowsOf = (doc: DocLike): FlowLike[] =>
   (doc.exportedFlows ? doc.exportedFlows.map((d) => d.flow) : [doc.flow]).filter((f): f is FlowLike => !!f)
-const codeKeyOf = (type: string): string | undefined => (isCodeNodeType(type) ? CODE_NODE_TYPES[type].codeKey : undefined)
 
 export function makePlayerShare(flowId: string): PlayerShare | null {
   const flows = useFlowsStore()

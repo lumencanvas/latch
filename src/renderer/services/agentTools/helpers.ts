@@ -7,7 +7,7 @@ import { useRuntimeStore } from '@/stores/runtime'
 import { areTypesCompatible, getPortType } from '@/utils/connections'
 import { parseEndpoint } from '@/services/fileFormat'
 import { REDACTED_SECRET } from '@/services/connections/redactSecrets'
-import { CODE_DISABLED_KEY, CODE_NODE_TYPES, isCodeNodeType, safeDynamicControls } from '@/services/security/flowTrust'
+import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType, safeDynamicControls } from '@/services/security/flowTrust'
 import { parseUniformsFromCode, generateInputsFromUniforms, generateControlsFromUniforms } from '@/services/visual/ShaderPresets'
 import { ToolError } from './types'
 
@@ -73,7 +73,7 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
     const v = data[c.id]
     if (isSecretControl(c) && v !== '' && v !== undefined && v !== null) out[c.id] = REDACTED_SECRET
     // A key typed into a URL, header or webhook address, not into a password field; not code.
-    else if (typeof v === 'string' && !(isCodeNodeType(data.nodeType as string) && CODE_NODE_TYPES[data.nodeType as string].codeKey === c.id)) out[c.id] = scrubTextSecrets(v, REDACTED_SECRET).text
+    else if (typeof v === 'string' && codeKeyOf(data.nodeType) !== c.id) out[c.id] = scrubTextSecrets(v, REDACTED_SECRET).text
     else out[c.id] = v
   }
   return out
@@ -85,7 +85,7 @@ export function nodeControlValues(def: NodeDefinition | undefined, data: Record<
  */
 export function redactDocSecrets(doc: SecretDoc) {
   replaceDocSecrets(doc, useNodesStore().getDefinition, REDACTED_SECRET)
-  scrubDocTextSecrets(doc, (type) => (isCodeNodeType(type) ? CODE_NODE_TYPES[type].codeKey : undefined), { mask: REDACTED_SECRET })
+  scrubDocTextSecrets(doc, codeKeyOf, { mask: REDACTED_SECRET })
 }
 
 /** A node's data shaped the way the editor creates it (label + definition + nodeType). */
@@ -110,7 +110,7 @@ export function shaderPortsFor(type: string, data: Record<string, unknown>): Rec
 }
 
 export function codeKeyFor(type: string): string | null {
-  return isCodeNodeType(type) ? CODE_NODE_TYPES[type].codeKey : null
+  return codeKeyOf(type) ?? null
 }
 
 export function getActiveFlowOrThrow() {
