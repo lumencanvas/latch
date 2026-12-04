@@ -39,11 +39,11 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Subflows](./subflows.md) | 5 | Create reusable node groups with custom inputs and outputs in LATCH. |
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
-| [Characters](./characters.md) | 8 | Characters nodes in LATCH. |
+| [Characters](./characters.md) | 10 | Characters nodes in LATCH. |
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 
-**Total: 394 nodes in 22 categories.**
+**Total: 396 nodes in 22 categories.**
 
 ## Node Categories
 
@@ -520,11 +520,13 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Alive](./characters.md#alive) | Makes an avatar look present: arms down, breathing, blinking, looking around, a mood on its face |
 | [Avatar](./characters.md#avatar) | A character from a VRM, GLB or FBX file, ready to pose and animate, with its expressions |
 | [Body → Avatar](./characters.md#body--avatar) | A tracked body moves an avatar: torso, head, arms and legs from Pose |
+| [Character Chat](./characters.md#character-chat) | Chat with a character from a Character Card (JSON or PNG): its persona, greeting and lorebook, on the LLM engines |
 | [Face → Avatar](./characters.md#face--avatar) | A tracked face drives an avatar: its expressions, blinks, mouth and head turn |
 | [Lip Sync](./characters.md#lip-sync) | Moves an avatar's mouth with a voice: the exact mouth of a bellows voice, or any sound by its level |
 | [Look At](./characters.md#look-at) | Turns an object, or an avatar's head, toward a point or another object |
 | [Motion](./characters.md#motion) | Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar's own clips |
 | [Reach](./characters.md#reach) | An avatar's arm reaches for a point or an object |
+| [Speech Actions](./characters.md#speech-actions) | A character acts as it speaks: tags in a reply ([happy] Hello! *waves*) become moods, gestures and postures that fire as the voice reaches them |
 
 ### [CONDUYT](./conduyt.md)
 

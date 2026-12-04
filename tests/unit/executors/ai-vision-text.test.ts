@@ -57,7 +57,7 @@ function ctx(
 }
 
 const NOT_LOADED = 'Model not loaded. Open AI Model Manager to load.'
-const BAD_IMAGE = 'Unsupported image input type. Use Webcam Snapshot or Texture to Data node.'
+const BAD_IMAGE = 'Unsupported image input. Wire a Webcam, Image Loader or another texture.'
 
 beforeEach(() => {
   h.loaded = true
@@ -221,7 +221,7 @@ describe('empty/invalid input clears domain outputs (unconditional, no trigger n
     // Unsupported image present → action cleared + error flagged.
     const bad = vlaExecutor(ctx('vla-clr', { image: { bad: true } })) as Map<string, unknown>
     expect(bad.get('action')).toBe('')
-    expect(bad.get('error')).toBe('Unsupported image input. Use Webcam Snapshot or Texture to Data.')
+    expect(bad.get('error')).toBe('Unsupported image input. Wire a Webcam, Image Loader or another texture.')
 
     // Absent image → action cleared, NO error.
     const absent = vlaExecutor(ctx('vla-clr', {})) as Map<string, unknown>

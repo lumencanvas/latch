@@ -7,7 +7,7 @@ import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { registerAvatar, unregisterAvatar, updateAvatars, type AvatarHandle } from '@/services/visual/avatars'
 import type { Avatar } from '@hackbuild/avatar/three'
 import type { VrmMetaLike } from '@hackbuild/avatar'
-import { licenceLine, namesToHide, statusLine, vrmInfo } from './logic'
+import { expressionNames, licenceLine, namesToHide, statusLine, vrmInfo } from './logic'
 
 /**
  * Avatar (parity plan 6.1): a character from a VRM, GLB/glTF or FBX file, placed in one shared
@@ -125,9 +125,10 @@ interface Info {
   warnings: string
   clips: string[]
   parts: string[]
+  expressions: string[]
 }
 
-const NO_INFO: Info = { licence: '', warnings: '', clips: [], parts: [] }
+const NO_INFO: Info = { licence: '', warnings: '', clips: [], parts: [], expressions: [] }
 
 interface AvatarRig {
   source: string
@@ -196,6 +197,7 @@ async function load(rig: AvatarRig, source: string): Promise<void> {
       warnings: avatar.warnings.join(' '),
       clips: avatar.animations.map((a) => a.name),
       parts: avatar.wardrobe.parts.map((p) => p.name),
+      expressions: expressionNames(avatar),
     }
     rig.shown = avatar.wardrobe.snapshot()
     rig.hide = ''
@@ -242,6 +244,7 @@ const definition: NodeDefinition = {
     { id: 'warnings', type: 'string', label: 'Warnings' },
     { id: 'clips', type: 'array', label: 'Clips', description: 'The animations in the file (a Motion node plays them)' },
     { id: 'parts', type: 'array', label: 'Parts', description: 'Its wardrobe parts (hair, top, shoes…), by name' },
+    { id: 'expressions', type: 'array', label: 'Expressions', description: 'The expressions it can show (happy, aa, blink…), by name: for Speech Actions' },
   ],
   controls: [
     { id: 'file', type: 'asset-picker', label: 'File', default: null, description: 'A .vrm, .glb or .fbx from your library, or a sample', props: { assetType: 'all', samples: 'avatar' } },
@@ -320,6 +323,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     ['warnings', rig.info.warnings],
     ['clips', rig.info.clips],
     ['parts', rig.info.parts],
+    ['expressions', rig.info.expressions],
   ])
   if (rig.error) out.set('_error', rig.error)
   return out

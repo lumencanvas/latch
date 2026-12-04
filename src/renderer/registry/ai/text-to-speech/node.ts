@@ -3,7 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { textToSpeechService } from '@/services/ai/TextToSpeechService'
 import { KOKORO_NOTICE, KOKORO_VOICES, agreeToKokoro, kokoroAgreed } from '@/services/ai/kokoro'
-import { isNodeDisposed, hasTriggerValue, ttsState } from '../shared'
+import { isNodeDisposed, hasTriggerValue, ttsState, type TTSState } from '../shared'
 import { setParam } from '@/registry/audio/shared'
 import { kokoroFor, kokoroStates } from './kokoroVoice'
 import { press, takePress } from '@/engine/nodePresses'
@@ -25,6 +25,12 @@ const definition: NodeDefinition = {
     { id: 'speaking', type: 'boolean', label: 'Speaking' },
     { id: 'level', type: 'number', label: 'Level', description: "The voice's loudness, 0–1, for a mouth or a light (Kokoro)" },
     { id: 'status', type: 'string', label: 'Status' },
+    {
+      id: 'spoken',
+      type: 'number',
+      label: 'Spoken',
+      description: "How many characters of the text the voice has reached; the whole length once it's done. Wire it into Speech Actions' Spoken so an avatar acts as the voice reaches each tag",
+    },
   ],
   controls: [
     { id: 'text', type: 'text', label: 'Text', default: '' },
@@ -73,13 +79,21 @@ const definition: NodeDefinition = {
       'Some browsers require a user interaction on the page before audio will play.',
       "For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.",
       'Kokoro runs in its own worker, so a long sentence never stalls the visuals.',
+      "Spoken follows the voice word by word. Some system voices (network ones) report no words: there it's estimated from the time.",
     ],
-    pairsWith: ['speech-recognition', 'llm', 'llm-json', 'record-audio', 'string-template'],
+    pairsWith: ['speech-recognition', 'llm', 'llm-json', 'record-audio', 'string-template', 'speech-actions'],
   },
 }
 
+/**
+ * A system voice that reports no word boundaries (Chrome's network voices) is estimated: about
+ * this many characters a second at rate 1, once nothing has come for BOUNDARY_GRACE_MS.
+ */
+const CHARS_PER_SECOND = 14
+const BOUNDARY_GRACE_MS = 700
+
 export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const outputs = new Map<string, unknown>([['level', 0], ['status', '']])
+  const outputs = new Map<string, unknown>([['level', 0], ['status', ''], ['spoken', 0]])
   const text = String(ctx.inputs.get('text') ?? ctx.controls.get('text') ?? '')
   const trigger = ctx.inputs.get('trigger')
   const autoSpeak = (ctx.controls.get('autoSpeak') as boolean) ?? false
@@ -120,17 +134,28 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     }
     const ks = kokoroFor(ctx.nodeId, (ctx.controls.get('kokoroVoice') as string) || 'af_heart', rate)
     setParam(ks.out.gain, volume) // only on a change: each write reschedules the param (D5)
-    if (stopped) ks.speaker.stop()
+    if (stopped) {
+      ks.speaker.stop()
+      ks.said++ // its say() resolves now: not an end
+    }
     if (shouldSpeak && !stopped) {
       ks.speaker.stop()
       ks.error = ''
-      ks.speaker.say(text).catch((e) => {
+      ks.spoken = 0
+      ks.spokenText = text
+      const said = ++ks.said
+      // Resolves when it has played (or was stopped): the end, when no report of it came (a last
+      // piece with nothing to speak, such as an emoji or an action).
+      ks.speaker.say(text).then(() => {
+        if (ks.said === said) ks.spoken = text.length
+      }, (e) => {
         ks.error = `Kokoro: ${e instanceof Error ? e.message : String(e)}`
       })
     }
     outputs.set('speaking', ks.speaker.speaking)
     outputs.set('level', ks.speaker.level())
     outputs.set('status', ks.error || ks.status)
+    outputs.set('spoken', ks.spoken)
     outputs.set('_error', ks.error || null)
     return outputs
   }
@@ -142,32 +167,61 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     return outputs
   }
   if (stopped && state.speaking) {
+    state.utterance = null // its late end event is not the end of the text: Spoken stays where it was
     textToSpeechService.cancel()
     state.speaking = false
   }
 
   if (shouldSpeak && !stopped) {
+    state.utterance = null // the one being cut off: its events no longer count
     textToSpeechService.cancel() // interrupt any in-progress utterance first
     const nodeId = ctx.nodeId
-    const clearSpeaking = () => {
+    // Events of this utterance only: a cancelled one ends late, after the next has begun.
+    const mine = (): TTSState | null => {
       const s = ttsState.get(nodeId)
-      if (s && !isNodeDisposed(nodeId)) s.speaking = false
+      return s && !isNodeDisposed(nodeId) && s.utterance === utterance ? s : null
     }
-    const utterance = textToSpeechService.speak(text, {
+    const utterance: SpeechSynthesisUtterance | null = textToSpeechService.speak(text, {
       rate,
       pitch,
       volume,
       voiceName,
-      onend: clearSpeaking,
-      onerror: clearSpeaking,
+      onstart: () => { const s = mine(); if (s) s.startedAt = performance.now() },
+      onboundary: (i) => {
+        const s = mine()
+        if (!s) return
+        s.boundaries = true
+        s.spoken = Math.max(s.spoken ?? 0, i)
+      },
+      onend: () => {
+        const s = mine()
+        if (!s) return
+        s.speaking = false
+        s.spoken = text.length
+      },
+      onerror: () => { const s = mine(); if (s) s.speaking = false },
     })
+    state.spoken = 0
+    state.spokenText = text
+    state.boundaries = false
+    state.startedAt = null
     if (utterance) {
       state.speaking = true
       state.utterance = utterance
     }
   }
 
+  // No word boundaries from this voice: estimate from the time since it began.
+  if (state.speaking && !state.boundaries && state.startedAt != null) {
+    const elapsed = performance.now() - state.startedAt
+    if (elapsed > BOUNDARY_GRACE_MS) {
+      const estimate = Math.floor((elapsed / 1000) * CHARS_PER_SECOND * rate)
+      state.spoken = Math.max(state.spoken ?? 0, Math.min((state.spokenText ?? '').length - 1, estimate))
+    }
+  }
+
   outputs.set('speaking', state.speaking)
+  outputs.set('spoken', state.spoken ?? 0)
   return outputs
 }
 

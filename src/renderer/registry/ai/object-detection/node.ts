@@ -13,7 +13,7 @@ const definition: NodeDefinition = {
   icon: 'box',
   platforms: ['web', 'electron'],
   inputs: [
-    { id: 'image', type: 'data', label: 'Image' },
+    { id: 'image', type: 'texture', label: 'Image', description: 'A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.' },
     { id: 'trigger', type: 'trigger', label: 'Detect' },
   ],
   outputs: [
@@ -72,7 +72,7 @@ export const objectDetectionExecutor: NodeExecutorFn = (ctx: ExecutionContext) =
   outputs.set('objects', objects)
   outputs.set('count', objects.length)
   if (state !== 'not-loaded' && imageInput && !supported) {
-    outputs.set('error', 'Unsupported image input type. Use Webcam Snapshot or Texture to Data node.')
+    outputs.set('error', 'Unsupported image input. Wire a Webcam, Image Loader or another texture.')
   }
   return outputs
 }

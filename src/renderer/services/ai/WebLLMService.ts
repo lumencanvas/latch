@@ -93,6 +93,8 @@ export interface GenerationRequest {
    */
   schema?: string
   schemaFallback?: string
+  /** A whole conversation (Character Chat), sent instead of `system` and `prompt`. */
+  messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
 }
 
 const IDLE: GenState = { status: 'idle', text: '', progress: 0 }
@@ -326,9 +328,11 @@ export class WebLLMService {
       this.activeModel = req.model
       const engine = handle.engine
 
-      const messages: Array<{ role: string; content: string }> = []
-      if (req.system) messages.push({ role: 'system', content: req.system })
-      messages.push({ role: 'user', content: req.prompt })
+      const messages: Array<{ role: string; content: string }> = req.messages ? req.messages.map((m) => ({ ...m })) : []
+      if (!req.messages) {
+        if (req.system) messages.push({ role: 'system', content: req.system })
+        messages.push({ role: 'user', content: req.prompt })
+      }
 
       this.set(nodeId, { status: 'generating', text: '', progress: 1 })
       const create = (msgs: typeof messages, schema?: string) =>

@@ -46,7 +46,7 @@ describe('objectDetectionExecutor (runModelInference migration)', () => {
 
   it('reports an unsupported image input when loaded, without running', () => {
     const out = objectDetectionExecutor(ctx('od-bad', { image: { bad: true } })) as Map<string, unknown>
-    expect(out.get('error')).toBe('Unsupported image input type. Use Webcam Snapshot or Texture to Data node.')
+    expect(out.get('error')).toBe('Unsupported image input. Wire a Webcam, Image Loader or another texture.')
     expect(h.detectObjects).not.toHaveBeenCalled()
   })
 })

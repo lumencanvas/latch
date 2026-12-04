@@ -62,6 +62,9 @@ export type { ExecutionContext, ExecutionContextData, NodeExecutorFn } from './c
 
 const NO_WIRED_OUTPUTS: ReadonlySet<string> = new Set()
 
+/** On each node a wiring loop keeps from running (graphIndex's run order leaves them out). */
+const ON_A_LOOP = "Not running: it's on a wiring loop, or after one. Take out a wire of the loop, or carry the value with Send and Receive."
+
 /** A definition's number and slider controls, by id (kept per definition: read every frame). */
 const numericControls = new WeakMap<NodeDefinition, ReadonlySet<string>>()
 function numericControlIds(def: NodeDefinition): ReadonlySet<string> {
@@ -105,6 +108,7 @@ export class ExecutionEngine {
   private sourcesByTarget: Map<string, string[]> = new Map()
   /** source nodeId -> its output port ids that have a wire (ExecutionContext.connectedOutputs). */
   private wiredOutputs: Map<string, Set<string>> = new Map()
+  private feedbackTargets: Set<string> = new Set()
 
   // --- Change-driven (dirty) execution (Phase 2) ---
   private executionMode: ExecutionMode = 'full'
@@ -243,12 +247,29 @@ export class ExecutionEngine {
     }
 
     this.nodes = nodes
-    const index = buildGraphIndex(nodes, edges)
+    const index = buildGraphIndex(nodes, edges, (e, byId) => this.intoFeedbackInput(e, byId))
     this.nodeById = index.nodeById
     this.edgesByTarget = index.edgesByTarget
     this.sourcesByTarget = index.sourcesByTarget
     this.wiredOutputs = index.wiredOutputs
     this.executionOrder = index.executionOrder
+    this.feedbackTargets = index.feedbackTargets
+    // A node on a wiring loop, or after one, never runs: say so on the node, not only in the console.
+    if (this.executionOrder.length < nodes.length) {
+      const ordered = new Set(this.executionOrder)
+      for (const n of nodes) {
+        if (ordered.has(n.id)) continue
+        this.runtimeStore.updateNodeMetrics(n.id, { softError: ON_A_LOOP })
+        if (errorChanged(n.id, ON_A_LOOP)) reportNodeError(n.id, ON_A_LOOP, errorInfo(n))
+      }
+    }
+  }
+
+  /** Whether a wire goes into an input its node declares `feedback` (see PortDefinition). */
+  private intoFeedbackInput(edge: Edge, nodeById: ReadonlyMap<string, Node>): boolean {
+    const type = nodeById.get(edge.target)?.data?.nodeType as string | undefined
+    const def = type ? this.nodesStore.getDefinition(type) : undefined
+    return !!def?.inputs.some((p) => p.id === edge.targetHandle && p.feedback)
   }
 
   /** A node's inputs, read from its wires (engine/graphIndex.ts). */
@@ -593,7 +614,8 @@ export class ExecutionEngine {
         const prevControls = this.prevControlSnapshots.get(nodeId)
         const controlsChanged = !prevControls || !snapshotsEqual(prevControls, curControls)
         const inputsChanged = anyUpstreamChanged(this.sourcesByTarget.get(nodeId), changed)
-        mustRun = neverRan || controlsChanged || inputsChanged
+        // A feedback input's source ran after this node last frame, so its change isn't in `changed`.
+        mustRun = neverRan || controlsChanged || inputsChanged || this.feedbackTargets.has(nodeId)
       }
 
       if (mustRun) {

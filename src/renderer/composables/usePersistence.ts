@@ -42,6 +42,15 @@ function debounce<T extends (...args: unknown[]) => unknown>(fn: T, ms: () => nu
 const saveError = ref<string | null>(null)
 const saveFailures = ref(0)
 
+/**
+ * One-time Control Panel upgrades run on load (the old localStorage entries merged into flows, each
+ * flow sharing node ids given its own copy). Each is marked done only once the flows it changed are
+ * saved; until then it's pending here, and the first save of every unsaved flow that succeeds marks
+ * it. Marking it after a failed save would lose those entries; never marking it would run it again
+ * on the next load and bring back entries taken out since.
+ */
+const pendingPanelMarks: Array<() => void> = []
+
 export const AUTOSAVE_MS = 2000
 export const AUTOSAVE_MAX_MS = 60_000
 
@@ -491,6 +500,10 @@ export function usePersistence() {
         console.error('Failed to save flow:', flow.id, error)
       }
     }
+    // Every unsaved flow is written: the one-time panel upgrades they carried are done.
+    if (ok && pendingPanelMarks.length) {
+      for (const mark of pendingPanelMarks.splice(0)) mark()
+    }
     // One pass is one try, however many flows failed in it.
     if (!ok) noteSaveFailed(failed)
     // Nothing failed and nothing is left unsaved (a failed flow may since have been deleted).
@@ -583,9 +596,10 @@ export function usePersistence() {
     const { importedLegacy } = controlPanel.syncControlPanelFromFlows()
     // Flows sharing node ids (from before imports renewed them) each get the entries they showed.
     const shared = controlPanel.shareEntriesOfSharedNodes()
-    const saved = await saveDirtyFlows()
-    if (importedLegacy && saved) controlPanel.markControlPanelImported()
-    if (shared && saved) controlPanel.markControlPanelPerFlow()
+    // Marked done by the first save of every unsaved flow that succeeds: this one, or autosave's retry.
+    if (importedLegacy) pendingPanelMarks.push(() => controlPanel.markControlPanelImported())
+    if (shared) pendingPanelMarks.push(() => controlPanel.markControlPanelPerFlow())
+    await saveDirtyFlows()
     // A flow that arrives later (import, paste, duplicate, example) brings its panel with it.
     watch(
       () => flowsStore.flows.map((f) => f.id).join('|'),

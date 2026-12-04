@@ -130,6 +130,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 | `warnings` | `string` | Warnings |
 | `clips` | `array` | Clips: The animations in the file (a Motion node plays them) |
 | `parts` | `array` | Parts: Its wardrobe parts (hair, top, shoes…), by name |
+| `expressions` | `array` | Expressions: The expressions it can show (happy, aa, blink…), by name: for Speech Actions |
 
 ### Controls
 
@@ -192,6 +193,68 @@ Moves an avatar with your body from a webcam: wire a Webcam into Pose, its World
 | `lean` | `toggle` | `false` |  | Lean: Lean toward and away from the camera as tracked. Off keeps the body upright: depth from a webcam reads an upright person as leaning far forward. With your hips out of view, Off also straightens a neck bent toward the desk |
 | `minVisibility` | `slider` | `0.5` | 0 – 1, step 0.05 | Min visibility: How sure Pose must be of a point before it moves a bone |
 | `smoothing` | `slider` | `0.5` | 0 – 0.95, step 0.05 | Smoothing: Steadier but slower: 0 follows every jitter |
+
+---
+
+## Character Chat
+
+Chat with a character from a Character Card (JSON or PNG): its persona, greeting and lorebook, on the LLM engines
+
+### Info
+
+A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
+
+**Tips:**
+- To try it, pick the Boxy sample card and press Send with a message.
+- For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.
+- Reply and History keep the tags; Speech Actions takes them out before the voice.
+- Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
+- Long conversations send the newest turns that fit; the greeting and the card are always sent.
+
+**Works well with:** [Speech Actions](#speech-actions), [Text to Speech](./ai.md#text-to-speech), [Speech to Text](./ai.md#speech-to-text), [Avatar](#avatar), [LLM (Streaming)](./ai.md#llm-streaming)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `character-chat` |
+| **Icon** | `message-circle` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | character, card, persona, chat, roleplay, lorebook, chara, tavern, llm, avatar, companion |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `message` | `string` | Message: What you say (Speech to Text's Text, or a text field); sent on Send |
+| `send` | `trigger` | Send: Sends the message. A reply still being written ends where it is |
+| `stop` | `trigger` | Stop: Stops the reply; what it had written stays in the conversation |
+| `reset` | `trigger` | Reset: Starts the conversation over from the greeting |
+| `actions` | `string` | Actions: Speech Actions' Prompt: the tags the character may use, added to its system prompt |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `reply` | `string` | Reply: The last whole reply, with its tags |
+| `text` | `string` | Text: The reply as it's written (the last whole one between replies): to Speech Actions' Reply |
+| `name` | `string` | Name: The character's name |
+| `generating` | `boolean` | Generating |
+| `done` | `trigger` | Done: Fires when a reply is whole, and when the greeting arrives: to Speech Actions' Done |
+| `history` | `array` | History: The conversation, from the greeting: role and content per line |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `engine` | `select` | `gpu` | `gpu`, `chrome`, `endpoint` | Engine: This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
+| `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model Shown when `engine` is `gpu`. |
+| `file` | `asset-picker` | — |  | Card: A Character Card (.json or .png) from your library, or a sample |
+| `url` | `text` | `""` |  | or URL: A card on the web (used instead of the file) |
+| `user` | `text` | `User` |  | Your name: Who the character talks to: {{user}} in the card |
+| `message` | `text` | `""` |  | Message |
+| `maxTokens` | `number` | `256` | 16 – 4096 | Max Tokens |
+| `temperature` | `slider` | `0.8` | 0 – 2, step 0.1 | Temperature |
 
 ---
 
@@ -260,8 +323,9 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 - The Voice wire only listens: send the voice to an Audio Output too to hear it.
 - Open and Vowel are outputs: light a mouth LED or drive a shader with them.
 - Works with Alive: its face keeps the mood while Lip Sync moves the mouth. Between words Lip Sync lets go of the mouth, so a Face → Avatar or the Avatar's Expression shows.
+- Text to Speech's system voice can't be heard by the page: wire the text it says into Text, and its Spoken and Speaking, and the mouth shapes each word as the voice reaches it.
 
-**Works well with:** [Avatar](#avatar), [Alive](#alive), [Bellows Speak](./audio.md#bellows-speak), [Bellows Singer](./audio.md#bellows-singer), [Audio Input](./inputs.md#audio-input)
+**Works well with:** [Avatar](#avatar), [Alive](#alive), [Bellows Speak](./audio.md#bellows-speak), [Bellows Singer](./audio.md#bellows-singer), [Audio Input](./inputs.md#audio-input), [Text to Speech](./ai.md#text-to-speech), [Speech Actions](#speech-actions)
 
 | Property | Value |
 |----------|-------|
@@ -278,6 +342,9 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 | `object` | `object3d` | Avatar: From an Avatar (or Alive) |
 | `audio` | `audio` | Voice: Speak, Singer, Vocal Keys or Beatbox for an exact mouth; any audio by its level |
 | `strength` | `number` | Strength: Overrides the control, 0–1 |
+| `text` | `string` | Text: What a voice Lip Sync can't hear is saying (the system voice): Speech Actions' Say, or Text to Speech's text. With Spoken and Speaking |
+| `spoken` | `number` | Spoken: Text to Speech's Spoken: each word's mouth as the voice reaches it. Needs Speaking |
+| `speaking` | `boolean` | Speaking: Text to Speech's Speaking: when the voice starts and stops. Needs Spoken |
 
 ### Outputs
 
@@ -286,7 +353,7 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 | `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
 | `open` | `number` | Open: How open the mouth is, 0–1 |
 | `vowel` | `string` | Vowel: The strongest mouth shape now: aa, ih, ou, ee, oh, or empty when closed |
-| `source` | `string` | Source: voice (a bellows voice's own mouth), level (read from the sound) or silent |
+| `source` | `string` | Source: voice (a bellows voice's own mouth), level (read from the sound), words (from Text and Spoken) or silent |
 
 ### Controls
 
@@ -465,6 +532,63 @@ Makes an avatar reach out with one arm: for a point given in metres from its fee
 | `y` | `number` | `1.3` |  | Y: Height |
 | `z` | `number` | `0.4` |  | Z: In front of it |
 | `weight` | `slider` | `1` | 0 – 1, step 0.01 | Weight: How far it goes from its pose to the reach |
+
+---
+
+## Speech Actions
+
+A character acts as it speaks: tags in a reply ([happy] Hello! *waves*) become moods, gestures and postures that fire as the voice reaches them
+
+### Info
+
+Lets a character act while it speaks. A language model writes tags in its reply, like [happy] Hello! *waves*; Speech Actions takes them out, so Say holds only what to say, and fires each one as the voice reaches it: a mood for the face, a gesture to play once, or a posture to hold. The tags are limited to what this avatar can do: wire the Avatar's Expressions and Clips, and Prompt lists them for the LLM's system prompt, so it uses only those. Tags it can't match are dropped, as stage directions.
+
+**Tips:**
+- Chain: LLM Text → Reply, LLM Done → Done; Say → Text to Speech's Text, Ready → its Speak; its Spoken → Spoken.
+- Mood and Amount → Alive's Mood and Amount; Gesture → Motion's Clip and Play Gesture → its Play.
+- Add Prompt to the LLM's system prompt (a Template node), so it knows which tags it may use.
+- Keep the reply with its tags in the chat history, so the model keeps tagging.
+- Without Spoken wired, cues fire as the text arrives, not as it is said.
+
+**Works well with:** [LLM (Streaming)](./ai.md#llm-streaming), [Text to Speech](./ai.md#text-to-speech), [Avatar](#avatar), [Alive](#alive), [Motion](#motion), [Template](./code.md#template)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `speech-actions` |
+| **Icon** | `theater` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | speech, actions, tags, emotes, mood, gesture, posture, avatar, character, llm, act, expressions |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `text` | `string` | Reply: The reply with its tags, whole or still streaming (an LLM's Text) |
+| `done` | `trigger` | Done: The reply is complete: wire the LLM's Done. Without it, each new text is a whole reply |
+| `spoken` | `number` | Spoken: From Text to Speech's Spoken: each cue fires as the voice reaches it. Without it, cues fire as the text arrives |
+| `expressions` | `array` | Expressions: The Avatar's Expressions: the moods it can show. Without them: happy, sad, angry, relaxed and surprised |
+| `clips` | `array` | Clips: The Avatar's or Motion's Clips: its gestures and postures |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `say` | `string` | Say: The reply without its tags: to Text to Speech's Text |
+| `ready` | `trigger` | Ready: Fires when the whole reply is in Say: to Text to Speech's Speak |
+| `mood` | `string` | Mood: The mood now (neutral when none): to Alive's Mood or the Avatar's Expression |
+| `amount` | `number` | Amount: How strong the mood is, 0–1; it fades after a while |
+| `gesture` | `string` | Gesture: The clip to play (its name without Clips): to Motion's Clip |
+| `gestureFired` | `trigger` | Play Gesture: Fires as the voice reaches a gesture: to Motion's Play |
+| `posture` | `string` | Posture: The posture held now (its clip with Clips wired), empty when none |
+| `cues` | `array` | Cues: This reply's cues: kind, name and where in Say |
+| `prompt` | `string` | Prompt: Lines for the LLM's system prompt: the tags it may use |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `mode` | `select` | `tags` | `tags`, `hybrid` | Mode: Tags only, or also moods and gestures found in what is said (no model: by its words) |
 
 ---
 <!-- END GENERATED NODES -->

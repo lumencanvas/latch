@@ -6,7 +6,126 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-04, latest: 1.10.2 audited and prepared (`release-1.10.2`)
+## 2026-12-04, latest: 1.11.0 built on `release-1.11.0` (local, not pushed)
+
+On the maintainer's "ultrathink audit then continue": an audit of the AI-loading commits, then plan
+sections A–D of `plans/NEXT_STEPS_2026-12-04.md` (now marked done there, with what changed).
+
+**Commits** (after 5a5edb4c)
+- 8a824740 — An inference that runs out of memory says to unload models in the AI Model Manager or
+  reload.
+- 6353f8e1 — A1: the one-time panel upgrades are marked done when a later save succeeds.
+- dc54b2dc — A2: "LATCH was updated" with Reload (saves first) when a deploy replaced a chunk; "Part
+  of LATCH didn't load" when the server still serves this build. Never reloads by itself.
+- 5339c2ab, e2b39972 — A3: patch/minor updates (vue 3.5.47, vite 8.4.1, electron 43.9.1, …);
+  `import.meta.dirname` in the Vite configs.
+- e3f8d1f9 — **Feedback inputs.** A wiring loop silently stopped every node on it and after it
+  (Kahn's sort drops them, with a console warning only). Text to Speech's own barge-in tip wired
+  one. `PortDefinition.feedback` takes a wire out of the order (it reads the previous frame); loop
+  nodes now get a badge saying why they don't run. Speech to Text's Talking is one.
+- 1db2fd6f — B: **Speech Actions** (`@hackbuild/act` 0.1.4, exact); Text to Speech's **Spoken**
+  (Kokoro progress, system-voice word boundaries, or an estimate); the Avatar's **Expressions**.
+  Also fixed: a cancelled utterance's late `end` cleared Speaking for the next one.
+- ba852f95 — C: **Character Chat** (`@hackbuild/character` 0.1.5, exact; wasm inlined). The engines
+  take a whole conversation (`messages`). The greeting goes in the system prompt, and the sent turns
+  start with the person and alternate (Gemma/Mistral templates refuse otherwise). Boxy's card is a
+  CC0 sample.
+- c691bb60 — D: **Talk with Boxy**. Lip Sync follows words (Text, Spoken, Speaking) for voices it
+  can't hear. Speech Actions' Expressions/Clips and Character Chat's Actions are feedback inputs
+  (each closes a loop in real wiring). The starter guard now fails a starter with a wiring loop.
+
+**Checked**
+- Gates at 2fbf74e0: typecheck; lint 0 errors (46 warnings); 491 files, 5,009 tests; build:web.
+- Production build in Chrome (:5211): Talk with Boxy runs every node at 67 fps; Play loads the card,
+  the greeting goes through Speech Actions to the system voice (13 word boundaries, volume 0), and
+  Boxy's mouth moves and closes after. Scratch flow deleted from the store and IndexedDB.
+- The update notice, on a simulated deploy; the packaged desktop app (Electron 43.9.1) boots
+  (app://latch, isolated, WebGPU, 394 nodes then). Its CSP allows the character wasm and card
+  fetches (read, not re-run).
+- Not checked live: a chat reply (this Chrome's built-in model is "downloadable", a multi-GB
+  download, not started; covered by unit tests through chatRuns), Kokoro (GPL opt-in is the
+  maintainer's).
+
+**Cold review** (one agent, given the code): four bugs, all in the new character nodes; fixed in
+2fbf74e0, each with a test that fails without it.
+- Character Chat: a lorebook with a non-text key made every Send throw (unanswered turns piled up).
+- Speech Actions: a tags-only reply never acted with a voice wired.
+- Kokoro: Spoken stopped short when the last piece had nothing to speak (an emoji, `*waves*`).
+- Lip Sync: a reply streaming in mid-sentence moved the mouth to the new words; a stale Spoken
+  without Speaking moved it with no voice. Word mode now needs Speaking.
+- Its low-confidence note (a late vocabulary losing the greeting's tags) didn't hold: the reply is
+  re-fed. Following it found a real one: Done for the same text again (Reset's greeting, a repeated
+  reply) was ignored, so it wasn't spoken. Fixed in the same commit. `act`'s 2.5 s gesture cooldown
+  is by design.
+
+**Seen, not changed**
+- Unloading a model in the AI Model Manager while a run uses it disposes it under the run.
+- The main AI worker has no out-of-memory restart (the generative one does).
+- `npm audit`: dompurify, glob, image-size, minimatch; all pre-existing, all dev/build tools.
+- `@hackbuild/presence`'s `captureGazeRest` (opt-in) could improve gaze later.
+- Gestures: Motion holds a one-shot clip's last frame, so Talk with Boxy has none (plan, After 5).
+
+**Prepared:** version 1.11.0 and its CHANGELOG entry.
+
+**Next:** ship 1.11.0 on the maintainer's word (merge, tag, deploy). Still his: whether the update
+notice should reload by itself, and whether the AI fixes go out first as 1.10.3.
+
+---
+
+## 2026-12-04: AI model loading fixed on `release-1.11.0` (local, not pushed)
+
+On the maintainer's "plan out next steps then carry it out", interrupted by three reports from
+latch.design. The plan is `plans/NEXT_STEPS_2026-12-04.md`. The reports came first:
+- Janus loaded for Text to Image, then for VLA, gave "every rung failed … (unknown)".
+- Text to Image then failed with `std::bad_alloc`.
+- Image nodes "meant to work with webcam" take image data, not a texture.
+
+**Causes**, found and checked on a production build in Chrome:
+- **Double load.** Text to Image and VLA cached Janus under different keys, so the second load was a
+  second 2.4 GB copy in the generative worker.
+- **Out of memory, hidden.** The copy didn't fit the worker's one wasm heap (4 GB at most). The
+  ladder's message kept each rung's kind ("unknown") but not its error.
+- **A leak that broke Generate.** transformers.js doesn't release the sessions of a load that fails
+  partway, so Generate then couldn't create its small sampling sessions.
+- **Interfering runs.** Sharing a model let two tasks run on it at once: VLA answered "TheThe…"
+  while Text to Image drew, and the picture crawled.
+- **Extra download.** Every Janus load fetched `language_model_quantized.onnx` (1.24 GB) it never
+  uses, 3.4 GB in all. transformers.js 4.3 lists files for its progress count by session key
+  (`model`) but loads them by file name (`language_model`).
+- **Wrong port type.** Caption, Classify, Detect Objects and VLA typed their Image input `data`, so
+  only a Texture to Data node in between could feed them.
+
+**Commits** (on top of the plan, a2086a60)
+- bb6cc6d5 — `services/ai/modelCache.ts`:
+  - models serving several tasks load once;
+  - loads in flight are shared;
+  - an entry stays until its last task lets go;
+  - failure messages carry each rung's error;
+  - an out-of-memory load replaces the generative worker.
+- 4da96aea — The four nodes take a texture; Narrated Camera wires the Webcam straight into VLA.
+- 94aab0cb — One inference at a time per cached model.
+- 7e3de968 — `sessionKeys.ts`: per-file precisions carry the session key as well; checked against
+  transformers.js's own `get_model_files`.
+
+**Checked in Chrome** (production build on :5211; scratch flow and the 2.4 GB of weights deleted
+after)
+- Text to Image and VLA loading Janus at once share one load and its progress.
+- Captioning then loads in 51 ms.
+- Generate draws while VLA answers sensibly about a test pattern wired straight in.
+- After 7e3de968, one load stores 2.2 GB and no 8-bit language model.
+- Gates: 486 files and 4,869 tests; typecheck; lint with 0 errors.
+
+**Next** (the plan's order)
+- A1, the panel-copy flag.
+- A2, the update notice.
+- A3, dependency updates.
+- Then Speech Actions, Character and the Talking Head.
+
+Whether these AI fixes ship sooner as a 1.10.3 patch is the maintainer's call.
+
+---
+
+## 2026-12-04: 1.10.2 audited and prepared (`release-1.10.2`)
 
 On the maintainer's "get to a point where u can confidently publish whats done to production".
 

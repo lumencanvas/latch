@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.11.0: characters you can talk to that act as they speak, AI models that load once
+
+- **Character Chat** (Characters): talk with a character from a Character Card, the JSON or PNG
+  files character apps share (V1, V2 and V3). Its description, personality and scenario make the
+  system prompt, its greeting is the first line, `{{char}}` and `{{user}}` are filled in, and its
+  lorebook entries come in when the chat mentions them. It runs on the LLM node's engines (this GPU,
+  Chrome's built-in model or your endpoint) and keeps the conversation until Reset or Stop. Cards
+  are read, never run. Boxy's card ships as a sample.
+- **Speech Actions** (Characters): a model writes `[happy] Hello! *waves*`; the voice says "Hello!"
+  and the avatar smiles and waves as the voice reaches each tag. Moods, gestures and postures are
+  limited to what the avatar can do (wire its Expressions and Clips), and Prompt tells the model
+  which tags it may use.
+- **Talk with Boxy**, a new example: Boxy answers from its card, smiles when it's happy and moves
+  its mouth with every word.
+- **Text to Speech** has a **Spoken** output: how far the voice has got (Kokoro's progress, the
+  system voice's word events, or an estimate for voices that send none). A stopped or replaced
+  sentence no longer marks the next one as not speaking.
+- **Lip Sync** follows a voice it can't hear by its words: wire the text, Spoken and Speaking, and
+  the system voice moves the mouth. **Avatar** lists its expressions.
+- **Wiring loops say so, and can be closed.** A loop of wires stopped every node on it, and every
+  node after it, without a word; Text to Speech's own barge-in tip wired one. Nodes on a loop now
+  show why they don't run, and inputs meant to close a loop (Speech to Text's Talking, Speech
+  Actions' Spoken) read the previous frame, so those loops run.
+- **Janus-Pro loads once.** Text to Image, VLA and captioning share one copy (it loaded twice, ran
+  out of memory and broke Generate), take one run at a time, and no longer download a 1.24 GB
+  language model they never use. A failed load says why on every rung, and an AI run that runs out
+  of memory says to unload models or reload.
+- **Caption, Classify, Detect Objects and VLA take a texture,** so a Webcam wires straight in.
+- **"LATCH was updated."** A tab left open across an update used to fail quietly when it opened a
+  part it hadn't loaded yet. It now says LATCH was updated, with **Reload** (which saves first), or
+  that part of LATCH didn't load when the connection is the problem. It never reloads by itself.
+- **Control Panel:** a control taken out of a flow no longer comes back on the next load when the
+  save right after loading had failed (the one-time upgrade of older panels ran again).
+- Under the hood: Vue 3.5.47, Vite 8.4.1, Electron 43.9.1 and other patch updates.
+
 ## 1.10.2: pick which secrets an export carries, runtime code checked before it runs, undo that takes back only your edit
 
 - **Choose which secrets go with an export.** Copy and Export asked all or nothing and gave only a

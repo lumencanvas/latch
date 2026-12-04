@@ -1,4 +1,4 @@
-/** Avatar's pure parts: the licence line, the status line and the list of parts to hide. */
+/** Avatar's pure parts: the licence line, the status line, the parts to hide and its expression names. */
 
 export interface VrmInfo {
   title: string
@@ -59,4 +59,15 @@ export function namesToHide(text: string): Set<string> {
       .map((n) => n.trim().toLowerCase())
       .filter(Boolean),
   )
+}
+
+/**
+ * The expressions an avatar can show, by name: a VRM's own (happy, aa, blink…, and custom ones), or
+ * the VRM presets a plain model's morphs were matched to. Speech Actions limits mood tags to these.
+ */
+export function expressionNames(avatar: { vrm?: { vrm?: unknown } | null; expressions?: unknown }): string[] {
+  const manager = (avatar.vrm?.vrm as { expressionManager?: { expressions?: Array<{ expressionName?: unknown }> } } | undefined)?.expressionManager
+  if (manager?.expressions) return manager.expressions.map((e) => String(e.expressionName ?? '')).filter(Boolean)
+  const found = (avatar.expressions as { found?: Record<string, unknown> } | undefined)?.found
+  return found ? Object.keys(found) : []
 }

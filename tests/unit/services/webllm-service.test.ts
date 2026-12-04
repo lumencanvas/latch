@@ -50,6 +50,20 @@ describe('WebLLMService', () => {
     expect(svc.getState('n').status).toBe('done')
   })
 
+  it('sends a whole conversation as given (Character Chat), in place of system and prompt', async () => {
+    const seen: CreateOpts[] = []
+    const svc = new WebLLMService({ gpuCheck: async () => true, engineFactory: factoryFor(mockEngine(['ok'], { onCreate: (o) => seen.push(o) })) })
+    const messages = [
+      { role: 'system' as const, content: 'You are Boxy.' },
+      { role: 'user' as const, content: 'Hi' },
+      { role: 'assistant' as const, content: '[happy] Hello!' },
+      { role: 'user' as const, content: 'How are you?' },
+    ]
+    await svc.startGeneration('n', { model: 'M', prompt: '', messages })
+    expect(seen[0].messages).toEqual(messages)
+    expect(svc.getState('n')).toMatchObject({ status: 'done', text: 'ok' })
+  })
+
   it('reports an unsupported state when WebGPU is unavailable', async () => {
     const svc = new WebLLMService({
       gpuCheck: async () => false,

@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 394 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 396 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `lip-sync`, `look-at`, `reach`
+- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `character-chat`, `lip-sync`, `look-at`, `reach`, `speech-actions`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 
@@ -6944,10 +6944,10 @@ Converts text into a numeric embedding vector using a transformer model. The res
 
 ### `image-captioning` (Caption Image)
 
-Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
+Generates a natural language description of an image using a vision-language model. Takes a picture (a Webcam, an image, any texture) and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
 
 - Inputs:
-  - `image` data
+  - `image` texture: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.
   - `trigger` trigger
 - Outputs:
   - `caption` string
@@ -6969,7 +6969,7 @@ Generates a natural language description of an image using a vision-language mod
 Classifies images using a Vision Transformer model and returns ranked labels with confidence scores. Outputs the top K predictions along with the highest-scoring label and its score. Useful for sorting, filtering, or reacting to visual content.
 
 - Inputs:
-  - `image` data
+  - `image` texture: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.
   - `trigger` trigger
 - Outputs:
   - `labels` data
@@ -7242,7 +7242,7 @@ Separates a person from the background in a video feed using MediaPipe Selfie Se
 Detects and locates objects in images using a transformer-based model. Returns a list of detected objects with bounding boxes, labels, and confidence scores. The threshold control filters out low-confidence detections.
 
 - Inputs:
-  - `image` data
+  - `image` texture: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.
   - `trigger` trigger
 - Outputs:
   - `objects` data
@@ -7426,7 +7426,7 @@ Transcribes audio to text in the browser, with Whisper or Moonshine (pick the mo
 - Inputs:
   - `audio` audio
   - `trigger` trigger
-  - `talking` boolean: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In
+  - `talking` boolean: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In. It reads the voice a frame late, so the voice can be one this node stops
 - Outputs:
   - `text` string
   - `partial` string
@@ -7509,6 +7509,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
   - `speaking` boolean
   - `level` number: The voice's loudness, 0–1, for a mouth or a light (Kokoro)
   - `status` string
+  - `spoken` number: How many characters of the text the voice has reached; the whole length once it's done. Wire it into Speech Actions' Spoken so an avatar acts as the voice reaches each tag
 - Controls:
   - `text` (text; default `""`)
   - `autoSpeak` (toggle; default `false`)
@@ -7524,6 +7525,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
   - Some browsers require a user interaction on the page before audio will play.
   - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
   - Kokoro runs in its own worker, so a long sentence never stalls the visuals.
+  - Spoken follows the voice word by word. Some system voices (network ones) report no words: there it's estimated from the time.
 
 ### `text-transformation` (Text Transform)
 
@@ -7572,7 +7574,7 @@ A stateful, incrementally-built RAG corpus. Pulse Add to store the current Vecto
 Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in. Set Engine to Your endpoint for a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B, Gemma 4, Qwen 3.5).
 
 - Inputs:
-  - `image` data
+  - `image` texture: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs.
   - `instruction` string
   - `trigger` trigger
 - Outputs:
@@ -7589,7 +7591,7 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
   - `interval` (number; default `120`; 1 to 600)
   - `model` (select; default `""`; one of `` (Default — SmolVLM-256M-Instruct (~300 MB) · slow here (CPU)), `HuggingFaceTB/SmolVLM-500M-Instruct` (SmolVLM 500M (~600 MB) · slow here (CPU)), `onnx-community/LFM2-VL-450M-ONNX` (LFM2-VL 450M (GPU, fast) (~320 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (Qwen 3.5 0.8B (GPU, reads text) (~620 MB) · won't run here (needs webgpu)), `onnx-community/Qwen3.5-2B-ONNX` (Qwen 3.5 2B (GPU, sharper) (~1.5 GB) · won't run here (needs webgpu)), `onnx-community/gemma-4-E2B-it-ONNX` (Gemma 4 E2B (GPU, sees most) (~3.2 GB) · won't run here (needs webgpu)), `onnx-community/Janus-Pro-1B-ONNX` (Janus-Pro 1B (~2.4 GB) · won't run here (needs webgpu)); used when engine = local): Default uses the model chosen for this task in AI Models (the one named here unless you changed it there).
 - Tips:
-  - Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.
+  - Wire a Webcam (or any picture) into Image and pulse Run; read the Action output.
   - Phrase the Instruction to constrain the output, e.g. "Reply with exactly one of: left, right, forward, stop."
   - Wire Action into an LLM, Switch, or expression node to drive behavior; Done pulses when a result lands.
   - SmolVLM 256M is fastest; 500M is more capable. Raise Frame Interval on live video to limit cost.
@@ -9523,6 +9525,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
   - `warnings` string
   - `clips` array: The animations in the file (a Motion node plays them)
   - `parts` array: Its wardrobe parts (hair, top, shoes…), by name
+  - `expressions` array: The expressions it can show (happy, aa, blink…), by name: for Speech Actions
 - Controls:
   - `file` (asset-picker; default —): A .vrm, .glb or .fbx from your library, or a sample
   - `url` (text; default `""`): A model on the web (used instead of the file)
@@ -9653,6 +9656,40 @@ Brings an avatar to life without any animation files: its arms come down from th
   - With a Clip Player before Alive, turn Arms down off; breathing and looking still play on top of the clip.
   - Blink and Breath are outputs too: drive a light or a sound from them.
 
+### `character-chat` (Character Chat)
+
+A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
+
+- Inputs:
+  - `message` string: What you say (Speech to Text's Text, or a text field); sent on Send
+  - `send` trigger: Sends the message. A reply still being written ends where it is
+  - `stop` trigger: Stops the reply; what it had written stays in the conversation
+  - `reset` trigger: Starts the conversation over from the greeting
+  - `actions` string: Speech Actions' Prompt: the tags the character may use, added to its system prompt
+- Outputs:
+  - `reply` string: The last whole reply, with its tags
+  - `text` string: The reply as it's written (the last whole one between replies): to Speech Actions' Reply
+  - `name` string: The character's name
+  - `generating` boolean
+  - `done` trigger: Fires when a reply is whole, and when the greeting arrives: to Speech Actions' Done
+  - `history` array: The conversation, from the greeting: role and content per line
+- Controls:
+  - `engine` (select; default `gpu`; one of `gpu` (This GPU), `chrome` (Chrome's built-in), `endpoint` (Your endpoint)): This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab
+  - `endpoint` (connection; default `""`; used when engine = endpoint)
+  - `model` (select; default `Llama-3.2-1B-Instruct-q4f16_1-MLC`; one of `Llama-3.2-1B-Instruct-q4f16_1-MLC` (Llama 3.2 1B (~0.9 GB)), `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` (Qwen2.5 0.5B (~0.9 GB)), `Qwen3-0.6B-q4f16_1-MLC` (Qwen3 0.6B (~0.9 GB)), `Qwen3.5-0.8B-q4f32_1-MLC` (Qwen 3.5 0.8B (~1.9 GB)), `SmolLM2-360M-Instruct-q4f16_1-MLC` (SmolLM2 360M (~0.4 GB)), `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC` (TinyLlama 1.1B (~0.7 GB)), `OLMo-2-0425-1B-Instruct-q4f16_1-MLC` (OLMo 2 1B (~1.0 GB)), `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` (Qwen2.5 1.5B (~1.6 GB)), `Qwen3-1.7B-q4f16_1-MLC` (Qwen3 1.7B (~1.8 GB)), `Qwen3.5-2B-q4f16_1-MLC` (Qwen 3.5 2B (~2.2 GB)), `SmolLM2-1.7B-Instruct-q4f16_1-MLC` (SmolLM2 1.7B (~1.8 GB)), `gemma-2-2b-it-q4f16_1-MLC` (Gemma 2 2B (~1.9 GB)), `gemma-4-E2B-it-q4f16_1-MLC` (Gemma 4 E2B (~3.4 GB)), `Llama-3.2-3B-Instruct-q4f16_1-MLC` (Llama 3.2 3B (~2.3 GB)), `Qwen2.5-3B-Instruct-q4f16_1-MLC` (Qwen2.5 3B (~2.5 GB)), `Hermes-3-Llama-3.2-3B-q4f16_1-MLC` (Hermes 3 (Llama 3.2 3B) (~2.3 GB)), and 13 more (see the control in the app); used when engine = gpu)
+  - `file` (asset-picker; default —): A Character Card (.json or .png) from your library, or a sample
+  - `url` (text; default `""`): A card on the web (used instead of the file)
+  - `user` (text; default `User`): Who the character talks to: {{user}} in the card
+  - `message` (text; default `""`)
+  - `maxTokens` (number; default `256`; 16 to 4096)
+  - `temperature` (slider; default `0.8`; 0 to 2)
+- Tips:
+  - To try it, pick the Boxy sample card and press Send with a message.
+  - For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.
+  - Reply and History keep the tags; Speech Actions takes them out before the voice.
+  - Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
+  - Long conversations send the newest turns that fit; the greeting and the card are always sent.
+
 ### `lip-sync` (Lip Sync)
 
 Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice. A bellows voice (Speak, Singer, Vocal Keys, Beatbox) gives the exact mouth it is sounding, jaw, lips and tongue; any other sound (a microphone, a music file, text to speech) moves the mouth by its loudness and vowel colour, with Sensitivity for quiet sources. The mouth shapes are the five every VRM has (aa, ih, ou, ee, oh); other avatars map them.
@@ -9661,11 +9698,14 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
   - `object` object3d: From an Avatar (or Alive)
   - `audio` audio: Speak, Singer, Vocal Keys or Beatbox for an exact mouth; any audio by its level
   - `strength` number: Overrides the control, 0–1
+  - `text` string: What a voice Lip Sync can't hear is saying (the system voice): Speech Actions' Say, or Text to Speech's text. With Spoken and Speaking
+  - `spoken` number: Text to Speech's Spoken: each word's mouth as the voice reaches it. Needs Speaking
+  - `speaking` boolean: Text to Speech's Speaking: when the voice starts and stops. Needs Spoken
 - Outputs:
   - `object` object3d: The same avatar: on to Scene 3D
   - `open` number: How open the mouth is, 0–1
   - `vowel` string: The strongest mouth shape now: aa, ih, ou, ee, oh, or empty when closed
-  - `source` string: voice (a bellows voice's own mouth), level (read from the sound) or silent
+  - `source` string: voice (a bellows voice's own mouth), level (read from the sound), words (from Text and Spoken) or silent
 - Controls:
   - `strength` (slider; default `1`; 0 to 1): How far the mouth moves
   - `mode` (select; default `auto`; one of `auto` (Auto), `level` (Level only)): Auto follows a bellows voice's mouth when the audio is one, and the level otherwise
@@ -9675,6 +9715,7 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
   - The Voice wire only listens: send the voice to an Audio Output too to hear it.
   - Open and Vowel are outputs: light a mouth LED or drive a shader with them.
   - Works with Alive: its face keeps the mood while Lip Sync moves the mouth. Between words Lip Sync lets go of the mouth, so a Face → Avatar or the Avatar's Expression shows.
+  - Text to Speech's system voice can't be heard by the page: wire the text it says into Text, and its Spoken and Speaking, and the mouth shapes each word as the voice reaches it.
 
 ### `look-at` (Look At)
 
@@ -9726,6 +9767,35 @@ Makes an avatar reach out with one arm: for a point given in metres from its fee
   - A Mouse 3D or hand-tracking point into X/Y/Z makes the avatar reach where you point.
   - Two Reach nodes, one per arm, for both hands.
   - Put Reach last in the chain, after Alive and Look At: anything that turns the chest after it moves the hand off the point.
+
+### `speech-actions` (Speech Actions)
+
+Lets a character act while it speaks. A language model writes tags in its reply, like [happy] Hello! *waves*; Speech Actions takes them out, so Say holds only what to say, and fires each one as the voice reaches it: a mood for the face, a gesture to play once, or a posture to hold. The tags are limited to what this avatar can do: wire the Avatar's Expressions and Clips, and Prompt lists them for the LLM's system prompt, so it uses only those. Tags it can't match are dropped, as stage directions.
+
+- Inputs:
+  - `text` string: The reply with its tags, whole or still streaming (an LLM's Text)
+  - `done` trigger: The reply is complete: wire the LLM's Done. Without it, each new text is a whole reply
+  - `spoken` number: From Text to Speech's Spoken: each cue fires as the voice reaches it. Without it, cues fire as the text arrives
+  - `expressions` array: The Avatar's Expressions: the moods it can show. Without them: happy, sad, angry, relaxed and surprised
+  - `clips` array: The Avatar's or Motion's Clips: its gestures and postures
+- Outputs:
+  - `say` string: The reply without its tags: to Text to Speech's Text
+  - `ready` trigger: Fires when the whole reply is in Say: to Text to Speech's Speak
+  - `mood` string: The mood now (neutral when none): to Alive's Mood or the Avatar's Expression
+  - `amount` number: How strong the mood is, 0–1; it fades after a while
+  - `gesture` string: The clip to play (its name without Clips): to Motion's Clip
+  - `gestureFired` trigger: Fires as the voice reaches a gesture: to Motion's Play
+  - `posture` string: The posture held now (its clip with Clips wired), empty when none
+  - `cues` array: This reply's cues: kind, name and where in Say
+  - `prompt` string: Lines for the LLM's system prompt: the tags it may use
+- Controls:
+  - `mode` (select; default `tags`; one of `tags` (Tags only), `hybrid` (Tags, and from the words)): Tags only, or also moods and gestures found in what is said (no model: by its words)
+- Tips:
+  - Chain: LLM Text → Reply, LLM Done → Done; Say → Text to Speech's Text, Ready → its Speak; its Spoken → Spoken.
+  - Mood and Amount → Alive's Mood and Amount; Gesture → Motion's Clip and Play Gesture → its Play.
+  - Add Prompt to the LLM's system prompt (a Template node), so it knows which tags it may use.
+  - Keep the reply with its tags in the chat history, so the model keeps tagging.
+  - Without Spoken wired, cues fire as the text arrives, not as it is said.
 
 ## CONDUYT nodes (`conduyt`)
 

@@ -1,0 +1,239 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { createExecutionContext } from '@/engine/context'
+import { press } from '@/engine/nodePresses'
+import { disposeChat } from '@/services/ai/chatRuns'
+import { resetNodeState } from '../../../../../tests/helpers/testNode'
+import spec, { characterLib } from './node'
+import { cleanReply, systemPrompt, turnsToSend, DEFAULT_MAIN, type CardText } from './logic'
+
+/**
+ * Character Chat on the real card library (its wasm core) and the real engine path (chatRuns,
+ * startOnEngine), with a stand-in for an AI Endpoint connection. The card is the Boxy sample.
+ */
+
+const CARD = readFileSync(join(__dirname, '../../../../../public/samples/boxy-card.json'))
+const GREETING = "Oh, hello! I'm Boxy. What are we making today?"
+
+const flush = async () => {
+  for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0))
+}
+
+/** An endpoint that answers each request with the next reply, in two pieces; `hold` keeps the second back. */
+function endpoint(replies: string[], hold = false) {
+  const release: Array<() => void> = []
+  const h = {
+    protocol: 'ai-endpoint',
+    status: 'connected',
+    model: 'test',
+    onStatusChange: () => () => {},
+    stream: vi.fn(async function* (_messages: Array<{ role: string; content: string }>) {
+      const reply = replies.shift() ?? ''
+      const half = Math.ceil(reply.length / 2)
+      yield { type: 'text', text: reply.slice(0, half) }
+      if (hold) await new Promise<void>((r) => release.push(r))
+      yield { type: 'text', text: reply.slice(half) }
+      return { text: '' }
+    }),
+    ask: vi.fn(),
+  }
+  return { h, release, sent: (i: number) => h.stream.mock.calls[i][0] }
+}
+
+let n = 0
+let id = ''
+function run(inputs: Record<string, unknown>, controls: Record<string, unknown>, h: unknown): Map<string, unknown> {
+  const ctx = createExecutionContext({
+    nodeId: id,
+    inputs: new Map(Object.entries(inputs)),
+    controls: new Map(Object.entries({ engine: 'endpoint', endpoint: 'ep1', url: '/samples/boxy-card.json', ...controls })),
+    definition: spec.definition,
+    deltaTime: 1 / 60,
+    totalTime: 0,
+    frameCount: 0,
+  })
+  return spec.executor({ ...ctx, connection: () => h } as unknown as ExecutionContext) as Map<string, unknown>
+}
+
+/** Run frames until the card is in (the greeting is the reply). */
+async function loaded(h: unknown, controls: Record<string, unknown> = {}): Promise<Map<string, unknown>> {
+  let out = run({}, controls, h)
+  for (let i = 0; i < 20 && !out.get('name'); i++) {
+    await flush()
+    out = run({}, controls, h)
+  }
+  return out
+}
+
+beforeEach(async () => {
+  resetNodeState()
+  id = `cc${++n}`
+  await characterLib()
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(CARD))
+})
+afterEach(() => {
+  disposeChat(id)
+  vi.restoreAllMocks()
+})
+
+describe('Character Chat', () => {
+  it("reads the card: its name, and its greeting as the first line (Done fires for it, once)", async () => {
+    const { h } = endpoint([])
+    let out = run({}, {}, h)
+    const seen: unknown[] = [out.get('done')]
+    for (let i = 0; i < 20 && !out.get('name'); i++) {
+      await flush()
+      out = run({}, {}, h)
+      seen.push(out.get('done'))
+    }
+    expect(out.get('name')).toBe('Boxy')
+    expect(out.get('reply')).toBe(GREETING)
+    expect(out.get('text')).toBe(GREETING)
+    expect(out.get('history')).toEqual([{ role: 'assistant', content: GREETING }])
+    out = run({}, {}, h)
+    seen.push(out.get('done'))
+    expect(seen.filter((d) => d === 1)).toHaveLength(1)
+    expect(fetch).toHaveBeenCalledWith('/samples/boxy-card.json')
+  })
+
+  it('sends the persona and the conversation, keeps the tagged reply, and brings in lore when it comes up', async () => {
+    const { h, sent } = endpoint(['Boxy: [happy] I love it! *waves*\nUser: and you?', 'Press Play and I come alive!'])
+    await loaded(h, { user: 'Sam' })
+    const actions = 'You can act while you speak. moods: happy'
+    run({ message: 'Do you like your hat?', send: 1, actions }, { user: 'Sam' }, h)
+    let out = run({ message: 'Do you like your hat?', send: 0, actions }, { user: 'Sam' }, h)
+    expect(out.get('generating')).toBe(true)
+    await flush()
+    out = run({ message: 'Do you like your hat?', send: 0, actions }, { user: 'Sam' }, h)
+
+    const first = sent(0)
+    expect(first.map((m: { role: string }) => m.role)).toEqual(['system', 'user'])
+    const system = first[0].content as string
+    expect(system).toContain("Write Boxy's next reply in a chat with Sam.")
+    expect(system).toContain('Boxy is a small, blocky character')
+    expect(system).toContain(`Boxy opened the conversation with: ${GREETING}`)
+    expect(system).toContain("Boxy's hat is a small box") // the lorebook's hat entry: "hat" was said
+    expect(system).not.toContain('Play runs the flow') // nobody said play or stop
+    expect(system.trim().endsWith(actions)).toBe(true)
+    expect(system).not.toMatch(/\{\{(char|user)\}\}/)
+
+    // The reply without the name in front or the turn it wrote for Sam; the tags stay.
+    expect(out.get('reply')).toBe('[happy] I love it! *waves*')
+    expect(out.get('done')).toBe(1)
+    expect(out.get('generating')).toBe(false)
+    expect(out.get('history')).toEqual([
+      { role: 'assistant', content: GREETING },
+      { role: 'user', content: 'Do you like your hat?' },
+      { role: 'assistant', content: '[happy] I love it! *waves*' },
+    ])
+
+    run({ message: 'What does play do?', send: 1 }, { user: 'Sam' }, h)
+    await flush()
+    out = run({ message: 'What does play do?', send: 0 }, { user: 'Sam' }, h)
+    const second = sent(1)
+    expect(second.map((m: { role: string }) => m.role)).toEqual(['system', 'user', 'assistant', 'user'])
+    expect(second[2].content).toBe('[happy] I love it! *waves*') // tags kept, so the model keeps tagging
+    expect(second[0].content).toContain('Play runs the flow')
+    expect(out.get('reply')).toBe('Press Play and I come alive!')
+  })
+
+  it('Stop keeps what the reply had; Reset starts over from the greeting', async () => {
+    const { h, release } = endpoint(['Let me think about that one.'], true)
+    await loaded(h)
+    run({ message: 'Hi', send: 1 }, {}, h)
+    await flush()
+    let out = run({ message: 'Hi', send: 0 }, {}, h)
+    expect(out.get('text')).toBe('Let me think a')
+    expect(out.get('generating')).toBe(true)
+    press(id, 'stop') // the node's Stop button
+    out = run({ message: 'Hi', send: 0 }, {}, h)
+    expect(out.get('reply')).toBe('Let me think a')
+    expect(out.get('done')).toBe(1)
+    expect((out.get('history') as unknown[]).length).toBe(3)
+    release.forEach((r) => r())
+
+    out = run({ reset: 1 }, {}, h)
+    expect(out.get('history')).toEqual([{ role: 'assistant', content: GREETING }])
+    expect(out.get('reply')).toBe(GREETING)
+    expect(out.get('done')).toBe(1)
+  })
+
+  it('says what is missing: no card, or no endpoint', async () => {
+    const { h } = endpoint([])
+    let out = run({ message: 'Hi', send: 1 }, { url: '' }, h)
+    expect(out.get('_error')).toBe('Choose a character card')
+    id = `cc${++n}`
+    await loaded(h)
+    out = run({ message: 'Hi', send: 1 }, {}, null)
+    expect(out.get('_error')).toMatch(/AI Endpoint/)
+    expect(out.get('history')).toHaveLength(1) // the message wasn't sent, so it isn't kept
+  })
+
+  it('reads a PNG card as well', async () => {
+    const lib = await characterLib()
+    const png = lib.core.writePng(JSON.parse(CARD.toString()))
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new Blob([new Uint8Array(png)])))
+    const out = await loaded(endpoint([]).h, { url: '/cards/boxy.png' })
+    expect(out.get('name')).toBe('Boxy')
+    expect(out.get('reply')).toBe(GREETING)
+  })
+
+  it('a lorebook with a number among its keys, or secondary keys that are not a list, still chats', async () => {
+    const card = JSON.parse(CARD.toString())
+    card.data.character_book.entries[0].keys = [5, 'hat']
+    card.data.character_book.entries[1] = { ...card.data.character_book.entries[1], selective: true, secondary_keys: 'flow' }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(card)))
+    const { h, sent } = endpoint(['I love it!'])
+    await loaded(h)
+    run({ message: 'Nice hat. Press play?', send: 1 }, {}, h)
+    await flush()
+    const out = run({ message: 'Nice hat. Press play?', send: 0 }, {}, h)
+    expect(out.get('_error')).toBeNull()
+    expect(out.get('reply')).toBe('I love it!')
+    expect(sent(0)[0].content).toContain("Boxy's hat is a small box") // its text key still works
+  })
+
+  it("a file that isn't a card says so", async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('not a card'))
+    const { h } = endpoint([])
+    run({}, { url: '/x.json' }, h)
+    await flush()
+    const out = run({}, { url: '/x.json' }, h)
+    expect(out.get('_error')).toMatch(/^Couldn't read the character card: /)
+  })
+})
+
+describe('Character Chat logic', () => {
+  const card: CardText = {
+    name: 'Ava', description: 'A pilot.', personality: '', scenario: '', first_mes: 'Hey.', mes_example: '<START>\n{{user}}: Hi\n{{char}}: Yo.',
+    system_prompt: '', post_history_instructions: '',
+  }
+
+  it("a card's own system prompt replaces the main one, and can include it as {{original}}", () => {
+    expect(systemPrompt(card, { lore: [], greeting: '', actions: '' }).startsWith(DEFAULT_MAIN)).toBe(true)
+    const own = systemPrompt({ ...card, system_prompt: 'Roleplay only. {{original}}' }, { lore: [], greeting: '', actions: '' })
+    expect(own.startsWith(`Roleplay only. ${DEFAULT_MAIN}`)).toBe(true)
+    expect(own).toContain('How {{char}} talks:\n{{user}}: Hi') // <START> taken out; macros left for the caller
+  })
+
+  it('sends the newest turns that fit, starting with the person, with same-side turns joined', () => {
+    const turns = [
+      { role: 'user' as const, content: 'a'.repeat(50) },
+      { role: 'assistant' as const, content: 'b'.repeat(50) },
+      { role: 'user' as const, content: 'c' },
+      { role: 'user' as const, content: 'd' },
+    ]
+    expect(turnsToSend(turns, 60)).toEqual([{ role: 'user', content: 'c\n\nd' }]) // the assistant turn at the front goes
+    expect(turnsToSend(turns).map((t) => t.role)).toEqual(['user', 'assistant', 'user'])
+    expect(turnsToSend([{ role: 'user', content: 'x'.repeat(10) }], 3)).toHaveLength(1) // the last always goes
+  })
+
+  it('cleans a reply: the name in front and a turn written for the person go, tags stay', () => {
+    expect(cleanReply('  Ava: [happy] Hi!', 'Ava', 'Sam')).toBe('[happy] Hi!')
+    expect(cleanReply('Sure.\nsam: ok then', 'Ava', 'Sam')).toBe('Sure.')
+    expect(cleanReply('Sure.\nUser: ok then', 'Ava', 'Sam')).toBe('Sure.')
+    expect(cleanReply('Ava says hi', 'Ava', 'Sam')).toBe('Ava says hi')
+  })
+})

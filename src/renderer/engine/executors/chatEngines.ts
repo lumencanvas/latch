@@ -63,6 +63,8 @@ export interface ChatRequest {
   schema?: JsonSchema
   /** An image for the endpoint's vision model (a texture or a canvas). */
   image?: unknown
+  /** A whole conversation (Character Chat), sent instead of `system` and `prompt`. */
+  messages?: ChatMessage[]
 }
 
 /** A picture as a JPEG data URL, at most 1024 px on its long side. */
@@ -83,9 +85,11 @@ export function imageDataUrl(input: unknown): string | null {
 
 /** Starts a reply on the node's engine. Returns why it can't, or null when it started. */
 export function startOnEngine(ctx: ExecutionContext, engine: Exclude<LlmEngine, 'gpu'>, req: ChatRequest): string | null {
-  const messages: ChatMessage[] = []
-  if (req.system) messages.push({ role: 'system', content: req.system })
-  messages.push({ role: 'user', content: req.prompt })
+  const messages: ChatMessage[] = req.messages ? [...req.messages] : []
+  if (!req.messages) {
+    if (req.system) messages.push({ role: 'system', content: req.system })
+    messages.push({ role: 'user', content: req.prompt })
+  }
   const opts = { maxTokens: req.maxTokens, temperature: req.temperature, ...(req.schema ? { schema: req.schema } : {}) }
 
   if (engine === 'chrome') {

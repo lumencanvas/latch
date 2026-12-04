@@ -82,7 +82,7 @@ Generate captions for images
 
 ### Info
 
-Generates a natural language description of an image using a vision-language model. Takes image data as input and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
+Generates a natural language description of an image using a vision-language model. Takes a picture (a Webcam, an image, any texture) and produces a text caption. The frame interval control limits how often captioning runs on video streams. Set Engine to Your endpoint to caption with a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B on llama-server, Gemma 4 or Qwen 3.5 on Ollama).
 
 **Tips:**
 - Increase the frame interval when processing live video to reduce CPU and memory usage.
@@ -102,7 +102,7 @@ Generates a natural language description of an image using a vision-language mod
 
 | Port | Type | Description |
 |------|------|-------------|
-| `image` | `data` | Image |
+| `image` | `texture` | Image: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs. |
 | `trigger` | `trigger` | Caption |
 
 ### Outputs
@@ -157,7 +157,7 @@ Classifies images using a Vision Transformer model and returns ranked labels wit
 
 | Port | Type | Description |
 |------|------|-------------|
-| `image` | `data` | Image |
+| `image` | `texture` | Image: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs. |
 | `trigger` | `trigger` | Classify |
 
 ### Outputs
@@ -263,7 +263,7 @@ Detects and locates objects in images using a transformer-based model. Returns a
 
 | Port | Type | Description |
 |------|------|-------------|
-| `image` | `data` | Image |
+| `image` | `texture` | Image: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs. |
 | `trigger` | `trigger` | Detect |
 
 ### Outputs
@@ -1126,7 +1126,7 @@ Transcribes audio to text in the browser, with Whisper or Moonshine (pick the mo
 |------|------|-------------|
 | `audio` | `audio` | Audio |
 | `trigger` | `trigger` | Transcribe |
-| `talking` | `boolean` | Talking: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In |
+| `talking` | `boolean` | Talking: Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In. It reads the voice a frame late, so the voice can be one this node stops |
 
 ### Outputs
 
@@ -1337,8 +1337,9 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
 - Some browsers require a user interaction on the page before audio will play.
 - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
 - Kokoro runs in its own worker, so a long sentence never stalls the visuals.
+- Spoken follows the voice word by word. Some system voices (network ones) report no words: there it's estimated from the time.
 
-**Works well with:** [Speech to Text](#speech-to-text), [LLM (Streaming)](#llm-streaming), [LLM → JSON](#llm--json), [Record Audio](./outputs.md#record-audio), [String Template](./string.md#string-template)
+**Works well with:** [Speech to Text](#speech-to-text), [LLM (Streaming)](#llm-streaming), [LLM → JSON](#llm--json), [Record Audio](./outputs.md#record-audio), [String Template](./string.md#string-template), [Speech Actions](./characters.md#speech-actions)
 
 | Property | Value |
 |----------|-------|
@@ -1363,6 +1364,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
 | `speaking` | `boolean` | Speaking |
 | `level` | `number` | Level: The voice's loudness, 0–1, for a mouth or a light (Kokoro) |
 | `status` | `string` | Status |
+| `spoken` | `number` | Spoken: How many characters of the text the voice has reached; the whole length once it's done. Wire it into Speech Actions' Spoken so an avatar acts as the voice reaches each tag |
 
 ### Controls
 
@@ -1505,7 +1507,7 @@ Image + instruction → an action/answer, in-browser (SmolVLM)
 Runs a vision-language model (SmolVLM) on an image plus a natural-language instruction and outputs the model’s response — an answer or a chosen action. This is the "VLM-as-policy" pattern: the model reasons over what it sees and the instruction, then emits a short action/command in text. Runs entirely in the browser (WebGPU or WASM); load the model from the AI Model Manager (Vision-Language). A true robotics VLA action head is not yet browser-runnable, so a vision-language model stands in. Set Engine to Your endpoint for a bigger vision model on a server you choose (an AI Endpoint connection: Janus-Pro 7B, Gemma 4, Qwen 3.5).
 
 **Tips:**
-- Feed it a Webcam Snapshot (or any Texture → Data) image and pulse Run; read the Action output.
+- Wire a Webcam (or any picture) into Image and pulse Run; read the Action output.
 - Phrase the Instruction to constrain the output, e.g. "Reply with exactly one of: left, right, forward, stop."
 - Wire Action into an LLM, Switch, or expression node to drive behavior; Done pulses when a result lands.
 - SmolVLM 256M is fastest; 500M is more capable. Raise Frame Interval on live video to limit cost.
@@ -1524,7 +1526,7 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
 
 | Port | Type | Description |
 |------|------|-------------|
-| `image` | `data` | Image |
+| `image` | `texture` | Image: A picture: wire a Webcam, Image Loader or any texture. Read only when the node runs. |
 | `instruction` | `string` | Instruction |
 | `trigger` | `trigger` | Run |
 

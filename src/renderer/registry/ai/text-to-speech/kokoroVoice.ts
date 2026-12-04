@@ -20,6 +20,11 @@ export interface KokoroState {
   voice: { voice: string; rate: number }
   status: string
   error: string
+  /** How many characters of `spokenText`, the sentence being said, the voice has reached. */
+  spoken: number
+  spokenText: string
+  /** Counts each say and stop: a say whose promise resolves after another began isn't the end. */
+  said: number
 }
 
 /** The audio context, its output sent into LATCH's master bus instead of straight to the speakers. */
@@ -64,11 +69,18 @@ export function kokoroFor(nodeId: string, voice: string, rate: number): KokoroSt
     return had
   }
   const { ctx, out } = masterContext()
-  const st: KokoroState = { speaker: null as unknown as Speaker, out, voice: { voice, rate }, status: '', error: '' }
+  const st: KokoroState = { speaker: null as unknown as Speaker, out, voice: { voice, rate }, status: '', error: '', spoken: 0, spokenText: '', said: 0 }
   st.speaker = createSpeaker({
     ctx,
     engines: [kokoroEngine({ runtime: async () => kokoroModule(), allowGplPhonemizer: true, device: 'wasm', voice })],
     voice: st.voice,
+    // Offsets in the text of the sentence being said; an older sentence's late reports don't count.
+    // Its last segment ends before any trailing space: that end is the whole text.
+    onProgress: (p) => {
+      if (p.utterance !== st.speaker.utterance) return
+      const done = p.kind === 'end' && p.offset >= st.spokenText.trimEnd().length
+      st.spoken = done ? st.spokenText.length : Math.max(st.spoken, p.offset)
+    },
     onStatus: (s) => {
       if (s.kind === 'loading') st.status = `Loading Kokoro${s.progress !== undefined ? ` ${Math.round(s.progress)}%` : '…'}`
       else if (s.kind === 'ready') st.status = 'Kokoro ready'

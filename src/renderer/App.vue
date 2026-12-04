@@ -29,6 +29,7 @@ import LoadingScreen from './components/branding/LoadingScreen.vue'
 import NotificationToasts from './components/layout/NotificationToasts.vue'
 import ControlBindMenu from './components/controls/ControlBindMenu.vue'
 import { usePersistence } from './composables/usePersistence'
+import { onAppChunkFailure } from './services/appUpdate'
 import { useExecutionEngine } from './composables/useExecutionEngine'
 import { installAgentTools } from './services/agentTools'
 import { initializeNodeRegistry } from './registry'
@@ -63,6 +64,14 @@ function handleBeforeUnload(e: BeforeUnloadEvent) {
   e.preventDefault()
   e.returnValue = ''
 }
+
+/** The update notice's Reload: save first. If saving fails, the unload check above still asks. */
+async function reloadAfterSaving(): Promise<void> {
+  await saveDirtyFlows().catch(() => false)
+  window.location.reload()
+}
+
+let stopWatchingUpdates: (() => void) | null = null
 
 // Initialize execution engine at app level so controls are available to all components
 const executionEngine = useExecutionEngine()
@@ -122,6 +131,14 @@ onMounted(async () => {
 
   window.addEventListener('beforeunload', handleBeforeUnload)
 
+  // LATCH was deployed while this tab was open: parts it hasn't loaded yet are gone. Say so, with
+  // Reload; never reload by itself, since the tab may hold work.
+  stopWatchingUpdates = onAppChunkFailure((kind) => {
+    const reload = { label: 'Reload', run: reloadAfterSaving }
+    if (kind === 'updated') uiStore.notify('LATCH was updated. Reload to use the new version; your changes are saved first.', 'info', 0, reload)
+    else uiStore.notify("Part of LATCH didn't load. Check your connection, then reload.", 'warning', 0, reload)
+  })
+
   // Wait for router to be ready before rendering route-dependent content
   await router.isReady()
   isRouterReady.value = true
@@ -148,6 +165,7 @@ onMounted(async () => {
 onUnmounted(() => {
   breakpointMql?.removeEventListener('change', onBreakpointChange)
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  stopWatchingUpdates?.()
 })
 </script>
 

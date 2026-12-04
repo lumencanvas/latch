@@ -30,7 +30,7 @@ const definition: NodeDefinition = {
   inputs: [
     { id: 'audio', type: 'audio', label: 'Audio' },
     { id: 'trigger', type: 'trigger', label: 'Transcribe' },
-    { id: 'talking', type: 'boolean', label: 'Talking', description: "Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In" },
+    { id: 'talking', type: 'boolean', label: 'Talking', feedback: true, description: "Wire a voice's Speaking here: while on, only clear speech counts, and it fires Barge In. It reads the voice a frame late, so the voice can be one this node stops" },
   ],
   outputs: [
     { id: 'text', type: 'string', label: 'Transcribed Text' },

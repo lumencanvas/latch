@@ -85,6 +85,13 @@ export interface PortDefinition {
    * is ever left without its end. The engine reads and writes every port either way.
    */
   when?: WhenSchema
+  /**
+   * A wire into this input carries its source's value from the previous frame, and doesn't count
+   * for the run order, so it can come back from a node this one feeds: a voice's Speaking into
+   * Speech to Text's Talking while Speech to Text's Barge In stops that voice. Without it such a
+   * loop is a cycle, and the engine runs no node on a cycle or after it.
+   */
+  feedback?: boolean
 }
 
 /**

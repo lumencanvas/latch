@@ -3,7 +3,7 @@ import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
-const licenses = thirdPartyLicenses(__dirname)
+const licenses = thirdPartyLicenses(import.meta.dirname)
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -13,12 +13,12 @@ export default defineConfig({
   worker: { plugins: licenses.workerPlugins },
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src/renderer'),
-      '@engine': resolve(__dirname, 'src/engine'),
-      '@nodes': resolve(__dirname, 'src/nodes'),
-      '@platform': resolve(__dirname, 'src/platform'),
-      '@storage': resolve(__dirname, 'src/storage'),
-      '@utils': resolve(__dirname, 'src/utils'),
+      '@': resolve(import.meta.dirname, 'src/renderer'),
+      '@engine': resolve(import.meta.dirname, 'src/engine'),
+      '@nodes': resolve(import.meta.dirname, 'src/nodes'),
+      '@platform': resolve(import.meta.dirname, 'src/platform'),
+      '@storage': resolve(import.meta.dirname, 'src/storage'),
+      '@utils': resolve(import.meta.dirname, 'src/utils'),
     },
   },
   // Cross-origin isolation in dev + preview so SharedArrayBuffer (multi-threaded

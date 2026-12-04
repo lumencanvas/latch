@@ -8,6 +8,8 @@ import { flowSnippets, STARTER_FLOW_IDS, type FlowSnippet } from '@/data/flow-sn
 import { migrateToExport, parseEndpoint } from '@/services/fileFormat'
 import { areTypesCompatible, getPortType } from '@/utils/connections'
 import type { DataType, NodeDefinition } from '@/stores/nodes'
+import type { Edge, Node } from '@vue-flow/core'
+import { topologicalSort } from '@/engine/graphIndex'
 
 /**
  * Drift guard for every starter flow the app ships (the flow snippets + the bundled
@@ -114,6 +116,17 @@ function controlProblems(flow: FlatFlow): string[] {
 
 // Approximate on-canvas footprint of a node (BaseNode default width; height scales with
 // the number of port rows). Generous enough to catch nodes dropped on top of each other.
+/**
+ * Nodes a wiring loop keeps from running: the run order leaves out every node on a loop and after
+ * it (a feedback input, such as Speech Actions' Spoken, closes a loop instead).
+ */
+function loopProblems(flow: FlatFlow): string[] {
+  const byId = new Map(flow.nodes.map((n) => [n.id, n]))
+  const isFeedback = (e: Edge) => !!getDef(byId.get(e.target)?.type ?? '')?.inputs.find((p) => p.id === e.targetHandle)?.feedback
+  const order = new Set(topologicalSort(flow.nodes as unknown as Node[], flow.edges as unknown as Edge[], isFeedback))
+  return flow.nodes.filter((n) => !order.has(n.id)).map((n) => `${n.id} (${n.type}) is on a wiring loop, or after one`)
+}
+
 const NODE_W = 200
 function overlapProblems(flow: FlatFlow): string[] {
   const out: string[] = []
@@ -148,6 +161,10 @@ describe('starter flows — structural drift guard', () => {
 
   it.each(all.map((f) => [f.name, f] as const))('%s: types registered, handles exist, port types compatible', (_name, flow) => {
     expect(problems(flow)).toEqual([])
+  })
+
+  it.each(all.map((f) => [f.name, f] as const))('%s: every node runs (no wiring loop)', (_name, flow) => {
+    expect(loopProblems(flow)).toEqual([])
   })
 
   it.each(flowSnippets.map((s) => [s.id, fromSnippet(s)] as const))('%s: control values are valid', (_name, flow) => {
@@ -209,6 +226,7 @@ describe('the guard itself', () => {
       ],
     }
     const p = problems(bad)
+    expect(loopProblems({ ...bad, edges: [...bad.edges, { id: 'e3', source: 'b', sourceHandle: 'x', target: 'a', targetHandle: 'frequency' }] })).toHaveLength(2)
     expect(p.some((m) => m.includes('unregistered type'))).toBe(true)
     expect(p.some((m) => m.includes('no output "nope"'))).toBe(true)
     expect(p.some((m) => m.includes('incompatible'))).toBe(true)

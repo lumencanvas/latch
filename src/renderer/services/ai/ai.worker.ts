@@ -19,6 +19,8 @@ import {
 import * as ort from 'onnxruntime-web'
 import { JSEP_FILES, pinOrtWasm, type OrtWasmEnv } from './ortRuntime'
 import { isChatModel } from './textGenFormat'
+import { ModelCache, isJanus, isVlm, loadFailureMessage } from './modelCache'
+import { withSessionKeys } from './sessionKeys'
 import { transformersWeightCache, weightStore, type FileProgress } from './weightCache'
 import { WeightError, sha256Hex } from '@hackbuild/weights'
 import { createVadPool, SILERO } from './sileroVad'
@@ -84,9 +86,12 @@ function pinTransformersOrt(progress?: (f: number) => void): Promise<void> {
   return transformersOrtReady
 }
 
-// Pipeline cache
+/** Load progress as the worker reports it: the aggregate percentage, and the file it came from. */
+interface LoadProgress { progress: number; status?: string; file?: string }
+
+// Loaded models. Models that serve several tasks (vision-language models, Janus-Pro) load once.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const pipelines = new Map<string, any>()
+const models = new ModelCache<any, LoadProgress>()
 
 // Image pixels arrive as a transferred Uint8ClampedArray (zero-copy) or, as a
 // fallback, a plain number[]. Use the typed array directly when possible. The
@@ -216,48 +221,34 @@ function respond(response: WorkerResponse): void {
   self.postMessage(response)
 }
 
-// Vision-language models (SmolVLM, LFM2-VL) serve two tasks: answering about an image
-// (image-text-to-text) and captioning (image-to-text, asked to describe). They load once per
-// model whichever task asks, and are disposed when the last task using them unloads.
-const VLM_MODEL_RE = /smolvlm|lfm2-vl|qwen3\.5|gemma-4|janus/i
-const JANUS_RE = /janus/i
 /**
  * Janus-Pro's graphs on the GPU, except the input embeddings on the CPU, as transformers.js's own Janus
  * example and hackbuild's records run it.
  */
 function janusDevice(device: string | undefined): unknown {
   return device === 'webgpu'
-    ? { prepare_inputs_embeds: 'wasm', language_model: 'webgpu', lm_head: 'webgpu', gen_head: 'webgpu', gen_img_embeds: 'webgpu', image_decode: 'webgpu' }
+    ? withSessionKeys({ prepare_inputs_embeds: 'wasm', language_model: 'webgpu', lm_head: 'webgpu', gen_head: 'webgpu', gen_img_embeds: 'webgpu', image_decode: 'webgpu' })
     : device
 }
 /** Families transformers.js loads as image-text-to-text models (SmolVLM loads as Vision2Seq). */
 const IMAGE_TEXT_RE = /lfm2-vl|qwen3\.5|gemma-4/i
-function isVlm(task: string, model: string): boolean {
-  return task === 'image-text-to-text' || (task === 'image-to-text' && VLM_MODEL_RE.test(model))
-}
-const vlmUsers = new Map<string, Set<string>>()
-/** The device and precision each loaded model ended up on. */
-const usedByKey = new Map<string, { device: string; dtype: unknown }>()
 
-// Get cache key for pipeline
-function getCacheKey(task: string, model: string): string {
-  return isVlm(task, model) ? `vlm:${model}` : `${task}:${model}`
-}
-
-// Handle model loading
+// Handle model loading. A model another task already loaded, or is loading, is shared: a shared model
+// reports where it actually runs, and a load in flight reports its progress to every task waiting.
 async function handleLoad(msg: LoadModelMessage): Promise<void> {
-  const key = getCacheKey(msg.task, msg.model)
-
-  // Already loaded?
-  if (pipelines.has(key)) {
-    vlmUsers.get(key)?.add(msg.task)
-    // A shared model (a VLM already loaded for its other task) reports where it actually runs.
-    respond({ type: 'loaded', id: msg.id, success: true, used: usedByKey.get(key) ?? null, failures: [] })
-    return
-  }
-
   try {
+    const { used, failures } = await models.acquire(msg.task, msg.model, (emit) => loadModel(msg, emit), (p) => respond({ type: 'progress', id: msg.id, ...p }))
+    respond({ type: 'loaded', id: msg.id, success: true, used, failures })
+  } catch (error) {
+    const message = loadFailureMessage(error)
+    console.error(`[AI Worker] Failed to load model: ${message}`)
+    respond({ type: 'loaded', id: msg.id, success: false, error: message })
+  }
+}
 
+/** Load one model for its task, walking its ladder of devices and precisions. */
+async function loadModel(msg: LoadModelMessage, emit: (p: LoadProgress) => void): Promise<{ entry: unknown; used: { device: string; dtype: unknown } | null; failures: Array<{ device: string; dtype: unknown; kind: string; error: string }> }> {
+  try {
     // Apply cache setting if provided
     if (msg.options?.useBrowserCache !== undefined) {
       env.useBrowserCache = msg.options.useBrowserCache
@@ -298,9 +289,7 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
 
         aggregateProgress = Math.max(0, Math.min(99, aggregateProgress))
 
-        respond({
-          type: 'progress',
-          id: msg.id,
+        emit({
           progress: aggregateProgress,
           status: progress.status,
           file: progress.file,
@@ -320,14 +309,18 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
 
     // One attempt on one device and precision. A ladder walks several; without one (old callers),
     // the single device/dtype from the options is used.
-    const attempt = async (device: string | undefined, dtype: unknown) => {
-      if (isVlm(msg.task, msg.model) && JANUS_RE.test(msg.model)) {
-        // Janus-Pro reading pictures: its own model class and chat format (as Text to Image draws).
+    const attempt = async (device: string | undefined, perFileDtype: unknown) => {
+      // Per-file precisions under their session keys too, or transformers.js fetches files it won't use.
+      const dtype = withSessionKeys(perFileDtype)
+      if (isJanus(msg.task, msg.model) || msg.task === 'text-to-image') {
+        // Janus-Pro: its processor and a multi-modality model, one copy for drawing (Text to Image),
+        // answering and captioning (its own chat format). On the GPU, the input-embedding graph runs
+        // on the CPU (as transformers.js's own Janus demo does) and the rest on WebGPU.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const processor = await (AutoProcessor as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback })
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const model = await (MultiModalityCausalLM as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback, dtype, device: janusDevice(device) })
-        return { processor, model, vlm: true, janusVlm: true, modelId: msg.model }
+        return { processor, model, janus: true, vlm: true, janusVlm: true, modelId: msg.model }
       }
       if (isVlm(msg.task, msg.model)) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -343,17 +336,6 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const model = await (Cls as any).from_pretrained(msg.model, loadOpts)
         return { processor, model, vlm: true, modelId: msg.model }
-      }
-      if (msg.task === 'text-to-image') {
-        // Janus-Pro: its processor and a multi-modality model. On the GPU, the input-embedding graph
-        // runs on the CPU (as transformers.js's own Janus demo does) and the rest on WebGPU.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const processor = await (AutoProcessor as any).from_pretrained(msg.model, { progress_callback: pipelineOptions.progress_callback })
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const loadOpts: Record<string, any> = { progress_callback: pipelineOptions.progress_callback, dtype, device: janusDevice(device) }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const model = await (MultiModalityCausalLM as any).from_pretrained(msg.model, loadOpts)
-        return { processor, model, janus: true }
       }
       if (msg.task === 'mask-generation') {
         // SlimSAM: an image encoder (run once per image, cached) and a small prompt decoder.
@@ -387,17 +369,11 @@ async function handleLoad(msg: LoadModelMessage): Promise<void> {
     } else {
       const device = msg.options?.device === 'webgpu' ? 'webgpu' : undefined
       const dtype = msg.options?.dtype && msg.options.dtype !== 'fp32' ? msg.options.dtype : undefined
-      pipe = await attempt(device, dtype ?? (isVlm(msg.task, msg.model) ? 'fp32' : undefined))
+      // Janus-Pro takes its own precisions whichever task loads it first: it serves all three.
+      pipe = await attempt(device, dtype ?? (isVlm(msg.task, msg.model) && !isJanus(msg.task, msg.model) ? 'fp32' : undefined))
       used = { device: device ?? 'wasm', dtype }
     }
-    pipelines.set(key, pipe)
-    if (used) usedByKey.set(key, used)
-    if (isVlm(msg.task, msg.model)) vlmUsers.set(key, new Set([msg.task]))
-    respond({ type: 'loaded', id: msg.id, success: true, used, failures })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.error(`[AI Worker] Failed to load model: ${message}`)
-    respond({ type: 'loaded', id: msg.id, success: false, error: message })
+    return { entry: pipe, used, failures }
   } finally {
     storeProgress.delete(msg.model)
   }
@@ -646,7 +622,7 @@ async function releaseYoloSession(p: Promise<ort.InferenceSession>): Promise<voi
 }
 
 // Release every cached YOLO session (worker dispose / cache clear). These hold
-// WASM memory (~29–102 MB per model) that the pipelines map cleanup doesn't touch.
+// WASM memory (~29–102 MB per model) that the model cache cleanup doesn't touch.
 function releaseAllYoloSessions(): void {
   for (const p of yoloSessions.values()) void releaseYoloSession(p)
   yoloSessions.clear()
@@ -764,11 +740,10 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
     return
   }
 
-  const key = getCacheKey(msg.task, msg.model)
-  const pipe = pipelines.get(key)
+  const pipe = models.get(msg.task, msg.model)
 
   if (!pipe) {
-    console.error('[AI Worker] Pipeline not found for key:', key)
+    console.error('[AI Worker] Model not loaded:', msg.task, msg.model)
     respond({
       type: 'result',
       id: msg.id,
@@ -779,296 +754,304 @@ async function handleInfer(msg: InferenceMessage): Promise<void> {
   }
 
   try {
-    let result: unknown
-
-    // Handle different inference methods
-    switch (msg.method) {
-      case 'generateText': {
-        const [prompt, options] = msg.args as [string, { maxLength?: number; temperature?: number }?]
-
-        // Chat/instruct models use the messages format (so transformers.js
-        // applies the tokenizer's chat template); plain completion models get a
-        // raw prompt. Detection lives in textGenFormat.ts (catalog-contract tested).
-        let output
-        if (isChatModel(msg.model)) {
-          // Chat format for models like TinyLlama-Chat
-          const messages = [
-            { role: 'user', content: prompt }
-          ]
-          output = await pipe(messages, {
-            max_new_tokens: options?.maxLength ?? 100,
-            temperature: options?.temperature ?? 0.7,
-            do_sample: true,
-          })
-          // Extract the assistant's response from chat output
-          const res = Array.isArray(output) ? output[0] : output
-          const generatedMessages = res?.generated_text
-          if (Array.isArray(generatedMessages)) {
-            // Find the last assistant message
-            const assistantMsg = generatedMessages.find((m: { role: string; content: string }) => m.role === 'assistant')
-            result = assistantMsg?.content ?? generatedMessages[generatedMessages.length - 1]?.content ?? ''
-          } else {
-            result = generatedMessages ?? ''
-          }
-        } else {
-          // Plain text format for non-chat models
-          output = await pipe(prompt, {
-            max_new_tokens: options?.maxLength ?? 100,
-            temperature: options?.temperature ?? 0.7,
-            do_sample: true,
-          })
-          const res = Array.isArray(output) ? output[0] : output
-          result = res?.generated_text ?? ''
-        }
-
-        break
-      }
-
-      case 'text2text': {
-        const [input, options] = msg.args as [string, { maxLength?: number }?]
-        const output = await pipe(input, {
-          max_new_tokens: options?.maxLength ?? 100,
-        })
-        const res = Array.isArray(output) ? output[0] : output
-        result = res?.generated_text ?? ''
-        break
-      }
-
-      case 'classifyImage': {
-        const [imageData, topK] = msg.args as [{ width: number; height: number; data: Uint8ClampedArray | number[] }, number]
-        // Reconstruct ImageData from serialized format
-        const reconstructed = new ImageData(
-          toPixels(imageData.data),
-          imageData.width,
-          imageData.height
-        )
-        // Convert to canvas for pipeline
-        const canvas = new OffscreenCanvas(reconstructed.width, reconstructed.height)
-        const ctx = canvas.getContext('2d')!
-        ctx.putImageData(reconstructed, 0, 0)
-        const output = await pipe(canvas, { topk: topK ?? 5 })
-        result = Array.isArray(output) ? output : [output]
-        break
-      }
-
-      case 'detectObjects': {
-        const [imageData, threshold] = msg.args as [{ width: number; height: number; data: Uint8ClampedArray | number[] }, number]
-        const reconstructed = new ImageData(
-          toPixels(imageData.data),
-          imageData.width,
-          imageData.height
-        )
-        const canvas = new OffscreenCanvas(reconstructed.width, reconstructed.height)
-        const ctx = canvas.getContext('2d')!
-        ctx.putImageData(reconstructed, 0, 0)
-        result = await pipe(canvas, { threshold: threshold ?? 0.5 })
-        break
-      }
-
-      case 'estimateDepth': {
-        const [imageData] = msg.args as [{ width: number; height: number; data: Uint8ClampedArray | number[] }]
-        const reconstructed = new ImageData(
-          toPixels(imageData.data),
-          imageData.width,
-          imageData.height
-        )
-        const canvas = new OffscreenCanvas(reconstructed.width, reconstructed.height)
-        const ctx = canvas.getContext('2d')!
-        ctx.putImageData(reconstructed, 0, 0)
-        // Depth pipeline returns { predicted_depth: Tensor, depth: RawImage } — the
-        // RawImage is a normalized 0–255 depth map. Ship its raw bytes back.
-        const output = await pipe(canvas) as { depth?: { data: Uint8Array | number[]; width: number; height: number; channels: number } }
-        const depth = output?.depth
-        if (!depth) {
-          result = { width: 0, height: 0, data: [], channels: 1 }
-        } else {
-          result = {
-            width: depth.width,
-            height: depth.height,
-            channels: depth.channels,
-            data: Array.from(depth.data),
-          }
-        }
-        break
-      }
-
-      case 'analyzeSentiment': {
-        const [text] = msg.args as [string]
-        const output = await pipe(text)
-        result = Array.isArray(output) ? output : [output]
-        break
-      }
-
-      case 'extractFeatures': {
-        const [text] = msg.args as [string]
-        const output = await pipe(text, { pooling: 'mean', normalize: true })
-        if (output?.data) {
-          result = Array.from(output.data)
-        } else {
-          result = Array.isArray(output) ? output.flat() : []
-        }
-        break
-      }
-
-      case 'generateImage': {
-        // Janus-Pro: a prompt becomes 576 image tokens, decoded to a 384×384 picture.
-        const [prompt] = msg.args as [string]
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { processor, model } = pipe as { processor: any; model: any }
-        const inputs = await processor([{ role: '<|User|>', content: String(prompt) }], { chat_template: 'text_to_image' })
-        const n = processor.num_image_tokens
-        // Progress per image token (the first put is the prompt), as hackbuild's imagegen counts it.
-        let made = -1
-        let sent = 0
-        const streamer = {
-          put: () => {
-            const pct = Math.floor((100 * ++made) / n)
-            if (made > 0 && pct > sent) {
-              sent = pct
-              respond({ type: 'progress', id: msg.id, progress: pct, status: 'generating' })
-            }
-          },
-          end: () => {},
-        }
-        const [image] = await model.generate_images({ ...inputs, min_new_tokens: n, max_new_tokens: n, do_sample: true, streamer })
-        const rgba = image.rgba()
-        result = { width: rgba.width, height: rgba.height, data: rgba.data }
-        break
-      }
-
-      case 'segment': {
-        // args: image, points [{x,y,label}] in 0..1 image coords, reuseEmbedding (same image as last
-        // time), key (the node's id: the one cached embedding is reused only by the node that made it)
-        const [imageData, points, reuse, key] = msg.args as [
-          { width: number; height: number; data: Uint8ClampedArray | number[] },
-          Array<{ x: number; y: number; label?: number }>,
-          boolean,
-          string | undefined,
-        ]
-        const e = await samEmbedding(pipe, imageData, reuse, key)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const sam = pipe as { processor: any; model: any }
-        const pts = points.length ? points : [{ x: 0.5, y: 0.5, label: 1 }]
-        // Points in the encoded picture's pixels ([h, w]; a reused embedding may be of an earlier frame).
-        const [eh, ew] = (e.inputs.original_sizes?.[0] ?? [imageData.height, imageData.width]) as number[]
-        const prompt = await sam.processor(e.raw, {
-          input_points: [[pts.map((p) => [p.x * ew, p.y * eh])]],
-          input_labels: [[pts.map((p) => p.label ?? 1)]],
-        })
-        const out = await sam.model({ ...e.emb, input_points: prompt.input_points, input_labels: prompt.input_labels })
-        const masks = await sam.processor.post_process_masks(out.pred_masks, e.inputs.original_sizes, e.inputs.reshaped_input_sizes)
-        const m = masks[0]
-        const [n, h, w] = m.dims.slice(-3) as [number, number, number]
-        // The highest-scoring of SAM's candidate masks.
-        let best = 0
-        for (let k = 1; k < n; k++) if ((out.iou_scores.data[k] ?? 0) > (out.iou_scores.data[best] ?? 0)) best = k
-        const data = new Uint8Array(w * h)
-        for (let i = 0; i < w * h; i++) data[i] = m.data[best * w * h + i] ? 255 : 0
-        result = { width: w, height: h, data, score: Number(out.iou_scores.data[best] ?? 0) }
-        break
-      }
-
-      case 'segmentEverything': {
-        // args: image, options, reuseEmbedding, key (as 'segment'). A grid of point prompts on one
-        // embedding, decoded 32 at a time; the masks are filtered and painted into a label map.
-        const [imageData, opts, reuse, key] = msg.args as [
-          { width: number; height: number; data: Uint8ClampedArray | number[] },
-          { perSide: number; minScore: number; minArea: number; maxSegments: number },
-          boolean,
-          string | undefined,
-        ]
-        const e = await samEmbedding(pipe, imageData, reuse, key)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const sam = pipe as { processor: any; model: any }
-        // The picture that was encoded (a reused embedding may be of an earlier frame), [h, w].
-        const [H, W] = (e.inputs.original_sizes?.[0] ?? [imageData.height, imageData.width]) as number[]
-        const pts = gridPoints(Math.min(16, Math.max(2, opts.perSide)))
-        const cands: SegmentCandidate[] = []
-        for (let at = 0; at < pts.length; at += 32) {
-          const chunk = pts.slice(at, at + 32)
-          // [batch 1, one prompt per point, one point each, xy]; labels default to 1 (foreground).
-          const input_points = sam.processor.reshape_input_points([chunk.map((p) => [[p.x * W, p.y * H]])], e.inputs.original_sizes, e.inputs.reshaped_input_sizes)
-          const out = await sam.model({ ...e.emb, input_points })
-          const masks = out.pred_masks.data as Float32Array // [1, P, 3, LOW, LOW]
-          const iou = out.iou_scores.data as Float32Array // [1, P, 3]
-          for (let p = 0; p < chunk.length; p++) {
-            let best = 0
-            for (let k = 1; k < 3; k++) if (iou[p * 3 + k] > iou[p * 3 + best]) best = k
-            if (!(iou[p * 3 + best] >= opts.minScore)) continue // not kept anyway: don't copy its 256 KB
-            const from = (p * 3 + best) * LOW * LOW
-            cands.push({ logits: masks.slice(from, from + LOW * LOW), score: Number(iou[p * 3 + best]) })
-          }
-        }
-        const [rh, rw] = (e.inputs.reshaped_input_sizes?.[0] ?? []) as number[]
-        const v = rh && rw ? { w: Math.min(LOW, Math.round(rw / 4)), h: Math.min(LOW, Math.round(rh / 4)) } : validRegion(W, H)
-        const kept = pickSegments(cands, v.w, v.h, opts)
-        const size = labelSize(W, H)
-        const painted = paintLabels(kept, v.w, v.h, size.w, size.h)
-        result = {
-          width: size.w,
-          height: size.h,
-          labels: painted.labels,
-          masks: painted.masks,
-          segments: kept.map((s) => ({
-            // SlimSAM's predicted IoU can come out a little over 1: a score is 0–1.
-            score: Math.min(1, s.score),
-            area: s.count / (v.w * v.h),
-            box: [s.box[0] / v.w, s.box[1] / v.h, (s.box[2] + 1) / v.w, (s.box[3] + 1) / v.h],
-          })),
-        }
-        break
-      }
-
-      case 'captionImage': {
-        const [imageData] = msg.args as [{ width: number; height: number; data: Uint8ClampedArray | number[] }]
-        const reconstructed = new ImageData(
-          toPixels(imageData.data),
-          imageData.width,
-          imageData.height
-        )
-        if (pipe?.vlm) {
-          result = await vlmGenerate(pipe, imageData, 'Describe this image in one short sentence.', 48)
-          break
-        }
-        const canvas = new OffscreenCanvas(reconstructed.width, reconstructed.height)
-        const ctx = canvas.getContext('2d')!
-        ctx.putImageData(reconstructed, 0, 0)
-        const output = await pipe(canvas)
-        const res = Array.isArray(output) ? output[0] : output
-        result = res?.generated_text ?? ''
-        break
-      }
-
-      case 'visionAction': {
-        // Vision-language-action (VLM-as-policy): image + instruction -> action text.
-        const [imageData, instruction, maxNewTokens] = msg.args as [
-          { width: number; height: number; data: Uint8ClampedArray | number[] },
-          string,
-          number,
-        ]
-        result = await vlmGenerate(pipe, imageData, instruction || 'What action should be taken?', maxNewTokens)
-        break
-      }
-
-      case 'transcribe': {
-        const [audioInput] = msg.args as [number[] | string]
-        // Reconstruct Float32Array from serialized array (postMessage converts typed arrays to regular arrays)
-        const audio = Array.isArray(audioInput) ? new Float32Array(audioInput) : audioInput
-        const output = await pipe(audio)
-        result = output?.text ?? ''
-        break
-      }
-
-      default:
-        throw new Error(`Unknown inference method: ${msg.method}`)
-    }
-
+    // One run at a time on a model: tasks sharing it (Janus-Pro drawing and answering) take turns.
+    const result = await models.exclusive(msg.task, msg.model, () => runInference(msg, pipe))
     respond({ type: 'result', id: msg.id, success: true, data: result })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error(`[AI Worker] Inference error: ${message}`)
     respond({ type: 'result', id: msg.id, success: false, error: message })
   }
+}
+
+/** One inference on a loaded model (`pipe`, the cache entry). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function runInference(msg: InferenceMessage, pipe: any): Promise<unknown> {
+  let result: unknown
+
+  // Handle different inference methods
+  switch (msg.method) {
+    case 'generateText': {
+      const [prompt, options] = msg.args as [string, { maxLength?: number; temperature?: number }?]
+
+      // Chat/instruct models use the messages format (so transformers.js
+      // applies the tokenizer's chat template); plain completion models get a
+      // raw prompt. Detection lives in textGenFormat.ts (catalog-contract tested).
+      let output
+      if (isChatModel(msg.model)) {
+        // Chat format for models like TinyLlama-Chat
+        const messages = [
+          { role: 'user', content: prompt }
+        ]
+        output = await pipe(messages, {
+          max_new_tokens: options?.maxLength ?? 100,
+          temperature: options?.temperature ?? 0.7,
+          do_sample: true,
+        })
+        // Extract the assistant's response from chat output
+        const res = Array.isArray(output) ? output[0] : output
+        const generatedMessages = res?.generated_text
+        if (Array.isArray(generatedMessages)) {
+          // Find the last assistant message
+          const assistantMsg = generatedMessages.find((m: { role: string; content: string }) => m.role === 'assistant')
+          result = assistantMsg?.content ?? generatedMessages[generatedMessages.length - 1]?.content ?? ''
+        } else {
+          result = generatedMessages ?? ''
+        }
+      } else {
+        // Plain text format for non-chat models
+        output = await pipe(prompt, {
+          max_new_tokens: options?.maxLength ?? 100,
+          temperature: options?.temperature ?? 0.7,
+          do_sample: true,
+        })
+        const res = Array.isArray(output) ? output[0] : output
+        result = res?.generated_text ?? ''
+      }
+
+      break
+    }
+
+    case 'text2text': {
+      const [input, options] = msg.args as [string, { maxLength?: number }?]
+      const output = await pipe(input, {
+        max_new_tokens: options?.maxLength ?? 100,
+      })
+      const res = Array.isArray(output) ? output[0] : output
+      result = res?.generated_text ?? ''
+      break
+    }
+
+    case 'classifyImage': {
+      const [imageData, topK] = msg.args as [{ width: number; height: number; data: Uint8ClampedArray | number[] }, number]
+      // Reconstruct ImageData from serialized format
+      const reconstructed = new ImageData(
+        toPixels(imageData.data),
+        imageData.width,
+        imageData.height
+      )
+      // Convert to canvas for pipeline
+      const canvas = new OffscreenCanvas(reconstructed.width, reconstructed.height)
+      const ctx = canvas.getContext('2d')!
+      ctx.putImageData(reconstructed, 0, 0)
+      const output = await pipe(canvas, { topk: topK ?? 5 })
+      result = Array.isArray(output) ? output : [output]
+      break
+    }
+
+    case 'detectObjects': {
+      const [imageData, threshold] = msg.args as [{ width: number; height: number; data: Uint8ClampedArray | number[] }, number]
+      const reconstructed = new ImageData(
+        toPixels(imageData.data),
+        imageData.width,
+        imageData.height
+      )
+      const canvas = new OffscreenCanvas(reconstructed.width, reconstructed.height)
+      const ctx = canvas.getContext('2d')!
+      ctx.putImageData(reconstructed, 0, 0)
+      result = await pipe(canvas, { threshold: threshold ?? 0.5 })
+      break
+    }
+
+    case 'estimateDepth': {
+      const [imageData] = msg.args as [{ width: number; height: number; data: Uint8ClampedArray | number[] }]
+      const reconstructed = new ImageData(
+        toPixels(imageData.data),
+        imageData.width,
+        imageData.height
+      )
+      const canvas = new OffscreenCanvas(reconstructed.width, reconstructed.height)
+      const ctx = canvas.getContext('2d')!
+      ctx.putImageData(reconstructed, 0, 0)
+      // Depth pipeline returns { predicted_depth: Tensor, depth: RawImage } — the
+      // RawImage is a normalized 0–255 depth map. Ship its raw bytes back.
+      const output = await pipe(canvas) as { depth?: { data: Uint8Array | number[]; width: number; height: number; channels: number } }
+      const depth = output?.depth
+      if (!depth) {
+        result = { width: 0, height: 0, data: [], channels: 1 }
+      } else {
+        result = {
+          width: depth.width,
+          height: depth.height,
+          channels: depth.channels,
+          data: Array.from(depth.data),
+        }
+      }
+      break
+    }
+
+    case 'analyzeSentiment': {
+      const [text] = msg.args as [string]
+      const output = await pipe(text)
+      result = Array.isArray(output) ? output : [output]
+      break
+    }
+
+    case 'extractFeatures': {
+      const [text] = msg.args as [string]
+      const output = await pipe(text, { pooling: 'mean', normalize: true })
+      if (output?.data) {
+        result = Array.from(output.data)
+      } else {
+        result = Array.isArray(output) ? output.flat() : []
+      }
+      break
+    }
+
+    case 'generateImage': {
+      // Janus-Pro: a prompt becomes 576 image tokens, decoded to a 384×384 picture.
+      const [prompt] = msg.args as [string]
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { processor, model } = pipe as { processor: any; model: any }
+      const inputs = await processor([{ role: '<|User|>', content: String(prompt) }], { chat_template: 'text_to_image' })
+      const n = processor.num_image_tokens
+      // Progress per image token (the first put is the prompt), as hackbuild's imagegen counts it.
+      let made = -1
+      let sent = 0
+      const streamer = {
+        put: () => {
+          const pct = Math.floor((100 * ++made) / n)
+          if (made > 0 && pct > sent) {
+            sent = pct
+            respond({ type: 'progress', id: msg.id, progress: pct, status: 'generating' })
+          }
+        },
+        end: () => {},
+      }
+      const [image] = await model.generate_images({ ...inputs, min_new_tokens: n, max_new_tokens: n, do_sample: true, streamer })
+      const rgba = image.rgba()
+      result = { width: rgba.width, height: rgba.height, data: rgba.data }
+      break
+    }
+
+    case 'segment': {
+      // args: image, points [{x,y,label}] in 0..1 image coords, reuseEmbedding (same image as last
+      // time), key (the node's id: the one cached embedding is reused only by the node that made it)
+      const [imageData, points, reuse, key] = msg.args as [
+        { width: number; height: number; data: Uint8ClampedArray | number[] },
+        Array<{ x: number; y: number; label?: number }>,
+        boolean,
+        string | undefined,
+      ]
+      const e = await samEmbedding(pipe, imageData, reuse, key)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sam = pipe as { processor: any; model: any }
+      const pts = points.length ? points : [{ x: 0.5, y: 0.5, label: 1 }]
+      // Points in the encoded picture's pixels ([h, w]; a reused embedding may be of an earlier frame).
+      const [eh, ew] = (e.inputs.original_sizes?.[0] ?? [imageData.height, imageData.width]) as number[]
+      const prompt = await sam.processor(e.raw, {
+        input_points: [[pts.map((p) => [p.x * ew, p.y * eh])]],
+        input_labels: [[pts.map((p) => p.label ?? 1)]],
+      })
+      const out = await sam.model({ ...e.emb, input_points: prompt.input_points, input_labels: prompt.input_labels })
+      const masks = await sam.processor.post_process_masks(out.pred_masks, e.inputs.original_sizes, e.inputs.reshaped_input_sizes)
+      const m = masks[0]
+      const [n, h, w] = m.dims.slice(-3) as [number, number, number]
+      // The highest-scoring of SAM's candidate masks.
+      let best = 0
+      for (let k = 1; k < n; k++) if ((out.iou_scores.data[k] ?? 0) > (out.iou_scores.data[best] ?? 0)) best = k
+      const data = new Uint8Array(w * h)
+      for (let i = 0; i < w * h; i++) data[i] = m.data[best * w * h + i] ? 255 : 0
+      result = { width: w, height: h, data, score: Number(out.iou_scores.data[best] ?? 0) }
+      break
+    }
+
+    case 'segmentEverything': {
+      // args: image, options, reuseEmbedding, key (as 'segment'). A grid of point prompts on one
+      // embedding, decoded 32 at a time; the masks are filtered and painted into a label map.
+      const [imageData, opts, reuse, key] = msg.args as [
+        { width: number; height: number; data: Uint8ClampedArray | number[] },
+        { perSide: number; minScore: number; minArea: number; maxSegments: number },
+        boolean,
+        string | undefined,
+      ]
+      const e = await samEmbedding(pipe, imageData, reuse, key)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sam = pipe as { processor: any; model: any }
+      // The picture that was encoded (a reused embedding may be of an earlier frame), [h, w].
+      const [H, W] = (e.inputs.original_sizes?.[0] ?? [imageData.height, imageData.width]) as number[]
+      const pts = gridPoints(Math.min(16, Math.max(2, opts.perSide)))
+      const cands: SegmentCandidate[] = []
+      for (let at = 0; at < pts.length; at += 32) {
+        const chunk = pts.slice(at, at + 32)
+        // [batch 1, one prompt per point, one point each, xy]; labels default to 1 (foreground).
+        const input_points = sam.processor.reshape_input_points([chunk.map((p) => [[p.x * W, p.y * H]])], e.inputs.original_sizes, e.inputs.reshaped_input_sizes)
+        const out = await sam.model({ ...e.emb, input_points })
+        const masks = out.pred_masks.data as Float32Array // [1, P, 3, LOW, LOW]
+        const iou = out.iou_scores.data as Float32Array // [1, P, 3]
+        for (let p = 0; p < chunk.length; p++) {
+          let best = 0
+          for (let k = 1; k < 3; k++) if (iou[p * 3 + k] > iou[p * 3 + best]) best = k
+          if (!(iou[p * 3 + best] >= opts.minScore)) continue // not kept anyway: don't copy its 256 KB
+          const from = (p * 3 + best) * LOW * LOW
+          cands.push({ logits: masks.slice(from, from + LOW * LOW), score: Number(iou[p * 3 + best]) })
+        }
+      }
+      const [rh, rw] = (e.inputs.reshaped_input_sizes?.[0] ?? []) as number[]
+      const v = rh && rw ? { w: Math.min(LOW, Math.round(rw / 4)), h: Math.min(LOW, Math.round(rh / 4)) } : validRegion(W, H)
+      const kept = pickSegments(cands, v.w, v.h, opts)
+      const size = labelSize(W, H)
+      const painted = paintLabels(kept, v.w, v.h, size.w, size.h)
+      result = {
+        width: size.w,
+        height: size.h,
+        labels: painted.labels,
+        masks: painted.masks,
+        segments: kept.map((s) => ({
+          // SlimSAM's predicted IoU can come out a little over 1: a score is 0–1.
+          score: Math.min(1, s.score),
+          area: s.count / (v.w * v.h),
+          box: [s.box[0] / v.w, s.box[1] / v.h, (s.box[2] + 1) / v.w, (s.box[3] + 1) / v.h],
+        })),
+      }
+      break
+    }
+
+    case 'captionImage': {
+      const [imageData] = msg.args as [{ width: number; height: number; data: Uint8ClampedArray | number[] }]
+      const reconstructed = new ImageData(
+        toPixels(imageData.data),
+        imageData.width,
+        imageData.height
+      )
+      if (pipe?.vlm) {
+        result = await vlmGenerate(pipe, imageData, 'Describe this image in one short sentence.', 48)
+        break
+      }
+      const canvas = new OffscreenCanvas(reconstructed.width, reconstructed.height)
+      const ctx = canvas.getContext('2d')!
+      ctx.putImageData(reconstructed, 0, 0)
+      const output = await pipe(canvas)
+      const res = Array.isArray(output) ? output[0] : output
+      result = res?.generated_text ?? ''
+      break
+    }
+
+    case 'visionAction': {
+      // Vision-language-action (VLM-as-policy): image + instruction -> action text.
+      const [imageData, instruction, maxNewTokens] = msg.args as [
+        { width: number; height: number; data: Uint8ClampedArray | number[] },
+        string,
+        number,
+      ]
+      result = await vlmGenerate(pipe, imageData, instruction || 'What action should be taken?', maxNewTokens)
+      break
+    }
+
+    case 'transcribe': {
+      const [audioInput] = msg.args as [number[] | string]
+      // Reconstruct Float32Array from serialized array (postMessage converts typed arrays to regular arrays)
+      const audio = Array.isArray(audioInput) ? new Float32Array(audioInput) : audioInput
+      const output = await pipe(audio)
+      result = output?.text ?? ''
+      break
+    }
+
+    default:
+      throw new Error(`Unknown inference method: ${msg.method}`)
+  }
+
+  return result
 }
 
 // Release a cached pipeline/model. Vision-language entries are a { processor,
@@ -1131,18 +1114,9 @@ function disposePipe(pipe: any): void {
 
 // Handle model unload
 function handleUnload(msg: UnloadModelMessage): void {
-  const key = getCacheKey(msg.task, msg.model)
-  const pipe = pipelines.get(key)
-  const users = vlmUsers.get(key)
-  users?.delete(msg.task)
-
-  // A VLM still used by its other task stays loaded.
-  if (pipe && !(users && users.size > 0)) {
-    disposePipe(pipe)
-    pipelines.delete(key)
-    vlmUsers.delete(key)
-    usedByKey.delete(key)
-  }
+  // A model another task still uses (a VLM, Janus-Pro) stays loaded.
+  const pipe = models.release(msg.task, msg.model)
+  if (pipe) disposePipe(pipe)
 
   // YOLO sessions are keyed by model URL (msg.model carries it), not the
   // task:model pair, so release them on the side.
@@ -1157,17 +1131,13 @@ function handleUnload(msg: UnloadModelMessage): void {
 
 // Handle model check
 function handleCheck(msg: CheckModelMessage): void {
-  const key = getCacheKey(msg.task, msg.model)
-  const loaded = pipelines.has(key)
+  const loaded = models.has(msg.task, msg.model)
   respond({ type: 'checkResult', id: msg.id, loaded })
 }
 
 // Handle dispose all
 function handleDispose(msg: DisposeMessage): void {
-  for (const [, pipe] of pipelines) {
-    disposePipe(pipe)
-  }
-  pipelines.clear()
+  for (const pipe of models.clear()) disposePipe(pipe)
   releaseAllYoloSessions()
   vadPool.releaseAll()
   respond({ type: 'result', id: msg.id, success: true })
@@ -1182,10 +1152,7 @@ function handleSetCache(msg: SetCacheMessage): void {
 // Handle cache clear
 async function handleClearCache(msg: ClearCacheMessage): Promise<void> {
   // Dispose all loaded models first
-  for (const [, pipe] of pipelines) {
-    disposePipe(pipe)
-  }
-  pipelines.clear()
+  for (const pipe of models.clear()) disposePipe(pipe)
   releaseAllYoloSessions()
   vadPool.releaseAll()
 

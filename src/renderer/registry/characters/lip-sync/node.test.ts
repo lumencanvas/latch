@@ -151,6 +151,59 @@ describe('lip-sync (Lip Sync)', () => {
     expect(out.get('source')).not.toBe('voice')
   })
 
+  it("follows a voice it can't hear by its words: each word's mouth as Spoken reaches it, closed when it ends", async () => {
+    const av = avatar()
+    const text = 'Hello there, Boxy'
+    const open = () => Math.max(...['aa', 'ih', 'ou', 'ee', 'oh'].map((v) => av.exprs.get(v) ?? 0))
+    const run = (spoken: number, speaking: boolean, n = 1) =>
+      runFrames(spec, Array.from({ length: n }, () => ({ inputs: { object: av.root, text, spoken, speaking }, deltaTime: 1 / 60 })), 'w1')
+
+    let out = (await run(0, false, 3)).at(-1)!
+    expect(out.get('source')).toBe('silent') // the text is in, the voice hasn't started
+    expect(open()).toBe(0)
+
+    out = (await run(0, true, 6)).at(-1)!
+    expect(out.get('source')).toBe('words')
+    expect(open()).toBeGreaterThan(0.05)
+
+    out = (await run(text.indexOf('there'), true, 6)).at(-1)!
+    expect(out.get('source')).toBe('words')
+
+    await run(text.length, false, 1) // the voice ends
+    out = (await run(text.length, false, 60)).at(-1)! // it closes smoothly
+    expect(out.get('source')).toBe('silent')
+    expect(open()).toBe(0)
+  })
+
+  it("keeps the words the voice is saying while a new text streams in, and takes the new one when the voice starts it", async () => {
+    const av = avatar()
+    const old = 'Hello there friend'
+    const frame = (text: string, spoken: number, speaking: boolean) => ({ inputs: { object: av.root, text, spoken, speaking } })
+    let [out] = await runFrames(spec, [frame(old, 0, true), frame(old, 6, true)], 'w3').then((r) => r.slice(-1))
+    expect(out.get('source')).toBe('words')
+    // The next reply streams into Text while the voice is still on "there": the mouth keeps going.
+    const outs = await runFrames(spec, [frame('', 8, true), frame('Oh', 9, true), frame('Oh no', 10, true)], 'w3')
+    for (const o of outs) expect(o.get('source')).toBe('words')
+    // The voice ends, then starts the new text: its first word shapes the mouth.
+    await runFrames(spec, Array.from({ length: 60 }, () => frame('Oh no', old.length, false)), 'w3')
+    ;[out] = (await runFrames(spec, [frame('Oh no', 0, true), frame('Oh no', 0, true)], 'w3')).slice(-1)
+    expect(out.get('source')).toBe('words')
+  })
+
+  it('with Spoken but not Speaking wired, a stale Spoken moves nothing', async () => {
+    const av = avatar()
+    const outs = await runFrames(spec, Array.from({ length: 5 }, () => ({ inputs: { object: av.root, text: 'Next reply streaming', spoken: 46 } })), 'w4')
+    expect(outs.at(-1)!.get('source')).toBe('silent')
+    expect(av.exprs.size).toBe(0)
+  })
+
+  it('without Spoken wired, Text changes nothing (the mouth follows the audio as before)', async () => {
+    const av = avatar()
+    const [out] = await runFrames(spec, [{ inputs: { object: av.root, text: 'Hello there' } }], 'w2')
+    expect(out.get('source')).toBe('silent')
+    expect(av.exprs.size).toBe(0)
+  })
+
   it('stopping disconnects the listener and closes the mouth; a plain model is refused', async () => {
     const av = avatar()
     const mic = audio()

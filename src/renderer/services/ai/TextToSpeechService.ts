@@ -12,6 +12,9 @@ export interface SpeakOptions {
   volume?: number
   /** Case-insensitive substring matched against available voice names. */
   voiceName?: string
+  onstart?: () => void
+  /** The voice reached a word: its first character's index in the text (not every voice reports these). */
+  onboundary?: (charIndex: number) => void
   onend?: () => void
   onerror?: () => void
 }
@@ -47,6 +50,9 @@ class TextToSpeechService {
       if (voice) utterance.voice = voice
     }
 
+    if (opts.onstart) utterance.onstart = opts.onstart
+    const onboundary = opts.onboundary
+    if (onboundary) utterance.onboundary = (e) => { if (e.name !== 'sentence') onboundary(e.charIndex) }
     if (opts.onend) utterance.onend = opts.onend
     if (opts.onerror) utterance.onerror = opts.onerror
 

@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 394 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 396 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -453,9 +453,11 @@ the full reference.
 - `avatar-motion`: Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar's own clips
 - `avatar-pose`: A tracked body moves an avatar: torso, head, arms and legs from Pose
 - `avatar-presence`: Makes an avatar look present: arms down, breathing, blinking, looking around, a mood on its face
+- `character-chat`: Chat with a character from a Character Card (JSON or PNG): its persona, greeting and lorebook, on the LLM engines
 - `lip-sync`: Moves an avatar's mouth with a voice: the exact mouth of a bellows voice, or any sound by its level
 - `look-at`: Turns an object, or an avatar's head, toward a point or another object
 - `reach`: An avatar's arm reaches for a point or an object
+- `speech-actions`: A character acts as it speaks: tags in a reply ([happy] Hello! *waves*) become moods, gestures and postures that fire as the voice reaches them
 
 ### CONDUYT
 

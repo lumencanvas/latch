@@ -129,7 +129,7 @@ describe('vlaExecutor (runModelInference migration)', () => {
 
   it('unsupported image when loaded → input error', () => {
     const out = vlaExecutor(ctx('vla-bad', { image: { bad: true } })) as Map<string, unknown>
-    expect(out.get('error')).toBe('Unsupported image input. Use Webcam Snapshot or Texture to Data.')
+    expect(out.get('error')).toBe('Unsupported image input. Wire a Webcam, Image Loader or another texture.')
     expect(h.visionAction).not.toHaveBeenCalled()
   })
 })

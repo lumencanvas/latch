@@ -8,7 +8,7 @@
 import type { AssetType } from '../database'
 
 /** What a sample can be picked as: an asset picker names one and lists the samples that fit. */
-export type SampleKind = 'avatar' | 'model' | 'motion' | 'audio' | 'midi'
+export type SampleKind = 'avatar' | 'model' | 'motion' | 'audio' | 'midi' | 'character'
 
 export interface Sample {
   id: string
@@ -72,6 +72,18 @@ export const SAMPLES: Sample[] = [
     type: 'rom',
     bytes: 46696,
     kinds: ['avatar', 'model'],
+    licence: 'CC0',
+    credit: 'LATCH',
+  },
+  {
+    id: 'sample:boxy-card',
+    name: 'Boxy (character card)',
+    description: "A small character card to go with Boxy: a cheerful, curious character who lives in LATCH. For Character Chat.",
+    file: 'boxy-card.json',
+    mimeType: 'application/json',
+    type: 'rom',
+    bytes: 1774,
+    kinds: ['character'],
     licence: 'CC0',
     credit: 'LATCH',
   },
