@@ -6,7 +6,20 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-04, latest: 1.11.0 built on `release-1.11.0` (local, not pushed)
+## 2026-12-04, latest: 1.11.0 shipped
+
+On the maintainer's "ship it": PR #21 squash-merged as 6613f26b, tagged `v1.11.0`. latch.design
+serves it: 396 nodes, Speech Actions and Character Chat registered, the Boxy card served, no
+console errors on load. All PR checks passed, including the four Electron builds. The desktop
+Release workflow for the tag runs as before; publishing desktop builds still waits on Apple's
+agreement (notarization).
+
+Next, in order: the post-release audit (below, when written), then what's left in
+`plans/NEXT_STEPS_2026-12-04.md` "After 1.11.0".
+
+---
+
+## 2026-12-04: 1.11.0 built on `release-1.11.0`
 
 On the maintainer's "ultrathink audit then continue": an audit of the AI-loading commits, then plan
 sections A–D of `plans/NEXT_STEPS_2026-12-04.md` (now marked done there, with what changed).
