@@ -1,0 +1,157 @@
+/**
+ * Adding to the canvas from EditorView's composables (refactor 3.4): dropping and tapping nodes in,
+ * the wire-drop suggestions, and example flows (starter cards, open as a new flow). Each add is one
+ * undo step. Vue Flow's `project` is the identity here.
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { effectScope, nextTick } from 'vue'
+import { setActivePinia, createPinia } from 'pinia'
+import { useFlowsStore } from '@/stores/flows'
+import { useUIStore } from '@/stores/ui'
+import { useNodesStore } from '@/stores/nodes'
+import { allNodes } from '@/registry'
+import { flowSnippets, STARTER_FLOW_IDS } from '@/data/flow-snippets'
+import { useFlowHistory } from '@/composables/useFlowHistory'
+import { useNodeDrop } from '@/composables/useNodeDrop'
+import { useWireSuggestions } from '@/composables/useWireSuggestions'
+import { useSnippetPlacement } from '@/composables/useSnippetPlacement'
+
+const project = (p: { x: number; y: number }) => ({ x: p.x, y: p.y })
+let flows: ReturnType<typeof useFlowsStore>
+let ui: ReturnType<typeof useUIStore>
+
+beforeEach(() => {
+  document.body.innerHTML = '<div class="flow-canvas"><div class="vue-flow__pane"></div></div>'
+  setActivePinia(createPinia())
+  const nodes = useNodesStore()
+  for (const d of allNodes) if (!nodes.getDefinition(d.id)) nodes.register(d)
+  flows = useFlowsStore()
+  ui = useUIStore()
+  flows.createFlow('T')
+})
+const run = <T>(fn: () => T): T => effectScope().run(fn)!
+const types = () => flows.activeFlow!.nodes.map((n) => n.data.nodeType)
+
+describe('dropping and tapping nodes in', () => {
+  it('an HTML5 drop adds the node at the point, with its label and definition, as one step', () => {
+    const { onDrop, onDragOver } = run(() => useNodeDrop({ project }))
+    const h = run(() => useFlowHistory())
+    const over = { preventDefault: vi.fn(), dataTransfer: { dropEffect: '' } } as unknown as DragEvent
+    onDragOver(over)
+    expect(over.dataTransfer!.dropEffect).toBe('copy')
+    onDrop({ preventDefault: vi.fn(), clientX: 120, clientY: 80, dataTransfer: { getData: () => 'add' } } as unknown as DragEvent)
+    const n = flows.activeFlow!.nodes[0]
+    expect(n.data.nodeType).toBe('add')
+    expect(n.position).toEqual({ x: 120, y: 80 })
+    expect(n.data.label).toBe(useNodesStore().getDefinition('add')!.name)
+    onDrop({ preventDefault: vi.fn(), clientX: 0, clientY: 0, dataTransfer: { getData: () => 'no-such-node' } } as unknown as DragEvent)
+    expect(types()).toEqual(['add'])
+    h.undo()
+    expect(types()).toEqual([])
+  })
+
+  it('queued pointer drops land at their points; tap-to-add cascades from the centre', async () => {
+    run(() => useNodeDrop({ project }))
+    ui.requestNodeDrop('add', 300, 200, { b: 4 })
+    await nextTick()
+    expect(flows.activeFlow!.nodes[0].position).toEqual({ x: 300, y: 200 })
+    expect(flows.activeFlow!.nodes[0].data.b).toBe(4)
+    ui.requestNodeAdd('add')
+    await nextTick()
+    ui.requestNodeAdd('constant', { value: 9 })
+    await nextTick()
+    // happy-dom's pane measures 0×0: centre (0,0), then 36px down-right for the next
+    expect(flows.activeFlow!.nodes.slice(1).map((n) => n.position)).toEqual([{ x: 0, y: 0 }, { x: 36, y: 36 }])
+    expect(flows.activeFlow!.nodes[2].data.value).toBe(9)
+    expect(ui.pendingNodeAdds).toEqual([])
+    expect(ui.pendingNodeDrops).toEqual([])
+  })
+})
+
+describe('wire-drop suggestions', () => {
+  it('a wire dropped on empty canvas offers fitting nodes; picking adds one wired, as one step', () => {
+    const w = run(() => useWireSuggestions({ project }))
+    const h = run(() => useFlowHistory())
+    const k = flows.addNode('constant', { x: 0, y: 0 })!
+    w.onStart({ nodeId: k.id, handleId: 'value', handleType: 'source' })
+    w.onEnd({ clientX: 400, clientY: 300 } as MouseEvent)
+    const offer = w.wireSuggest.value!
+    expect(offer.items.length).toBeGreaterThan(0)
+    expect(offer.origin).toMatchObject({ nodeId: k.id, handleId: 'value', direction: 'source', flowPosition: { x: 400, y: 280 } })
+    const pick = offer.items.find((i) => i.nodeType === 'add')!
+    w.pickWireSuggestion(pick)
+    expect(w.wireSuggest.value).toBeNull()
+    const added = flows.activeFlow!.nodes[1]
+    expect(added.data.nodeType).toBe('add')
+    expect(flows.activeFlow!.edges.map((e) => [e.source, e.target, e.targetHandle])).toEqual([[k.id, added.id, pick.port.id]])
+    expect(ui.selectedNodes).toEqual([added.id])
+    h.undo()
+    expect(types()).toEqual(['constant'])
+  })
+
+  it('a wire that made a connection, or dropped on a node, offers nothing', () => {
+    const w = run(() => useWireSuggestions({ project }))
+    const k = flows.addNode('constant', { x: 0, y: 0 })!
+    w.onStart({ nodeId: k.id, handleId: 'value', handleType: 'source' })
+    w.onConnected()
+    w.onEnd({ clientX: 400, clientY: 300 } as MouseEvent)
+    expect(w.wireSuggest.value).toBeNull()
+    document.body.innerHTML = '<div class="vue-flow__node" style="position:fixed;inset:0"></div>'
+    const el = document.querySelector('.vue-flow__node')!
+    const spy = vi.spyOn(document, 'elementFromPoint').mockReturnValue(el)
+    w.onStart({ nodeId: k.id, handleId: 'value', handleType: 'source' })
+    w.onEnd({ clientX: 10, clientY: 10 } as MouseEvent)
+    expect(w.wireSuggest.value).toBeNull()
+    spy.mockRestore()
+  })
+
+  it('an input dragged out places the new node to the left, wired into it', () => {
+    const w = run(() => useWireSuggestions({ project }))
+    const a = flows.addNode('add', { x: 0, y: 0 })!
+    w.openWireSuggestions({ nodeId: a.id, handleId: 'a', handleType: 'target' }, { clientX: 400, clientY: 300 })
+    expect(w.wireSuggest.value!.origin.flowPosition).toEqual({ x: 230, y: 280 })
+    const pick = w.wireSuggest.value!.items.find((i) => i.nodeType === 'constant')!
+    w.pickWireSuggestion(pick)
+    const added = flows.activeFlow!.nodes[1]
+    expect(flows.activeFlow!.edges.map((e) => [e.source, e.sourceHandle, e.target, e.targetHandle])).toEqual([[added.id, pick.port.id, a.id, 'a']])
+  })
+})
+
+describe('example flows', () => {
+  const vf = () => ({ project, fitView: vi.fn(), fitBounds: vi.fn(), onNodesInitialized: vi.fn(() => ({ off: vi.fn() })), viewport: { value: { x: 0, y: 0, zoom: 1 } } })
+
+  it('the starter cards are the curated ones; inserting one is one step and shows its steps', () => {
+    const p = run(() => useSnippetPlacement(vf() as never))
+    const h = run(() => useFlowHistory())
+    expect(p.starterTemplates.value.map((t) => t.id)).toEqual(STARTER_FLOW_IDS.filter((id) => flowSnippets.some((s) => s.id === id)))
+    const first = p.starterTemplates.value[0]
+    p.insertStarterTemplate(first.id)
+    expect(flows.activeFlow!.nodes.length).toBe(first.nodes.length)
+    expect(ui.selectedNodes).toHaveLength(first.nodes.length)
+    h.undo()
+    expect(flows.activeFlow!.nodes).toEqual([])
+  })
+
+  it('placement: the outline follows the example; a click on the canvas drops it there; Esc cancels', async () => {
+    const p = run(() => useSnippetPlacement(vf() as never))
+    const snip = flowSnippets[0]
+    ui.placingSnippetId = snip.id
+    await nextTick()
+    expect(p.placementGhost.value!.rects).toHaveLength(snip.nodes.length)
+    expect(document.body.classList.contains('latch-placing-snippet')).toBe(true)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(ui.placingSnippetId).toBeNull()
+    await nextTick()
+    expect(document.body.classList.contains('latch-placing-snippet')).toBe(false)
+    expect(flows.activeFlow!.nodes).toEqual([])
+  })
+
+  it('open as a new flow: a tab named after the example, holding it', async () => {
+    run(() => useSnippetPlacement(vf() as never))
+    const snip = flowSnippets[0]
+    ui.requestOpenSnippet(snip.id)
+    await nextTick()
+    expect(flows.activeFlow!.name).toBe(snip.name)
+    expect(flows.activeFlow!.nodes.length).toBe(snip.nodes.length)
+  })
+})

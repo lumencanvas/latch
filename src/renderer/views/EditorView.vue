@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, markRaw } from 'vue'
+import { ref, onMounted, onUnmounted, watch, markRaw } from 'vue'
 import { VueFlow, useVueFlow, Panel, ConnectionMode } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls, ControlButton } from '@vue-flow/controls'
 import { Eye, Network } from '@lucide/vue'
 import { MiniMap } from '@vue-flow/minimap'
-import type { Connection, NodeChange, XYPosition } from '@vue-flow/core'
+import type { Connection, NodeChange } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
@@ -17,21 +17,22 @@ defineOptions({ name: 'EditorView' })
 
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
-import { useNodesStore, dataTypeMeta } from '@/stores/nodes'
-import { flowSnippets, STARTER_FLOW_IDS, REQUIREMENT_LABELS } from '@/data/flow-snippets'
-import { snippetToInsertableNodes, snippetOffsetToCenter } from '@/utils/snippets'
+import { useNodesStore } from '@/stores/nodes'
+import { flowSnippets } from '@/data/flow-snippets'
 import { nodeTypeColor } from '@/utils/nodeColor'
-import { suggestNodesForPort } from '@/utils/nodeSuggestions'
 import FlowPreview from '@/components/preview/FlowPreview.vue'
 import AnimatedEdge from '@/components/edges/AnimatedEdge.vue'
-import WireSuggestionPopover, { type SuggestionItem } from '@/components/canvas/WireSuggestionPopover.vue'
+import WireSuggestionPopover from '@/components/canvas/WireSuggestionPopover.vue'
 import SubflowBreadcrumb from '@/components/canvas/SubflowBreadcrumb.vue'
 import SnippetSteps from '@/components/canvas/SnippetSteps.vue'
-import { validateConnection, getPortType, areTypesCompatible } from '@/utils/connections'
+import { validateConnection } from '@/utils/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { useGraphEdits } from '@/composables/useGraphEdits'
 import { useClipboardActions } from '@/composables/useClipboardActions'
 import { useSubflowActions } from '@/composables/useSubflowActions'
+import { useWireSuggestions } from '@/composables/useWireSuggestions'
+import { useNodeDrop } from '@/composables/useNodeDrop'
+import { useSnippetPlacement, PLACE_NODE } from '@/composables/useSnippetPlacement'
 import { setAgentEditorEnv } from '@/services/agentTools'
 import { useCanvasKeyboard } from '@/composables/useCanvasKeyboard'
 import { useAutoArrange } from '@/composables/useAutoArrange'
@@ -78,7 +79,7 @@ const {
 // composable; EditorView just binds it to the host and the live region.
 const { canvasAnnounce, onCanvasKeydown, onCanvasFocus, onCanvasBlur } = useCanvasKeyboard({
   setCenter, getViewport, flowToScreenCoordinate, addEdges, startBatch, endBatch, showConnectionError,
-  suggestNodeFromWire: openWireSuggestionsForNode,
+  suggestNodeFromWire: (origin) => openWireSuggestionsForNode(origin),
 })
 
 // Delete, copy, cut, paste, duplicate (one undo step each) and the window paste event.
@@ -163,148 +164,27 @@ function getNodeMinimapColor(node: { data?: Record<string, unknown> }): string {
 // Event Handlers
 // ============================================================================
 
+// Drag a wire into empty space → the nodes that fit (and the keyboard's `n` during a wire).
+const wireSuggestions = useWireSuggestions({ project })
+const { wireSuggest, pickWireSuggestion, closeWireSuggestions, openWireSuggestionsForNode } = wireSuggestions
+onConnectStart((params) => wireSuggestions.onStart(params))
+onConnectEnd((event) => wireSuggestions.onEnd(event))
+
+// Drops from the sidebar, queued pointer drags, tap-to-add from the palette.
+const { onDragOver, onDrop } = useNodeDrop({ project })
+
+// Example flows: starter cards, placement under the pointer, open as a new flow, the Starter Flow.
+const {
+  starterTemplates, templateNodeColor, starterRequirements, insertStarterTemplate,
+  placingSnippet, placePointer, placementGhost, stopPlacementListeners, openStarterFlow,
+} = useSnippetPlacement(vueFlow)
+
 // Handle connections
 onConnect((connection: Connection) => {
-  connectionMade = true
+  wireSuggestions.onConnected()
   addEdges([connection])
   if (flowsStore.activeFlow) graphEdits.connect(connection)
 })
-
-// ── Drag-a-wire-into-empty-space → compatible-node suggestions ───────────────
-// When a wire is released on empty canvas (connectEnd fires without a preceding
-// connect), offer the nodes whose ports are type-compatible with the dragged-from
-// port; picking one inserts it at the drop point and auto-wires it.
-let connectionMade = false
-let connectOrigin: { nodeId: string; handleId: string; handleType: 'source' | 'target' } | null = null
-
-const wireSuggest = ref<{
-  x: number
-  y: number
-  items: SuggestionItem[]
-  originTypeLabel: string
-  originGlyph: string
-  originColor: string
-  origin: { nodeId: string; handleId: string; direction: 'source' | 'target'; flowPosition: XYPosition }
-} | null>(null)
-
-onConnectStart((params) => {
-  connectionMade = false
-  connectOrigin = params.nodeId && params.handleId
-    ? { nodeId: params.nodeId, handleId: params.handleId, handleType: params.handleType ?? 'source' }
-    : null
-})
-
-onConnectEnd((event) => {
-  const origin = connectOrigin
-  connectOrigin = null
-  // A valid drop already made the connection; only empty-space drops open the picker.
-  if (connectionMade || !origin || !event || !flowsStore.activeFlow) return
-  const point = 'clientX' in event ? event : event.changedTouches[0]
-  if (!point) return
-  // Only offer suggestions on a drop onto the EMPTY pane — not onto a node or one
-  // of the canvas UI overlays (minimap/controls/panels). elementFromPoint is used
-  // (not event.target) because a touchend's target is the touchstart element, not
-  // the element under the release point.
-  const dropEl = document.elementFromPoint(point.clientX, point.clientY)
-  if (dropEl?.closest('.vue-flow__node, .vue-flow__minimap, .vue-flow__controls, .vue-flow__panel')) return
-  openWireSuggestions(origin, point)
-})
-
-function openWireSuggestions(
-  origin: { nodeId: string; handleId: string; handleType: 'source' | 'target' },
-  point: { clientX: number; clientY: number },
-) {
-  const node = flowsStore.activeFlow?.nodes.find(n => n.id === origin.nodeId)
-  const nodeType = node?.data?.nodeType as string | undefined
-  if (!nodeType) return
-
-  const def = nodesStore.getDefinition(nodeType)
-  const direction = origin.handleType === 'source' ? 'output' : 'input'
-  const originType = getPortType(def, origin.handleId, direction, node?.data as Record<string, unknown>)
-  if (!originType) return
-
-  const suggestions = suggestNodesForPort(
-    { type: originType, direction: origin.handleType },
-    nodesStore.allDefinitions,
-    areTypesCompatible,
-  )
-  if (suggestions.length === 0) return
-
-  const items: SuggestionItem[] = suggestions.map(s => ({
-    nodeType: s.nodeType,
-    name: nodesStore.getDefinition(s.nodeType)?.name ?? s.nodeType,
-    color: nodeTypeColor(s.nodeType, t => nodesStore.getDefinition(t)?.category),
-    port: s.port,
-  }))
-
-  const meta = dataTypeMeta[originType]
-  // Place the new node so its wired handle lands near the drop rather than the
-  // node's top-left corner: nudge up to the first port row, and for an input-drag
-  // shift left a node-width so the new node's OUTPUT edge (not its left corner)
-  // meets the cursor. Offsets are applied in screen space, then projected.
-  // `project` expects pane-relative coordinates, so subtract the pane's offset
-  // (the canvas is inset by the left toolbar) — otherwise the node lands a
-  // sidebar-width off.
-  const NODE_W = 170, PORT_ROW = 20
-  const ox = origin.handleType === 'target' ? -NODE_W : 0
-  const pane = document.querySelector('.vue-flow__pane')?.getBoundingClientRect()
-  const flowPosition = project({
-    x: point.clientX + ox - (pane?.left ?? 0),
-    y: point.clientY - PORT_ROW - (pane?.top ?? 0),
-  })
-  wireSuggest.value = {
-    // Clamp so the popover stays fully on-screen near the drop point (reserve its
-    // full height: header + input + the 260px max-height list + borders).
-    x: Math.min(point.clientX, window.innerWidth - 252),
-    y: Math.min(point.clientY, window.innerHeight - 344),
-    items,
-    originTypeLabel: meta?.label ?? originType,
-    originGlyph: meta?.glyph ?? '',
-    originColor: meta?.color ?? 'var(--color-neutral-400)',
-    origin: {
-      nodeId: origin.nodeId,
-      handleId: origin.handleId,
-      direction: origin.handleType,
-      flowPosition,
-    },
-  }
-}
-
-function pickWireSuggestion(item: SuggestionItem) {
-  const ctx = wireSuggest.value
-  if (!ctx || !flowsStore.activeFlow) return
-
-  const before = startBatch()
-  const node = flowsStore.addNode(item.nodeType, ctx.origin.flowPosition)
-  if (node) {
-    // Wire origin → new node in the direction the wire was dragged.
-    if (ctx.origin.direction === 'source') {
-      flowsStore.addEdge(ctx.origin.nodeId, ctx.origin.handleId, node.id, item.port.id)
-    } else {
-      flowsStore.addEdge(node.id, item.port.id, ctx.origin.nodeId, ctx.origin.handleId)
-    }
-    uiStore.selectNodes([node.id])
-  }
-  endBatch(before, 'Add connected node')
-  closeWireSuggestions()
-}
-
-function closeWireSuggestions() {
-  wireSuggest.value = null
-  // Return focus to the canvas host so keyboard users aren't stranded.
-  document.getElementById('flow-canvas-panel')?.focus()
-}
-
-// Keyboard entry point (canvas `n` during a wire): open the picker beside the
-// source node — the keyboard equivalent of dropping a wire on empty canvas.
-function openWireSuggestionsForNode(origin: { nodeId: string; handleId: string; handleType: 'source' }) {
-  const el = document.querySelector<HTMLElement>(`.vue-flow__node[data-id="${origin.nodeId}"]`)
-  const r = el?.getBoundingClientRect()
-  const point = r
-    ? { clientX: r.right + 24, clientY: r.top }
-    : { clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 }
-  openWireSuggestions(origin, point)
-}
 
 // Handle node drag start - capture state for undo
 onNodeDragStart(() => {
@@ -325,215 +205,6 @@ onNodeDragStop(({ node }) => {
   }
 })
 
-// Handle drop from sidebar
-function onDragOver(event: DragEvent) {
-  event.preventDefault()
-  if (event.dataTransfer) {
-    event.dataTransfer.dropEffect = 'copy'
-  }
-}
-
-function onDrop(event: DragEvent) {
-  const nodeType = event.dataTransfer?.getData('application/clasp-node')
-  if (!nodeType) return
-  event.preventDefault()
-  addNodeAtClientPoint(nodeType, event.clientX, event.clientY)
-}
-
-// Add a node at a client (viewport) point over the canvas: sidebar drags (pointer-driven, see
-// AppSidebar) and any HTML5 drop land here.
-function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number, extra: Record<string, unknown> = {}) {
-  const definition = nodesStore.getDefinition(nodeType)
-  if (!definition) return
-  const canvas = document.querySelector('.flow-canvas')
-  if (!canvas) return
-  const { left, top } = canvas.getBoundingClientRect()
-  const position = project({ x: clientX - left, y: clientY - top })
-  const before = startBatch()
-  flowsStore.addNode(nodeType, position, {
-    label: definition.name,
-    nodeType: nodeType,
-    definition: definition,
-    ...extra,
-  })
-  endBatch(before, `Add ${definition.name} node`)
-}
-
-// Tap-to-add: place a node requested from the palette near the canvas center
-// (the palette is outside the Vue Flow tree, so it can't project coordinates).
-// Successive adds cascade diagonally so they don't stack on the exact center.
-let tapAddCascade = 0
-function addNodeAtCenter(nodeType: string, extra: Record<string, unknown> = {}) {
-  const definition = nodesStore.getDefinition(nodeType)
-  if (!definition) return
-  const pane = document.querySelector('.vue-flow__pane') as HTMLElement | null
-  const rect = pane?.getBoundingClientRect()
-  const step = (tapAddCascade % 6) * 36
-  tapAddCascade++
-  const center = rect
-    ? { x: rect.width / 2 + step, y: rect.height / 2 + step }
-    : { x: 200 + step, y: 200 + step }
-  const position = project(center)
-  const before = startBatch()
-  flowsStore.addNode(nodeType, position, {
-    label: definition.name,
-    nodeType,
-    definition,
-    ...extra,
-  })
-  endBatch(before, `Add ${definition.name} node`)
-}
-
-watch(
-  () => uiStore.nodeAddNonce,
-  () => {
-    const drops = [...uiStore.pendingNodeDrops]
-    uiStore.pendingNodeDrops = []
-    for (const d of drops) addNodeAtClientPoint(d.nodeType, d.clientX, d.clientY, d.data)
-    if (uiStore.pendingNodeAdds.length === 0) return
-    const types = [...uiStore.pendingNodeAdds]
-    uiStore.pendingNodeAdds = []
-    for (const t of types) {
-      if (typeof t === 'string') addNodeAtCenter(t)
-      else addNodeAtCenter(t.nodeType, t.data)
-    }
-  }
-)
-
-// A handful of beginner-friendly starter flows offered on the empty canvas so a
-// blank document is an actionable starting point, not a dead end. Curated by id
-// (STARTER_FLOW_IDS, pinned by tests/unit/data/starter-flows.test.ts) with a
-// fallback to the first few snippets if any id is renamed.
-const starterTemplates = computed(() => {
-  const picked = STARTER_FLOW_IDS
-    .map(id => flowSnippets.find(s => s.id === id))
-    .filter((s): s is (typeof flowSnippets)[number] => s !== undefined)
-  return picked.length > 0 ? picked : flowSnippets.slice(0, 6)
-})
-
-// Colour a preview node by its category, for the starter-template thumbnails.
-const templateNodeColor = (nodeType: string) =>
-  nodeTypeColor(nodeType, (t) => nodesStore.getDefinition(t)?.category)
-
-// Card hint for what a starter needs (camera / mic / hardware / network / model).
-const starterRequirements = (template: (typeof flowSnippets)[number]) =>
-  (template.requires ?? []).map(r => REQUIREMENT_LABELS[r]).join(' · ')
-
-// Insert a starter flow onto the empty canvas — reuses the same subgraph-insertion
-// path as the node explorer's snippet insertion, centred on the current viewport,
-// as ONE undoable step, then frames the result.
-function insertStarterTemplate(snippetId: string) {
-  const snippet = flowSnippets.find(s => s.id === snippetId)
-  if (!snippet || !flowsStore.activeFlow) return
-  const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
-  const pane = document.querySelector('.vue-flow__pane') as HTMLElement | null
-  const rect = pane?.getBoundingClientRect()
-  const center = project(rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 400, y: 300 })
-  const before = startBatch()
-  const { nodeIds } = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center))
-  if (nodeIds.length === 0) return
-  endBatch(before, `Insert ${snippet.name}`)
-  uiStore.selectNodes(nodeIds)
-  uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
-  // The nodes are inserted at world coordinates that may fall outside the empty
-  // canvas's viewport, so frame them — but only once Vue Flow has ingested the
-  // v-model:nodes change and measured them (a bare nextTick fires too early, before
-  // the nodes exist in the pane, and fitView would frame nothing).
-  const stop = vueFlow.onNodesInitialized(() => {
-    fitView({ padding: 0.2 })
-    stop.off()
-  })
-}
-
-// ── Example flows: place under the cursor, or open as a new flow ─────────────
-// Insert from the Example Flows list puts the editor in placement mode: an outline of the whole
-// example follows the pointer over the canvas and a click drops it there (Esc / right-click /
-// a click outside the canvas cancels).
-const PLACE_NODE = { width: 200, height: 120 } // matches snippetOffsetToCenter's node size
-const placingSnippet = computed(() =>
-  uiStore.placingSnippetId ? flowSnippets.find((s) => s.id === uiStore.placingSnippetId) ?? null : null,
-)
-const placePointer = ref<{ x: number; y: number } | null>(null)
-
-/** The outline, in screen pixels relative to the pointer (scaled by the canvas zoom). */
-const placementGhost = computed(() => {
-  const snip = placingSnippet.value
-  if (!snip || snip.nodes.length === 0) return null
-  const zoom = vueFlow.viewport.value.zoom || 1
-  const xs = snip.nodes.map((n) => n.position.x)
-  const ys = snip.nodes.map((n) => n.position.y)
-  const midX = (Math.min(...xs) + Math.max(...xs) + PLACE_NODE.width) / 2
-  const midY = (Math.min(...ys) + Math.max(...ys) + PLACE_NODE.height) / 2
-  const w = 180 * zoom
-  const h = 70 * zoom
-  const rects = new Map(snip.nodes.map((n) => [n.id, { x: (n.position.x - midX) * zoom, y: (n.position.y - midY) * zoom, w, h, type: n.type }]))
-  const lines = snip.edges.map((e) => {
-    const a = rects.get(e.source)
-    const b = rects.get(e.target)
-    return a && b ? { x1: a.x + a.w, y1: a.y + a.h / 2, x2: b.x, y2: b.y + b.h / 2 } : null
-  }).filter((l): l is { x1: number; y1: number; x2: number; y2: number } => !!l)
-  return { rects: [...rects.values()], lines, name: snip.name }
-})
-
-function overCanvas(clientX: number, clientY: number): boolean {
-  const el = document.elementFromPoint(clientX, clientY) as HTMLElement | null
-  if (!el || el.closest('.snippet-ghost-label')) return false
-  if (el.closest('.vue-flow__panel, .vue-flow__controls, .vue-flow__minimap')) return false
-  return !!el.closest('.flow-canvas, .canvas-empty-state')
-}
-
-function placeSnippetAt(clientX: number, clientY: number) {
-  const snippet = placingSnippet.value
-  uiStore.cancelSnippetPlacement()
-  if (!snippet || !flowsStore.activeFlow) return
-  const canvas = document.querySelector('.flow-canvas')
-  if (!canvas) return
-  const { left, top } = canvas.getBoundingClientRect()
-  const center = project({ x: clientX - left, y: clientY - top })
-  const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
-  const before = startBatch()
-  const { nodeIds } = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center, PLACE_NODE))
-  if (nodeIds.length === 0) return
-  endBatch(before, `Insert ${snippet.name}`)
-  uiStore.selectNodes(nodeIds)
-  uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
-}
-
-function onPlaceMove(e: PointerEvent) { placePointer.value = { x: e.clientX, y: e.clientY } }
-function onPlaceDown(e: PointerEvent) {
-  e.preventDefault()
-  e.stopPropagation()
-  if (e.button === 0 && overCanvas(e.clientX, e.clientY)) placeSnippetAt(e.clientX, e.clientY)
-  else uiStore.cancelSnippetPlacement()
-}
-function onPlaceKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); uiStore.cancelSnippetPlacement() }
-}
-function onPlaceContext(e: MouseEvent) { e.preventDefault() }
-// A click that started the placement (or the pointerup of the placing click) must not reach the canvas.
-function swallowClick(e: MouseEvent) { e.preventDefault(); e.stopPropagation() }
-
-function stopPlacementListeners() {
-  window.removeEventListener('pointermove', onPlaceMove, true)
-  window.removeEventListener('pointerdown', onPlaceDown, true)
-  window.removeEventListener('keydown', onPlaceKey, true)
-  window.removeEventListener('contextmenu', onPlaceContext, true)
-  window.removeEventListener('click', swallowClick, true)
-  document.body.classList.remove('latch-placing-snippet')
-}
-
-watch(placingSnippet, (snip) => {
-  stopPlacementListeners()
-  if (!snip) { placePointer.value = null; return }
-  window.addEventListener('pointermove', onPlaceMove, true)
-  window.addEventListener('pointerdown', onPlaceDown, true)
-  window.addEventListener('keydown', onPlaceKey, true)
-  window.addEventListener('contextmenu', onPlaceContext, true)
-  // Arm the click swallow after the current (button) click has finished dispatching.
-  setTimeout(() => { if (placingSnippet.value) window.addEventListener('click', swallowClick, true) }, 0)
-  document.body.classList.add('latch-placing-snippet')
-})
-
 // Focus a node on request (the loading indicator, the model prompt): select it and pan to it.
 watch(
   () => uiStore.focusNodeRequest?.nonce,
@@ -545,46 +216,6 @@ watch(
     vueFlow.setCenter(node.position.x + 100, node.position.y + 60, { zoom: Math.max(0.8, vueFlow.viewport.value.zoom), duration: 300 })
   },
 )
-
-// Open as a new flow: a fresh tab named after the example, framed once Vue Flow has measured it.
-watch(
-  () => uiStore.openSnippetRequest?.nonce,
-  () => {
-    const id = uiStore.openSnippetRequest?.id
-    const snippet = id ? flowSnippets.find((s) => s.id === id) : undefined
-    if (!snippet) return
-    flowsStore.createFlow(snippet.name)
-    const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
-    const { nodeIds } = flowsStore.insertSubgraph(nodes, snippet.edges, { x: 0, y: 0 })
-    if (nodeIds.length === 0) return
-    uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
-    // Frame from the stored positions: with only-render-visible-elements, nodes outside the view
-    // are never measured, so fitView would frame only what is already on screen.
-    const xs = nodes.map((n) => n.position.x)
-    const ys = nodes.map((n) => n.position.y)
-    const rect = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs) + PLACE_NODE.width, height: Math.max(...ys) - Math.min(...ys) + PLACE_NODE.height }
-    setTimeout(() => { vueFlow.fitBounds(rect, { padding: 0.12 }) }, 150)
-  },
-)
-
-// Open the full "Starter Flow" showcase (the demo behind the empty-state CTA) as a NEW tab —
-// 3D scene, keyboard→synth→analysis, and MediaPipe hand/face tracking. Non-destructive: imported
-// with replace:false so any other open flows are untouched; the file's activeFlowId switches to it.
-async function openStarterFlow() {
-  try {
-    const response = await fetch('./sample-flow.json')
-    if (!response.ok) return
-    // First-party bundled file — same trust as loadSampleFlow.
-    const result = flowsStore.importFlows(await response.text(), { replace: false, codePolicy: 'trust' })
-    if (!result.success) return
-    const stop = vueFlow.onNodesInitialized(() => {
-      fitView({ padding: 0.2 })
-      stop.off()
-    })
-  } catch (error) {
-    console.warn('[Editor] Failed to open Starter Flow:', error)
-  }
-}
 
 // Stepping into or out of a subflow shows the whole of it: the canvas keeps one viewport for every
 // flow, so a subflow would otherwise open wherever the parent was panned to.
