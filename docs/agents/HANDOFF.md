@@ -35,6 +35,32 @@ Maintainer: "audit and continue". Record: `AUDIT_2026-12-03_1.10.2.md` §3–4.
 - **For the maintainer:** ship 1.10.2 with these? (his word: push, PR, merge deploys latch.design).
   W3 item 4 (dirty mode) is his call.
 - Gates (release-1.10.2 at ad74a4d4): typecheck, lint (0 errors, 46 old warnings), 466 files / 4,726 tests, vite build.
+## 2026-12-04: W4 refactor 3.1–3.4 (`refactor-codekey` → … → `refactor-editorview`, local, stacked on `release-1.10.2`)
+
+Branch order: refactor-codekey → refactor-flowdoc → refactor-subflowops → refactor-controlpanel →
+refactor-engine → refactor-editorview. Each step behind characterization tests; every gate green at
+each head (lint 0 errors / 46 old warnings; 479 files / 4,819 tests at refactor-editorview; build;
+`docs:nodes`/`docs:llm` no diff). Rebased twice onto the release fixes (the subflow-wire stash now
+lives in `stores/flows/subflowOps.ts`, taking a `getDefinition` so the module reads no store).
+- 3.1: `stores/flows/subflowOps.ts`, `services/flowImportExport` out of `stores/flows.ts`.
+- 3.3: `stores/controlPanel.ts` out of `stores/ui.ts` (1,093 → 496); entries carry their flow in
+  memory (never saved). Chrome-checked (expose, tile drag, auto-layout, scenes, reload, duplicate,
+  two flows with the same node ids). The third 1.10.2 review read it: behaviour-preserving; one
+  saved-data difference kept (audit §5 #9).
+- 3.2: `engine/context.ts`, `graphIndex.ts`, `frameDriver.ts`, `dirtyMode.ts` out of
+  `ExecutionEngine.ts` (1,296 → 835), behind a frame-trace snapshot (`engine-trace.test.ts`). Public
+  API unchanged (re-exports). The run-generation test reaches the frame runner on the driver.
+- 3.4: `useClipboardActions`, `useSubflowActions`, `useWireSuggestions`, `useNodeDrop`,
+  `useSnippetPlacement`, `useEditorShortcuts`, `components/canvas/SubflowNameDialog.vue` out of
+  `EditorView.vue` (1,800 → 927), each with tests (the view had none). Chrome-checked: starter card
+  insert/undo/redo, copy/paste/duplicate/delete/undo, wire dropped on empty canvas → picker → wired
+  node, sidebar drag and tap-to-add, subflow dialog (focus, Enter), open, unpack/undo, example
+  placement; no console errors.
+- Seen, not changed: after inserting a starter or making a subflow the canvas ends with nothing
+  selected (Vue Flow's selection sync overrides the store's); ⌘E straight after a click can miss the
+  selection.
+- Next: 3.5 ControlPanelView, 3.6 clasp executors; then a cold review of 3.2 + 3.4.
+
 ## 2026-12-03, later: W4 refactor begun (`refactor-codekey` → `refactor-flowdoc`, local, stacked on `release-1.10.2`)
 
 Per REFACTOR_PLAN_2026-12 (characterization first, one change per commit, cold review, Chrome check):
