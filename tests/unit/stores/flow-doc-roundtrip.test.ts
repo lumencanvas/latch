@@ -99,9 +99,13 @@ describe('a flow in a file and in the editor', () => {
     expect(again.exportFlow('MAIN', { secrets: 'keep' })).toBe(exported)
   })
 
-  it('leaves out presets that are not shaped right', () => {
+  it('leaves out presets and scenes that are not shaped right', () => {
     flows.importFlows(file([{ name: 'not a map' }]), { replace: true, codePolicy: 'trust' })
     expect(flows.getFlowById('MAIN')!.presets).toBeUndefined()
+    const bad = JSON.parse(file())
+    bad.exportedFlows[0].flow.scenes = [{}]
+    flows.importFlows(JSON.stringify(bad), { replace: true, codePolicy: 'trust' })
+    expect(flows.getFlowById('MAIN')!.scenes).toBeUndefined()
   })
 
   it('refuses a file it cannot import, saying why', () => {

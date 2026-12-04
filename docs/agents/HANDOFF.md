@@ -35,6 +35,28 @@ Maintainer: "audit and continue". Record: `AUDIT_2026-12-03_1.10.2.md` §3–4.
 - **For the maintainer:** ship 1.10.2 with these? (his word: push, PR, merge deploys latch.design).
   W3 item 4 (dirty mode) is his call.
 - Gates (release-1.10.2 at ad74a4d4): typecheck, lint (0 errors, 46 old warnings), 466 files / 4,726 tests, vite build.
+## 2026-12-03, later: W4 refactor begun (`refactor-codekey` → `refactor-flowdoc`, local, stacked on `release-1.10.2`)
+
+Per REFACTOR_PLAN_2026-12 (characterization first, one change per commit, cold review, Chrome check):
+- §2 shared pieces: `codeKeyOf` in flowTrust replaces six copies (b8ed1f9); `utils/download.ts`
+  (`downloadBlob`/`downloadText`/`fileSlug`) for flows, all flows, player file, recordings (e6b84bc;
+  before it, 92cafef makes flow/player downloads keep their URL a minute like recordings);
+  `useLabelEditing` for BaseNode + PropertiesPanel (da941ef, tests through both components);
+  `firstInnerError` in the engine (059db34, plus the missing instance-error test). Cold review: no
+  bugs; one stray comment removed (5d52a97).
+- §2 nodeData: not extracted. Both load paths already share one migration source; the plan's
+  "different behaviour" came down to malformed version stamps in files, fixed on its own (38db123:
+  a file node at version 0/−3/1.5 now migrates from 1, as IndexedDB loads do). `resolveVueFlowType`
+  is already one rule (nodeTypeIds); the one difference left: a node saved as type `default` keeps
+  it on IndexedDB load. Not changed.
+- 3.1 first step: `services/flowDoc.ts` (flowStateToDoc, docToFlowState, unimportable,
+  migrateStoredNode, Subflow parameter controls; 323 lines) out of `stores/flows.ts` (2,059 → 1,754),
+  behind a round-trip snapshot test (c9c57cb, ba61d0e). Checked in Chrome: Starter Flow import,
+  export, re-import, reload from IndexedDB.
+- Found on the way, existing behaviour: a file lists nodes sorted by id, so re-importing reorders
+  them in the editor (z-order). Left as is.
+- Next: 3.1 `subflowOps` (≈600 lines of subflow actions) and `flowImportExport`, then 3.3 Control
+  Panel store (flow-aware entries), engine 3.2, views.
 
 ## 2026-12-03, late: 1.10.1 shipped; W1–W3 and the real head-missing cause (`release-1.10.2`, local)
 
