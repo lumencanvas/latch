@@ -350,3 +350,16 @@ describe('perform mode in the editor', () => {
     expect(h.detach).toHaveBeenCalled()
   })
 })
+
+describe('kiosk mode (a flow with no Main Output fills the screen with its panel)', () => {
+  it('controls work, but not layout editing, Play/Stop or the way to the editor', async () => {
+    flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })
+    useUIStore().kiosk = true
+    await open()
+    expect(w!.findAll('.control-item')).toHaveLength(1)
+    const labels = w!.findAll('button').map((b) => b.text().trim())
+    expect(labels).not.toContain('Edit Layout')
+    expect(labels).not.toContain('Back to Editor')
+    expect(w!.find('.control-panel-footer').exists()).toBe(false)
+  })
+})

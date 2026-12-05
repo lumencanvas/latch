@@ -77,7 +77,7 @@ const definition: NodeDefinition = {
   id: 'corner-pin',
   name: 'Corner Pin',
   version: '1.0.0',
-  category: 'outputs',
+  category: 'projection',
   description: 'Fits an image onto a surface at an angle by moving its four corners: projection mapping.',
   icon: 'scan',
   platforms: ['web', 'electron'],

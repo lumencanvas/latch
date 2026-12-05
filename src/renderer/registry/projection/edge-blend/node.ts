@@ -10,7 +10,7 @@ const definition: NodeDefinition = {
   id: 'edge-blend',
   name: 'Edge Blend',
   version: '1.0.0',
-  category: 'outputs',
+  category: 'projection',
   description: 'Fades the edges where two projectors overlap, so the overlap is no brighter than the rest.',
   icon: 'blend',
   platforms: ['web', 'electron'],

@@ -1,10 +1,52 @@
 <script setup lang="ts">
-import { ref, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUIStore } from '@/stores/ui'
+import { useFlowsStore } from '@/stores/flows'
 import { APP_VERSION } from '@/version'
 
 const uiStore = useUIStore()
+const flowsStore = useFlowsStore()
+
+// ── Kiosk mode (desktop, 1.13.0): main keeps the settings and runs it (src/main/kiosk.ts).
+type KioskApi = NonNullable<NonNullable<Window['electronAPI']>['kiosk']>
+type KioskState = Awaited<ReturnType<KioskApi['get']>>
+type Remembered = Awaited<ReturnType<NonNullable<NonNullable<Window['electronAPI']>['devices']>['list']>>
+const kioskApi = typeof window !== 'undefined' ? window.electronAPI?.kiosk : undefined
+const devicesApi = typeof window !== 'undefined' ? window.electronAPI?.devices : undefined
+const kiosk = ref<KioskState | null>(null)
+const remembered = ref<Remembered>([])
+const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
+const exitChord = isMac ? '⌘⇧Q' : 'Ctrl+Shift+Q'
+const kioskFlows = computed(() => flowsStore.flows.filter((f) => !f.isSubflow))
+const kioskFlowMissing = computed(() => !!kiosk.value?.settings.flowId && !kioskFlows.value.some((f) => f.id === kiosk.value?.settings.flowId))
+let stopKioskWatch: (() => void) | null = null
+
+async function setKiosk(patch: Partial<KioskState['settings']>) {
+  if (kioskApi) kiosk.value = await kioskApi.setSettings(patch)
+}
+function chooseKioskFlow(id: string) {
+  const flow = kioskFlows.value.find((f) => f.id === id)
+  void setKiosk({ flowId: id || null, flowName: flow?.name ?? '' })
+}
+function chooseKioskDisplay(id: string) {
+  void setKiosk({ displayId: id === '' ? null : Number(id) })
+}
+async function startKioskNow() {
+  if (kioskApi && kiosk.value?.settings.flowId) kiosk.value = await kioskApi.start(kiosk.value.settings.flowId)
+}
+async function forgetDevice(index: number) {
+  if (devicesApi) remembered.value = await devicesApi.forget(index)
+}
+const hex = (n: number) => n.toString(16).padStart(4, '0')
+
+onMounted(async () => {
+  if (!kioskApi) return
+  stopKioskWatch = kioskApi.onChange((s) => (kiosk.value = s))
+  kiosk.value = await kioskApi.get()
+  remembered.value = (await devicesApi?.list()) ?? []
+})
+onUnmounted(() => stopKioskWatch?.())
 
 // The production build writes THIRD_PARTY_LICENSES.txt next to index.html
 // (scripts/thirdPartyLicenses.ts). Shown in place rather than in a new window, because the
@@ -123,6 +165,152 @@ onMounted(async () => {
             @change="uiStore.toggleMinimap()"
           >
         </div>
+      </section>
+
+      <section
+        v-if="kiosk"
+        class="settings-section"
+        aria-labelledby="kiosk-title"
+      >
+        <h2
+          id="kiosk-title"
+          class="section-title"
+        >
+          Kiosk
+        </h2>
+        <p class="about-text">
+          Plays one flow with its Main Output filling a display, keeps the machine awake, and
+          restarts the flow if it stops. To leave, hold {{ exitChord }} for two seconds.
+        </p>
+
+        <div class="setting-row">
+          <label
+            class="setting-label"
+            for="kiosk-flow"
+          >Flow</label>
+          <select
+            id="kiosk-flow"
+            class="input select kiosk-wide"
+            :value="kioskFlowMissing ? '' : kiosk.settings.flowId ?? ''"
+            @change="chooseKioskFlow(($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">
+              {{ kioskFlowMissing ? `${kiosk.settings.flowName || 'The chosen flow'} (deleted)` : 'Choose a flow' }}
+            </option>
+            <option
+              v-for="f in kioskFlows"
+              :key="f.id"
+              :value="f.id"
+            >
+              {{ f.name }}
+            </option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <label
+            class="setting-label"
+            for="kiosk-display"
+          >Display</label>
+          <select
+            id="kiosk-display"
+            class="input select kiosk-wide"
+            :value="kiosk.settings.displayId ?? ''"
+            @change="chooseKioskDisplay(($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">
+              Main display
+            </option>
+            <option
+              v-for="d in kiosk.displays"
+              :key="d.id"
+              :value="d.id"
+            >
+              {{ d.label }} ({{ d.width }}×{{ d.height }}){{ d.primary ? ', main' : '' }}
+            </option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <label
+            class="setting-label"
+            for="kiosk-launch"
+          >Start Kiosk Mode When LATCH Opens</label>
+          <input
+            id="kiosk-launch"
+            type="checkbox"
+            :checked="kiosk.settings.startAtLaunch"
+            @change="setKiosk({ startAtLaunch: ($event.target as HTMLInputElement).checked })"
+          >
+        </div>
+
+        <div
+          v-if="kiosk.canOpenAtLogin"
+          class="setting-row"
+        >
+          <label
+            class="setting-label"
+            for="kiosk-login"
+          >Open LATCH at Login</label>
+          <input
+            id="kiosk-login"
+            type="checkbox"
+            :checked="kiosk.settings.openAtLogin"
+            @change="setKiosk({ openAtLogin: ($event.target as HTMLInputElement).checked })"
+          >
+        </div>
+
+        <p
+          v-if="kiosk.gaveUp"
+          class="about-text kiosk-problem"
+          role="status"
+        >
+          {{ kiosk.gaveUp }}
+        </p>
+
+        <button
+          class="licences-toggle"
+          :disabled="!kiosk.settings.flowId || kioskFlowMissing"
+          @click="startKioskNow"
+        >
+          Start kiosk mode
+        </button>
+
+        <h3 class="kiosk-subtitle">
+          Remembered devices
+        </h3>
+        <p class="about-text">
+          Serial and HID devices you pick in LATCH's device chooser. Kiosk mode reopens them after a
+          restart, without asking; nothing else does.
+        </p>
+        <ul
+          v-if="remembered.length"
+          class="kiosk-devices"
+        >
+          <li
+            v-for="(d, i) in remembered"
+            :key="`${d.type}-${d.vendorId}-${d.productId}-${d.serialNumber ?? ''}`"
+            class="setting-row"
+          >
+            <span class="setting-label">
+              {{ d.name }}
+              <span class="kiosk-device-ids">{{ d.type === 'hid' ? 'HID' : 'Serial' }} · USB {{ hex(d.vendorId) }}:{{ hex(d.productId) }}{{ d.serialNumber ? ` · ${d.serialNumber}` : '' }}</span>
+            </span>
+            <button
+              class="licences-toggle"
+              :aria-label="`Forget ${d.name}`"
+              @click="forgetDevice(i)"
+            >
+              Forget
+            </button>
+          </li>
+        </ul>
+        <p
+          v-else
+          class="about-text"
+        >
+          None yet.
+        </p>
       </section>
 
       <section class="settings-section">
@@ -263,6 +451,40 @@ onMounted(async () => {
 .licences-text:focus-visible {
   outline: 2px solid var(--color-primary-400);
   outline-offset: 2px;
+}
+
+.setting-row .input.kiosk-wide {
+  width: 260px;
+}
+
+.kiosk-problem {
+  color: var(--color-error);
+  margin-top: var(--space-3);
+}
+
+.kiosk-subtitle {
+  margin-top: var(--space-6);
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-neutral-700);
+}
+
+.kiosk-devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kiosk-device-ids {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-500);
+}
+
+.licences-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .licences-text {

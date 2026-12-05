@@ -1,6 +1,6 @@
 {
   "name": "latch",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "The Ultimate Creative Flow Programming Engine",
   "author": "LumenCanvas",
   "license": "MIT",
@@ -28,7 +28,8 @@
     "docs:llm": "vitest run tests/unit/docs/llmReference.test.ts -u",
     "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.main.json",
     "package": "electron-vite build && electron-forge package",
-    "make": "electron-vite build && electron-forge make"
+    "make": "electron-vite build && electron-forge make",
+    "test:soak": "SOAK_MINUTES=60 NODE_OPTIONS=--expose-gc vitest run tests/unit/soak"
   },
   "dependencies": {
     "@clasp-to/core": "^4.3.2",

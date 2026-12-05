@@ -6,7 +6,43 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-04, latest: decisions 32–39, desktop releases unblocked, 1.12.0 built on `release-1.12.0`
+## 2026-12-04, night: 1.13.0 kiosk built on `release-1.13.0`, projection mapping category
+
+`release-1.13.0` branches from `release-1.12.0` (188fc0ca); 1.12.0 still waits on the maintainer's
+word, so 1.13.0 ships after it. Nothing is pushed.
+
+- **5493e103 kiosk** (INSTALLATIONS_PLAN K-items): `src/main/kiosk.ts` (window, keys, exit chord,
+  watchdog: crash or 10 s stall → reload, 5 restarts in 10 min → leave and say why; settings in
+  `userData/kiosk.json`; login item), `src/main/devices.ts` (remembered serial/HID by USB id;
+  `setDevicePermissionHandler` installed only while kiosk runs, since it then overrides Electron's
+  own grants), `services/kiosk.ts` (renderer: open, play, perform, beat only while frames move),
+  Settings → Kiosk, DMX Out adopts its saved USB id only in kiosk. User guide `docs/KIOSK.md`.
+- **K1 soak harness** `tests/unit/soak/` (`npm run test:soak` = 60 simulated min per flow, with
+  `--expose-gc`). A leaky control node proves it catches leaks. A 30-min-per-flow run passed
+  (10 device-free examples, ~17 min wall).
+- **1de03205** the maintainer asked mid-session: Corner Pin, Mesh Warp, Edge Blend moved to a new
+  `projection` drop-in category (Test Pattern, Output Window `alsoIn`), three new examples (Two
+  Faces of a Box, Warp a Curved Surface, Two Projectors, One Picture); all three checked live in
+  Chrome against a production build.
+- Mutation checks: every kiosk/devices guard tested fails its test when removed.
+- **Cold review** found 8, all confirmed and fixed with tests (each mutation-checked): keep-awake
+  lost at launch and on every restart (power.ts releases on navigation; the beat takes it again);
+  the kept-alive EditorView's window shortcuts acted under the panel (a pre-existing bug outside
+  kiosk too: Cmd+A, Backspace deleted nodes); a flow with no Main Output showed the header, Stop
+  and the editor (the panel is now locked like the player); a second start saved the null menu;
+  giving up on a stall left a frozen page; macOS kiosk disables the power-key Shut Down panel and
+  Force Quit (Electron 43 `SetKiosk` source, so `docs/KIOSK.md` now says so); DMX Out adopted the
+  only allowed port without a saved id, or an open one (now only its saved id, never an open port);
+  a remembered serial number now must match. Also: the reason is said once across reloads
+  (sessionStorage), Windows `session-end` lets the window close, and **the soak's state count had
+  never counted** (hooks lacked a size; `LifecycleHooks.size()` added). The control now checks state
+  and timers separately.
+- **Not done**: a live kiosk run on the maintainer's display (needs his OK; it takes over the screen
+  and keys).
+
+---
+
+## 2026-12-04, earlier: decisions 32–39, desktop releases unblocked, 1.12.0 built on `release-1.12.0`
 
 The maintainer signed Apple's agreement and settled the open calls. His words are quoted in
 `plans/INSTALLATIONS_PLAN_2026-12.md`; the decisions are roadmap §6 rows 32–39.

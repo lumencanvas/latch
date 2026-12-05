@@ -124,6 +124,8 @@ interface UIState {
   viewMode: ViewMode
   /** Perform mode (2.2): the Main Output shown large beside the Control Panel, fullscreen. Not saved. */
   performOutputId: string | null
+  /** Kiosk mode (desktop, 1.13.0): the output alone, no panel, no hints. Not saved. */
+  kiosk: boolean
 
 
   // Transient toast notifications
@@ -198,6 +200,7 @@ export const useUIStore = defineStore('ui', {
     // View mode
     viewMode: 'editor',
     performOutputId: null,
+    kiosk: false,
 
 
     // Notifications

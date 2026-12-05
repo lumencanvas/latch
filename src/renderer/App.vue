@@ -31,6 +31,8 @@ import ControlBindMenu from './components/controls/ControlBindMenu.vue'
 import { usePersistence } from './composables/usePersistence'
 import { onAppChunkFailure } from './services/appUpdate'
 import { watchDesktopUpdates, type UpdateWatch } from './services/desktopUpdates'
+import { watchKiosk } from './services/kiosk'
+import { useRuntimeStore } from './stores/runtime'
 import { useExecutionEngine } from './composables/useExecutionEngine'
 import { installAgentTools } from './services/agentTools'
 import { initializeNodeRegistry } from './registry'
@@ -75,6 +77,7 @@ async function reloadAfterSaving(): Promise<void> {
 let stopWatchingUpdates: (() => void) | null = null
 let desktopUpdates: UpdateWatch | null = null
 let stopWatchingPerform: (() => void) | null = null
+let stopKiosk: (() => void) | null = null
 
 // Initialize execution engine at app level so controls are available to all components
 const executionEngine = useExecutionEngine()
@@ -168,6 +171,27 @@ onMounted(async () => {
     isInitialized.value = true
   }
 
+  // Desktop kiosk mode: play the kiosk flow with its output alone (main runs the window and the
+  // watchdog). After the library has loaded, so the flow can be found by id or name.
+  const runtimeStore = useRuntimeStore()
+  stopKiosk = watchKiosk({
+    flows: () => flowsStore.flows,
+    open: (id) => flowsStore.openFlow(id),
+    play: () => executionEngine.start(),
+    frameCount: () => runtimeStore.frameCount,
+    perform: (outputId) => {
+      uiStore.kiosk = true
+      if (outputId) uiStore.startPerform(outputId)
+      void router.push('/controls')
+    },
+    leave: (why) => {
+      uiStore.kiosk = false
+      if (uiStore.performOutputId) uiStore.endPerform()
+      void router.push('/')
+      if (why) uiStore.notify(why, 'warning', 0)
+    },
+  })
+
   // Load AI settings and auto-load any configured models
   // This runs in the background and doesn't block app initialization
   aiInference.loadSettingsFromStorage().then(() => {
@@ -185,6 +209,7 @@ onUnmounted(() => {
   stopWatchingUpdates?.()
   desktopUpdates?.stop()
   stopWatchingPerform?.()
+  stopKiosk?.()
 })
 </script>
 
@@ -211,7 +236,7 @@ onUnmounted(() => {
 
     <template v-else>
       <!-- Perform mode (2.2) hides the app's chrome: just the output and the Control Panel. -->
-      <AppHeader v-if="!uiStore.performOutputId" />
+      <AppHeader v-if="!uiStore.performOutputId && !uiStore.kiosk" />
       <FlowTabs v-if="isEditorView" />
       <div class="app-body">
         <AppSidebar v-if="isEditorView" />

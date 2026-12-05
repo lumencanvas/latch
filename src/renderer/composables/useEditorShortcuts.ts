@@ -19,7 +19,12 @@ export interface EditorShortcutActions {
   tidyGraph(): void
 }
 
-export function useEditorShortcuts(actions: EditorShortcutActions) {
+/**
+ * `active`: whether the editor is on screen. EditorView stays alive (KeepAlive) on the Control
+ * Panel, where its window listener would otherwise still select and delete nodes; and nothing is
+ * edited in kiosk mode.
+ */
+export function useEditorShortcuts(actions: EditorShortcutActions, active: () => boolean = () => true) {
   const flowsStore = useFlowsStore()
   const uiStore = useUIStore()
   const { canUndo, canRedo, undo, redo } = useFlowHistory()
@@ -29,6 +34,7 @@ export function useEditorShortcuts(actions: EditorShortcutActions) {
   } = actions
 
   function handleKeyDown(event: KeyboardEvent) {
+    if (!active() || uiStore.kiosk) return
     // Ignore if typing in an input
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
       return

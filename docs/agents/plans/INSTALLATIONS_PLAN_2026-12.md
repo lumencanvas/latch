@@ -100,6 +100,10 @@ This goes in that release's cold-review brief.
 The bundled router, with bridges patched through to the nodes. "Down the line" in his words, so
 it comes after 1.12. A spike comes first.
 
+**Spike done 2026-12-04** (`CLASP_BUNDLE_SPIKE_2026-12-04.md`): the CLASP release has no router
+binary (`clasp server` is a JSON bridge, not the router `@clasp-to/core` speaks to). Bundling waits
+on a CLASP release that ships `clasp-router`; the maintainer decides.
+
 - **Bundling:**
   - The packaging step fetches the CLASP release tarball for the target, checks its SHA-256 (pinned
     in a manifest, decision 30), and puts `clasp` and `clasp-service` in `extraResource`.
@@ -134,6 +138,15 @@ it comes after 1.12. A spike comes first.
 - **Live2D avatar** (decision 34: no licence worry, it reads their format):
   - Cubism Core is loaded at runtime from Live2D's own CDN, pinned by SHA-256, never bundled
     (decision 30).
+  - **Decided 2026-12-05:** host it with the app ("its fine if we host that live2d file").
+    What was checked: the only official URL,
+    `https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js`, has no version in it
+    and is served `cache-control: no-cache, no-store` (CORS `*`, 207 KB, SHA-256 today
+    `25ae938cb4fe282ce189b357bcc97e603d1e1f7ec78bf04150d401c23cdc792f`). A pinned hash breaks
+    whenever Live2D updates the file. Options: pin it anyway and say "Live2D updated its Core;
+    update LATCH" on a mismatch; self-host it (its header calls it "Redistributable Code", but
+    decision 30 says don't self-host); or an npm mirror pinned by version (unofficial). The
+    Cubism Web Framework (the WebGL renderer) isn't on npm either: it would be vendored.
   - The model is the person's own.
   - It renders to a texture the same way the Avatar does, and the character nodes drive its
     parameters.

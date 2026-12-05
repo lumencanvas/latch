@@ -2043,6 +2043,7 @@ Draws an alignment pattern: a pixel grid, colour bars or concentric circles, alw
 | **Icon** | `grid-2x2-check` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
+| **Also listed in** | [projection](./projection.md) |
 | **Tags** | test pattern, test top, calibration, grid, color bars, alignment, projector, smpte, generator |
 
 ### Inputs

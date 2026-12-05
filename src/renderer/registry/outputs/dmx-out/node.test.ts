@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 /** DMX Out on a fake Web Serial port: what is opened, written, and when. */
 const h = vi.hoisted(() => ({ awake: 0, released: 0 }))
+const kiosk = vi.hoisted(() => ({ on: false }))
+vi.mock('@/services/kiosk', () => ({ isKioskRunning: () => kiosk.on }))
 vi.mock('@/services/engineAwake', () => ({
   holdEngineAwake: async () => {
     h.awake++
@@ -9,7 +11,7 @@ vi.mock('@/services/engineAwake', () => ({
   },
 }))
 
-import spec, { __chooseForTest } from './node'
+import spec, { __chooseForTest, __forgetChosenForTest } from './node'
 import { frameFor, universeFrom, parseLayout, layoutWidth, writeFixture, CHANNELS } from './dmx'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
@@ -101,6 +103,8 @@ beforeEach(() => {
   __setFlowsForTest(flows)
   h.awake = 0
   h.released = 0
+  kiosk.on = false
+  __forgetChosenForTest()
   now = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   Object.defineProperty(navigator, 'serial', { value: { requestPort: vi.fn(), getPorts: async () => [] }, configurable: true })
@@ -307,6 +311,42 @@ describe('DMX Out', () => {
     expect(out.get('connected')).toBe(true)
     expect(port.opened).toHaveLength(2)
     expect(port.closed).toBe(1)
+  })
+
+  it('in kiosk mode it reopens its remembered interface after a restart without a click; never outside it', async () => {
+    const serial = (navigator as unknown as { serial: { getPorts: () => Promise<unknown[]> } }).serial
+    const arduino = Object.assign(fakePort(), { getInfo: () => ({ usbVendorId: 0x2341, usbProductId: 0x0043 }) })
+    const dmx = fakePort() // 0403:6001
+    serial.getPorts = async () => [arduino, dmx]
+    await frame({ channels: [1] }, { usb: '0403:6001' })
+    let out = await frame({ channels: [1] }, { usb: '0403:6001' })
+    expect(out.get('error')).toMatch(/Choose the interface/) // not in kiosk mode: a click is needed
+    expect(dmx.opened).toHaveLength(0)
+    kiosk.on = true
+    now += 3000
+    await frame({ channels: [1] }, { usb: '0403:6001' }) // finds it
+    await frame({ channels: [1] }, { usb: '0403:6001' }) // opens it
+    out = await frame({ channels: [1] }, { usb: '0403:6001' })
+    expect(dmx.opened).toHaveLength(1)
+    expect(arduino.opened).toHaveLength(0)
+    expect(out.get('connected')).toBe(true)
+  })
+
+  it("in kiosk mode it doesn't guess: never without a saved interface, never one already open", async () => {
+    const serial = (navigator as unknown as { serial: { getPorts: () => Promise<unknown[]> } }).serial
+    const a = fakePort()
+    serial.getPorts = async () => [a]
+    kiosk.on = true
+    await frame({ channels: [1] }) // nothing saved: even the only allowed port isn't taken
+    await frame({ channels: [1] })
+    expect(a.opened).toHaveLength(0)
+    await a.open({ baudRate: 9600 }) // some other node has it open
+    now += 3000
+    await frame({ channels: [1] }, { usb: '0403:6001' })
+    await frame({ channels: [1] }, { usb: '0403:6001' })
+    const out = await frame({ channels: [1] }, { usb: '0403:6001' })
+    expect(out.get('error')).toMatch(/Choose the interface/) // not taken (and failing to open)
+    expect(a.opened).toHaveLength(1)
   })
 
   it("another node (or the same node id in another flow) doesn't get this node's interface", async () => {

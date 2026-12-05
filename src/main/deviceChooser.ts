@@ -13,6 +13,7 @@
  *   or { requestId, kind, closed: true } when the request ended on the main side.
  * Renderer → main (invoke 'deviceChooser:respond'): (requestId, deviceId | null).
  */
+import { devicePicked, type PickedDevice } from './devices'
 import { desktopCapturer, session, webContents as webContentsModule, type WebContents, type WebFrameMain } from 'electron'
 import { handleTrusted, isTrustedRendererUrl } from './security'
 
@@ -31,6 +32,8 @@ interface Pending {
   kind: Kind
   webContents: WebContents
   devices: Map<string, ChooserDevice>
+  /** Serial and HID: what a pick is remembered as (devices.ts). Never sent to the renderer. */
+  picks: Map<string, PickedDevice>
   /** `null` cancels; each kind maps that to its own cancel value. */
   callback: (deviceId: string | null) => void
 }
@@ -53,6 +56,8 @@ function settle(deviceId: string | null): void {
   const p = pending
   if (!p) return
   pending = null
+  const pick = deviceId ? p.picks.get(deviceId) : undefined
+  if (pick && p.devices.has(pick.id)) devicePicked(pick)
   try {
     p.callback(deviceId)
   } catch {
@@ -66,13 +71,20 @@ function settle(deviceId: string | null): void {
  * 'select-bluetooth-device' as discovery finds devices (same request, new
  * callback), so an update for the same kind + WebContents keeps the request id.
  */
-function upsert(kind: Kind, webContents: WebContents, devices: ChooserDevice[], callback: (id: string | null) => void): void {
+function upsert(
+  kind: Kind,
+  webContents: WebContents,
+  devices: ChooserDevice[],
+  callback: (id: string | null) => void,
+  picks: PickedDevice[] = [],
+): void {
   if (pending && (pending.kind !== kind || pending.webContents !== webContents)) settle(null)
   if (!pending) {
-    pending = { requestId: nextRequestId++, kind, webContents, devices: new Map(), callback }
+    pending = { requestId: nextRequestId++, kind, webContents, devices: new Map(), picks: new Map(), callback }
   }
   pending.callback = callback
   for (const d of devices) pending.devices.set(d.id, d)
+  for (const p of picks) pending.picks.set(p.id, p)
   send(pending)
 }
 
@@ -132,12 +144,14 @@ export function attachDeviceChooser(webContents: WebContents): void {
           .filter(Boolean)
           .join(' · '),
       })),
-      emptyCancels(callback)
+      emptyCancels(callback),
+      portList.map(serialPick)
     )
   }
   const onSerialAdded = (_event: Electron.Event, port: Electron.SerialPort, wc: WebContents): void => {
     if (wc !== webContents || pending?.kind !== 'serial') return
     pending.devices.set(port.portId, { id: port.portId, name: port.displayName || port.portName, detail: port.portName })
+    pending.picks.set(port.portId, serialPick(port))
     send(pending)
   }
   const onSerialRemoved = (_event: Electron.Event, port: Electron.SerialPort, wc: WebContents): void => {
@@ -160,11 +174,12 @@ export function attachDeviceChooser(webContents: WebContents): void {
     if (!ownFrame(details.frame)) return
     event.preventDefault()
     // HID cancels with no argument (an empty string would be read as a device id).
-    upsert('hid', webContents, details.deviceList.map(hidDevice), (id) => (id === null ? callback() : callback(id)))
+    upsert('hid', webContents, details.deviceList.map(hidDevice), (id) => (id === null ? callback() : callback(id)), details.deviceList.map(hidPick))
   }
   const onHidAdded = (_event: Electron.Event, details: Electron.HidDeviceAddedDetails): void => {
     if (!ownFrame(details.frame) || pending?.kind !== 'hid') return
     pending.devices.set(details.device.deviceId, hidDevice(details.device))
+    pending.picks.set(details.device.deviceId, hidPick(details.device))
     send(pending)
   }
   const onHidRemoved = (_event: Electron.Event, details: Electron.HidDeviceRemovedDetails): void => {
@@ -175,6 +190,27 @@ export function attachDeviceChooser(webContents: WebContents): void {
   ses.on('select-hid-device', onSelectHid)
   ses.on('hid-device-added', onHidAdded)
   ses.on('hid-device-removed', onHidRemoved)
+}
+
+/** Electron gives serial USB ids as decimal strings. */
+function decimal(v: string | undefined): number | undefined {
+  const n = v ? parseInt(v, 10) : NaN
+  return Number.isFinite(n) ? n : undefined
+}
+
+function serialPick(p: Electron.SerialPort): PickedDevice {
+  return {
+    type: 'serial',
+    id: p.portId,
+    vendorId: decimal(p.vendorId),
+    productId: decimal(p.productId),
+    serialNumber: p.serialNumber || undefined,
+    name: p.displayName || p.portName || 'Serial port',
+  }
+}
+
+function hidPick(d: Electron.HIDDevice): PickedDevice {
+  return { type: 'hid', id: d.deviceId, vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber || undefined, name: d.name || 'HID device' }
 }
 
 function hidDevice(d: Electron.HIDDevice): ChooserDevice {

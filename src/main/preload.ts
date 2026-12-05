@@ -23,6 +23,18 @@ export type DeviceChooserUpdate =
 type FileChange = { eventType: string; packageName: string; filename: string }
 /** Desktop updates (src/main/updates.ts; kept in step by hand: the preload can't import main code). */
 type UpdateState = { current: string; latest: string | null; ready: boolean }
+// Kiosk mode (main: kiosk.ts) and remembered devices (devices.ts).
+export interface KioskSettings { flowId: string | null; flowName: string; displayId: number | null; startAtLaunch: boolean; openAtLogin: boolean }
+export interface KioskState {
+  active: boolean
+  flow: string | null
+  gaveUp: string | null
+  restarts: number
+  settings: KioskSettings
+  displays: { id: number; label: string; primary: boolean; width: number; height: number }[]
+  canOpenAtLogin: boolean
+}
+export interface RememberedDevice { type: 'serial' | 'hid'; vendorId: number; productId: number; serialNumber?: string; name: string }
 
 contextBridge.exposeInMainWorld('electronAPI', {
   // Platform info
@@ -99,6 +111,26 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('updates:changed', subscription)
     },
   },
+
+  // Kiosk mode: read it, change its settings, start it; the page's beat and its problems.
+  kiosk: {
+    get: () => ipcRenderer.invoke('kiosk:get'),
+    setSettings: (patch: Partial<KioskSettings>) => ipcRenderer.invoke('kiosk:setSettings', patch),
+    start: (flowId?: string) => ipcRenderer.invoke('kiosk:start', typeof flowId === 'string' ? flowId : null),
+    alive: () => ipcRenderer.invoke('kiosk:alive'),
+    problem: (message: string) => ipcRenderer.invoke('kiosk:problem', String(message)),
+    onChange: (callback: (state: KioskState) => void) => {
+      const subscription = (_: Electron.IpcRendererEvent, state: KioskState) => callback(state)
+      ipcRenderer.on('kiosk:changed', subscription)
+      return () => ipcRenderer.removeListener('kiosk:changed', subscription)
+    },
+  },
+
+  // Devices remembered from the chooser, for kiosk mode: list and forget.
+  devices: {
+    list: () => ipcRenderer.invoke('devices:list'),
+    forget: (index: number) => ipcRenderer.invoke('devices:forget', Number(index)),
+  },
 })
 
 // Type definitions for renderer
@@ -144,6 +176,18 @@ declare global {
         get: () => Promise<UpdateState>
         install: () => Promise<boolean>
         onChange: (callback: (state: UpdateState) => void) => () => void
+      }
+      kiosk?: {
+        get: () => Promise<KioskState>
+        setSettings: (patch: Partial<KioskSettings>) => Promise<KioskState>
+        start: (flowId?: string) => Promise<KioskState>
+        alive: () => Promise<void>
+        problem: (message: string) => Promise<void>
+        onChange: (callback: (state: KioskState) => void) => () => void
+      }
+      devices?: {
+        list: () => Promise<RememberedDevice[]>
+        forget: (index: number) => Promise<RememberedDevice[]>
       }
     }
   }
