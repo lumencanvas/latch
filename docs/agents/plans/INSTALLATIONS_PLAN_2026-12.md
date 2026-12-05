@@ -100,6 +100,10 @@ This goes in that release's cold-review brief.
 The bundled router, with bridges patched through to the nodes. "Down the line" in his words, so
 it comes after 1.12. A spike comes first.
 
+**Spike done 2026-12-04** (`CLASP_BUNDLE_SPIKE_2026-12-04.md`): the CLASP release has no router
+binary (`clasp server` is a JSON bridge, not the router `@clasp-to/core` speaks to). Bundling waits
+on a CLASP release that ships `clasp-router`; the maintainer decides.
+
 - **Bundling:**
   - The packaging step fetches the CLASP release tarball for the target, checks its SHA-256 (pinned
     in a manifest, decision 30), and puts `clasp` and `clasp-service` in `extraResource`.
