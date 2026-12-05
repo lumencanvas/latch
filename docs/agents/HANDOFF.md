@@ -6,10 +6,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-05: 1.14.0 shipped
+
+On the maintainer's "ship it" and "merge it": PR #24 squash-merged as 598a3eb9, tagged `v1.14.0`.
+Before the merge, on his ask, the Live2D examples moved from Hiyori to Natori and gained arms from
+Pose (54182058, see below). latch.design serves it (the examples chunk has Natori Talks, Cubism
+Core is served, no console errors on load). The tag's Release run passed: nine desktop downloads
+on the GitHub release.
+
+Still his, needing a camera or mic: Live2D Face Puppet (face and arms) and Natori Hears You.
+
+---
+
 ## 2026-12-05: 1.14.0 on `release-1.14.0`: Live2D, listening examples, load errors that say why
 
 1.12.0 and 1.13.0 shipped on web and desktop on the maintainer's "ship it". `release-1.14.0`
-branches from main after 1.13.0 (c9243e30). Nothing on it is pushed.
+branches from main after 1.13.0 (c9243e30).
 
 - **ca8728f4** `engine/lazyModule.ts`: the maintainer's "spark fountain doesnt work" was a tab left
   open across the 1.13.0 deploy (the old chunk names 404 and come back as index.html, "MIME type
