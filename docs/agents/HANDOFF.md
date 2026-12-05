@@ -6,6 +6,60 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-05: 1.14.0 on `release-1.14.0`: Live2D, listening examples, load errors that say why
+
+1.12.0 and 1.13.0 shipped on web and desktop on the maintainer's "ship it". `release-1.14.0`
+branches from main after 1.13.0 (c9243e30). Nothing on it is pushed.
+
+- **ca8728f4** `engine/lazyModule.ts`: the maintainer's "spark fountain doesnt work" was a tab left
+  open across the 1.13.0 deploy (the old chunk names 404 and come back as index.html, "MIME type
+  text/html"). Particles 3D and Speech Actions retried the import every frame and failed silently;
+  now the node says "Couldn't load … reload the page" and tries again after 10 s.
+- **6d4d6e8c** Audio Classifier **Scores** output (every class with its score);
+  `MediaPipeService` asks for all classes (`maxResults: -1, scoreThreshold: 0`) and the node
+  applies its own limits, which had stopped working.
+- **76ec4694** `PortColumn.vue`: the MediaPipe nodes draw every port from their definitions
+  (hand-written port lists had left Scores off the node).
+- **32db0239** five listening examples (Voice Costume, Clap On Clap Off, Whistle Lift, Quiet When
+  We Talk, What the Room Hears), run against scripted classifier output in
+  `tests/unit/data/listeningExamples.test.ts`.
+- **Live2D node** (`registry/characters/live2d/`), per the maintainer's "continue live2d":
+  - Framework **5-r.4** vendored verbatim plus `// @ts-nocheck` (`src/renderer/vendor/cubism-framework/`,
+    `scripts/vendor-cubism-framework.mjs`). Core **5.1.0** served from `public/vendor/live2d/core/`
+    (his "its fine if we host that live2d file").
+  - Why not 5-r.5: the CDN's Core is 5.1.0, and 5-r.5 calls Core 6 (`csmGetMocVersion(bytes)`),
+    which is only in the SDK download behind Live2D's click-through. Loading Hiyori failed with
+    "reading 'byteLength'". 5-r.4 reads models up to Cubism 5.2. Moving up is in the vendor README.
+  - Traps: the vendor folder has its own `tsconfig.json` (Vite/oxc takes the nearest one; LATCH's
+    ES2022 define semantics left `CubismShaderSet` fields undefined); Core must be loaded before
+    the runtime chunk is imported (the Framework reads its constants as modules evaluate); Core
+    is wasm2js and starts after its script runs, so `loadCore` polls `csmGetVersion`.
+  - Each frame follows the 5-r.4 sample's order (motion, blink, expression, look, breath,
+    physics, lip sync, pose); tracked-face and Params values are written after the expression.
+  - Signs checked on Hiyori with Params: +AngleX turns to the viewer's right, +AngleY looks up,
+    +AngleZ tilts clockwise (the first draft had roll backwards), EyeLOpen is the eye on the
+    viewer's right.
+  - 1280 × 720 by default like the generators: Blend draws at A's size, so a square character
+    over a 16:9 background was stretched. X/Y are scaled by Zoom (CubismMatrix44's `translate`
+    and `scale` set, not multiply), so −0.7 frames the face at any zoom.
+  - **Blend `over` mode** (index 13) to put it on a background; its test runs the shader's
+    arithmetic in JS.
+  - Examples: Live2D Face Puppet (camera), Hiyori Talks (checked live: Bellows' jaw rests at 0.23,
+    so a Remap 0.25–0.6 → 0–1 shuts her mouth at rest), Hiyori Hears You (mic; scripted-classifier
+    test). Face Puppet and Hears You weren't run live: camera and mic prompts are the maintainer's.
+  - Tests: `logic.test.ts` (mapping, names, zip/URL files, Core start-up), `node.test.ts` (runtime
+    stood in for: load order, overtaken loads, easing, notes, release on resize and delete),
+    `vendor.test.ts`. Mutation-checked: every guard in the node and the roll sign.
+- **Found, not fixed** (older than this work):
+  - Function node: a returned object is spread onto outputs by key, but the node has only Result
+    and Error, so `return { a: 1 }` reaches nothing and Result keeps its last value. Its tips say
+    so; changing it changes saved flows, so it's the maintainer's call.
+  - Examples search: a fuzzy match over name and description; "Hiyori" matches 47 of 98, and
+    grouping by interest drops the ranking, so the examples named Hiyori are buried.
+- **Open:** cold review of 1.14.0; the version bump at release; the release needs his word.
+
+---
+
 ## 2026-12-04, night: 1.13.0 kiosk built on `release-1.13.0`, projection mapping category
 
 `release-1.13.0` branches from `release-1.12.0` (188fc0ca); 1.12.0 still waits on the maintainer's
