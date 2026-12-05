@@ -56,7 +56,7 @@ Puts a sound at a point in 3D space. It is heard from the listener: by default a
 | `z` | `number` | `-1` |  | Z |
 | `model` | `select` | `HRTF` | `HRTF`, `equalpower` | Panning: HRTF: realistic on headphones, including above and behind. Equal power: a simple left/right pan, lighter on the CPU. |
 | `rolloff` | `slider` | `1` | 0 – 4, step 0.05 | Rolloff: How fast it gets quieter with distance |
-| `refDistance` | `number` | `1` | 0.01 – …, step 0.1 | Full volume within |
+| `refDistance` | `number` | `1` | 0.01 – …, step 0.1 | Full Volume Within |
 
 ---
 
@@ -207,9 +207,9 @@ Listens to a sound and describes it, sample-accurately: Brightness (where its en
 | `brightness` | `number` | Brightness (Hz): Spectral centroid: where the sound's weight sits, in Hz. Higher is brighter. |
 | `noisiness` | `number` | Noisiness: Spectral flatness: 0 for a pure tone, near 1 for noise. |
 | `rolloff` | `number` | Rolloff (Hz): Spectral rolloff: the frequency below which 85% of the sound lies. |
-| `zcr` | `number` | Zero crossings: Zero-crossing rate per sample (0–1): high for hiss and noisy sounds. |
+| `zcr` | `number` | Zero Crossings: Zero-crossing rate per sample (0–1): high for hiss and noisy sounds. |
 | `onset` | `trigger` | Onset: Fires on each new note or hit (spectral-flux onset detection). |
-| `onsetStrength` | `number` | Onset strength: How much the spectrum just changed (spectral flux), roughly 0–1. |
+| `onsetStrength` | `number` | Onset Strength: How much the spectrum just changed (spectral flux), roughly 0–1. |
 | `mfcc` | `array` | Timbre (MFCC): 13 mel-frequency cepstral coefficients: a fingerprint of the sound's colour, for classifiers. |
 
 ### Controls
@@ -324,8 +324,8 @@ Plays a sound file from a URL, or a sound recorded into it from the Record from 
 | `playbackRate` | `slider` | `1` | 0.5 – 2, step 0.1 | Speed |
 | `pitch` | `slider` | `0` | -12 – 12, step 1 | Pitch (semitones): Changes pitch without changing speed (worked out once per setting; clips up to a minute) |
 | `reverse` | `toggle` | `false` |  | Reverse |
-| `loopStart` | `number` | `0` | 0 – …, step 0.01 | Loop start (s) Shown when `loop` is `true`. |
-| `loopEnd` | `number` | `0` | 0 – …, step 0.01 | Loop end (s): 0 = the end of the clip Shown when `loop` is `true`. |
+| `loopStart` | `number` | `0` | 0 – …, step 0.01 | Loop Start (s) Shown when `loop` is `true`. |
+| `loopEnd` | `number` | `0` | 0 – …, step 0.01 | Loop End (s): 0 = the end of the clip Shown when `loop` is `true`. |
 
 <!-- notes: audio-player -->
 ### Implementation
@@ -388,9 +388,9 @@ Listens to a recording and writes down what it hears as MIDI: the notes (Spotify
 | `listen` | `select` | `notes` | `notes`, `drums`, `both` | Listen for |
 | `detail` | `select` | `normal` | `tight`, `normal`, `loose` | Detail: Tight keeps only clear notes; Loose catches quiet and quick ones (and more mistakes) |
 | `tempo` | `number` | `0` | 0 – 300, step 1 | Tempo: BPM for the file's grid; 0 finds it |
-| `toAssets` | `toggle` | `true` |  | Add to my files |
+| `toAssets` | `toggle` | `true` |  | Add to My Files |
 | `autoDownload` | `toggle` | `false` |  | Download |
-| `name` | `text` | `""` |  | File name |
+| `name` | `text` | `""` |  | File Name |
 
 ---
 
@@ -574,14 +574,14 @@ Echoes. Stereo Delay has separate left and right times with cross feedback for p
 | `fx_tapeDelay_tone` | `number` | `4500` | 500 – 15000, step 1 | Tone (Hz) Shown when `effect` is `tapeDelay`. |
 | `fx_tapeDelay_hiss` | `number` | `0` | 0 – 1, step 0.001 | Hiss Shown when `effect` is `tapeDelay`. |
 | `fx_tapeDelay_mix` | `number` | `0.35` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `tapeDelay`. |
-| `fx_multitap_time1` | `number` | `0.125` | 0.001 – 2, step 0.0001 | time1 (s) Shown when `effect` is `multitap`. |
-| `fx_multitap_time2` | `number` | `0.25` | 0.001 – 2, step 0.0001 | time2 (s) Shown when `effect` is `multitap`. |
-| `fx_multitap_time3` | `number` | `0.375` | 0.001 – 2, step 0.0001 | time3 (s) Shown when `effect` is `multitap`. |
-| `fx_multitap_time4` | `number` | `0.5` | 0.001 – 2, step 0.0001 | time4 (s) Shown when `effect` is `multitap`. |
-| `fx_multitap_level1` | `number` | `1` | 0 – 1, step 0.001 | level1 Shown when `effect` is `multitap`. |
-| `fx_multitap_level2` | `number` | `0.8` | 0 – 1, step 0.001 | level2 Shown when `effect` is `multitap`. |
-| `fx_multitap_level3` | `number` | `0.6` | 0 – 1, step 0.001 | level3 Shown when `effect` is `multitap`. |
-| `fx_multitap_level4` | `number` | `0.45` | 0 – 1, step 0.001 | level4 Shown when `effect` is `multitap`. |
+| `fx_multitap_time1` | `number` | `0.125` | 0.001 – 2, step 0.0001 | Time 1 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time2` | `number` | `0.25` | 0.001 – 2, step 0.0001 | Time 2 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time3` | `number` | `0.375` | 0.001 – 2, step 0.0001 | Time 3 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_time4` | `number` | `0.5` | 0.001 – 2, step 0.0001 | Time 4 (s) Shown when `effect` is `multitap`. |
+| `fx_multitap_level1` | `number` | `1` | 0 – 1, step 0.001 | Level 1 Shown when `effect` is `multitap`. |
+| `fx_multitap_level2` | `number` | `0.8` | 0 – 1, step 0.001 | Level 2 Shown when `effect` is `multitap`. |
+| `fx_multitap_level3` | `number` | `0.6` | 0 – 1, step 0.001 | Level 3 Shown when `effect` is `multitap`. |
+| `fx_multitap_level4` | `number` | `0.45` | 0 – 1, step 0.001 | Level 4 Shown when `effect` is `multitap`. |
 | `fx_multitap_diffusion` | `number` | `0.4` | 0 – 1, step 0.001 | Diffusion Shown when `effect` is `multitap`. |
 | `fx_multitap_mix` | `number` | `0.5` | 0 – 1, step 0.001 | Mix (dry → wet) Shown when `effect` is `multitap`. |
 | `level` | `number` | `1` | 0 – 2, step 0.01 | Output Level |
@@ -2157,7 +2157,7 @@ Listens to audio and estimates its musical key: the tonic (C to B) and whether i
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `window` | `number` | `10` | 1 – 120, step 1 | Listen over (s): How much recent sound the estimate weighs: longer is steadier, shorter follows key changes |
+| `window` | `number` | `10` | 1 – 120, step 1 | Listen Over (s): How much recent sound the estimate weighs: longer is steadier, shorter follows key changes |
 
 ---
 
@@ -2208,7 +2208,7 @@ A live looper. Fire Record to start the first take and again to end it: that set
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `maxSeconds` | `number` | `60` | 1 – 300, step 1 | Longest loop (s): Memory set aside for the loop (applies to a new looper: Stop and Play) |
+| `maxSeconds` | `number` | `60` | 1 – 300, step 1 | Longest Loop (s): Memory set aside for the loop (applies to a new looper: Stop and Play) |
 
 ---
 
@@ -2249,7 +2249,7 @@ A loudness meter to the EBU R128 / ITU BS.1770 standard. Momentary and Short-ter
 | `momentary` | `number` | Momentary: LUFS over the last 0.4 s (−70 is silence) |
 | `shortTerm` | `number` | Short-term: LUFS over the last 3 s |
 | `integrated` | `number` | Integrated: Gated LUFS since start or Reset: the number streaming targets (around −14) refer to |
-| `truePeak` | `number` | True peak (dB): Highest inter-sample peak, dBTP |
+| `truePeak` | `number` | True Peak (dB): Highest inter-sample peak, dBTP |
 
 ### Controls
 
@@ -2484,7 +2484,7 @@ Plays continuous noise. White noise is bright, pink noise sounds even from low t
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `color` | `select` | `white` | `white`, `pink`, `brown` | Colour: White is bright and hissy; pink is even across octaves; brown is deep, like surf. |
+| `color` | `select` | `white` | `white`, `pink`, `brown` | Color: White is bright and hissy; pink is even across octaves; brown is deep, like surf. |
 | `level` | `slider` | `0.3` | 0 – 1, step 0.01 | Level |
 | `gate` | `toggle` | `true` |  | On |
 
@@ -2531,7 +2531,7 @@ Write a melody as text and it plays one step each time Step fires. Items in a li
 | `velocity` | `number` | Velocity |
 | `trigger` | `trigger` | Trigger: Fires on steps that play a note |
 | `duration` | `number` | Duration (steps): How many steps the note lasts |
-| `position` | `number` | Step in cycle: 0-based step within the current cycle |
+| `position` | `number` | Step in Cycle: 0-based step within the current cycle |
 | `cycle` | `number` | Cycle |
 | `error` | `string` | Error: What is wrong with the pattern text, with the column (empty when fine) |
 
@@ -2540,7 +2540,7 @@ Write a melody as text and it plays one step each time Step fires. Items in a li
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `pattern` | `text` | `c4 e4 g4 [c5 b4]` |  | Pattern: Notes (c4, eb3, f#5 or 60), ~ rest, [ ] group, [a,b] chord, a*2 repeat, a/2 stretch, <a b> alternate, a? sometimes |
-| `steps` | `number` | `0` | 0 – 64, step 1 | Steps per cycle: 0 works it out from the pattern so every note lands on a step |
+| `steps` | `number` | `0` | 0 – 64, step 1 | Steps per Cycle: 0 works it out from the pattern so every note lands on a step |
 | `velocity` | `number` | `100` | 0 – 127, step 1 | Velocity |
 | `chance` | `number` | `0.5` | 0 – 1, step 0.01 | Chance for ?: How often a note marked ? plays |
 
@@ -3060,7 +3060,7 @@ Splits a song into four stems, drums, bass, other (keys, guitars, the rest) and 
 | `file` | `asset-picker` | — |  | Song |
 | `url` | `text` | `""` |  | or URL |
 | `quality` | `select` | `fast` | `fast`, `best` | Quality: Fast: 166 MB model, quicker. Best: 316 MB, cleaner edges, slower |
-| `autoPlay` | `toggle` | `true` |  | Play when ready |
+| `autoPlay` | `toggle` | `true` |  | Play When Ready |
 | `loop` | `toggle` | `true` |  | Loop |
 
 ---

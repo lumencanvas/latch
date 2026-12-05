@@ -8,9 +8,9 @@ const filmGrain: ShaderPreset = {
   description: 'Animated film grain and flicker',
   uniforms: [
     { name: 'u_amount', type: 'float', label: 'Amount', default: 0.12, min: 0, max: 0.6, step: 0.005 },
-    { name: 'u_size', type: 'float', label: 'Grain size (px)', default: 1.5, min: 1, max: 6, step: 0.1 },
+    { name: 'u_size', type: 'float', label: 'Grain Size (px)', default: 1.5, min: 1, max: 6, step: 0.1 },
     { name: 'u_flicker', type: 'float', label: 'Flicker', default: 0.03, min: 0, max: 0.3, step: 0.005 },
-    { name: 'u_mono', type: 'bool', label: 'Mono grain', default: true },
+    { name: 'u_mono', type: 'bool', label: 'Mono Grain', default: true },
   ],
   fragmentCode: `float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 

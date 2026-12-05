@@ -10,7 +10,7 @@ const colorMap: ShaderPreset = {
   category: 'effect',
   description: 'Recolour by brightness through a gradient',
   uniforms: [
-    { name: 'u_colors', type: 'color[]', label: 'Colours', default: ['#000000', '#5b2a86', '#e0457b', '#ffd166', '#ffffff'], count: 8 },
+    { name: 'u_colors', type: 'color[]', label: 'Colors', default: ['#000000', '#5b2a86', '#e0457b', '#ffd166', '#ffffff'], count: 8 },
     { name: 'u_offset', type: 'float', label: 'Offset', default: 0, min: 0, max: 1, step: 0.005 },
     { name: 'u_repeat', type: 'float', label: 'Repeat (×)', default: 1, min: 1, max: 8, step: 1 },
     { name: 'u_mix', type: 'float', label: 'Mix', default: 1, min: 0, max: 1, step: 0.01 },

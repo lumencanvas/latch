@@ -52,7 +52,7 @@ const definition: NodeDefinition = {
     },
     { id: 'min', type: 'number', label: 'Min', default: 0 },
     { id: 'max', type: 'number', label: 'Max', default: 1 },
-    { id: 'step', type: 'number', label: 'Step size', default: 0.1, description: 'Walk: the most it moves per draw', when: { kind: 'walk' }, props: { min: 0, step: 0.01 } },
+    { id: 'step', type: 'number', label: 'Step Size', default: 0.1, description: 'Walk: the most it moves per draw', when: { kind: 'walk' }, props: { min: 0, step: 0.01 } },
     { id: 'weights', type: 'text', label: 'Weights', default: '1, 1, 1', description: 'Weighted: one weight per index, e.g. "4, 2, 1" makes index 0 four times as likely as index 2. A wired Weights input replaces it.', when: { kind: 'weighted' } },
     { id: 'mode', type: 'select', label: 'Mode', default: 'every-frame', props: { options: ['every-frame', 'on-trigger'] } },
     { id: 'integer', type: 'toggle', label: 'Integers', default: false, description: 'Whole numbers (Shuffle and Weighted always are)' },

@@ -21,8 +21,8 @@ const definition: NodeDefinition = {
   controls: [
     { id: 'pin', type: 'number', label: 'Pin', default: 9, props: { min: 0, max: 99, step: 1 } },
     { id: 'angle', type: 'slider', label: 'Angle', default: 90, props: { min: 0, max: 180, step: 1 } },
-    { id: 'minUs', type: 'number', label: 'Min pulse (µs)', default: 544, props: { min: 300, max: 1500, step: 1 } },
-    { id: 'maxUs', type: 'number', label: 'Max pulse (µs)', default: 2400, props: { min: 1500, max: 3000, step: 1 } },
+    { id: 'minUs', type: 'number', label: 'Min Pulse (µs)', default: 544, props: { min: 300, max: 1500, step: 1 } },
+    { id: 'maxUs', type: 'number', label: 'Max Pulse (µs)', default: 2400, props: { min: 1500, max: 3000, step: 1 } },
   ],
   tags: [...COMMON_TAGS, 'servo', 'motor', 'angle', 'robot', 'puppet', 'output'],
   info: {

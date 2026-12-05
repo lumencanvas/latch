@@ -46,7 +46,7 @@ const definition: NodeDefinition = {
       },
     },
     { id: 'volume', type: 'number', label: 'Volume', default: 0.5, props: { min: 0, max: 1, step: 0.05 } },
-    { id: 'pathToData', type: 'text', label: 'EmulatorJS data URL', default: DEFAULT_EJS_DATA },
+    { id: 'pathToData', type: 'text', label: 'EmulatorJS Data URL', default: DEFAULT_EJS_DATA },
   ],
   tags: ['emulator', 'emulatorjs', 'retro', 'game', 'rom', 'libretro', 'video'],
   info: {

@@ -20,8 +20,8 @@ const definition: NodeDefinition = {
     { id: 'selector', type: 'string', label: 'Selector' },
   ],
   outputs: [
-    { id: 'first', type: 'string', label: 'First match' },
-    { id: 'all', type: 'array', label: 'All matches' },
+    { id: 'first', type: 'string', label: 'First Match' },
+    { id: 'all', type: 'array', label: 'All Matches' },
     { id: 'count', type: 'number', label: 'Count' },
     { id: 'error', type: 'string', label: 'Error', description: 'Set when the selector is not valid CSS' },
   ],

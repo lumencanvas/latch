@@ -49,7 +49,7 @@ const definition: NodeDefinition = {
     { id: 'position', type: 'number', label: 'Position', description: 'Where the loop is, 0–1' },
   ],
   controls: [
-    { id: 'maxSeconds', type: 'number', label: 'Longest loop (s)', default: 60, description: 'Memory set aside for the loop (applies to a new looper: Stop and Play)', props: { min: 1, max: 300, step: 1 } },
+    { id: 'maxSeconds', type: 'number', label: 'Longest Loop (s)', default: 60, description: 'Memory set aside for the loop (applies to a new looper: Stop and Play)', props: { min: 1, max: 300, step: 1 } },
   ],
   tags: ['looper', 'loop', 'overdub', 'record', 'layer', 'loop station', 'groove~', 'karma~', 'live looping'],
   info: {

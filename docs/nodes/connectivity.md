@@ -181,9 +181,9 @@ Plays a Standard MIDI File (.mid): every note and controller in it comes out as 
 |------|------|-------------|
 | `note` | `number` | Note: The last note played (60 = middle C) |
 | `velocity` | `number` | Velocity: 0–1; 0 once the note is released |
-| `hit` | `trigger` | Note hit: Fires for every note played |
+| `hit` | `trigger` | Note Hit: Fires for every note played |
 | `noteOn` | `boolean` | Note On: On while any note is held (into an instrument's Gate) |
-| `held` | `array` | Held notes: Every note sounding now, lowest first |
+| `held` | `array` | Held Notes: Every note sounding now, lowest first |
 | `cc` | `number` | CC Number: The last controller moved |
 | `ccValue` | `number` | CC Value: 0–1 |
 | `beat` | `number` | Beat: Position in quarter notes |
@@ -197,12 +197,12 @@ Plays a Standard MIDI File (.mid): every note and controller in it comes out as 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `file` | `asset-picker` | — |  | MIDI file: A .mid file from your assets, or a sample |
+| `file` | `asset-picker` | — |  | MIDI File: A .mid file from your assets, or a sample |
 | `url` | `text` | `""` |  | or URL: A .mid file on the web (used instead of the asset) |
 | `tempo` | `select` | `file` | `file`, `bpm` | Tempo: The file's own tempo, or a BPM (tempo changes in the file keep their proportions) |
 | `bpm` | `number` | `120` | 20 – 300, step 0.1 | BPM: Tempo when Tempo is BPM Shown when `tempo` is `bpm`. |
 | `loop` | `toggle` | `true` |  | Loop: Start again at the end |
-| `autoPlay` | `toggle` | `true` |  | Play on start: Start as soon as the flow plays and the file is loaded |
+| `autoPlay` | `toggle` | `true` |  | Play on Start: Start as soon as the flow plays and the file is loaded |
 | `track` | `number` | `0` | 0 – 64, step 1 | Track: 0 = every track; 1, 2… = only that track |
 | `channel` | `number` | `0` | 0 – 16, step 1 | Channel: 0 = every channel; 1–16 = only that one |
 | `output` | `select` | `none` | `none`, `midi` | Send: Also play the file on a MIDI device (a synth, a DAW) |
@@ -262,9 +262,9 @@ Records a performance to a Standard MIDI File (.mid): what you play on a MIDI co
 | `source` | `select` | `midi` | `midi`, `wired` | Record: A MIDI controller, or only the notes wired in |
 | `inDevice` | `select` | `""` |  | From: Which MIDI device to record Shown when `source` is `midi`. |
 | `bpm` | `number` | `120` | 20 – 300, step 0.1 | BPM: The tempo written in the file, so beats line up in a DAW |
-| `filename` | `text` | `latch-midi-{date}-{time}` |  | File name: {date} and {time} are filled in; .mid is added |
+| `filename` | `text` | `latch-midi-{date}-{time}` |  | File Name: {date} and {time} are filled in; .mid is added |
 | `autoDownload` | `toggle` | `true` |  | Auto-download: Save each take when it ends; off keeps it until you press Save |
-| `toAssets` | `toggle` | `false` |  | Add to assets: Also keep each take in the asset library (a MIDI File Player can then play it) |
+| `toAssets` | `toggle` | `false` |  | Add to Assets: Also keep each take in the asset library (a MIDI File Player can then play it) |
 
 ---
 
@@ -303,7 +303,7 @@ Sends MIDI to synths, drum machines, lighting desks and other software. Notes pl
 | `trigger` | `trigger` | Send: Plays the note for Length; for Program, sends it now Shown when `messages` is `note` or `program`. |
 | `gate` | `boolean` | Gate: Holds the note down while on Shown when `messages` is `note`. |
 | `value` | `number` | Value: 0–1, sent when it changes Shown when `messages` is `cc` or `pressure`. |
-| `bend` | `number` | Pitch bend: −1…1, sent when it changes Shown when `messages` is `bend`. |
+| `bend` | `number` | Pitch Bend: −1…1, sent when it changes Shown when `messages` is `bend`. |
 | `program` | `number` | Program: 0–127, sent when it changes Shown when `messages` is `program`. |
 
 ### Outputs
@@ -321,7 +321,7 @@ Sends MIDI to synths, drum machines, lighting desks and other software. Notes pl
 | `channel` | `number` | `0` | 0 – 15, step 1 | Channel (0–15) |
 | `messages` | `select` | `note` | `note`, `cc`, `bend`, `program`, `pressure` | Send: What to send |
 | `length` | `number` | `100` | 1 – 60000, step 1 | Length (ms): How long Send holds a note Shown when `messages` is `note`. |
-| `controller` | `number` | `1` | 0 – 127, step 1 | CC number: 0–127 (1 = mod wheel, 7 = volume, 74 = brightness) Shown when `messages` is `cc`. |
+| `controller` | `number` | `1` | 0 – 127, step 1 | CC Number: 0–127 (1 = mod wheel, 7 = volume, 74 = brightness) Shown when `messages` is `cc`. |
 
 <!-- notes: midi-output -->
 ### Implementation

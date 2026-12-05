@@ -33,8 +33,8 @@ const definition: NodeDefinition = {
   controls: [
     { id: 'preset', type: 'select', label: 'Convert to', default: 'mp4', props: { options: Object.entries(PRESETS).map(([value, p]) => ({ value, label: p.label })) } },
     { id: 'width', type: 'number', label: 'Width (px)', default: 0, description: '0 keeps the size (GIF: 480)', props: { min: 0, max: 3840, step: 2 } },
-    { id: 'fps', type: 'number', label: 'Frame rate', default: 0, description: '0 keeps it (GIF: 12)', props: { min: 0, max: 60, step: 1 } },
-    { id: 'auto', type: 'toggle', label: 'Run when Source changes', default: true },
+    { id: 'fps', type: 'number', label: 'Frame Rate', default: 0, description: '0 keeps it (GIF: 12)', props: { min: 0, max: 60, step: 1 } },
+    { id: 'auto', type: 'toggle', label: 'Run When Source Changes', default: true },
   ],
   tags: ['ffmpeg', 'convert', 'transcode', 'mp4', 'webm', 'gif', 'mp3', 'wav', 'h264', 'export', 'video', 'audio'],
   info: {

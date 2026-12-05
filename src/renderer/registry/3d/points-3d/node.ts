@@ -103,10 +103,10 @@ const definition: NodeDefinition = {
   ],
   controls: [
     { id: 'size', type: 'slider', label: 'Size', default: 0.03, props: { min: 0.001, max: 0.5, step: 0.001 } },
-    { id: 'color', type: 'color', label: 'Colour', default: '#7dd3fc' },
+    { id: 'color', type: 'color', label: 'Color', default: '#7dd3fc' },
     { id: 'opacity', type: 'slider', label: 'Opacity', default: 0.8, props: { min: 0, max: 1, step: 0.01 } },
     { id: 'glow', type: 'toggle', label: 'Glow (add up)', default: true },
-    { id: 'scaleWithDistance', type: 'toggle', label: 'Smaller far away', default: true },
+    { id: 'scaleWithDistance', type: 'toggle', label: 'Smaller Far Away', default: true },
   ],
   tags: ['points', 'point cloud', 'particles', 'gpu', 'buffer', 'stars', 'dots', '3d'],
   info: {

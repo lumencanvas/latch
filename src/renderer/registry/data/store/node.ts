@@ -28,13 +28,13 @@ const definition: NodeDefinition = {
   inputs: [
     { id: 'value', type: 'any', label: 'Value', description: 'What to remember' },
     { id: 'set', type: 'trigger', label: 'Set', description: 'Remember Value now; unwired, Value is remembered whenever it changes' },
-    { id: 'get', type: 'trigger', label: 'Read again', description: 'Read the value from storage again (another window may have changed it)' },
+    { id: 'get', type: 'trigger', label: 'Read Again', description: 'Read the value from storage again (another window may have changed it)' },
     { id: 'clear', type: 'trigger', label: 'Clear', description: 'Forget the value' },
     { id: 'key', type: 'string', label: 'Name' },
   ],
   outputs: [
     { id: 'value', type: 'any', label: 'Value', description: 'The remembered value' },
-    { id: 'exists', type: 'boolean', label: 'Has value' },
+    { id: 'exists', type: 'boolean', label: 'Has Value' },
     { id: 'ready', type: 'boolean', label: 'Ready', description: 'True once the remembered value has been read: before that, Has value is false even if one is saved' },
     { id: 'changed', type: 'trigger', label: 'Changed', description: 'Fires when the remembered value changes (from any Store with this name)' },
     { id: 'error', type: 'string', label: 'Error' },

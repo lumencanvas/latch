@@ -122,9 +122,9 @@ const definition: NodeDefinition = {
     },
     { id: 'inDevice', type: 'select', label: 'From', default: '', description: 'Which MIDI device to record', when: { source: 'midi' }, props: { deviceType: 'midi-input' } },
     { id: 'bpm', type: 'number', label: 'BPM', default: 120, description: 'The tempo written in the file, so beats line up in a DAW', props: { min: 20, max: 300, step: 0.1 } },
-    { id: 'filename', type: 'text', label: 'File name', default: DEFAULT_NAME, description: '{date} and {time} are filled in; .mid is added' },
+    { id: 'filename', type: 'text', label: 'File Name', default: DEFAULT_NAME, description: '{date} and {time} are filled in; .mid is added' },
     { id: 'autoDownload', type: 'toggle', label: 'Auto-download', default: true, description: 'Save each take when it ends; off keeps it until you press Save' },
-    { id: 'toAssets', type: 'toggle', label: 'Add to assets', default: false, description: 'Also keep each take in the asset library (a MIDI File Player can then play it)' },
+    { id: 'toAssets', type: 'toggle', label: 'Add to Assets', default: false, description: 'Also keep each take in the asset library (a MIDI File Player can then play it)' },
   ],
   ui: {
     rows: [
@@ -138,7 +138,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'select', bind: 'source', label: 'Record' }] },
       { when: { source: 'midi' }, widgets: [{ type: 'select', bind: 'inDevice', label: 'From' }] },
       { widgets: [{ type: 'number', bind: 'bpm', label: 'BPM' }] },
-      { widgets: [{ type: 'toggle', bind: 'toAssets', label: 'Add to assets' }] },
+      { widgets: [{ type: 'toggle', bind: 'toAssets', label: 'Add to Assets' }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],
   },

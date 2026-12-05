@@ -159,7 +159,7 @@ const definition: NodeDefinition = {
       description: 'Fast: 166 MB model, quicker. Best: 316 MB, cleaner edges, slower',
       props: { options: [{ value: 'fast', label: 'Fast' }, { value: 'best', label: 'Best' }] },
     },
-    { id: 'autoPlay', type: 'toggle', label: 'Play when ready', default: true },
+    { id: 'autoPlay', type: 'toggle', label: 'Play When Ready', default: true },
     { id: 'loop', type: 'toggle', label: 'Loop', default: true },
   ],
   ui: {
@@ -168,7 +168,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'asset', bind: 'file', label: 'Song' }] },
       { widgets: [{ type: 'text', bind: 'url', label: 'or URL' }] },
       { widgets: [{ type: 'select', bind: 'quality', label: 'Quality' }] },
-      { widgets: [{ type: 'toggle', bind: 'autoPlay', label: 'Play when ready' }] },
+      { widgets: [{ type: 'toggle', bind: 'autoPlay', label: 'Play When Ready' }] },
       { widgets: [{ type: 'toggle', bind: 'loop', label: 'Loop' }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],

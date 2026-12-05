@@ -7,8 +7,8 @@ const tiltShift: ShaderPreset = {
   category: 'effect',
   description: 'Sharp band, blurred above and below (miniature look)',
   uniforms: [
-    { name: 'u_focus', type: 'float', label: 'Focus height', default: 0.5, min: 0, max: 1, step: 0.005 },
-    { name: 'u_width', type: 'float', label: 'Sharp band', default: 0.15, min: 0, max: 0.5, step: 0.005 },
+    { name: 'u_focus', type: 'float', label: 'Focus Height', default: 0.5, min: 0, max: 1, step: 0.005 },
+    { name: 'u_width', type: 'float', label: 'Sharp Band', default: 0.15, min: 0, max: 0.5, step: 0.005 },
     { name: 'u_blur', type: 'float', label: 'Blur (px)', default: 8, min: 0, max: 24, step: 0.5 },
     { name: 'u_saturation', type: 'float', label: 'Saturation', default: 1.2, min: 0, max: 2, step: 0.01 },
   ],

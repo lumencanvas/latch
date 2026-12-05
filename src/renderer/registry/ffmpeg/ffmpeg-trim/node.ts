@@ -27,8 +27,8 @@ const definition: NodeDefinition = {
   controls: [
     { id: 'start', type: 'number', label: 'Start (s)', default: 0, props: { min: 0, step: 0.1 } },
     { id: 'end', type: 'number', label: 'End (s)', default: 0, description: '0 = to the end', props: { min: 0, step: 0.1 } },
-    { id: 'exact', type: 'toggle', label: 'Exact cut', default: false, description: 'Re-encode for a frame-exact start (slower); off cuts instantly at the nearest keyframe' },
-    { id: 'auto', type: 'toggle', label: 'Run when Source changes', default: true },
+    { id: 'exact', type: 'toggle', label: 'Exact Cut', default: false, description: 'Re-encode for a frame-exact start (slower); off cuts instantly at the nearest keyframe' },
+    { id: 'auto', type: 'toggle', label: 'Run When Source Changes', default: true },
   ],
   tags: ['ffmpeg', 'trim', 'cut', 'clip', 'video', 'audio', 'edit'],
   info: {

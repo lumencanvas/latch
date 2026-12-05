@@ -30,7 +30,7 @@ const definition: NodeDefinition = {
   outputs: [{ id: 'audio', type: 'audio', label: 'Audio' }],
   controls: [
     {
-      id: 'color', type: 'select', label: 'Colour', default: 'white',
+      id: 'color', type: 'select', label: 'Color', default: 'white',
       description: 'White is bright and hissy; pink is even across octaves; brown is deep, like surf.',
       props: { options: [{ value: 'white', label: 'White' }, { value: 'pink', label: 'Pink' }, { value: 'brown', label: 'Brown' }] },
     },

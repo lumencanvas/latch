@@ -16,16 +16,16 @@ const definition: NodeDefinition = {
   icon: 'file-text',
   platforms: ['web', 'electron'],
   inputs: [
-    { id: 'text', type: 'string', label: 'YAML text' },
-    { id: 'data', type: 'data', label: 'Data to write' },
+    { id: 'text', type: 'string', label: 'YAML Text' },
+    { id: 'data', type: 'data', label: 'Data to Write' },
   ],
   outputs: [
     { id: 'data', type: 'data', label: 'Data' },
-    { id: 'text', type: 'string', label: 'YAML out' },
+    { id: 'text', type: 'string', label: 'YAML Out' },
     { id: 'error', type: 'string', label: 'Error', description: 'What is wrong with the YAML, with its line' },
   ],
   controls: [
-    { id: 'text', type: 'text', label: 'YAML text', default: '', props: { multiline: true, placeholder: 'speed: 2\ncolors: [red, blue]' } },
+    { id: 'text', type: 'text', label: 'YAML Text', default: '', props: { multiline: true, placeholder: 'speed: 2\ncolors: [red, blue]' } },
   ],
   tags: ['yaml', 'yml', 'config', 'settings', 'parse', 'data'],
   info: {

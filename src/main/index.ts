@@ -14,6 +14,7 @@ import {
 import { attachDeviceChooser, installDisplayMediaPicker, registerDeviceChooserIpc } from './deviceChooser'
 import { migrateFileOriginStorage } from './storageMigration'
 import { registerPowerIpc } from './power'
+import { registerUpdatesIpc, startUpdates } from './updates'
 
 let mainWindow: BrowserWindow | null = null
 let customNodesWatcher: FSWatcher | null = null
@@ -85,6 +86,7 @@ app.whenReady().then(async () => {
   installPermissionPolicy()
   installDisplayMediaPicker()
   registerDeviceChooserIpc()
+  registerUpdatesIpc()
 
   // Default open or close DevTools by F12 in dev mode
   // and ignore CommandOrControl + R in production
@@ -96,6 +98,9 @@ app.whenReady().then(async () => {
   if (!devRendererUrl) await migrateFileOriginStorage()
 
   createWindow()
+
+  // Packaged builds only: a dev build's version isn't a release.
+  if (app.isPackaged) startUpdates({ target: () => mainWindow?.webContents ?? null })
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

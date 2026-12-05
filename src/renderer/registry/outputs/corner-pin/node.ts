@@ -65,7 +65,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 export const cornerPinDrags = defineNodeState<HandleDrag>({ label: 'corner-pin' })
 
 const cornerControls = CORNERS.flatMap((c) => {
-  const name = { bl: 'Bottom left', br: 'Bottom right', tr: 'Top right', tl: 'Top left' }[c]
+  const name = { bl: 'Bottom Left', br: 'Bottom Right', tr: 'Top Right', tl: 'Top Left' }[c]
   return (['X', 'Y'] as const).map((axis, k) => ({
     id: `${c}${axis}`, type: 'number' as const, label: `${name} ${axis}`, default: CORNER_HOME[c][k],
     description: axis === 'X' ? '0 is the left edge of the output, 1 the right' : '0 is the bottom of the output, 1 the top',

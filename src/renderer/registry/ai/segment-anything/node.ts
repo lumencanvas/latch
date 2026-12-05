@@ -33,7 +33,7 @@ const definition: NodeDefinition = {
     { id: 'x', type: 'slider', label: 'Point X', default: 0.5, props: { min: 0, max: 1, step: 0.01 } },
     { id: 'y', type: 'slider', label: 'Point Y (0 = top)', default: 0.5, props: { min: 0, max: 1, step: 0.01 } },
     { id: 'interval', type: 'number', label: 'Frame Interval', default: 15, props: { min: 1, max: 300, step: 1 } },
-    { id: 'background', type: 'select', label: 'Cut-out background', default: 'transparent', props: { options: ['transparent', 'black', 'white'] } },
+    { id: 'background', type: 'select', label: 'Cut-out Background', default: 'transparent', props: { options: ['transparent', 'black', 'white'] } },
   ],
   tags: ['segment', 'segmentation', 'sam', 'slimsam', 'cut out', 'mask', 'matte', 'background removal', 'ai', 'vision'],
   info: {

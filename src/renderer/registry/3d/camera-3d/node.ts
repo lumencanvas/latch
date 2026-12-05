@@ -79,7 +79,7 @@ const definition: NodeDefinition = {
     { id: 'pitch', type: 'number', label: 'Pitch (°)', default: 20, description: 'Up from level', when: ORBITING, props: { min: -85, max: 85, step: 1 } },
     { id: 'distance', type: 'number', label: 'Distance', default: 6, description: 'From Target (orbit) or behind the object (follow)', when: { mode: { in: ['orbit', 'follow'] } }, props: { min: 0.1, max: 1000, step: 0.1 } },
     { id: 'autoRotate', type: 'number', label: 'Auto-rotate (°/s)', default: 0, description: 'Keeps turning around Target', when: { mode: 'orbit' }, props: { min: -360, max: 360, step: 1 } },
-    { id: 'shakeAmount', type: 'number', label: 'Shake amount', default: 0.3, description: 'How hard Shake jolts it', props: { min: 0, max: 5, step: 0.01 } },
+    { id: 'shakeAmount', type: 'number', label: 'Shake Amount', default: 0.3, description: 'How hard Shake jolts it', props: { min: 0, max: 5, step: 0.01 } },
     { id: 'type', type: 'select', label: 'Type', default: 'perspective', props: { options: ['perspective', 'orthographic'] } },
     { id: 'fov', type: 'number', label: 'FOV', default: 50, props: { min: 10, max: 120 } },
     { id: 'near', type: 'number', label: 'Near', default: 0.1 },
@@ -91,7 +91,7 @@ const definition: NodeDefinition = {
     { id: 'targetX', type: 'number', label: 'Target X', default: 0 },
     { id: 'targetY', type: 'number', label: 'Target Y', default: 0 },
     { id: 'targetZ', type: 'number', label: 'Target Z', default: 0 },
-    { id: 'audioListener', type: 'toggle', label: 'Audio listener', default: false, description: 'Hear 3D Panner sounds from this camera\'s position and direction (one camera at a time)' },
+    { id: 'audioListener', type: 'toggle', label: 'Audio Listener', default: false, description: 'Hear 3D Panner sounds from this camera\'s position and direction (one camera at a time)' },
   ],
   tags: ['camera', '3d', 'view', 'perspective', 'orthographic', 'lens', 'orbit', 'follow', 'chase cam', 'first person', 'fps', 'shake', 'turntable'],
   info: {

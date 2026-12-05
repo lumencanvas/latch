@@ -8,7 +8,7 @@ const normalMap: ShaderPreset = {
   description: 'Turn brightness into a normal map',
   uniforms: [
     { name: 'u_strength', type: 'float', label: 'Strength', default: 3, min: 0, max: 20, step: 0.1 },
-    { name: 'u_flip_y', type: 'bool', label: 'Flip green (DirectX)', default: false },
+    { name: 'u_flip_y', type: 'bool', label: 'Flip Green (DirectX)', default: false },
   ],
   fragmentCode: `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 uv = fragCoord / iResolution.xy;

@@ -282,7 +282,7 @@ Drives a Neosensory Buzz haptic wristband over Bluetooth. Four motor inputs (0â€
 | `motor2` | `number` | Motor 2 |
 | `motor3` | `number` | Motor 3 |
 | `motor4` | `number` | Motor 4 |
-| `motors` | `data` | Motors[] |
+| `motors` | `data` | Motors |
 | `intensity` | `number` | Intensity |
 | `pulse` | `trigger` | Pulse |
 | `led` | `string` | LED (hex) |

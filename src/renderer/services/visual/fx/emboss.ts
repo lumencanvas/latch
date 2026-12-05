@@ -8,9 +8,9 @@ const emboss: ShaderPreset = {
   description: 'Raised relief lit from one side',
   uniforms: [
     { name: 'u_strength', type: 'float', label: 'Strength', default: 2, min: 0, max: 10, step: 0.1 },
-    { name: 'u_angle', type: 'float', label: 'Light angle (°)', default: 135, min: 0, max: 360, step: 1 },
+    { name: 'u_angle', type: 'float', label: 'Light Angle (°)', default: 135, min: 0, max: 360, step: 1 },
     { name: 'u_size', type: 'float', label: 'Size (px)', default: 1, min: 0.5, max: 6, step: 0.1 },
-    { name: 'u_color_mix', type: 'float', label: 'Colour', default: 0, min: 0, max: 1, step: 0.01 },
+    { name: 'u_color_mix', type: 'float', label: 'Color', default: 0, min: 0, max: 1, step: 0.01 },
   ],
   fragmentCode: `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 uv = fragCoord / iResolution.xy;

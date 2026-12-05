@@ -24,7 +24,7 @@ const definition: NodeDefinition = {
   outputs: [],
   controls: [
     {
-      id: 'keepAwake', type: 'toggle', label: 'Keep screen awake', default: false,
+      id: 'keepAwake', type: 'toggle', label: 'Keep Screen Awake', default: false,
       description: 'Stop the display sleeping while the flow plays (installations, kiosks). Not in the desktop app.',
     },
   ],

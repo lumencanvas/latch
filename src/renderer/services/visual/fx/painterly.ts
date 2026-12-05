@@ -10,7 +10,7 @@ const painterly: ShaderPreset = {
   category: 'effect',
   description: 'Flat brush-stroke areas with sharp edges (Kuwahara)',
   uniforms: [
-    { name: 'u_radius', type: 'float', label: 'Brush size', default: 3, min: 1, max: 5, step: 1 },
+    { name: 'u_radius', type: 'float', label: 'Brush Size', default: 3, min: 1, max: 5, step: 1 },
   ],
   // The filter runs at half size and the last pass scales it back up: its flat patches lose
   // nothing, and it costs a quarter (measured 1.4 ms at 1080p full size).

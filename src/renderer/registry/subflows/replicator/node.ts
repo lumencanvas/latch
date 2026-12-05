@@ -29,7 +29,7 @@ const definition: NodeDefinition = {
     // Copies and Split lists change the graph's shape: set here, not by a knob, a motion or a scene.
     { id: 'count', type: 'number', label: 'Copies', default: 4, bindable: false, description: `How many copies run (up to ${MAX_COPIES})`, props: { min: 1, max: MAX_COPIES, step: 1 } },
     {
-      id: 'spread', type: 'toggle', label: 'Split lists', default: true, bindable: false,
+      id: 'spread', type: 'toggle', label: 'Split Lists', default: true, bindable: false,
       description: 'A list wired into a port gives each copy one item (round again if there are more copies); off, every copy gets the whole list',
     },
   ],

@@ -82,7 +82,7 @@ const definition: NodeDefinition = {
     {
       id: 'vadThreshold',
       type: 'number',
-      label: 'Level threshold',
+      label: 'Level Threshold',
       description: 'How loud counts as speech in VAD mode',
       when: { mode: 'vad' },
       default: 0.01,

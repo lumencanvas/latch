@@ -52,7 +52,7 @@ const definition: NodeDefinition = {
       props: { options: [
         { value: 'height', label: 'Height (bars stand on the floor)' },
         { value: 'scale', label: 'Size' },
-        { value: 'none', label: 'Colour only' },
+        { value: 'none', label: 'Color only' },
       ] },
     },
     { id: 'valueScale', type: 'number', label: 'Value Scale', default: 4, props: { min: 0, max: 50, step: 0.1 } },

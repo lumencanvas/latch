@@ -19,13 +19,13 @@ const shapeTexture: ShaderPreset = {
     },
     { name: 'u_size', type: 'float', label: 'Size', default: 0.3, min: 0, max: 1, step: 0.005 },
     { name: 'u_sides', type: 'float', label: 'Sides', default: 6, min: 3, max: 12, step: 1 },
-    { name: 'u_thickness', type: 'float', label: 'Ring width', default: 0.05, min: 0.005, max: 0.5, step: 0.005 },
+    { name: 'u_thickness', type: 'float', label: 'Ring Width', default: 0.05, min: 0.005, max: 0.5, step: 0.005 },
     { name: 'u_softness', type: 'float', label: 'Softness', default: 0.005, min: 0, max: 0.2, step: 0.001 },
     { name: 'u_rotation', type: 'float', label: 'Rotation (°)', default: 0, min: 0, max: 360, step: 1 },
     { name: 'u_pos_x', type: 'float', label: 'Position X', default: 0.5, min: 0, max: 1, step: 0.005 },
     { name: 'u_pos_y', type: 'float', label: 'Position Y', default: 0.5, min: 0, max: 1, step: 0.005 },
-    { name: 'u_fill_color', type: 'vec3', label: 'Colour', default: [1, 1, 1] },
-    { name: 'u_bg_color', type: 'vec3', label: 'Background colour', default: [0, 0, 0] },
+    { name: 'u_fill_color', type: 'vec3', label: 'Color', default: [1, 1, 1] },
+    { name: 'u_bg_color', type: 'vec3', label: 'Background Color', default: [0, 0, 0] },
   ],
   fragmentCode: `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   // Square units across the short side, so a circle stays round at any aspect.

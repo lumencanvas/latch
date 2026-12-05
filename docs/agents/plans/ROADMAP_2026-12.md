@@ -19,6 +19,11 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-04, night):** 1.11.0 shipped on web and desktop (the first desktop release since
+> 1.5.0). Decisions 32–39 taken; order in `INSTALLATIONS_PLAN_2026-12.md`. 1.12.0 (desktop updates,
+> DMX Out + DMX Fixture, Character Chat items) is built, reviewed and fixed on local `release-1.12.0`,
+> waiting on the maintainer's word. Next: 1.13.0 kiosk + K1, then 1.14.0 bundled CLASP.
+>
 > **Status (2026-12-03, end):** decisions 28–31 taken (credentials may be included in your own exports;
 > framing allowed; runtime code pinned by SHA-256, not self-hosted; large files split per
 > `REFACTOR_PLAN_2026-12.md`). Work order: `NEXT_STEPS_2026-12-03.md`. Fresh session: `handoff/NEXT_SESSION_KICKOFF.md`.
@@ -555,6 +560,15 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 29 | Framing latch.design (same) | Allowed: no `frame-ancestors` / `X-Frame-Options`. A web CSP is optional and must not restrict framing. |
 | 30 | Runtime code from CDNs (same) | Pin by SHA-256 (as FFmpeg's core is); don't self-host. MediaPipe WASM, the onnxruntime-web dev build, transformers 3.5.1 `dist/`, EmulatorJS, WebLLM model libraries (NEXT_STEPS W2). |
 | 31 | Large files (same) | Split with separation of concerns, reuse and behaviour parity, one file per change behind characterization tests (`REFACTOR_PLAN_2026-12.md`). |
+
+| 32 | Player on its own origin (2026-12-04, maintainer) | **Not now**: the player stays on `latch.design/play`. |
+| 33 | Dirty execution mode (2026-12-04, "do whatever makes sense") | **Not shipped; stays off.** It can only skip the cheap pure math nodes (microseconds each), so it buys nothing measurable. Deleting it is a W6 cleanup, not 1.12: it runs through custom-node registration (`registerExecutor`'s `pure`), the deferred-result path, 27 node specs and five test files. |
+| 34 | Live2D (2026-12-04, maintainer) | **Go**, no licence worry (it reads their format). Cubism Core is loaded from Live2D's CDN at runtime, pinned by SHA-256 (30), never bundled. |
+| 35 | DMX (same) | **DMX Out over Web Serial** (Enttec Pro framing and Open DMX) in 1.12.0; Art-Net/sACN on the desktop through the bundled CLASP in 1.14.0 (moved behind kiosk, 2026-12-04). `plans/INSTALLATIONS_PLAN_2026-12.md`. |
+| 36 | Bundled CLASP (same) | The desktop app runs CLASP's own `clasp` router and `clasp-service` bridges from the release binaries, pinned. Off until turned on, localhost unless a token is set, and bridges patched through to the nodes. 1.13.0, after a spike. A CLASP build with every protocol is asked of the maintainer then. 1.14.0. |
+| 37 | Kiosk mode (decision 9, same) | **Build it** with K1's watchdog: 1.13.0, after 1.12.0 ships the desktop updater (`plans/INSTALLATIONS_PLAN_2026-12.md`). |
+| 38 | Update notice reloading by itself (same) | **No.** A show or unsaved work would be cut off; it keeps its Reload button. Installations use the desktop kiosk. |
+| 39 | Desktop updates (decision 12, same) | Now that releases publish: macOS updates itself (update.electronjs.org); Windows and Linux get a notice with a download link. First in 1.12.0. |
 
 **Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped); Live2D (Cubism Core licence);
 whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);

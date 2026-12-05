@@ -90,7 +90,7 @@ None.
 |---------|------|---------|-----------------|-------------|
 | `subflowId` | `select` | `""` |  | Subflow: The subflow every copy runs |
 | `count` | `number` | `4` | 1 – 64, step 1 | Copies: How many copies run (up to 64) |
-| `spread` | `toggle` | `true` |  | Split lists: A list wired into a port gives each copy one item (round again if there are more copies); off, every copy gets the whole list |
+| `spread` | `toggle` | `true` |  | Split Lists: A list wired into a port gives each copy one item (round again if there are more copies); off, every copy gets the whole list |
 
 ---
 

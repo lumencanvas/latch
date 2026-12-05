@@ -31,7 +31,7 @@ const definition: NodeDefinition = {
     { id: 'y', type: 'number', label: 'Y' },
   ],
   outputs: [
-    { id: 'color', type: 'array', label: 'Colour', description: '[r, g, b, a], each 0–1' },
+    { id: 'color', type: 'array', label: 'Color', description: '[r, g, b, a], each 0–1' },
     { id: 'r', type: 'number', label: 'Red' },
     { id: 'g', type: 'number', label: 'Green' },
     { id: 'b', type: 'number', label: 'Blue' },

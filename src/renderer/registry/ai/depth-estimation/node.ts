@@ -20,7 +20,7 @@ const definition: NodeDefinition = {
   ],
   outputs: [
     { id: 'texture', type: 'texture', label: 'Depth' },
-    { id: 'depth', type: 'data', label: 'Depth data' },
+    { id: 'depth', type: 'data', label: 'Depth Data' },
     { id: 'loading', type: 'boolean', label: 'Loading' },
     { id: 'error', type: 'string', label: 'Error' },
   ],

@@ -14,8 +14,8 @@ const definition: NodeDefinition = {
   outputs: [
     { id: 'rawX', type: 'number', label: 'Raw X' },
     { id: 'rawY', type: 'number', label: 'Raw Y' },
-    { id: 'normX', type: 'number', label: '0-1 X' },
-    { id: 'normY', type: 'number', label: '0-1 Y' },
+    { id: 'normX', type: 'number', label: 'X (0–1)' },
+    { id: 'normY', type: 'number', label: 'Y (0–1)' },
   ],
   controls: [
     { id: 'normalizedX', type: 'number', label: 'X', default: 0.5, exposable: true },

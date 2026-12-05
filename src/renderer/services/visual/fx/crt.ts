@@ -9,7 +9,7 @@ const crt: ShaderPreset = {
   uniforms: [
     { name: 'u_curvature', type: 'float', label: 'Curvature', default: 0.15, min: 0, max: 0.5, step: 0.005 },
     { name: 'u_scanlines', type: 'float', label: 'Scanlines', default: 0.4, min: 0, max: 1, step: 0.01 },
-    { name: 'u_mask', type: 'float', label: 'RGB mask', default: 0.3, min: 0, max: 1, step: 0.01 },
+    { name: 'u_mask', type: 'float', label: 'RGB Mask', default: 0.3, min: 0, max: 1, step: 0.01 },
     { name: 'u_vignette', type: 'float', label: 'Vignette', default: 0.4, min: 0, max: 1, step: 0.01 },
   ],
   fragmentCode: `void mainImage(out vec4 fragColor, in vec2 fragCoord) {

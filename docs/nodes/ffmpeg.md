@@ -58,8 +58,8 @@ Converts a video or sound file with FFmpeg, right in the browser or desktop app:
 |---------|------|---------|-----------------|-------------|
 | `preset` | `select` | `mp4` | `mp4`, `webm`, `gif`, `mp3`, `wav` | Convert to |
 | `width` | `number` | `0` | 0 – 3840, step 2 | Width (px): 0 keeps the size (GIF: 480) |
-| `fps` | `number` | `0` | 0 – 60, step 1 | Frame rate: 0 keeps it (GIF: 12) |
-| `auto` | `toggle` | `true` |  | Run when Source changes |
+| `fps` | `number` | `0` | 0 – 60, step 1 | Frame Rate: 0 keeps it (GIF: 12) |
+| `auto` | `toggle` | `true` |  | Run When Source Changes |
 
 ---
 
@@ -99,9 +99,9 @@ Reads a video or sound file's description with FFmpeg: how long it is, its size 
 | `duration` | `number` | Duration (s) |
 | `width` | `number` | Width |
 | `height` | `number` | Height |
-| `fps` | `number` | Frame rate |
-| `video` | `string` | Video codec |
-| `audio` | `string` | Audio codec |
+| `fps` | `number` | Frame Rate |
+| `video` | `string` | Video Codec |
+| `audio` | `string` | Audio Codec |
 | `done` | `trigger` | Done |
 | `status` | `string` | Status |
 | `error` | `string` | Error |
@@ -110,7 +110,7 @@ Reads a video or sound file's description with FFmpeg: how long it is, its size 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `auto` | `toggle` | `true` |  | Run when Source changes |
+| `auto` | `toggle` | `true` |  | Run When Source Changes |
 
 ---
 
@@ -161,8 +161,8 @@ Cuts a clip down to the part between Start and End. By default it copies the vid
 |---------|------|---------|-----------------|-------------|
 | `start` | `number` | `0` | 0 – …, step 0.1 | Start (s) |
 | `end` | `number` | `0` | 0 – …, step 0.1 | End (s): 0 = to the end |
-| `exact` | `toggle` | `false` |  | Exact cut: Re-encode for a frame-exact start (slower); off cuts instantly at the nearest keyframe |
-| `auto` | `toggle` | `true` |  | Run when Source changes |
+| `exact` | `toggle` | `false` |  | Exact Cut: Re-encode for a frame-exact start (slower); off cuts instantly at the nearest keyframe |
+| `auto` | `toggle` | `true` |  | Run When Source Changes |
 
 ---
 <!-- END GENERATED NODES -->

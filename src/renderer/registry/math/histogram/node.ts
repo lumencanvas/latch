@@ -31,7 +31,7 @@ const definition: NodeDefinition = {
   ],
   outputs: [
     { id: 'counts', type: 'array', label: 'Counts', description: 'How many values fell in each bin' },
-    { id: 'mostCommon', type: 'number', label: 'Most common', description: 'The value of the fullest bin (its whole number, or the middle of its range)' },
+    { id: 'mostCommon', type: 'number', label: 'Most Common', description: 'The value of the fullest bin (its whole number, or the middle of its range)' },
     { id: 'total', type: 'number', label: 'Total', description: 'Values counted' },
   ],
   controls: [

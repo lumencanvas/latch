@@ -9,7 +9,7 @@ const lumaKey: ShaderPreset = {
   uniforms: [
     { name: 'u_threshold', type: 'float', label: 'Threshold', default: 0.2, min: 0, max: 1, step: 0.005 },
     { name: 'u_softness', type: 'float', label: 'Softness', default: 0.1, min: 0, max: 0.5, step: 0.005 },
-    { name: 'u_invert', type: 'bool', label: 'Key out bright', default: false },
+    { name: 'u_invert', type: 'bool', label: 'Key Out Bright', default: false },
   ],
   fragmentCode: `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec4 c = texture2D(iChannel0, fragCoord / iResolution.xy);

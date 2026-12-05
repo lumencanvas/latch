@@ -25,7 +25,7 @@ const definition: NodeDefinition = {
     { id: 'momentary', type: 'number', label: 'Momentary', description: 'LUFS over the last 0.4 s (−70 is silence)' },
     { id: 'shortTerm', type: 'number', label: 'Short-term', description: 'LUFS over the last 3 s' },
     { id: 'integrated', type: 'number', label: 'Integrated', description: 'Gated LUFS since start or Reset: the number streaming targets (around −14) refer to' },
-    { id: 'truePeak', type: 'number', label: 'True peak (dB)', description: 'Highest inter-sample peak, dBTP' },
+    { id: 'truePeak', type: 'number', label: 'True Peak (dB)', description: 'Highest inter-sample peak, dBTP' },
   ],
   controls: [],
   tags: ['loudness', 'lufs', 'lkfs', 'ebu r128', 'bs.1770', 'meter', 'true peak', 'mastering', 'broadcast'],

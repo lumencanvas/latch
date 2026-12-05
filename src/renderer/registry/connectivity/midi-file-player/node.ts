@@ -128,9 +128,9 @@ const definition: NodeDefinition = {
   outputs: [
     { id: 'note', type: 'number', label: 'Note', description: 'The last note played (60 = middle C)' },
     { id: 'velocity', type: 'number', label: 'Velocity', description: '0–1; 0 once the note is released' },
-    { id: 'hit', type: 'trigger', label: 'Note hit', description: 'Fires for every note played' },
+    { id: 'hit', type: 'trigger', label: 'Note Hit', description: 'Fires for every note played' },
     { id: 'noteOn', type: 'boolean', label: 'Note On', description: 'On while any note is held (into an instrument\'s Gate)' },
-    { id: 'held', type: 'array', label: 'Held notes', description: 'Every note sounding now, lowest first' },
+    { id: 'held', type: 'array', label: 'Held Notes', description: 'Every note sounding now, lowest first' },
     { id: 'cc', type: 'number', label: 'CC Number', description: 'The last controller moved' },
     { id: 'ccValue', type: 'number', label: 'CC Value', description: '0–1' },
     { id: 'beat', type: 'number', label: 'Beat', description: 'Position in quarter notes' },
@@ -141,7 +141,7 @@ const definition: NodeDefinition = {
     { id: 'tracks', type: 'array', label: 'Tracks', description: 'The file\'s track names' },
   ],
   controls: [
-    { id: 'file', type: 'asset-picker', label: 'MIDI file', default: null, description: 'A .mid file from your assets, or a sample', props: { assetType: 'all', samples: 'midi' } },
+    { id: 'file', type: 'asset-picker', label: 'MIDI File', default: null, description: 'A .mid file from your assets, or a sample', props: { assetType: 'all', samples: 'midi' } },
     { id: 'url', type: 'text', label: 'or URL', default: '', description: 'A .mid file on the web (used instead of the asset)', props: { placeholder: 'https://…/song.mid' } },
     {
       id: 'tempo', type: 'select', label: 'Tempo', default: 'file', description: 'The file\'s own tempo, or a BPM (tempo changes in the file keep their proportions)',
@@ -149,7 +149,7 @@ const definition: NodeDefinition = {
     },
     { id: 'bpm', type: 'number', label: 'BPM', default: 120, description: 'Tempo when Tempo is BPM', when: { tempo: 'bpm' }, props: { min: 20, max: 300, step: 0.1 } },
     { id: 'loop', type: 'toggle', label: 'Loop', default: true, description: 'Start again at the end' },
-    { id: 'autoPlay', type: 'toggle', label: 'Play on start', default: true, description: 'Start as soon as the flow plays and the file is loaded' },
+    { id: 'autoPlay', type: 'toggle', label: 'Play on Start', default: true, description: 'Start as soon as the flow plays and the file is loaded' },
     { id: 'track', type: 'number', label: 'Track', default: 0, description: '0 = every track; 1, 2… = only that track', props: { min: 0, max: 64, step: 1 } },
     { id: 'channel', type: 'number', label: 'Channel', default: 0, description: '0 = every channel; 1–16 = only that one', props: { min: 0, max: 16, step: 1 } },
     {

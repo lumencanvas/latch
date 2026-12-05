@@ -513,7 +513,7 @@ Collects a stream into lists and sends them as it goes: every Items per batch it
 |------|------|-------------|
 | `item` | `any` | Item |
 | `add` | `trigger` | Add: When wired, each trigger adds the current Item; unwired, each change of Item is added |
-| `flush` | `trigger` | Send now: Send what is pending as a batch |
+| `flush` | `trigger` | Send Now: Send what is pending as a batch |
 
 ### Outputs
 
@@ -527,7 +527,7 @@ Collects a stream into lists and sends them as it goes: every Items per batch it
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `size` | `number` | `10` | 0 – …, step 1 | Items per batch: 0: no size limit (use the time limit or Send now) |
+| `size` | `number` | `10` | 0 – …, step 1 | Items per Batch: 0: no size limit (use the time limit or Send now) |
 | `interval` | `number` | `0` | 0 – …, step 10 | Every (ms): Also send whatever has arrived this often (0 = off) |
 | `overlap` | `number` | `0` | 0 – …, step 1 | Overlap: Items each batch repeats from the one before: a sliding window |
 
@@ -560,8 +560,8 @@ Reads CSV (spreadsheet text) into rows you can index, filter and map, and writes
 
 | Port | Type | Description |
 |------|------|-------------|
-| `text` | `string` | CSV text: Text to read (from HTTP Request, or pasted into the control) |
-| `data` | `array` | Rows to write: An array of objects (or of arrays) to turn into CSV |
+| `text` | `string` | CSV Text: Text to read (from HTTP Request, or pasted into the control) |
+| `data` | `array` | Rows to Write: An array of objects (or of arrays) to turn into CSV |
 
 ### Outputs
 
@@ -569,17 +569,17 @@ Reads CSV (spreadsheet text) into rows you can index, filter and map, and writes
 |------|------|-------------|
 | `rows` | `array` | Rows: One object per row (keyed by the header), or one array per row without a header |
 | `columns` | `array` | Columns: The header's column names |
-| `count` | `number` | Row count |
-| `text` | `string` | CSV out: Rows to write, as CSV text |
+| `count` | `number` | Row Count |
+| `text` | `string` | CSV Out: Rows to write, as CSV text |
 | `error` | `string` | Error |
 
 ### Controls
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `text` | `text` | `""` |  | CSV text |
-| `header` | `toggle` | `true` |  | First row is a header |
-| `typed` | `toggle` | `true` |  | Numbers as numbers: Turn 42 and true into values instead of text |
+| `text` | `text` | `""` |  | CSV Text |
+| `header` | `toggle` | `true` |  | First Row is a Header |
+| `typed` | `toggle` | `true` |  | Numbers as Numbers: Turn 42 and true into values instead of text |
 | `delimiter` | `text` | `""` |  | Separator: Empty guesses (comma, tab, semicolon…) |
 
 ---
@@ -753,8 +753,8 @@ Finds elements in a web page's HTML with a CSS selector (the same ones styleshee
 
 | Port | Type | Description |
 |------|------|-------------|
-| `first` | `string` | First match |
-| `all` | `array` | All matches |
+| `first` | `string` | First Match |
+| `all` | `array` | All Matches |
 | `count` | `number` | Count |
 | `error` | `string` | Error: Set when the selector is not valid CSS |
 
@@ -811,7 +811,7 @@ The other half of Split: gathers items back into a list. It finishes a list afte
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `count` | `number` | `0` | 0 – …, step 1 | Items per list: 0 collects until Finish fires |
+| `count` | `number` | `0` | 0 – …, step 1 | Items per List: 0 collects until Finish fires |
 
 ---
 
@@ -1426,7 +1426,7 @@ Moves every control in two saved scenes (Control Panel → Save scene) between t
 
 | Port | Type | Description |
 |------|------|-------------|
-| `scene` | `string` | Nearest scene: The name of the scene the morph is closer to |
+| `scene` | `string` | Nearest Scene: The name of the scene the morph is closer to |
 | `status` | `string` | Status |
 
 ### Controls
@@ -1477,7 +1477,7 @@ Turns a list into a stream of items. Unwired, it hands out one item per frame un
 | `item` | `any` | Item |
 | `index` | `number` | Index: 0-based position of Item in the list |
 | `count` | `number` | Count: How many items the list has |
-| `trigger` | `trigger` | New item: Fires with each item (wire it into Join or Batch's Add) |
+| `trigger` | `trigger` | New Item: Fires with each item (wire it into Join or Batch's Add) |
 | `done` | `trigger` | Done: Fires with the last item |
 
 ### Controls
@@ -1518,7 +1518,7 @@ Remembers a value under a name and keeps it when the page is reloaded or the app
 |------|------|-------------|
 | `value` | `any` | Value: What to remember |
 | `set` | `trigger` | Set: Remember Value now; unwired, Value is remembered whenever it changes |
-| `get` | `trigger` | Read again: Read the value from storage again (another window may have changed it) |
+| `get` | `trigger` | Read Again: Read the value from storage again (another window may have changed it) |
 | `clear` | `trigger` | Clear: Forget the value |
 | `key` | `string` | Name |
 
@@ -1527,7 +1527,7 @@ Remembers a value under a name and keeps it when the page is reloaded or the app
 | Port | Type | Description |
 |------|------|-------------|
 | `value` | `any` | Value: The remembered value |
-| `exists` | `boolean` | Has value |
+| `exists` | `boolean` | Has Value |
 | `ready` | `boolean` | Ready: True once the remembered value has been read: before that, Has value is false even if one is saved |
 | `changed` | `trigger` | Changed: Fires when the remembered value changes (from any Store with this name) |
 | `error` | `string` | Error |
@@ -1839,23 +1839,23 @@ Turns XML into nested data and back. Each element becomes a key; repeated elemen
 
 | Port | Type | Description |
 |------|------|-------------|
-| `text` | `string` | XML text |
-| `data` | `data` | Data to write |
+| `text` | `string` | XML Text |
+| `data` | `data` | Data to Write |
 
 ### Outputs
 
 | Port | Type | Description |
 |------|------|-------------|
 | `data` | `data` | Data: Elements as nested objects; attributes as @name, text beside them as #text |
-| `text` | `string` | XML out |
+| `text` | `string` | XML Out |
 | `error` | `string` | Error: What is wrong with the XML, with its line |
 
 ### Controls
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `text` | `text` | `""` |  | XML text |
-| `pretty` | `toggle` | `true` |  | Indent output |
+| `text` | `text` | `""` |  | XML Text |
+| `pretty` | `toggle` | `true` |  | Indent Output |
 
 ---
 
@@ -1886,22 +1886,22 @@ Turns YAML into data and back. YAML is the indented, human-friendly format used 
 
 | Port | Type | Description |
 |------|------|-------------|
-| `text` | `string` | YAML text |
-| `data` | `data` | Data to write |
+| `text` | `string` | YAML Text |
+| `data` | `data` | Data to Write |
 
 ### Outputs
 
 | Port | Type | Description |
 |------|------|-------------|
 | `data` | `data` | Data |
-| `text` | `string` | YAML out |
+| `text` | `string` | YAML Out |
 | `error` | `string` | Error: What is wrong with the YAML, with its line |
 
 ### Controls
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `text` | `text` | `""` |  | YAML text |
+| `text` | `text` | `""` |  | YAML Text |
 
 ---
 <!-- END GENERATED NODES -->

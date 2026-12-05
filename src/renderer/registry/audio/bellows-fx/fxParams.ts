@@ -259,8 +259,18 @@ function eqLabel(name: string): string | null {
   return `${band} ${what}`
 }
 
+/** A param name with no label of its own, as a label: `level1` → "Level 1", `wetMix` → "Wet Mix". */
+export function humanizeParam(name: string): string {
+  return name
+    .replace(/([a-z])([A-Z0-9])/g, '$1 $2')
+    .split(/[\s_]+/)
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(' ')
+}
+
 export function fxParamLabel(effect: string, spec: FxParamSpec): string {
-  const base = (effect === 'eq' ? eqLabel(spec.name) : null) ?? PARAM_LABELS[spec.name] ?? spec.name
+  const base = (effect === 'eq' ? eqLabel(spec.name) : null) ?? PARAM_LABELS[spec.name] ?? humanizeParam(spec.name)
   const key = `${effect}.${spec.name}`
   const unit = spec.unit && !ENUM_OPTIONS[key] && !TOGGLES.has(key) ? UNIT_LABELS[spec.unit] ?? spec.unit : ''
   return unit ? `${base} (${unit})` : base

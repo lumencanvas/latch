@@ -63,7 +63,7 @@ const definition: NodeDefinition = {
     { id: 'latitude', type: 'number', label: 'Latitude (°)', default: 0, description: 'North positive', when: { mode: 'sun' }, props: { min: -90, max: 90, step: 0.0001 } },
     { id: 'longitude', type: 'number', label: 'Longitude (°)', default: 0, description: 'East positive', when: { mode: 'sun' }, props: { min: -180, max: 180, step: 0.0001 } },
     { id: 'days', type: 'select', label: 'Days', default: 'every', description: 'Which days it fires on', when: { mode: { in: ['time', 'sun'] } }, props: { options: DAYS } },
-    { id: 'cron', type: 'text', label: 'Cron pattern', default: '0 * * * *', description: 'minute hour day month weekday (an optional seconds field first); 0 * * * * = every hour', when: { mode: 'cron' } },
+    { id: 'cron', type: 'text', label: 'Cron Pattern', default: '0 * * * *', description: 'minute hour day month weekday (an optional seconds field first); 0 * * * * = every hour', when: { mode: 'cron' } },
     { id: 'enabled', type: 'toggle', label: 'Enabled', default: true },
   ],
   ui: {

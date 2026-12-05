@@ -7,11 +7,11 @@ const levels: ShaderPreset = {
   category: 'effect',
   description: 'Set black and white points and gamma',
   uniforms: [
-    { name: 'u_in_black', type: 'float', label: 'In black', default: 0, min: 0, max: 1, step: 0.005 },
-    { name: 'u_in_white', type: 'float', label: 'In white', default: 1, min: 0, max: 1, step: 0.005 },
+    { name: 'u_in_black', type: 'float', label: 'In Black', default: 0, min: 0, max: 1, step: 0.005 },
+    { name: 'u_in_white', type: 'float', label: 'In White', default: 1, min: 0, max: 1, step: 0.005 },
     { name: 'u_gamma', type: 'float', label: 'Gamma', default: 1, min: 0.1, max: 5, step: 0.01 },
-    { name: 'u_out_black', type: 'float', label: 'Out black', default: 0, min: 0, max: 1, step: 0.005 },
-    { name: 'u_out_white', type: 'float', label: 'Out white', default: 1, min: 0, max: 1, step: 0.005 },
+    { name: 'u_out_black', type: 'float', label: 'Out Black', default: 0, min: 0, max: 1, step: 0.005 },
+    { name: 'u_out_white', type: 'float', label: 'Out White', default: 1, min: 0, max: 1, step: 0.005 },
   ],
   fragmentCode: `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec4 c = texture2D(iChannel0, fragCoord / iResolution.xy);

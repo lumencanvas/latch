@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 396 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 398 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1147,7 +1147,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
 - **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
-- **Outputs** (`outputs`): `corner-pin`, `edge-blend`, `file-save`, `main-output`, `mesh-warp`, `output-window`, `record-audio`, `record-video`
+- **Outputs** (`outputs`): `corner-pin`, `dmx-fixture`, `dmx-out`, `edge-blend`, `file-save`, `main-output`, `mesh-warp`, `output-window`, `record-audio`, `record-video`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timeline`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `edge`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
@@ -1682,6 +1682,60 @@ Moves the four corners of an image so it lands square on a surface the projector
   - Turn Edit off before the show; the grid and handles are drawn into the image itself.
   - One Corner Pin per surface: feed several from the same source, Blend them together, and send that to the projector.
   - The corners can be typed in too, from 0 to 1 across and up the output.
+
+### `dmx-fixture` (DMX Fixture)
+
+Writes one fixture, or several identical ones side by side, into a DMX universe. Type the fixture's channels as its manual lists them, for example `r g b` for an RGB par or `d r g b w` for a dimmer and RGBW one, and its address. Chain fixtures into DMX Out.
+
+Also listed under `data` in the palette.
+
+- Inputs:
+  - `universe` array: The universe so far, from another DMX Fixture; empty if none
+  - `color` data: "#rrggbb" or [r, g, b] 0–1, for every fixture
+  - `colors` array: One colour per fixture (repeats if shorter); replaces Color
+  - `dimmer` number: 0–1
+  - `white` number: 0–1, for a w channel
+  - `pan` number: 0–1
+  - `tilt` number: 0–1
+  - `strobe` number: 0–1, for an s channel
+- Outputs:
+  - `universe` array: The universe with these fixtures in: to DMX Out or the next fixture
+  - `next` number: The first channel after these fixtures
+- Controls:
+  - `layout` (text; default `r g b`): From the manual: d dimmer, r g b w, s strobe, p t pan/tilt (P T 16-bit), a number for a fixed value, - unused
+  - `address` (number; default `1`; 1 to 512)
+  - `count` (number; default `1`; 1 to 512)
+  - `color` (color; default `#ffffff`)
+- Tips:
+  - With no d in the layout, Dimmer scales the colour, so an RGB-only fixture still dims.
+  - For an LED bar of 8 RGB cells, use `r g b` with Fixtures 8 and wire a list of 8 colours into Colors.
+  - A fixture in a mode chosen by a channel (often the first): write that value as a number, e.g. `0 r g b`.
+  - Next address is where the next fixture in a chain can start.
+
+### `dmx-out` (DMX Out)
+
+Sends one DMX universe through a USB DMX interface: an ENTTEC DMX USB Pro or a compatible one, a DMXKing ultraDMX Pro (either port), or an ENTTEC Open DMX. Press Choose interface… once; the choice lasts until the page reloads. Levels go out at the chosen rate whether or not they change, as fixtures expect, and Stop sends a blackout.
+
+Needs a serial device (USB) and the desktop app or a browser with Web Serial. Also listed under `connectivity` in the palette.
+
+- Inputs:
+  - `channels` array: Levels from Start address on, or a whole universe from DMX Fixture
+  - `blackout` boolean: While on, every channel is 0
+- Outputs:
+  - `connected` boolean
+  - `universe` array: The 512 levels being sent
+  - `error` string
+- Controls:
+  - `interface` (select; default `enttec-pro`; one of `enttec-pro` (ENTTEC DMX USB Pro (and compatible)), `dmxking-a` (DMXKing ultraDMX Pro, port A), `dmxking-b` (DMXKing ultraDMX Pro, port B), `open-dmx` (ENTTEC Open DMX (FTDI)))
+  - `address` (number; default `1`; 1 to 512)
+  - `range` (select; default `255`; one of `255` (0–255), `1` (0–1))
+  - `rate` (number; default `40`; 1 to 44): Up to 44; Open DMX sends at most 30
+  - `blackoutOnStop` (toggle; default `true`)
+- Tips:
+  - Wire DMX Fixture nodes in a chain (Universe to Universe) into Channels to light several fixtures by colour and dimmer instead of channel numbers.
+  - A list of numbers lands from Start address on: [255, 0, 0] at address 1 is channel 1 full, 2 and 3 off.
+  - Choose Levels 0–1 to wire sliders and LFOs straight in.
+  - Chrome and Edge have Web Serial; so does the desktop app. Safari and Firefox do not.
 
 ### `edge-blend` (Edge Blend)
 
@@ -5858,7 +5912,7 @@ Draws an alignment pattern: a pixel grid, colour bars or concentric circles, alw
 - Outputs:
   - `texture` texture
 - Controls:
-  - `u_pattern` (select; default `grid`; one of `grid` (Grid), `bars` (Colour bars), `circles` (Circles))
+  - `u_pattern` (select; default `grid`; one of `grid` (Grid), `bars` (Color bars), `circles` (Circles))
   - `u_cell` (slider; default `64`; 8 to 512)
   - `u_moving` (toggle; default `true`)
   - `width` (number; default `1280`; 16 to 4096): Output width in pixels
@@ -8069,7 +8123,7 @@ Draws one shape many times, fast (a single GPU draw call however many copies). W
   - `count` (number; default `64`; 1 to 5000)
   - `spacing` (number; default `1.2`; 0.05 to 20)
   - `size` (number; default `0.8`; 0.01 to 20)
-  - `valueMode` (select; default `height`; one of `height` (Height (bars stand on the floor)), `scale` (Size), `none` (Colour only))
+  - `valueMode` (select; default `height`; one of `height` (Height (bars stand on the floor)), `scale` (Size), `none` (Color only))
   - `valueScale` (number; default `4`; 0 to 50)
   - `color` (color; default `#3a7bff`)
   - `color2` (color; default `#ff3df0`)
@@ -8667,7 +8721,7 @@ Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed 
 - Controls:
   - `device` (select; default `""`): Which synth or app to send to; First MIDI output takes the first one
   - `channel` (number; default `0`; 0 to 15)
-  - `messages` (select; default `note`; one of `note` (Notes), `cc` (CC (knob or fader)), `bend` (Pitch bend), `program` (Program change), `pressure` (Aftertouch)): What to send
+  - `messages` (select; default `note`; one of `note` (Notes), `cc` (CC (knob or fader)), `bend` (Pitch Bend), `program` (Program change), `pressure` (Aftertouch)): What to send
   - `length` (number; default `100`; 1 to 60000; used when messages = note): How long Send holds a note
   - `controller` (number; default `1`; 0 to 127; used when messages = cc): 0–127 (1 = mod wheel, 7 = volume, 74 = brightness)
 - Tips:

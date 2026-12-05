@@ -250,7 +250,7 @@ Runs a show from a written list. Each line is a time, a name and a value, e.g. "
 | `value` | `any` | Value: The current cue's value: a number, or text |
 | `cue` | `string` | Cue: The current cue's name |
 | `index` | `number` | Index: The current cue's number, 0 for the first (-1 before it) |
-| `fired` | `trigger` | Cue fired: Fires as each cue starts |
+| `fired` | `trigger` | Cue Fired: Fires as each cue starts |
 | `time` | `number` | Time: Seconds since the start |
 | `playing` | `boolean` | Playing |
 
@@ -261,7 +261,7 @@ Runs a show from a written list. Each line is a time, a name and a value, e.g. "
 | `cues` | `text` | *(text, 5 lines)* |  | Cues: One cue per line: time (0:04.5 or 4.5), name, value. # starts a comment. |
 | `loop` | `toggle` | `false` |  | Loop |
 | `length` | `number` | `0` | 0 – …, step 0.1 | Length (s): Loop: start over after this many seconds (0 = at the last cue) Shown when `loop` is `true`. |
-| `autoplay` | `toggle` | `false` |  | Play on start: Start playing when the flow does |
+| `autoplay` | `toggle` | `false` |  | Play on Start: Start playing when the flow does |
 
 ---
 
@@ -630,7 +630,7 @@ A musical clock that emits beat and bar triggers at a given BPM. Beat fires on e
 | `bar` | `trigger` | Bar |
 | `beatNum` | `number` | Beat # |
 | `barNum` | `number` | Bar # |
-| `phase` | `number` | Phase (0-1) |
+| `phase` | `number` | Phase (0–1) |
 
 ### Controls
 
@@ -974,7 +974,7 @@ Fires its Trigger at set times while the flow plays: every day at one or more ti
 | `latitude` | `number` | `0` | -90 – 90, step 0.0001 | Latitude (°): North positive Shown when `mode` is `sun`. |
 | `longitude` | `number` | `0` | -180 – 180, step 0.0001 | Longitude (°): East positive Shown when `mode` is `sun`. |
 | `days` | `select` | `every` | `every`, `weekdays`, `weekends` | Days: Which days it fires on Shown when `mode` is `time` or `sun`. |
-| `cron` | `text` | `0 * * * *` |  | Cron pattern: minute hour day month weekday (an optional seconds field first); 0 * * * * = every hour Shown when `mode` is `cron`. |
+| `cron` | `text` | `0 * * * *` |  | Cron Pattern: minute hour day month weekday (an optional seconds field first); 0 * * * * = every hour Shown when `mode` is `cron`. |
 | `enabled` | `toggle` | `true` |  | Enabled |
 
 ---
@@ -1230,21 +1230,21 @@ Draws values over time and plays them back: each track is a curve from the start
 |---------|------|---------|-----------------|-------------|
 | `duration` | `number` | `8` | 0.1 – 3600, step 0.1 | Length (s) |
 | `loop` | `toggle` | `true` |  | Loop |
-| `autoPlay` | `toggle` | `true` |  | Play on start |
+| `autoPlay` | `toggle` | `true` |  | Play on Start |
 | `speed` | `number` | `1` | -10 – 10, step 0.05 | Speed: 2 plays twice as fast, -1 backwards |
 | `tracks` | `select` | `2` | `1`, `2`, `3`, `4` | Tracks |
 | `curve1` | `curve` | `[[0,0],[1,1]]` |  | Track 1: Across is time, start to end; up is the value, Min to Max Shown when `tracks` is `1` or `2` or `3` or `4`. |
-| `min1` | `number` | `0` |  | Track 1 min Shown when `tracks` is `1` or `2` or `3` or `4`. |
-| `max1` | `number` | `1` |  | Track 1 max Shown when `tracks` is `1` or `2` or `3` or `4`. |
+| `min1` | `number` | `0` |  | Track 1 Min Shown when `tracks` is `1` or `2` or `3` or `4`. |
+| `max1` | `number` | `1` |  | Track 1 Max Shown when `tracks` is `1` or `2` or `3` or `4`. |
 | `curve2` | `curve` | `[[0,0],[0.5,1],[1,0]]` |  | Track 2: Across is time, start to end; up is the value, Min to Max Shown when `tracks` is `2` or `3` or `4`. |
-| `min2` | `number` | `0` |  | Track 2 min Shown when `tracks` is `2` or `3` or `4`. |
-| `max2` | `number` | `1` |  | Track 2 max Shown when `tracks` is `2` or `3` or `4`. |
+| `min2` | `number` | `0` |  | Track 2 Min Shown when `tracks` is `2` or `3` or `4`. |
+| `max2` | `number` | `1` |  | Track 2 Max Shown when `tracks` is `2` or `3` or `4`. |
 | `curve3` | `curve` | `[[0,1],[1,0]]` |  | Track 3: Across is time, start to end; up is the value, Min to Max Shown when `tracks` is `3` or `4`. |
-| `min3` | `number` | `0` |  | Track 3 min Shown when `tracks` is `3` or `4`. |
-| `max3` | `number` | `1` |  | Track 3 max Shown when `tracks` is `3` or `4`. |
+| `min3` | `number` | `0` |  | Track 3 Min Shown when `tracks` is `3` or `4`. |
+| `max3` | `number` | `1` |  | Track 3 Max Shown when `tracks` is `3` or `4`. |
 | `curve4` | `curve` | `[[0,0],[0.25,1],[0.75,1],[1,0]]` |  | Track 4: Across is time, start to end; up is the value, Min to Max Shown when `tracks` is `4`. |
-| `min4` | `number` | `0` |  | Track 4 min Shown when `tracks` is `4`. |
-| `max4` | `number` | `1` |  | Track 4 max Shown when `tracks` is `4`. |
+| `min4` | `number` | `0` |  | Track 4 Min Shown when `tracks` is `4`. |
+| `max4` | `number` | `1` |  | Track 4 Max Shown when `tracks` is `4`. |
 
 ---
 

@@ -35,7 +35,7 @@ const definition: NodeDefinition = {
     { id: 'error', type: 'string', label: 'Error' },
   ],
   controls: [
-    { id: 'fileName', type: 'text', label: 'File name', default: 'latch-data.json' },
+    { id: 'fileName', type: 'text', label: 'File Name', default: 'latch-data.json' },
     { id: 'format', type: 'select', label: 'Write as', default: 'auto', props: { options: [{ value: 'auto', label: 'Automatic' }, { value: 'text', label: 'Text' }, { value: 'json', label: 'JSON' }] } },
   ],
   ui: {

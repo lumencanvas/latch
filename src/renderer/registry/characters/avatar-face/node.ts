@@ -62,10 +62,10 @@ const definition: NodeDefinition = {
   controls: [
     { id: 'face', type: 'toggle', label: 'Expressions', default: true, description: 'Smiles, brows, blinks, mouth and eyes' },
     { id: 'perfectSync', type: 'toggle', label: 'Perfect Sync', default: false, description: 'For avatars with all 52 ARKit shapes: drive them one by one instead of the VRM expressions' },
-    { id: 'head', type: 'toggle', label: 'Head turn', default: true },
-    { id: 'turn', type: 'slider', label: 'Turn amount', default: 1, description: 'How far the head follows yours', props: { min: 0, max: 1.5, step: 0.05 } },
+    { id: 'head', type: 'toggle', label: 'Head Turn', default: true },
+    { id: 'turn', type: 'slider', label: 'Turn Amount', default: 1, description: 'How far the head follows yours', props: { min: 0, max: 1.5, step: 0.05 } },
     { id: 'mirror', type: 'toggle', label: 'Mirror', default: true, description: 'Move like your reflection: turn off if it turns and winks the other way' },
-    { id: 'flipPitch', type: 'toggle', label: 'Flip up/down', default: false, description: 'If it looks up when you look down' },
+    { id: 'flipPitch', type: 'toggle', label: 'Flip Up/down', default: false, description: 'If it looks up when you look down' },
     { id: 'smoothing', type: 'slider', label: 'Smoothing', default: 0.5, description: 'Steadier but slower: 0 follows every jitter', props: { min: 0, max: 0.95, step: 0.05 } },
   ],
   tags: ['face tracking', 'vtuber', 'avatar', 'puppet', 'blendshapes', 'arkit', 'perfect sync', 'expressions', 'head tracking', 'mirror', 'character', 'mediapipe'],
