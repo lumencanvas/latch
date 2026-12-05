@@ -29,7 +29,7 @@ import { csmMap } from '@/vendor/cubism-framework/type/csmmap'
 import { csmVector } from '@/vendor/cubism-framework/type/csmvector'
 import { loadCore } from './core'
 import type { ModelFiles } from './files'
-import { idleGroup, type MotionGroup } from './drive'
+import { idleGroup, pickMotion, type MotionGroup } from './drive'
 
 const PRIORITY_IDLE = 1
 const PRIORITY_FORCE = 3
@@ -106,10 +106,11 @@ class LatchModel extends CubismUserModel {
   }
 
   play(group: string, index: number | null, priority: number): boolean {
+    // Any of the group's motions that loaded (a missing file leaves a gap), or the one asked for.
     const count = this.setting?.getMotionCount(group) ?? 0
-    if (!count) return false
-    const i = index ?? Math.floor(Math.random() * count)
-    const motion = this.motions.get(`${group}_${i}`)
+    const loaded = Array.from({ length: count }, (_, i) => this.motions.has(`${group}_${i}`))
+    const i = pickMotion(loaded, index)
+    const motion = i === null ? undefined : this.motions.get(`${group}_${i}`)
     if (!motion) return false
     if (priority === PRIORITY_FORCE) this._motionManager.setReservePriority(priority)
     else if (!this._motionManager.reserveMotion(priority)) return false
@@ -319,6 +320,8 @@ export class Live2DView {
       }
       m.model().saveParameters()
       m.stopMotions()
+      // Before the renderer: it registers this canvas's context with the Framework's shaders.
+      if (stale()) return this.releaseLatch(m)
 
       m.createRenderer()
       const renderer = m.getRenderer()
@@ -350,6 +353,7 @@ export class Live2DView {
       const parameters: string[] = []
       for (let i = 0; i < model.getParameterCount(); i++)
         parameters.push(model.getParameterId(i).getString().s)
+      if (stale()) return this.releaseLatch(m)
       this.info = { expressions: expressionNames, motions: groups, parameters, warnings }
       this.releaseModel()
       this.idle = idleGroup(groups)
@@ -418,6 +422,12 @@ export class Live2DView {
     } catch (e) {
       console.warn('[Live2D] release failed:', e)
     }
+  }
+
+  /** Let go of the model (a model that failed to load in its place isn't shown as it). */
+  unload(): void {
+    this.releaseModel()
+    this.info = { expressions: [], motions: [], parameters: [], warnings: [] }
   }
 
   private releaseModel(): void {

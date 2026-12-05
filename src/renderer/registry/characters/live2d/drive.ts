@@ -127,6 +127,20 @@ export function findMotion(
   return name ? { group: name, index: null } : null
 }
 
+/**
+ * Which of a group's motions to play: the one asked for if it loaded, else any that loaded (a
+ * motion whose file was missing is never picked). Null when there's nothing to play.
+ */
+export function pickMotion(
+  loaded: readonly boolean[],
+  index: number | null,
+  random: () => number = Math.random
+): number | null {
+  if (index !== null) return loaded[index] ? index : null
+  const ok = loaded.flatMap((l, i) => (l ? [i] : []))
+  return ok.length ? ok[Math.floor(random() * ok.length)] : null
+}
+
 /** The idle group, by Live2D's convention named "Idle" (any case). */
 export function idleGroup(groups: readonly MotionGroup[]): string | null {
   return groups.find((g) => g.name.toLowerCase() === 'idle' && g.count > 0)?.name ?? null

@@ -12,7 +12,13 @@ import type { ModelFiles } from './files'
 const h = vi.hoisted(() => {
   const views: FakeView[] = []
   const textures: Array<{ dispose: ReturnType<typeof vi.fn> }> = []
-  const state = { info: null as Live2DInfo | null, hold: false, failSize: '', made: 0 }
+  const state = {
+    info: null as Live2DInfo | null,
+    hold: false,
+    failSize: '',
+    made: 0,
+    failLoad: '',
+  }
   class FakeView {
     canvas = { width: 0, height: 0 }
     ready = false
@@ -22,6 +28,10 @@ const h = vi.hoisted(() => {
       (_dt: number, _drive: Live2DDrive, _view: { zoom: number; x: number; y: number }) => {}
     )
     play = vi.fn(() => true)
+    unload = vi.fn(() => {
+      this.ready = false
+      this.info = { expressions: [], motions: [], parameters: [], warnings: [] }
+    })
     setExpression = vi.fn()
     dispose = vi.fn(() => {
       this.ready = false
@@ -33,6 +43,8 @@ const h = vi.hoisted(() => {
       views.push(this)
     }
     load = vi.fn((files: ModelFiles, isCurrent: () => boolean) => {
+      if (state.failLoad && files.name === state.failLoad)
+        return Promise.reject(new Error("couldn't read it"))
       return new Promise<void>((resolve) => {
         const finish = () => {
           // As the real one: a model whose load was overtaken isn't kept.
@@ -111,6 +123,7 @@ beforeEach(() => {
   h.state.hold = false
   h.state.failSize = ''
   h.state.made = 0
+  h.state.failLoad = ''
   id = `l2d${++n}`
 })
 
@@ -307,5 +320,28 @@ describe('Live2D', () => {
     await loaded({ width: 800 })
     expect(h.views).toHaveLength(1)
     expect(lastView().canvas.width).toBe(800)
+  })
+
+  it("doesn't go on showing the last model when the next one fails to load", async () => {
+    await loaded()
+    h.state.failLoad = 'Broken'
+    const broken = { url: 'https://example.com/Broken/Broken.model3.json' }
+    await frame({}, broken)
+    await flush()
+    const out = await frame({}, broken)
+    expect(lastView().unload).toHaveBeenCalledTimes(1)
+    expect(out.get('ready')).toBe(false)
+    expect(out.get('texture')).toBe(null)
+    expect(out.get('expressions')).toEqual([])
+    expect(out.get('status')).toBe("Couldn't load it: couldn't read it")
+  })
+
+  it("says when a motion's file didn't load", async () => {
+    await loaded()
+    lastView().play.mockReturnValueOnce(false)
+    await frame({ motion: 'TapBody', play: 1 })
+    expect((await frame({ motion: 'TapBody', play: 0 })).get('status')).toMatch(
+      /couldn't play "TapBody" \(its file didn't load\)$/
+    )
   })
 })

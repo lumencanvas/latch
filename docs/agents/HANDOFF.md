@@ -56,7 +56,16 @@ branches from main after 1.13.0 (c9243e30). Nothing on it is pushed.
     so; changing it changes saved flows, so it's the maintainer's call.
   - Examples search: a fuzzy match over name and description; "Hiyori" matches 47 of 98, and
     grouping by interest drops the ranking, so the examples named Hiyori are buried.
-- **Open:** cold review of 1.14.0; the version bump at release; the release needs his word.
+- **Cold review** (one reviewer, code only): no high-severity bugs; three Live2D findings fixed
+  with tests (each mutation-checked): a failed model switch kept showing the old model as ready,
+  with its lists (now unloaded on failure); a group Play could pick a motion whose file hadn't
+  loaded and do nothing (`pickMotion` picks only loaded ones; a failed Play says why); Stop or
+  delete mid-load could register a dead context with the Framework's shader map (stale checks
+  before the renderer starts and before the model is kept; not unit-testable without WebGL,
+  checked in Chrome that loading, a 404 and reloading still work). Not changed: a URL-loaded
+  model's paths may point at any host (GET only, the bytes are only parsed): could be limited to
+  the model's origin later.
+- **Open:** the version bump at release; the release needs his word.
 
 ---
 

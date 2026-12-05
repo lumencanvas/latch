@@ -9,6 +9,7 @@ import {
   matchName,
   motionNames,
   paramValues,
+  pickMotion,
   MAX_PARAMS,
 } from './drive'
 import { filesFromUrl, filesFromZip, isZip, joinPath } from './files'
@@ -99,6 +100,18 @@ describe('names', () => {
     expect(findMotion(groups, 'Wave')).toBe(null)
     expect(idleGroup(groups)).toBe('Idle')
     expect(idleGroup([{ name: 'TapBody', count: 1 }])).toBe(null)
+  })
+})
+
+describe('pickMotion', () => {
+  it('never picks a motion whose file was missing', () => {
+    const loaded = [true, false, true]
+    expect(pickMotion(loaded, 1)).toBe(null)
+    expect(pickMotion(loaded, 2)).toBe(2)
+    expect(pickMotion(loaded, null, () => 0.5)).toBe(2) // of [0, 2]
+    expect(pickMotion(loaded, null, () => 0)).toBe(0)
+    expect(pickMotion(loaded, null, () => 0.99)).toBe(2)
+    expect(pickMotion([false, false], null)).toBe(null)
   })
 })
 

@@ -110,7 +110,12 @@ async function load(rig: Live2DRig, view: Live2DView, source: string): Promise<v
     rig.motionNote = ''
   } catch (e) {
     console.warn('[live2d] loading', source, e)
-    if (gen === rig.gen) rig.error = e instanceof Error ? e.message : String(e)
+    if (gen === rig.gen) {
+      rig.error = e instanceof Error ? e.message : String(e)
+      // Not the last model under the new one's name: its lists would go on feeding Speech Actions.
+      view.unload()
+      rig.expression = null
+    }
   } finally {
     if (gen === rig.gen) rig.loading = false
   }
@@ -290,7 +295,8 @@ const definition: NodeDefinition = {
       type: 'slider',
       label: 'X',
       default: 0,
-      description: 'Moves it sideways (1 is half the frame at Zoom 1); Zoom keeps the same part in the middle',
+      description:
+        'Moves it sideways (1 is half the frame at Zoom 1); Zoom keeps the same part in the middle',
       props: { min: -1, max: 1, step: 0.01 },
     },
     {
@@ -482,8 +488,9 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     if (ctx.trig('play')) {
       const motion = ctx.str('motion', '').trim()
       const found = findMotion(info.motions, motion)
-      if (found) view.play(found.group, found.index)
-      rig.motionNote = found || !motion ? '' : `no motion called "${motion}"`
+      if (found && view.play(found.group, found.index)) rig.motionNote = ''
+      else if (found) rig.motionNote = `couldn't play "${motion}" (its file didn't load)`
+      else rig.motionNote = motion ? `no motion called "${motion}"` : ''
     }
 
     view.frame(
