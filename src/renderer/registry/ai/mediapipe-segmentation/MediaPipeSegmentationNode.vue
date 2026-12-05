@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
+import PortColumn from '@/components/nodes/PortColumn.vue'
+import { portsMinHeight, nodeTitle } from '@/components/nodes/portColumn'
 import type { NodeProps } from '@vue-flow/core'
 import { Layers } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
+import { categoryMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { getExecutionEngine } from '@/engine/ExecutionEngine'
@@ -240,9 +241,6 @@ onUnmounted(() => {
   stopLoop()
 })
 
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
 </script>
 
 <template>
@@ -251,21 +249,16 @@ function getTypeColor(type: string): string {
     :class="{ selected: props.selected }"
   >
     <!-- Input Handles Column -->
-    <div class="handles-column handles-left">
-      <div class="handle-slot">
-        <Handle
-          id="video"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: getTypeColor('video') }"
-          class="port-handle"
-        />
-        <span class="port-label port-label-left">Video</span>
-      </div>
-    </div>
+    <PortColumn
+      node-type="mediapipe-segmentation"
+      side="left"
+    />
 
     <!-- Node Content -->
-    <div class="node-content">
+    <div
+      class="node-content"
+      :style="{ minHeight: portsMinHeight('mediapipe-segmentation') }"
+    >
       <!-- Header -->
       <div
         class="node-header"
@@ -276,7 +269,7 @@ function getTypeColor(type: string): string {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">Segmentation</span>
+        <span class="node-title">{{ nodeTitle(props.data, 'mediapipe-segmentation') }}</span>
       </div>
 
       <!-- Video Display -->
@@ -291,28 +284,10 @@ function getTypeColor(type: string): string {
     </div>
 
     <!-- Output Handles Column -->
-    <div class="handles-column handles-right">
-      <div class="handle-slot">
-        <Handle
-          id="mask"
-          type="source"
-          :position="Position.Right"
-          :style="{ background: getTypeColor('data') }"
-          class="port-handle"
-        />
-        <span class="port-label port-label-right">Mask</span>
-      </div>
-      <div class="handle-slot">
-        <Handle
-          id="detected"
-          type="source"
-          :position="Position.Right"
-          :style="{ background: getTypeColor('boolean') }"
-          class="port-handle"
-        />
-        <span class="port-label port-label-right">Detected</span>
-      </div>
-    </div>
+    <PortColumn
+      node-type="mediapipe-segmentation"
+      side="right"
+    />
   </div>
 </template>
 
