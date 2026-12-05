@@ -877,6 +877,25 @@ export const flowSnippets: FlowSnippet[] = [
 
   // ── Hardware ─────────────────────────────────────────────────────────────────
   {
+    id: 'dmx-breathing-light',
+    name: 'Breathing light (DMX)',
+    description: 'A DMX light that breathes in warm orange: an LFO moves the dimmer of a fixture, and DMX Out sends it through a USB DMX interface',
+    category: 'outputs',
+    persona: 'Hardware',
+    requires: ['hardware'],
+    setup: 'Plug in a USB DMX interface (ENTTEC DMX USB Pro, DMXKing ultraDMX or ENTTEC Open DMX), press Choose interface… on DMX Out, and set the fixture\'s Channels and Address to match your light.',
+    relatedNodes: ['dmx-out', 'dmx-fixture', 'lfo'],
+    nodes: [
+      { id: 'sn-1', type: 'lfo', position: { x: 0, y: 0 }, data: { frequency: 0.25, amplitude: 0.5, offset: 0.5, waveform: 'sine' } },
+      { id: 'sn-2', type: 'dmx-fixture', position: { x: 300, y: 0 }, data: { layout: 'd r g b', address: 1, count: 1, color: '#ff8000' } },
+      { id: 'sn-3', type: 'dmx-out', position: { x: 600, y: 0 }, data: { interface: 'enttec-pro', address: 1, range: '255', rate: 40, blackoutOnStop: true } },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'value', target: 'sn-2', targetHandle: 'dimmer' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'universe', target: 'sn-3', targetHandle: 'channels' },
+    ],
+  },
+  {
     id: 'midi-bellows',
     name: 'MIDI Keyboard Instrument',
     description: 'Play a USB MIDI keyboard through a bellows electric piano, with the mod-wheel / CC value shown live',
