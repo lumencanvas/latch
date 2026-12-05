@@ -153,26 +153,46 @@ export interface PoseLandmark {
   visibility?: unknown
 }
 
-/** One arm's parameters: `raise` is the shoulder's value straight out to the side, `bend` the elbow's folded. */
+/**
+ * One arm's parameters: `raise` is the shoulder's value straight out to the side, `bend` the
+ * elbow's folded. `show` and `hide` are the parts of its pose group (pose3.json): rigs that draw an
+ * arm several ways switch between them in their motions, and tracking moves only one of them.
+ */
 export interface ArmRig {
   shoulder?: string
   raise?: number
   elbow?: string
   bend?: number
+  show?: string
+  hide?: readonly string[]
 }
 
 /**
  * Arm parameters by model. Arms aren't standard in Live2D: each rig names and ranges its own, and
  * many (Hiyori, Haru) only switch between drawn arm poses, which tracking can't move. Seen on
- * Natori, 2026-12-05: his right arm is set A (ParamArmAR01 +30 out to the side, AR02 -40 folded
- * up); the left one his pose shows is set C, a hand across the waist (ParamArmCR02, despite its R,
- * lifts it to the chest at +30), which bends but doesn't raise.
+ * Natori, 2026-12-05, idle motion off: arm set A is drawn at rest, and is the same on both sides
+ * (ParamArmAL01/AR01 +30 out to the side, AL02/AR02 -40 folded up). His motions show other sets
+ * (C, D on the left; B, E on the right) by part opacity, so while tracked, set A is kept shown.
  */
 export const ARM_RIGS: ReadonlyArray<{ name: string; left: ArmRig; right: ArmRig }> = [
   {
     name: 'Natori',
-    left: { elbow: 'ParamArmCR02', bend: 30 },
-    right: { shoulder: 'ParamArmAR01', raise: 30, elbow: 'ParamArmAR02', bend: -40 },
+    left: {
+      shoulder: 'ParamArmAL01',
+      raise: 30,
+      elbow: 'ParamArmAL02',
+      bend: -40,
+      show: 'PartArmAL',
+      hide: ['PartArmCL', 'PartArmDL'],
+    },
+    right: {
+      shoulder: 'ParamArmAR01',
+      raise: 30,
+      elbow: 'ParamArmAR02',
+      bend: -40,
+      show: 'PartArmAR',
+      hide: ['PartArmBR', 'PartArmER'],
+    },
   },
 ]
 
@@ -193,7 +213,9 @@ function point(lms: readonly PoseLandmark[], i: number): [number, number] | null
 }
 
 /**
- * How far one arm is raised and bent, 0–1, from Pose's landmarks (shoulder, elbow, wrist): raise is
+ * How far one arm is raised and bent, 0–1, from Pose's landmarks (shoulder, elbow, wrist): World
+ * Landmarks (metres, so the camera's aspect doesn't squash the angles) or Landmarks, both with x
+ * toward the image's right (the person's left) and y down. Raise is
  * 0 hanging down and 1 straight out to the side (negative across the body); bend 0 straight and 1
  * folded. `outward` is +1 when that side's outside is toward the image's right. Null when the
  * shoulder or elbow can't be seen.
@@ -254,6 +276,9 @@ export function armParams(
     if (!pose) continue
     if (arm.shoulder) out[arm.shoulder] = pose.raise * (arm.raise ?? 0) || 0
     if (arm.elbow) out[arm.elbow] = pose.bend * (arm.bend ?? 0) || 0
+    // Cubism's pose reads a part's visibility from a value under the part's id, as motions write it.
+    if (arm.show) out[arm.show] = 1
+    for (const part of arm.hide ?? []) out[part] = 0
   }
   return out
 }

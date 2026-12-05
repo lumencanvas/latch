@@ -133,7 +133,7 @@ describe('arms from Pose', () => {
     })
     return lms
   }
-  const natori = new Set(['ParamArmAR01', 'ParamArmAR02', 'ParamArmCR02'])
+  const natori = new Set(['ParamArmAL01', 'ParamArmAL02', 'ParamArmAR01', 'ParamArmAR02'])
 
   it('reads an arm hanging, out to the side, raised across, and bent', () => {
     expect(armPose(body(), 11, 13, 15, 1)).toEqual({ raise: 0, bend: 0 })
@@ -150,20 +150,42 @@ describe('arms from Pose', () => {
 
   it("moves Natori's arms, like a reflection when mirrored", () => {
     const leftOut = body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } })
-    // mirrored: your left arm is his right one (set A)
-    expect(armParams(leftOut, true, natori)).toMatchObject({ ParamArmAR01: 30, ParamArmAR02: 0 })
-    expect(armParams(leftOut, true, natori).ParamArmCR02).toBeCloseTo(0)
-    // not mirrored: your left arm is his left one, which only bends
+    // mirrored: your left arm is his right one
+    expect(armParams(leftOut, true, natori)).toMatchObject({
+      ParamArmAR01: 30,
+      ParamArmAR02: 0,
+      ParamArmAL01: 0,
+    })
+    // not mirrored: your left arm is his left one
+    expect(armParams(leftOut, false, natori)).toMatchObject({ ParamArmAL01: 30, ParamArmAR01: 0 })
     const leftBent = body({ 15: { x: 0.6, y: 0.4 } })
-    expect(armParams(leftBent, false, natori)).toMatchObject({ ParamArmCR02: 30, ParamArmAR01: 0 })
-    expect(armParams(leftBent, true, natori)).toMatchObject({ ParamArmAR02: -40 })
+    expect(armParams(leftBent, false, natori)).toMatchObject({ ParamArmAL02: -40, ParamArmAR02: 0 })
+    expect(armParams(leftBent, true, natori)).toMatchObject({ ParamArmAR02: -40, ParamArmAL02: 0 })
+  })
+
+  it('keeps showing the arms it moves while its motions would draw others', () => {
+    expect(armParams(body(), true, natori)).toMatchObject({
+      PartArmAL: 1,
+      PartArmCL: 0,
+      PartArmDL: 0,
+      PartArmAR: 1,
+      PartArmBR: 0,
+      PartArmER: 0,
+    })
   })
 
   it("leaves out an arm it can't see, and models whose arms it doesn't know", () => {
+    // your left arm unseen, mirrored: his right arm and its parts are left to his motions
     const hidden = body({ 13: { x: 0.75, y: 0.4, visibility: 0.2 } })
-    expect(Object.keys(armParams(hidden, true, natori))).toEqual(['ParamArmCR02'])
+    expect(Object.keys(armParams(hidden, true, natori)).sort()).toEqual([
+      'ParamArmAL01',
+      'ParamArmAL02',
+      'PartArmAL',
+      'PartArmCL',
+      'PartArmDL',
+    ])
     expect(armParams(body(), true, new Set(['ParamArmLA', 'ParamArmRA']))).toEqual({})
-    expect(armParams(body(), true, new Set(['ParamArmAR01']))).toEqual({}) // not all of a rig
+    expect(armParams(body(), true, new Set(['ParamArmAL01', 'ParamArmAR01']))).toEqual({}) // not all of a rig
     expect(armParams(null, true, natori)).toEqual({})
     expect(armParams(body().slice(0, 12), true, natori)).toEqual({})
   })

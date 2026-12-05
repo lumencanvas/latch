@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.14.1 (unreleased)
+
+- **Natori's arms follow yours in Live2D Face Puppet.** His left arm moved a drawing of the arm
+  that only one of his idle motions shows, so it stayed still; both arms now move the ones he is
+  drawn with, and while you're tracked his motions don't swap them for others. The arms read
+  Pose's World Landmarks, so a raised arm keeps its angle on a wide camera (an arm at 45° read as
+  about 30°). Face Puppet frames him to the waist, hands in view.
+
 ## 1.14.0: Live2D characters, and examples that listen
 
 - **Live2D** (Characters): the 2D characters most VTubers use, drawn as a texture with a

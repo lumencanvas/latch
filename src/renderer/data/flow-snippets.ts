@@ -761,7 +761,7 @@ export const flowSnippets: FlowSnippet[] = [
       { id: 'sn-1', type: 'webcam', position: { x: 0, y: 0 }, data: {} },
       { id: 'sn-2', type: 'mediapipe-face', position: { x: 300, y: 0 }, data: {} },
       { id: 'sn-7', type: 'mediapipe-pose', position: { x: 300, y: 420 }, data: {} },
-      { id: 'sn-3', type: 'live2d', position: { x: 640, y: 0 }, data: { url: LIVE2D_NATORI, zoom: 2.4, y: -0.5 } },
+      { id: 'sn-3', type: 'live2d', position: { x: 640, y: 0 }, data: { url: LIVE2D_NATORI, zoom: 2, y: -0.4 } },
       { id: 'sn-4', type: 'gradient-texture', position: { x: 640, y: -320 }, data: { u_color1: '#2a2140', u_color2: '#e9b9a4', u_angle: 1.57 } },
       { id: 'sn-5', type: 'blend', position: { x: 980, y: 0 }, data: { mode: 'over', mix: 1 } },
       { id: 'sn-6', type: 'main-output', position: { x: 1280, y: 0 }, data: {} },
@@ -774,7 +774,7 @@ export const flowSnippets: FlowSnippet[] = [
       { id: 'se-5', source: 'sn-3', sourceHandle: 'texture', target: 'sn-5', targetHandle: 'b' },
       { id: 'se-6', source: 'sn-5', sourceHandle: 'texture', target: 'sn-6', targetHandle: 'texture' },
       { id: 'se-7', source: 'sn-1', sourceHandle: 'video', target: 'sn-7', targetHandle: 'video' },
-      { id: 'se-8', source: 'sn-7', sourceHandle: 'landmarks', target: 'sn-3', targetHandle: 'pose' },
+      { id: 'se-8', source: 'sn-7', sourceHandle: 'worldLandmarks', target: 'sn-3', targetHandle: 'pose' },
     ],
   },
   {

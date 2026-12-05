@@ -9713,7 +9713,7 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 
 ### `live2d` (Live2D)
 
-Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face, and Pose's Landmarks into Pose to move its arms (on models whose arms LATCH knows, such as Live2D's Natori); Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
+Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face, and Pose's World Landmarks into Pose to move its arms (on models whose arms LATCH knows, such as Live2D's Natori); Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
 
 - Inputs:
   - `url` string: A .model3.json (its files beside it) or a .zip; overrides the file and the URL control
@@ -9726,7 +9726,7 @@ Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture wi
   - `lookY` number: −1 (down) to 1 (up)
   - `headRotation` data: From Face Mesh
   - `blendshapes` data: From Face Mesh: eyes, brows and mouth
-  - `pose` data: From Pose's Landmarks: moves the arms of models whose arms LATCH knows (Live2D's Natori); for others, set their own arm parameters with Params
+  - `pose` data: From Pose's World Landmarks: moves the arms of models whose arms LATCH knows (Live2D's Natori); for others, set their own arm parameters with Params
   - `params` data: Any of its parameters by id, e.g. { "ParamCheek": 1 } (the Parameters output lists them)
 - Outputs:
   - `texture` texture: The character on a transparent background
