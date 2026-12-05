@@ -15,11 +15,15 @@ import { collectedLifecycles } from '@/engine/nodeState'
 import { flowSnippets } from '@/data/flow-snippets'
 
 /** Nodes that run for real. */
-const LOGIC = new Set(['object-get', 'smooth', 'expression', 'remap', 'edge', 'toggle', 'tween-to-target', 'spring', 'monitor'])
+const LOGIC = new Set(['object-get', 'object-set', 'smooth', 'expression', 'remap', 'edge', 'toggle', 'tween-to-target', 'spring', 'lfo', 'monitor'])
 
 let clock = 0
 let heard: Record<string, number> = {}
 let pitch = 0
+/** Lip Sync's Open, from the mic. */
+let mouth = 0
+/** Frames on which a Live2D node's Play input was high. */
+let plays = 0
 let seen: Record<string, Record<string, unknown>> = {}
 let engine: ExecutionEngine
 let nodes: Node[]
@@ -40,6 +44,12 @@ function load(id: string) {
   for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, LOGIC.has(type) ? fn : record())
   engine.registerExecutor('audio-input', record(() => [['audio', { fake: 'mic' }]]))
   engine.registerExecutor('pitch-detect', record(() => [['frequency', pitch]]))
+  engine.registerExecutor('lip-sync', record(() => [['open', mouth]]))
+  engine.registerExecutor('live2d', (ctx) => {
+    seen[ctx.nodeId] = Object.fromEntries(ctx.inputs)
+    if (ctx.inputs.get('play')) plays++
+    return new Map()
+  })
   engine.registerExecutor('mediapipe-audio', record(() => {
     const top = Object.entries(heard).sort((a, b) => b[1] - a[1])[0]
     return [['scores', { ...heard }], ['category', top?.[0] ?? ''], ['confidence', top?.[1] ?? 0]]
@@ -60,6 +70,8 @@ const input = (type: string, port: string, nth = 0) => seen[byType(type, nth)]?.
 beforeEach(() => {
   heard = {}
   pitch = 0
+  mouth = 0
+  plays = 0
   seen = {}
 })
 
@@ -152,5 +164,48 @@ describe('listening examples', () => {
     await run(2)
     expect(input('text-3d', 'text')).toBe('Dog')
     expect(input('transform-3d', 'scaleX')).toBeGreaterThan(1.3)
+  })
+
+  it('Hiyori Hears You: a clap plays her motion once, music sways her head, a laugh makes her laugh along', async () => {
+    load('live2d-hears-you')
+    const params = () => seen[byType('live2d')].params as Record<string, number>
+    await run(1)
+    expect(plays).toBe(0)
+    expect(Math.abs(params().ParamAngleZ)).toBeLessThan(0.5)
+    expect(params().ParamMouthForm).toBeLessThan(0.05)
+
+    heard = { Clapping: 0.6 }
+    await run(0.5)
+    expect(plays).toBe(1)
+    heard = {}
+    await run(0.5)
+    heard = { Clapping: 0.6 }
+    await run(0.5)
+    expect(plays).toBe(2)
+
+    heard = { Music: 0.8 }
+    let lo = 0
+    let hi = 0
+    for (let i = 0; i < 240; i++) {
+      await run(1 / 60)
+      lo = Math.min(lo, params().ParamAngleZ)
+      hi = Math.max(hi, params().ParamAngleZ)
+    }
+    expect(hi).toBeGreaterThan(10)
+    expect(lo).toBeLessThan(-10)
+    expect(params().ParamMouthForm).toBeLessThan(0.05)
+
+    heard = { Laughter: 0.6 }
+    mouth = 0.7
+    await run(1.5)
+    expect(params().ParamMouthForm).toBeGreaterThan(0.9)
+    expect(params().ParamEyeLSmile).toBeGreaterThan(0.9)
+    expect(params().ParamEyeRSmile).toBeGreaterThan(0.9)
+    expect(input('live2d', 'mouth')).toBeGreaterThan(0.6)
+
+    heard = { Speech: 0.9 } // talking isn't laughing: her mouth stays shut
+    await run(2)
+    expect(input('live2d', 'mouth')).toBeLessThan(0.05)
+    expect(params().ParamMouthForm).toBeLessThan(0.05)
   })
 })

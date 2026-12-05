@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 398 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 399 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1164,7 +1164,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Subflows** (`subflows`): `copy-index`, `replicator`, `subflow`, `subflow-input`, `subflow-output`
 - **String** (`string`): `string-case`, `string-concat`, `string-contains`, `string-length`, `string-match`, `string-pad`, `string-replace`, `string-slice`, `string-split`, `string-starts-ends`, `string-template`, `string-trim`
 - **Messaging** (`messaging`): `receive`, `send`
-- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `character-chat`, `lip-sync`, `look-at`, `reach`, `speech-actions`
+- **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `character-chat`, `lip-sync`, `live2d`, `look-at`, `reach`, `speech-actions`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
 - **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
 - **Projection Mapping** (`projection`): `corner-pin`, `edge-blend`, `mesh-warp`
@@ -4950,7 +4950,7 @@ Shrinks its source to a 64 × 64 summary on the GPU and reads it back without ho
 
 ### `blend` (Blend)
 
-Combines two texture inputs into a single output using a selectable blend mode and a mix slider: normal (a crossfade), add, multiply, screen, overlay, difference, subtract, lighten, darken, soft and hard light, colour dodge and burn. This is the standard way to layer visuals together; to switch between sources instead, use Select.
+Combines two texture inputs into a single output using a selectable blend mode and a mix slider: normal (a crossfade), add, multiply, screen, overlay, difference, subtract, lighten, darken, soft and hard light, colour dodge and burn, and over, which lays B on top of A wherever B is opaque (a Live2D character, a cut-out or a 3D render with a transparent background over a backdrop). This is the standard way to layer visuals together; to switch between sources instead, use Select.
 
 - Inputs:
   - `a` texture
@@ -4960,7 +4960,7 @@ Combines two texture inputs into a single output using a selectable blend mode a
   - `texture` texture
 - Controls:
   - `mix` (slider; default `0.5`; 0 to 1)
-  - `mode` (select; default `normal`; one of `normal`, `add`, `multiply`, `screen`, `overlay`, `difference`, `subtract`, `lighten`, `darken`, `soft-light`, `hard-light`, `color-dodge`, `color-burn`)
+  - `mode` (select; default `normal`; one of `normal`, `add`, `multiply`, `screen`, `overlay`, `difference`, `subtract`, `lighten`, `darken`, `soft-light`, `hard-light`, `color-dodge`, `color-burn`, `over`)
 - Tips:
   - Animate the mix value with an LFO to crossfade between two sources rhythmically.
   - Add mode is useful for combining bright elements on dark backgrounds without washing out the image.
@@ -9710,6 +9710,52 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
   - Open and Vowel are outputs: light a mouth LED or drive a shader with them.
   - Works with Alive: its face keeps the mood while Lip Sync moves the mouth. Between words Lip Sync lets go of the mouth, so a Face → Avatar or the Avatar's Expression shows.
   - Text to Speech's system voice can't be heard by the page: wire the text it says into Text, and its Spoken and Speaking, and the mouth shapes each word as the voice reaches it.
+
+### `live2d` (Live2D)
+
+Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face; Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
+
+- Inputs:
+  - `url` string: A .model3.json (its files beside it) or a .zip; overrides the file and the URL control
+  - `expression` string: One of its expressions, by name (the Expressions output lists them); empty or neutral clears it
+  - `amount` number: Below 0.1 the expression is cleared (Speech Actions sends one with each mood)
+  - `motion` string: A motion, or a group to play any of (the Motions output lists them)
+  - `play` trigger: Plays Motion once
+  - `mouth` number: How open, 0–1: Lip Sync's Open
+  - `lookX` number: Where it looks, −1 (left) to 1 (right)
+  - `lookY` number: −1 (down) to 1 (up)
+  - `headRotation` data: From Face Mesh
+  - `blendshapes` data: From Face Mesh: eyes, brows and mouth
+  - `params` data: Any of its parameters by id, e.g. { "ParamCheek": 1 } (the Parameters output lists them)
+- Outputs:
+  - `texture` texture: The character on a transparent background
+  - `ready` boolean
+  - `status` string: Its name and what it has, Loading…, or what went wrong
+  - `expressions` array: Its expressions, by name: for Speech Actions
+  - `motions` array: Its motions, by name: for Speech Actions
+  - `parameters` array: Its parameter ids, for Params
+- Controls:
+  - `file` (asset-picker; default —): A .zip of the model folder Cubism exports (with its .model3.json)
+  - `url` (text; default `""`): A model on the web: its .model3.json, or a .zip
+  - `expression` (text; default `""`)
+  - `amount` (slider; default `1`; 0 to 1)
+  - `motion` (text; default `""`)
+  - `idle` (toggle; default `true`): Plays its Idle motions when nothing else is playing
+  - `blink` (toggle; default `true`): Blinks by itself (off while Blendshapes move the eyes)
+  - `breath` (toggle; default `true`)
+  - `mirror` (toggle; default `true`): Move like your reflection: turn off if it turns and winks the other way
+  - `smoothing` (slider; default `0.5`; 0 to 0.95)
+  - `zoom` (slider; default `1`; 0.25 to 4)
+  - `x` (slider; default `0`; -1 to 1): Moves it sideways (1 is half the frame at Zoom 1); Zoom keeps the same part in the middle
+  - `y` (slider; default `0`; -1 to 1): Moves it up and down: about −0.7 frames the face of a full-length model
+  - `width` (number; default `1280`; 128 to 4096): Match the background it goes over
+  - `height` (number; default `720`; 128 to 4096)
+- Tips:
+  - Live2D's free sample models (Hiyori, Mao, Natori and others) come with the Cubism SDK for Web; their licence is Live2D's Free Material License, so check it before using one in public. The Face Puppet example loads Hiyori from Live2D's GitHub.
+  - Wire Expressions and Motions into Speech Actions, so a language model uses only what this character can do.
+  - Params moves anything the model has, by the ids the Parameters output lists: { "ParamCheek": 1 } blushes on most models.
+  - Models made from Live2D's template share parameter ids (ParamAngleX, ParamEyeLOpen, ParamMouthOpenY…), which is how tracking finds them; a model with its own ids moves only through Params.
+  - It draws at Width × Height (1280 × 720, as the generators) into its own WebGL canvas: give it the size of the background it goes over, or it is stretched to fit, and lower both on a slow machine.
 
 ### `look-at` (Look At)
 

@@ -1,0 +1,10 @@
+// Vite compiles TypeScript with the nearest tsconfig's settings. The Framework is written for
+// upstream's (class fields assigned in the constructor, not defined before it, as with target ES6):
+// LATCH's ES2022 default would reset fields a subclass declares after its base constructor ran.
+// Type checking is LATCH's root tsconfig; these files carry `// @ts-nocheck` (see README.md).
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": false
+  }
+}

@@ -682,6 +682,12 @@ void main() {
     else if (u_mode == 11) c = min(x / max(1.0 - y, 0.0001), 1.0);     // colour dodge
     else c = 1.0 - min((1.0 - x) / max(y, 0.0001), 1.0);               // colour burn
     result = vec4(mix(x, c, u_mix), a.a);
+  } else if (u_mode == 13) {
+    // Over: B on top of A where B is opaque (a character or a cut-out on a background); Mix is B's
+    // opacity. Straight alpha, as Three uploads canvases and images.
+    float t = b.a * u_mix;
+    float outA = t + a.a * (1.0 - t);
+    result = vec4((b.rgb * t + a.rgb * a.a * (1.0 - t)) / max(outA, 0.0001), outA);
   } else {
     result = mix(a, b, u_mix);
   }

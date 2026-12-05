@@ -22,12 +22,12 @@ const definition: NodeDefinition = {
     { id: 'mix', type: 'slider', label: 'Mix', default: 0.5, props: { min: 0, max: 1, step: 0.01 } },
     {
       id: 'mode', type: 'select', label: 'Mode', default: 'normal',
-      props: { options: ['normal', 'add', 'multiply', 'screen', 'overlay', 'difference', 'subtract', 'lighten', 'darken', 'soft-light', 'hard-light', 'color-dodge', 'color-burn'] },
+      props: { options: ['normal', 'add', 'multiply', 'screen', 'overlay', 'difference', 'subtract', 'lighten', 'darken', 'soft-light', 'hard-light', 'color-dodge', 'color-burn', 'over'] },
     },
   ],
-  tags: ['blend', 'mix', 'composite', 'layer', 'crossfade', 'merge', 'add', 'multiply', 'screen', 'overlay', 'difference', 'subtract', 'lighten', 'darken', 'soft light', 'hard light', 'dodge', 'burn', 'composite top', 'jit.op'],
+  tags: ['blend', 'mix', 'composite', 'layer', 'crossfade', 'merge', 'add', 'multiply', 'screen', 'overlay', 'difference', 'subtract', 'lighten', 'darken', 'soft light', 'hard light', 'dodge', 'burn', 'over', 'alpha', 'transparent', 'composite top', 'jit.op'],
   info: {
-    overview: 'Combines two texture inputs into a single output using a selectable blend mode and a mix slider: normal (a crossfade), add, multiply, screen, overlay, difference, subtract, lighten, darken, soft and hard light, colour dodge and burn. This is the standard way to layer visuals together; to switch between sources instead, use Select.',
+    overview: 'Combines two texture inputs into a single output using a selectable blend mode and a mix slider: normal (a crossfade), add, multiply, screen, overlay, difference, subtract, lighten, darken, soft and hard light, colour dodge and burn, and over, which lays B on top of A wherever B is opaque (a Live2D character, a cut-out or a 3D render with a transparent background over a backdrop). This is the standard way to layer visuals together; to switch between sources instead, use Select.',
     tips: [
       'Animate the mix value with an LFO to crossfade between two sources rhythmically.',
       'Add mode is useful for combining bright elements on dark backgrounds without washing out the image.',
@@ -62,6 +62,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     'hard-light': 10,
     'color-dodge': 11,
     'color-burn': 12,
+    over: 13,
   }
   const mode = modeMap[modeStr] ?? 0
 
