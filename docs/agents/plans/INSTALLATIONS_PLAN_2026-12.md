@@ -161,8 +161,13 @@ on a CLASP release that ships `clasp-router`; the maintainer decides.
     - It renders to its own WebGL canvas, handed on as a texture (1280 × 720 by default, as the
       generators). Face Mesh, Lip Sync, Bellows Speak, Speech Actions and Params drive it. Blend
       gained an `over` mode to put it on a background.
-    - Three examples load Live2D's Hiyori sample from GitHub: Live2D Face Puppet, Hiyori Talks,
-      Hiyori Hears You.
+    - Three examples load Live2D's Natori sample from GitHub (Hiyori until the maintainer asked for
+      an older character, before release): Live2D Face Puppet, Natori Talks, Natori Hears You.
+      Pose's World Landmarks move the arms of known rigs (`ARM_RIGS`; Natori's set A).
+  - **Shipped in 1.14.0** (2026-12-05). The arm fix is 1.14.1 (`AUDIT_2026-12-05_1.14.0-release.md`).
+  - **Not built: DMX In** (item 2 above, "if cheap"). Dropped from 1.12.0 without a note; see the
+    audit. The maintainer's "desktop having dmx the other way" was taken as Art-Net/sACN through
+    the bundled CLASP (decision 35), which he set aside.
 - **The rest of `NEXT_STEPS_2026-12-04.md` "After 1.11.0":**
   - Depth to 3D, then Splats;
   - W6 (tests, lint warnings, TypeScript 7);
