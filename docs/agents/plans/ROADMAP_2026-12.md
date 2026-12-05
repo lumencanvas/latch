@@ -19,6 +19,12 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-05):** 1.12.0 (desktop updates, DMX Out + DMX Fixture) and 1.13.0 (kiosk mode,
+> remembered devices, the soak test, the Projection Mapping category) shipped on the maintainer's
+> "ship it". 1.14.0 bundled CLASP is set aside ("don't worry about clasp bundling for the moment";
+> spike in `plans/CLASP_BUNDLE_SPIKE_2026-12-04.md`). Next: the Live2D avatar, with Cubism Core
+> self-hosted (his word: "its fine if we host that live2d file"), then "After 1.11.0".
+>
 > **Status (2026-12-04, night):** 1.11.0 shipped on web and desktop (the first desktop release since
 > 1.5.0). Decisions 32–39 taken; order in `INSTALLATIONS_PLAN_2026-12.md`. 1.12.0 (desktop updates,
 > DMX Out + DMX Fixture, Character Chat items) is built, reviewed and fixed on local `release-1.12.0`,
