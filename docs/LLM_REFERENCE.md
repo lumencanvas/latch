@@ -7040,7 +7040,7 @@ Turns words into data you can wire: a local LLM answers with one JSON object of 
 
 ### `mediapipe-audio` (Audio Classifier)
 
-Classifies audio input using the MediaPipe YamNet model, identifying sounds like speech, music, and environmental noise. Outputs the top category, confidence score, and convenience booleans for speech and music detection.
+Classifies audio input using the MediaPipe YamNet model, identifying sounds like speech, music, and environmental noise (521 kinds). Outputs the top category, confidence score, and convenience booleans for speech and music detection. All Categories lists the top few (Max Results, above Min Score); Scores holds every kind by name, so a sound can be listened for even when it is not the loudest.
 
 - Inputs:
   - `audio` audio
@@ -7048,6 +7048,7 @@ Classifies audio input using the MediaPipe YamNet model, identifying sounds like
   - `category` string
   - `confidence` number
   - `categories` data
+  - `scores` data
   - `isSpeech` boolean
   - `isMusic` boolean
   - `detected` boolean
@@ -7060,6 +7061,7 @@ Classifies audio input using the MediaPipe YamNet model, identifying sounds like
 - Tips:
   - Raise the min score threshold to filter out low-confidence classifications.
   - Use the isSpeech output to trigger speech recognition only when someone is actually talking.
+  - Listen for one sound: wire Scores into Object Get with its name as the path ("Clapping", "Whistling", "Finger snapping", "Singing", "Laughter") and set Default to 0. The score goes from 0 to 1; Edge turns it into a trigger.
 
 ### `mediapipe-face` (Face Mesh)
 

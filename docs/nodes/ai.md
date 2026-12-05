@@ -24,13 +24,14 @@ Classify audio using MediaPipe YamNet model
 
 ### Info
 
-Classifies audio input using the MediaPipe YamNet model, identifying sounds like speech, music, and environmental noise. Outputs the top category, confidence score, and convenience booleans for speech and music detection.
+Classifies audio input using the MediaPipe YamNet model, identifying sounds like speech, music, and environmental noise (521 kinds). Outputs the top category, confidence score, and convenience booleans for speech and music detection. All Categories lists the top few (Max Results, above Min Score); Scores holds every kind by name, so a sound can be listened for even when it is not the loudest.
 
 **Tips:**
 - Raise the min score threshold to filter out low-confidence classifications.
 - Use the isSpeech output to trigger speech recognition only when someone is actually talking.
+- Listen for one sound: wire Scores into Object Get with its name as the path ("Clapping", "Whistling", "Finger snapping", "Singing", "Laughter") and set Default to 0. The score goes from 0 to 1; Edge turns it into a trigger.
 
-**Works well with:** [Audio Input](./inputs.md#audio-input), [Speech to Text](#speech-to-text), [Gate](./logic.md#gate), [Monitor](./debug.md#monitor)
+**Works well with:** [Audio Input](./inputs.md#audio-input), [Object Get](./data.md#object-get), [Edge](./logic.md#edge), [Smooth](./math.md#smooth), [Speech to Text](#speech-to-text), [Monitor](./debug.md#monitor)
 
 | Property | Value |
 |----------|-------|
@@ -53,6 +54,7 @@ Classifies audio input using the MediaPipe YamNet model, identifying sounds like
 | `category` | `string` | Category |
 | `confidence` | `number` | Confidence |
 | `categories` | `data` | All Categories |
+| `scores` | `data` | Scores |
 | `isSpeech` | `boolean` | Is Speech |
 | `isMusic` | `boolean` | Is Music |
 | `detected` | `boolean` | Detected |

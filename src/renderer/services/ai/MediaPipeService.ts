@@ -563,8 +563,10 @@ class MediaPipeServiceImpl {
         baseOptions: {
           modelAssetPath: `${this.MODEL_BASE}/audio_classifier/yamnet/float32/latest/yamnet.tflite`,
         },
-        maxResults: 5,
-        scoreThreshold: 0.3,
+        // Every class's score (YAMNet has 521): each Audio Classifier node keeps its own top few
+        // (its Max Results and Min Score), and its Scores output reads any class by name.
+        maxResults: -1,
+        scoreThreshold: 0,
       })
 
     } finally {
