@@ -19,6 +19,11 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-05, night):** 1.14.0 shipped (598a3eb9, tag v1.14.0) and was audited after
+> release (`AUDIT_2026-12-05_1.14.0-release.md`). On local `post-1.14.0`: Natori's arms fixed
+> (cc807a35) and **5.9 Depth to 3D** (`depth-mesh-3d`, two examples). Release (1.15.0, or 1.14.1
+> from cc807a35 alone) waits on the maintainer's word. Next: 5.10 Gaussian Splats (Spark).
+>
 > **Status (2026-12-05, later):** on local `release-1.14.0` (from main after 1.13.0): lazy
 > libraries say why they didn't load and retry (the stale-tab Spark Fountain report); the Audio
 > Classifier's Scores output; MediaPipe nodes draw every declared port; five listening examples;

@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 399 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 400 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -7880,6 +7880,39 @@ Generates a cylinder mesh with independent top and bottom radii. Setting one rad
   - Set Radius Top to 0 to create a cone.
   - Increase the segment count for smoother silhouettes when the cylinder is large on screen.
   - Combine with Transform 3D to lay the cylinder on its side for log or pipe shapes.
+
+### `depth-mesh-3d` (Depth to 3D)
+
+Turns a depth map into 3D: wire Depth Estimation's Depth Data into Depth, and the picture it looked at into Color. Point Cloud unprojects every pixel through a camera, so the photo comes out with its own perspective, coloured pixel by pixel (a live camera keeps colouring it while the depth updates at the model's pace). Relief makes a closed solid in millimetres, nearer things standing up from a base, ready for a slicer: press Export for an STL (the point cloud exports as PLY). Out comes an object for Scene 3D.
+
+- Inputs:
+  - `depth` data: Depth Estimation's Depth Data (nearer is brighter)
+  - `color` texture: The picture the depth came from: paints the points or the relief
+  - `size` number: Overrides the Size control
+- Outputs:
+  - `object` object3d
+  - `count` number: Points, or the relief’s triangles
+  - `status` string
+- Controls:
+  - `mode` (select; default `cloud`; one of `cloud` (Point Cloud), `relief` (Relief (to print)))
+  - `size` (number; default `2`; 0.01 to 1000): About how wide it is in the scene
+  - `cut` (slider; default `0.15`; 0 to 0.95): Leaves out what is farther than this (0 keeps everything)
+  - `detail` (number; default `2`; 1 to 8; used when mode = cloud): A point for every Nth pixel: 1 is the most points
+  - `depth` (slider; default `1`; 0.05 to 5; used when mode = cloud): How deep the cloud is, for its distance from the camera
+  - `fov` (slider; default `60`; 10 to 150; used when mode = cloud): The camera's, in degrees: wider spreads the far points out
+  - `pointSize` (slider; default `0.02`; 0.001 to 0.3; used when mode = cloud)
+  - `printWidth` (number; default `60`; 1 to 1000; used when mode = relief)
+  - `reliefHeight` (number; default `4`; 0.1 to 200; used when mode = relief): The nearest point, from the bed
+  - `base` (number; default `0.6`; 0 to 50; used when mode = relief): The farthest kept point, from the bed
+  - `smooth` (number; default `0.5`; 0 to 10; used when mode = relief)
+  - `cells` (number; default `160`; 8 to 400; used when mode = relief): Cells across: more is finer and slower
+  - `invert` (toggle; default `false`; used when mode = relief): Far things stand up instead (a mould)
+  - `colorHex` (color; default `#9ad7ff`): Without a Color picture
+- Tips:
+  - Cut Background drops the far wall behind a person; raise it until only they are left.
+  - Depth Estimation guesses relative depth, not distances: set Depth to taste.
+  - For a print, a still photo through Image Loader gives a steadier relief than a live camera.
+  - Relief Height is the nearest point and Base the farthest kept one, both from the bed.
 
 ### `directional-light-3d` (Directional Light)
 

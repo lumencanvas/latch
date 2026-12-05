@@ -1,7 +1,16 @@
 # Changelog
 
-## 1.14.1 (unreleased)
+## 1.15.0 (unreleased)
 
+- **Depth to 3D** (3D): a depth map as a point cloud, or as a solid you can 3D print. Wire Depth
+  Estimation's Depth Data into Depth and the picture it looked at into Color. Point Cloud puts
+  every pixel where a camera would have seen it, in its own colour, so a photo or a webcam comes
+  out with its own perspective; Cut Background drops the wall behind you. Relief makes a closed
+  solid in millimetres, nearer things standing up from a base. Export saves the relief as STL, for
+  a slicer, and the cloud as PLY. It runs on `@hackbuild/depth-mesh`, a 57 KB core that loads with
+  the first Depth to 3D node.
+- Two examples: **3D Photo Booth** (you from the webcam, as a cloud of points swaying so you can
+  see round it) and **Print Your Face** (from the webcam to an STL).
 - **Natori's arms follow yours in Live2D Face Puppet.** His left arm moved a drawing of the arm
   that only one of his idle motions shows, so it stayed still; both arms now move the ones he is
   drawn with, and while you're tracked his motions don't swap them for others. The arms read
