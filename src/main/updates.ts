@@ -78,6 +78,10 @@ interface Deps {
 let state: UpdateState | null = null
 let release: Release | null = null
 let macUpdater: 'off' | 'checking' | 'ready' | 'failed' = 'off'
+/** The version the macOS updater downloaded: what a restart installs, whatever is published since. */
+let downloaded: string | null = null
+/** The version GitHub had when the updater was last asked: the download's, if its name says none. */
+let asked: string | null = null
 
 async function fetchLatestRelease(): Promise<unknown> {
   const res = await net.fetch(LATEST_API, { headers: { Accept: 'application/vnd.github+json' } })
@@ -88,9 +92,10 @@ async function fetchLatestRelease(): Promise<unknown> {
 /** The state shown to the renderer: a newer version only once its button can do something. */
 function visible(platform: NodeJS.Platform): UpdateState {
   const current = app.getVersion()
+  if (platform === 'darwin' && macUpdater === 'ready' && downloaded) return { current, latest: downloaded, ready: true }
   if (!release || !isNewer(release.version, current)) return { current, latest: null, ready: false }
   if (platform === 'darwin' && macUpdater === 'checking') return { current, latest: null, ready: false }
-  return { current, latest: release.version, ready: platform === 'darwin' && macUpdater === 'ready' }
+  return { current, latest: release.version, ready: false }
 }
 
 /** Start checking. Packaged builds only; returns the state getter for tests. */
@@ -111,7 +116,10 @@ export function startUpdates(deps: Deps): () => UpdateState {
   if (platform === 'darwin') {
     try {
       autoUpdater.setFeedURL({ url: macFeedUrl(app.getVersion()) })
-      autoUpdater.on('update-downloaded', () => {
+      autoUpdater.on('update-downloaded', (_event: unknown, _notes: unknown, name: unknown) => {
+        // update.electronjs.org names it by its tag ("v1.12.0").
+        const m = typeof name === 'string' ? SEMVER.exec(name.trim()) : null
+        downloaded = m ? `${m[1]}.${m[2]}.${m[3]}` : asked
         macUpdater = 'ready'
         publish()
       })
@@ -139,8 +147,12 @@ export function startUpdates(deps: Deps): () => UpdateState {
     } catch (e) {
       console.warn('[updates] checking GitHub:', e instanceof Error ? e.message : e)
     }
+    // A check that failed before (the feed hadn't the release yet, a network error) is tried again:
+    // an installation left running for weeks should still update itself.
+    if (platform === 'darwin' && macUpdater === 'failed') macUpdater = 'checking'
     if (platform === 'darwin' && macUpdater === 'checking' && release && isNewer(release.version, app.getVersion())) {
       try {
+        asked = release.version
         autoUpdater.checkForUpdates()
       } catch (e) {
         console.warn('[updates] macOS updater:', e)
@@ -174,5 +186,7 @@ export function registerUpdatesIpc(platform: NodeJS.Platform = process.platform)
 export function resetUpdatesForTest(): void {
   state = null
   release = null
+  downloaded = null
+  asked = null
   macUpdater = 'off'
 }

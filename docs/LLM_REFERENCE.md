@@ -1729,7 +1729,7 @@ Needs a serial device (USB) and the desktop app or a browser with Web Serial. Al
   - `interface` (select; default `enttec-pro`; one of `enttec-pro` (ENTTEC DMX USB Pro (and compatible)), `dmxking-a` (DMXKing ultraDMX Pro, port A), `dmxking-b` (DMXKing ultraDMX Pro, port B), `open-dmx` (ENTTEC Open DMX (FTDI)))
   - `address` (number; default `1`; 1 to 512)
   - `range` (select; default `255`; one of `255` (0–255), `1` (0–1))
-  - `rate` (number; default `40`; 1 to 44)
+  - `rate` (number; default `40`; 1 to 44): Up to 44; Open DMX sends at most 30
   - `blackoutOnStop` (toggle; default `true`)
 - Tips:
   - Wire DMX Fixture nodes in a chain (Universe to Universe) into Channels to light several fixtures by colour and dimmer instead of channel numbers.

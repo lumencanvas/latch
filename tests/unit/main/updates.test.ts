@@ -40,15 +40,24 @@ function start(platform: NodeJS.Platform, latest: unknown) {
   const sent: unknown[] = []
   const wc = { isDestroyed: () => false, send: (_ch: string, s: unknown) => sent.push(s) }
   let check: () => void = () => {}
+  let daily: () => void = () => {}
+  let now = latest
   const get = startUpdates({
     target: () => wc as never,
     platform,
-    fetchLatest: async () => latest,
+    fetchLatest: async () => now,
     setTimeout: (fn) => { check = fn },
-    setInterval: () => 0,
+    setInterval: (fn) => { daily = fn },
   })
   registerUpdatesIpc(platform)
-  return { sent, get, check: async () => { check(); await new Promise((r) => setTimeout(r, 0)) } }
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+  return {
+    sent,
+    get,
+    check: async () => { check(); await tick() },
+    /** The daily check, after GitHub's latest became `next` (if given). */
+    daily: async (next?: unknown) => { if (next !== undefined) now = next; daily(); await tick() },
+  }
 }
 
 beforeEach(() => {
@@ -128,6 +137,26 @@ describe('macOS: downloads, then offers a restart', () => {
     await call('updates:install')
     expect(h.openExternal).toHaveBeenCalled()
     expect(h.updater.quitAndInstall).not.toHaveBeenCalled()
+  })
+
+  it('a failed check is tried again the next day (the feed lagged the release): a long-running install still updates', async () => {
+    const { check, daily, get } = start('darwin', release('v1.12.0'))
+    await check()
+    h.updater.emit('update-not-available')
+    expect(get()).toEqual({ current: '1.11.0', latest: '1.12.0', ready: false })
+    await daily()
+    expect(h.updater.checkForUpdates).toHaveBeenCalledTimes(2)
+    h.updater.emit('update-downloaded', {}, '', 'v1.12.0')
+    expect(get()).toEqual({ current: '1.11.0', latest: '1.12.0', ready: true })
+  })
+
+  it('names the version it downloaded, not one published since (a restart installs the download)', async () => {
+    const { check, daily, get } = start('darwin', release('v1.12.0'))
+    await check()
+    h.updater.emit('update-downloaded', {}, '', 'v1.12.0')
+    await daily(release('v1.13.0'))
+    expect(get()).toEqual({ current: '1.11.0', latest: '1.12.0', ready: true })
+    expect(h.updater.checkForUpdates).toHaveBeenCalledTimes(1)
   })
 
   it("doesn't ask the updater when GitHub has nothing newer", async () => {

@@ -165,7 +165,7 @@ Sends one DMX universe through a USB DMX interface: an ENTTEC DMX USB Pro or a c
 | `interface` | `select` | `enttec-pro` | `enttec-pro`, `dmxking-a`, `dmxking-b`, `open-dmx` | Interface |
 | `address` | `number` | `1` | 1 – 512, step 1 | Start address |
 | `range` | `select` | `255` | `255`, `1` | Levels |
-| `rate` | `number` | `40` | 1 – 44, step 1 | Frames per second |
+| `rate` | `number` | `40` | 1 – 44, step 1 | Frames per second: Up to 44; Open DMX sends at most 30 |
 | `blackoutOnStop` | `toggle` | `true` |  | Blackout on Stop |
 
 ---

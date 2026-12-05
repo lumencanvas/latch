@@ -30,7 +30,7 @@ import NotificationToasts from './components/layout/NotificationToasts.vue'
 import ControlBindMenu from './components/controls/ControlBindMenu.vue'
 import { usePersistence } from './composables/usePersistence'
 import { onAppChunkFailure } from './services/appUpdate'
-import { watchDesktopUpdates } from './services/desktopUpdates'
+import { watchDesktopUpdates, type UpdateWatch } from './services/desktopUpdates'
 import { useExecutionEngine } from './composables/useExecutionEngine'
 import { installAgentTools } from './services/agentTools'
 import { initializeNodeRegistry } from './registry'
@@ -73,7 +73,8 @@ async function reloadAfterSaving(): Promise<void> {
 }
 
 let stopWatchingUpdates: (() => void) | null = null
-let stopDesktopUpdates: (() => void) | null = null
+let desktopUpdates: UpdateWatch | null = null
+let stopWatchingPerform: (() => void) | null = null
 
 // Initialize execution engine at app level so controls are available to all components
 const executionEngine = useExecutionEngine()
@@ -141,17 +142,19 @@ onMounted(async () => {
     else uiStore.notify("Part of LATCH didn't load. Check your connection, then reload.", 'warning', 0, reload)
   })
 
-  // Desktop: a newer release. macOS restarts into it once downloaded (saving first); Windows and
-  // Linux open its page. Never by itself.
-  stopDesktopUpdates = watchDesktopUpdates((notice, press) => {
-    const run = notice.restarts
-      ? async () => {
-          await saveDirtyFlows().catch(() => false)
-          await press()
-        }
-      : press
-    uiStore.notify(notice.message, 'info', 0, { label: notice.label, run })
+  // Desktop: a newer release. macOS restarts into it once downloaded, only if saving worked;
+  // Windows and Linux open its page. Never by itself, and not over a performance (it waits).
+  desktopUpdates = watchDesktopUpdates((notice, run) => uiStore.notify(notice.message, 'info', 0, { label: notice.label, run }), {
+    busy: () => uiStore.performOutputId !== null,
+    save: saveDirtyFlows,
+    unsaved: () => uiStore.notify("Your changes couldn't be saved, so LATCH didn't restart. Save your flows, then try again.", 'warning', 0),
   })
+  stopWatchingPerform = watch(
+    () => uiStore.performOutputId,
+    (id) => {
+      if (id === null) desktopUpdates?.idle()
+    },
+  )
 
   // Wait for router to be ready before rendering route-dependent content
   await router.isReady()
@@ -180,7 +183,8 @@ onUnmounted(() => {
   breakpointMql?.removeEventListener('change', onBreakpointChange)
   window.removeEventListener('beforeunload', handleBeforeUnload)
   stopWatchingUpdates?.()
-  stopDesktopUpdates?.()
+  desktopUpdates?.stop()
+  stopWatchingPerform?.()
 })
 </script>
 

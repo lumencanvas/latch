@@ -22,10 +22,27 @@ type Port = WebSerialPort & { setSignals?(signals: { break?: boolean }): Promise
 
 /** The port each node chose this session (resourceKey → port), kept across Stop and Play. */
 const chosen = new Map<string, Port>()
-/** Ports still closing (Stop's blackout, then close): a reopen waits for these. */
-const closing = new Map<Port, Promise<void>>()
+
+/**
+ * Every open and close of a port runs in turn, so a Stop and Play while it is still opening (or
+ * still sending Stop's blackout) can't collide ("already open", "open in progress").
+ */
+const queues = new Map<Port, Promise<unknown>>()
+function onPort<T>(port: Port, job: () => Promise<T>): Promise<T> {
+  const run = (queues.get(port) ?? Promise.resolve()).catch(() => {}).then(job)
+  const tail = run.catch(() => {})
+  queues.set(port, tail)
+  void tail.then(() => {
+    if (queues.get(port) === tail) queues.delete(port)
+  })
+  return run
+}
 
 const RETRY_MS = 2000
+/** A frame (or Stop's blackout) that hasn't gone after this long means the interface is stuck. */
+const WRITE_TIMEOUT_MS = 1000
+/** Open DMX's frame takes ~23 ms on the wire; faster, the next break would cut the last bytes. */
+const OPEN_DMX_MAX_RATE = 30
 
 interface DmxState {
   port: Port | null
@@ -41,20 +58,45 @@ interface DmxState {
   awake: (() => void) | null
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+/** `p`, or a rejection after `ms`. */
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('the interface stopped answering')), ms)
+  })
+  return Promise.race([p, late]).finally(() => clearTimeout(timer))
+}
+
+/** A real clock for the break, which has to last real time. */
+const clock = performance.now.bind(performance)
+
+/**
+ * Hold the line in break for at least `us` microseconds. A spin, not a timer: a hidden page runs
+ * timers about once a second, and DMX's break is 88 µs at least, 1 s at most.
+ */
+function holdBreak(us = 200): void {
+  const until = clock() + us / 1000
+  while (clock() < until) {
+    /* spin */
+  }
+}
 
 /** One frame on the wire: Open DMX makes its own break first (the Pro widgets make theirs). */
 async function writeFrame(port: Port, writer: WritableStreamDefaultWriter<Uint8Array>, kind: DmxInterface, universe: Uint8Array): Promise<void> {
   if (kind === 'open-dmx') {
     if (!port.setSignals) throw new Error("This browser can't send a serial break, which Open DMX needs")
     await port.setSignals({ break: true })
-    await sleep(1)
+    holdBreak()
     await port.setSignals({ break: false })
   }
   await writer.write(frameFor(kind, universe))
 }
 
-/** Close the port: a blackout frame first when asked, then release and close. Never throws. */
+/**
+ * Close the port: Stop's blackout first when asked, flushed (`writer.close()` waits until it has
+ * gone; `port.close()` alone discards what is still queued), then close. A stuck interface is
+ * aborted after a second rather than holding the port forever. Never throws.
+ */
 function shut(st: DmxState, blackout: boolean): void {
   const { port, writer, kind } = st
   st.port = null
@@ -62,9 +104,14 @@ function shut(st: DmxState, blackout: boolean): void {
   st.awake?.()
   st.awake = null
   if (!port) return
-  const done = (async () => {
+  void onPort(port, async () => {
     if (writer) {
-      if (blackout) await writeFrame(port, writer, kind, new Uint8Array(CHANNELS)).catch(() => {})
+      try {
+        if (blackout) await within(writeFrame(port, writer, kind, new Uint8Array(CHANNELS)), WRITE_TIMEOUT_MS)
+        await within(writer.close(), WRITE_TIMEOUT_MS)
+      } catch {
+        await writer.abort().catch(() => {})
+      }
       try {
         writer.releaseLock()
       } catch {
@@ -72,10 +119,6 @@ function shut(st: DmxState, blackout: boolean): void {
       }
     }
     await port.close().catch(() => {})
-  })()
-  closing.set(port, done)
-  void done.finally(() => {
-    if (closing.get(port) === done) closing.delete(port)
   })
 }
 
@@ -100,26 +143,50 @@ function fresh(): DmxState {
   }
 }
 
+function serialApi(): WebSerial | undefined {
+  return typeof navigator !== 'undefined' ? (navigator as Navigator & { serial?: WebSerial }).serial : undefined
+}
+
+/**
+ * The same interface after it was unplugged and plugged back in: the browser may hand out a new
+ * port for it. Only a port this page was already allowed, with the same USB ids, and only when
+ * exactly one matches (two identical interfaces can't be told apart: choose again).
+ */
+async function replugged(port: Port): Promise<Port | null> {
+  const { usbVendorId: v, usbProductId: p } = port.getInfo()
+  if (v === undefined) return null
+  const same = ((await serialApi()?.getPorts().catch(() => [])) ?? []).filter((q) => {
+    const i = q.getInfo()
+    return q !== port && i.usbVendorId === v && i.usbProductId === p
+  }) as Port[]
+  return same.length === 1 ? same[0] : null
+}
+
 async function open(nodeId: string, st: DmxState, port: Port): Promise<void> {
   st.opening = true
   try {
-    await closing.get(port)
-    await port.open({ ...SERIAL_OPTIONS })
-    // Stopped, or another port chosen, while it opened: let it go again.
-    if (dmxState.get(nodeId) !== st || chosen.get(resourceKey(nodeId) ?? '') !== port || !port.writable) {
-      await port.close().catch(() => {})
-      return
-    }
-    st.port = port
-    st.writer = port.writable.getWriter()
-    st.error = null
-    st.last = -Infinity
+    await onPort(port, async () => {
+      await port.open({ ...SERIAL_OPTIONS })
+      // Stopped, or another port chosen, while it opened: let it go again.
+      if (dmxState.get(nodeId) !== st || chosen.get(resourceKey(nodeId) ?? '') !== port || !port.writable) {
+        await port.close().catch(() => {})
+        return
+      }
+      st.port = port
+      st.writer = port.writable.getWriter()
+      st.error = null
+      st.last = -Infinity
+    })
+    if (st.port !== port) return
     const release = await holdEngineAwake('DMX Out')
-    if (st.writer && dmxState.get(nodeId) === st) st.awake = release
+    if (st.port === port && dmxState.get(nodeId) === st) st.awake = release
     else release()
   } catch (e) {
     st.error = `Couldn't open the interface: ${e instanceof Error ? e.message : String(e)}`
     st.retryAt = performance.now() + RETRY_MS
+    const key = resourceKey(nodeId)
+    const again = key && chosen.get(key) === port ? await replugged(port) : null
+    if (again && key) chosen.set(key, again)
   } finally {
     st.opening = false
   }
@@ -148,7 +215,7 @@ const definition: NodeDefinition = {
     { id: 'interface', type: 'select', label: 'Interface', default: 'enttec-pro', props: { options: INTERFACES } },
     { id: 'address', type: 'number', label: 'Start address', default: 1, props: { min: 1, max: 512, step: 1 } },
     { id: 'range', type: 'select', label: 'Levels', default: '255', props: { options: [{ value: '255', label: '0–255' }, { value: '1', label: '0–1' }] } },
-    { id: 'rate', type: 'number', label: 'Frames per second', default: 40, props: { min: 1, max: 44, step: 1 } },
+    { id: 'rate', type: 'number', label: 'Frames per second', default: 40, props: { min: 1, max: 44, step: 1 }, description: 'Up to 44; Open DMX sends at most 30' },
     { id: 'blackoutOnStop', type: 'toggle', label: 'Blackout on Stop', default: true },
   ],
   ui: {
@@ -185,7 +252,7 @@ function executor(ctx: ExecutionContext): Map<string, unknown> {
     ? new Uint8Array(CHANNELS)
     : universeFrom(ctx.inputs.get('channels'), address(ctx.controls.get('address')), unit)
 
-  const serial = typeof navigator !== 'undefined' ? (navigator as Navigator & { serial?: WebSerial }).serial : undefined
+  const serial = serialApi()
   const key = resourceKey(ctx.nodeId)
   const port = key ? chosen.get(key) : undefined
   if (st.port && st.port !== port) shut(st, false) // another interface chosen
@@ -195,12 +262,15 @@ function executor(ctx: ExecutionContext): Map<string, unknown> {
   else if (!port) st.error = 'Choose the interface (Choose interface…)'
   else if (!st.port && !st.opening && now >= st.retryAt) void open(ctx.nodeId, st, port)
 
-  const rate = Math.max(1, Math.min(44, Number(ctx.controls.get('rate')) || 40))
-  if (st.port && st.writer && !st.busy && now - st.last >= 1000 / rate) {
+  const rate = Math.max(1, Math.min(st.kind === 'open-dmx' ? OPEN_DMX_MAX_RATE : 44, Number(ctx.controls.get('rate')) || 40))
+  const interval = 1000 / rate
+  if (st.port && st.writer && !st.busy && now - st.last >= interval) {
     st.busy = true
-    st.last = now
+    // The schedule moves on by the interval, not to now: frames at 60 Hz ticks then average the
+    // rate asked for (stepping to now sent every second tick, 30 fps, for any rate over 30).
+    st.last = st.last === -Infinity ? now : Math.max(st.last + interval, now - interval)
     const { port: p, writer } = st
-    void writeFrame(p, writer, st.kind, st.universe)
+    void within(writeFrame(p, writer, st.kind, st.universe), WRITE_TIMEOUT_MS)
       .catch((e) => {
         // Unplugged, or the device failed: close, and try again shortly.
         if (st.port !== p) return
@@ -224,7 +294,7 @@ export default defineNode({
   executor,
   actions: {
     choose: async (nodeId) => {
-      const serial = typeof navigator !== 'undefined' ? (navigator as Navigator & { serial?: WebSerial }).serial : undefined
+      const serial = serialApi()
       if (!serial) return 'This browser has no Web Serial: use Chrome or Edge, or the desktop app'
       const key = await resourceKeyAsync(nodeId)
       if (!key) return "Couldn't tell which flow this node is in"

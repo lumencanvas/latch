@@ -6,7 +6,7 @@ import { createExecutionContext } from '@/engine/context'
 import { press } from '@/engine/nodePresses'
 import { disposeChat } from '@/services/ai/chatRuns'
 import { resetNodeState } from '../../../../../tests/helpers/testNode'
-import spec, { characterLib } from './node'
+import spec, { characterLib, tooLong } from './node'
 import { cleanReply, systemPrompt, turnsToSend, DEFAULT_MAIN, type CardText } from './logic'
 
 /**
@@ -257,7 +257,35 @@ describe('Character Chat', () => {
     run({}, { url: '/huge.png' }, h)
     await flush()
     const out = run({}, { url: '/huge.png' }, h)
-    expect(out.get('_error')).toMatch(/21 MB, more than the 20 MB a card can be/)
+    expect(out.get('_error')).toMatch(/over 21 MB, more than the 20 MB a card can be/)
+  })
+
+  it('a card sent in pieces with no size (or a compressed one) is still stopped at 20 MB, and not read further', async () => {
+    let pulled = 0
+    const piece = new Uint8Array(1024 * 1024)
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled++
+        if (pulled > 200) c.close()
+        else c.enqueue(piece)
+      },
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(body))
+    const { h } = endpoint([])
+    run({}, { url: '/endless.png' }, h)
+    for (let i = 0; i < 6; i++) await flush()
+    const out = run({}, { url: '/endless.png' }, h)
+    expect(out.get('_error')).toMatch(/more than the 20 MB a card can be/)
+    expect(pulled).toBeLessThan(30) // it stopped reading
+  })
+
+  it('only "the input is too long" sends again with less history: a full disk or a rate limit does not', () => {
+    for (const e of ['The input is too large.', 'Prompt tokens exceed context window size', "This model's maximum context length is 8192 tokens", 'prompt is too long: 210000 tokens > 200000 maximum']) {
+      expect(tooLong(e), e).toBe(true)
+    }
+    for (const e of ['QuotaExceededError: Quota exceeded', 'Buffer size exceeds the max buffer size limit', 'You exceeded your current quota, please check your plan', 'Rate limit exceeded: exceeded call rate limit']) {
+      expect(tooLong(e), e).toBe(false)
+    }
   })
 
   it("a file that isn't a card says so", async () => {

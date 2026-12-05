@@ -78,9 +78,45 @@ export const MAX_CARD_BYTES = 20 * 1024 * 1024
 const MAX_SHORTEN = 3
 const MIN_HISTORY_CHARS = 500
 
-/** An engine's "the input doesn't fit" (Chrome's quota, WebLLM's context window, an endpoint's limit). */
+/**
+ * An engine's "the input doesn't fit": Chrome's "The input is too large", WebLLM's "Prompt tokens
+ * exceed context window size", an endpoint's "maximum context length" or "prompt is too long". Not
+ * any quota or "exceeded": a full disk, a GPU buffer limit or a rate limit isn't the conversation's
+ * length, and sending again with less history wouldn't help.
+ */
 export function tooLong(error: string): boolean {
-  return /quota|too (long|large|many tokens)|context (length|window|size)|maximum context|exceed/i.test(error)
+  return /input is too (large|long)|prompt is too long|too many tokens|context (length|window)|maximum context/i.test(error)
+}
+
+/** A response's body, read until it passes `max` bytes (then refused): whatever its headers say. */
+async function readCapped(res: Response, max: number, tooBig: (n: number) => Error): Promise<Uint8Array> {
+  const declared = Number(res.headers.get('content-length'))
+  if (declared > max) throw tooBig(declared)
+  if (!res.body) {
+    const all = new Uint8Array(await res.arrayBuffer())
+    if (all.length > max) throw tooBig(all.length)
+    return all
+  }
+  const reader = res.body.getReader()
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > max) {
+      await reader.cancel().catch(() => {})
+      throw tooBig(size)
+    }
+    parts.push(value)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const p of parts) {
+    out.set(p, at)
+    at += p.length
+  }
+  return out
 }
 
 const stopRun = (nodeId: string) => {
@@ -141,11 +177,8 @@ async function load(st: ChatNodeState, source: string, user: string): Promise<vo
     if (!url) throw new Error("the file isn't in this browser's library")
     const res = await fetch(url)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const tooBig = (n: number) => new Error(`it is ${(n / 1048576).toFixed(0)} MB, more than the ${MAX_CARD_BYTES / 1048576} MB a card can be`)
-    const declared = Number(res.headers.get('content-length'))
-    if (declared > MAX_CARD_BYTES) throw tooBig(declared)
-    const bytes = new Uint8Array(await res.arrayBuffer())
-    if (bytes.length > MAX_CARD_BYTES) throw tooBig(bytes.length)
+    const tooBig = (n: number) => new Error(`it is over ${Math.floor(n / 1048576)} MB, more than the ${MAX_CARD_BYTES / 1048576} MB a card can be`)
+    const bytes = await readCapped(res, MAX_CARD_BYTES, tooBig)
     if (gen !== st.gen) return
     const card = lib.core.upgrade(lib.core.read(bytes).card)
     const data = card.data as unknown as Record<string, unknown>

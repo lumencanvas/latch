@@ -26,7 +26,7 @@ describe('desktop update notice', () => {
     const { api, push } = fakeApi({ current: '1.11.0', latest: '1.12.0', ready: false })
     const shown: string[] = []
     let press: (() => Promise<void>) | null = null
-    const stop = watchDesktopUpdates((n, p) => { shown.push(n.label); press = p }, api)
+    const { stop } = watchDesktopUpdates((n, p) => { shown.push(n.label); press = p }, { api })
     await flush()
     push({ current: '1.11.0', latest: '1.12.0', ready: false }) // the daily check again
     push({ current: '1.11.0', latest: '1.12.0', ready: true })
@@ -40,7 +40,39 @@ describe('desktop update notice', () => {
 
   it('does nothing on the web', () => {
     const show = vi.fn()
-    watchDesktopUpdates(show, undefined)
+    watchDesktopUpdates(show)
     expect(show).not.toHaveBeenCalled()
+  })
+
+  it("doesn't restart when saving fails (the quit would lose the changes), and says so", async () => {
+    const { api } = fakeApi({ current: '1.11.0', latest: '1.12.0', ready: true })
+    const unsaved = vi.fn()
+    let saved = false
+    let press: (() => Promise<void>) | null = null
+    watchDesktopUpdates((_n, p) => { press = p }, { api, save: async () => saved, unsaved })
+    await flush()
+    await press!()
+    expect(api.install).not.toHaveBeenCalled()
+    expect(unsaved).toHaveBeenCalledTimes(1)
+    saved = true
+    await press!()
+    expect(api.install).toHaveBeenCalledTimes(1)
+  })
+
+  it('a notice that arrives during a performance waits until it ends; only the newest', async () => {
+    const { api, push } = fakeApi({ current: '1.11.0', latest: '1.12.0', ready: false })
+    const shown: string[] = []
+    let performing = true
+    const watch = watchDesktopUpdates((n) => shown.push(n.label), { api, busy: () => performing })
+    await flush()
+    push({ current: '1.11.0', latest: '1.12.0', ready: true })
+    expect(shown).toEqual([])
+    watch.idle()
+    expect(shown).toEqual([])
+    performing = false
+    watch.idle()
+    expect(shown).toEqual(['Restart'])
+    watch.idle()
+    expect(shown).toEqual(['Restart'])
   })
 })

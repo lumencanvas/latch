@@ -37,27 +37,62 @@ function desktop(): DesktopUpdates | undefined {
   return (window as unknown as { electronAPI?: { updates?: DesktopUpdates } }).electronAPI?.updates
 }
 
+export interface UpdateWatch {
+  stop(): void
+  /** Call when `busy` turns false: a notice held back meanwhile is shown now. */
+  idle(): void
+}
+
+export interface WatchOptions {
+  /** Main's update API; the desktop app's own by default (none on the web). */
+  api?: DesktopUpdates
+  /** A performance is on screen: notices wait for `idle()`, and only the newest is kept. */
+  busy?: () => boolean
+  /** Saves before a restart. The restart happens only when it says everything was saved. */
+  save?: () => Promise<boolean>
+  /** Saving failed, so it didn't restart. */
+  unsaved?: () => void
+}
+
 /**
  * Call `show` once for each new notice (a newer version, then the same one downloaded), with the
- * function its button runs. Returns a function that stops watching. Does nothing on the web.
+ * function its button runs. Does nothing on the web.
  */
-export function watchDesktopUpdates(
-  show: (notice: UpdateNotice, press: () => Promise<void>) => void,
-  api: DesktopUpdates | undefined = desktop(),
-): () => void {
-  if (!api) return () => {}
+export function watchDesktopUpdates(show: (notice: UpdateNotice, press: () => Promise<void>) => void, options: WatchOptions = {}): UpdateWatch {
+  const api = options.api ?? desktop()
+  if (!api) return { stop: () => {}, idle: () => {} }
+  const busy = options.busy ?? (() => false)
   const shown = new Set<string>()
+  let waiting: UpdateNotice | null = null
+  const pressFor = (notice: UpdateNotice) => async () => {
+    if (notice.restarts && options.save) {
+      // Quitting with unsaved changes loses them (the desktop app asks nothing on quit).
+      const saved = await options.save().catch(() => false)
+      if (saved !== true) {
+        options.unsaved?.()
+        return
+      }
+    }
+    await api.install()
+  }
   const take = (state: DesktopUpdateState) => {
     const notice = noticeFor(state)
     if (!notice) return
     const key = `${state.latest}:${state.ready}`
     if (shown.has(key)) return
     shown.add(key)
-    show(notice, async () => {
-      await api.install()
-    })
+    if (busy()) waiting = notice
+    else show(notice, pressFor(notice))
   }
   const stop = api.onChange(take)
   void api.get().then(take, () => {})
-  return stop
+  return {
+    stop,
+    idle: () => {
+      if (!waiting || busy()) return
+      const notice = waiting
+      waiting = null
+      show(notice, pressFor(notice))
+    },
+  }
 }
