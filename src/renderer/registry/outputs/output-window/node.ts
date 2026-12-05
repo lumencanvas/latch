@@ -12,6 +12,7 @@ const definition: NodeDefinition = {
   name: 'Output Window',
   version: '1.0.0',
   category: 'outputs',
+  alsoIn: ['projection'],
   description: 'Shows a texture in its own window: on another screen, a projector or a second monitor.',
   icon: 'app-window',
   platforms: ['web', 'electron'],

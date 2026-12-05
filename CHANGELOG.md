@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.13.0: kiosk mode for installations
+
+- **Kiosk mode** (desktop app): one flow plays with its Main Output filling a chosen display, the
+  machine kept awake, and nothing on screen a visitor can press to quit. Set it up in Settings →
+  Kiosk, have it start when LATCH opens (and LATCH open at login, on macOS and Windows), or launch
+  with `--kiosk "Flow name"`. Hold Ctrl+Shift+Q (⌘⇧Q on a Mac) for two seconds to leave it.
+- **It restarts itself**: if the page crashes, or the engine makes no frame for ten seconds, the
+  flow is reloaded and played again. After five restarts in ten minutes it stops and says why.
+- **Remembered devices**: serial and HID devices you pick are remembered by their USB ids, listed
+  in Settings → Kiosk where you can forget them, and reopened without a click only while the kiosk
+  runs. DMX Out finds its interface again after a restart; outside kiosk mode nothing changes.
+- **Projection Mapping** is its own category: Corner Pin, Mesh Warp and Edge Blend, with Test
+  Pattern and Output Window listed there too. Three new examples: Two Faces of a Box (two pictures
+  pinned to two faces of one object), Warp a Curved Surface, and Two Projectors, One Picture (a
+  wide picture split across two projectors with the overlap blended).
+- A soak test (`npm run test:soak`) runs the example flows through simulated hours and checks that
+  nothing a leak would grow keeps growing. See [docs/KIOSK.md](docs/KIOSK.md) for the guide.
+
 ## 1.12.0: lights over DMX, and a desktop app that updates
 
 - **DMX Out** (Outputs): lights through a USB DMX interface, in Chrome, Edge or the desktop app.

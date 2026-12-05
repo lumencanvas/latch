@@ -114,7 +114,7 @@ const definition: NodeDefinition = {
   id: 'mesh-warp',
   name: 'Mesh Warp',
   version: '1.0.0',
-  category: 'outputs',
+  category: 'projection',
   description: 'Bends an image onto a curved or uneven surface by dragging the points of a grid: projection mapping.',
   icon: 'grid-3x3',
   platforms: ['web', 'electron'],

@@ -11,6 +11,7 @@ const definition: NodeDefinition = {
   name: 'Test Pattern',
   version: '1.0.0',
   category: 'visual',
+  alsoIn: ['projection'],
   description: 'A grid, colour bars or circles with a centre cross, for lining up projectors and checking a chain.',
   icon: 'grid-2x2-check',
   platforms: ['web', 'electron'],

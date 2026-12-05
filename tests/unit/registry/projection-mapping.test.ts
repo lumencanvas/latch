@@ -33,8 +33,8 @@ vi.mock('@/composables/useFlowHistory', () => ({
   useFlowHistory: () => ({ recordParamEdit: (_id: string, what: string, mutate: () => void) => { committed.push(`undo:${what}`); mutate() } }),
 }))
 
-import cornerPin from '@/registry/outputs/corner-pin/node'
-import meshWarp, { gridSizeOf } from '@/registry/outputs/mesh-warp/node'
+import cornerPin from '@/registry/projection/corner-pin/node'
+import meshWarp, { gridSizeOf } from '@/registry/projection/mesh-warp/node'
 import { getOverrides, clearAllOverrides } from '@/engine/overrides'
 import { resetNodeState } from '../../helpers/testNode'
 import { __resetHandleClaimForTest } from '@/services/output/handleDrag'

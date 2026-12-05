@@ -51,13 +51,10 @@ the full reference.
 
 ### Outputs
 
-- `corner-pin`: Fits an image onto a surface at an angle by moving its four corners: projection mapping.
 - `dmx-fixture`: A light (or a row of the same lights) by colour and dimmer, written into a DMX universe for DMX Out.
 - `dmx-out`: Lights over a USB DMX interface (ENTTEC, DMXKing): one universe of 512 channels.
-- `edge-blend`: Fades the edges where two projectors overlap, so the overlap is no brighter than the rest.
 - `file-save`: Saves data to a file: in place, to a file you chose, or as a download.
 - `main-output`: Final output viewer with large preview
-- `mesh-warp`: Bends an image onto a curved or uneven surface by dragging the points of a grid: projection mapping.
 - `output-window`: Shows a texture in its own window: on another screen, a projector or a second monitor.
 - `record-audio`: Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV.
 - `record-video`: Records the output (or a wired texture) and the sound to a video file or a PNG sequence.
@@ -481,3 +478,9 @@ the full reference.
 - `ffmpeg-convert`: Converts video and audio: WebM to MP4, any video to GIF, or the sound out as MP3 or WAV.
 - `ffmpeg-probe`: Tells you what a video or sound file is: length, size, frame rate and codecs.
 - `ffmpeg-trim`: Cuts a video or sound file down to a start and end time.
+
+### Projection Mapping
+
+- `corner-pin`: Fits an image onto a surface at an angle by moving its four corners: projection mapping.
+- `edge-blend`: Fades the edges where two projectors overlap, so the overlap is no brighter than the rest.
+- `mesh-warp`: Bends an image onto a curved or uneven surface by dragging the points of a grid: projection mapping.
