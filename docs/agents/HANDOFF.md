@@ -50,6 +50,7 @@ serves it (darwin-arm64 and darwin-x64 resolve to the right zips; 204 when up to
   over 20 MB are refused.
 - 675fc156 Breathing light (DMX) example.
 - 9b6a1640 the cold review's fixes (below); then "Prepare 1.12.0" (CHANGELOG, version).
+- 0b461177 one label style (`AUDIT_2026-12-04_ports-labels.md`; boolean outputs sending 0/1 is open for the maintainer).
 - Gates at 9b6a1640: typecheck 0; lint 0 errors (46 warnings); 494 files, 5055 tests.
 
 **Checked:**
