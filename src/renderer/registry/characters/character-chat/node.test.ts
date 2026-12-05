@@ -195,6 +195,71 @@ describe('Character Chat', () => {
     expect(sent(0)[0].content).toContain("Boxy's hat is a small box") // its text key still works
   })
 
+  it('a conversation too long for the model is sent again with less history, and kept smaller', async () => {
+    const LIMIT = 5000
+    const replies = ['b'.repeat(1500), 'd'.repeat(1500), 'Short and sweet.', 'Still here.']
+    const sizes: number[] = []
+    const h = {
+      protocol: 'ai-endpoint', status: 'connected', model: 'test', onStatusChange: () => () => {}, ask: vi.fn(),
+      stream: vi.fn(async function* (messages: Array<{ role: string; content: string }>) {
+        const size = messages.reduce((n, m) => n + m.content.length, 0)
+        sizes.push(size)
+        if (size > LIMIT) throw new Error('The input is too large.') // Chrome's QuotaExceededError
+        yield { type: 'text', text: replies.shift() ?? '' }
+        return { text: '' }
+      }),
+    }
+    await loaded(h)
+    for (const message of ['a'.repeat(1500), 'c'.repeat(1500), 'hi']) {
+      run({ message, send: 1 }, {}, h)
+      for (let i = 0; i < 4; i++) {
+        await flush()
+        run({ message, send: 0 }, {}, h)
+      }
+    }
+    const out = run({ message: 'hi', send: 0 }, {}, h)
+    expect(out.get('_error')).toBeNull()
+    expect(out.get('reply')).toBe('Short and sweet.')
+    expect(sizes.filter((n) => n > LIMIT)).toHaveLength(1) // one refusal, then it fit
+    expect((out.get('history') as unknown[]).length).toBe(7) // nothing lost from the conversation itself
+
+    run({ message: 'again', send: 1 }, {}, h)
+    await flush()
+    run({ message: 'again', send: 0 }, {}, h)
+    expect(sizes.at(-1)).toBeLessThanOrEqual(LIMIT) // the next turn starts small: no second refusal
+    expect(sizes.filter((n) => n > LIMIT)).toHaveLength(1)
+  })
+
+  it('says the conversation is too long when even a little history is too much', async () => {
+    const h = {
+      protocol: 'ai-endpoint', status: 'connected', model: 'test', onStatusChange: () => () => {}, ask: vi.fn(),
+      stream: vi.fn(async function* (): AsyncGenerator<{ type: string; text: string }, { text: string }> {
+        const refuse = true // WebLLM's words for a prompt over the model's window
+        if (refuse) throw new Error('Prompt tokens exceed context window size')
+        yield { type: 'text', text: '' }
+        return { text: '' }
+      }),
+    }
+    await loaded(h)
+    run({ message: 'Hi', send: 1 }, {}, h)
+    let out = run({ message: 'Hi', send: 0 }, {}, h)
+    for (let i = 0; i < 6; i++) {
+      await flush()
+      out = run({ message: 'Hi', send: 0 }, {}, h)
+    }
+    expect(h.stream).toHaveBeenCalledTimes(4) // the first try and three shorter ones
+    expect(out.get('_error')).toMatch(/too long for this model: Reset starts over/)
+  })
+
+  it('a card file over 20 MB is refused before it is read', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { headers: { 'content-length': String(21 * 1024 * 1024) } }))
+    const { h } = endpoint([])
+    run({}, { url: '/huge.png' }, h)
+    await flush()
+    const out = run({}, { url: '/huge.png' }, h)
+    expect(out.get('_error')).toMatch(/21 MB, more than the 20 MB a card can be/)
+  })
+
   it("a file that isn't a card says so", async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('not a card'))
     const { h } = endpoint([])

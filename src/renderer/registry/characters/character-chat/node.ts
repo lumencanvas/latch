@@ -9,7 +9,7 @@ import { stopChat } from '@/services/ai/chatRuns'
 import { engineOf, engineState, startOnEngine } from '@/engine/executors/chatEngines'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, ENGINE_CONTROL, ENDPOINT_CONTROL } from '../../ai/llm/node'
-import { cleanReply, loreScanText, systemPrompt, turnsToSend, LORE_CHARS, LORE_DEPTH, type CardText, type Turn } from './logic'
+import { cleanReply, loreScanText, systemPrompt, turnsToSend, HISTORY_CHARS, LORE_CHARS, LORE_DEPTH, type CardText, type Turn } from './logic'
 import type { CharacterBook, CharacterCore } from '@hackbuild/character'
 
 /**
@@ -65,6 +65,22 @@ interface ChatNodeState {
   lib: CharacterLib | null
   /** The History output, rebuilt when the conversation changes. */
   shown: Array<{ role: string; content: string }> | null
+  /** How much of the conversation is sent: halved when the model says it's too long, for this card. */
+  budget: number
+  /** The request being answered, to send again with less history; and how often it was. */
+  request: { system: string; maxTokens: number; temperature: number; model: string } | null
+  shortened: number
+}
+
+/** The largest card file read (a PNG card with its picture is usually well under 5 MB). */
+export const MAX_CARD_BYTES = 20 * 1024 * 1024
+/** Times a too-long request is sent again with half the history, and the least history sent. */
+const MAX_SHORTEN = 3
+const MIN_HISTORY_CHARS = 500
+
+/** An engine's "the input doesn't fit" (Chrome's quota, WebLLM's context window, an endpoint's limit). */
+export function tooLong(error: string): boolean {
+  return /quota|too (long|large|many tokens)|context (length|window|size)|maximum context|exceed/i.test(error)
 }
 
 const stopRun = (nodeId: string) => {
@@ -106,6 +122,7 @@ function cardText(data: Record<string, unknown>): CardText {
 function restart(st: ChatNodeState, user: string): void {
   st.history = []
   st.pending = false
+  st.request = null
   st.runError = ''
   st.user = user
   st.greeting = st.card && st.lib ? st.lib.fillMacros(st.card.text.first_mes, { char: st.card.text.name, user }).trim() : ''
@@ -124,7 +141,11 @@ async function load(st: ChatNodeState, source: string, user: string): Promise<vo
     if (!url) throw new Error("the file isn't in this browser's library")
     const res = await fetch(url)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const tooBig = (n: number) => new Error(`it is ${(n / 1048576).toFixed(0)} MB, more than the ${MAX_CARD_BYTES / 1048576} MB a card can be`)
+    const declared = Number(res.headers.get('content-length'))
+    if (declared > MAX_CARD_BYTES) throw tooBig(declared)
     const bytes = new Uint8Array(await res.arrayBuffer())
+    if (bytes.length > MAX_CARD_BYTES) throw tooBig(bytes.length)
     if (gen !== st.gen) return
     const card = lib.core.upgrade(lib.core.read(bytes).card)
     const data = card.data as unknown as Record<string, unknown>
@@ -217,7 +238,7 @@ const executor = (ctx: ExecutionContext) => {
 
   let st = states.get(ctx.nodeId)
   if (!st) {
-    st = { source: '', gen: 0, loading: false, error: '', card: null, user, greeting: '', history: [], pending: false, reply: '', announce: false, runError: '', lib: null, shown: null }
+    st = { source: '', gen: 0, loading: false, error: '', card: null, user, greeting: '', history: [], pending: false, reply: '', announce: false, runError: '', lib: null, shown: null, budget: HISTORY_CHARS, request: null, shortened: 0 }
     states.set(ctx.nodeId, st)
   }
   if (source !== st.source) {
@@ -227,6 +248,7 @@ const executor = (ctx: ExecutionContext) => {
     st.gen++
     st.loading = false
     st.error = ''
+    st.budget = HISTORY_CHARS
     restart(st, user)
     if (source) void load(st, source, user)
   }
@@ -235,6 +257,27 @@ const executor = (ctx: ExecutionContext) => {
   let done = st.announce
   st.announce = false
 
+  // Send the conversation for the request in hand, as much of it as the budget allows.
+  const ask = (): void => {
+    const cur = st!
+    const r = cur.request
+    const last = cur.history[cur.history.length - 1]
+    if (!r || last?.role !== 'user') return
+    const messages = [{ role: 'system' as const, content: r.system }, ...turnsToSend(cur.history, cur.budget)]
+    const req = { prompt: last.content, messages, maxTokens: r.maxTokens, temperature: r.temperature }
+    if (engine === 'gpu') {
+      void webLLMService.startGeneration(ctx.nodeId, { model: r.model, ...req })
+      cur.pending = true
+      return
+    }
+    const why = startOnEngine(ctx, engine, req)
+    if (why) {
+      cur.history.pop()
+      cur.shown = null
+      cur.runError = why
+    } else cur.pending = true
+  }
+
   // The reply being written ends: kept in the conversation (what it had, when stopped).
   const settle = () => {
     if (!st.pending) return
@@ -242,6 +285,7 @@ const executor = (ctx: ExecutionContext) => {
     if (s.status === 'done') {
       const text = st.card ? cleanReply(s.text, st.card.text.name, st.user) : s.text.trim()
       st.pending = false
+      st.shortened = 0
       if (text) {
         st.history.push({ role: 'assistant', content: text })
         st.shown = null
@@ -250,7 +294,17 @@ const executor = (ctx: ExecutionContext) => {
       }
     } else if (s.status === 'error' || s.status === 'unsupported') {
       st.pending = false
-      st.runError = s.error ?? 'The reply failed'
+      const why = s.error ?? 'The reply failed'
+      // The conversation doesn't fit the model: send it again with half as much history (kept
+      // smaller for this card), a few times, before saying so.
+      if (st.request && tooLong(why) && st.shortened < MAX_SHORTEN && st.budget > MIN_HISTORY_CHARS) {
+        st.budget = Math.max(MIN_HISTORY_CHARS, Math.floor(st.budget / 2))
+        st.shortened++
+        ask()
+      } else {
+        st.shortened = 0
+        st.runError = tooLong(why) ? `${why} The conversation is too long for this model: Reset starts over.` : why
+      }
     }
   }
 
@@ -286,22 +340,15 @@ const executor = (ctx: ExecutionContext) => {
         // A lorebook the matcher can't read adds nothing; the chat goes on.
       }
       const system = fill(systemPrompt(card.text, { lore, greeting: st.greeting, actions: ctx.str('actions') }))
-      const messages = [{ role: 'system' as const, content: system }, ...turnsToSend(st.history)]
-      const maxTokens = Math.floor(ctx.num('maxTokens', 256))
-      const temperature = ctx.num('temperature', 0.8)
-      st.runError = ''
-      if (engine === 'gpu') {
-        const model = ctx.str('model', DEFAULT_WEBLLM_MODEL) || DEFAULT_WEBLLM_MODEL
-        void webLLMService.startGeneration(ctx.nodeId, { model, prompt: message, messages, maxTokens, temperature })
-        st.pending = true
-      } else {
-        const why = startOnEngine(ctx, engine, { prompt: message, messages, maxTokens, temperature })
-        if (why) {
-          st.history.pop()
-          st.shown = null
-          st.runError = why
-        } else st.pending = true
+      st.request = {
+        system,
+        maxTokens: Math.floor(ctx.num('maxTokens', 256)),
+        temperature: ctx.num('temperature', 0.8),
+        model: ctx.str('model', DEFAULT_WEBLLM_MODEL) || DEFAULT_WEBLLM_MODEL,
       }
+      st.shortened = 0
+      st.runError = ''
+      ask()
     }
   }
 

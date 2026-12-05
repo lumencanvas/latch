@@ -557,7 +557,7 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 31 | Large files (same) | Split with separation of concerns, reuse and behaviour parity, one file per change behind characterization tests (`REFACTOR_PLAN_2026-12.md`). |
 
 | 32 | Player on its own origin (2026-12-04, maintainer) | **Not now**: the player stays on `latch.design/play`. |
-| 33 | Dirty execution mode (2026-12-04, "do whatever makes sense") | **Removed.** It could only skip the cheap pure math nodes (microseconds each), so it bought nothing measurable and added a second engine path. |
+| 33 | Dirty execution mode (2026-12-04, "do whatever makes sense") | **Not shipped; stays off.** It can only skip the cheap pure math nodes (microseconds each), so it buys nothing measurable. Deleting it is a W6 cleanup, not 1.12: it runs through custom-node registration (`registerExecutor`'s `pure`), the deferred-result path, 27 node specs and five test files. |
 | 34 | Live2D (2026-12-04, maintainer) | **Go**, no licence worry (it reads their format). Cubism Core is loaded from Live2D's CDN at runtime, pinned by SHA-256 (30), never bundled. |
 | 35 | DMX (same) | **DMX Out over Web Serial** (Enttec Pro framing and Open DMX) in 1.12.0; Art-Net/sACN on the desktop through the bundled CLASP in 1.13.0. `plans/INSTALLATIONS_PLAN_2026-12.md`. |
 | 36 | Bundled CLASP (same) | The desktop app runs CLASP's own `clasp` router and `clasp-service` bridges from the release binaries, pinned. Off until turned on, localhost unless a token is set, and bridges patched through to the nodes. 1.13.0, after a spike. A CLASP build with every protocol is asked of the maintainer then. |

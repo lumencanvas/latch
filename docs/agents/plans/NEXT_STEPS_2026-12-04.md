@@ -141,7 +141,7 @@ Differences from the plan:
 ## After 1.11.0: superseded 2026-12-04 by the maintainer's word
 
 The order is now `INSTALLATIONS_PLAN_2026-12.md`: 1.12.0 (desktop updates, DMX Out, kiosk + K1,
-dirty mode removed, the two Character Chat items), 1.13.0 (bundled CLASP), then Live2D and the list
+the two Character Chat items), 1.13.0 (bundled CLASP), then Live2D and the list
 below.
 
 ## After 1.11.0 (the list, still to do after the installations plan)
@@ -150,7 +150,8 @@ below.
 2. W6:
    - tests for the nodes that have none;
    - the 46 lint warnings, then `--max-warnings 0`;
-   - TypeScript 7 with vue-tsc 3.
+   - TypeScript 7 with vue-tsc 3;
+   - delete dirty mode (decision 33): the engine branch, `pure` flags and sets, their tests.
 3. MediaPipe tasks 1.x, with new pins.
 4. Long-term memory for Character (`@hackbuild/memory`).
 5. Gestures that return to idle: Motion (or a gesture layer) plays a one-shot clip and blends back,
@@ -160,7 +161,7 @@ below.
 
 ## Still the maintainer's
 
-Settled 2026-12-04 (roadmap §6, 32–39): the player's own origin (not now), dirty mode (removed),
+Settled 2026-12-04 (roadmap §6, 32–39): the player's own origin (not now), dirty mode (stays off; deleting it is W6),
 kiosk (build), DMX (build), Live2D (go), the update notice (no auto-reload), Apple's agreement
 (signed). Left: none of the old list. New, for 1.13: a CLASP release built with every protocol.
 

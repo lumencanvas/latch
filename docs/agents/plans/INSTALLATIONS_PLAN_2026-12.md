@@ -78,7 +78,7 @@ Each release gets one cold review and ships on the maintainer's word.
      - restarts are counted and rate-limited (5 in 10 minutes, then it stays down and shows why).
    - **Soak harness:** a test that runs the engine's frame driver for many simulated hours on
      example flows and checks memory and handles stay flat.
-4. Dirty mode removed (decision 33), Character Chat's two audit items (input quota, card size cap).
+4. Character Chat's two audit items (input quota, card size cap). Dirty mode stays off (decision 33); deleting it is W6.
 
 ### 1.13.0 "desktop CLASP"
 
