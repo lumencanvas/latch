@@ -4,6 +4,7 @@ import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
 import type { ActBinding, ActVocabulary, Cue, Director, FiredCue } from '@hackbuild/act'
+import { lazyModule } from '@/engine/lazyModule'
 
 /**
  * Speech Actions (1.11.0 B): a character acts while it speaks. A reply tagged with what it does
@@ -18,19 +19,11 @@ import type { ActBinding, ActVocabulary, Cue, Director, FiredCue } from '@hackbu
 
 type ActLib = typeof import('@hackbuild/act')
 
-let loading: Promise<ActLib> | null = null
-let lib: ActLib | null = null
+const actLib = lazyModule<ActLib>('the speech actions library (@hackbuild/act)', () => import('@hackbuild/act'))
 
-/** The library, loaded once with the first Speech Actions node; null until it has arrived. */
+/** The library, loaded once with the first Speech Actions node. */
 export function loadAct(): Promise<ActLib> {
-  if (!loading) {
-    const p = import('@hackbuild/act').then((m) => (lib = m))
-    loading = p
-    p.catch(() => {
-      if (loading === p) loading = null
-    })
-  }
-  return loading
+  return actLib.load()
 }
 
 /** The moods Alive (Avatar Presence) shows: the vocabulary when no Expressions are wired. */
@@ -173,9 +166,10 @@ const executor = (ctx: ExecutionContext) => {
   const out = new Map<string, unknown>([
     ['say', ''], ['ready', 0], ['mood', 'neutral'], ['amount', 0], ['gesture', ''], ['gestureFired', 0], ['posture', ''], ['cues', []], ['prompt', ''],
   ])
-  const act = lib
+  const act = actLib.get()
   if (!act) {
-    void loadAct()
+    const why = actLib.error()
+    if (why) out.set('_error', why)
     return out
   }
 

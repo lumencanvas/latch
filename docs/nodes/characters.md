@@ -365,6 +365,81 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 
 ---
 
+## Live2D
+
+A Live2D character (the 2D models VTubers use), moved by your face, voice and words
+
+### Info
+
+Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face, and Pose's Landmarks into Pose to move its arms (on models whose arms LATCH knows, such as Live2D's Natori); Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
+
+**Tips:**
+- Live2D's free sample models (Hiyori, Mao, Natori and others) come with the Cubism SDK for Web; their licence is Live2D's Free Material License, so check it before using one in public. The Live2D examples load Natori from Live2D's GitHub.
+- Wire Expressions and Motions into Speech Actions, so a language model uses only what this character can do.
+- Params moves anything the model has, by the ids the Parameters output lists: { "ParamCheek": 1 } blushes on most models.
+- Models made from Live2D's template share parameter ids (ParamAngleX, ParamEyeLOpen, ParamMouthOpenY…), which is how tracking finds them; a model with its own ids moves only through Params.
+- It draws at Width × Height (1280 × 720, as the generators) into its own WebGL canvas: give it the size of the background it goes over, or it is stretched to fit, and lower both on a slow machine.
+
+**Works well with:** [Face Mesh](./ai.md#face-mesh), [Lip Sync](#lip-sync), [Speech Actions](#speech-actions), [Blend](./visual.md#blend), [Main Output](./outputs.md#main-output), [Webcam](./inputs.md#webcam)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `live2d` |
+| **Icon** | `smile` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | live2d, cubism, vtuber, avatar, character, 2d, puppet, face tracking, lip sync, expressions, anime, moc3 |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `url` | `string` | URL: A .model3.json (its files beside it) or a .zip; overrides the file and the URL control |
+| `expression` | `string` | Expression: One of its expressions, by name (the Expressions output lists them); empty or neutral clears it |
+| `amount` | `number` | Amount: Below 0.1 the expression is cleared (Speech Actions sends one with each mood) |
+| `motion` | `string` | Motion: A motion, or a group to play any of (the Motions output lists them) |
+| `play` | `trigger` | Play: Plays Motion once |
+| `mouth` | `number` | Mouth: How open, 0–1: Lip Sync's Open |
+| `lookX` | `number` | Look X: Where it looks, −1 (left) to 1 (right) |
+| `lookY` | `number` | Look Y: −1 (down) to 1 (up) |
+| `headRotation` | `data` | Head Rotation: From Face Mesh |
+| `blendshapes` | `data` | Blendshapes: From Face Mesh: eyes, brows and mouth |
+| `pose` | `data` | Pose: From Pose's Landmarks: moves the arms of models whose arms LATCH knows (Live2D's Natori); for others, set their own arm parameters with Params |
+| `params` | `data` | Params: Any of its parameters by id, e.g. { "ParamCheek": 1 } (the Parameters output lists them) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture: The character on a transparent background |
+| `ready` | `boolean` | Ready |
+| `status` | `string` | Status: Its name and what it has, Loading…, or what went wrong |
+| `expressions` | `array` | Expressions: Its expressions, by name: for Speech Actions |
+| `motions` | `array` | Motions: Its motions, by name: for Speech Actions |
+| `parameters` | `array` | Parameters: Its parameter ids, for Params |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | File: A .zip of the model folder Cubism exports (with its .model3.json) |
+| `url` | `text` | `""` |  | or URL: A model on the web: its .model3.json, or a .zip |
+| `expression` | `text` | `""` |  | Expression |
+| `amount` | `slider` | `1` | 0 – 1, step 0.01 | Amount |
+| `motion` | `text` | `""` |  | Motion |
+| `idle` | `toggle` | `true` |  | Idle Motion: Plays its Idle motions when nothing else is playing |
+| `blink` | `toggle` | `true` |  | Blink: Blinks by itself (off while Blendshapes move the eyes) |
+| `breath` | `toggle` | `true` |  | Breathe |
+| `mirror` | `toggle` | `true` |  | Mirror: Move like your reflection: turn off if it turns and winks the other way |
+| `smoothing` | `slider` | `0.5` | 0 – 0.95, step 0.05 | Smoothing |
+| `zoom` | `slider` | `1` | 0.25 – 4, step 0.05 | Zoom |
+| `x` | `slider` | `0` | -1 – 1, step 0.01 | X: Moves it sideways (1 is half the frame at Zoom 1); Zoom keeps the same part in the middle |
+| `y` | `slider` | `0` | -1 – 1, step 0.01 | Y: Moves it up and down: about −0.7 frames the face of a full-length model |
+| `width` | `number` | `1280` | 128 – 4096, step 1 | Width (px): Match the background it goes over |
+| `height` | `number` | `720` | 128 – 4096, step 1 | Height (px) |
+
+---
+
 ## Look At
 
 Turns an object, or an avatar's head, toward a point or another object

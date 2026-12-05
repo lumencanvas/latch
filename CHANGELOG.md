@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.14.0: Live2D characters, and examples that listen
+
+- **Live2D** (Characters): the 2D characters most VTubers use, drawn as a texture with a
+  transparent background. Load a model as a .zip of the folder Cubism exports for the web, or by
+  the URL of its .model3.json. It breathes, blinks and plays its idle motions by itself; Face Mesh
+  turns its head and moves its eyes, brows and mouth; Lip Sync or a voice's jaw opens its mouth;
+  Expression and Motion (with Play) pick from its own, which its outputs list for Speech Actions;
+  Params sets any of its parameters by id. Models up to Cubism 5.2 load. Live2D's Cubism Core and
+  Web Framework come with LATCH and load with the first Live2D node.
+- **Blend has an Over mode**: B laid on top of A wherever B is opaque, so a Live2D character, a
+  cut-out or a transparent 3D render goes over a background.
+- **The Audio Classifier has a Scores output**: every sound it knows with its score, so a flow can
+  react to clapping, whistling or music at once. Max Results and Score Threshold work again.
+- **Eight new examples.** Five driven by what the microphone hears: Voice Costume (your voice gets
+  a robot, a hall or an echo by what you do), Clap On, Clap Off, Whistle Lift, Quiet When We Talk
+  and What the Room Hears. Three with Live2D's
+  Natori: Live2D Face Puppet (he copies your face and arms from the webcam), Natori Talks (he says
+  what you type, and his eyes follow your pointer) and Natori Hears You (clap and he gestures, play
+  music and he sways, laugh and he laughs along).
+- A node whose library didn't load (most often a tab left open across an update) now says so,
+  "reload the page", instead of failing silently every frame, and tries again after a pause.
+- The MediaPipe nodes draw every port they have; a newly added output (the classifier's Scores)
+  was missing from the node.
+
 ## 1.13.0: kiosk mode for installations
 
 - **Kiosk mode** (desktop app): one flow plays with its Main Output filling a chosen display, the

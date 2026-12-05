@@ -147,9 +147,22 @@ on a CLASP release that ships `clasp-router`; the maintainer decides.
     update LATCH" on a mismatch; self-host it (its header calls it "Redistributable Code", but
     decision 30 says don't self-host); or an npm mirror pinned by version (unofficial). The
     Cubism Web Framework (the WebGL renderer) isn't on npm either: it would be vendored.
-  - The model is the person's own.
-  - It renders to a texture the same way the Avatar does, and the character nodes drive its
-    parameters.
+  - **Built 2026-12-05 on `release-1.14.0`** (Live2D node, `registry/characters/live2d/`):
+    - Core is served from `public/vendor/live2d/core/`: the CDN file above, which is **Core
+      5.1.0** (`csmGetVersion` 0x05010000).
+    - The Framework is vendored at **5-r.4** (`src/renderer/vendor/cubism-framework/`,
+      `scripts/vendor-cubism-framework.mjs`), not the newest 5-r.5. From 5-r.5-beta.1 it calls
+      Core 6.x (`csmGetMocVersion` with one argument), which only the Cubism SDK for Web download
+      has, behind Live2D's licence click-through: loading a model failed with "reading
+      'byteLength'". 5-r.4 reads models up to Cubism 5.2; 5.3's blend modes need Core 6. Moving
+      up: the maintainer downloads the SDK, Core 6 goes in `public/vendor/live2d/core/`, re-vendor,
+      adapt `runtime.ts` (steps in the vendor README).
+    - The model is the person's own: a .zip of the exported folder, or a .model3.json URL.
+    - It renders to its own WebGL canvas, handed on as a texture (1280 × 720 by default, as the
+      generators). Face Mesh, Lip Sync, Bellows Speak, Speech Actions and Params drive it. Blend
+      gained an `over` mode to put it on a background.
+    - Three examples load Live2D's Hiyori sample from GitHub: Live2D Face Puppet, Hiyori Talks,
+      Hiyori Hears You.
 - **The rest of `NEXT_STEPS_2026-12-04.md` "After 1.11.0":**
   - Depth to 3D, then Splats;
   - W6 (tests, lint warnings, TypeScript 7);

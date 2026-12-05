@@ -39,12 +39,12 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Subflows](./subflows.md) | 5 | Create reusable node groups with custom inputs and outputs in LATCH. |
 | [String](./string.md) | 12 | Text manipulation and formatting nodes in LATCH. |
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
-| [Characters](./characters.md) | 10 | Characters nodes in LATCH. |
+| [Characters](./characters.md) | 11 | Characters nodes in LATCH. |
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 | [Projection Mapping](./projection.md) | 3 | Projection Mapping nodes in LATCH. |
 
-**Total: 398 nodes in 23 categories.**
+**Total: 399 nodes in 23 categories.**
 
 ## Node Categories
 
@@ -523,6 +523,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Character Chat](./characters.md#character-chat) | Chat with a character from a Character Card (JSON or PNG): its persona, greeting and lorebook, on the LLM engines |
 | [Face → Avatar](./characters.md#face--avatar) | A tracked face drives an avatar: its expressions, blinks, mouth and head turn |
 | [Lip Sync](./characters.md#lip-sync) | Moves an avatar's mouth with a voice: the exact mouth of a bellows voice, or any sound by its level |
+| [Live2D](./characters.md#live2d) | A Live2D character (the 2D models VTubers use), moved by your face, voice and words |
 | [Look At](./characters.md#look-at) | Turns an object, or an avatar's head, toward a point or another object |
 | [Motion](./characters.md#motion) | Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar's own clips |
 | [Reach](./characters.md#reach) | An avatar's arm reaches for a point or an object |

@@ -284,11 +284,13 @@ describe('instance-qualified ids (SUBFLOW_RUNTIME §3)', () => {
       'components/modals/AIModelManagerModal.vue', 'registry/timing/chord-detect/node.ts', 'registry/audio/sfz-instrument/sfzManager.ts',
       'engine/executors/mqtt.ts', 'engine/executors/clasp/video.ts', 'services/ai/AIInference.ts', 'services/ai/modelInventory.ts', 'services/assets/AssetStorage.ts',
       'utils/renewNodeIds.ts', // splits a Watch entry's `instance/inner` path into its node ids, on purpose
+      'registry/characters/live2d/files.ts', // paths of the files in a Live2D model's folder
     ])
     const hits: string[] = []
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
         const path = join(dir, name)
+        if (relative(root, path) === 'vendor') continue // upstream libraries, copied as they are: they never see a node id
         if (statSync(path).isDirectory()) walk(path)
         else if (/\.(ts|vue)$/.test(name) && !name.endsWith('.test.ts') && /\.split\(\s*['"]\/['"]\s*\)/.test(readFileSync(path, 'utf8'))) {
           const rel = relative(root, path)

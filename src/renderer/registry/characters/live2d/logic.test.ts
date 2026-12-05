@@ -1,0 +1,260 @@
+/** The Live2D node's pure parts: face → parameters, names, a model's files, Cubism Core loading. */
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { zipSync, strToU8 } from 'fflate'
+import {
+  armParams,
+  armPose,
+  eyesTracked,
+  faceParams,
+  findMotion,
+  idleGroup,
+  matchName,
+  motionNames,
+  paramValues,
+  pickMotion,
+  MAX_PARAMS,
+} from './drive'
+import { filesFromUrl, filesFromZip, isZip, joinPath } from './files'
+import { coreVersionText, loadCore } from './core'
+
+const text = (b: ArrayBuffer) => new TextDecoder().decode(b)
+
+describe('faceParams', () => {
+  it("turns, nods and tilts the way Live2D's Hiyori does (+X to the viewer's right, +Y up, +Z clockwise)", () => {
+    // Not mirrored: the camera's view. Yaw toward the image's right, pitch down, roll counterclockwise.
+    expect(faceParams(null, { yaw: 20, pitch: 10, roll: 15 }, false)).toMatchObject({
+      ParamAngleX: 20,
+      ParamAngleY: -10,
+      ParamAngleZ: -15,
+    })
+    // Mirrored: like a reflection, turn and tilt the other way; a nod is a nod.
+    expect(faceParams(null, { yaw: 20, pitch: 10, roll: 15 }, true)).toMatchObject({
+      ParamAngleX: -20,
+      ParamAngleY: -10,
+      ParamAngleZ: 15,
+    })
+  })
+
+  it('keeps the head within ±30 and the body turning a third as far', () => {
+    const p = faceParams(null, { yaw: 80, pitch: -90, roll: Number.NaN }, false)
+    expect(p).toMatchObject({
+      ParamAngleX: 30,
+      ParamAngleY: 30,
+      ParamAngleZ: -0,
+      ParamBodyAngleX: 10,
+    })
+  })
+
+  it("closes the character's own eye: your left one, or the reflection's", () => {
+    const shapes = { eyeBlinkLeft: 1, eyeBlinkRight: 0 }
+    expect(faceParams(shapes, null, false)).toMatchObject({ ParamEyeLOpen: 0, ParamEyeROpen: 1 })
+    expect(faceParams(shapes, null, true)).toMatchObject({ ParamEyeLOpen: 1, ParamEyeROpen: 0 })
+  })
+
+  it('opens the mouth with the jaw, smiles and frowns with its form, and leaves out what is not tracked', () => {
+    const p = faceParams({ jawOpen: 0.5, mouthSmileLeft: 1, mouthSmileRight: 1 }, null, false)
+    expect(p.ParamMouthOpenY).toBeCloseTo(0.65)
+    expect(p.ParamMouthForm).toBe(1)
+    expect(
+      faceParams({ mouthFrownLeft: 0.4, mouthFrownRight: 0.4 }, null, false).ParamMouthForm
+    ).toBeCloseTo(-0.6)
+    expect(faceParams(null, null, true)).toEqual({})
+    expect('ParamAngleX' in faceParams({ jawOpen: 1 }, null, true)).toBe(false)
+  })
+
+  it('says when the eyes are tracked (the model then stops blinking by itself)', () => {
+    expect(eyesTracked({ eyeBlinkLeft: 0 })).toBe(true)
+    expect(eyesTracked({ jawOpen: 1 })).toBe(false)
+    expect(eyesTracked(null)).toBe(false)
+  })
+})
+
+describe('names', () => {
+  it('Params takes finite numbers by id, and at most MAX_PARAMS', () => {
+    expect(paramValues({ ParamCheek: 1, Bad: 'x', Nan: Number.NaN, ParamAngleX: -5 })).toEqual([
+      ['ParamCheek', 1],
+      ['ParamAngleX', -5],
+    ])
+    expect(paramValues([1, 2])).toEqual([])
+    expect(paramValues(null)).toEqual([])
+    const many = Object.fromEntries(Array.from({ length: MAX_PARAMS + 10 }, (_, i) => [`P${i}`, i]))
+    expect(paramValues(many)).toHaveLength(MAX_PARAMS)
+  })
+
+  it('an expression by its name in any case, or the only one starting so', () => {
+    const names = ['Angry', 'Happy', 'HappyTears', 'Sad']
+    expect(matchName(names, 'happy')).toBe('Happy')
+    expect(matchName(names, 'ang')).toBe('Angry')
+    expect(matchName(names, 'hap')).toBe(null) // two start so
+    expect(matchName(names, '')).toBe(null)
+  })
+
+  it('motions by name, a group alone being any of its motions', () => {
+    const groups = [
+      { name: 'Idle', count: 3 },
+      { name: 'TapBody', count: 1 },
+    ]
+    expect(motionNames(groups)).toEqual(['Idle 1', 'Idle 2', 'Idle 3', 'TapBody'])
+    expect(findMotion(groups, 'Idle 2')).toEqual({ group: 'Idle', index: 1 })
+    expect(findMotion(groups, 'idle')).toEqual({ group: 'Idle', index: null })
+    expect(findMotion(groups, 'tap')).toEqual({ group: 'TapBody', index: null })
+    expect(findMotion(groups, 'Idle 9')).toBe(null) // there's no 9th: the status says so
+    expect(findMotion(groups, 'Wave')).toBe(null)
+    expect(idleGroup(groups)).toBe('Idle')
+    expect(idleGroup([{ name: 'TapBody', count: 1 }])).toBe(null)
+  })
+})
+
+describe('pickMotion', () => {
+  it('never picks a motion whose file was missing', () => {
+    const loaded = [true, false, true]
+    expect(pickMotion(loaded, 1)).toBe(null)
+    expect(pickMotion(loaded, 2)).toBe(2)
+    expect(pickMotion(loaded, null, () => 0.5)).toBe(2) // of [0, 2]
+    expect(pickMotion(loaded, null, () => 0)).toBe(0)
+    expect(pickMotion(loaded, null, () => 0.99)).toBe(2)
+    expect(pickMotion([false, false], null)).toBe(null)
+  })
+})
+
+describe('arms from Pose', () => {
+  // The camera's image, y down: the person faces it, so their left side is on the image's right.
+  type P = { x: number; y: number; visibility?: number }
+  const body = (over: Record<number, P> = {}) => {
+    const lms: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }))
+    Object.assign(lms, {
+      11: { x: 0.6, y: 0.4 }, // left shoulder
+      13: { x: 0.6, y: 0.55 }, // left elbow: hanging
+      15: { x: 0.6, y: 0.7 },
+      12: { x: 0.4, y: 0.4 },
+      14: { x: 0.4, y: 0.55 },
+      16: { x: 0.4, y: 0.7 },
+      ...over,
+    })
+    return lms
+  }
+  const natori = new Set(['ParamArmAR01', 'ParamArmAR02', 'ParamArmCR02'])
+
+  it('reads an arm hanging, out to the side, raised across, and bent', () => {
+    expect(armPose(body(), 11, 13, 15, 1)).toEqual({ raise: 0, bend: 0 })
+    const out = armPose(body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } }), 11, 13, 15, 1)!
+    expect(out.raise).toBeCloseTo(1)
+    expect(out.bend).toBeCloseTo(0)
+    // the right arm reaching across the body (toward the image's right) is negative
+    expect(armPose(body({ 14: { x: 0.5, y: 0.5 } }), 12, 14, 16, -1)!.raise).toBeLessThan(0)
+    // forearm folded straight back up: fully bent
+    expect(armPose(body({ 15: { x: 0.6, y: 0.4 } }), 11, 13, 15, 1)!.bend).toBe(1)
+    // forearm at a right angle: two thirds
+    expect(armPose(body({ 15: { x: 0.75, y: 0.55 } }), 11, 13, 15, 1)!.bend).toBeCloseTo(2 / 3)
+  })
+
+  it("moves Natori's arms, like a reflection when mirrored", () => {
+    const leftOut = body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } })
+    // mirrored: your left arm is his right one (set A)
+    expect(armParams(leftOut, true, natori)).toMatchObject({ ParamArmAR01: 30, ParamArmAR02: 0 })
+    expect(armParams(leftOut, true, natori).ParamArmCR02).toBeCloseTo(0)
+    // not mirrored: your left arm is his left one, which only bends
+    const leftBent = body({ 15: { x: 0.6, y: 0.4 } })
+    expect(armParams(leftBent, false, natori)).toMatchObject({ ParamArmCR02: 30, ParamArmAR01: 0 })
+    expect(armParams(leftBent, true, natori)).toMatchObject({ ParamArmAR02: -40 })
+  })
+
+  it("leaves out an arm it can't see, and models whose arms it doesn't know", () => {
+    const hidden = body({ 13: { x: 0.75, y: 0.4, visibility: 0.2 } })
+    expect(Object.keys(armParams(hidden, true, natori))).toEqual(['ParamArmCR02'])
+    expect(armParams(body(), true, new Set(['ParamArmLA', 'ParamArmRA']))).toEqual({})
+    expect(armParams(body(), true, new Set(['ParamArmAR01']))).toEqual({}) // not all of a rig
+    expect(armParams(null, true, natori)).toEqual({})
+    expect(armParams(body().slice(0, 12), true, natori)).toEqual({})
+  })
+})
+
+describe("a model's files", () => {
+  const zip = (files: Record<string, string>) =>
+    zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])))
+
+  it('from a zip: the shallowest .model3.json, its files read relative to it (any case)', async () => {
+    const files = filesFromZip(
+      zip({
+        'Mao/Mao.model3.json': '{"settings":1}',
+        'Mao/Mao.moc3': 'moc',
+        'Mao/textures/Tex_00.png': 'png',
+        'Mao/extra/Other.model3.json': '{}',
+        'shared/motion.json': 'shared',
+        '__MACOSX/Mao/._Mao.moc3': 'junk',
+      })
+    )
+    expect(files.name).toBe('Mao')
+    expect(text(files.settings)).toBe('{"settings":1}')
+    expect(text(await files.read('Mao.moc3'))).toBe('moc')
+    expect(text(await files.read('textures/tex_00.png'))).toBe('png')
+    expect(text(await files.read('./../shared/motion.json'))).toBe('shared')
+    await expect(files.read('../../outside.json')).rejects.toThrow(/isn't in the zip/)
+    await expect(files.read('missing.png')).rejects.toThrow(/"missing.png" isn't in the zip/)
+  })
+
+  it('a zip without a model, or not a zip, says so', () => {
+    expect(() => filesFromZip(zip({ 'readme.txt': 'hi' }))).toThrow(/no .model3.json/)
+    expect(() => filesFromZip(new Uint8Array([1, 2, 3, 4]))).toThrow(/couldn't open the zip/)
+    expect(isZip(zip({ a: 'b' }).buffer as ArrayBuffer)).toBe(true)
+    expect(isZip(strToU8('{"Version":3}').buffer as ArrayBuffer)).toBe(false)
+  })
+
+  it('joinPath resolves . and .., and refuses to climb out', () => {
+    expect(joinPath('a/b', '../c/./d.png')).toBe('a/c/d.png')
+    expect(joinPath('', 'x\\y.png')).toBe('x/y.png')
+    expect(joinPath('a', '../../x')).toBe(null)
+  })
+
+  it('from a URL: the other files beside the .model3.json', async () => {
+    const asked: string[] = []
+    const fetchFn = vi.fn(async (u: string) => {
+      asked.push(u)
+      return u.endsWith('missing.png') ? new Response('', { status: 404 }) : new Response(u)
+    })
+    const files = await filesFromUrl(
+      'https://example.com/models/Hiyori/Hiyori.model3.json',
+      fetchFn
+    )
+    expect(files.name).toBe('Hiyori')
+    expect(text(await files.read('Hiyori.2048/texture_00.png'))).toBe(
+      'https://example.com/models/Hiyori/Hiyori.2048/texture_00.png'
+    )
+    await expect(files.read('missing.png')).rejects.toThrow(/answered 404/)
+    expect(asked[0]).toBe('https://example.com/models/Hiyori/Hiyori.model3.json')
+  })
+})
+
+describe('Cubism Core', () => {
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).Live2DCubismCore
+  })
+
+  it('reads its version as Live2D writes it', () => {
+    expect(coreVersionText(0x05010000)).toBe('5.1.0')
+    expect(coreVersionText(0x06000001)).toBe('6.0.1')
+  })
+
+  it('is ready only once its runtime answers (it starts after the script has run)', async () => {
+    let calls = 0
+    ;(globalThis as Record<string, unknown>).Live2DCubismCore = {
+      Version: {
+        csmGetVersion: () => {
+          if (++calls < 3)
+            throw new TypeError("Cannot read properties of undefined (reading 'apply')")
+          return 0x05010000
+        },
+      },
+    }
+    const waits: number[] = []
+    await expect(loadCore({ wait: async (ms) => void waits.push(ms) })).resolves.toBe(0x05010000)
+    expect(waits).toEqual([16, 16])
+  })
+
+  it("gives up when its runtime doesn't start", async () => {
+    ;(globalThis as Record<string, unknown>).Live2DCubismCore = {
+      Version: { csmGetVersion: () => 0 },
+    }
+    await expect(loadCore({ wait: async () => {}, timeoutMs: 64 })).rejects.toThrow(/didn't start/)
+  })
+})
