@@ -6,6 +6,48 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-05: audit after 1.14.0, Natori's arms, 5.9 Depth to 3D (local `post-1.14.0`)
+
+On the maintainer's "ultrathink audit then continue".
+
+- **956ab207** `AUDIT_2026-12-05_1.14.0-release.md`: latch.design and the desktop build checked
+  live. Four findings in Face Puppet's arms and framing, all fixed in **cc807a35**: Natori's left
+  arm drove arm set C, which only idle motion mtn_02 draws (measured with idle, breath and blink
+  off; set A, `ParamArmAL01`/`AL02`, is what he is drawn with); his motions swapped arm drawings
+  under the tracked ones (the node now holds the parts it moves visible); arms read Pose's World
+  Landmarks, not the image ones, whose aspect squashed angles; Face Puppet frames him to the waist.
+  DMX In was never built (decision 35 read it as Art-Net/sACN through the bundled CLASP, set aside).
+- **047582cc** **Depth to 3D** (`registry/3d/depth-mesh-3d/`, `@hackbuild/depth-mesh` 0.2.1):
+  - `core.ts` loads the wasm by URL through `lazyModule` (Vite emits `depth-mesh-*.wasm`; Electron
+    serves it through the app protocol). `build.ts` holds the arithmetic: 0–255 or 0–1 depth to
+    0–1, the cloud's camera and scale, per-point and relief UVs, PLY colours.
+  - Point Cloud: `dm.cloud` with a pinhole camera, recentred on z, drawn by a small ShaderMaterial
+    that samples Color per point on the GPU (manual sRGB decode when the texture isn't tagged
+    sRGB). It rebuilds only on a new depth array or a settings change: Depth Estimation wraps the
+    same array in a new object every frame.
+  - Relief: `photoRelief` with `source: 'depth'` and an opaque picture of the map's size (it only
+    reads size and cover); a generation counter drops a build that lands after a newer one or after
+    Stop. Scaled into the scene by Size / Print Width.
+  - Export (a node action): relief as binary STL, cloud as PLY, coloured from the picture when it
+    can be read. The core's outputs are `.slice()` copies, so keeping them for export is safe.
+  - Tests run the real wasm (read from `node_modules` in a mocked `./core`); the relief race is
+    driven with per-build gates. Mutation-checked: the generation check, the rebuild guard, the
+    z recentring, the background cut, relief scale, dispose.
+  - Examples **3D Photo Booth** and **Print Your Face**. Node count 400.
+  - Checked in Chrome on a production build (`vite preview` on :5212, scratch flows deleted after):
+    a synthetic depth dome as a cloud (1,853 points, background cut) and a relief (32,764
+    triangles), coloured by Gradient Texture, no console errors; both node faces show the right
+    rows per Shape. **Not checked**: a real camera through Depth Estimation, Export's download (not
+    pressed), printing the STL.
+
+Open:
+- Release on his word: 1.15.0 for all of `post-1.14.0` (CHANGELOG has it so), or 1.14.1 from cc807a35
+  alone. The cold review runs at release time.
+- Still his: Face Puppet's arms and both depth examples with a real camera; Natori Hears You.
+- Next on the roadmap: 5.10 Gaussian Splats (Spark).
+
+---
+
 ## 2026-12-05: 1.14.0 shipped
 
 On the maintainer's "ship it" and "merge it": PR #24 squash-merged as 598a3eb9, tagged `v1.14.0`.
