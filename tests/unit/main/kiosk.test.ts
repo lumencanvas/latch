@@ -52,7 +52,7 @@ const call = (ch: string, ...args: unknown[]) => h.ipc.get(ch)!(APP, ...args)
 
 function fakeWindow() {
   const wc = Object.assign(new EventEmitter(), {
-    id: 7,
+    id: 100 + h.next++, // power.ts keys its blockers by id: a fresh one per window
     sent: [] as unknown[],
     crashed: false,
     reloads: 0,
@@ -137,6 +137,27 @@ describe('starting it', () => {
     expect(w.webContents.throttling).toBe(false)
   })
 
+  it('takes the display blocker again after a reload (power.ts releases it on every navigation)', () => {
+    const w = fakeWindow()
+    attachKiosk(w as never, ['latch', '--kiosk', 'f'])
+    expect(h.started.size).toBe(1)
+    w.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    expect(h.started.size).toBe(0)
+    call('kiosk:alive')
+    expect(h.started.size).toBe(1)
+  })
+
+  it('starting again while it runs changes nothing, and leaving still brings the menu back', () => {
+    const w = fakeWindow()
+    attachKiosk(w as never, ['latch', '--kiosk', 'f'])
+    call('kiosk:start', 'g')
+    expect(kioskState()).toMatchObject({ active: true, flow: 'f' })
+    const k = key('Q', { meta: true, shift: true })
+    w.webContents.emit('before-input-event', k.e, k.input)
+    vi.advanceTimersByTime(EXIT_HOLD_MS)
+    expect(h.menu).toEqual({ name: 'app menu' })
+  })
+
   it('without a flow it says to choose one, and stays out of kiosk mode', () => {
     const w = fakeWindow()
     attachKiosk(w as never, ['latch'])
@@ -189,6 +210,14 @@ describe('keys', () => {
     const again = { prevented: false, preventDefault() { this.prevented = true } }
     w.emit('close', again)
     expect(again.prevented).toBe(false)
+  })
+
+  it('Windows ending the session (logoff, shutdown) lets the window close', () => {
+    const { w } = running()
+    w.emit('session-end')
+    const close = { prevented: false, preventDefault() { this.prevented = true } }
+    w.emit('close', close)
+    expect(close.prevented).toBe(false)
   })
 })
 
@@ -243,6 +272,18 @@ describe('watchdog', () => {
     expect(w.webContents.crashed).toBe(false) // reloaded once more, into the editor
   })
 
+  it('giving up on a stalled page still reloads it, so it can say why', () => {
+    const w = running()
+    for (let i = 0; i <= MAX_RESTARTS; i++) {
+      clock += FIRST_BEAT_MS + 1000
+      checkKiosk()
+      w.webContents.emit('render-process-gone', {}, { reason: 'killed' })
+    }
+    expect(kioskState()).toMatchObject({ active: false, gaveUp: expect.stringMatching(/didn't start, 5 restarts/) })
+    expect(w.webContents.crashes).toBe(MAX_RESTARTS + 1)
+    expect(w.webContents.reloads).toBe(MAX_RESTARTS + 1)
+  })
+
   it("restarts spread over more than ten minutes don't add up", () => {
     const w = running()
     for (let i = 0; i < MAX_RESTARTS * 2; i++) {
@@ -280,6 +321,7 @@ describe('remembered devices', () => {
     const allowed = h.deviceHandler as typeof deviceAllowed
     expect(allowed(serial('new-id-after-restart', '1027', '24577', 'EN123'))).toBe(true)
     expect(allowed(serial('x', '1027', '24577', 'OTHER'))).toBe(false) // a second identical interface
+    expect(allowed(serial('x', '1027', '24577'))).toBe(false) // one that reports no serial number
     expect(allowed(serial('x', '9999', '1'))).toBe(false)
     expect(allowed({ ...serial('x', '1027', '24577', 'EN123'), origin: 'https://evil.example' })).toBe(false)
     expect(allowed(serial('p1'))).toBe(true) // picked this session

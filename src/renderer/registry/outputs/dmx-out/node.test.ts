@@ -332,20 +332,20 @@ describe('DMX Out', () => {
     expect(out.get('connected')).toBe(true)
   })
 
-  it("in kiosk mode it doesn't guess: with no saved interface, only when exactly one is allowed", async () => {
+  it("in kiosk mode it doesn't guess: never without a saved interface, never one already open", async () => {
     const serial = (navigator as unknown as { serial: { getPorts: () => Promise<unknown[]> } }).serial
     const a = fakePort()
-    const b = Object.assign(fakePort(), { getInfo: () => ({ usbVendorId: 0x2341, usbProductId: 0x0043 }) })
-    serial.getPorts = async () => [a, b]
+    serial.getPorts = async () => [a]
     kiosk.on = true
-    await frame({ channels: [1] })
+    await frame({ channels: [1] }) // nothing saved: even the only allowed port isn't taken
     await frame({ channels: [1] })
     expect(a.opened).toHaveLength(0)
-    expect(b.opened).toHaveLength(0)
-    serial.getPorts = async () => [a]
+    await a.open({ baudRate: 9600 }) // some other node has it open
     now += 3000
-    await frame({ channels: [1] })
-    await frame({ channels: [1] })
+    await frame({ channels: [1] }, { usb: '0403:6001' })
+    await frame({ channels: [1] }, { usb: '0403:6001' })
+    const out = await frame({ channels: [1] }, { usb: '0403:6001' })
+    expect(out.get('error')).toMatch(/Choose the interface/) // not taken (and failing to open)
     expect(a.opened).toHaveLength(1)
   })
 

@@ -86,9 +86,9 @@ const same = (a: { type: DeviceKind; vendorId?: number; productId?: number; seri
   a.type === b.type &&
   a.vendorId === b.vendorId &&
   a.productId === b.productId &&
-  // Both have a serial number: it must match (two identical interfaces told apart). Otherwise
-  // the USB ids alone.
-  (!a.serialNumber || !b.serialNumber || a.serialNumber === b.serialNumber)
+  // A remembered serial number must match (two identical interfaces told apart, and a device that
+  // reports none isn't taken for it). One remembered without: the USB ids alone.
+  (!b.serialNumber || a.serialNumber === b.serialNumber)
 
 /**
  * The chooser picked a device: grant it for this session, and remember it if it has USB ids (a

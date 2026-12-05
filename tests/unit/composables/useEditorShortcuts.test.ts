@@ -98,4 +98,25 @@ describe('editor shortcuts', () => {
     expect(ui.helpOpen).toBe(false)
     document.body.innerHTML = ''
   })
+
+  it('does nothing while the editor is off screen (kept alive under the Control Panel) or in kiosk mode', () => {
+    let onScreen = false
+    const keys = effectScope().run(() => useEditorShortcuts(actions, () => onScreen))!.handleKeyDown
+    const all = (): void => {
+      keys(new KeyboardEvent('keydown', { key: 'a', metaKey: true, cancelable: true }))
+      keys(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }))
+      keys(new KeyboardEvent('keydown', { key: '?', cancelable: true }))
+    }
+    all()
+    expect(called()).toEqual([])
+    expect(useUIStore().helpOpen).toBe(false)
+    onScreen = true
+    useUIStore().kiosk = true
+    all()
+    expect(called()).toEqual([])
+    expect(useUIStore().helpOpen).toBe(false)
+    useUIStore().kiosk = false
+    keys(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }))
+    expect(called()).toEqual(['deleteSelected'])
+  })
 })

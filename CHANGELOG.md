@@ -15,6 +15,8 @@
   Pattern and Output Window listed there too. Three new examples: Two Faces of a Box (two pictures
   pinned to two faces of one object), Warp a Curved Surface, and Two Projectors, One Picture (a
   wide picture split across two projectors with the overlap blended).
+- The editor's shortcuts no longer act from the Control Panel: Ctrl/Cmd+A then Backspace there
+  deleted the flow's nodes out of sight.
 - A soak test (`npm run test:soak`) runs the example flows through simulated hours and checks that
   nothing a leak would grow keeps growing. See [docs/KIOSK.md](docs/KIOSK.md) for the guide.
 

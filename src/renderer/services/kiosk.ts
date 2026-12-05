@@ -67,7 +67,13 @@ export function watchKiosk(deps: KioskDeps): () => void {
   })
   let stopBeat: (() => void) | null = null
   let playing: string | null = null
-  let told: string | null = null
+  // What was last said, kept across reloads: main keeps its reason (Settings shows it), and every
+  // reload would otherwise say it again and leave the editor for it.
+  const TOLD = 'latch-kiosk-told'
+  const told = {
+    get: (): string | null => { try { return sessionStorage.getItem(TOLD) } catch { return null } },
+    set: (v: string) => { try { sessionStorage.setItem(TOLD, v) } catch { /* private mode */ } },
+  }
 
   const enter = async (ref: string) => {
     const flow = findKioskFlow(deps.flows(), ref)
@@ -98,8 +104,8 @@ export function watchKiosk(deps: KioskDeps): () => void {
       playing = null
       running = false
       // Say why once (main sends the same state again whenever a setting changes).
-      const why = state.gaveUp && state.gaveUp !== told ? state.gaveUp : null
-      if (why) told = why
+      const why = state.gaveUp && state.gaveUp !== told.get() ? state.gaveUp : null
+      if (why) told.set(why)
       if (was || why) deps.leave(why)
     }
   }

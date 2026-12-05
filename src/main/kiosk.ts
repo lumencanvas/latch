@@ -220,8 +220,16 @@ function restart(why: string): void {
   restarts = [...restarts.filter((r) => t - r < RESTART_WINDOW_MS), t]
   if (restarts.length > MAX_RESTARTS) {
     exitKiosk(`Kiosk mode stopped: ${why}, ${MAX_RESTARTS} restarts in ten minutes.`)
+    // Back to a working page that can say why: a crashed one reloads, a stalled one is crashed
+    // first (onGone reloads it).
     const wc = win?.webContents
-    if (wc && !wc.isDestroyed() && wc.isCrashed()) wc.reload()
+    if (wc && !wc.isDestroyed()) {
+      if (wc.isCrashed()) wc.reload()
+      else {
+        restarting = true
+        wc.forcefullyCrashRenderer()
+      }
+    }
     return
   }
   console.warn(`[kiosk] restarting: ${why}`)
@@ -236,7 +244,12 @@ function restart(why: string): void {
 
 /** The page's beat: the engine made a frame in the last second. */
 export function kioskBeat(): void {
-  if (active) lastBeat = now()
+  if (!active) return
+  lastBeat = now()
+  // The display blocker is released whenever the page reloads (power.ts), and the page is
+  // reloaded at launch and on every restart: take it again.
+  const wc = win?.webContents
+  if (wc && !wc.isDestroyed()) setKeepAwake(wc, true)
 }
 
 /** Every couple of seconds: no frame for too long restarts the page. */
@@ -258,6 +271,8 @@ function place(w: BrowserWindow): void {
 export function startKiosk(flowRef: string | null): KioskState {
   const w = win
   if (!w || w.isDestroyed()) return kioskState()
+  // Already running: starting again would save the removed menu as the one to restore.
+  if (active) return kioskState()
   flow = flowRef ?? kioskSettings().flowId
   if (!flow) {
     gaveUp = 'Choose the flow for kiosk mode in Settings → Kiosk.'
@@ -317,6 +332,8 @@ export function attachKiosk(w: BrowserWindow, argv: readonly string[] = process.
   w.webContents.on('before-input-event', onInput)
   w.webContents.on('render-process-gone', onGone)
   w.on('close', onClose)
+  // Windows logging off or shutting down: let the window close.
+  w.on('session-end', () => { quitting = true })
   w.on('closed', () => {
     if (win === w) {
       exitKiosk(null)

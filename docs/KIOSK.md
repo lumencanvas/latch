@@ -12,7 +12,7 @@ restart itself.
 In **Settings → Kiosk**:
 
 - **Flow**: the flow to play. If it has a Main Output, that fills the screen; without one, the
-  flow's Control Panel does.
+  flow's Control Panel does, its controls usable but not its layout, Play/Stop or the editor.
 - **Display**: which screen it fills. The main display is the default.
 - **Start Kiosk Mode When LATCH Opens**: every launch goes straight into the flow.
 - **Open LATCH at Login** (macOS and Windows): with the setting above, a machine that is switched
@@ -34,8 +34,11 @@ The flag takes a flow's name or id. Without one, it plays the flow chosen in Set
 
 Hold **Ctrl+Shift+Q** (**⌘⇧Q** on a Mac) for two seconds. While kiosk mode runs:
 
-- Quit, close, reload and Escape do nothing.
-- Shutting down or logging out still closes LATCH normally.
+- Quit, close, reload and Escape do nothing, and the editor's shortcuts are off.
+- On Windows and Linux, shutting down or logging out still closes LATCH normally.
+- On a Mac, kiosk mode also hides the menu bar and turns off Force Quit and the power key's
+  Shut Down panel. Leave kiosk mode first, or shut down from a schedule or a script (those still
+  quit LATCH normally).
 
 ## When something goes wrong
 
@@ -54,9 +57,13 @@ listed in Settings → Kiosk, where you can forget them.
 Only kiosk mode reopens them after a restart without asking. Outside it, LATCH asks as it always
 has, so a flow someone sends you can't use your devices by itself.
 
-- **DMX Out** finds its interface again by the USB ids saved when you chose it.
+- **DMX Out** finds its interface again by the USB ids saved when you chose it. A flow made
+  before 1.13 has none saved: choose the interface once with the button.
 - **Stream Deck** reopens the one deck it is allowed.
 - With two identical interfaces and no serial numbers to tell them apart, choose again.
+- Many USB serial adapters share the same chip and USB ids (FTDI's, for one). If the DMX interface
+  is missing and another adapter with the same chip is allowed, DMX Out can open that one
+  instead: keep only the interfaces the piece uses plugged in.
 
 ## Before you leave it running
 

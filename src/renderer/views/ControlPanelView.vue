@@ -37,6 +37,8 @@ import { useOutputTiles } from '@/composables/useOutputTiles'
 const props = withDefaults(defineProps<{ player?: boolean }>(), { player: false })
 
 const uiStore = useUIStore()
+// Kiosk mode locks the panel like the standalone player: no layout editing, no way to the editor.
+const player = computed(() => props.player || uiStore.kiosk)
 const controlPanel = useControlPanelStore()
 const flowsStore = useFlowsStore()
 const nodesStore = useNodesStore()
@@ -263,13 +265,13 @@ function updateNodeLabel(nodeId: string, label: string) {
 // View switching. (Setting the view mode alone didn't navigate: the views are routes.)
 const router = props.player ? null : useRouter()
 function goToEditor() {
-  if (!router) return
+  if (!router || player.value) return
   uiStore.setViewMode('editor')
   void router.push({ name: 'editor' })
 }
 
 // Perform mode (2.2): the output large beside the panel, fullscreen.
-const { performId, performPaneRef, performCanvasRef, performHintHidden } = usePerformMode({ player: () => props.player, goToEditor })
+const { performId, performPaneRef, performCanvasRef, performHintHidden } = usePerformMode({ player: () => player.value, goToEditor })
 
 const isRunning = computed(() => runtimeStore.isRunning)
 
@@ -888,8 +890,11 @@ onUnmounted(() => {
         </div>
       </main>
 
-      <!-- Footer -->
-      <footer class="control-panel-footer">
+      <!-- Footer (not in kiosk mode: a visitor can't stop the piece) -->
+      <footer
+        v-if="!uiStore.kiosk"
+        class="control-panel-footer"
+      >
         <div class="playback-controls">
           <button
             v-if="!isRunning"

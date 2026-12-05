@@ -63,7 +63,7 @@ afterAll(() => {
 
 function stateSize(): number {
   let n = 0
-  for (const l of collectedLifecycles()) n += (l as { size?: number }).size ?? 0
+  for (const l of collectedLifecycles()) n += l.size?.() ?? 0
   return n
 }
 
@@ -103,8 +103,6 @@ async function soak(nodes: Node[], edges: Edge[], frames: number, extra: Record<
   return { atWarmup, peak, grownHeap, nodes: nodes.length }
 }
 
-const flat = (r: SoakResult) => r.peak.state <= r.atWarmup.state + r.nodes && r.peak.timers <= r.atWarmup.timers + 4
-
 describe(`soak: ${MINUTES} simulated minute(s) per example flow`, () => {
   it('has flows to run', () => {
     expect(flows.map((f) => f.id).length).toBeGreaterThan(2)
@@ -120,7 +118,9 @@ describe(`soak: ${MINUTES} simulated minute(s) per example flow`, () => {
         return new Map()
       },
     })
-    expect(flat(r)).toBe(false)
+    // Each check on its own catches its leak (a broken timer count would pass a combined check).
+    expect(r.peak.state, 'state growth caught').toBeGreaterThan(r.atWarmup.state + r.nodes)
+    expect(r.peak.timers, 'timer growth caught').toBeGreaterThan(r.atWarmup.timers + 4)
     leaky.disposeAll()
   })
 

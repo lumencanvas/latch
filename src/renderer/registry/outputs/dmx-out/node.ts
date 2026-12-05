@@ -183,10 +183,13 @@ function usbOf(port: Port): string | null {
  */
 async function adoptInKiosk(key: string, saved: unknown): Promise<void> {
   const ports = ((await serialApi()?.getPorts().catch(() => [])) ?? []) as Port[]
-  const taken = new Set(chosen.values())
-  const free = ports.filter((p) => !taken.has(p))
   const want = typeof saved === 'string' && /^[0-9a-f]{4}:[0-9a-f]{4}$/.test(saved) ? saved : null
-  const match = want ? free.filter((p) => usbOf(p) === want) : ports.length === 1 ? free : []
+  // Only the interface this node was given before: never a guess, so never a port that some other
+  // node (Serial, Firmata) was given. Not one already open in this page either, nor another DMX
+  // node's.
+  if (!want) return // (nothing would match; said outright)
+  const taken = new Set(chosen.values())
+  const match = ports.filter((p) => !taken.has(p) && !p.writable && !p.readable && usbOf(p) === want)
   if (match.length === 1 && !chosen.has(key) && resourceAlive(key)) chosen.set(key, match[0])
 }
 

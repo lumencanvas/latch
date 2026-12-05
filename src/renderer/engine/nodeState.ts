@@ -47,6 +47,8 @@ export interface LifecycleHooks {
   beginFrame?(): void
   /** Optional start hook (replaces `resetAINodeDisposal`/`resetOpenCVNodeDisposal`). */
   onStart?(): void
+  /** Entries held (a `defineNodeState` map's size), for leak checks such as the soak test. */
+  size?(): number
 }
 
 export interface DefineNodeStateOptions<T> {
@@ -126,6 +128,7 @@ export function defineNodeState<T>(opts: DefineNodeStateOptions<T> = {}): NodeSt
     disposeAll,
     endFrame: opts.endFrame,
     onStart: opts.onStart,
+    size: () => map.size,
   })
 
   return store

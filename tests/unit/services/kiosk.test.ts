@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { watchKiosk, findKioskFlow, isKioskRunning, type KioskState } from '@/services/kiosk'
 
 /** Kiosk mode, the page's half: find and play the flow, show its output alone, beat while it runs. */
@@ -33,6 +33,8 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
 const on = (flow: string): KioskState => ({ active: true, flow, gaveUp: null })
 
 describe('kiosk mode in the page', () => {
+  beforeEach(() => sessionStorage.clear())
+
   it('finds the flow by id or by name (any case), never a subflow', () => {
     expect(findKioskFlow(FLOWS, 'f1')?.id).toBe('f1')
     expect(findKioskFlow(FLOWS, ' lobby WALL ')?.id).toBe('f1')
@@ -81,5 +83,15 @@ describe('kiosk mode in the page', () => {
     await flush()
     expect(k.deps.leave).toHaveBeenCalledWith(expect.stringMatching(/no frame/))
     k.stop()
+  })
+
+  it('reloads after that say it no more (main keeps the reason for Settings)', async () => {
+    const gaveUp = 'Kiosk mode stopped: no frame for ten seconds, 5 restarts in ten minutes.'
+    setup({ active: false, flow: null, gaveUp }).stop()
+    await flush()
+    const again = setup({ active: false, flow: null, gaveUp })
+    await flush()
+    expect(again.deps.leave).not.toHaveBeenCalled()
+    again.stop()
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, markRaw } from 'vue'
+import { ref, onMounted, onUnmounted, onActivated, onDeactivated, watch, markRaw } from 'vue'
 import { VueFlow, useVueFlow, Panel, ConnectionMode } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls, ControlButton } from '@vue-flow/controls'
@@ -105,10 +105,14 @@ const { arrange: tidyGraph } = useAutoArrange({
 })
 
 // Window shortcuts (Ctrl/Cmd + Z, C, X, D, G, E, A; Delete; ?; Shift+Alt+L).
+// Kept alive on the Control Panel: the shortcuts work only while this view is on screen.
+const onScreen = ref(true)
+onActivated(() => { onScreen.value = true })
+onDeactivated(() => { onScreen.value = false })
 const { handleKeyDown } = useEditorShortcuts({
   copySelectedNodes, cutSelectedNodes, duplicateSelectedNodes, deleteSelected,
   createSubflowFromSelection, editSelectedSubflow, unpackSelectedSubflow, tidyGraph,
-})
+}, () => onScreen.value)
 
 // Track drag state for undo/redo
 const dragStartSnapshot = ref<ReturnType<typeof startBatch>>(null)
