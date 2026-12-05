@@ -3,6 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { holdEngineAwake } from '@/services/engineAwake'
+import { isKioskRunning } from '@/services/kiosk'
 import { resourceAlive, resourceKey, resourceKeyAsync } from '@/services/flowOfNode'
 import type { WebSerial, WebSerialPort } from '../../connectivity/shared'
 import { CHANNELS, INTERFACES, SERIAL_OPTIONS, address, frameFor, isInterface, universeFrom, type DmxInterface } from './dmx'
@@ -39,6 +40,8 @@ function onPort<T>(port: Port, job: () => Promise<T>): Promise<T> {
 }
 
 const RETRY_MS = 2000
+/** Kiosk mode: how often to look for the remembered interface while none is chosen. */
+const KIOSK_LOOK_MS = 3000
 /** A frame (or Stop's blackout) that hasn't gone after this long means the interface is stuck. */
 const WRITE_TIMEOUT_MS = 1000
 /** Open DMX's frame takes ~23 ms on the wire; faster, the next break would cut the last bytes. */
@@ -56,6 +59,8 @@ interface DmxState {
   blackoutOnStop: boolean
   error: string | null
   awake: (() => void) | null
+  /** Kiosk mode: when it last looked for the remembered interface. */
+  lookedAt: number
 }
 
 /** `p`, or a rejection after `ms`. */
@@ -140,6 +145,7 @@ function fresh(): DmxState {
     blackoutOnStop: true,
     error: null,
     awake: null,
+    lookedAt: -Infinity,
   }
 }
 
@@ -160,6 +166,28 @@ async function replugged(port: Port): Promise<Port | null> {
     return q !== port && i.usbVendorId === v && i.usbProductId === p
   }) as Port[]
   return same.length === 1 ? same[0] : null
+}
+
+/** "0403:6001" for a port's USB ids, or null. */
+function usbOf(port: Port): string | null {
+  const { usbVendorId: v, usbProductId: p } = port.getInfo()
+  return v === undefined ? null : `${hex(v)}:${hex(p ?? 0)}`
+}
+
+/**
+ * Kiosk mode only (main grants the devices remembered from the chooser while it runs): reopen this
+ * node's interface without a click after a restart. The allowed port with the USB ids saved when
+ * it was chosen; with none saved, the only allowed port. Never one another node already uses, and
+ * never a guess between two. Outside kiosk mode an interface is always chosen with a click, so a
+ * flow from someone else never drives the lights by itself.
+ */
+async function adoptInKiosk(key: string, saved: unknown): Promise<void> {
+  const ports = ((await serialApi()?.getPorts().catch(() => [])) ?? []) as Port[]
+  const taken = new Set(chosen.values())
+  const free = ports.filter((p) => !taken.has(p))
+  const want = typeof saved === 'string' && /^[0-9a-f]{4}:[0-9a-f]{4}$/.test(saved) ? saved : null
+  const match = want ? free.filter((p) => usbOf(p) === want) : ports.length === 1 ? free : []
+  if (match.length === 1 && !chosen.has(key) && resourceAlive(key)) chosen.set(key, match[0])
 }
 
 async function open(nodeId: string, st: DmxState, port: Port): Promise<void> {
@@ -259,7 +287,13 @@ function executor(ctx: ExecutionContext): Map<string, unknown> {
   const now = performance.now()
 
   if (!serial) st.error = 'This browser has no Web Serial: use Chrome or Edge, or the desktop app'
-  else if (!port) st.error = 'Choose the interface (Choose interface…)'
+  else if (!port) {
+    st.error = 'Choose the interface (Choose interface…)'
+    if (key && isKioskRunning() && now - st.lookedAt >= KIOSK_LOOK_MS) {
+      st.lookedAt = now
+      void adoptInKiosk(key, ctx.controls.get('usb'))
+    }
+  }
   else if (!st.port && !st.opening && now >= st.retryAt) void open(ctx.nodeId, st, port)
 
   const rate = Math.max(1, Math.min(st.kind === 'open-dmx' ? OPEN_DMX_MAX_RATE : 44, Number(ctx.controls.get('rate')) || 40))
@@ -302,8 +336,17 @@ export default defineNode({
       try {
         const port = (await serial.requestPort()) as Port
         chosen.set(key, port)
-        const { usbVendorId: v, usbProductId: p } = port.getInfo()
-        return v !== undefined ? `Chose USB ${hex(v)}:${hex(p ?? 0)}` : 'Chose the interface'
+        const usb = usbOf(port)
+        // Saved with the node, so kiosk mode can find this interface again after a restart.
+        if (usb) {
+          try {
+            const { useFlowsStore } = await import('@/stores/flows')
+            useFlowsStore().updateNodeData(nodeId, { usb })
+          } catch {
+            /* kept for this session regardless */
+          }
+        }
+        return usb ? `Chose USB ${usb}` : 'Chose the interface'
       } catch {
         return 'No interface chosen'
       }
@@ -316,4 +359,9 @@ const hex = (n: number) => n.toString(16).padStart(4, '0')
 /** Tests only. */
 export function __chooseForTest(key: string, port: unknown): void {
   chosen.set(key, port as Port)
+}
+
+/** Tests only. */
+export function __forgetChosenForTest(): void {
+  chosen.clear()
 }

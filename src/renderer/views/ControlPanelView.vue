@@ -336,7 +336,7 @@ onUnmounted(() => {
 <template>
   <div
     class="control-panel-view"
-    :class="{ perform: !!performId }"
+    :class="{ perform: !!performId, kiosk: uiStore.kiosk && !!performId }"
   >
     <!-- Perform mode: the output, large, beside the panel -->
     <div
@@ -349,8 +349,9 @@ onUnmounted(() => {
         class="perform-canvas"
         aria-label="Output"
       />
+      <template v-if="uiStore.kiosk" />
       <p
-        v-if="!player"
+        v-else-if="!player"
         class="perform-hint"
         :class="{ hidden: performHintHidden }"
         role="status"
@@ -412,7 +413,10 @@ onUnmounted(() => {
     </header>
 
     <!-- Body: the grid and its status strip (the right column in perform mode) -->
-    <div class="cp-body">
+    <div
+      v-show="!(uiStore.kiosk && performId)"
+      class="cp-body"
+    >
       <!-- Scenes (2.3): save, recall and morph the exposed controls -->
       <ScenesBar
         v-if="!player || flowsStore.activeFlow?.scenes?.length"
@@ -939,6 +943,10 @@ onUnmounted(() => {
 .control-panel-view.perform .cp-body {
   flex: 0 0 clamp(320px, 30vw, 560px);
   border-left: 1px solid #1f1f1f;
+}
+
+.control-panel-view.kiosk {
+  cursor: none;
 }
 
 .perform-output {

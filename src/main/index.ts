@@ -15,6 +15,8 @@ import { attachDeviceChooser, installDisplayMediaPicker, registerDeviceChooserIp
 import { migrateFileOriginStorage } from './storageMigration'
 import { registerPowerIpc } from './power'
 import { registerUpdatesIpc, startUpdates } from './updates'
+import { attachKiosk, registerKioskIpc } from './kiosk'
+import { registerDevicesIpc } from './devices'
 
 let mainWindow: BrowserWindow | null = null
 let customNodesWatcher: FSWatcher | null = null
@@ -68,6 +70,8 @@ function createWindow(): void {
 
   // Web Bluetooth / Web Serial: route Chromium's device pick to the renderer chooser.
   attachDeviceChooser(mainWindow.webContents)
+  // Kiosk mode: its keys, close guard and watchdog; starts it now if launched for it.
+  attachKiosk(mainWindow)
 
   if (devRendererUrl) {
     void mainWindow.loadURL(devRendererUrl)
@@ -87,6 +91,8 @@ app.whenReady().then(async () => {
   installDisplayMediaPicker()
   registerDeviceChooserIpc()
   registerUpdatesIpc()
+  registerKioskIpc()
+  registerDevicesIpc()
 
   // Default open or close DevTools by F12 in dev mode
   // and ignore CommandOrControl + R in production

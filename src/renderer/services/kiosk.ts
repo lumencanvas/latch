@@ -1,0 +1,114 @@
+/**
+ * Kiosk mode, the page's half (main: `src/main/kiosk.ts`). Main says when kiosk mode is on and
+ * which flow (an id, or a name from the `--kiosk` flag); this opens that flow, plays it, shows its
+ * Main Output alone, and tells main each second that the engine is still making frames (main's
+ * watchdog reloads the page when the beats stop). When main ends kiosk mode (the exit chord, or it
+ * gave up) the editor comes back and says why.
+ */
+
+export interface KioskState {
+  active: boolean
+  flow: string | null
+  gaveUp: string | null
+}
+
+export interface KioskApi {
+  get: () => Promise<KioskState>
+  alive: () => Promise<void>
+  problem: (message: string) => Promise<void>
+  onChange: (callback: (state: KioskState) => void) => () => void
+}
+
+interface FlowLike {
+  id: string
+  name: string
+  isSubflow?: boolean
+  nodes: Array<{ id: string; data?: { nodeType?: string } }>
+}
+
+export interface KioskDeps {
+  api?: KioskApi
+  flows: () => FlowLike[]
+  open: (flowId: string) => void
+  play: () => Promise<void> | void
+  frameCount: () => number
+  /** Show the output alone (null: the flow has no Main Output). */
+  perform: (outputId: string | null) => void
+  /** Back to the editor, with what to say (null: the person left kiosk mode). */
+  leave: (why: string | null) => void
+  every?: (fn: () => void, ms: number) => () => void
+}
+
+let running = false
+
+/** Whether this page is playing a kiosk flow: nodes that may reopen remembered devices ask this. */
+export function isKioskRunning(): boolean {
+  return running
+}
+
+function desktopApi(): KioskApi | undefined {
+  if (typeof window === 'undefined') return undefined
+  return (window as unknown as { electronAPI?: { kiosk?: KioskApi } }).electronAPI?.kiosk
+}
+
+/** The flow `ref` names: its id, else a flow called that (ignoring case). */
+export function findKioskFlow(flows: FlowLike[], ref: string): FlowLike | null {
+  const own = flows.filter((f) => !f.isSubflow)
+  return own.find((f) => f.id === ref) ?? own.find((f) => f.name.trim().toLowerCase() === ref.trim().toLowerCase()) ?? null
+}
+
+/** Watch main's kiosk state; returns a function that stops watching. Does nothing on the web. */
+export function watchKiosk(deps: KioskDeps): () => void {
+  const api = deps.api ?? desktopApi()
+  if (!api) return () => {}
+  const every = deps.every ?? ((fn, ms) => {
+    const t = setInterval(fn, ms)
+    return () => clearInterval(t)
+  })
+  let stopBeat: (() => void) | null = null
+  let playing: string | null = null
+  let told: string | null = null
+
+  const enter = async (ref: string) => {
+    const flow = findKioskFlow(deps.flows(), ref)
+    if (!flow) {
+      await api.problem(`Kiosk mode stopped: there is no flow called "${ref}".`)
+      return
+    }
+    running = true
+    playing = ref
+    deps.open(flow.id)
+    await deps.play()
+    deps.perform(flow.nodes.find((n) => n.data?.nodeType === 'main-output')?.id ?? null)
+    let last = deps.frameCount()
+    stopBeat?.()
+    stopBeat = every(() => {
+      const n = deps.frameCount()
+      if (n !== last) void api.alive().catch(() => {})
+      last = n
+    }, 1000)
+  }
+
+  const take = (state: KioskState) => {
+    if (state.active && state.flow && playing !== state.flow) void enter(state.flow).catch((e) => api.problem(`Kiosk mode stopped: ${e instanceof Error ? e.message : String(e)}`))
+    else if (!state.active && (playing || state.gaveUp)) {
+      stopBeat?.()
+      stopBeat = null
+      const was = playing
+      playing = null
+      running = false
+      // Say why once (main sends the same state again whenever a setting changes).
+      const why = state.gaveUp && state.gaveUp !== told ? state.gaveUp : null
+      if (why) told = why
+      if (was || why) deps.leave(why)
+    }
+  }
+
+  const stopChange = api.onChange(take)
+  void api.get().then(take, () => {})
+  return () => {
+    stopChange()
+    stopBeat?.()
+    running = false
+  }
+}

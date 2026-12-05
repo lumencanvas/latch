@@ -1,0 +1,66 @@
+# Kiosk mode (desktop app)
+
+Kiosk mode is for installations: a gallery piece, a lobby wall, a projection that runs all week.
+LATCH plays one flow with its Main Output filling a display, keeps the machine awake, and starts
+the flow again if it stops. There is nothing on screen a visitor can press to quit it.
+
+It is in the desktop app only. A browser tab can't keep a machine awake, fill a display or
+restart itself.
+
+## Setting it up
+
+In **Settings → Kiosk**:
+
+- **Flow**: the flow to play. If it has a Main Output, that fills the screen; without one, the
+  flow's Control Panel does.
+- **Display**: which screen it fills. The main display is the default.
+- **Start Kiosk Mode When LATCH Opens**: every launch goes straight into the flow.
+- **Open LATCH at Login** (macOS and Windows): with the setting above, a machine that is switched
+  on comes up playing.
+- **Start kiosk mode** tries it now.
+
+From a terminal or a startup script you can also launch it with the flag:
+
+```sh
+# macOS
+/Applications/LATCH.app/Contents/MacOS/latch --kiosk "Lobby wall"
+# Windows
+latch.exe --kiosk "Lobby wall"
+```
+
+The flag takes a flow's name or id. Without one, it plays the flow chosen in Settings.
+
+## Leaving it
+
+Hold **Ctrl+Shift+Q** (**⌘⇧Q** on a Mac) for two seconds. While kiosk mode runs:
+
+- Quit, close, reload and Escape do nothing.
+- Shutting down or logging out still closes LATCH normally.
+
+## When something goes wrong
+
+The flow is watched:
+
+- If the page crashes, or the engine makes no frame for ten seconds, LATCH reloads and plays the
+  flow again.
+- After five restarts in ten minutes it stops trying, and leaves kiosk mode so the problem can be
+  seen. The reason is shown on screen and in Settings → Kiosk.
+
+## Devices
+
+Serial and HID devices you pick in LATCH's device chooser are remembered (by their USB ids) and
+listed in Settings → Kiosk, where you can forget them.
+
+Only kiosk mode reopens them after a restart without asking. Outside it, LATCH asks as it always
+has, so a flow someone sends you can't use your devices by itself.
+
+- **DMX Out** finds its interface again by the USB ids saved when you chose it.
+- **Stream Deck** reopens the one deck it is allowed.
+- With two identical interfaces and no serial numbers to tell them apart, choose again.
+
+## Before you leave it running
+
+- Turn off system updates that restart the machine, screen savers and display sleep.
+  LATCH keeps the display awake, but the operating system's own schedules still apply.
+- Run it for a while first. The flow's own memory use is what most often ends a long run: big
+  video files, models loaded and unloaded, growing lists.
