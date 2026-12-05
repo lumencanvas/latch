@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.12.0: lights over DMX, and a desktop app that updates
+
+- **DMX Out** (Outputs): lights through a USB DMX interface, in Chrome, Edge or the desktop app.
+  One universe of 512 channels goes out at a steady rate (40 frames a second by default, as
+  fixtures expect) to an ENTTEC DMX USB Pro or compatible, either port of a DMXKing ultraDMX Pro,
+  or an ENTTEC Open DMX (up to 30 frames a second). Choose the interface with the node's button;
+  Stop and Play reopen it without asking until the page reloads, and a flow from someone else never
+  drives your lights without your click. Stop sends a blackout first (it can be turned off). An
+  interface unplugged and plugged back in is found again, and it keeps sending while the tab is
+  hidden.
+- **DMX Fixture** (Outputs): lights by colour, dimmer, pan, tilt and strobe instead of channel
+  numbers. Type the fixture's channels as its manual lists them (`d r g b w`), set its address, and
+  chain fixtures into DMX Out. A row of identical fixtures (an LED bar's cells) takes a colour each.
+- **Breathing light (DMX)**, a new example under Hardware.
+- **The desktop app tells you about new versions.** On a Mac it downloads the update and offers to
+  restart into it, saving first (if saving fails, it says so and doesn't restart). On Windows and
+  Linux it says a new version is out, and Download opens its page. It never restarts by itself,
+  and a notice waits until a performance ends. Desktop releases are signed and published again,
+  from 1.11.0 on.
+- **Character Chat:** when a conversation gets too long for the model (Chrome's built-in model takes
+  little), the reply is asked for again with less of the history instead of failing until Reset.
+  Card files over 20 MB are refused, and stop downloading at 20 MB.
+
 ## 1.11.0: characters you can talk to that act as they speak, AI models that load once
 
 - **Character Chat** (Characters): talk with a character from a Character Card, the JSON or PNG

@@ -6,7 +6,103 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-04, latest: 1.11.0 shipped
+## 2026-12-04, latest: decisions 32–39, desktop releases unblocked, 1.12.0 built on `release-1.12.0`
+
+The maintainer signed Apple's agreement and settled the open calls. His words are quoted in
+`plans/INSTALLATIONS_PLAN_2026-12.md`; the decisions are roadmap §6 rows 32–39.
+- Player origin: not now.
+- Live2D: go.
+- DMX: build it.
+- Bundled CLASP: plan it.
+- The rest ("whatever makes sense"): kiosk is built; the update notice never reloads by itself;
+  dirty mode stays off (deleting it is W6).
+
+**Desktop:** the v1.11.0 Release run's macOS jobs were re-run and notarized. v1.11.0 is the latest
+GitHub release with every platform, the first desktop release since 1.5.0. update.electronjs.org
+serves it (darwin-arm64 and darwin-x64 resolve to the right zips; 204 when up to date).
+
+**Housekeeping:**
+- Deleted 21 local branches that are ancestors of main (`git branch -d`). Kept the 32
+  squash-merged ones: main has changed their files since, so they can't be proven contained.
+- Removed clean scratch worktrees.
+- The main checkout is still on `release-1.12` (pre-1.10.0 code) for his dev server. Moving it to
+  main needs `npm install`; his call.
+
+**Order** (`plans/INSTALLATIONS_PLAN_2026-12.md`):
+- 1.12.0: desktop updates, DMX, Character Chat items.
+- 1.13.0: kiosk + K1, with remembered devices: Electron keeps serial grants for the session only.
+- 1.14.0: bundled CLASP. CLASP's release has `clasp` (router via `server`) and `clasp-service`
+  (JSON stdio bridges). The release build lacks sACN and USB DMX (`full` feature); ask the
+  maintainer for a CLASP release with them when we get there.
+- Then Live2D, then the After-1.11.0 list.
+
+**1.12.0 on `release-1.12.0`** (local, unpushed):
+- 34fa5395 desktop updates (`src/main/updates.ts`):
+  - macOS: autoUpdater from update.electronjs.org, restart offered, saving first.
+  - Windows/Linux: a notice that opens the release page (zips/deb: no updater can install them).
+  - The renderer can't pass URLs.
+- ed28cbd3 DMX Out + DMX Fixture:
+  - Interfaces: ENTTEC Pro label 6, DMXKing 100/101, Open DMX with a break; frames as node-dmx's
+    drivers send them.
+  - Ports kept per `resourceKey` for the session.
+  - Blackout on Stop; retry after unplug; holds the engine awake.
+- b7dc04d7 Character Chat: too-long conversations are retried with half the history (×3); cards
+  over 20 MB are refused.
+- 675fc156 Breathing light (DMX) example.
+- 9b6a1640 the cold review's fixes (below); then "Prepare 1.12.0" (CHANGELOG, version).
+- Gates at 9b6a1640: typecheck 0; lint 0 errors (46 warnings); 494 files, 5055 tests.
+
+**Checked:**
+- Packaged app at a faked version 1.10.0, scratch profile. The macOS updater fetched the real
+  1.11.0 zip and rejected it (ad-hoc signature ≠ Developer ID: correct). The notice fell back to
+  "LATCH 1.11.0 is available (you have 1.10.0)" with Download, read through the app's own
+  DevTools port.
+  - The run created `~/Library/Caches/com.lumencanvas.latch{,.ShipIt}` (born during the run,
+    removed after). The real `Application Support/latch` was untouched (last change Nov 30).
+  - Lesson: never `screencapture` the whole screen; it captured the maintainer's other sessions
+    (deleted unread). Read the app through `--remote-debugging-port` instead.
+- Production web build in Chrome: the DMX nodes load, wire and run at 65 fps. DMX Out says
+  "Choose the interface". No console errors. The scratch flow was deleted (store, IndexedDB row,
+  broadcast).
+- Not checked: DMX on real hardware (the maintainer's), and the serial chooser (a browser prompt).
+
+**Cold review** (one reviewer, given the code only). Six confirmed findings and five to look at.
+All are fixed in 9b6a1640 except the one marked otherwise. Each fix has a test that fails without
+it (checked by reverting `dmx-out/node.ts` to the reviewed version, and by mutations elsewhere).
+- DMX Out:
+  - Stop's blackout was discarded: `port.close()` throws away queued data (WICG spec). It is
+    now flushed with `writer.close()` first.
+  - Any rate over 30 sent 30 fps on 60 Hz ticks. The schedule now steps by the interval.
+  - Open DMX's 1 ms `setTimeout` break ran about once a second when the tab was hidden. It is now
+    a 200 µs spin on a real clock, and Open DMX sends at most 30 fps (a frame is ~23 ms on the
+    wire).
+  - A stuck write held the port until reload. Writes and the blackout now time out after 1 s,
+    then `abort()`.
+  - Stop and Play during an open failed with "already in progress". Opens and closes of a port
+    are now serialised.
+  - A replugged interface may be a new port object. On a failed open, the one same-VID/PID port
+    from `getPorts()` takes its place.
+    **Unverified on hardware.** The test fakes the new object.
+- Updates:
+  - Restart ran even when saving failed. Saving must now return true.
+  - One failed macOS check turned updates off until relaunch. The daily check now re-arms it.
+  - The notice named a newer published version, not the one downloaded. It now uses the feed's
+    name (`v1.12.0`), falling back to the version asked for.
+  - A notice could pop up mid-performance. It now waits until `performOutputId` clears.
+- Character Chat:
+  - `quota`/`exceed` retried disk, GPU-buffer and rate-limit errors. The match is now narrowed
+    to "input is too long" phrasings.
+  - The 20 MB cap read the whole body first. The body is now streamed and cancelled past 20 MB.
+- Checked fine by the reviewer:
+  - update IPC (no renderer arguments, `handleTrusted`, URL prefix);
+  - frame bytes;
+  - imported flows can't reach a chosen port;
+  - keep-awake release;
+  - chat retries don't chain.
+
+---
+
+## 2026-12-04: 1.11.0 shipped
 
 On the maintainer's "ship it": PR #21 squash-merged as 6613f26b, tagged `v1.11.0`. latch.design
 serves it: 396 nodes, Speech Actions and Character Chat registered, the Boxy card served, no
