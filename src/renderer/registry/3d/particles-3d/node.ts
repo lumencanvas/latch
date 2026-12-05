@@ -4,14 +4,12 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { THREE } from '@/services/visual/ThreeRenderer'
 import { defineNodeState } from '@/engine/nodeState'
 import type { BatchedRenderer, ParticleSystem, Vector3 as QVector3 } from 'three.quarks'
+import { lazyModule } from '@/engine/lazyModule'
 
 /** three.quarks is imported on first use, so flows without particles don't load it. */
-type Quarks = typeof import('three.quarks')
-let quarks: Quarks | null = null
-let quarksLoad: Promise<Quarks> | null = null
-export function loadQuarks(): Promise<Quarks> {
-  quarksLoad ??= import('three.quarks').then((q) => (quarks = q))
-  return quarksLoad
+const quarks = lazyModule('the particle library (three.quarks)', () => import('three.quarks'))
+export function loadQuarks() {
+  return quarks.load()
 }
 
 /**
@@ -136,10 +134,12 @@ const definition: NodeDefinition = {
 }
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const Q = quarks
+  const Q = quarks.get()
   if (!Q) {
-    loadQuarks().catch(() => { quarksLoad = null })
-    return new Map<string, unknown>([['object', null], ['count', 0]])
+    const out = new Map<string, unknown>([['object', null], ['count', 0]])
+    const why = quarks.error()
+    if (why) out.set('_error', why)
+    return out
   }
   const {
     ApplyForce, BatchedRenderer, Bezier, ColorOverLife, ConeEmitter, ConstantColor, ConstantValue, Gradient,
