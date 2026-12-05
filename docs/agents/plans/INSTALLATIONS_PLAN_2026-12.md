@@ -35,7 +35,11 @@ covers the order and the design.
 
 Each release gets one cold review and ships on the maintainer's word.
 
-### 1.12.0 "installations"
+### 1.12.0 "installations": desktop updates, DMX, Character Chat items
+
+Re-ordered 2026-12-04 while building: kiosk moved to 1.13.0. 1.12.0 carries the updater, and
+every desktop install has to take one release by hand before updates reach it, so it ships as soon
+as it's reviewed.
 
 1. **Desktop updates.** Desktop users are on 1.5.0, so nothing below reaches them until this ships.
    - **The notice:** main checks GitHub's latest release once a day and at launch, and the app says
@@ -60,7 +64,7 @@ Each release gets one cold review and ships on the maintainer's word.
      hand-build channel lists. RGB, RGBW, dimmer and pan/tilt profiles; output is a list Merge
      can combine.
    - **DMX In** (Enttec Pro label 5, receive) follows if cheap; else 1.13.
-3. **Kiosk mode and K1** (desktop).
+3. **Kiosk mode and K1** (desktop): **moved to 1.13.0**, below.
    - **Settings:** a "Kiosk" section with:
      - the flow;
      - the display for its Main Output;
@@ -80,7 +84,18 @@ Each release gets one cold review and ships on the maintainer's word.
      example flows and checks memory and handles stay flat.
 4. Character Chat's two audit items (input quota, card size cap). Dirty mode stays off (decision 33); deleting it is W6.
 
-### 1.13.0 "desktop CLASP"
+### 1.13.0 "kiosk": item 3 above
+
+Adds one thing found while planning it. The desktop app keeps serial, HID and Bluetooth grants for
+the session only, by design, so a restarted kiosk couldn't reopen its DMX interface or Stream Deck.
+Kiosk adds remembered devices:
+- only devices the person picked in the chooser;
+- listed in Settings, where they can be forgotten;
+- reopened only for the kiosk flow.
+
+This goes in that release's cold-review brief.
+
+### 1.14.0 "desktop CLASP"
 
 The bundled router, with bridges patched through to the nodes. "Down the line" in his words, so
 it comes after 1.12. A spike comes first.

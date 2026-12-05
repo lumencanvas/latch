@@ -560,8 +560,8 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 33 | Dirty execution mode (2026-12-04, "do whatever makes sense") | **Not shipped; stays off.** It can only skip the cheap pure math nodes (microseconds each), so it buys nothing measurable. Deleting it is a W6 cleanup, not 1.12: it runs through custom-node registration (`registerExecutor`'s `pure`), the deferred-result path, 27 node specs and five test files. |
 | 34 | Live2D (2026-12-04, maintainer) | **Go**, no licence worry (it reads their format). Cubism Core is loaded from Live2D's CDN at runtime, pinned by SHA-256 (30), never bundled. |
 | 35 | DMX (same) | **DMX Out over Web Serial** (Enttec Pro framing and Open DMX) in 1.12.0; Art-Net/sACN on the desktop through the bundled CLASP in 1.13.0. `plans/INSTALLATIONS_PLAN_2026-12.md`. |
-| 36 | Bundled CLASP (same) | The desktop app runs CLASP's own `clasp` router and `clasp-service` bridges from the release binaries, pinned. Off until turned on, localhost unless a token is set, and bridges patched through to the nodes. 1.13.0, after a spike. A CLASP build with every protocol is asked of the maintainer then. |
-| 37 | Kiosk mode (decision 9, same) | **Build it** with K1's watchdog in 1.12.0 (plan above). |
+| 36 | Bundled CLASP (same) | The desktop app runs CLASP's own `clasp` router and `clasp-service` bridges from the release binaries, pinned. Off until turned on, localhost unless a token is set, and bridges patched through to the nodes. 1.13.0, after a spike. A CLASP build with every protocol is asked of the maintainer then. 1.14.0. |
+| 37 | Kiosk mode (decision 9, same) | **Build it** with K1's watchdog: 1.13.0, after 1.12.0 ships the desktop updater (`plans/INSTALLATIONS_PLAN_2026-12.md`). |
 | 38 | Update notice reloading by itself (same) | **No.** A show or unsaved work would be cut off; it keeps its Reload button. Installations use the desktop kiosk. |
 | 39 | Desktop updates (decision 12, same) | Now that releases publish: macOS updates itself (update.electronjs.org); Windows and Linux get a notice with a download link. First in 1.12.0. |
 
