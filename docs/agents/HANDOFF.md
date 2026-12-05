@@ -65,7 +65,16 @@ branches from main after 1.13.0 (c9243e30). Nothing on it is pushed.
   checked in Chrome that loading, a 404 and reloading still work). Not changed: a URL-loaded
   model's paths may point at any host (GET only, the bytes are only parsed): could be limited to
   the model's origin later.
-- **Open:** the version bump at release; the release needs his word.
+- **Natori instead of Hiyori** (his ask, after PR #24 opened): the examples load Live2D's Natori
+  (a man in a suit, same Free Material License, same pinned CubismWebSamples commit; moc v1, so
+  Core 5.1 reads it), and Talks speaks with `narrator-male`. **Arms** (his ask): the Live2D node
+  takes Pose's Landmarks (`pose` input, `armParams`/`ARM_RIGS` in drive.ts) and Face Puppet wires
+  Pose. Arms aren't standard in Live2D, so only known rigs move; checked on Natori by Params, by
+  pixel diff and by eye: his right arm is set A (ParamArmAR01 +30 out to the side, AR02 -40
+  folded), his visible left arm is set C (hand across the waist; ParamArmCR02 +30 lifts it, no
+  raise), sets B/D/E hidden by his pose3. Hiyori and Haru have only switch-style arm params; Mark
+  wasn't checked so isn't listed. Live arm tracking needs a camera (his).
+- **Open:** the release needs his word (PR #24).
 
 ---
 

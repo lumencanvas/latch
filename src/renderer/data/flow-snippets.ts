@@ -1,11 +1,12 @@
 import { gallerySnippets } from './flow-snippets-gallery'
 
 /**
- * Hiyori, one of Live2D's sample models (their Free Material License), from Live2D's own
- * CubismWebSamples on GitHub at tag 5-r.5: the Live2D examples load her from there.
+ * Natori, one of Live2D's sample models (their Free Material License): a man in a suit, with
+ * expressions and arms Pose can move. From Live2D's own CubismWebSamples on GitHub at tag 5-r.5;
+ * the Live2D examples load him from there.
  */
-const LIVE2D_HIYORI =
-  'https://raw.githubusercontent.com/Live2D/CubismWebSamples/ed1e0b714826d92469b9e51cacc3346f4e393f03/Samples/Resources/Hiyori/Hiyori.model3.json'
+const LIVE2D_NATORI =
+  'https://raw.githubusercontent.com/Live2D/CubismWebSamples/ed1e0b714826d92469b9e51cacc3346f4e393f03/Samples/Resources/Natori/Natori.model3.json'
 
 /** What a starter needs from the user/machine before it does anything — shown as a hint on its card. */
 export type SnippetRequirement = 'camera' | 'microphone' | 'hardware' | 'network' | 'model'
@@ -751,15 +752,16 @@ export const flowSnippets: FlowSnippet[] = [
   {
     id: 'live2d-face-puppet',
     name: 'Live2D Face Puppet',
-    description: "Hiyori, one of Live2D's sample characters, copies your face from the webcam: turn, nod, tilt, blink, raise your brows and talk, VTuber style",
+    description: "Natori, one of Live2D's sample characters, copies you from the webcam: turn, nod, tilt, blink, raise your brows, talk, and lift or bend your arms, VTuber style",
     category: 'characters',
     persona: 'Camera & tracking',
     requires: ['camera', 'network'],
-    relatedNodes: ['webcam', 'mediapipe-face', 'live2d', 'gradient-texture', 'blend', 'main-output'],
+    relatedNodes: ['webcam', 'mediapipe-face', 'mediapipe-pose', 'live2d', 'gradient-texture', 'blend', 'main-output'],
     nodes: [
       { id: 'sn-1', type: 'webcam', position: { x: 0, y: 0 }, data: {} },
       { id: 'sn-2', type: 'mediapipe-face', position: { x: 300, y: 0 }, data: {} },
-      { id: 'sn-3', type: 'live2d', position: { x: 640, y: 0 }, data: { url: LIVE2D_HIYORI, zoom: 2.4, y: -0.5 } },
+      { id: 'sn-7', type: 'mediapipe-pose', position: { x: 300, y: 420 }, data: {} },
+      { id: 'sn-3', type: 'live2d', position: { x: 640, y: 0 }, data: { url: LIVE2D_NATORI, zoom: 2.4, y: -0.5 } },
       { id: 'sn-4', type: 'gradient-texture', position: { x: 640, y: -320 }, data: { u_color1: '#2a2140', u_color2: '#e9b9a4', u_angle: 1.57 } },
       { id: 'sn-5', type: 'blend', position: { x: 980, y: 0 }, data: { mode: 'over', mix: 1 } },
       { id: 'sn-6', type: 'main-output', position: { x: 1280, y: 0 }, data: {} },
@@ -771,26 +773,28 @@ export const flowSnippets: FlowSnippet[] = [
       { id: 'se-4', source: 'sn-4', sourceHandle: 'texture', target: 'sn-5', targetHandle: 'a' },
       { id: 'se-5', source: 'sn-3', sourceHandle: 'texture', target: 'sn-5', targetHandle: 'b' },
       { id: 'se-6', source: 'sn-5', sourceHandle: 'texture', target: 'sn-6', targetHandle: 'texture' },
+      { id: 'se-7', source: 'sn-1', sourceHandle: 'video', target: 'sn-7', targetHandle: 'video' },
+      { id: 'se-8', source: 'sn-7', sourceHandle: 'landmarks', target: 'sn-3', targetHandle: 'pose' },
     ],
   },
   {
     id: 'live2d-talks',
-    name: 'Hiyori Talks',
-    description: "Type a line and Hiyori, a Live2D character, says it: an offline voice moves her mouth, she gestures as she starts, and her eyes follow your pointer",
+    name: 'Natori Talks',
+    description: 'Type a line and Natori, a Live2D character, says it: an offline voice moves his mouth, he gestures as he starts, and his eyes follow your pointer',
     category: 'characters',
     persona: 'AI & voice',
     requires: ['network'],
     relatedNodes: ['live2d', 'bellows-speak', 'textbox', 'trigger', 'pointer', 'remap', 'blend', 'gradient-texture'],
     nodes: [
-      { id: 'sn-1', type: 'textbox', position: { x: 0, y: 0 }, data: { text: "Hi, I'm Hiyori. Type anything in this box and press Speak, and I'll say it for you." } },
+      { id: 'sn-1', type: 'textbox', position: { x: 0, y: 0 }, data: { text: "Hello, I'm Natori. Type anything in this box and press Speak, and I'll say it for you." } },
       { id: 'sn-2', type: 'trigger', position: { x: 0, y: 320 }, data: {} },
-      { id: 'sn-3', type: 'bellows-speak', position: { x: 340, y: 0 }, data: {} },
+      { id: 'sn-3', type: 'bellows-speak', position: { x: 340, y: 0 }, data: { voice: 'narrator-male' } },
       { id: 'sn-4', type: 'audio-output', position: { x: 680, y: -220 }, data: {} },
       { id: 'sn-12', type: 'remap', position: { x: 680, y: 60 }, data: { inMin: 0.25, inMax: 0.6, outMin: 0, outMax: 1, clamp: true } },
       { id: 'sn-5', type: 'pointer', position: { x: 0, y: 560 }, data: {} },
       { id: 'sn-6', type: 'remap', position: { x: 340, y: 560 }, data: { inMin: 0, inMax: 1, outMin: -1, outMax: 1, clamp: true } },
       { id: 'sn-7', type: 'remap', position: { x: 340, y: 780 }, data: { inMin: 0, inMax: 1, outMin: -1, outMax: 1, clamp: true } },
-      { id: 'sn-8', type: 'live2d', position: { x: 1000, y: 0 }, data: { url: LIVE2D_HIYORI, motion: 'TapBody', zoom: 1.6, y: -0.3 } },
+      { id: 'sn-8', type: 'live2d', position: { x: 1000, y: 0 }, data: { url: LIVE2D_NATORI, motion: 'TapBody', zoom: 1.6, y: -0.3 } },
       { id: 'sn-9', type: 'gradient-texture', position: { x: 1000, y: -440 }, data: { u_color1: '#1d2b3a', u_color2: '#a4d4e9', u_angle: 1.57 } },
       { id: 'sn-10', type: 'blend', position: { x: 1340, y: 0 }, data: { mode: 'over', mix: 1 } },
       { id: 'sn-11', type: 'main-output', position: { x: 1640, y: 0 }, data: {} },
@@ -814,8 +818,8 @@ export const flowSnippets: FlowSnippet[] = [
   },
   {
     id: 'live2d-hears-you',
-    name: 'Hiyori Hears You',
-    description: 'A Live2D character that reacts to what the microphone hears: clap and she gestures, play music and she sways to it, laugh and she laughs along',
+    name: 'Natori Hears You',
+    description: 'A Live2D character that reacts to what the microphone hears: clap and he gestures, play music and he sways to it, laugh and he laughs along',
     category: 'characters',
     persona: 'AI & voice',
     requires: ['microphone', 'network'],
@@ -839,7 +843,7 @@ export const flowSnippets: FlowSnippet[] = [
       { id: 'sn-16', type: 'object-set', position: { x: 1520, y: 480 }, data: { defaultPath: 'ParamMouthForm' } },
       { id: 'sn-17', type: 'object-set', position: { x: 1520, y: 660 }, data: { defaultPath: 'ParamEyeLSmile' } },
       { id: 'sn-18', type: 'object-set', position: { x: 1520, y: 840 }, data: { defaultPath: 'ParamEyeRSmile' } },
-      { id: 'sn-19', type: 'live2d', position: { x: 1840, y: 300 }, data: { url: LIVE2D_HIYORI, motion: 'TapBody', zoom: 1.6, y: -0.3 } },
+      { id: 'sn-19', type: 'live2d', position: { x: 1840, y: 300 }, data: { url: LIVE2D_NATORI, motion: 'TapBody', zoom: 1.6, y: -0.3 } },
       { id: 'sn-20', type: 'gradient-texture', position: { x: 1840, y: -120 }, data: { u_color1: '#3a2a1d', u_color2: '#e9d9a4', u_angle: 1.57 } },
       { id: 'sn-21', type: 'blend', position: { x: 2180, y: 300 }, data: { mode: 'over', mix: 1 } },
       { id: 'sn-22', type: 'text-overlay', position: { x: 2480, y: 300 }, data: { text: 'CLAP · PLAY MUSIC · LAUGH', position: 'bottom', size: 28, box: true } },

@@ -9713,7 +9713,7 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 
 ### `live2d` (Live2D)
 
-Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face; Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
+Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face, and Pose's Landmarks into Pose to move its arms (on models whose arms LATCH knows, such as Live2D's Natori); Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
 
 - Inputs:
   - `url` string: A .model3.json (its files beside it) or a .zip; overrides the file and the URL control
@@ -9726,6 +9726,7 @@ Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture wi
   - `lookY` number: −1 (down) to 1 (up)
   - `headRotation` data: From Face Mesh
   - `blendshapes` data: From Face Mesh: eyes, brows and mouth
+  - `pose` data: From Pose's Landmarks: moves the arms of models whose arms LATCH knows (Live2D's Natori); for others, set their own arm parameters with Params
   - `params` data: Any of its parameters by id, e.g. { "ParamCheek": 1 } (the Parameters output lists them)
 - Outputs:
   - `texture` texture: The character on a transparent background
@@ -9751,7 +9752,7 @@ Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture wi
   - `width` (number; default `1280`; 128 to 4096): Match the background it goes over
   - `height` (number; default `720`; 128 to 4096)
 - Tips:
-  - Live2D's free sample models (Hiyori, Mao, Natori and others) come with the Cubism SDK for Web; their licence is Live2D's Free Material License, so check it before using one in public. The Face Puppet example loads Hiyori from Live2D's GitHub.
+  - Live2D's free sample models (Hiyori, Mao, Natori and others) come with the Cubism SDK for Web; their licence is Live2D's Free Material License, so check it before using one in public. The Live2D examples load Natori from Live2D's GitHub.
   - Wire Expressions and Motions into Speech Actions, so a language model uses only what this character can do.
   - Params moves anything the model has, by the ids the Parameters output lists: { "ParamCheek": 1 } blushes on most models.
   - Models made from Live2D's template share parameter ids (ParamAngleX, ParamEyeLOpen, ParamMouthOpenY…), which is how tracking finds them; a model with its own ids moves only through Params.

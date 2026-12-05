@@ -172,6 +172,21 @@ describe('Live2D', () => {
     expect(new Map(lastDrive().values).get('ParamAngleX')).toBe(-10)
   })
 
+  it("moves the arms of a model it knows from Pose's landmarks, and no others", async () => {
+    // Pose's 33 landmarks with the person's left arm straight out (to the image's right).
+    const pose = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }))
+    Object.assign(pose, { 11: { x: 0.6, y: 0.4 }, 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } })
+    await loaded()
+    await frame({ pose }, { smoothing: 0 })
+    expect(lastDrive().values.some(([k]) => k.startsWith('ParamArm'))).toBe(false)
+
+    id = `l2d${++n}`
+    h.state.info = { ...INFO, parameters: ['ParamArmAR01', 'ParamArmAR02', 'ParamArmCR02'] }
+    await loaded()
+    await frame({ pose }, { smoothing: 0 })
+    expect(new Map(lastDrive().values).get('ParamArmAR01')).toBeCloseTo(30) // mirrored: his right
+  })
+
   it('stops blinking by itself while the eyes are tracked, and takes Params after the face', async () => {
     await loaded()
     await frame(

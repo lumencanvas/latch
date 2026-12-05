@@ -145,3 +145,115 @@ export function pickMotion(
 export function idleGroup(groups: readonly MotionGroup[]): string | null {
   return groups.find((g) => g.name.toLowerCase() === 'idle' && g.count > 0)?.name ?? null
 }
+
+/** A Pose landmark: x and y 0–1 across the image (y down), visibility 0–1. */
+export interface PoseLandmark {
+  x?: unknown
+  y?: unknown
+  visibility?: unknown
+}
+
+/** One arm's parameters: `raise` is the shoulder's value straight out to the side, `bend` the elbow's folded. */
+export interface ArmRig {
+  shoulder?: string
+  raise?: number
+  elbow?: string
+  bend?: number
+}
+
+/**
+ * Arm parameters by model. Arms aren't standard in Live2D: each rig names and ranges its own, and
+ * many (Hiyori, Haru) only switch between drawn arm poses, which tracking can't move. Seen on
+ * Natori, 2026-12-05: his right arm is set A (ParamArmAR01 +30 out to the side, AR02 -40 folded
+ * up); the left one his pose shows is set C, a hand across the waist (ParamArmCR02, despite its R,
+ * lifts it to the chest at +30), which bends but doesn't raise.
+ */
+export const ARM_RIGS: ReadonlyArray<{ name: string; left: ArmRig; right: ArmRig }> = [
+  {
+    name: 'Natori',
+    left: { elbow: 'ParamArmCR02', bend: 30 },
+    right: { shoulder: 'ParamArmAR01', raise: 30, elbow: 'ParamArmAR02', bend: -40 },
+  },
+]
+
+const MIN_VISIBILITY = 0.5
+
+function point(lms: readonly PoseLandmark[], i: number): [number, number] | null {
+  const p = lms[i]
+  if (
+    !p ||
+    typeof p.x !== 'number' ||
+    typeof p.y !== 'number' ||
+    !Number.isFinite(p.x) ||
+    !Number.isFinite(p.y)
+  )
+    return null
+  if (typeof p.visibility === 'number' && p.visibility < MIN_VISIBILITY) return null
+  return [p.x, p.y]
+}
+
+/**
+ * How far one arm is raised and bent, 0–1, from Pose's landmarks (shoulder, elbow, wrist): raise is
+ * 0 hanging down and 1 straight out to the side (negative across the body); bend 0 straight and 1
+ * folded. `outward` is +1 when that side's outside is toward the image's right. Null when the
+ * shoulder or elbow can't be seen.
+ */
+export function armPose(
+  lms: readonly PoseLandmark[],
+  shoulder: number,
+  elbow: number,
+  wrist: number,
+  outward: 1 | -1
+): { raise: number; bend: number } | null {
+  const s = point(lms, shoulder)
+  const e = point(lms, elbow)
+  if (!s || !e) return null
+  const ux = (e[0] - s[0]) * outward
+  const uy = e[1] - s[1]
+  const raise = clamp(Math.atan2(ux, uy) / (Math.PI / 2), -0.5, 1)
+  const w = point(lms, wrist)
+  let bend = 0
+  if (w) {
+    const fx = (w[0] - e[0]) * outward
+    const fy = w[1] - e[1]
+    const cos = (ux * fx + uy * fy) / (Math.hypot(ux, uy) * Math.hypot(fx, fy) || 1)
+    bend = clamp(Math.acos(clamp(cos, -1, 1)) / ((Math.PI * 3) / 4), 0, 1)
+  }
+  return { raise, bend }
+}
+
+/**
+ * The arms as parameter values for the first rig in ARM_RIGS the model has (`has` its parameter
+ * ids). Pose's left is the person's own; mirrored, it moves the character's right arm, like a
+ * reflection, as the face's left and right swap. An arm that can't be seen is left out, so the
+ * model's own motion moves it.
+ */
+export function armParams(
+  lms: unknown,
+  mirror: boolean,
+  has: ReadonlySet<string>
+): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!Array.isArray(lms) || lms.length < 17) return out
+  const ids = (r: ArmRig) => [r.shoulder, r.elbow].filter((x): x is string => !!x)
+  const rig = ARM_RIGS.find((r) => [...ids(r.left), ...ids(r.right)].every((id) => has.has(id)))
+  if (!rig) return out
+  // In the camera's image the person's left side is on the right.
+  const personLeft = armPose(lms as PoseLandmark[], 11, 13, 15, 1)
+  const personRight = armPose(lms as PoseLandmark[], 12, 14, 16, -1)
+  const sides: Array<[ArmRig, { raise: number; bend: number } | null]> = mirror
+    ? [
+        [rig.right, personLeft],
+        [rig.left, personRight],
+      ]
+    : [
+        [rig.left, personLeft],
+        [rig.right, personRight],
+      ]
+  for (const [arm, pose] of sides) {
+    if (!pose) continue
+    if (arm.shoulder) out[arm.shoulder] = pose.raise * (arm.raise ?? 0) || 0
+    if (arm.elbow) out[arm.elbow] = pose.bend * (arm.bend ?? 0) || 0
+  }
+  return out
+}

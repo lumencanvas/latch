@@ -9,6 +9,7 @@ import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import type * as THREE from 'three'
 import { ease } from '../avatar-face/logic'
 import {
+  armParams,
   eyesTracked,
   faceParams,
   findMotion,
@@ -121,6 +122,14 @@ async function load(rig: Live2DRig, view: Live2DView, source: string): Promise<v
   }
 }
 
+const parameterSets = new WeakMap<object, ReadonlySet<string>>()
+/** The model's parameter ids as a set, made once per loaded model. */
+function parameterSet(info: { parameters: string[] }): ReadonlySet<string> {
+  let set = parameterSets.get(info)
+  if (!set) parameterSets.set(info, (set = new Set(info.parameters)))
+  return set
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 const definition: NodeDefinition = {
@@ -174,6 +183,13 @@ const definition: NodeDefinition = {
       type: 'data',
       label: 'Blendshapes',
       description: 'From Face Mesh: eyes, brows and mouth',
+    },
+    {
+      id: 'pose',
+      type: 'data',
+      label: 'Pose',
+      description:
+        "From Pose's Landmarks: moves the arms of models whose arms LATCH knows (Live2D's Natori); for others, set their own arm parameters with Params",
     },
     {
       id: 'params',
@@ -375,9 +391,9 @@ const definition: NodeDefinition = {
   ],
   info: {
     overview:
-      "Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face; Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.",
+      "Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face, and Pose's Landmarks into Pose to move its arms (on models whose arms LATCH knows, such as Live2D's Natori); Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.",
     tips: [
-      "Live2D's free sample models (Hiyori, Mao, Natori and others) come with the Cubism SDK for Web; their licence is Live2D's Free Material License, so check it before using one in public. The Face Puppet example loads Hiyori from Live2D's GitHub.",
+      "Live2D's free sample models (Hiyori, Mao, Natori and others) come with the Cubism SDK for Web; their licence is Live2D's Free Material License, so check it before using one in public. The Live2D examples load Natori from Live2D's GitHub.",
       'Wire Expressions and Motions into Speech Actions, so a language model uses only what this character can do.',
       'Params moves anything the model has, by the ids the Parameters output lists: { "ParamCheek": 1 } blushes on most models.',
       "Models made from Live2D's template share parameter ids (ParamAngleX, ParamEyeLOpen, ParamMouthOpenY…), which is how tracking finds them; a model with its own ids moves only through Params.",
@@ -463,7 +479,11 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
         : null
     const rotIn = ctx.inputs.get('headRotation')
     const rot = rotIn && typeof rotIn === 'object' ? (rotIn as HeadRotation) : null
-    const goal = faceParams(shapeMap, rot, ctx.bool('mirror', true))
+    const mirror = ctx.bool('mirror', true)
+    const goal = {
+      ...faceParams(shapeMap, rot, mirror),
+      ...armParams(ctx.inputs.get('pose'), mirror, parameterSet(info)),
+    }
     const dt = Math.min(0.1, Math.max(0, ctx.deltaTime))
     const smoothing = ctx.num('smoothing', 0.5)
     for (const id of rig.face.keys()) if (!(id in goal)) rig.face.delete(id)

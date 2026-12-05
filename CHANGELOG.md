@@ -16,9 +16,9 @@
 - **Eight new examples.** Five driven by what the microphone hears: Voice Costume (your voice gets
   a robot, a hall or an echo by what you do), Clap On, Clap Off, Whistle Lift, Quiet When We Talk
   and What the Room Hears. Three with Live2D's
-  Hiyori: Live2D Face Puppet (she copies your face from the webcam), Hiyori Talks (she says what
-  you type, and her eyes follow your pointer) and Hiyori Hears You (clap and she gestures, play
-  music and she sways, laugh and she laughs along).
+  Natori: Live2D Face Puppet (he copies your face and arms from the webcam), Natori Talks (he says
+  what you type, and his eyes follow your pointer) and Natori Hears You (clap and he gestures, play
+  music and he sways, laugh and he laughs along).
 - A node whose library didn't load (most often a tab left open across an update) now says so,
   "reload the page", instead of failing silently every frame, and tries again after a pause.
 - The MediaPipe nodes draw every port they have; a newly added output (the classifier's Scores)

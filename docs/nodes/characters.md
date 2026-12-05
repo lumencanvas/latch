@@ -371,10 +371,10 @@ A Live2D character (the 2D models VTubers use), moved by your face, voice and wo
 
 ### Info
 
-Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face; Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
+Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face, and Pose's Landmarks into Pose to move its arms (on models whose arms LATCH knows, such as Live2D's Natori); Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
 
 **Tips:**
-- Live2D's free sample models (Hiyori, Mao, Natori and others) come with the Cubism SDK for Web; their licence is Live2D's Free Material License, so check it before using one in public. The Face Puppet example loads Hiyori from Live2D's GitHub.
+- Live2D's free sample models (Hiyori, Mao, Natori and others) come with the Cubism SDK for Web; their licence is Live2D's Free Material License, so check it before using one in public. The Live2D examples load Natori from Live2D's GitHub.
 - Wire Expressions and Motions into Speech Actions, so a language model uses only what this character can do.
 - Params moves anything the model has, by the ids the Parameters output lists: { "ParamCheek": 1 } blushes on most models.
 - Models made from Live2D's template share parameter ids (ParamAngleX, ParamEyeLOpen, ParamMouthOpenY…), which is how tracking finds them; a model with its own ids moves only through Params.
@@ -404,6 +404,7 @@ Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture wi
 | `lookY` | `number` | Look Y: −1 (down) to 1 (up) |
 | `headRotation` | `data` | Head Rotation: From Face Mesh |
 | `blendshapes` | `data` | Blendshapes: From Face Mesh: eyes, brows and mouth |
+| `pose` | `data` | Pose: From Pose's Landmarks: moves the arms of models whose arms LATCH knows (Live2D's Natori); for others, set their own arm parameters with Params |
 | `params` | `data` | Params: Any of its parameters by id, e.g. { "ParamCheek": 1 } (the Parameters output lists them) |
 
 ### Outputs

@@ -2,6 +2,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { zipSync, strToU8 } from 'fflate'
 import {
+  armParams,
+  armPose,
   eyesTracked,
   faceParams,
   findMotion,
@@ -112,6 +114,58 @@ describe('pickMotion', () => {
     expect(pickMotion(loaded, null, () => 0)).toBe(0)
     expect(pickMotion(loaded, null, () => 0.99)).toBe(2)
     expect(pickMotion([false, false], null)).toBe(null)
+  })
+})
+
+describe('arms from Pose', () => {
+  // The camera's image, y down: the person faces it, so their left side is on the image's right.
+  type P = { x: number; y: number; visibility?: number }
+  const body = (over: Record<number, P> = {}) => {
+    const lms: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }))
+    Object.assign(lms, {
+      11: { x: 0.6, y: 0.4 }, // left shoulder
+      13: { x: 0.6, y: 0.55 }, // left elbow: hanging
+      15: { x: 0.6, y: 0.7 },
+      12: { x: 0.4, y: 0.4 },
+      14: { x: 0.4, y: 0.55 },
+      16: { x: 0.4, y: 0.7 },
+      ...over,
+    })
+    return lms
+  }
+  const natori = new Set(['ParamArmAR01', 'ParamArmAR02', 'ParamArmCR02'])
+
+  it('reads an arm hanging, out to the side, raised across, and bent', () => {
+    expect(armPose(body(), 11, 13, 15, 1)).toEqual({ raise: 0, bend: 0 })
+    const out = armPose(body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } }), 11, 13, 15, 1)!
+    expect(out.raise).toBeCloseTo(1)
+    expect(out.bend).toBeCloseTo(0)
+    // the right arm reaching across the body (toward the image's right) is negative
+    expect(armPose(body({ 14: { x: 0.5, y: 0.5 } }), 12, 14, 16, -1)!.raise).toBeLessThan(0)
+    // forearm folded straight back up: fully bent
+    expect(armPose(body({ 15: { x: 0.6, y: 0.4 } }), 11, 13, 15, 1)!.bend).toBe(1)
+    // forearm at a right angle: two thirds
+    expect(armPose(body({ 15: { x: 0.75, y: 0.55 } }), 11, 13, 15, 1)!.bend).toBeCloseTo(2 / 3)
+  })
+
+  it("moves Natori's arms, like a reflection when mirrored", () => {
+    const leftOut = body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } })
+    // mirrored: your left arm is his right one (set A)
+    expect(armParams(leftOut, true, natori)).toMatchObject({ ParamArmAR01: 30, ParamArmAR02: 0 })
+    expect(armParams(leftOut, true, natori).ParamArmCR02).toBeCloseTo(0)
+    // not mirrored: your left arm is his left one, which only bends
+    const leftBent = body({ 15: { x: 0.6, y: 0.4 } })
+    expect(armParams(leftBent, false, natori)).toMatchObject({ ParamArmCR02: 30, ParamArmAR01: 0 })
+    expect(armParams(leftBent, true, natori)).toMatchObject({ ParamArmAR02: -40 })
+  })
+
+  it("leaves out an arm it can't see, and models whose arms it doesn't know", () => {
+    const hidden = body({ 13: { x: 0.75, y: 0.4, visibility: 0.2 } })
+    expect(Object.keys(armParams(hidden, true, natori))).toEqual(['ParamArmCR02'])
+    expect(armParams(body(), true, new Set(['ParamArmLA', 'ParamArmRA']))).toEqual({})
+    expect(armParams(body(), true, new Set(['ParamArmAR01']))).toEqual({}) // not all of a rig
+    expect(armParams(null, true, natori)).toEqual({})
+    expect(armParams(body().slice(0, 12), true, natori)).toEqual({})
   })
 })
 

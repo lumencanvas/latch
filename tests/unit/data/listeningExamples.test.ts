@@ -166,7 +166,7 @@ describe('listening examples', () => {
     expect(input('transform-3d', 'scaleX')).toBeGreaterThan(1.3)
   })
 
-  it('Hiyori Hears You: a clap plays her motion once, music sways her head, a laugh makes her laugh along', async () => {
+  it('Natori Hears You: a clap plays his motion once, music sways his head, a laugh makes him laugh along', async () => {
     load('live2d-hears-you')
     const params = () => seen[byType('live2d')].params as Record<string, number>
     await run(1)
@@ -203,7 +203,7 @@ describe('listening examples', () => {
     expect(params().ParamEyeRSmile).toBeGreaterThan(0.9)
     expect(input('live2d', 'mouth')).toBeGreaterThan(0.6)
 
-    heard = { Speech: 0.9 } // talking isn't laughing: her mouth stays shut
+    heard = { Speech: 0.9 } // talking isn't laughing: his mouth stays shut
     await run(2)
     expect(input('live2d', 'mouth')).toBeLessThan(0.05)
     expect(params().ParamMouthForm).toBeLessThan(0.05)
