@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 396 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 398 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -52,6 +52,8 @@ the full reference.
 ### Outputs
 
 - `corner-pin`: Fits an image onto a surface at an angle by moving its four corners: projection mapping.
+- `dmx-fixture`: A light (or a row of the same lights) by colour and dimmer, written into a DMX universe for DMX Out.
+- `dmx-out`: Lights over a USB DMX interface (ENTTEC, DMXKing): one universe of 512 channels.
 - `edge-blend`: Fades the edges where two projectors overlap, so the overlap is no brighter than the rest.
 - `file-save`: Saves data to a file: in place, to a file you chose, or as a download.
 - `main-output`: Final output viewer with large preview

@@ -61,6 +61,115 @@ Moves the four corners of an image so it lands square on a surface the projector
 
 ---
 
+## DMX Fixture
+
+A light (or a row of the same lights) by colour and dimmer, written into a DMX universe for DMX Out.
+
+### Info
+
+Writes one fixture, or several identical ones side by side, into a DMX universe. Type the fixture's channels as its manual lists them, for example `r g b` for an RGB par or `d r g b w` for a dimmer and RGBW one, and its address. Chain fixtures into DMX Out.
+
+**Tips:**
+- With no d in the layout, Dimmer scales the colour, so an RGB-only fixture still dims.
+- For an LED bar of 8 RGB cells, use `r g b` with Fixtures 8 and wire a list of 8 colours into Colors.
+- A fixture in a mode chosen by a channel (often the first): write that value as a number, e.g. `0 r g b`.
+- Next address is where the next fixture in a chain can start.
+
+**Works well with:** [DMX Out](#dmx-out), [Color](./visual.md#color), [Color Ramp](./visual.md#color-ramp), [LFO](./timing.md#lfo)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `dmx-fixture` |
+| **Icon** | `lamp` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [data](./data.md) |
+| **Tags** | dmx, fixture, par, rgb, rgbw, moving head, lighting, lights, patch |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `universe` | `array` | Universe: The universe so far, from another DMX Fixture; empty if none |
+| `color` | `data` | Color: "#rrggbb" or [r, g, b] 0–1, for every fixture |
+| `colors` | `array` | Colors: One colour per fixture (repeats if shorter); replaces Color |
+| `dimmer` | `number` | Dimmer: 0–1 |
+| `white` | `number` | White: 0–1, for a w channel |
+| `pan` | `number` | Pan: 0–1 |
+| `tilt` | `number` | Tilt: 0–1 |
+| `strobe` | `number` | Strobe: 0–1, for an s channel |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `universe` | `array` | Universe: The universe with these fixtures in: to DMX Out or the next fixture |
+| `next` | `number` | Next address: The first channel after these fixtures |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `layout` | `text` | `r g b` |  | Channels: From the manual: d dimmer, r g b w, s strobe, p t pan/tilt (P T 16-bit), a number for a fixed value, - unused |
+| `address` | `number` | `1` | 1 – 512, step 1 | Address |
+| `count` | `number` | `1` | 1 – 512, step 1 | Fixtures |
+| `color` | `color` | `#ffffff` |  | Color |
+
+---
+
+## DMX Out
+
+Lights over a USB DMX interface (ENTTEC, DMXKing): one universe of 512 channels.
+
+### Info
+
+Sends one DMX universe through a USB DMX interface: an ENTTEC DMX USB Pro or a compatible one, a DMXKing ultraDMX Pro (either port), or an ENTTEC Open DMX. Press Choose interface… once; the choice lasts until the page reloads. Levels go out at the chosen rate whether or not they change, as fixtures expect, and Stop sends a blackout.
+
+**Tips:**
+- Wire DMX Fixture nodes in a chain (Universe to Universe) into Channels to light several fixtures by colour and dimmer instead of channel numbers.
+- A list of numbers lands from Start address on: [255, 0, 0] at address 1 is channel 1 full, 2 and 3 off.
+- Choose Levels 0–1 to wire sliders and LFOs straight in.
+- Chrome and Edge have Web Serial; so does the desktop app. Safari and Firefox do not.
+
+**Works well with:** [DMX Fixture](#dmx-fixture), [Slider](./inputs.md#slider), [LFO](./timing.md#lfo), [Color](./visual.md#color)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `dmx-out` |
+| **Icon** | `lightbulb` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [connectivity](./connectivity.md) |
+| **Requires** | `serial` |
+| **Tags** | dmx, dmx512, lighting, lights, enttec, dmxking, fixture, stage, installation, serial, usb |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `channels` | `array` | Channels: Levels from Start address on, or a whole universe from DMX Fixture |
+| `blackout` | `boolean` | Blackout: While on, every channel is 0 |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `connected` | `boolean` | Connected |
+| `universe` | `array` | Universe: The 512 levels being sent |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `interface` | `select` | `enttec-pro` | `enttec-pro`, `dmxking-a`, `dmxking-b`, `open-dmx` | Interface |
+| `address` | `number` | `1` | 1 – 512, step 1 | Start address |
+| `range` | `select` | `255` | `255`, `1` | Levels |
+| `rate` | `number` | `40` | 1 – 44, step 1 | Frames per second |
+| `blackoutOnStop` | `toggle` | `true` |  | Blackout on Stop |
+
+---
+
 ## Edge Blend
 
 Fades the edges where two projectors overlap, so the overlap is no brighter than the rest.
