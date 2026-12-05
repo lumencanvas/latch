@@ -29,7 +29,7 @@ const definition: NodeDefinition = {
     { id: 'motor2', type: 'number', label: 'Motor 2' },
     { id: 'motor3', type: 'number', label: 'Motor 3' },
     { id: 'motor4', type: 'number', label: 'Motor 4' },
-    { id: 'motors', type: 'data', label: 'Motors[]' },
+    { id: 'motors', type: 'data', label: 'Motors' },
     { id: 'intensity', type: 'number', label: 'Intensity' },
     { id: 'pulse', type: 'trigger', label: 'Pulse' },
     { id: 'led', type: 'string', label: 'LED (hex)' },

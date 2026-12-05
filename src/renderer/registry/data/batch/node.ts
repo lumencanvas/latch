@@ -28,7 +28,7 @@ const definition: NodeDefinition = {
   inputs: [
     { id: 'item', type: 'any', label: 'Item' },
     { id: 'add', type: 'trigger', label: 'Add', description: 'When wired, each trigger adds the current Item; unwired, each change of Item is added' },
-    { id: 'flush', type: 'trigger', label: 'Send now', description: 'Send what is pending as a batch' },
+    { id: 'flush', type: 'trigger', label: 'Send Now', description: 'Send what is pending as a batch' },
   ],
   outputs: [
     { id: 'batch', type: 'array', label: 'Batch', description: 'The latest batch (held until the next)' },
@@ -36,7 +36,7 @@ const definition: NodeDefinition = {
     { id: 'pending', type: 'number', label: 'Pending', description: 'Items waiting for the next batch' },
   ],
   controls: [
-    { id: 'size', type: 'number', label: 'Items per batch', default: 10, description: '0: no size limit (use the time limit or Send now)', props: { min: 0, step: 1 } },
+    { id: 'size', type: 'number', label: 'Items per Batch', default: 10, description: '0: no size limit (use the time limit or Send now)', props: { min: 0, step: 1 } },
     { id: 'interval', type: 'number', label: 'Every (ms)', default: 0, description: 'Also send whatever has arrived this often (0 = off)', props: { min: 0, step: 10 } },
     { id: 'overlap', type: 'number', label: 'Overlap', default: 0, description: 'Items each batch repeats from the one before: a sliding window', props: { min: 0, step: 1 } },
   ],

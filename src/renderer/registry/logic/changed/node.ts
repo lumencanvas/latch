@@ -19,7 +19,7 @@ const definition: NodeDefinition = {
   ],
   controls: [
     {
-      id: 'threshold', type: 'number', label: 'By at least', default: 0,
+      id: 'threshold', type: 'number', label: 'By at Least', default: 0,
       description: 'Numbers only: count a change only once the value has moved this far from the last one passed on (ignores jitter). 0 = any change.',
       props: { min: 0, step: 0.01 },
     },

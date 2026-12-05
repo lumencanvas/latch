@@ -106,18 +106,18 @@ Reads the computer's clock every frame: hour, minute, second, date, and Day phas
 | `day` | `number` | Day: Day of the month, 1–31 |
 | `month` | `number` | Month: 1–12 |
 | `year` | `number` | Year |
-| `dayPhase` | `number` | Day phase: How far through the day: 0 at midnight, 0.5 at noon, 1 at midnight |
+| `dayPhase` | `number` | Day Phase: How far through the day: 0 at midnight, 0.5 at noon, 1 at midnight |
 | `sunrise` | `number` | Sunrise: Local time in hours (6.5 = 06:30); −1 when sun times are off or the sun doesn't rise |
 | `sunset` | `number` | Sunset: Local time in hours (18.25 = 18:15); −1 when off or the sun doesn't set |
-| `secondTick` | `trigger` | Second tick: Fires when the second changes |
-| `minuteTick` | `trigger` | Minute tick: Fires when the minute changes |
-| `hourTick` | `trigger` | Hour tick: Fires when the hour changes |
+| `secondTick` | `trigger` | Second Tick: Fires when the second changes |
+| `minuteTick` | `trigger` | Minute Tick: Fires when the minute changes |
+| `hourTick` | `trigger` | Hour Tick: Fires when the hour changes |
 
 ### Controls
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `sun` | `toggle` | `false` |  | Sunrise & sunset: Work out sunrise and sunset for the place below |
+| `sun` | `toggle` | `false` |  | Sunrise & Sunset: Work out sunrise and sunset for the place below |
 | `latitude` | `number` | `0` | -90 – 90, step 0.0001 | Latitude (°): North positive Shown when `sun` is `true`. |
 | `longitude` | `number` | `0` | -180 – 180, step 0.0001 | Longitude (°): East positive Shown when `sun` is `true`. |
 
@@ -447,13 +447,13 @@ None.
 | `note` | `number` | Note: The last note played (60 = middle C) |
 | `velocity` | `number` | Velocity: 0–1; 0 once the note is released |
 | `noteOn` | `boolean` | Note On: On while any note is held |
-| `hit` | `trigger` | Note hit: Fires for every note played |
+| `hit` | `trigger` | Note Hit: Fires for every note played |
 | `cc` | `number` | CC Number: The last knob or fader moved |
 | `ccValue` | `number` | CC Value: 0–1 |
-| `bend` | `number` | Pitch bend: −1…1, 0 at rest Shown when `messages` is `bend` or `all`. |
+| `bend` | `number` | Pitch Bend: −1…1, 0 at rest Shown when `messages` is `bend` or `all`. |
 | `program` | `number` | Program: The last program change, 0–127 Shown when `messages` is `program` or `all`. |
 | `pressure` | `number` | Pressure: Aftertouch, 0–1 Shown when `messages` is `pressure` or `all`. |
-| `held` | `array` | Held notes: Every note held now, lowest first Shown when `messages` is `all`. |
+| `held` | `array` | Held Notes: Every note held now, lowest first Shown when `messages` is `all`. |
 | `channel` | `number` | Channel: Of the last message, 0–15 Shown when `messages` is `all`. |
 | `message` | `data` | Message: The last message: { type, channel, … } Shown when `messages` is `all`. |
 | `connected` | `boolean` | Connected: A matching device is plugged in |
@@ -573,7 +573,7 @@ Opens a file you pick from your computer and gives you its contents: Text, JSON 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `accept` | `text` | `""` |  | File types: Extensions to offer, e.g. .csv .json .txt (empty: any file) |
+| `accept` | `text` | `""` |  | File Types: Extensions to offer, e.g. .csv .json .txt (empty: any file) |
 
 ---
 
@@ -614,7 +614,7 @@ None.
 | `accelX` | `number` | Accel X: m/s², gravity removed where the device can |
 | `accelY` | `number` | Accel Y: m/s² |
 | `accelZ` | `number` | Accel Z: m/s² |
-| `rotationRate` | `array` | Rotation rate: [alpha, beta, gamma], degrees per second |
+| `rotationRate` | `array` | Rotation Rate: [alpha, beta, gamma], degrees per second |
 | `shake` | `trigger` | Shake: Fires when shaken harder than Shake threshold |
 | `status` | `string` | Status: listening, waiting for motion, tap Allow motion, or not allowed |
 
@@ -622,7 +622,7 @@ None.
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `shakeThreshold` | `slider` | `15` | 5 – 40, step 0.5 | Shake threshold (m/s²): How hard a shake must be |
+| `shakeThreshold` | `slider` | `15` | 5 – 40, step 0.5 | Shake Threshold (m/s²): How hard a shake must be |
 
 ---
 
@@ -746,18 +746,18 @@ Turns an Elgato Stream Deck into a control surface. Press Choose Stream Deck… 
 
 | Port | Type | Description |
 |------|------|-------------|
-| `colors` | `any` | Key colors: One colour for every key, or a list (one per key) |
+| `colors` | `any` | Key Colors: One colour for every key, or a list (one per key) |
 | `source` | `texture` | Image: A picture spread across all the keys (replaces the colours) |
 
 ### Outputs
 
 | Port | Type | Description |
 |------|------|-------------|
-| `down` | `trigger` | Key down: Fires when any key is pressed |
-| `up` | `trigger` | Key up |
+| `down` | `trigger` | Key Down: Fires when any key is pressed |
+| `up` | `trigger` | Key Up |
 | `key` | `number` | Key: The last key pressed (0 is top left, row by row); -1 before any |
-| `pressed` | `array` | Held keys: One true/false per key |
-| `keys` | `number` | Key count |
+| `pressed` | `array` | Held Keys: One true/false per key |
+| `keys` | `number` | Key Count |
 | `model` | `string` | Model |
 | `error` | `string` | Error |
 
@@ -997,8 +997,8 @@ None.
 |------|------|-------------|
 | `rawX` | `number` | Raw X |
 | `rawY` | `number` | Raw Y |
-| `normX` | `number` | 0-1 X |
-| `normY` | `number` | 0-1 Y |
+| `normX` | `number` | X (0–1) |
+| `normY` | `number` | Y (0–1) |
 
 ### Controls
 

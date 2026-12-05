@@ -27,12 +27,12 @@ const definition: NodeDefinition = {
     { id: 'accelX', type: 'number', label: 'Accel X', description: 'm/s², gravity removed where the device can' },
     { id: 'accelY', type: 'number', label: 'Accel Y', description: 'm/s²' },
     { id: 'accelZ', type: 'number', label: 'Accel Z', description: 'm/s²' },
-    { id: 'rotationRate', type: 'array', label: 'Rotation rate', description: '[alpha, beta, gamma], degrees per second' },
+    { id: 'rotationRate', type: 'array', label: 'Rotation Rate', description: '[alpha, beta, gamma], degrees per second' },
     { id: 'shake', type: 'trigger', label: 'Shake', description: 'Fires when shaken harder than Shake threshold' },
     { id: 'status', type: 'string', label: 'Status', description: 'listening, waiting for motion, tap Allow motion, or not allowed' },
   ],
   controls: [
-    { id: 'shakeThreshold', type: 'slider', label: 'Shake threshold (m/s²)', default: 15, description: 'How hard a shake must be', props: { min: 5, max: 40, step: 0.5 } },
+    { id: 'shakeThreshold', type: 'slider', label: 'Shake Threshold (m/s²)', default: 15, description: 'How hard a shake must be', props: { min: 5, max: 40, step: 0.5 } },
   ],
   ui: {
     rows: [

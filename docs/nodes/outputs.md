@@ -50,14 +50,14 @@ Moves the four corners of an image so it lands square on a surface the projector
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `edit` | `toggle` | `false` |  | Edit: Show handles on the output and drag them there to move the corners |
-| `blX` | `number` | `0` | -1 – 2, step 0.001 | Bottom left X: 0 is the left edge of the output, 1 the right |
-| `blY` | `number` | `0` | -1 – 2, step 0.001 | Bottom left Y: 0 is the bottom of the output, 1 the top |
-| `brX` | `number` | `1` | -1 – 2, step 0.001 | Bottom right X: 0 is the left edge of the output, 1 the right |
-| `brY` | `number` | `0` | -1 – 2, step 0.001 | Bottom right Y: 0 is the bottom of the output, 1 the top |
-| `trX` | `number` | `1` | -1 – 2, step 0.001 | Top right X: 0 is the left edge of the output, 1 the right |
-| `trY` | `number` | `1` | -1 – 2, step 0.001 | Top right Y: 0 is the bottom of the output, 1 the top |
-| `tlX` | `number` | `0` | -1 – 2, step 0.001 | Top left X: 0 is the left edge of the output, 1 the right |
-| `tlY` | `number` | `1` | -1 – 2, step 0.001 | Top left Y: 0 is the bottom of the output, 1 the top |
+| `blX` | `number` | `0` | -1 – 2, step 0.001 | Bottom Left X: 0 is the left edge of the output, 1 the right |
+| `blY` | `number` | `0` | -1 – 2, step 0.001 | Bottom Left Y: 0 is the bottom of the output, 1 the top |
+| `brX` | `number` | `1` | -1 – 2, step 0.001 | Bottom Right X: 0 is the left edge of the output, 1 the right |
+| `brY` | `number` | `0` | -1 – 2, step 0.001 | Bottom Right Y: 0 is the bottom of the output, 1 the top |
+| `trX` | `number` | `1` | -1 – 2, step 0.001 | Top Right X: 0 is the left edge of the output, 1 the right |
+| `trY` | `number` | `1` | -1 – 2, step 0.001 | Top Right Y: 0 is the bottom of the output, 1 the top |
+| `tlX` | `number` | `0` | -1 – 2, step 0.001 | Top Left X: 0 is the left edge of the output, 1 the right |
+| `tlY` | `number` | `1` | -1 – 2, step 0.001 | Top Left Y: 0 is the bottom of the output, 1 the top |
 
 ---
 
@@ -104,7 +104,7 @@ Writes one fixture, or several identical ones side by side, into a DMX universe.
 | Port | Type | Description |
 |------|------|-------------|
 | `universe` | `array` | Universe: The universe with these fixtures in: to DMX Out or the next fixture |
-| `next` | `number` | Next address: The first channel after these fixtures |
+| `next` | `number` | Next Address: The first channel after these fixtures |
 
 ### Controls
 
@@ -163,9 +163,9 @@ Sends one DMX universe through a USB DMX interface: an ENTTEC DMX USB Pro or a c
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `interface` | `select` | `enttec-pro` | `enttec-pro`, `dmxking-a`, `dmxking-b`, `open-dmx` | Interface |
-| `address` | `number` | `1` | 1 – 512, step 1 | Start address |
+| `address` | `number` | `1` | 1 – 512, step 1 | Start Address |
 | `range` | `select` | `255` | `255`, `1` | Levels |
-| `rate` | `number` | `40` | 1 – 44, step 1 | Frames per second: Up to 44; Open DMX sends at most 30 |
+| `rate` | `number` | `40` | 1 – 44, step 1 | Frames per Second: Up to 44; Open DMX sends at most 30 |
 | `blackoutOnStop` | `toggle` | `true` |  | Blackout on Stop |
 
 ---
@@ -263,7 +263,7 @@ None.
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `keepAwake` | `toggle` | `false` |  | Keep screen awake: Stop the display sleeping while the flow plays (installations, kiosks). Not in the desktop app. |
+| `keepAwake` | `toggle` | `false` |  | Keep Screen Awake: Stop the display sleeping while the flow plays (installations, kiosks). Not in the desktop app. |
 
 <!-- notes: main-output -->
 ### Custom UI
@@ -390,7 +390,7 @@ Opens a window showing whatever is wired into Texture, for a projector, a second
 |---------|------|---------|-----------------|-------------|
 | `display` | `select` | `same` | `same`, `other` | Display: Where the window opens. Another screen asks the browser for permission to see your screens the first time. |
 | `fullscreen` | `toggle` | `true` |  | Fullscreen: Fill the screen. In a browser, double-click the window (or press F) to hide the browser frame too. |
-| `keepAwake` | `toggle` | `true` |  | Keep screen awake: Stop the display sleeping while the window is open |
+| `keepAwake` | `toggle` | `true` |  | Keep Screen Awake: Stop the display sleeping while the window is open |
 
 ---
 
@@ -441,7 +441,7 @@ Records sound to a file: everything LATCH plays, or whatever is wired into Audio
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `format` | `select` | `compressed` | `compressed`, `wav` | Format: Compressed: small (Opus in WebM or Ogg, AAC in Safari). WAV: lossless 16-bit, about 10 MB a minute. |
-| `filename` | `text` | `latch-audio-{date}-{time}` |  | File name: {date} and {time} are filled in; the extension is added |
+| `filename` | `text` | `latch-audio-{date}-{time}` |  | File Name: {date} and {time} are filled in; the extension is added |
 | `autoDownload` | `toggle` | `true` |  | Auto-download: Save each take when it ends; off keeps it until you press Save |
 
 ---
@@ -486,7 +486,7 @@ Records what LATCH shows to a file. With nothing wired it records the output tha
 | `recording` | `boolean` | Recording |
 | `seconds` | `number` | Seconds: Length of the take so far |
 | `file` | `string` | File: The last saved file's name |
-| `take` | `data` | Last take: The recording itself (a Blob): into FFmpeg Convert for MP4 or GIF, or Save File |
+| `take` | `data` | Last Take: The recording itself (a Blob): into FFmpeg Convert for MP4 or GIF, or Save File |
 | `done` | `trigger` | Done: Fires when a take has been saved |
 | `status` | `string` | Status |
 
@@ -495,10 +495,10 @@ Records what LATCH shows to a file. With nothing wired it records the output tha
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `format` | `select` | `auto` | `auto`, `png` | Format: Video: the best the browser records (WebM, or MP4 in Safari). PNG sequence: one lossless image per frame, into a folder or a zip. |
-| `fps` | `number` | `30` | 1 – 60, step 1 | Frames per second |
+| `fps` | `number` | `30` | 1 – 60, step 1 | Frames per Second |
 | `quality` | `number` | `8` | 1 – 50, step 1 | Quality (Mbit/s): Video bit rate: higher is sharper and larger Shown when `format` is `auto`. |
-| `sound` | `toggle` | `true` |  | Record sound: Video: include the sound (the Audio input, or everything LATCH plays) Shown when `format` is `auto`. |
-| `filename` | `text` | `latch-{date}-{time}` |  | File name: {date} and {time} are filled in; the extension is added |
+| `sound` | `toggle` | `true` |  | Record Sound: Video: include the sound (the Audio input, or everything LATCH plays) Shown when `format` is `auto`. |
+| `filename` | `text` | `latch-{date}-{time}` |  | File Name: {date} and {time} are filled in; the extension is added |
 | `autoDownload` | `toggle` | `true` |  | Auto-download: Save each take when it ends; off keeps it until you press Save |
 
 ---
@@ -546,7 +546,7 @@ Writes Data to a file each time Save fires. Press Choose file… once to pick wh
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `fileName` | `text` | `latch-data.json` |  | File name |
+| `fileName` | `text` | `latch-data.json` |  | File Name |
 | `format` | `select` | `auto` | `auto`, `text`, `json` | Write as |
 
 ---

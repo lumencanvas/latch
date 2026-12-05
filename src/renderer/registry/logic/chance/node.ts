@@ -18,7 +18,7 @@ const definition: NodeDefinition = {
   outputs: [
     { id: 'yes', type: 'trigger', label: 'Yes' },
     { id: 'no', type: 'trigger', label: 'No' },
-    { id: 'last', type: 'boolean', label: 'Last roll', description: 'Whether the last roll came up Yes' },
+    { id: 'last', type: 'boolean', label: 'Last Roll', description: 'Whether the last roll came up Yes' },
   ],
   controls: [
     { id: 'probability', type: 'slider', label: 'Probability', default: 0.5, props: { min: 0, max: 1, step: 0.01 } },

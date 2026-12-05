@@ -47,7 +47,7 @@ const definition: NodeDefinition = {
     { id: 'value', type: 'any', label: 'Value', description: 'The current cue\'s value: a number, or text' },
     { id: 'cue', type: 'string', label: 'Cue', description: 'The current cue\'s name' },
     { id: 'index', type: 'number', label: 'Index', description: 'The current cue\'s number, 0 for the first (-1 before it)' },
-    { id: 'fired', type: 'trigger', label: 'Cue fired', description: 'Fires as each cue starts' },
+    { id: 'fired', type: 'trigger', label: 'Cue Fired', description: 'Fires as each cue starts' },
     { id: 'time', type: 'number', label: 'Time', description: 'Seconds since the start' },
     { id: 'playing', type: 'boolean', label: 'Playing' },
   ],
@@ -59,7 +59,7 @@ const definition: NodeDefinition = {
     },
     { id: 'loop', type: 'toggle', label: 'Loop', default: false },
     { id: 'length', type: 'number', label: 'Length (s)', default: 0, description: 'Loop: start over after this many seconds (0 = at the last cue)', when: { loop: true }, props: { min: 0, step: 0.1 } },
-    { id: 'autoplay', type: 'toggle', label: 'Play on start', default: false, description: 'Start playing when the flow does' },
+    { id: 'autoplay', type: 'toggle', label: 'Play on Start', default: false, description: 'Start playing when the flow does' },
   ],
   tags: ['cue', 'cues', 'qlist', 'timeline', 'show', 'sequence', 'script', 'score', 'schedule', 'automation', 'setlist'],
   info: {

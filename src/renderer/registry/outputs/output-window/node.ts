@@ -26,7 +26,7 @@ const definition: NodeDefinition = {
       props: { options: [{ value: 'same', label: 'This screen' }, { value: 'other', label: 'Another screen' }] },
     },
     { id: 'fullscreen', type: 'toggle', label: 'Fullscreen', default: true, description: 'Fill the screen. In a browser, double-click the window (or press F) to hide the browser frame too.' },
-    { id: 'keepAwake', type: 'toggle', label: 'Keep screen awake', default: true, description: 'Stop the display sleeping while the window is open' },
+    { id: 'keepAwake', type: 'toggle', label: 'Keep Screen Awake', default: true, description: 'Stop the display sleeping while the window is open' },
   ],
   ui: {
     rows: [

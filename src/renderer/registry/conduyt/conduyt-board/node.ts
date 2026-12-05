@@ -26,8 +26,8 @@ const definition: NodeDefinition = {
   // The built-in pins' ports show only with Built-in pins on (or while wired: older flows).
   inputs: [
     { id: 'out', type: 'number', label: 'Output', description: 'Value for the output pin: on/off (digital) or 0–255 (PWM)', when: LEGACY },
-    { id: 'angle', type: 'number', label: 'Servo angle', description: '0–180 degrees', when: LEGACY },
-    { id: 'colors', type: 'any', label: 'Pixel colors', description: 'One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values', when: LEGACY },
+    { id: 'angle', type: 'number', label: 'Servo Angle', description: '0–180 degrees', when: LEGACY },
+    { id: 'colors', type: 'any', label: 'Pixel Colors', description: 'One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values', when: LEGACY },
   ],
   outputs: [
     { id: 'device', type: 'device', label: 'Board', description: 'Wire into the CONDUYT pin and module nodes (Digital Out, Analog In, Servo, NeoPixel …)' },
@@ -40,14 +40,14 @@ const definition: NodeDefinition = {
     { id: 'inNorm', type: 'number', label: 'Input 0–1', description: 'Built-in pins (older flows): analog input scaled to 0–1', when: LEGACY },
   ],
   controls: [
-    { id: 'baudRate', type: 'select', label: 'Baud rate', default: 115200, props: { options: [9600, 57600, 115200, 230400, 460800] } },
-    { id: 'legacyPins', type: 'toggle', label: 'Built-in pins', default: false, description: "The pins this node drove itself before the CONDUYT category (1.6 flows). New flows: use the pin and module nodes." },
-    { id: 'outPin', type: 'number', label: 'Output pin', default: 13, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
+    { id: 'baudRate', type: 'select', label: 'Baud Rate', default: 115200, props: { options: [9600, 57600, 115200, 230400, 460800] } },
+    { id: 'legacyPins', type: 'toggle', label: 'Built-in Pins', default: false, description: "The pins this node drove itself before the CONDUYT category (1.6 flows). New flows: use the pin and module nodes." },
+    { id: 'outPin', type: 'number', label: 'Output Pin', default: 13, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
     { id: 'outMode', type: 'select', label: 'Output as', default: 'digital', props: { options: [{ value: 'digital', label: 'On / off' }, { value: 'pwm', label: 'PWM 0–255' }] }, when: LEGACY },
-    { id: 'inPin', type: 'text', label: 'Input pin', default: 'A0', description: 'A number, or A0–A15 (empty: none)', when: LEGACY },
+    { id: 'inPin', type: 'text', label: 'Input Pin', default: 'A0', description: 'A number, or A0–A15 (empty: none)', when: LEGACY },
     { id: 'inMode', type: 'select', label: 'Input as', default: 'analog', props: { options: [{ value: 'analog', label: 'Analog' }, { value: 'digital', label: 'Digital' }, { value: 'pullup', label: 'Digital, pull-up' }] }, when: LEGACY },
-    { id: 'servoPin', type: 'number', label: 'Servo pin', default: -1, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
-    { id: 'pixelPin', type: 'number', label: 'NeoPixel pin', default: -1, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
+    { id: 'servoPin', type: 'number', label: 'Servo Pin', default: -1, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
+    { id: 'pixelPin', type: 'number', label: 'NeoPixel Pin', default: -1, description: '-1: none', props: { min: -1, step: 1 }, when: LEGACY },
     { id: 'pixelCount', type: 'number', label: 'Pixels', default: 8, props: { min: 1, max: 512, step: 1 }, when: LEGACY },
   ],
   ui: {

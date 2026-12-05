@@ -221,7 +221,7 @@ Runs monocular depth estimation in the browser and outputs the depth map as a te
 | Port | Type | Description |
 |------|------|-------------|
 | `texture` | `texture` | Depth |
-| `depth` | `data` | Depth data |
+| `depth` | `data` | Depth Data |
 | `loading` | `boolean` | Loading |
 | `error` | `string` | Error |
 | `progress` | `number` | Progress |
@@ -922,7 +922,7 @@ Point at something in an image or video and this cuts it out. Segment Anything (
 | `x` | `slider` | `0.5` | 0 – 1, step 0.01 | Point X |
 | `y` | `slider` | `0.5` | 0 – 1, step 0.01 | Point Y (0 = top) |
 | `interval` | `number` | `15` | 1 – 300, step 1 | Frame Interval |
-| `background` | `select` | `transparent` | `transparent`, `black`, `white` | Cut-out background |
+| `background` | `select` | `transparent` | `transparent`, `black`, `white` | Cut-out Background |
 | `model` | `select` | `""` | `` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |
 
 ---
@@ -977,7 +977,7 @@ Finds every object in an image or video frame without being told where to look. 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `perSide` | `number` | `8` | 2 – 16, step 1 | Points per side: A grid of this many points across and down asks the model what is under each: more finds smaller things, but takes longer |
+| `perSide` | `number` | `8` | 2 – 16, step 1 | Points per Side: A grid of this many points across and down asks the model what is under each: more finds smaller things, but takes longer |
 | `minScore` | `slider` | `0.8` | 0.5 – 1, step 0.01 | Min Confidence |
 | `minSize` | `slider` | `0.5` | 0 – 20, step 0.1 | Min Size (%): Leave out segments smaller than this share of the picture |
 | `maxSegments` | `number` | `32` | 1 – 64, step 1 | Max Segments |
@@ -1149,7 +1149,7 @@ Transcribes audio to text in the browser, with Whisper or Moonshine (pick the mo
 | `mode` | `select` | `manual` | `manual`, `continuous`, `vad`, `voice` | Mode |
 | `detector` | `select` | `silero` | `silero`, `level` | Detector: Silero hears speech, not music or noise (a 2 MB download); Level needs none Shown when `mode` is `voice`. |
 | `bufferDuration` | `number` | `5` | 1 – 30, step 1 | Buffer (s): How much audio to keep for one transcription Shown when `mode` is `manual` or `continuous` or `vad`. |
-| `vadThreshold` | `number` | `0.01` | 0.001 – 0.1, step 0.001 | Level threshold: How loud counts as speech in VAD mode Shown when `mode` is `vad`. |
+| `vadThreshold` | `number` | `0.01` | 0.001 – 0.1, step 0.001 | Level Threshold: How loud counts as speech in VAD mode Shown when `mode` is `vad`. |
 | `vadSilenceDuration` | `number` | `500` | 100 – 2000, step 50 | Pause (ms): The quiet that ends what someone says Shown when `mode` is `vad` or `voice`. |
 | `chunkInterval` | `number` | `3000` | 1000 – 10000, step 500 | Chunk (ms): How often Continuous mode transcribes Shown when `mode` is `continuous`. |
 | `model` | `select` | `""` | ``, `onnx-community/whisper-base.en`, `onnx-community/whisper-small.en`, `onnx-community/moonshine-tiny-ONNX`, `onnx-community/moonshine-base-ONNX` | Model: Default uses the model chosen for this task in AI Models (the one named here unless you changed it there). |

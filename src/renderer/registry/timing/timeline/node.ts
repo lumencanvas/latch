@@ -25,12 +25,12 @@ for (let i = 1; i <= MAX_TRACKS; i++) {
   const when = { tracks: { in: SHOWN[i] } }
   trackControls.push(
     { id: `curve${i}`, type: 'curve', label: `Track ${i}`, default: defaults[i - 1], description: 'Across is time, start to end; up is the value, Min to Max', when },
-    { id: `min${i}`, type: 'number', label: `Track ${i} min`, default: 0, when, props: { step: 0.01 } },
-    { id: `max${i}`, type: 'number', label: `Track ${i} max`, default: 1, when, props: { step: 0.01 } },
+    { id: `min${i}`, type: 'number', label: `Track ${i} Min`, default: 0, when, props: { step: 0.01 } },
+    { id: `max${i}`, type: 'number', label: `Track ${i} Max`, default: 1, when, props: { step: 0.01 } },
   )
   trackRows.push(
     { when, widgets: [{ type: 'curve', bind: `curve${i}`, label: `Track ${i}` }] },
-    { when, surfaces: ['panel'], widgets: [{ type: 'number', bind: `min${i}`, label: `Track ${i} min` }, { type: 'number', bind: `max${i}`, label: `Track ${i} max` }] },
+    { when, surfaces: ['panel'], widgets: [{ type: 'number', bind: `min${i}`, label: `Track ${i} Min` }, { type: 'number', bind: `max${i}`, label: `Track ${i} Max` }] },
   )
 }
 
@@ -63,7 +63,7 @@ const definition: NodeDefinition = {
   controls: [
     { id: 'duration', type: 'number', label: 'Length (s)', default: 8, props: { min: 0.1, max: 3600, step: 0.1 } },
     { id: 'loop', type: 'toggle', label: 'Loop', default: true },
-    { id: 'autoPlay', type: 'toggle', label: 'Play on start', default: true },
+    { id: 'autoPlay', type: 'toggle', label: 'Play on Start', default: true },
     { id: 'speed', type: 'number', label: 'Speed', default: 1, description: '2 plays twice as fast, -1 backwards', props: { min: -10, max: 10, step: 0.05 } },
     {
       id: 'tracks', type: 'select', label: 'Tracks', default: '2',
@@ -78,7 +78,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'button', bind: 'play', label: 'Play' }, { type: 'button', bind: 'stop', label: 'Stop' }, { type: 'button', bind: 'restart', label: 'Restart' }] },
       { widgets: [{ type: 'number', bind: 'duration', label: 'Length (s)' }, { type: 'select', bind: 'tracks', label: 'Tracks' }] },
       { widgets: [{ type: 'toggle', bind: 'loop', label: 'Loop' }] },
-      { widgets: [{ type: 'toggle', bind: 'autoPlay', label: 'Play on start' }] },
+      { widgets: [{ type: 'toggle', bind: 'autoPlay', label: 'Play on Start' }] },
       { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'speed', label: 'Speed' }] },
       ...trackRows,
     ],

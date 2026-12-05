@@ -30,7 +30,7 @@ const definition: NodeDefinition = {
     { id: 'playing', type: 'boolean', label: 'Playing' },
     { id: 'time', type: 'number', label: 'Current Time' },
     { id: 'duration', type: 'number', label: 'Duration' },
-    { id: 'progress', type: 'number', label: 'Progress (0-1)' },
+    { id: 'progress', type: 'number', label: 'Progress (0–1)' },
     { id: 'audio', type: 'audio', label: 'Audio', description: 'The clip\'s sound (also plays through LATCH\'s output, so recordings include it)' },
   ],
   controls: [

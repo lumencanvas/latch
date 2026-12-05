@@ -41,7 +41,7 @@ Shrinks its source to a 64 × 64 summary on the GPU and reads it back without ho
 
 | Port | Type | Description |
 |------|------|-------------|
-| `color` | `array` | Average colour: [r, g, b], each 0–1 |
+| `color` | `array` | Average Color: [r, g, b], each 0–1 |
 | `brightness` | `number` | Brightness: Average brightness, 0–1 |
 | `brightestX` | `number` | Brightest X: 0–1 from the left |
 | `brightestY` | `number` | Brightest Y: 0–1 from the bottom, like shader positions |
@@ -415,7 +415,7 @@ Looks up each pixel's brightness in a list of colours: dark pixels take the firs
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `palette` | `select` | `viridis` | `viridis`, `rainbow`, `heat`, `fire`, `ice`, `cool`, `grayscale`, `custom` | Palette: A Color Ramp palette, or Custom to edit the colours |
-| `u_colors` | `gradient` | *(5 items)* |  | Colours Shown when `palette` is `custom`. |
+| `u_colors` | `gradient` | *(5 items)* |  | Colors Shown when `palette` is `custom`. |
 | `u_offset` | `slider` | `0` | 0 – 1, step 0.005 | Offset |
 | `u_repeat` | `slider` | `1` | 1 – 8, step 1 | Repeat (×) |
 | `u_mix` | `slider` | `1` | 0 – 1, step 0.01 | Mix |
@@ -551,7 +551,7 @@ Bends the image as if on curved glass, darkens alternate lines, adds the red-gre
 | `source` | `texture` | Source |
 | `u_curvature` | `number` | Curvature |
 | `u_scanlines` | `number` | Scanlines |
-| `u_mask` | `number` | RGB mask |
+| `u_mask` | `number` | RGB Mask |
 | `u_vignette` | `number` | Vignette |
 
 ### Outputs
@@ -566,7 +566,7 @@ Bends the image as if on curved glass, darkens alternate lines, adds the red-gre
 |---------|------|---------|-----------------|-------------|
 | `u_curvature` | `slider` | `0.15` | 0 – 0.5, step 0.005 | Curvature |
 | `u_scanlines` | `slider` | `0.4` | 0 – 1, step 0.01 | Scanlines |
-| `u_mask` | `slider` | `0.3` | 0 – 1, step 0.01 | RGB mask |
+| `u_mask` | `slider` | `0.3` | 0 – 1, step 0.01 | RGB Mask |
 | `u_vignette` | `slider` | `0.4` | 0 – 1, step 0.01 | Vignette |
 
 ---
@@ -733,9 +733,9 @@ Shades the image as if its brightness were height, lit from Light angle: edges f
 |------|------|-------------|
 | `source` | `texture` | Source |
 | `u_strength` | `number` | Strength |
-| `u_angle` | `number` | Light angle (°) |
+| `u_angle` | `number` | Light Angle (°) |
 | `u_size` | `number` | Size (px) |
-| `u_color_mix` | `number` | Colour |
+| `u_color_mix` | `number` | Color |
 
 ### Outputs
 
@@ -748,9 +748,9 @@ Shades the image as if its brightness were height, lit from Light angle: edges f
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `u_strength` | `slider` | `2` | 0 – 10, step 0.1 | Strength |
-| `u_angle` | `slider` | `135` | 0 – 360, step 1 | Light angle (°) |
+| `u_angle` | `slider` | `135` | 0 – 360, step 1 | Light Angle (°) |
 | `u_size` | `slider` | `1` | 0.5 – 6, step 0.1 | Size (px) |
-| `u_color_mix` | `slider` | `0` | 0 – 1, step 0.01 | Colour |
+| `u_color_mix` | `slider` | `0` | 0 – 1, step 0.01 | Color |
 
 ---
 
@@ -806,7 +806,7 @@ Runs a retro game ROM in the browser with EmulatorJS (libretro cores). Upload a 
 | `rom` | `asset-picker` | — |  | ROM |
 | `core` | `select` | `auto` | `auto`, `nes`, `snes`, `n64`, `gb`, `gbc`, `gba`, `genesis`, … (12) | System |
 | `volume` | `number` | `0.5` | 0 – 1, step 0.05 | Volume |
-| `pathToData` | `text` | `https://cdn.emulatorjs.org/4.2.3/data/` |  | EmulatorJS data URL |
+| `pathToData` | `text` | `https://cdn.emulatorjs.org/4.2.3/data/` |  | EmulatorJS Data URL |
 
 ---
 
@@ -896,7 +896,7 @@ Adds fresh random grain 24 times a second, with an optional gentle brightness fl
 |------|------|-------------|
 | `source` | `texture` | Source |
 | `u_amount` | `number` | Amount |
-| `u_size` | `number` | Grain size (px) |
+| `u_size` | `number` | Grain Size (px) |
 | `u_flicker` | `number` | Flicker |
 
 ### Outputs
@@ -910,9 +910,9 @@ Adds fresh random grain 24 times a second, with an optional gentle brightness fl
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `u_amount` | `slider` | `0.12` | 0 – 0.6, step 0.005 | Amount |
-| `u_size` | `slider` | `1.5` | 1 – 6, step 0.1 | Grain size (px) |
+| `u_size` | `slider` | `1.5` | 1 – 6, step 0.1 | Grain Size (px) |
 | `u_flicker` | `slider` | `0.03` | 0 – 0.3, step 0.005 | Flicker |
-| `u_mono` | `toggle` | `true` |  | Mono grain |
+| `u_mono` | `toggle` | `true` |  | Mono Grain |
 
 ---
 
@@ -1265,11 +1265,11 @@ Remaps brightness: anything below In black becomes black, above In white becomes
 | Port | Type | Description |
 |------|------|-------------|
 | `source` | `texture` | Source |
-| `u_in_black` | `number` | In black |
-| `u_in_white` | `number` | In white |
+| `u_in_black` | `number` | In Black |
+| `u_in_white` | `number` | In White |
 | `u_gamma` | `number` | Gamma |
-| `u_out_black` | `number` | Out black |
-| `u_out_white` | `number` | Out white |
+| `u_out_black` | `number` | Out Black |
+| `u_out_white` | `number` | Out White |
 
 ### Outputs
 
@@ -1281,11 +1281,11 @@ Remaps brightness: anything below In black becomes black, above In white becomes
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `u_in_black` | `slider` | `0` | 0 – 1, step 0.005 | In black |
-| `u_in_white` | `slider` | `1` | 0 – 1, step 0.005 | In white |
+| `u_in_black` | `slider` | `0` | 0 – 1, step 0.005 | In Black |
+| `u_in_white` | `slider` | `1` | 0 – 1, step 0.005 | In White |
 | `u_gamma` | `slider` | `1` | 0.1 – 5, step 0.01 | Gamma |
-| `u_out_black` | `slider` | `0` | 0 – 1, step 0.005 | Out black |
-| `u_out_white` | `slider` | `1` | 0 – 1, step 0.005 | Out white |
+| `u_out_black` | `slider` | `0` | 0 – 1, step 0.005 | Out Black |
+| `u_out_white` | `slider` | `1` | 0 – 1, step 0.005 | Out White |
 
 ---
 
@@ -1331,7 +1331,7 @@ Keys out by brightness: pixels darker than Threshold become transparent (or brig
 |---------|------|---------|-----------------|-------------|
 | `u_threshold` | `slider` | `0.2` | 0 – 1, step 0.005 | Threshold |
 | `u_softness` | `slider` | `0.1` | 0 – 0.5, step 0.005 | Softness |
-| `u_invert` | `toggle` | `false` |  | Key out bright |
+| `u_invert` | `toggle` | `false` |  | Key Out Bright |
 
 ---
 
@@ -1513,7 +1513,7 @@ Treats brightness as height and outputs the surface direction at each pixel as c
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `u_strength` | `slider` | `3` | 0 – 20, step 0.1 | Strength |
-| `u_flip_y` | `toggle` | `false` |  | Flip green (DirectX) |
+| `u_flip_y` | `toggle` | `false` |  | Flip Green (DirectX) |
 
 ---
 
@@ -1544,7 +1544,7 @@ A Kuwahara filter: around each pixel it averages four small squares and keeps th
 | Port | Type | Description |
 |------|------|-------------|
 | `source` | `texture` | Source |
-| `u_radius` | `number` | Brush size |
+| `u_radius` | `number` | Brush Size |
 
 ### Outputs
 
@@ -1556,7 +1556,7 @@ A Kuwahara filter: around each pixel it averages four small squares and keeps th
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `u_radius` | `slider` | `3` | 1 – 5, step 1 | Brush size |
+| `u_radius` | `slider` | `3` | 1 – 5, step 1 | Brush Size |
 
 ---
 
@@ -1594,7 +1594,7 @@ Samples one point of its source and outputs its colour and brightness, read back
 
 | Port | Type | Description |
 |------|------|-------------|
-| `color` | `array` | Colour: [r, g, b, a], each 0–1 |
+| `color` | `array` | Color: [r, g, b, a], each 0–1 |
 | `r` | `number` | Red |
 | `g` | `number` | Green |
 | `b` | `number` | Blue |
@@ -1638,9 +1638,9 @@ Sorts pixels along rows (or columns) by brightness, but only those whose brightn
 |------|------|-------------|
 | `source` | `texture` | Source |
 | `reset` | `trigger` | Reset: Start sorting again from the source (Accumulate mode) |
-| `u_low` | `number` | Range low |
-| `u_high` | `number` | Range high |
-| `steps` | `number` | Steps per frame |
+| `u_low` | `number` | Range Low |
+| `u_high` | `number` | Range High |
+| `steps` | `number` | Steps per Frame |
 
 ### Outputs
 
@@ -1652,11 +1652,11 @@ Sorts pixels along rows (or columns) by brightness, but only those whose brightn
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `u_low` | `slider` | `0.25` | 0 – 1, step 0.01 | Range low |
-| `u_high` | `slider` | `0.85` | 0 – 1, step 0.01 | Range high |
+| `u_low` | `slider` | `0.25` | 0 – 1, step 0.01 | Range Low |
+| `u_high` | `slider` | `0.85` | 0 – 1, step 0.01 | Range High |
 | `u_direction` | `select` | `horizontal` | `horizontal`, `vertical` | Direction |
-| `u_reverse` | `toggle` | `false` |  | Reverse order |
-| `steps` | `number` | `24` | 1 – 96, step 1 | Steps per frame: Sort steps each frame: longer streaks cost more |
+| `u_reverse` | `toggle` | `false` |  | Reverse Order |
+| `steps` | `number` | `24` | 1 – 96, step 1 | Steps per Frame: Sort steps each frame: longer streaks cost more |
 | `mode` | `select` | `live` | `live`, `accumulate` | Mode: Live sorts each new frame; Accumulate keeps sorting the last result until Reset |
 | `resolution` | `select` | `half` | `full`, `half`, `quarter` | Resolution: Lower resolution sorts longer streaks for the same cost |
 
@@ -1943,7 +1943,7 @@ Draws one shape: a circle, rectangle, regular polygon or ring, sized, rotated an
 |------|------|-------------|
 | `u_size` | `number` | Size |
 | `u_sides` | `number` | Sides |
-| `u_thickness` | `number` | Ring width |
+| `u_thickness` | `number` | Ring Width |
 | `u_softness` | `number` | Softness |
 | `u_rotation` | `number` | Rotation (°) |
 | `u_pos_x` | `number` | Position X |
@@ -1962,13 +1962,13 @@ Draws one shape: a circle, rectangle, regular polygon or ring, sized, rotated an
 | `u_shape` | `select` | `circle` | `circle`, `rectangle`, `polygon`, `ring` | Shape |
 | `u_size` | `slider` | `0.3` | 0 – 1, step 0.005 | Size |
 | `u_sides` | `slider` | `6` | 3 – 12, step 1 | Sides Shown when `u_shape` is `polygon`. |
-| `u_thickness` | `slider` | `0.05` | 0.005 – 0.5, step 0.005 | Ring width Shown when `u_shape` is `ring`. |
+| `u_thickness` | `slider` | `0.05` | 0.005 – 0.5, step 0.005 | Ring Width Shown when `u_shape` is `ring`. |
 | `u_softness` | `slider` | `0.005` | 0 – 0.2, step 0.001 | Softness |
 | `u_rotation` | `slider` | `0` | 0 – 360, step 1 | Rotation (°) |
 | `u_pos_x` | `slider` | `0.5` | 0 – 1, step 0.005 | Position X |
 | `u_pos_y` | `slider` | `0.5` | 0 – 1, step 0.005 | Position Y |
-| `u_fill_color` | `color` | `[1,1,1]` |  | Colour |
-| `u_bg_color` | `color` | `[0,0,0]` |  | Background colour |
+| `u_fill_color` | `color` | `[1,1,1]` |  | Color |
+| `u_bg_color` | `color` | `[0,0,0]` |  | Background Color |
 | `width` | `number` | `1280` | 16 – 4096, step 1 | Width (px): Output width in pixels |
 | `height` | `number` | `720` | 16 – 4096, step 1 | Height (px): Output height in pixels |
 
@@ -2049,7 +2049,7 @@ Draws an alignment pattern: a pixel grid, colour bars or concentric circles, alw
 
 | Port | Type | Description |
 |------|------|-------------|
-| `u_cell` | `number` | Cell size (px) |
+| `u_cell` | `number` | Cell Size (px) |
 
 ### Outputs
 
@@ -2062,8 +2062,8 @@ Draws an alignment pattern: a pixel grid, colour bars or concentric circles, alw
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `u_pattern` | `select` | `grid` | `grid`, `bars`, `circles` | Pattern |
-| `u_cell` | `slider` | `64` | 8 – 512, step 1 | Cell size (px) |
-| `u_moving` | `toggle` | `true` |  | Moving line |
+| `u_cell` | `slider` | `64` | 8 – 512, step 1 | Cell Size (px) |
+| `u_moving` | `toggle` | `true` |  | Moving Line |
 | `width` | `number` | `1280` | 16 – 4096, step 1 | Width (px): Output width in pixels |
 | `height` | `number` | `720` | 16 – 4096, step 1 | Height (px): Output height in pixels |
 
@@ -2213,7 +2213,7 @@ Turns pixels brighter than Threshold white and the rest black, with Softness blu
 | `u_threshold` | `slider` | `0.5` | 0 – 1, step 0.005 | Threshold |
 | `u_softness` | `slider` | `0.02` | 0 – 0.5, step 0.005 | Softness |
 | `u_invert` | `toggle` | `false` |  | Invert |
-| `u_keep_color` | `toggle` | `false` |  | Keep colour |
+| `u_keep_color` | `toggle` | `false` |  | Keep Color |
 
 ---
 
@@ -2259,7 +2259,7 @@ Repeats the source Across × Down times. Mirror tiles flips every other one so t
 |---------|------|---------|-----------------|-------------|
 | `u_count_x` | `slider` | `3` | 1 – 16, step 1 | Across |
 | `u_count_y` | `slider` | `3` | 1 – 16, step 1 | Down |
-| `u_mirror` | `toggle` | `false` |  | Mirror tiles |
+| `u_mirror` | `toggle` | `false` |  | Mirror Tiles |
 
 ---
 
@@ -2290,8 +2290,8 @@ Blurs more the further a pixel is from the Focus height, keeping a Sharp band in
 | Port | Type | Description |
 |------|------|-------------|
 | `source` | `texture` | Source |
-| `u_focus` | `number` | Focus height |
-| `u_width` | `number` | Sharp band |
+| `u_focus` | `number` | Focus Height |
+| `u_width` | `number` | Sharp Band |
 | `u_blur` | `number` | Blur (px) |
 | `u_saturation` | `number` | Saturation |
 
@@ -2305,8 +2305,8 @@ Blurs more the further a pixel is from the Focus height, keeping a Sharp band in
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `u_focus` | `slider` | `0.5` | 0 – 1, step 0.005 | Focus height |
-| `u_width` | `slider` | `0.15` | 0 – 0.5, step 0.005 | Sharp band |
+| `u_focus` | `slider` | `0.5` | 0 – 1, step 0.005 | Focus Height |
+| `u_width` | `slider` | `0.15` | 0 – 0.5, step 0.005 | Sharp Band |
 | `u_blur` | `slider` | `8` | 0 – 24, step 0.5 | Blur (px) |
 | `u_saturation` | `slider` | `1.2` | 0 – 2, step 0.01 | Saturation |
 
@@ -2463,7 +2463,7 @@ Plays a video file from a URL and outputs its frames as a texture. Provides play
 | `playing` | `boolean` | Playing |
 | `time` | `number` | Current Time |
 | `duration` | `number` | Duration |
-| `progress` | `number` | Progress (0-1) |
+| `progress` | `number` | Progress (0–1) |
 | `audio` | `audio` | Audio: The clip's sound (also plays through LATCH's output, so recordings include it) |
 
 ### Controls

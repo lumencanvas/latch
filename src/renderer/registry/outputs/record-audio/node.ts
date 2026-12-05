@@ -90,7 +90,7 @@ const definition: NodeDefinition = {
       description: 'Compressed: small (Opus in WebM or Ogg, AAC in Safari). WAV: lossless 16-bit, about 10 MB a minute.',
       props: { options: [{ value: 'compressed', label: 'Compressed' }, { value: 'wav', label: 'WAV' }] },
     },
-    { id: 'filename', type: 'text', label: 'File name', default: DEFAULT_NAME, description: '{date} and {time} are filled in; the extension is added' },
+    { id: 'filename', type: 'text', label: 'File Name', default: DEFAULT_NAME, description: '{date} and {time} are filled in; the extension is added' },
     { id: 'autoDownload', type: 'toggle', label: 'Auto-download', default: true, description: 'Save each take when it ends; off keeps it until you press Save' },
   ],
   ui: {

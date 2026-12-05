@@ -94,7 +94,7 @@ None.
 | `nodeId` | `string` | Node ID |
 | `trigger` | `trigger` | Caught: Fires when an error appears or changes |
 | `cleared` | `trigger` | Cleared: Fires when a watched node's error goes away |
-| `active` | `number` | Errors now: How many watched nodes have an error right now |
+| `active` | `number` | Errors Now: How many watched nodes have an error right now |
 
 ### Controls
 
@@ -139,7 +139,7 @@ Each time Trigger fires, Chance rolls: with Probability 0.25, about one trigger 
 |------|------|-------------|
 | `yes` | `trigger` | Yes |
 | `no` | `trigger` | No |
-| `last` | `boolean` | Last roll: Whether the last roll came up Yes |
+| `last` | `boolean` | Last Roll: Whether the last roll came up Yes |
 
 ### Controls
 
@@ -189,7 +189,7 @@ Passes the input value through only when it differs from the previous value. Als
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `threshold` | `number` | `0` | 0 – …, step 0.01 | By at least: Numbers only: count a change only once the value has moved this far from the last one passed on (ignores jitter). 0 = any change. |
+| `threshold` | `number` | `0` | 0 – …, step 0.01 | By at Least: Numbers only: count a change only once the value has moved this far from the last one passed on (ignores jitter). 0 = any change. |
 
 ---
 

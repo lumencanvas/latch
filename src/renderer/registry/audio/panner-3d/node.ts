@@ -54,7 +54,7 @@ const definition: NodeDefinition = {
       props: { options: [{ value: 'HRTF', label: 'HRTF (headphones)' }, { value: 'equalpower', label: 'Equal power' }] },
     },
     { id: 'rolloff', type: 'slider', label: 'Rolloff', default: 1, description: 'How fast it gets quieter with distance', props: { min: 0, max: 4, step: 0.05 } },
-    { id: 'refDistance', type: 'number', label: 'Full volume within', default: 1, props: { min: 0.01, step: 0.1 } },
+    { id: 'refDistance', type: 'number', label: 'Full Volume Within', default: 1, props: { min: 0.01, step: 0.1 } },
   ],
   tags: ['3d', 'spatial', 'panner', 'hrtf', 'binaural', 'surround', 'position', 'distance', 'spat', 'audio 3d'],
   info: {

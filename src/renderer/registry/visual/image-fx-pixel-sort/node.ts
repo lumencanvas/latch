@@ -31,12 +31,12 @@ const definition: NodeDefinition = {
     { id: 'source', type: 'texture', label: 'Source' },
     { id: 'reset', type: 'trigger', label: 'Reset', description: 'Start sorting again from the source (Accumulate mode)' },
     ...generateModulationInputs(preset.uniforms),
-    { id: 'steps', type: 'number', label: 'Steps per frame' },
+    { id: 'steps', type: 'number', label: 'Steps per Frame' },
   ],
   outputs: [{ id: 'texture', type: 'texture', label: 'Texture' }],
   controls: [
     ...generateControlsFromUniforms(preset.uniforms),
-    { id: 'steps', type: 'number', label: 'Steps per frame', default: 24, description: 'Sort steps each frame: longer streaks cost more', props: { min: 1, max: 96, step: 1 } },
+    { id: 'steps', type: 'number', label: 'Steps per Frame', default: 24, description: 'Sort steps each frame: longer streaks cost more', props: { min: 1, max: 96, step: 1 } },
     {
       id: 'mode', type: 'select', label: 'Mode', default: 'live',
       description: 'Live sorts each new frame; Accumulate keeps sorting the last result until Reset',

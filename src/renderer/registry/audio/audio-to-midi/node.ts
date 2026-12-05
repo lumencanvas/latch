@@ -150,9 +150,9 @@ const definition: NodeDefinition = {
       props: { options: [{ value: 'tight', label: 'Tight' }, { value: 'normal', label: 'Normal' }, { value: 'loose', label: 'Loose' }] },
     },
     { id: 'tempo', type: 'number', label: 'Tempo', default: 0, description: 'BPM for the file\'s grid; 0 finds it', props: { min: 0, max: 300, step: 1 } },
-    { id: 'toAssets', type: 'toggle', label: 'Add to my files', default: true },
+    { id: 'toAssets', type: 'toggle', label: 'Add to My Files', default: true },
     { id: 'autoDownload', type: 'toggle', label: 'Download', default: false },
-    { id: 'name', type: 'text', label: 'File name', default: '' },
+    { id: 'name', type: 'text', label: 'File Name', default: '' },
   ],
   ui: {
     rows: [

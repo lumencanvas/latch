@@ -5912,7 +5912,7 @@ Draws an alignment pattern: a pixel grid, colour bars or concentric circles, alw
 - Outputs:
   - `texture` texture
 - Controls:
-  - `u_pattern` (select; default `grid`; one of `grid` (Grid), `bars` (Colour bars), `circles` (Circles))
+  - `u_pattern` (select; default `grid`; one of `grid` (Grid), `bars` (Color bars), `circles` (Circles))
   - `u_cell` (slider; default `64`; 8 to 512)
   - `u_moving` (toggle; default `true`)
   - `width` (number; default `1280`; 16 to 4096): Output width in pixels
@@ -8123,7 +8123,7 @@ Draws one shape many times, fast (a single GPU draw call however many copies). W
   - `count` (number; default `64`; 1 to 5000)
   - `spacing` (number; default `1.2`; 0.05 to 20)
   - `size` (number; default `0.8`; 0.01 to 20)
-  - `valueMode` (select; default `height`; one of `height` (Height (bars stand on the floor)), `scale` (Size), `none` (Colour only))
+  - `valueMode` (select; default `height`; one of `height` (Height (bars stand on the floor)), `scale` (Size), `none` (Color only))
   - `valueScale` (number; default `4`; 0 to 50)
   - `color` (color; default `#3a7bff`)
   - `color2` (color; default `#ff3df0`)
@@ -8721,7 +8721,7 @@ Needs a MIDI device and the desktop app or a browser with Web MIDI. Also listed 
 - Controls:
   - `device` (select; default `""`): Which synth or app to send to; First MIDI output takes the first one
   - `channel` (number; default `0`; 0 to 15)
-  - `messages` (select; default `note`; one of `note` (Notes), `cc` (CC (knob or fader)), `bend` (Pitch bend), `program` (Program change), `pressure` (Aftertouch)): What to send
+  - `messages` (select; default `note`; one of `note` (Notes), `cc` (CC (knob or fader)), `bend` (Pitch Bend), `program` (Program change), `pressure` (Aftertouch)): What to send
   - `length` (number; default `100`; 1 to 60000; used when messages = note): How long Send holds a note
   - `controller` (number; default `1`; 0 to 127; used when messages = cc): 0–127 (1 = mod wheel, 7 = volume, 74 = brightness)
 - Tips:

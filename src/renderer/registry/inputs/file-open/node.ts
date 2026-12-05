@@ -31,7 +31,7 @@ const definition: NodeDefinition = {
     { id: 'error', type: 'string', label: 'Error' },
   ],
   controls: [
-    { id: 'accept', type: 'text', label: 'File types', default: '', description: 'Extensions to offer, e.g. .csv .json .txt (empty: any file)', props: { placeholder: '.csv .json' } },
+    { id: 'accept', type: 'text', label: 'File Types', default: '', description: 'Extensions to offer, e.g. .csv .json .txt (empty: any file)', props: { placeholder: '.csv .json' } },
   ],
   ui: {
     rows: [

@@ -12,13 +12,13 @@ const pixelSort: ShaderPreset = {
   category: 'effect',
   description: 'Sort pixel runs by brightness into streaks',
   uniforms: [
-    { name: 'u_low', type: 'float', label: 'Range low', default: 0.25, min: 0, max: 1, step: 0.01 },
-    { name: 'u_high', type: 'float', label: 'Range high', default: 0.85, min: 0, max: 1, step: 0.01 },
+    { name: 'u_low', type: 'float', label: 'Range Low', default: 0.25, min: 0, max: 1, step: 0.01 },
+    { name: 'u_high', type: 'float', label: 'Range High', default: 0.85, min: 0, max: 1, step: 0.01 },
     {
       name: 'u_direction', type: 'select', label: 'Direction', default: 'horizontal',
       options: [{ value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }],
     },
-    { name: 'u_reverse', type: 'bool', label: 'Reverse order', default: false },
+    { name: 'u_reverse', type: 'bool', label: 'Reverse Order', default: false },
     // Which pairs this step compares; the node sets it on every step.
     { name: 'u_parity', type: 'float', label: 'Step parity', default: 0, hidden: true },
   ],

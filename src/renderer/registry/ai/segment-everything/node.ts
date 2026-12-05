@@ -72,7 +72,7 @@ const definition: NodeDefinition = {
     { id: 'error', type: 'string', label: 'Error' },
   ],
   controls: [
-    { id: 'perSide', type: 'number', label: 'Points per side', default: 8, description: 'A grid of this many points across and down asks the model what is under each: more finds smaller things, but takes longer', props: { min: 2, max: 16, step: 1 } },
+    { id: 'perSide', type: 'number', label: 'Points per Side', default: 8, description: 'A grid of this many points across and down asks the model what is under each: more finds smaller things, but takes longer', props: { min: 2, max: 16, step: 1 } },
     { id: 'minScore', type: 'slider', label: 'Min Confidence', default: 0.8, props: { min: 0.5, max: 1, step: 0.01 } },
     { id: 'minSize', type: 'slider', label: 'Min Size (%)', default: 0.5, description: 'Leave out segments smaller than this share of the picture', props: { min: 0, max: 20, step: 0.1 } },
     { id: 'maxSegments', type: 'number', label: 'Max Segments', default: 32, props: { min: 1, max: 64, step: 1 } },

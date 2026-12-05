@@ -51,7 +51,7 @@ const definition: NodeDefinition = {
     { id: 'trigger', type: 'trigger', label: 'Send', description: 'Plays the note for Length; for Program, sends it now', when: { messages: { in: ['note', 'program'] } } },
     { id: 'gate', type: 'boolean', label: 'Gate', description: 'Holds the note down while on', when: NOTE },
     { id: 'value', type: 'number', label: 'Value', description: '0–1, sent when it changes', when: { messages: { in: ['cc', 'pressure'] } } },
-    { id: 'bend', type: 'number', label: 'Pitch bend', description: '−1…1, sent when it changes', when: { messages: 'bend' } },
+    { id: 'bend', type: 'number', label: 'Pitch Bend', description: '−1…1, sent when it changes', when: { messages: 'bend' } },
     { id: 'program', type: 'number', label: 'Program', description: '0–127, sent when it changes', when: { messages: 'program' } },
   ],
   outputs: [
@@ -66,13 +66,13 @@ const definition: NodeDefinition = {
       props: { options: [
         { value: 'note', label: 'Notes' },
         { value: 'cc', label: 'CC (knob or fader)' },
-        { value: 'bend', label: 'Pitch bend' },
+        { value: 'bend', label: 'Pitch Bend' },
         { value: 'program', label: 'Program change' },
         { value: 'pressure', label: 'Aftertouch' },
       ] },
     },
     { id: 'length', type: 'number', label: 'Length (ms)', default: 100, description: 'How long Send holds a note', when: NOTE, props: { min: 1, max: 60000, step: 1 } },
-    { id: 'controller', type: 'number', label: 'CC number', default: 1, description: '0–127 (1 = mod wheel, 7 = volume, 74 = brightness)', when: { messages: 'cc' }, props: { min: 0, max: 127, step: 1 } },
+    { id: 'controller', type: 'number', label: 'CC Number', default: 1, description: '0–127 (1 = mod wheel, 7 = volume, 74 = brightness)', when: { messages: 'cc' }, props: { min: 0, max: 127, step: 1 } },
   ],
   tags: ['midi', 'output', 'send', 'synth', 'cc', 'notes', 'pitch bend', 'program change', 'aftertouch', 'midiout', 'noteout', 'ctlout', 'midi out chop', 'music', 'hardware'],
   info: {

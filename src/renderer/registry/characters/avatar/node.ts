@@ -254,7 +254,7 @@ const definition: NodeDefinition = {
       props: { options: EXPRESSIONS.map((e) => ({ value: e, label: e === 'aa' || e === 'ih' || e === 'ou' || e === 'ee' || e === 'oh' ? `Mouth ${e}` : e[0].toUpperCase() + e.slice(1) })) },
     },
     { id: 'amount', type: 'slider', label: 'Amount', default: 1, props: { min: 0, max: 1, step: 0.01 } },
-    { id: 'hide', type: 'text', label: 'Hide parts', default: '', description: 'Part names to hide, separated by commas (the Parts output lists them)', props: { placeholder: 'glasses, hat' } },
+    { id: 'hide', type: 'text', label: 'Hide Parts', default: '', description: 'Part names to hide, separated by commas (the Parts output lists them)', props: { placeholder: 'glasses, hat' } },
   ],
   ui: {
     rows: [
@@ -262,7 +262,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'text', bind: 'url', label: 'or URL' }] },
       { widgets: [{ type: 'select', bind: 'expression', label: 'Expression' }] },
       { widgets: [{ type: 'slider', bind: 'amount', label: 'Amount' }] },
-      { widgets: [{ type: 'text', bind: 'hide', label: 'Hide parts' }] },
+      { widgets: [{ type: 'text', bind: 'hide', label: 'Hide Parts' }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
       { widgets: [{ type: 'readout', bind: 'licence', source: 'output', label: 'Licence' }] },
     ],

@@ -22,6 +22,10 @@
 - **Character Chat:** when a conversation gets too long for the model (Chrome's built-in model takes
   little), the reply is asked for again with less of the history instead of failing until Reset.
   Card files over 20 MB are refused, and stop downloading at 20 MB.
+- **One style for node labels.** About 170 port and control labels were in sentence case, British
+  spelling or their own shorthand ("Frames per second", "Background colour", "level1", "0-1 X",
+  "Emissive Int."); they now read like the rest ("Frames per Second", "Background Color", "Level 1",
+  "X (0–1)", "Emissive Intensity"). Only labels changed: saved flows load as before.
 
 ## 1.11.0: characters you can talk to that act as they speak, AI models that load once
 

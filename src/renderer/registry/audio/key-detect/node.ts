@@ -28,7 +28,7 @@ const definition: NodeDefinition = {
     { id: 'keyNumber', type: 'number', label: 'Key #', description: 'The tonic as 0 (C) to 11 (B), −1 when unknown; add 60 for a MIDI note' },
   ],
   controls: [
-    { id: 'window', type: 'number', label: 'Listen over (s)', default: 10, description: 'How much recent sound the estimate weighs: longer is steadier, shorter follows key changes', props: { min: 1, max: 120, step: 1 } },
+    { id: 'window', type: 'number', label: 'Listen Over (s)', default: 10, description: 'How much recent sound the estimate weighs: longer is steadier, shorter follows key changes', props: { min: 1, max: 120, step: 1 } },
   ],
   tags: ['key', 'key detection', 'tonality', 'scale', 'chroma', 'krumhansl', 'harmony', 'music analysis'],
   info: {

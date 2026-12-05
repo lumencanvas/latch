@@ -36,7 +36,7 @@ const definition: NodeDefinition = {
     { id: 'wireframe', type: 'toggle', label: 'Wireframe', default: false },
     { id: 'side', type: 'select', label: 'Side', default: 'front', props: { options: ['front', 'back', 'double'] } },
     { id: 'emissive', type: 'color', label: 'Emissive', default: '#000000' },
-    { id: 'emissiveIntensity', type: 'number', label: 'Emissive Int.', default: 0, props: { min: 0, max: 10 } },
+    { id: 'emissiveIntensity', type: 'number', label: 'Emissive Intensity', default: 0, props: { min: 0, max: 10 } },
   ],
   tags: ['material', 'pbr', 'shader', 'surface', 'texture', '3d', 'metal', 'roughness'],
   info: {

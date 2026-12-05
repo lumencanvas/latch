@@ -213,9 +213,9 @@ const definition: NodeDefinition = {
   ],
   controls: [
     { id: 'interface', type: 'select', label: 'Interface', default: 'enttec-pro', props: { options: INTERFACES } },
-    { id: 'address', type: 'number', label: 'Start address', default: 1, props: { min: 1, max: 512, step: 1 } },
+    { id: 'address', type: 'number', label: 'Start Address', default: 1, props: { min: 1, max: 512, step: 1 } },
     { id: 'range', type: 'select', label: 'Levels', default: '255', props: { options: [{ value: '255', label: '0–255' }, { value: '1', label: '0–1' }] } },
-    { id: 'rate', type: 'number', label: 'Frames per second', default: 40, props: { min: 1, max: 44, step: 1 }, description: 'Up to 44; Open DMX sends at most 30' },
+    { id: 'rate', type: 'number', label: 'Frames per Second', default: 40, props: { min: 1, max: 44, step: 1 }, description: 'Up to 44; Open DMX sends at most 30' },
     { id: 'blackoutOnStop', type: 'toggle', label: 'Blackout on Stop', default: true },
   ],
   ui: {

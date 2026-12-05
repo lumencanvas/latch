@@ -20,7 +20,7 @@ const definition: NodeDefinition = {
     { id: 'bar', type: 'trigger', label: 'Bar' },
     { id: 'beatNum', type: 'number', label: 'Beat #' },
     { id: 'barNum', type: 'number', label: 'Bar #' },
-    { id: 'phase', type: 'number', label: 'Phase (0-1)' },
+    { id: 'phase', type: 'number', label: 'Phase (0–1)' },
   ],
   controls: [
     { id: 'bpm', type: 'number', label: 'BPM', default: 120, props: { min: 20, max: 300, step: 1 } },

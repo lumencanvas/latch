@@ -10,7 +10,7 @@ const threshold: ShaderPreset = {
     { name: 'u_threshold', type: 'float', label: 'Threshold', default: 0.5, min: 0, max: 1, step: 0.005 },
     { name: 'u_softness', type: 'float', label: 'Softness', default: 0.02, min: 0, max: 0.5, step: 0.005 },
     { name: 'u_invert', type: 'bool', label: 'Invert', default: false },
-    { name: 'u_keep_color', type: 'bool', label: 'Keep colour', default: false },
+    { name: 'u_keep_color', type: 'bool', label: 'Keep Color', default: false },
   ],
   fragmentCode: `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec4 c = texture2D(iChannel0, fragCoord / iResolution.xy);

@@ -42,8 +42,8 @@ const definition: NodeDefinition = {
     { id: 'playbackRate', type: 'slider', label: 'Speed', default: 1, props: { min: 0.5, max: 2, step: 0.1 } },
     { id: 'pitch', type: 'slider', label: 'Pitch (semitones)', default: 0, description: 'Changes pitch without changing speed (worked out once per setting; clips up to a minute)', props: { min: -12, max: 12, step: 1 } },
     { id: 'reverse', type: 'toggle', label: 'Reverse', default: false },
-    { id: 'loopStart', type: 'number', label: 'Loop start (s)', default: 0, when: { loop: true }, props: { min: 0, step: 0.01 } },
-    { id: 'loopEnd', type: 'number', label: 'Loop end (s)', default: 0, description: '0 = the end of the clip', when: { loop: true }, props: { min: 0, step: 0.01 } },
+    { id: 'loopStart', type: 'number', label: 'Loop Start (s)', default: 0, when: { loop: true }, props: { min: 0, step: 0.01 } },
+    { id: 'loopEnd', type: 'number', label: 'Loop End (s)', default: 0, description: '0 = the end of the clip', when: { loop: true }, props: { min: 0, step: 0.01 } },
   ],
   info: {
     overview: 'Plays a sound file from a URL, or a sound recorded into it from the Record from input. Loop a section between Loop start and Loop end, play it backwards, jump with Position, change Speed, and change Pitch without changing speed. Position outputs where playback is, for visuals that follow the sound.',

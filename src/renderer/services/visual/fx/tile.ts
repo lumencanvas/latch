@@ -9,7 +9,7 @@ const tile: ShaderPreset = {
   uniforms: [
     { name: 'u_count_x', type: 'float', label: 'Across', default: 3, min: 1, max: 16, step: 1 },
     { name: 'u_count_y', type: 'float', label: 'Down', default: 3, min: 1, max: 16, step: 1 },
-    { name: 'u_mirror', type: 'bool', label: 'Mirror tiles', default: false },
+    { name: 'u_mirror', type: 'bool', label: 'Mirror Tiles', default: false },
   ],
   // Tiles are smaller than the source, so read a half-size copy: sampling the full-size image
   // several texels apart misses the texture cache (measured 1.5 ms at 1080p, half that with it).

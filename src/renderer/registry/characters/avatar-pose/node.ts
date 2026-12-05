@@ -57,7 +57,7 @@ const definition: NodeDefinition = {
     { id: 'arms', type: 'toggle', label: 'Arms', default: true },
     { id: 'legs', type: 'toggle', label: 'Legs', default: true, description: 'Legs out of view (sitting at a desk) stay as they are either way' },
     { id: 'lean', type: 'toggle', label: 'Lean', default: false, description: 'Lean toward and away from the camera as tracked. Off keeps the body upright: depth from a webcam reads an upright person as leaning far forward. With your hips out of view, Off also straightens a neck bent toward the desk' },
-    { id: 'minVisibility', type: 'slider', label: 'Min visibility', default: 0.5, description: 'How sure Pose must be of a point before it moves a bone', props: { min: 0, max: 1, step: 0.05 } },
+    { id: 'minVisibility', type: 'slider', label: 'Min Visibility', default: 0.5, description: 'How sure Pose must be of a point before it moves a bone', props: { min: 0, max: 1, step: 0.05 } },
     { id: 'smoothing', type: 'slider', label: 'Smoothing', default: 0.5, description: 'Steadier but slower: 0 follows every jitter', props: { min: 0, max: 0.95, step: 0.05 } },
   ],
   tags: ['body tracking', 'pose', 'mocap', 'motion capture', 'vtuber', 'puppet', 'avatar', 'character', 'mediapipe', 'skeleton', 'mirror'],

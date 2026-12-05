@@ -16,17 +16,17 @@ const definition: NodeDefinition = {
   icon: 'code-xml',
   platforms: ['web', 'electron'],
   inputs: [
-    { id: 'text', type: 'string', label: 'XML text' },
-    { id: 'data', type: 'data', label: 'Data to write' },
+    { id: 'text', type: 'string', label: 'XML Text' },
+    { id: 'data', type: 'data', label: 'Data to Write' },
   ],
   outputs: [
     { id: 'data', type: 'data', label: 'Data', description: 'Elements as nested objects; attributes as @name, text beside them as #text' },
-    { id: 'text', type: 'string', label: 'XML out' },
+    { id: 'text', type: 'string', label: 'XML Out' },
     { id: 'error', type: 'string', label: 'Error', description: 'What is wrong with the XML, with its line' },
   ],
   controls: [
-    { id: 'text', type: 'text', label: 'XML text', default: '', props: { multiline: true, placeholder: '<item id="1">hello</item>' } },
-    { id: 'pretty', type: 'toggle', label: 'Indent output', default: true },
+    { id: 'text', type: 'text', label: 'XML Text', default: '', props: { multiline: true, placeholder: '<item id="1">hello</item>' } },
+    { id: 'pretty', type: 'toggle', label: 'Indent Output', default: true },
   ],
   tags: ['xml', 'rss', 'atom', 'feed', 'svg', 'parse', 'markup', 'data'],
   info: {

@@ -30,7 +30,7 @@ const definition: NodeDefinition = {
   platforms: ['web', 'electron'],
   inputs: [{ id: 'source', type: 'texture', label: 'Source' }],
   outputs: [
-    { id: 'color', type: 'array', label: 'Average colour', description: '[r, g, b], each 0–1' },
+    { id: 'color', type: 'array', label: 'Average Color', description: '[r, g, b], each 0–1' },
     { id: 'brightness', type: 'number', label: 'Brightness', description: 'Average brightness, 0–1' },
     { id: 'brightestX', type: 'number', label: 'Brightest X', description: '0–1 from the left' },
     { id: 'brightestY', type: 'number', label: 'Brightest Y', description: '0–1 from the bottom, like shader positions' },

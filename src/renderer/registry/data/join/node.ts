@@ -35,7 +35,7 @@ const definition: NodeDefinition = {
     { id: 'collected', type: 'number', label: 'Collected', description: 'Items gathered towards the next list' },
   ],
   controls: [
-    { id: 'count', type: 'number', label: 'Items per list', default: 0, description: '0 collects until Finish fires', props: { min: 0, step: 1 } },
+    { id: 'count', type: 'number', label: 'Items per List', default: 0, description: '0 collects until Finish fires', props: { min: 0, step: 1 } },
   ],
   tags: ['join', 'collect', 'gather', 'accumulate', 'list', 'array', 'pack', 'sequence'],
   info: {

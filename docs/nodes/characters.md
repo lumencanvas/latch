@@ -67,16 +67,16 @@ Brings an avatar to life without any animation files: its arms come down from th
 | `object` | `object3d` | Avatar: The same avatar: on to Scene 3D |
 | `blink` | `number` | Blink: How closed the eyes are, 0–1 |
 | `breath` | `number` | Breath: How full the lungs are, 0–1 |
-| `averted` | `boolean` | Looking away |
+| `averted` | `boolean` | Looking Away |
 
 ### Controls
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `armsDown` | `toggle` | `true` |  | Arms down: Out of the T pose; turn off when a Clip Player moves the arms |
+| `armsDown` | `toggle` | `true` |  | Arms Down: Out of the T pose; turn off when a Clip Player moves the arms |
 | `breathe` | `toggle` | `true` |  | Breathe |
 | `blink` | `toggle` | `true` |  | Blink |
-| `look` | `toggle` | `true` |  | Look around: Eyes and head toward the Look point, with small glances away |
+| `look` | `toggle` | `true` |  | Look Around: Eyes and head toward the Look point, with small glances away |
 | `lookX` | `number` | `0` |  | Look X: Where it looks, in metres from its feet: sideways (its left is +X) |
 | `lookY` | `number` | `1.4` |  | Look Y: Height |
 | `lookZ` | `number` | `2` |  | Look Z: In front of it |
@@ -140,7 +140,7 @@ Loads a character from a file in your library or a URL: VRM (VRoid and most VTub
 | `url` | `text` | `""` |  | or URL: A model on the web (used instead of the file) |
 | `expression` | `select` | `neutral` | `neutral`, `happy`, `angry`, `sad`, `relaxed`, `surprised`, `blink`, `aa`, … (12) | Expression |
 | `amount` | `slider` | `1` | 0 – 1, step 0.01 | Amount |
-| `hide` | `text` | `""` |  | Hide parts: Part names to hide, separated by commas (the Parts output lists them) |
+| `hide` | `text` | `""` |  | Hide Parts: Part names to hide, separated by commas (the Parts output lists them) |
 
 ---
 
@@ -191,7 +191,7 @@ Moves an avatar with your body from a webcam: wire a Webcam into Pose, its World
 | `arms` | `toggle` | `true` |  | Arms |
 | `legs` | `toggle` | `true` |  | Legs: Legs out of view (sitting at a desk) stay as they are either way |
 | `lean` | `toggle` | `false` |  | Lean: Lean toward and away from the camera as tracked. Off keeps the body upright: depth from a webcam reads an upright person as leaning far forward. With your hips out of view, Off also straightens a neck bent toward the desk |
-| `minVisibility` | `slider` | `0.5` | 0 – 1, step 0.05 | Min visibility: How sure Pose must be of a point before it moves a bone |
+| `minVisibility` | `slider` | `0.5` | 0 – 1, step 0.05 | Min Visibility: How sure Pose must be of a point before it moves a bone |
 | `smoothing` | `slider` | `0.5` | 0 – 0.95, step 0.05 | Smoothing: Steadier but slower: 0 follows every jitter |
 
 ---
@@ -251,7 +251,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
 | `model` | `select` | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | `Llama-3.2-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`, `Qwen3-0.6B-q4f16_1-MLC`, `Qwen3.5-0.8B-q4f32_1-MLC`, `SmolLM2-360M-Instruct-q4f16_1-MLC`, `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`, `OLMo-2-0425-1B-Instruct-q4f16_1-MLC`, `Qwen2.5-1.5B-Instruct-q4f16_1-MLC`, … (29) | Model Shown when `engine` is `gpu`. |
 | `file` | `asset-picker` | — |  | Card: A Character Card (.json or .png) from your library, or a sample |
 | `url` | `text` | `""` |  | or URL: A card on the web (used instead of the file) |
-| `user` | `text` | `User` |  | Your name: Who the character talks to: {{user}} in the card |
+| `user` | `text` | `User` |  | Your Name: Who the character talks to: {{user}} in the card |
 | `message` | `text` | `""` |  | Message |
 | `maxTokens` | `number` | `256` | 16 – 4096 | Max Tokens |
 | `temperature` | `slider` | `0.8` | 0 – 2, step 0.1 | Temperature |
@@ -302,10 +302,10 @@ Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, it
 |---------|------|---------|-----------------|-------------|
 | `face` | `toggle` | `true` |  | Expressions: Smiles, brows, blinks, mouth and eyes |
 | `perfectSync` | `toggle` | `false` |  | Perfect Sync: For avatars with all 52 ARKit shapes: drive them one by one instead of the VRM expressions |
-| `head` | `toggle` | `true` |  | Head turn |
-| `turn` | `slider` | `1` | 0 – 1.5, step 0.05 | Turn amount: How far the head follows yours |
+| `head` | `toggle` | `true` |  | Head Turn |
+| `turn` | `slider` | `1` | 0 – 1.5, step 0.05 | Turn Amount: How far the head follows yours |
 | `mirror` | `toggle` | `true` |  | Mirror: Move like your reflection: turn off if it turns and winks the other way |
-| `flipPitch` | `toggle` | `false` |  | Flip up/down: If it looks up when you look down |
+| `flipPitch` | `toggle` | `false` |  | Flip Up/down: If it looks up when you look down |
 | `smoothing` | `slider` | `0.5` | 0 – 0.95, step 0.05 | Smoothing: Steadier but slower: 0 follows every jitter |
 
 ---
@@ -463,7 +463,7 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
 | `duration` | `number` | Duration |
 | `done` | `trigger` | Done: Fires when a clip that doesn't loop reaches its end |
 | `playing` | `boolean` | Playing |
-| `clipName` | `string` | Clip name |
+| `clipName` | `string` | Clip Name |
 | `clips` | `array` | Clips: Every clip in the file |
 | `status` | `string` | Status |
 
@@ -471,12 +471,12 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `file` | `asset-picker` | — |  | Motion file: A .bvh, .vmd, .vrma, .fbx or .glb from your library; empty plays the avatar's own clips |
+| `file` | `asset-picker` | — |  | Motion File: A .bvh, .vmd, .vrma, .fbx or .glb from your library; empty plays the avatar's own clips |
 | `url` | `text` | `""` |  | or URL |
 | `clip` | `text` | `""` |  | Clip: A clip's name or number (0 is the first); empty plays the first |
 | `speed` | `number` | `1` | -4 – 4, step 0.05 | Speed: 1 is as made; negative plays backwards |
 | `loop` | `toggle` | `true` |  | Loop |
-| `autoPlay` | `toggle` | `true` |  | Play on start: Play as soon as the file has loaded or the clip changes; off waits for Play |
+| `autoPlay` | `toggle` | `true` |  | Play on Start: Play as soon as the file has loaded or the clip changes; off waits for Play |
 | `fade` | `number` | `0.3` | 0 – 5, step 0.05 | Crossfade (s): Blend time when the clip changes |
 | `travel` | `toggle` | `false` |  | Travel: Let the hips move across the floor as in the file; off keeps it on its spot |
 

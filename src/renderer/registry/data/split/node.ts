@@ -33,7 +33,7 @@ const definition: NodeDefinition = {
     { id: 'item', type: 'any', label: 'Item' },
     { id: 'index', type: 'number', label: 'Index', description: '0-based position of Item in the list' },
     { id: 'count', type: 'number', label: 'Count', description: 'How many items the list has' },
-    { id: 'trigger', type: 'trigger', label: 'New item', description: 'Fires with each item (wire it into Join or Batch\'s Add)' },
+    { id: 'trigger', type: 'trigger', label: 'New Item', description: 'Fires with each item (wire it into Join or Batch\'s Add)' },
     { id: 'done', type: 'trigger', label: 'Done', description: 'Fires with the last item' },
   ],
   controls: [

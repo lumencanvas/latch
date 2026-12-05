@@ -34,7 +34,7 @@ const definition: NodeDefinition = {
   ],
   outputs: [
     { id: 'universe', type: 'array', label: 'Universe', description: 'The universe with these fixtures in: to DMX Out or the next fixture' },
-    { id: 'next', type: 'number', label: 'Next address', description: 'The first channel after these fixtures' },
+    { id: 'next', type: 'number', label: 'Next Address', description: 'The first channel after these fixtures' },
   ],
   controls: [
     { id: 'layout', type: 'text', label: 'Channels', default: 'r g b', description: 'From the manual: d dimmer, r g b w, s strobe, p t pan/tilt (P T 16-bit), a number for a fixed value, - unused' },

@@ -90,8 +90,8 @@ Connects to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT 
 | Port | Type | Description |
 |------|------|-------------|
 | `out` | `number` | Output: Value for the output pin: on/off (digital) or 0–255 (PWM) Shown when `legacyPins` is `true`. |
-| `angle` | `number` | Servo angle: 0–180 degrees Shown when `legacyPins` is `true`. |
-| `colors` | `any` | Pixel colors: One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values Shown when `legacyPins` is `true`. |
+| `angle` | `number` | Servo Angle: 0–180 degrees Shown when `legacyPins` is `true`. |
+| `colors` | `any` | Pixel Colors: One colour for the whole strip, or a list (one per pixel): "#ff8000", [255,128,0] or 0–1 values Shown when `legacyPins` is `true`. |
 
 ### Outputs
 
@@ -110,14 +110,14 @@ Connects to a microcontroller (Arduino, ESP32, Pico and others) running CONDUYT 
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `baudRate` | `select` | `115200` | `9600`, `57600`, `115200`, `230400`, `460800` | Baud rate |
-| `legacyPins` | `toggle` | `false` |  | Built-in pins: The pins this node drove itself before the CONDUYT category (1.6 flows). New flows: use the pin and module nodes. |
-| `outPin` | `number` | `13` | -1 – …, step 1 | Output pin: -1: none Shown when `legacyPins` is `true`. |
+| `baudRate` | `select` | `115200` | `9600`, `57600`, `115200`, `230400`, `460800` | Baud Rate |
+| `legacyPins` | `toggle` | `false` |  | Built-in Pins: The pins this node drove itself before the CONDUYT category (1.6 flows). New flows: use the pin and module nodes. |
+| `outPin` | `number` | `13` | -1 – …, step 1 | Output Pin: -1: none Shown when `legacyPins` is `true`. |
 | `outMode` | `select` | `digital` | `digital`, `pwm` | Output as Shown when `legacyPins` is `true`. |
-| `inPin` | `text` | `A0` |  | Input pin: A number, or A0–A15 (empty: none) Shown when `legacyPins` is `true`. |
+| `inPin` | `text` | `A0` |  | Input Pin: A number, or A0–A15 (empty: none) Shown when `legacyPins` is `true`. |
 | `inMode` | `select` | `analog` | `analog`, `digital`, `pullup` | Input as Shown when `legacyPins` is `true`. |
-| `servoPin` | `number` | `-1` | -1 – …, step 1 | Servo pin: -1: none Shown when `legacyPins` is `true`. |
-| `pixelPin` | `number` | `-1` | -1 – …, step 1 | NeoPixel pin: -1: none Shown when `legacyPins` is `true`. |
+| `servoPin` | `number` | `-1` | -1 – …, step 1 | Servo Pin: -1: none Shown when `legacyPins` is `true`. |
+| `pixelPin` | `number` | `-1` | -1 – …, step 1 | NeoPixel Pin: -1: none Shown when `legacyPins` is `true`. |
 | `pixelCount` | `number` | `8` | 1 – 512, step 1 | Pixels Shown when `legacyPins` is `true`. |
 
 ---
@@ -453,10 +453,10 @@ Writes text to a 128×64 (or 128×32) SSD1306 OLED on the board's I2C pins. Each
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `text` | `text` | `Hello from LATCH` |  | Text |
-| `size` | `select` | `1` | `1`, `2`, `3`, `4` | Text size |
+| `size` | `select` | `1` | `1`, `2`, `3`, `4` | Text Size |
 | `width` | `number` | `128` | 32 – 256, step 1 | Width |
 | `height` | `select` | `64` | `32`, `64` | Height |
-| `address` | `select` | `60` | `60`, `61` | I2C address |
+| `address` | `select` | `60` | `60`, `61` | I2C Address |
 
 ---
 
@@ -550,8 +550,8 @@ Moves a hobby servo on a CONDUYT board to Angle (0–180°). Uses the firmware's
 |---------|------|---------|-----------------|-------------|
 | `pin` | `number` | `9` | 0 – 99, step 1 | Pin |
 | `angle` | `slider` | `90` | 0 – 180, step 1 | Angle |
-| `minUs` | `number` | `544` | 300 – 1500, step 1 | Min pulse (µs) |
-| `maxUs` | `number` | `2400` | 1500 – 3000, step 1 | Max pulse (µs) |
+| `minUs` | `number` | `544` | 300 – 1500, step 1 | Min Pulse (µs) |
+| `maxUs` | `number` | `2400` | 1500 – 3000, step 1 | Max Pulse (µs) |
 
 ---
 
@@ -604,10 +604,10 @@ Drives a stepper motor through a STEP/DIR driver (A4988, DRV8825, TMC…) on a C
 | `position` | `number` | `0` |  | Position |
 | `units` | `select` | `steps` | `steps`, `turns` | Units |
 | `speed` | `number` | `400` | 1 – 20000, step 1 | Speed (steps/s) |
-| `stepsPerRev` | `number` | `200` | 1 – 100000, step 1 | Steps per turn |
-| `stepPin` | `number` | `2` | 0 – 99, step 1 | STEP pin |
-| `dirPin` | `number` | `5` | 0 – 99, step 1 | DIR pin |
-| `enablePin` | `number` | `8` | 0 – 255, step 1 | ENABLE pin |
+| `stepsPerRev` | `number` | `200` | 1 – 100000, step 1 | Steps per Turn |
+| `stepPin` | `number` | `2` | 0 – 99, step 1 | STEP Pin |
+| `dirPin` | `number` | `5` | 0 – 99, step 1 | DIR Pin |
+| `enablePin` | `number` | `8` | 0 – 255, step 1 | ENABLE Pin |
 
 ---
 <!-- END GENERATED NODES -->

@@ -357,7 +357,7 @@ Sorts each value into bins and counts them: Even slices splits Min–Max into Co
 | Port | Type | Description |
 |------|------|-------------|
 | `counts` | `array` | Counts: How many values fell in each bin |
-| `mostCommon` | `number` | Most common: The value of the fullest bin (its whole number, or the middle of its range) |
+| `mostCommon` | `number` | Most Common: The value of the fullest bin (its whole number, or the middle of its range) |
 | `total` | `number` | Total: Values counted |
 
 ### Controls
@@ -887,7 +887,7 @@ Draws random numbers, every frame or on each Trigger. Kind picks how: Uniform gi
 | `kind` | `select` | `uniform` | `uniform`, `walk`, `shuffle`, `weighted` | Kind: Uniform: any value. Walk: wanders from the last value. Shuffle: every whole number from Min to Max once before any repeats. Weighted: picks indexes by weight. |
 | `min` | `number` | `0` |  | Min |
 | `max` | `number` | `1` |  | Max |
-| `step` | `number` | `0.1` | 0 – …, step 0.01 | Step size: Walk: the most it moves per draw Shown when `kind` is `walk`. |
+| `step` | `number` | `0.1` | 0 – …, step 0.01 | Step Size: Walk: the most it moves per draw Shown when `kind` is `walk`. |
 | `weights` | `text` | `1, 1, 1` |  | Weights: Weighted: one weight per index, e.g. "4, 2, 1" makes index 0 four times as likely as index 2. A wired Weights input replaces it. Shown when `kind` is `weighted`. |
 | `mode` | `select` | `every-frame` | `every-frame`, `on-trigger` | Mode |
 | `integer` | `toggle` | `false` |  | Integers: Whole numbers (Shuffle and Weighted always are) |

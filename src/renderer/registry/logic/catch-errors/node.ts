@@ -31,7 +31,7 @@ const definition: NodeDefinition = {
     { id: 'nodeId', type: 'string', label: 'Node ID' },
     { id: 'trigger', type: 'trigger', label: 'Caught', description: 'Fires when an error appears or changes' },
     { id: 'cleared', type: 'trigger', label: 'Cleared', description: 'Fires when a watched node\'s error goes away' },
-    { id: 'active', type: 'number', label: 'Errors now', description: 'How many watched nodes have an error right now' },
+    { id: 'active', type: 'number', label: 'Errors Now', description: 'How many watched nodes have an error right now' },
   ],
   controls: [
     { id: 'nodes', type: 'text', label: 'Watch', default: '', description: 'Node names, types or IDs, separated by commas (empty: every node)', props: { placeholder: 'all nodes' } },

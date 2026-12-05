@@ -37,7 +37,7 @@ const definition: NodeDefinition = {
     { id: 'recall', type: 'trigger', label: 'Recall A', description: 'Writes scene A into the flow (like clicking it in the Control Panel)' },
   ],
   outputs: [
-    { id: 'scene', type: 'string', label: 'Nearest scene', description: 'The name of the scene the morph is closer to' },
+    { id: 'scene', type: 'string', label: 'Nearest Scene', description: 'The name of the scene the morph is closer to' },
     { id: 'status', type: 'string', label: 'Status' },
   ],
   controls: [

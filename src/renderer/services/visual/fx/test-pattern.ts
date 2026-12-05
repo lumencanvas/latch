@@ -12,12 +12,12 @@ const testPattern: ShaderPreset = {
       name: 'u_pattern', type: 'select', label: 'Pattern', default: 'grid',
       options: [
         { value: 'grid', label: 'Grid' },
-        { value: 'bars', label: 'Colour bars' },
+        { value: 'bars', label: 'Color bars' },
         { value: 'circles', label: 'Circles' },
       ],
     },
-    { name: 'u_cell', type: 'float', label: 'Cell size (px)', default: 64, min: 8, max: 512, step: 1 },
-    { name: 'u_moving', type: 'bool', label: 'Moving line', default: true },
+    { name: 'u_cell', type: 'float', label: 'Cell Size (px)', default: 64, min: 8, max: 512, step: 1 },
+    { name: 'u_moving', type: 'bool', label: 'Moving Line', default: true },
   ],
   fragmentCode: `float line(float v, float px) { return 1.0 - smoothstep(0.0, px, abs(v)); }
 
