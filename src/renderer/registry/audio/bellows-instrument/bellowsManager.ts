@@ -76,6 +76,14 @@ let kernelGen = 0
 let voicePluginPromise: Promise<VoicePluginHandle> | null = null
 let voicePluginGen = -1
 
+/**
+ * Why the kernel failed to start, in the generation it failed in. Every bellows node asks for the
+ * kernel each frame; they get this answer, not a new boot each, until the engine restarts (Stop,
+ * Play bump the generation). Each used to boot again every frame (an AudioWorklet that won't load
+ * stays that way: an insecure page, a worklet file that 404s).
+ */
+let bootFailure: { gen: number; error: unknown } | null = null
+
 /** Thrown into a boot that was superseded by a disposal; never surfaced as a node error. */
 class StaleKernelError extends Error {
   constructor() { super('bellows: kernel disposed while booting') }
@@ -157,6 +165,7 @@ function nativeNodeOf(input: unknown): AudioNode | null {
 async function getBellows(): Promise<Bellows> {
   if (bellowsInstance) return bellowsInstance
   if (bootPromise) return bootPromise
+  if (bootFailure?.gen === kernelGen) throw bootFailure.error
 
   const gen = kernelGen
   const p = (async () => {
@@ -202,8 +211,12 @@ async function getBellows(): Promise<Bellows> {
     return b
   })()
   bootPromise = p
-  // A failed boot must not wedge the singleton: clear it so a later node can retry.
-  p.catch(() => { if (bootPromise === p) bootPromise = null })
+  // A failed boot must not wedge the singleton: clear it so the next Play can retry.
+  p.catch((e) => {
+    if (bootPromise === p) bootPromise = null
+    // Only this generation's own failure: a stale boot landing late must not replace it.
+    if (gen === kernelGen) bootFailure = { gen, error: e }
+  })
   return p
 }
 
@@ -869,6 +882,7 @@ export function __resetBellowsForTest(): void {
   inPorts.clear()
   voices.clear()
   kernelClients.clear()
+  bootFailure = null
   bellowsInstance = null
   bellowsModule = null
   bootPromise = null
