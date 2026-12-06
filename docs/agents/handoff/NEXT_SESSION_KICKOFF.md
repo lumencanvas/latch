@@ -67,16 +67,18 @@ maintainer is Moheeb Zara.
 
 ## Work order (NEXT_STEPS_2026-12-04 "After 1.11.0")
 1. Finish anything the last HANDOFF entry left open on `post-1.14.0`.
-2. W6: tests for nodes that have none; the 46 lint warnings, then `--max-warnings 0`; TypeScript 7 with
-   vue-tsc 3; delete dirty mode (decision 33).
+2. W6 (lint warnings done 2026-12-05): tests for nodes that have none (HANDOFF 2026-12-05 late says
+   how to get the real list), the six vacuous test files (his call), TypeScript 7 with vue-tsc 3,
+   delete dirty mode (decision 33).
 3. MediaPipe tasks 1.x with new pins; Character long-term memory (`@hackbuild/memory`); gestures that
    return to idle; Character Chat input trimming.
 4. Then 5.11 Physics (Rapier) and 5.12 WebXR (L each).
 Ask him before a release; don't hold work for it.
 
 ## Gates and checks
-- `npm run typecheck` (pre-existing `.vue` module warnings are expected), `npx eslint .` (0 errors;
-  46 warnings, all in tests), `CI=true npx vitest run` (508 files, ~5,240 tests). After adding or
+- `npm run typecheck` (pre-existing `.vue` module warnings are expected), `npm run lint:check`
+  (`--max-warnings 0`: any warning fails, as in CI), `CI=true npx vitest run` (510 files, ~5,270
+  tests). After adding or
   changing nodes: `npm run docs:nodes && npm run docs:llm`, the README node count, then rerun the
   tests (the freshness tests fail until the docs are regenerated).
 - The machine is often loaded by other sessions (`sysctl -n vm.loadavg` far above 8): timing tests

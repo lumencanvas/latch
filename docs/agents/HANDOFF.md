@@ -42,7 +42,28 @@ On the maintainer's "update handoff and continue working".
   - Lesson: `runtime` store `stop()` only flips the UI state; the engine's `stop()` (the Stop
     button) is what disposes node state. Use the button in browser checks.
 
-Open: as below (release on his word; the cold review then). Next in the work order: W6.
+- **e1919fa3** W6: the 46 lint warnings cleared (all in tests: unused imports and locals, `as any`
+  replaced by a typed helper or a narrow cast); `lint:check`, which CI runs, is now
+  `eslint . --max-warnings 0` (a probe file with one warning fails it).
+- W6 measured, not done:
+  - **Vacuous tests, a decision for the maintainer:** six files import nothing from the app and
+    test copies of logic written inside them (e.g. JavaScript's `??`): `executors/visual`,
+    `executors/image-loader-assets`, `executors/3d-depth`, `services/assets/AssetStorage`,
+    `services/audio/AudioBufferService`, `stores/assets`. 167 of the 5,267 tests. Replace them
+    with tests of the real code, or delete them; not done without his word. (The config, styles
+    and registry tests that read source files are fine.)
+  - **Untested nodes:** 280 of 403 node folders have no `node.test.ts`; 111 nodes are imported by
+    no test at all (16 visual, 13 audio, 12 logic, 10 math, 9 AI, 8 OpenCV, 8 inputs, 7 CLASP…).
+    That is an over-count: older `tests/unit/executors/*` tests import shared executors that some
+    registry nodes wrap (`is-empty`, `pass-if`, `coalesce` via `engine/executors/utility`). For
+    the real list, on a quiet machine: `CI=true npx vitest run --coverage
+    --coverage.reportOnFailure --coverage.reporter=json-summary
+    --coverage.include='src/renderer/registry/**/node.ts'` and read executor function coverage.
+    Tried today at load average ~147: three 5 s timeouts under instrumentation (player payload,
+    player share, Loudness), which pass in a normal run, so no report.
+
+Open: as below (release on his word; the cold review then). Next: W6's untested nodes (from the
+coverage list), then TypeScript 7 + vue-tsc 3, then deleting dirty mode (decision 33).
 
 ---
 
