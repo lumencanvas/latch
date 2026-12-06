@@ -26,9 +26,10 @@ const definition: NodeDefinition = {
       id: 'bands',
       type: 'select',
       label: 'Bands',
-      default: 'music',
+      // Wide, the split before 1.15, so data and presets saved without Bands keep it; new nodes start Musical (initialData).
+      default: 'wide',
       description:
-        'Where Bass, Mid and High split. Musical: Bass under 250 Hz (kick, bass line), Mid to 4 kHz (voices, chords), High to 16 kHz (hats, air). Wide: Bass is the bottom tenth of the spectrum (to about 2.4 kHz, so voices and most instruments land in it), Mid to half, High the rest. Wide is how the bands split before 1.15, and flows saved before then keep it.',
+        'Where Bass, Mid and High split. Musical: Bass under 250 Hz (kick, bass line), Mid to 4 kHz (voices, chords), High to 16 kHz (hats, air). Wide: Bass is the bottom tenth of the spectrum (to about 2.4 kHz, so voices and most instruments land in it), Mid to half, High the rest. New Audio Analyzers start on Musical; Wide is how the bands split before 1.15, which flows and presets saved before then keep.',
       props: {
         options: [
           { value: 'music', label: 'Musical: bass to 250 Hz' },
@@ -186,11 +187,13 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
 /**
  * Version 2 (1.15): Bands. Bass used to be the bottom tenth of the spectrum, to about 2.4 kHz; new
- * nodes split it musically. A saved node keeps the split it was tuned with.
+ * nodes split it musically. A saved node keeps the split it was tuned with. Bands' default is the
+ * old split too, since a preset keeps only what differs from the defaults: one saved before Bands
+ * would otherwise recall the new split.
  */
 export function migrate(data: Record<string, unknown>, from: number): Record<string, unknown> {
   if (from >= 2 || data.bands !== undefined) return data
   return { ...data, bands: 'wide' }
 }
 
-export default defineNode({ definition, executor, version: 2, migrate })
+export default defineNode({ definition, executor, version: 2, migrate, initialData: () => ({ bands: 'music' }) })

@@ -39,6 +39,7 @@ vi.mock('tone', async (orig) => {
 })
 
 import spec, { migrate } from './node'
+import { presetPatch, presetValues } from '@/utils/presets'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const source = () => ({ connect: vi.fn(), disconnect: vi.fn(), dispose: vi.fn() })
@@ -94,14 +95,14 @@ describe('audio-analyzer (Audio Analyzer)', () => {
     expect((out.get('spectrum') as number[]).length).toBe(32)
   })
 
-  it('Musical, the default, splits at 250 Hz and 4 kHz, up to 16 kHz, without the 0 Hz bin', async () => {
+  it('Musical, where new nodes start, splits at 250 Hz and 4 kHz, up to 16 kHz, without the 0 Hz bin', async () => {
     // 48 kHz, 256 bins: 93.75 Hz apart. Bass is bins 1–2, Mid 3–42, High 43–170.
     const bands = async (controls: Record<string, unknown> = {}) => {
       const out = await frame(source(), controls)
       return [out.get('bass'), out.get('mid'), out.get('high')].map((v) => +(v as number).toFixed(3))
     }
     h.bins.fill(-20, 1, 3)
-    expect(await bands()).toEqual([0.8, 0, 0])
+    expect(await bands({ bands: 'music' })).toEqual([0.8, 0, 0])
     h.bins.fill(-100).fill(-20, 0, 1).fill(-50, 3, 43)
     expect(await bands({ bands: 'music' })).toEqual([0, 0.5, 0])
     h.bins.fill(-100).fill(-40, 43, 171).fill(-20, 171)
@@ -149,6 +150,15 @@ describe('audio-analyzer (Audio Analyzer)', () => {
     expect(migrate(current, 2)).toBe(current)
     const chosen = { bands: 'music' }
     expect(migrate(chosen, 1)).toBe(chosen)
+  })
+
+  it('new nodes start Musical; a preset or node saved without Bands recalls Wide', () => {
+    expect(spec.initialData?.()).toEqual({ bands: 'music' })
+    // a preset saved before Bands holds only what differed from the defaults then
+    expect(presetPatch(spec.definition, { name: 'old', values: { smoothing: 0.6 } }).bands).toBe('wide')
+    // one saved from a new node keeps Musical
+    const saved = presetValues(spec.definition, { bands: 'music', smoothing: 0.6 })
+    expect(presetPatch(spec.definition, { name: 'new', values: saved }).bands).toBe('music')
   })
 
   it('on Stop frees its FFT and meter, and makes new ones after', async () => {

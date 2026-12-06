@@ -3249,7 +3249,7 @@ Data version 2: write `"version": 2` on this node (a lower one would have its co
   - `high` number
   - `spectrum` data
 - Controls:
-  - `bands` (select; default `music`; one of `music` (Musical: bass to 250 Hz), `wide` (Wide: bass to 2.4 kHz)): Where Bass, Mid and High split. Musical: Bass under 250 Hz (kick, bass line), Mid to 4 kHz (voices, chords), High to 16 kHz (hats, air). Wide: Bass is the bottom tenth of the spectrum (to about 2.4 kHz, so voices and most instruments land in it), Mid to half, High the rest. Wide is how the bands split before 1.15, and flows saved before then keep it.
+  - `bands` (select; default `wide`; one of `music` (Musical: bass to 250 Hz), `wide` (Wide: bass to 2.4 kHz)): Where Bass, Mid and High split. Musical: Bass under 250 Hz (kick, bass line), Mid to 4 kHz (voices, chords), High to 16 kHz (hats, air). Wide: Bass is the bottom tenth of the spectrum (to about 2.4 kHz, so voices and most instruments land in it), Mid to half, High the rest. New Audio Analyzers start on Musical; Wide is how the bands split before 1.15, which flows and presets saved before then keep.
   - `smoothing` (number; default `0.8`; 0 to 0.99)
   - `attack` (number; default `0`; 0 to 5): How fast Level rises (an envelope follower; 0 = instantly)
   - `release` (number; default `0`; 0 to 10): How slowly Level falls back (0 = instantly)
