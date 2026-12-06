@@ -34,16 +34,31 @@ const definition: NodeDefinition = {
     tips: [
       'Enter both the service UUID and characteristic UUID before toggling Connect.',
       'Use the dedicated BLE Scanner and BLE Characteristic nodes for multi-characteristic workflows.',
+      'Send takes text (sent as UTF-8), bytes, a number (one byte, 0–255), a list of numbers (one byte each) or true/false (1/0). It sends when the value changes.',
     ],
     pairsWith: ['ble-scanner', 'ble-device', 'ble-characteristic', 'monitor'],
   },
+}
+
+const byte = (n: unknown) => Math.max(0, Math.min(255, Math.round(Number(n) || 0)))
+
+/** What Send's value goes out as, or null for nothing to send. */
+function toBytes(v: unknown): Uint8Array | null {
+  if (typeof v === 'string') return v ? new TextEncoder().encode(v) : null
+  if (v instanceof ArrayBuffer) return new Uint8Array(v)
+  // A view's own bytes, not the whole buffer it may sit in.
+  if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+  if (typeof v === 'number') return Number.isFinite(v) ? Uint8Array.of(byte(v)) : null
+  if (typeof v === 'boolean') return Uint8Array.of(v ? 1 : 0)
+  if (Array.isArray(v) && v.length > 0 && v.every((n) => typeof n === 'number')) return Uint8Array.from(v, byte)
+  return null
 }
 
 const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const serviceUUID = (ctx.controls.get('serviceUUID') as string) ?? ''
   const characteristicUUID = (ctx.controls.get('characteristicUUID') as string) ?? ''
   const connect = (ctx.controls.get('connect') as boolean) ?? false
-  const sendData = ctx.inputs.get('send') as string | Uint8Array | undefined
+  const sendData: unknown = ctx.inputs.get('send')
 
   const outputs = new Map<string, unknown>()
 
@@ -134,6 +149,8 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
             bleCharacteristicHandlers.set(ctx.nodeId, { characteristic, handler })
           } catch (error) {
             console.error('[BLE] Characteristic setup error:', error)
+            const msg = error instanceof Error ? error.message : String(error)
+            setCached(bleState, `${ctx.nodeId}:error`, `Can't read ${characteristicUUID}: ${msg}`)
           }
         }
       }
@@ -166,32 +183,22 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
 
   // Send data
   // SEND-ON-CHANGE (no trigger port) — writing every frame re-ran GATT discovery + writeValue
-  // ~60×/s, flooding the device. Gate on a payload change.
-  const rawSend: unknown = sendData
-  const sendSig = typeof rawSend === 'string'
-    ? rawSend
-    : rawSend instanceof Uint8Array
-      ? rawSend.join(',')
-      : rawSend instanceof ArrayBuffer
-        ? new Uint8Array(rawSend).join(',')
-        : String(rawSend)
+  // ~60×/s, flooding the device. Gate on a payload change. One attempt per value: a write that
+  // fails isn't retried every frame either.
+  const payload = toBytes(sendData)
+  const sendSig = payload ? payload.join(',') : ''
   // Empty/absent payload re-arms send-on-change (so the same command can be sent twice).
-  if (!sendData) bleState.delete(bleSendKey)
-  if (connection && connection.server && sendData && characteristicUUID && bleState.get(bleSendKey) !== sendSig) {
+  if (!payload) bleState.delete(bleSendKey)
+  if (connection && connection.server && payload && characteristicUUID && bleState.get(bleSendKey) !== sendSig) {
+    bleState.set(bleSendKey, sendSig)
     try {
       const service = await connection.server.getPrimaryService(serviceUUID)
       const characteristic = await service.getCharacteristic(characteristicUUID)
-
-      const data = typeof sendData === 'string'
-        ? new TextEncoder().encode(sendData)
-        : sendData
-
-      // Convert Uint8Array to ArrayBuffer for writeValue
-      const buffer = data instanceof Uint8Array ? data.buffer : data
-      await characteristic.writeValue(buffer as ArrayBuffer)
-      bleState.set(bleSendKey, sendSig)
+      await characteristic.writeValue(payload as Uint8Array<ArrayBuffer>)
+      setCached(bleState, `${ctx.nodeId}:error`, null)
     } catch (error) {
       console.error('[BLE] Write error:', error)
+      setCached(bleState, `${ctx.nodeId}:error`, `Write failed: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 

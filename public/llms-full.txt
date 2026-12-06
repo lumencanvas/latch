@@ -8596,6 +8596,7 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge).
 - Tips:
   - Enter both the service UUID and characteristic UUID before toggling Connect.
   - Use the dedicated BLE Scanner and BLE Characteristic nodes for multi-characteristic workflows.
+  - Send takes text (sent as UTF-8), bytes, a number (one byte, 0–255), a list of numbers (one byte each) or true/false (1/0). It sends when the value changes.
 
 ### `http-request` (HTTP Request)
 

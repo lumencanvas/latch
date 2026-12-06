@@ -36,6 +36,7 @@ A simplified all-in-one Bluetooth LE node that handles scanning, connecting, and
 **Tips:**
 - Enter both the service UUID and characteristic UUID before toggling Connect.
 - Use the dedicated BLE Scanner and BLE Characteristic nodes for multi-characteristic workflows.
+- Send takes text (sent as UTF-8), bytes, a number (one byte, 0–255), a list of numbers (one byte each) or true/false (1/0). It sends when the value changes.
 
 **Works well with:** [BLE Scanner](./devices.md#ble-scanner), [BLE Device](./devices.md#ble-device), [BLE Characteristic](./devices.md#ble-characteristic), [Monitor](./debug.md#monitor)
 
