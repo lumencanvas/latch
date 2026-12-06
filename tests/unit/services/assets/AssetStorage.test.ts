@@ -1,358 +1,199 @@
 /**
- * Asset Storage Service Tests
- *
- * Tests for asset storage, thumbnails, and URL management
+ * The asset library's storage over a map in place of IndexedDB, on the web and (with a stand-in
+ * for its IPC) on the desktop. Sample handling is in samples.test.ts.
  */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-import { describe, it, expect } from 'vitest'
+const h = vi.hoisted(() => ({ db: new Map<string, Record<string, unknown>>() }))
+vi.mock('@/services/database', () => ({
+  assetStorage: {
+    getById: async (id: string) => h.db.get(id),
+    save: async (a: Record<string, unknown>) => void h.db.set(a.id as string, a),
+    delete: async (id: string) => void h.db.delete(id),
+  },
+}))
 
-describe('Asset Storage Logic', () => {
-  describe('Asset Type Detection', () => {
-    function getAssetTypeFromMime(mimeType: string): 'image' | 'video' | 'audio' {
-      if (mimeType.startsWith('image/')) return 'image'
-      if (mimeType.startsWith('video/')) return 'video'
-      if (mimeType.startsWith('audio/')) return 'audio'
-      return 'image' // Default fallback
-    }
+import { assetStorageManager } from '@/services/assets/AssetStorage'
+import type { Asset } from '@/services/database'
 
-    it('detects image type from image/png', () => {
-      expect(getAssetTypeFromMime('image/png')).toBe('image')
+/** What the desktop app's preload offers, writing into `disk`. */
+function desktop(dir: string) {
+  const disk = new Map<string, Uint8Array>()
+  const assets = {
+    saveFile: vi.fn(async (data: Uint8Array, filename: string) => {
+      disk.set(filename, data)
+      return { success: true, path: dir + filename }
+    }),
+    readFile: vi.fn(async (filename: string) =>
+      disk.has(filename) ? { success: true, data: disk.get(filename) } : { success: false }
+    ),
+    deleteFile: vi.fn(async (filename: string) => ({ success: disk.delete(filename) })),
+  }
+  ;(window as unknown as { electronAPI?: unknown }).electronAPI = { isElectron: true, assets }
+  return { disk, assets }
+}
+
+/** An `Audio` that reads a 2.5-second length (happy-dom's reads nothing). */
+class FakeAudio {
+  onloadedmetadata: (() => void) | null = null
+  onerror: (() => void) | null = null
+  duration = 2.5
+  set src(_: string) {
+    queueMicrotask(() => this.onloadedmetadata?.())
+  }
+}
+
+let made = 0
+const created: string[] = []
+const revoked: string[] = []
+
+beforeEach(() => {
+  assetStorageManager.releaseUrls()
+  h.db.clear()
+  made = 0
+  created.length = 0
+  revoked.length = 0
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+    const url = `blob:test/${++made}`
+    created.push(url)
+    return url
+  })
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url) => void revoked.push(url))
+  vi.stubGlobal('Audio', FakeAudio)
+})
+afterEach(() => {
+  delete (window as unknown as { electronAPI?: unknown }).electronAPI
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const stored = (id: string, extra: Partial<Asset> = {}) => {
+  const a = { id, name: id, type: 'image', mimeType: 'image/png', size: 3, tags: [], ...extra }
+  h.db.set(id, a)
+  return a
+}
+
+describe('the asset library on the web', () => {
+  it('keeps an upload with its bytes, typed by its MIME type, with an audio file’s length', async () => {
+    const wav = new File(['abc'], 'beep.wav', { type: 'audio/wav' })
+    const a = await assetStorageManager.uploadAsset(wav)
+    expect(a).toMatchObject({
+      name: 'beep.wav',
+      type: 'audio',
+      mimeType: 'audio/wav',
+      size: 3,
+      duration: 2.5,
+      tags: [],
     })
+    expect(a.id).toMatch(/^asset_\d+_[a-z0-9]+$/)
+    expect(a.data).toBe(wav)
+    expect(a.path).toBeUndefined()
+    expect(h.db.get(a.id)).toBe(a)
 
-    it('detects image type from image/jpeg', () => {
-      expect(getAssetTypeFromMime('image/jpeg')).toBe('image')
-    })
-
-    it('detects video type from video/mp4', () => {
-      expect(getAssetTypeFromMime('video/mp4')).toBe('video')
-    })
-
-    it('detects video type from video/webm', () => {
-      expect(getAssetTypeFromMime('video/webm')).toBe('video')
-    })
-
-    it('detects audio type from audio/mpeg', () => {
-      expect(getAssetTypeFromMime('audio/mpeg')).toBe('audio')
-    })
-
-    it('detects audio type from audio/wav', () => {
-      expect(getAssetTypeFromMime('audio/wav')).toBe('audio')
-    })
-
-    it('falls back to image for unknown type', () => {
-      expect(getAssetTypeFromMime('application/octet-stream')).toBe('image')
-    })
+    const rom = await assetStorageManager.uploadAsset(new File(['x'], 'game.gb', { type: '' }))
+    expect(rom.type).toBe('rom') // anything not image, video or audio: no thumbnail, no size
+    expect(rom.thumbnail).toBeUndefined()
+    expect(revoked).toEqual(created) // the URLs it made to measure the files are given back
   })
 
-  describe('Asset ID Generation', () => {
-    it('generates unique IDs', () => {
-      const generateId = () => `asset_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-
-      const id1 = generateId()
-      const id2 = generateId()
-
-      expect(id1).not.toBe(id2)
-      expect(id1.startsWith('asset_')).toBe(true)
-    })
-
-    it('ID contains timestamp', () => {
-      const now = Date.now()
-      const id = `asset_${now}_abc123`
-
-      expect(id).toContain(now.toString())
-    })
+  it('hands out one URL per asset, and none for an asset with nothing stored', async () => {
+    stored('a1', { data: new Blob(['abc']) })
+    const url = await assetStorageManager.getAssetUrl('a1')
+    expect(url).toBe('blob:test/1')
+    expect(await assetStorageManager.getAssetUrl('a1')).toBe(url)
+    expect(made).toBe(1)
+    stored('empty')
+    expect(await assetStorageManager.getAssetUrl('empty')).toBe(null)
+    expect(await assetStorageManager.getAssetUrl('asset_unknown')).toBe(null)
   })
 
-  describe('URL Cache Management', () => {
-    it('caches URL for asset', () => {
-      const urlCache = new Map<string, string>()
-      const assetId = 'asset-1'
-      const blobUrl = 'blob:http://localhost/abc123'
-
-      urlCache.set(assetId, blobUrl)
-
-      expect(urlCache.has(assetId)).toBe(true)
-      expect(urlCache.get(assetId)).toBe(blobUrl)
-    })
-
-    it('returns cached URL', () => {
-      const urlCache = new Map<string, string>()
-      const assetId = 'asset-1'
-      const blobUrl = 'blob:http://localhost/abc123'
-      urlCache.set(assetId, blobUrl)
-
-      if (urlCache.has(assetId)) {
-        const cached = urlCache.get(assetId)
-        expect(cached).toBe(blobUrl)
-      }
-    })
-
-    it('caches thumbnail URL separately', () => {
-      const urlCache = new Map<string, string>()
-      const assetId = 'asset-1'
-      const assetUrl = 'blob:http://localhost/asset'
-      const thumbUrl = 'blob:http://localhost/thumb'
-
-      urlCache.set(assetId, assetUrl)
-      urlCache.set(`${assetId}_thumb`, thumbUrl)
-
-      expect(urlCache.get(assetId)).toBe(assetUrl)
-      expect(urlCache.get(`${assetId}_thumb`)).toBe(thumbUrl)
-    })
-
-    it('clears URLs on release', () => {
-      const urlCache = new Map<string, string>()
-      urlCache.set('asset-1', 'blob:...')
-      urlCache.set('asset-2', 'blob:...')
-
-      urlCache.clear()
-
-      expect(urlCache.size).toBe(0)
-    })
+  it('hands out a thumbnail URL once, and none without a thumbnail', async () => {
+    stored('a1', { thumbnail: new Blob(['jpg']) })
+    stored('a2')
+    expect(await assetStorageManager.getThumbnailUrl('a1')).toBe('blob:test/1')
+    expect(await assetStorageManager.getThumbnailUrl('a1')).toBe('blob:test/1')
+    expect(await assetStorageManager.getThumbnailUrl('a2')).toBe(null)
+    expect(made).toBe(1)
   })
 
-  describe('Electron Detection', () => {
-    it('detects non-Electron environment', () => {
-      const isElectron = () =>
-        typeof window !== 'undefined' &&
-        (window as { electronAPI?: { isElectron?: boolean } }).electronAPI?.isElectron === true
-
-      // In test environment, should be false
-      expect(isElectron()).toBe(false)
-    })
+  it('deleting one gives back its URLs and removes it', async () => {
+    stored('a1', { data: new Blob(['abc']), thumbnail: new Blob(['jpg']) })
+    const url = await assetStorageManager.getAssetUrl('a1')
+    const thumb = await assetStorageManager.getThumbnailUrl('a1')
+    await assetStorageManager.deleteAsset('a1')
+    expect(revoked).toEqual([url, thumb])
+    expect(h.db.has('a1')).toBe(false)
+    expect(await assetStorageManager.getAssetUrl('a1')).toBe(null) // not the stale cached URL
   })
 
-  describe('File Path Handling', () => {
-    it('extracts filename from path with forward slashes', () => {
-      const path = '/Users/test/assets/image.png'
-      const filename = path.split('/').pop()
-
-      expect(filename).toBe('image.png')
-    })
-
-    it('extracts filename from path with backslashes', () => {
-      const path = 'C:\\Users\\test\\assets\\image.png'
-      const parts = path.split(/[/\\]/)
-      const filename = parts[parts.length - 1]
-
-      expect(filename).toBe('image.png')
-    })
-
-    it('extracts extension from filename', () => {
-      const filename = 'image.png'
-      const extension = filename.split('.').pop() || 'bin'
-
-      expect(extension).toBe('png')
-    })
-
-    it('handles filename without extension', () => {
-      const filename = 'image'
-      const extension = filename.split('.').pop() || 'bin'
-
-      // When there's no '.', split returns [filename], so pop returns filename
-      expect(extension).toBe('image')
-    })
-
-    it('generates asset filename', () => {
-      const id = 'asset_123456_abc'
-      const originalFilename = 'photo.jpg'
-      const extension = originalFilename.split('.').pop() || 'bin'
-      const assetFilename = `${id}.${extension}`
-
-      expect(assetFilename).toBe('asset_123456_abc.jpg')
-    })
+  it('renames and retags, stamping the change; an unknown id changes nothing', async () => {
+    const before = new Date(2020, 0, 1)
+    stored('a1', { updatedAt: before, createdAt: before })
+    await assetStorageManager.updateAsset('a1', { name: 'sky', tags: ['bg'] })
+    const a = h.db.get('a1') as unknown as Asset
+    expect(a).toMatchObject({ name: 'sky', tags: ['bg'], mimeType: 'image/png', createdAt: before })
+    expect(a.updatedAt.getTime()).toBeGreaterThan(before.getTime())
+    await assetStorageManager.updateAsset('nope', { name: 'x' })
+    expect(h.db.has('nope')).toBe(false)
   })
 
-  describe('Asset Interface', () => {
-    interface Asset {
-      id: string
-      name: string
-      type: 'image' | 'video' | 'audio'
-      mimeType: string
-      size: number
-      data?: Blob
-      path?: string
-      thumbnail?: Blob
-      width?: number
-      height?: number
-      duration?: number
-      createdAt: Date
-      updatedAt: Date
-      tags: string[]
-    }
-
-    it('creates image asset', () => {
-      const asset: Asset = {
-        id: 'asset-1',
-        name: 'photo.jpg',
-        type: 'image',
-        mimeType: 'image/jpeg',
-        size: 1024,
-        width: 1920,
-        height: 1080,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        tags: [],
-      }
-
-      expect(asset.type).toBe('image')
-      expect(asset.width).toBe(1920)
-      expect(asset.duration).toBeUndefined()
-    })
-
-    it('creates video asset with duration', () => {
-      const asset: Asset = {
-        id: 'asset-2',
-        name: 'video.mp4',
-        type: 'video',
-        mimeType: 'video/mp4',
-        size: 102400,
-        width: 1280,
-        height: 720,
-        duration: 120.5,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        tags: ['video', 'demo'],
-      }
-
-      expect(asset.type).toBe('video')
-      expect(asset.duration).toBe(120.5)
-    })
-
-    it('creates audio asset with duration', () => {
-      const asset: Asset = {
-        id: 'asset-3',
-        name: 'song.mp3',
-        type: 'audio',
-        mimeType: 'audio/mpeg',
-        size: 5000000,
-        duration: 180,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        tags: [],
-      }
-
-      expect(asset.type).toBe('audio')
-      expect(asset.width).toBeUndefined()
-      expect(asset.duration).toBe(180)
-    })
-  })
-
-  describe('Thumbnail Size Calculation', () => {
-    const maxSize = 200
-
-    it('scales down wide image', () => {
-      const width = 1920
-      const height = 1080
-
-      const scale = Math.min(maxSize / width, maxSize / height)
-      const thumbWidth = width * scale
-      const thumbHeight = height * scale
-
-      expect(thumbWidth).toBeCloseTo(200, 0)
-      expect(thumbHeight).toBeCloseTo(112.5, 0)
-    })
-
-    it('scales down tall image', () => {
-      const width = 1080
-      const height = 1920
-
-      const scale = Math.min(maxSize / width, maxSize / height)
-      const thumbWidth = width * scale
-      const thumbHeight = height * scale
-
-      expect(thumbWidth).toBeCloseTo(112.5, 0)
-      expect(thumbHeight).toBeCloseTo(200, 0)
-    })
-
-    it('does not scale small image', () => {
-      const width = 100
-      const height = 100
-
-      const scale = Math.min(maxSize / width, maxSize / height)
-
-      // Scale would be 2, but we typically clamp to max 1
-      const clampedScale = Math.min(1, scale)
-      expect(clampedScale).toBe(1)
-    })
-  })
-
-  describe('Asset URL Resolution', () => {
-    it('creates asset key for storage', () => {
-      const assetId = 'asset-123'
-      const assetUrlKey = `asset:${assetId}`
-
-      expect(assetUrlKey).toBe('asset:asset-123')
-    })
-
-    it('checks if URL key is for asset', () => {
-      const urlKey = 'asset:asset-123'
-      const isAsset = urlKey.startsWith('asset:')
-
-      expect(isAsset).toBe(true)
-    })
-
-    it('identifies regular URL', () => {
-      const urlKey = 'https://example.com/image.png'
-      const isAsset = urlKey.startsWith('asset:')
-
-      expect(isAsset).toBe(false)
-    })
+  it('gives back every URL it handed out when released', async () => {
+    stored('a1', { data: new Blob(['a']), thumbnail: new Blob(['t']) })
+    stored('a2', { data: new Blob(['b']) })
+    await assetStorageManager.getAssetUrl('a1')
+    await assetStorageManager.getThumbnailUrl('a1')
+    await assetStorageManager.getAssetUrl('a2')
+    assetStorageManager.releaseUrls()
+    expect(revoked.sort()).toEqual([...created].sort())
+    await assetStorageManager.getAssetUrl('a1')
+    expect(made).toBe(4) // a fresh one after release
   })
 })
 
-describe('Asset Metadata', () => {
-  describe('Size Formatting', () => {
-    function formatSize(bytes: number): string {
-      if (bytes < 1024) return `${bytes} B`
-      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-      if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-      return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`
-    }
+describe('the asset library on the desktop', () => {
+  it('writes an upload to disk under its id and reads it back over IPC by file name', async () => {
+    const { disk, assets } = desktop('C:\\Users\\m\\AppData\\Roaming\\latch\\assets\\')
+    const a = await assetStorageManager.uploadAsset(new File(['xyz'], 'game.gb', { type: '' }))
+    expect(assets.saveFile).toHaveBeenCalledWith(expect.any(Uint8Array), `${a.id}.gb`)
+    expect([...disk.get(`${a.id}.gb`)!]).toEqual([120, 121, 122])
+    expect(a.data).toBeUndefined() // the bytes live on disk, not in IndexedDB
+    expect(a.path).toBe(`C:\\Users\\m\\AppData\\Roaming\\latch\\assets\\${a.id}.gb`)
 
-    it('formats bytes', () => {
-      expect(formatSize(500)).toBe('500 B')
-    })
-
-    it('formats kilobytes', () => {
-      expect(formatSize(1536)).toBe('1.5 KB')
-    })
-
-    it('formats megabytes', () => {
-      expect(formatSize(1572864)).toBe('1.5 MB')
-    })
-
-    it('formats gigabytes', () => {
-      expect(formatSize(1610612736)).toBe('1.5 GB')
-    })
+    // app:// can't load file:// URLs: the bytes come over IPC, by name from a Windows path too
+    const url = await assetStorageManager.getAssetUrl(a.id)
+    expect(assets.readFile).toHaveBeenCalledWith(`${a.id}.gb`)
+    expect(url).toMatch(/^blob:test\//)
   })
 
-  describe('Duration Formatting', () => {
-    function formatDuration(seconds: number | undefined): string {
-      if (!seconds) return ''
-      const mins = Math.floor(seconds / 60)
-      const secs = Math.floor(seconds % 60)
-      return `${mins}:${secs.toString().padStart(2, '0')}`
-    }
+  it('has no URL for a file that is gone from disk', async () => {
+    desktop('/Users/m/latch/assets/')
+    stored('a1', { path: '/Users/m/latch/assets/a1.png' })
+    expect(await assetStorageManager.getAssetUrl('a1')).toBe(null)
+  })
 
-    it('formats short duration', () => {
-      expect(formatDuration(45)).toBe('0:45')
-    })
+  it('says why a file could not be written', async () => {
+    const { assets } = desktop('/x/')
+    assets.saveFile.mockResolvedValueOnce({ success: false, error: 'disk full' } as never)
+    await expect(
+      assetStorageManager.uploadAsset(new File(['x'], 'a.gb', { type: '' }))
+    ).rejects.toThrow('disk full')
+  })
 
-    it('formats medium duration', () => {
-      expect(formatDuration(125)).toBe('2:05')
-    })
+  it('keeps a sample on disk under its id, without the colon', async () => {
+    const { assets } = desktop('/x/')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('HIERARCHY'))
+    const a = await assetStorageManager.addSample('sample:wave')
+    expect(assets.saveFile).toHaveBeenCalledWith(expect.any(Uint8Array), 'sample_wave.bvh')
+    expect(a.path).toBe('/x/sample_wave.bvh')
+  })
 
-    it('formats long duration', () => {
-      expect(formatDuration(3725)).toBe('62:05')
-    })
-
-    it('handles undefined', () => {
-      expect(formatDuration(undefined)).toBe('')
-    })
-
-    it('handles zero', () => {
-      expect(formatDuration(0)).toBe('')
-    })
+  it('deleting one removes its file by name, from a Windows path too', async () => {
+    const { assets } = desktop('')
+    stored('a1', { path: '/Users/m/latch/assets/a1.png' })
+    stored('a2', { path: 'C:\\Users\\m\\latch\\assets\\a2.png' })
+    await assetStorageManager.deleteAsset('a1')
+    await assetStorageManager.deleteAsset('a2')
+    expect(assets.deleteFile.mock.calls).toEqual([['a1.png'], ['a2.png']])
+    expect(h.db.size).toBe(0)
   })
 })

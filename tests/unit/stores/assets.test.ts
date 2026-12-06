@@ -1,372 +1,187 @@
 /**
- * Assets Store Tests
- *
- * Tests for the Pinia assets store
+ * The asset library's store: its filtering, sorting and counts, and how its actions keep the list
+ * in step with storage (stood in for here; AssetStorage.test.ts covers it).
  */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
 
-import { describe, it, expect, vi } from 'vitest'
-
-// Mock the services before importing store
-vi.mock('@/services/assets/AssetStorage', () => ({
-  assetStorageManager: {
-    uploadAsset: vi.fn(),
-    uploadFromImageData: vi.fn(),
-    deleteAsset: vi.fn(),
-    updateAsset: vi.fn(),
-    getAssetUrl: vi.fn(),
-    getThumbnailUrl: vi.fn(),
-    getAllAssets: vi.fn(),
-    getAssetsByType: vi.fn(),
-    searchAssets: vi.fn(),
-    releaseUrls: vi.fn(),
-  },
+const h = vi.hoisted(() => ({
+  all: [] as unknown[],
+  fail: null as Error | null,
 }))
-
 vi.mock('@/services/database', () => ({
   assetStorage: {
-    getAll: vi.fn().mockResolvedValue([]),
-    getByType: vi.fn().mockResolvedValue([]),
-    getById: vi.fn(),
-    save: vi.fn(),
-    delete: vi.fn(),
-    deleteAll: vi.fn(),
-    searchByName: vi.fn().mockResolvedValue([]),
-    getByTags: vi.fn().mockResolvedValue([]),
-    getTotalSize: vi.fn().mockResolvedValue(0),
-    getCountByType: vi.fn().mockResolvedValue({ image: 0, video: 0, audio: 0 }),
+    getAll: async () => {
+      if (h.fail) throw h.fail
+      return h.all
+    },
+  },
+}))
+vi.mock('@/services/assets/AssetStorage', () => ({
+  assetStorageManager: {
+    uploadAsset: vi.fn(async (file: File) => {
+      if (file.name.startsWith('bad')) throw new Error(`can't read ${file.name}`)
+      return asset(file.name, { name: file.name })
+    }),
+    addSample: vi.fn(async (id: string) => {
+      await Promise.resolve()
+      if (id === 'sample:nope') throw new Error('no sample sample:nope')
+      return asset(id)
+    }),
+    deleteAsset: vi.fn(async (id: string) => {
+      if (id === 'locked') throw new Error('in use')
+    }),
+    updateAsset: vi.fn(async () => {}),
   },
 }))
 
-describe('Assets Store Logic', () => {
-  describe('Filtering', () => {
-    interface Asset {
-      id: string
-      name: string
-      type: 'image' | 'video' | 'audio'
-      size: number
-      tags: string[]
-      createdAt: Date
-    }
+import { useAssetsStore } from '@/stores/assets'
+import { assetStorageManager } from '@/services/assets/AssetStorage'
+import type { Asset } from '@/services/database'
 
-    const mockAssets: Asset[] = [
-      { id: '1', name: 'photo.jpg', type: 'image', size: 1000, tags: ['nature'], createdAt: new Date('2024-01-01') },
-      { id: '2', name: 'video.mp4', type: 'video', size: 5000, tags: ['demo'], createdAt: new Date('2024-01-02') },
-      { id: '3', name: 'song.mp3', type: 'audio', size: 3000, tags: ['music'], createdAt: new Date('2024-01-03') },
-      { id: '4', name: 'screenshot.png', type: 'image', size: 2000, tags: ['work'], createdAt: new Date('2024-01-04') },
-    ]
+function asset(id: string, extra: Partial<Asset> = {}): Asset {
+  return {
+    id,
+    name: id,
+    type: 'image',
+    mimeType: 'image/png',
+    size: 1,
+    tags: [],
+    createdAt: new Date(2026, 0, 1),
+    updatedAt: new Date(2026, 0, 1),
+    ...extra,
+  }
+}
 
-    it('filters by image type', () => {
-      const filter = 'image'
-      const filtered = mockAssets.filter(a => a.type === filter)
+const library = () => [
+  asset('a', { name: 'Sunset.png', size: 300, createdAt: new Date(2026, 0, 3) }),
+  asset('b', {
+    name: 'beat.wav',
+    type: 'audio',
+    size: 100,
+    tags: ['Drums'],
+    createdAt: new Date(2026, 0, 1),
+  }),
+  asset('c', { name: 'clip.mp4', type: 'video', size: 200, createdAt: new Date(2026, 0, 2) }),
+  asset('d', { name: 'game.gb', type: 'rom', size: 50, createdAt: new Date(2026, 0, 4) }),
+]
+const ids = (list: Asset[]) => list.map((a) => a.id)
 
-      expect(filtered.length).toBe(2)
-      expect(filtered.every(a => a.type === 'image')).toBe(true)
-    })
+let store: ReturnType<typeof useAssetsStore>
+beforeEach(() => {
+  setActivePinia(createPinia())
+  store = useAssetsStore()
+  store.assets = library()
+  h.all = []
+  h.fail = null
+  vi.clearAllMocks()
+})
 
-    it('filters by video type', () => {
-      const filter = 'video'
-      const filtered = mockAssets.filter(a => a.type === filter)
-
-      expect(filtered.length).toBe(1)
-      expect(filtered[0].name).toBe('video.mp4')
-    })
-
-    it('filters by audio type', () => {
-      const filter = 'audio'
-      const filtered = mockAssets.filter(a => a.type === filter)
-
-      expect(filtered.length).toBe(1)
-      expect(filtered[0].name).toBe('song.mp3')
-    })
-
-    it('returns all when filter is all', () => {
-      const filter = 'all'
-      const filtered = filter === 'all' ? mockAssets : mockAssets.filter(a => a.type === filter)
-
-      expect(filtered.length).toBe(4)
-    })
+describe('the asset list', () => {
+  it('shows the newest first until told otherwise', () => {
+    expect(ids(store.filteredAssets)).toEqual(['d', 'a', 'c', 'b'])
   })
 
-  describe('Search', () => {
-    interface Asset {
-      id: string
-      name: string
-      type: 'image' | 'video' | 'audio'
-      tags: string[]
-    }
-
-    const mockAssets: Asset[] = [
-      { id: '1', name: 'photo.jpg', type: 'image', tags: ['nature', 'landscape'] },
-      { id: '2', name: 'screenshot.png', type: 'image', tags: ['work'] },
-      { id: '3', name: 'vacation-photo.jpg', type: 'image', tags: ['nature'] },
-    ]
-
-    it('searches by name', () => {
-      const query = 'photo'
-      const results = mockAssets.filter(a =>
-        a.name.toLowerCase().includes(query.toLowerCase())
-      )
-
-      expect(results.length).toBe(2)
-    })
-
-    it('searches by tag', () => {
-      const query = 'nature'
-      const results = mockAssets.filter(a =>
-        a.name.toLowerCase().includes(query.toLowerCase()) ||
-        a.tags.some(t => t.toLowerCase().includes(query.toLowerCase()))
-      )
-
-      expect(results.length).toBe(2)
-    })
-
-    it('returns empty for no matches', () => {
-      const query = 'xyz123'
-      const results = mockAssets.filter(a =>
-        a.name.toLowerCase().includes(query.toLowerCase())
-      )
-
-      expect(results.length).toBe(0)
-    })
-
-    it('ignores empty search query', () => {
-      const query = ''
-      let results = mockAssets
-      if (query.trim()) {
-        results = mockAssets.filter(a =>
-          a.name.toLowerCase().includes(query.toLowerCase())
-        )
-      }
-
-      expect(results.length).toBe(3)
-    })
+  it('sorts by name A–Z the first time, then flips each time the same sort is picked', () => {
+    store.setSortBy('name')
+    expect(ids(store.filteredAssets)).toEqual(['b', 'c', 'd', 'a'])
+    store.setSortBy('name')
+    expect(ids(store.filteredAssets)).toEqual(['a', 'd', 'c', 'b'])
+    store.setSortBy('size') // a new sort starts large to small
+    expect(ids(store.filteredAssets)).toEqual(['a', 'c', 'b', 'd'])
+    store.setSortBy('type')
+    expect(ids(store.filteredAssets)).toEqual(['c', 'd', 'a', 'b'])
   })
 
-  describe('Sorting', () => {
-    interface Asset {
-      id: string
-      name: string
-      type: 'image' | 'video' | 'audio'
-      size: number
-      createdAt: Date
-    }
-
-    const mockAssets: Asset[] = [
-      { id: '1', name: 'B-photo.jpg', type: 'image', size: 2000, createdAt: new Date('2024-01-02') },
-      { id: '2', name: 'A-video.mp4', type: 'video', size: 5000, createdAt: new Date('2024-01-01') },
-      { id: '3', name: 'C-song.mp3', type: 'audio', size: 1000, createdAt: new Date('2024-01-03') },
-    ]
-
-    it('sorts by name ascending', () => {
-      const sorted = [...mockAssets].sort((a, b) => a.name.localeCompare(b.name))
-
-      expect(sorted[0].name).toBe('A-video.mp4')
-      expect(sorted[2].name).toBe('C-song.mp3')
-    })
-
-    it('sorts by name descending', () => {
-      const sorted = [...mockAssets].sort((a, b) => -a.name.localeCompare(b.name))
-
-      expect(sorted[0].name).toBe('C-song.mp3')
-      expect(sorted[2].name).toBe('A-video.mp4')
-    })
-
-    it('sorts by size ascending', () => {
-      const sorted = [...mockAssets].sort((a, b) => a.size - b.size)
-
-      expect(sorted[0].size).toBe(1000)
-      expect(sorted[2].size).toBe(5000)
-    })
-
-    it('sorts by size descending', () => {
-      const sorted = [...mockAssets].sort((a, b) => b.size - a.size)
-
-      expect(sorted[0].size).toBe(5000)
-      expect(sorted[2].size).toBe(1000)
-    })
-
-    it('sorts by date ascending', () => {
-      const sorted = [...mockAssets].sort(
-        (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
-      )
-
-      expect(sorted[0].name).toBe('A-video.mp4')
-    })
-
-    it('sorts by date descending', () => {
-      const sorted = [...mockAssets].sort(
-        (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
-      )
-
-      expect(sorted[0].name).toBe('C-song.mp3')
-    })
-
-    it('sorts by type', () => {
-      const sorted = [...mockAssets].sort((a, b) => a.type.localeCompare(b.type))
-
-      expect(sorted[0].type).toBe('audio')
-      expect(sorted[1].type).toBe('image')
-      expect(sorted[2].type).toBe('video')
-    })
+  it('filters by type, and searches names and tags ignoring case', () => {
+    store.setFilter('audio')
+    expect(ids(store.filteredAssets)).toEqual(['b'])
+    store.setFilter('all')
+    store.setSearchQuery('drum')
+    expect(ids(store.filteredAssets)).toEqual(['b'])
+    store.setSearchQuery('SUN')
+    expect(ids(store.filteredAssets)).toEqual(['a'])
+    store.setSearchQuery('   ')
+    expect(store.filteredAssets).toHaveLength(4)
+    store.setFilter('video')
+    store.setSearchQuery('sun')
+    expect(store.filteredAssets).toHaveLength(0) // both apply
   })
 
-  describe('Asset Counts', () => {
-    interface Asset {
-      type: 'image' | 'video' | 'audio'
-    }
+  it('counts each type and the total size, and finds the selected one', () => {
+    expect(store.assetCounts).toEqual({ all: 4, image: 1, video: 1, audio: 1, rom: 1 })
+    expect(store.totalSize).toBe(650)
+    store.selectAsset('c')
+    expect(store.selectedAsset?.name).toBe('clip.mp4')
+    expect(store.getAssetById('zz')).toBeUndefined()
+  })
+})
 
-    const mockAssets: Asset[] = [
-      { type: 'image' },
-      { type: 'image' },
-      { type: 'image' },
-      { type: 'video' },
-      { type: 'video' },
-      { type: 'audio' },
-    ]
-
-    it('counts all assets', () => {
-      const counts = {
-        all: mockAssets.length,
-        image: 0,
-        video: 0,
-        audio: 0,
-      }
-
-      for (const asset of mockAssets) {
-        counts[asset.type]++
-      }
-
-      expect(counts.all).toBe(6)
-      expect(counts.image).toBe(3)
-      expect(counts.video).toBe(2)
-      expect(counts.audio).toBe(1)
-    })
+describe('keeping the list in step with storage', () => {
+  it('loads the library, and says why it could not', async () => {
+    h.all = [asset('x')]
+    await store.loadAssets()
+    expect(ids(store.assets)).toEqual(['x'])
+    expect(store.loading).toBe(false)
+    h.fail = new Error('IndexedDB blocked')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await store.loadAssets()
+    expect(store.error).toBe('IndexedDB blocked')
+    expect(store.loading).toBe(false)
   })
 
-  describe('Total Size', () => {
-    interface Asset {
-      size: number
-    }
-
-    it('calculates total size', () => {
-      const assets: Asset[] = [
-        { size: 1000 },
-        { size: 2000 },
-        { size: 3000 },
-      ]
-
-      const totalSize = assets.reduce((sum, a) => sum + a.size, 0)
-
-      expect(totalSize).toBe(6000)
-    })
-
-    it('returns 0 for empty array', () => {
-      const assets: Asset[] = []
-
-      const totalSize = assets.reduce((sum, a) => sum + a.size, 0)
-
-      expect(totalSize).toBe(0)
-    })
+  it('adds uploads that worked and reports the one that did not', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    store.assets = []
+    const up = await store.uploadAssets([
+      new File(['1'], 'one.png'),
+      new File(['2'], 'bad.png'),
+      new File(['3'], 'three.png'),
+    ])
+    expect(ids(up)).toEqual(['one.png', 'three.png'])
+    expect(ids(store.assets)).toEqual(['one.png', 'three.png'])
+    // the later success doesn't hide the failure
+    expect(store.error).toBe("Couldn't add bad.png: can't read bad.png")
+    expect(store.loading).toBe(false)
   })
 
-  describe('Selection', () => {
-    it('finds selected asset', () => {
-      const assets = [
-        { id: 'asset-1', name: 'Photo 1' },
-        { id: 'asset-2', name: 'Photo 2' },
-      ]
-      const selectedAssetId = 'asset-1'
-
-      const selectedAsset = assets.find(a => a.id === selectedAssetId)
-
-      expect(selectedAsset?.name).toBe('Photo 1')
-    })
-
-    it('returns undefined for invalid selection', () => {
-      const assets = [
-        { id: 'asset-1', name: 'Photo 1' },
-      ]
-      const selectedAssetId = 'asset-999'
-
-      const selectedAsset = assets.find(a => a.id === selectedAssetId)
-
-      expect(selectedAsset).toBeUndefined()
-    })
+  it('keeps a sample once, even when picked twice at the same time', async () => {
+    store.assets = []
+    const [one, two] = await Promise.all([
+      store.addSample('sample:dog'),
+      store.addSample('sample:dog'),
+    ])
+    expect(one?.id).toBe('sample:dog')
+    expect(two?.id).toBe('sample:dog')
+    expect(ids(store.assets)).toEqual(['sample:dog'])
+    expect(await store.addSample('sample:dog')).toBe(store.assets[0]) // already kept: no fetch
+    expect(assetStorageManager.addSample).toHaveBeenCalledTimes(2)
+    expect(await store.addSample('sample:nope')).toBe(null)
+    expect(store.error).toBe('no sample sample:nope')
   })
 
-  describe('Update Operations', () => {
-    it('updates asset name', () => {
-      const asset = { id: '1', name: 'Old Name', tags: [] as string[] }
-      const updates = { name: 'New Name' }
-
-      Object.assign(asset, updates)
-
-      expect(asset.name).toBe('New Name')
-    })
-
-    it('updates asset tags', () => {
-      const asset = { id: '1', name: 'Photo', tags: ['old'] }
-      const updates = { tags: ['new', 'updated'] }
-
-      Object.assign(asset, updates)
-
-      expect(asset.tags).toEqual(['new', 'updated'])
-    })
+  it('deleting drops it and its selection; a failed delete keeps it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    store.selectAsset('a')
+    expect(await store.deleteAsset('a')).toBe(true)
+    expect(ids(store.assets)).toEqual(['b', 'c', 'd'])
+    expect(store.selectedAssetId).toBe(null)
+    store.assets.push(asset('locked'))
+    store.selectAsset('locked')
+    expect(await store.deleteAsset('locked')).toBe(false)
+    expect(store.getAssetById('locked')).toBeTruthy()
+    expect(store.selectedAssetId).toBe('locked')
+    expect(store.error).toBe('in use')
+    store.clearError()
+    expect(store.error).toBe(null)
   })
 
-  describe('Delete Operations', () => {
-    it('removes asset from array', () => {
-      let assets = [
-        { id: '1', name: 'Photo 1' },
-        { id: '2', name: 'Photo 2' },
-        { id: '3', name: 'Photo 3' },
-      ]
-
-      assets = assets.filter(a => a.id !== '2')
-
-      expect(assets.length).toBe(2)
-      expect(assets.find(a => a.id === '2')).toBeUndefined()
+  it('renames in storage and in the list', async () => {
+    expect(await store.updateAsset('c', { name: 'intro.mp4', tags: ['opening'] })).toBe(true)
+    expect(assetStorageManager.updateAsset).toHaveBeenCalledWith('c', {
+      name: 'intro.mp4',
+      tags: ['opening'],
     })
-
-    it('clears selection when deleted asset was selected', () => {
-      let selectedAssetId: string | null = 'asset-2'
-      const deletedId = 'asset-2'
-
-      if (selectedAssetId === deletedId) {
-        selectedAssetId = null
-      }
-
-      expect(selectedAssetId).toBeNull()
-    })
-  })
-
-  describe('Sort Direction Toggle', () => {
-    it('toggles direction when clicking same field', () => {
-      const sortBy = 'name'
-      let sortAsc = true
-
-      // Click same field
-      const newSortBy = 'name'
-      if (sortBy === newSortBy) {
-        sortAsc = !sortAsc
-      }
-
-      expect(sortAsc).toBe(false)
-    })
-
-    it('resets direction when clicking different field', () => {
-      let sortBy = 'name'
-      let sortAsc = false
-
-      // Click different field
-      const newSortBy = 'createdAt'
-      if (sortBy !== newSortBy) {
-        sortBy = newSortBy
-        sortAsc = newSortBy === 'name' // Name sorts ascending by default
-      }
-
-      expect(sortBy).toBe('createdAt')
-      expect(sortAsc).toBe(false)
-    })
+    expect(store.getAssetById('c')).toMatchObject({ name: 'intro.mp4', tags: ['opening'] })
   })
 })
