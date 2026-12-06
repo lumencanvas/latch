@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { mediaPipeService } from '@/services/ai/MediaPipeService'
-import { getCached, setCached } from '../shared'
+import { getCached, setCached, clearCached } from '../shared'
 
 import { markRaw } from 'vue'
 import MediaPipeGestureNode from './MediaPipeGestureNode.vue'
@@ -110,6 +110,7 @@ export const mediapipeGestureExecutor: NodeExecutorFn = async (ctx: ExecutionCon
 
     if (!result || result.gestures.length === 0) {
       setCached(`${ctx.nodeId}:detected`, false)
+      clearCached(ctx.nodeId, 'gesture', 'confidence', 'landmarks', 'allGestures')
       outputs.set('gesture', 'None')
       outputs.set('confidence', 0)
       outputs.set('landmarks', [])
@@ -132,10 +133,12 @@ export const mediapipeGestureExecutor: NodeExecutorFn = async (ctx: ExecutionCon
       }
     }).filter(g => g.confidence >= confidenceThreshold)
 
-    // Get top gesture from first hand
+    // Get top gesture from first hand. Under Min Confidence it is no gesture, as in All Gestures:
+    // a Compare on Gesture would otherwise fire on guesses the threshold was set to drop.
     const topGesture = result.gestures[0]?.[0]
-    const topGestureName = topGesture?.categoryName || 'None'
-    const topConfidence = topGesture?.score || 0
+    const sure = (topGesture?.score || 0) >= confidenceThreshold
+    const topGestureName = (sure && topGesture?.categoryName) || 'None'
+    const topConfidence = sure ? topGesture?.score || 0 : 0
 
     setCached(`${ctx.nodeId}:gesture`, topGestureName)
     setCached(`${ctx.nodeId}:confidence`, topConfidence)
@@ -149,7 +152,7 @@ export const mediapipeGestureExecutor: NodeExecutorFn = async (ctx: ExecutionCon
     outputs.set('handedness', result.handedness[0]?.categoryName || '')
     outputs.set('handCount', result.landmarks.length)
     outputs.set('allGestures', allGestures)
-    outputs.set('detected', topGestureName !== 'None' && topConfidence >= confidenceThreshold)
+    outputs.set('detected', topGestureName !== 'None')
     outputs.set('loading', false)
   } catch (error) {
     console.error('[MediaPipe Gesture] Recognition error:', error)

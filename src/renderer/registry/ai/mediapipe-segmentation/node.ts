@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { mediaPipeService } from '@/services/ai/MediaPipeService'
-import { getCached, setCached } from '../shared'
+import { getCached, setCached, clearCached } from '../shared'
 
 import { markRaw } from 'vue'
 import MediaPipeSegmentationNode from './MediaPipeSegmentationNode.vue'
@@ -100,6 +100,7 @@ export const mediapipeSegmentationExecutor: NodeExecutorFn = async (ctx: Executi
 
     if (!result || !result.categoryMask) {
       setCached(`${ctx.nodeId}:detected`, false)
+      clearCached(ctx.nodeId, 'mask')
       outputs.set('mask', null)
       outputs.set('detected', false)
       outputs.set('loading', false)

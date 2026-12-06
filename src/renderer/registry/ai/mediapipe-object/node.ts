@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { mediaPipeService } from '@/services/ai/MediaPipeService'
-import { getCached, setCached } from '../shared'
+import { getCached, setCached, clearCached } from '../shared'
 
 import { markRaw } from 'vue'
 import MediaPipeObjectNode from './MediaPipeObjectNode.vue'
@@ -131,6 +131,7 @@ export const mediapipeObjectExecutor: NodeExecutorFn = async (ctx: ExecutionCont
     const result = await mediaPipeService.detectObjects(videoInput, ctx.totalTime * 1000)
 
     if (!result || result.detections.length === 0) {
+      clearCached(ctx.nodeId, 'detections', 'count', 'filtered')
       outputs.set('detections', [])
       outputs.set('count', 0)
       outputs.set('filtered', [])

@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { mediaPipeService, extractFingerTips, recognizeGesture } from '@/services/ai/MediaPipeService'
-import { getCached, setCached } from '../shared'
+import { getCached, setCached, clearCached } from '../shared'
 
 import { markRaw } from 'vue'
 import MediaPipeHandNode from './MediaPipeHandNode.vue'
@@ -143,8 +143,7 @@ export const mediapipeHandExecutor: NodeExecutorFn = async (ctx: ExecutionContex
 
     if (!result || result.landmarks.length === 0) {
       setCached(`${ctx.nodeId}:detected`, false)
-      setCached(`${ctx.nodeId}:handCount`, 0)
-      setCached(`${ctx.nodeId}:allHands`, [])
+      clearCached(ctx.nodeId, 'landmarks', 'worldLandmarks', 'handedness', 'confidence', 'gestureType', 'fingerTips', 'handCount', 'allHands')
       outputs.set('landmarks', [])
       outputs.set('worldLandmarks', [])
       outputs.set('handedness', '')

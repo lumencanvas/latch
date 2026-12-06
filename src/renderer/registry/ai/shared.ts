@@ -86,6 +86,15 @@ export function setCached(key: string, value: unknown): void {
   nodeCache.set(key, value)
 }
 
+/**
+ * Forget a node's held results, so `getCached` gives the defaults. The MediaPipe nodes call it
+ * when nothing is in view: turned off or without video they hold their last result, and that
+ * should be "nothing", not a hand or face that has since gone.
+ */
+export function clearCached(nodeId: string, ...names: string[]): void {
+  for (const name of names) nodeCache.delete(`${nodeId}:${name}`)
+}
+
 // Helper to check for truthy trigger values
 export function hasTriggerValue(trigger: unknown): boolean {
   return trigger !== undefined && trigger !== null && trigger !== false && trigger !== 0 && trigger !== ''
