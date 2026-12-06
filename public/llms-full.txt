@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 400 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 401 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -8431,6 +8431,30 @@ Creates a sphere mesh with configurable radius and segment counts. Higher segmen
   - Use 32 width segments and 16 height segments as a balanced default for most use cases.
   - Lower segment counts intentionally for a faceted, low-poly look.
   - Connect a Material 3D with high metalness and low roughness to see clear environment reflections.
+
+### `splat-3d` (Gaussian Splat)
+
+Shows a Gaussian splat in Scene 3D: a scan made of millions of soft, coloured blobs that looks like a photo from every side. Load a .ply, .spz, .splat, .ksplat or .sog from a URL or your library (Polycam, Scaniverse, Luma, KIRI Engine, Postshot and 3DGS training export these), or try the Galaxy sample. Wire Object into Scene 3D, through Transform 3D to move it. Splats mix with meshes, lights don't change them (their light is baked in), and several splats in one scene sort together. Drawn by Spark, which loads with the first Gaussian Splat node.
+
+- Inputs:
+  - `url` string: Overrides the URL control
+- Outputs:
+  - `object` object3d
+  - `count` number: How many splats it has
+  - `status` string
+- Controls:
+  - `url` (text; default `""`)
+  - `file` (asset-picker; default —): A splat file from your library, or the Galaxy sample; a URL overrides it
+  - `format` (select; default `auto`; one of `auto` (Auto), `ply` (PLY), `spz` (SPZ), `splat` (SPLAT), `ksplat` (KSPLAT), `sog` (SOG (PlayCanvas))): Auto reads it from the file (and its name for .splat and .ksplat); choose one when a URL doesn't say
+  - `flip` (toggle; default `true`): Most scans come in upside down (their y points down); turn this off if yours stands the right way up
+  - `scale` (number; default `1`; 0.001 to 1000)
+  - `opacity` (slider; default `1`; 0 to 1)
+  - `tint` (color; default `#ffffff`): Multiplies every splat’s colour
+- Tips:
+  - If it comes in upside down, toggle Flip Upright; scans' sizes vary, so set Scale (or move the camera) to frame it.
+  - Big scans are millions of splats: a phone may need a smaller one. Splats shows how many there are.
+  - Host files where CORS allows them (or put them in your library): a page on another site can only load what that site allows.
+  - Opacity fades it in and out; Tint multiplies its colours (white leaves them as scanned).
 
 ### `spot-light-3d` (Spot Light)
 

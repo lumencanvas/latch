@@ -9,6 +9,12 @@
   solid in millimetres, nearer things standing up from a base. Export saves the relief as STL, for
   a slicer, and the cloud as PLY. It runs on `@hackbuild/depth-mesh`, a 57 KB core that loads with
   the first Depth to 3D node.
+- **Gaussian Splat** (3D): Gaussian splat scans in a 3D scene: .ply, .spz, .splat, .ksplat and
+  .sog, what Polycam, Scaniverse, Luma, KIRI Engine, Postshot and 3DGS training export. Load one
+  from a URL or your library, or try the new Galaxy sample (31,000 splats, made for LATCH). Splats
+  mix with meshes and several sort together in one scene; Flip Upright, Scale, Tint and Opacity
+  are on the node. Drawn by Spark (World Labs, MIT), which loads with the first Gaussian Splat
+  node. Example: **Splat Galaxy**.
 - Two examples: **3D Photo Booth** (you from the webcam, as a cloud of points swaying so you can
   see round it) and **Print Your Face** (from the webcam to an STL).
 - **Natori's arms follow yours in Live2D Face Puppet.** His left arm moved a drawing of the arm

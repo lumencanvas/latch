@@ -32,7 +32,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 27 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
-| [3D](./3d.md) | 30 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
+| [3D](./3d.md) | 31 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
@@ -44,7 +44,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 | [Projection Mapping](./projection.md) | 3 | Projection Mapping nodes in LATCH. |
 
-**Total: 400 nodes in 23 categories.**
+**Total: 401 nodes in 23 categories.**
 
 ## Node Categories
 
@@ -419,6 +419,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Depth to 3D](./3d.md#depth-to-3d) | A depth map as a 3D point cloud, or as a relief you can 3D print (STL) |
 | [Directional Light](./3d.md#directional-light) | Light from a specific direction (like sun) |
 | [Environment](./3d.md#environment) | Light a 3D scene from a studio, a sky or an HDRI, and show it behind |
+| [Gaussian Splat](./3d.md#gaussian-splat) | A Gaussian splat scan (.ply, .spz, .splat, .sog) in a 3D scene |
 | [GPU Particles](./3d.md#gpu-particles) | Up to a million particles moved on the GPU each frame (WGSL), as Positions for Points 3D |
 | [Group 3D](./3d.md#group-3d) | Combine multiple objects into a group |
 | [Heightfield 3D](./3d.md#heightfield-3d) | A surface lifted by a texture's brightness: terrain from an image, a camera, a shader or noise. |
