@@ -24,6 +24,9 @@ const h = vi.hoisted(() => ({
   holdConnects: false,
   /** Readbacks of the composed source (a GPU readback for a texture). */
   reads: 0,
+  /** Textures drawn for printing, and whether drawing one fails (a render target it can't read). */
+  renders: 0,
+  renderFails: false,
 }))
 vi.mock('@/services/connections/adapters/EscPosPrinterAdapter', () => ({
   EscPosPrinterAdapter: class {
@@ -72,7 +75,12 @@ vi.mock('@/services/ble/escpos/escpos', () => ({
   },
 }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
-  getThreeShaderRenderer: () => ({ renderToCanvas: () => {} }),
+  getThreeShaderRenderer: () => ({
+    renderToCanvas: () => {
+      h.renders++
+      if (h.renderFails) throw new Error('no readback')
+    },
+  }),
 }))
 
 import spec from './node'
@@ -111,6 +119,8 @@ beforeEach(() => {
   h.slow.length = 0
   h.holdConnects = false
   h.reads = 0
+  h.renders = 0
+  h.renderFails = false
   now = 100_000
   vi.spyOn(Date, 'now').mockImplementation(() => now)
   Object.defineProperty(navigator, 'bluetooth', { value: {}, configurable: true })
@@ -254,6 +264,21 @@ describe('thermal-printer (Thermal Printer)', () => {
     now += 200
     await frame({}, { image: img })
     expect(h.jobs.map((j) => j.tag)).toEqual([4])
+  })
+
+  it('a press with nothing it can print is spent, not tried again every frame', async () => {
+    const { Texture } = await import('three')
+    const tex = new Texture()
+    h.renderFails = true
+    await connected({}, { image: tex })
+    h.renders = 0
+    requestPrint('tp')
+    for (let i = 0; i < 5; i++) {
+      now += 16
+      await frame({}, { image: tex })
+    }
+    expect(h.jobs).toEqual([])
+    expect(h.renders).toBeLessThanOrEqual(2) // the press's, and the preview's 10 a second
   })
 
   it('does not print or feed over a print in progress; feeds once per press', async () => {

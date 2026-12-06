@@ -277,6 +277,9 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     // Print what is there now. The preview's source can be 100 ms old: in a photo booth, where
     // Snapshot and Print fire together, that printed the picture before, or nothing at all.
     if (!composedNow) compose(state)
+    // Nothing to print (no picture or text, or a texture that couldn't be read): the press is
+    // spent. Kept, it composed again every frame, past the 10-a-second limit, until there was.
+    if (!state.source) state.printRequested = false
   }
   if ((printEdge || state.printRequested) && adapter.ready && state.source && !adapter.isPrinting) {
     state.printRequested = false // drain only when actually enqueued
