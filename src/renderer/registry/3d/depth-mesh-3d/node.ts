@@ -83,6 +83,8 @@ interface DepthMeshState {
   status: string
   /** An opaque picture the size of the depth map: `photoRelief` reads its size and coverage. */
   opaque: { width: number; height: number; data: Uint8ClampedArray } | null
+  /** The Print Width the relief on show was made at, mm (0 before the first): Size scales it. */
+  reliefWidth: number
 }
 
 export const depthMeshStates = defineNodeState<DepthMeshState>({
@@ -144,6 +146,7 @@ function create(): DepthMeshState {
     count: 0,
     status: '',
     opaque: null,
+    reliefWidth: 0,
   }
 }
 
@@ -156,15 +159,19 @@ function swapGeometry(obj: THREE.Points | THREE.Mesh, geometry: THREE.BufferGeom
 
 type Core = NonNullable<ReturnType<typeof depthMeshCore.get>>
 
+/** Size, in scene units: it only scales the shape, so it can move every frame. */
+function sizeOf(ctx: ExecutionContext): number {
+  const wiredSize = ctx.inputs.get('size')
+  return Math.max(
+    0.001,
+    typeof wiredSize === 'number' && Number.isFinite(wiredSize) ? wiredSize : ctx.num('size', 2)
+  )
+}
+
 /** The controls that shape the geometry, clamped; a change to any of them rebuilds it. */
 function settings(ctx: ExecutionContext) {
-  const wiredSize = ctx.inputs.get('size')
   return {
     mode: ctx.str('mode', 'cloud') === 'relief' ? ('relief' as const) : ('cloud' as const),
-    size: Math.max(
-      0.001,
-      typeof wiredSize === 'number' && Number.isFinite(wiredSize) ? wiredSize : ctx.num('size', 2)
-    ),
     cut: Math.min(0.99, Math.max(0, ctx.num('cut', 0.15))),
     stride: Math.round(Math.min(8, Math.max(1, ctx.num('detail', 2)))),
     depth: ctx.num('depth', 1),
@@ -180,7 +187,7 @@ function settings(ctx: ExecutionContext) {
 type Settings = ReturnType<typeof settings>
 
 function buildCloud(st: DepthMeshState, d: DepthMap, s: Settings, core: Core): void {
-  const f = cloudFrame(d.width, s.fov, s.depth, s.size)
+  const f = cloudFrame(d.width, s.fov, s.depth, 1)
   const cloud = core.dm.cloud(d.data, d.width, d.height, {
     near: f.near,
     far: f.far,
@@ -195,7 +202,6 @@ function buildCloud(st: DepthMeshState, d: DepthMap, s: Settings, core: Core): v
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('aUv', new THREE.BufferAttribute(uv, 2))
   swapGeometry(st.points, g)
-  st.points.scale.setScalar(f.scale)
   st.cloud = cloud
   st.cloudUv = uv
   st.cloudSize = [d.width, d.height]
@@ -218,7 +224,6 @@ function buildRelief(st: DepthMeshState, d: DepthMap, s: Settings, core: Core): 
     smooth: s.smooth,
     invert: s.invert,
   }
-  const size = s.size
   if (!st.opaque || st.opaque.width !== d.width || st.opaque.height !== d.height)
     st.opaque = {
       width: d.width,
@@ -238,7 +243,7 @@ function buildRelief(st: DepthMeshState, d: DepthMap, s: Settings, core: Core): 
       )
       g.setIndex(new THREE.BufferAttribute(r.mesh.indices, 1))
       swapGeometry(st.relief, g)
-      st.relief.scale.setScalar(size / printWidth)
+      st.reliefWidth = printWidth
       st.mesh = r.mesh
       st.count = r.mesh.indices.length / 3
       const warn = r.notes.find(([level]) => level === 'warn')
@@ -492,6 +497,11 @@ const executor = (ctx: ExecutionContext) => {
     st.group.clear()
     st.group.add(shown)
   }
+  // Size scales what is built, each frame. It was part of the rebuild key, so a Size moved by an
+  // LFO or a fader rebuilt the whole shape every frame.
+  const size = sizeOf(ctx)
+  st.points.scale.setScalar(cloudFrame(1, s.fov, s.depth, size).scale)
+  if (st.reliefWidth > 0) st.relief.scale.setScalar(size / st.reliefWidth)
 
   // Colour: a picture on the GPU (no read back), else the Color control.
   const tex = convertToThreeTexture(ctx.inputs.get('color'), `${ctx.nodeId}_color`, ctx.nodeId)

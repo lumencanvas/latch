@@ -131,6 +131,23 @@ describe('Depth to 3D', () => {
     expect(state().points.geometry).not.toBe(g)
   })
 
+  it('Size scales the cloud and the relief without rebuilding them', async () => {
+    const d = disc()
+    await frame({ depth: d }, { size: 2 })
+    const g = state().points.geometry
+    const at2 = state().points.scale.x
+    await frame({ depth: { ...d }, size: 4 }, { size: 2 }) // wired: an LFO, say
+    expect([state().points.geometry, state().points.scale.x]).toEqual([g, at2 * 2])
+    const relief = { mode: 'relief', size: 3, printWidth: 50, cells: 30 }
+    await frame({ depth: d }, relief)
+    await flush()
+    await frame({ depth: { ...d } }, relief)
+    const r = state().relief.geometry
+    await frame({ depth: { ...d } }, { ...relief, size: 6 })
+    await flush()
+    expect([state().relief.geometry, state().relief.scale.x]).toEqual([r, 6 / 50])
+  })
+
   it('makes a closed relief in millimetres, sized in the scene by Size', async () => {
     const out = await frame(
       { depth: disc() },
