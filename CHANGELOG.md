@@ -64,6 +64,8 @@
 - **Thermal Printer prints the picture that arrives with the press.** With Snapshot and Print on
   one button (a photo booth) it printed the photo before, and nothing on the first press. A wired
   number prints as text (a ticket counter stopped the node).
+- Instances 3D frees its copies' positions and colours on the graphics card at Stop and when it
+  is deleted (up to 380 KB each time, kept until the page was reloaded).
 - **An empty wired value no longer hides a typed setting** (a cleared Textbox, a model not yet
   answered): Store's Name (it wrote to the shared "my-value"), Avatar's Expression (it went
   neutral), LLM → JSON's System prompt (dropped), and the URLs of Audio to MIDI and Split Stems

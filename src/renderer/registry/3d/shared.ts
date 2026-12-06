@@ -344,6 +344,9 @@ export function dispose3DNode(nodeId: string): void {
       // Geometry is node-owned; the material is disposed only if it's this node's default —
       // a wired one belongs to its Material 3D node (and may be shared by other meshes).
       obj.geometry?.dispose()
+      // An InstancedMesh's per-copy matrices and colours are its own GPU buffers, not the
+      // geometry's: three frees them on its dispose(), which Stop and delete used to skip.
+      if (obj instanceof THREE.InstancedMesh) obj.dispose()
     } else if (obj instanceof THREE.Light) {
       obj.dispose() // frees the shadow map render target
     }
