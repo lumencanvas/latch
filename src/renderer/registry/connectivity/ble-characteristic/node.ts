@@ -277,9 +277,15 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     state.subscribedChar = ''
   }
 
+  // What the chosen characteristic can do, once discovered (null before, or for an unknown one).
+  const props = characteristicUUID ? adapter.getCharacteristicProperties(characteristicUUID) : null
+  // Notifications are on by default, and most characteristics can't notify: one that can't used
+  // to be tried every 2 s for good, with a console warning each time.
+  const canNotify = !props || props.notify || props.indicate
+
   // Subscribe to notifications if enabled, a characteristic is chosen, and not yet subscribed.
   const nowS = Date.now()
-  if (enableNotifications && characteristicUUID && !state.subscribed && nowS - (state.lastSubscribeAttempt ?? 0) >= 2000) {
+  if (enableNotifications && characteristicUUID && canNotify && !state.subscribed && nowS - (state.lastSubscribeAttempt ?? 0) >= 2000) {
     state.lastSubscribeAttempt = nowS
     try {
       await adapter.subscribeToNotifications(
@@ -300,8 +306,11 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
       )
       state.subscribed = true
       state.subscribedChar = characteristicUUID
+      state.error = null
     } catch (error) {
       console.warn('[BLE Characteristic] Could not subscribe to notifications:', error)
+      // It used to go only to the console: the node just never notified.
+      state.error = `Couldn't start notifications: ${error instanceof Error ? error.message : String(error)}`
     }
   }
 
@@ -361,11 +370,9 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     }
   }
 
-  // Surface the discovered GATT properties (read/write/notify/…) for the selected characteristic.
-  if (characteristicUUID) {
-    const props = adapter.getCharacteristicProperties(characteristicUUID)
-    if (props) state.properties = props
-  }
+  // The chosen characteristic's GATT properties (read/write/notify/…). They used to stay those of
+  // the last characteristic that had any.
+  state.properties = props
 
   return emit('connected')
 }
