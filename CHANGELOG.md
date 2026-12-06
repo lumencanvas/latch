@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.15.0 (unreleased)
+## 1.15.0: depth as 3D, Gaussian splats, and fixes from testing every node
 
 - **Depth to 3D** (3D): a depth map as a point cloud, or as a solid you can 3D print. Wire Depth
   Estimation's Depth Data into Depth and the picture it looked at into Color. Point Cloud puts
