@@ -38,10 +38,12 @@
 - **Thermal Printer prints a press that comes while it's busy.** A wired Print pressed while the
   printer was connecting or printing was dropped; now it prints next, the picture from the press.
   Pressed again before then, the latest press is the one it prints, so a double press prints once.
+  Switching the node to another printer drops it.
 - **MediaPipe 1.3** runs hand, face, pose, gesture, object and segmentation tracking (it was
   0.10). Its runtime is a 15 MB download the first time, up from 11 MB. The Audio Classifier moves
   to MediaPipe 1.1, not 1.3: from 1.2 the audio runtime carries speech recognition and synthesis,
-  three times the download, for nothing the classifier uses.
+  three times the download, for nothing the classifier uses. Both need WebAssembly SIMD (Safari
+  16.4, Chrome 91, Firefox 89 or later): without it, the node says so before downloading anything.
 
 ## 1.15.0: depth as 3D, Gaussian splats, and fixes from testing every node
 

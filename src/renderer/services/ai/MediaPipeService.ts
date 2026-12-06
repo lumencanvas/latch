@@ -330,12 +330,24 @@ export function extractBlendshapeValues(
  */
 export { MEDIAPIPE_VISION_VERSION, MEDIAPIPE_AUDIO_VERSION }
 
+/** MediaPipe's own test for WebAssembly SIMD (a function returning a v128), which the builds LATCH loads need. */
+const SIMD_TEST = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])
+export const NO_SIMD = 'MediaPipe needs WebAssembly SIMD: Chrome or Edge 91, Firefox 89, Safari 16.4 or later'
+
 /**
  * A MediaPipe fileset whose loader script and WASM are the pinned files, checked before either
  * runs and handed to MediaPipe as blob: URLs (it loads the script with a <script> tag and the WASM
- * by URL). The SIMD build: MediaPipe 1.3 ships no other.
+ * by URL). The SIMD build: MediaPipe 1.3 ships no other (audio 1.1 still has one without, kept out
+ * so both load alike), so a browser without SIMD is told so before the download.
  */
 async function pinnedFileset(rt: RuntimeFiles, prefix: 'vision' | 'audio'): Promise<{ wasmLoaderPath: string; wasmBinaryPath: string }> {
+  let simd = false
+  try {
+    simd = WebAssembly.validate(SIMD_TEST)
+  } catch {
+    /* no WebAssembly at all */
+  }
+  if (!simd) throw new Error(NO_SIMD)
   const stem = `${prefix}_wasm_internal`
   const opts = { cache: rt.cache, what: rt.what }
   const [wasmLoaderPath, wasmBinaryPath] = await Promise.all([

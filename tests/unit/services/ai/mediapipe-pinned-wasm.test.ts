@@ -51,6 +51,14 @@ describe('MediaPipe WASM, pinned', () => {
     ])
   })
 
+  it('says a browser without WebAssembly SIMD needs a newer one, before downloading anything', async () => {
+    vi.resetModules()
+    vi.spyOn(WebAssembly, 'validate').mockReturnValue(false)
+    const { mediaPipeService, NO_SIMD } = await import('@/services/ai/MediaPipeService')
+    await expect(mediaPipeService.loadHandLandmarker()).rejects.toThrow(NO_SIMD)
+    expect(requested).toEqual([])
+  })
+
   it('never gives MediaPipe a loader that is not the pinned file', async () => {
     vi.resetModules()
     tamper = true
