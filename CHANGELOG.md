@@ -22,6 +22,16 @@
   drawn with, and while you're tracked his motions don't swap them for others. The arms read
   Pose's World Landmarks, so a raised arm keeps its angle on a wide camera (an arm at 45° read as
   about 30°). Face Puppet frames him to the waist, hands in view.
+- **Pitch Detect hears the right octave.** It heard 220 and 440 Hz as 55 Hz and 880 Hz as 440; it
+  now names every note from C2 to B6 within a few cents. Confidence now means what it says, how
+  clearly pitched the sound is (a quiet clean whistle reads near 1, noise low), where it used to
+  follow loudness. And when the sound stops it holds the last note a moment, then reports none:
+  it used to walk down the scale a semitone a frame, which a synth on its MIDI output played.
+- **Beat Detect keeps the beat after a silence.** Silence stopped it detecting anything until
+  Stop, and a fade-out fired beats. A pause in the music no longer drags the BPM down either.
+- The asset library says why a file couldn't be added (storage full, say), where it used to leave
+  it out silently, and splat files (.ply, .spz, .splat, .ksplat, .sog) can be picked in its upload
+  dialog, not only dropped.
 
 ## 1.14.0: Live2D characters, and examples that listen
 
