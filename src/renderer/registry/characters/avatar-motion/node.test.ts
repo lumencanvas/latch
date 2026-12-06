@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import * as THREE from 'three'
 import spec, { __clearMotionCacheForTest } from './node'
-import { frameAt, pickMotion, step } from './sample'
+import { findMotion, frameAt, pickMotion, step } from './sample'
 import { loadMotions } from './motions'
 import clipPlayer from '../../3d/clip-player/node'
 import { buildWaveBvh } from '../../../../../scripts/motion-bvh.mjs'
@@ -74,6 +74,11 @@ describe('motion logic', () => {
     expect(pickMotion(ms, 1)?.name).toBe('Hands down')
     expect(pickMotion(ms, '7')?.name).toBe('Hands down')
     expect(pickMotion(ms, '')?.name).toBe('Raise')
+    // A gesture is one it has, or none: never the first instead.
+    expect(findMotion(ms, 'hands down')?.name).toBe('Hands down')
+    expect(findMotion(ms, 1)?.name).toBe('Hands down')
+    expect(findMotion(ms, '0')?.name).toBe('Raise')
+    expect([findMotion(ms, 'Jump'), findMotion(ms, ''), findMotion(ms, 7), findMotion(ms, '7'), findMotion(ms, null)]).toEqual([null, null, null, null, null])
   })
 
   it("reads a rig's own clips through retargeting, whatever its bones' frames", async () => {
@@ -190,5 +195,106 @@ describe('avatar-motion (Motion)', () => {
     out = await frames(3, { object: a.root }, { autoPlay: false, clip: 'Hands down' })
     expect(out.get('clipName')).toBe('Hands down')
     expect(out.get('playing')).toBe(false)
+  })
+
+  describe('gestures', () => {
+    const angle = (a: ReturnType<typeof makeSkeletonAvatar>, bone: string, to: THREE.Quaternion) => a.bones[bone].quaternion.angleTo(to)
+
+    it('a gesture plays once over the clip, then blends back to it exactly', async () => {
+      const a = avatar('/m/boxy.glb')
+      const c = { clip: 'Hands down', loop: false, fade: 0.1 }
+      await ready({ object: a.root }, c)
+      await frames(40, { object: a.root }, c) // Hands down has ended: the arms are held down
+      const down = a.bones.rightUpperArm.quaternion.clone()
+      let out = await frames(1, { object: a.root, gesture: 'Raise', playGesture: 1 }, c)
+      expect(out.get('gesturing')).toBe(true)
+      out = await frames(15, { object: a.root, gesture: 'Raise' }, c)
+      // Half a second into Raise the arm is 45° up: 120° from down (a held clip alone wouldn't move).
+      expect(angle(a, 'rightUpperArm', down)).toBeGreaterThan(1.8)
+      expect(out.get('clipName')).toBe('Hands down')
+      out = await frames(20, { object: a.root, gesture: 'Raise' }, c)
+      expect(out.get('gesturing')).toBe(false)
+      expect(angle(a, 'rightUpperArm', down)).toBeLessThan(1e-3)
+    })
+
+    it('blends in over Crossfade, from the pose it started at', async () => {
+      const a = avatar('/m/boxy.glb')
+      const c = { clip: 'Hands down', loop: false, fade: 0.3 }
+      await ready({ object: a.root }, c)
+      await frames(40, { object: a.root }, c)
+      const down = a.bones.rightUpperArm.quaternion.clone()
+      await frames(1, { object: a.root, gesture: 'Raise', playGesture: 1 }, c, 'motion', 0.05)
+      expect(angle(a, 'rightUpperArm', down)).toBeLessThan(1e-3) // its first frame is where it started
+      await frames(1, { object: a.root, gesture: 'Raise' }, c, 'motion', 0.05)
+      // A sixth of the way (0.05 of 0.3 s) from down toward Raise's first frames (about 80° away).
+      const moved = angle(a, 'rightUpperArm', down)
+      expect(moved).toBeGreaterThan(0.1)
+      expect(moved).toBeLessThan(0.5)
+    })
+
+    it('blends back out over Crossfade before its end', async () => {
+      const a = avatar('/m/boxy.glb')
+      const c = { clip: 'Hands down', loop: false, fade: 0.3 }
+      await ready({ object: a.root }, c)
+      await frames(40, { object: a.root }, c)
+      const down = a.bones.rightUpperArm.quaternion.clone()
+      await frames(1, { object: a.root, gesture: 'Raise', playGesture: 1 }, c, 'motion', 0.05)
+      await frames(17, { object: a.root, gesture: 'Raise' }, c, 'motion', 0.05)
+      // 0.85 s in, 0.15 s from its end: half way back from Raise (151° from down) to the clip.
+      const moved = angle(a, 'rightUpperArm', down)
+      expect(moved).toBeGreaterThan(1.1)
+      expect(moved).toBeLessThan(1.55)
+    })
+
+    it('a gesture over a gesture starts where the first one had the arm', async () => {
+      const a = avatar('/m/boxy.glb')
+      const c = { clip: 'Hands down', loop: false, fade: 0.2 }
+      await ready({ object: a.root }, c)
+      await frames(40, { object: a.root }, c)
+      await frames(1, { object: a.root, gesture: 'Raise', playGesture: 1 }, c)
+      await frames(15, { object: a.root, gesture: 'Raise' }, c)
+      const up = a.bones.rightUpperArm.quaternion.clone() // half raised, over the held Hands down
+      const out = await frames(1, { object: a.root, gesture: 'Hands down', playGesture: 1 }, c)
+      expect(out.get('gesturing')).toBe(true)
+      expect(angle(a, 'rightUpperArm', up)).toBeLessThan(1e-3)
+    })
+
+    it('the clip keeps playing under it', async () => {
+      const a = avatar('/m/boxy.glb')
+      const c = { clip: 'Hands down', loop: true, fade: 0.1 }
+      await ready({ object: a.root }, c)
+      const t0 = (await frames(1, { object: a.root, gesture: 'Raise', playGesture: 1 }, c)).get('time') as number
+      const out = await frames(9, { object: a.root, gesture: 'Raise' }, c)
+      expect(out.get('gesturing')).toBe(true)
+      expect((out.get('time') as number) - t0).toBeCloseTo(0.3, 1)
+    })
+
+    it('every bone it moved goes back to the clip, through the blend', async () => {
+      const a = avatar('/m/boxy.glb')
+      const c = { clip: 'Raise', loop: false, fade: 0.1 } // Raise leaves the left arm at rest
+      await ready({ object: a.root }, c)
+      await frames(40, { object: a.root }, c)
+      const rest = new THREE.Quaternion()
+      // Steps of 0.07 s: frames land at 0.91 and 0.98 into the one-second gesture, then past its end.
+      await frames(1, { object: a.root, gesture: 'Hands down', playGesture: 1 }, c, 'motion', 0.07)
+      await frames(13, { object: a.root, gesture: 'Hands down' }, c, 'motion', 0.07)
+      expect(angle(a, 'leftUpperArm', rest)).toBeGreaterThan(0.9) // the left arm came down with it (61°)
+      await frames(1, { object: a.root, gesture: 'Hands down' }, c, 'motion', 0.07)
+      const back = angle(a, 'leftUpperArm', rest) // a fifth of 73° on the way back to rest
+      expect(back).toBeGreaterThan(0.15)
+      expect(back).toBeLessThan(0.4)
+      const out = await frames(1, { object: a.root, gesture: 'Hands down' }, c, 'motion', 0.07)
+      expect(out.get('gesturing')).toBe(false)
+      expect(angle(a, 'leftUpperArm', rest)).toBeLessThan(1e-3)
+    })
+
+    it("a clip it doesn't have does nothing; the typed Gesture plays when none is wired", async () => {
+      const a = avatar('/m/boxy.glb')
+      const c = { clip: 'Hands down', loop: true }
+      await ready({ object: a.root }, c)
+      expect((await frames(1, { object: a.root, gesture: 'Jump', playGesture: 1 }, c)).get('gesturing')).toBe(false)
+      await frames(1, { object: a.root, gesture: '' }, c) // Play Gesture lets go
+      expect((await frames(1, { object: a.root, gesture: '', playGesture: 1 }, { ...c, gesture: 'raise' })).get('gesturing')).toBe(true)
+    })
   })
 })

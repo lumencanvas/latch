@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Gestures go back to the idle.** Motion has a Gesture and a Play Gesture: the clip plays once
+  over the one playing, blending in and back out over Crossfade, while that clip goes on under it.
+  Speech Actions' Gesture and Play Gesture wire into them, so a character waves as it talks and
+  returns to its idle; before, a gesture into Clip replaced the idle and held its last frame.
 - **Characters remember earlier conversations.** Turn on Remember in Character Chat and each
   exchange is kept in this browser. When you say something later, after Reset, Stop or a reload,
   up to three that fit come back to the character with your message. It recalls by words, and by

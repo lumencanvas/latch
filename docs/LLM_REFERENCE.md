@@ -9623,7 +9623,7 @@ Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, it
 
 ### `avatar-motion` (Motion)
 
-Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.
+Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. A gesture plays once over the clip and blends back to it, so an idle keeps going under a wave. Travel lets a walk walk away; off, it stays on its spot.
 
 - Inputs:
   - `object` object3d: From an Avatar
@@ -9632,12 +9632,15 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
   - `clip` any: A clip's name or number; overrides the Clip control
   - `speed` number: Overrides the Speed control
   - `url` string: Overrides the file and the URL control
+  - `gesture` any: A clip to play once over Clip, then back to it: a name or number (Speech Actions' Gesture)
+  - `playGesture` trigger: Plays Gesture (Speech Actions' Play Gesture)
 - Outputs:
   - `object` object3d: The same avatar, moving: on to Alive, Look At or Scene 3D
   - `time` number: Seconds into the clip
   - `duration` number
   - `done` trigger: Fires when a clip that doesn't loop reaches its end
   - `playing` boolean
+  - `gesturing` boolean: A gesture is playing over the clip
   - `clipName` string
   - `clips` array: Every clip in the file
   - `status` string
@@ -9650,10 +9653,12 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
   - `autoPlay` (toggle; default `true`): Play as soon as the file has loaded or the clip changes; off waits for Play
   - `fade` (number; default `0.3`; 0 to 5): Blend time when the clip changes
   - `travel` (toggle; default `false`): Let the hips move across the floor as in the file; off keeps it on its spot
+  - `gesture` (text; default `""`): A clip to play once over Clip, blending in and back out over Crossfade (Play Gesture plays it)
 - Tips:
   - To try it, pick the Wave sample in File, or put the Robot sample in Avatar and leave File empty: it has 21 moves of its own (Clip: Dance, Walk, Idle…).
   - Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
   - A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
+  - For a character that gestures as it talks: an idle clip in Clip, and Speech Actions' Gesture and Play Gesture into Gesture and Play Gesture.
   - Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.
 
 ### `avatar-pose` (Body → Avatar)
@@ -9893,8 +9898,8 @@ Lets a character act while it speaks. A language model writes tags in its reply,
   - `ready` trigger: Fires when the whole reply is in Say: to Text to Speech's Speak
   - `mood` string: The mood now (neutral when none): to Alive's Mood or the Avatar's Expression
   - `amount` number: How strong the mood is, 0–1; it fades after a while
-  - `gesture` string: The clip to play (its name without Clips): to Motion's Clip
-  - `gestureFired` trigger: Fires as the voice reaches a gesture: to Motion's Play
+  - `gesture` string: The clip to play (its name without Clips): to Motion's Gesture
+  - `gestureFired` trigger: Fires as the voice reaches a gesture: to Motion's Play Gesture
   - `posture` string: The posture held now (its clip with Clips wired), empty when none
   - `cues` array: This reply's cues: kind, name and where in Say
   - `prompt` string: Lines for the LLM's system prompt: the tags it may use
@@ -9902,7 +9907,7 @@ Lets a character act while it speaks. A language model writes tags in its reply,
   - `mode` (select; default `tags`; one of `tags` (Tags only), `hybrid` (Tags, and from the words)): Tags only, or also moods and gestures found in what is said (no model: by its words)
 - Tips:
   - Chain: LLM Text → Reply, LLM Done → Done; Say → Text to Speech's Text, Ready → its Speak; its Spoken → Spoken.
-  - Mood and Amount → Alive's Mood and Amount; Gesture → Motion's Clip and Play Gesture → its Play.
+  - Mood and Amount → Alive's Mood and Amount; Gesture and Play Gesture → Motion's Gesture and Play Gesture, which play it over the idle clip and blend back.
   - Add Prompt to the LLM's system prompt (a Template node), so it knows which tags it may use.
   - Keep the reply with its tags in the chat history, so the model keeps tagging.
   - Without Spoken wired, cues fire as the text arrives, not as it is said.

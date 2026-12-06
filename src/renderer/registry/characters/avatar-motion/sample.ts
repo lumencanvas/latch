@@ -45,3 +45,12 @@ export function pickMotion<T extends { name: string }>(motions: readonly T[], wh
   if (/^\d+$/.test(s)) return motions[Math.min(motions.length - 1, Number(s))]
   return motions.find((m) => m.name.toLowerCase() === s.toLowerCase()) ?? motions[0]
 }
+
+/** A motion by name (any case) or number from 0; null for nothing, or a name or number it doesn't have. */
+export function findMotion<T extends { name: string }>(motions: readonly T[], which: unknown): T | null {
+  if (typeof which === 'number' && Number.isInteger(which)) return motions[which] ?? null
+  const s = typeof which === 'string' ? which.trim() : ''
+  if (!s) return null
+  if (/^\d+$/.test(s)) return motions[Number(s)] ?? null
+  return motions.find((m) => m.name.toLowerCase() === s.toLowerCase()) ?? null
+}
