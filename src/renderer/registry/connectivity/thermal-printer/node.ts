@@ -166,6 +166,7 @@ const definition: NodeDefinition = {
       'Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.',
       'Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.',
       'The preview IS the print — what you see dithered is exactly what the printer lays down.',
+      'Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.',
     ],
     pairsWith: ['webcam', 'shader', 'text', 'trigger', 'image-loader'],
   },
@@ -202,7 +203,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
 
   let state = printerState.get(ctx.nodeId)
   if (!state) {
-    state = { adapter: null, deviceId: '', transport, lastConnectAt: 0, lastComposeAt: 0, source: null, width, dither, threshold, printRequested: false, lastPrintHigh: false, lastFeedHigh: false, status: 'idle', error: null }
+    state = { adapter: null, deviceId: '', transport, lastConnectAt: 0, lastComposeAt: 0, source: null, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: false, lastFeedHigh: false, status: 'idle', error: null }
     printerState.set(ctx.nodeId, state)
   }
   state.width = width
@@ -241,7 +242,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   }
 
   if (!deviceId) {
-    if (state.adapter) { disposePrinter(ctx.nodeId); state = { adapter: null, deviceId: '', transport, lastConnectAt: 0, lastComposeAt: state.lastComposeAt, source: state.source, width, dither, threshold, printRequested: false, lastPrintHigh: printHigh, lastFeedHigh: feedHigh, status: 'no device', error: 'No device — click "Pair device…" to connect a printer' }; printerState.set(ctx.nodeId, state) }
+    if (state.adapter) { disposePrinter(ctx.nodeId); state = { adapter: null, deviceId: '', transport, lastConnectAt: 0, lastComposeAt: state.lastComposeAt, source: state.source, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: printHigh, lastFeedHigh: feedHigh, status: 'no device', error: 'No device — click "Pair device…" to connect a printer' }; printerState.set(ctx.nodeId, state) }
     else { state.status = 'no device'; state.error = 'No device — click "Pair device…" to connect a printer' }
     return emit(state, false, false, false)
   }
@@ -270,21 +271,22 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const connected = adapter.status === 'connected'
   state.status = adapter.status
 
-  // Print on a RISING EDGE of the trigger (a held-high trigger must NOT re-print every frame)
-  // OR the preview's Print button (printRequested). The request survives until a print is
-  // actually dispatched — so a click while still connecting prints once ready, not never.
-  if ((printEdge || state.printRequested) && adapter.ready && !adapter.isPrinting) {
-    // Print what is there now. The preview's source can be 100 ms old: in a photo booth, where
-    // Snapshot and Print fire together, that printed the picture before, or nothing at all.
+  // A press: a RISING EDGE of the trigger (a held-high trigger must NOT re-print every frame) or
+  // the preview's Print button (printRequested). It takes the picture there now: the preview's
+  // source can be 100 ms old, and in a photo booth, where Snapshot and Print fire together, that
+  // printed the picture before, or nothing at all. The picture waits while the printer connects
+  // or prints (a wired press then used to be dropped), one at a time: a later press replaces it.
+  if (printEdge || state.printRequested) {
+    state.printRequested = false
     if (!composedNow) compose(state)
-    // Nothing to print (no picture or text, or a texture that couldn't be read): the press is
-    // spent. Kept, it composed again every frame, past the 10-a-second limit, until there was.
-    if (!state.source) state.printRequested = false
+    // Nothing to print (no picture or text, or a texture that couldn't be read): the press is spent.
+    if (state.source) state.pending = state.source
   }
-  if ((printEdge || state.printRequested) && adapter.ready && state.source && !adapter.isPrinting) {
-    state.printRequested = false // drain only when actually enqueued
+  if (state.pending && adapter.ready && !adapter.isPrinting) {
+    const src = state.pending
+    state.pending = null
     const a = adapter
-    const job = buildPrintJob(state.source.data, state.source.width, state.source.height, { mode: dither, threshold, feed: feedLines })
+    const job = buildPrintJob(src.data, src.width, src.height, { mode: dither, threshold, feed: feedLines })
     a.print(job).catch((e) => { const s = printerState.get(ctx.nodeId); if (s && s.adapter === a) s.error = e instanceof Error ? e.message : 'Print failed' })
   }
   // Feed on a rising edge only, and never mid-print (a queued feed corrupts the raster stream).
