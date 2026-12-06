@@ -6,6 +6,52 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-05, night: W6 decisions, 31 untested nodes tested, 3 bugs fixed (local `post-1.14.0`)
+
+On "continue. make the decisions". Supersedes the late entry's two W6 questions.
+
+- **Decided: the six vacuous test files.** Each real module they imitated got a real test first
+  (Image Loader, AssetStorage, the assets store, AudioBufferService, all mutation-checked); the
+  three files with nothing left to cover (`executors/visual`, `executors/image-loader-assets`,
+  `executors/3d-depth`: Render 3D's own test covers depth) are deleted (2057aed6).
+- **The real untested-node list** came from coverage (load had dropped to ~23):
+  `CI=true npx vitest run --coverage --coverage.reportOnFailure --coverage.reporter=json
+  --coverage.include='src/renderer/registry/**/node.ts' --coverage.reportsDirectory=<dir>
+  --testTimeout=30000`, then a node counts as untested when none of its functions ran (v8 names
+  them `(anonymous_N)`). **39**, not the 111 a path search suggested. Now tested (fcdda809,
+  5af9c7e7, 4cee5747, 6009b2db, and with the fixes below): Not, Or, Abs, Subtract, Cylinder,
+  Sphere, Plane, Torus, Transform 3D, Color, Texture Display, Transform 2D, Image Loader,
+  Oscillator, Parametric EQ, SVF Filter, Pitch Detect, Beat Detect, Envelope Visual, SoundFont,
+  Audio Input, Blob Track, and the ten CLASP nodes' wiring. **Left: the six MediaPipe nodes and
+  BLE, BLE Device, Neosensory Buzz.** Also 15 nodes run under half their code (Instances 3D,
+  MediaPipe Audio, Audio Analyzer, Beatbox, Granular, Mouth Voice, Workstation, Wavetable, BLE
+  Characteristic, Muse EEG, Serial, Thermal Printer, LUT, Shader, Tracking Overlay).
+- **Bugs the new tests found, fixed with them:**
+  - **6fbad48e Pitch Detect** took the strongest autocorrelation lag, so multiples of the period
+    won: 220/440 Hz read 55 Hz, 880 read 440. Now McLeod's NSDF, first peak within 90% of the
+    strongest, parabolic refinement (every semitone C2–B6 within 5 cents; a sawtooth on its
+    fundamental). Confidence was correlation/rms (= loudness); now the normalised peak. In silence
+    it decayed 5%/frame, walking the note down a semitone a frame; now holds 0.15 s then none.
+    The Whistle Lift example uses it: **check it with a real whistle** (his; mic).
+  - **b199f981 Beat Detect**: energy squared (dB + 100), so readings under -100 dB (a fade) were
+    loud and fired beats, and silence's -Infinity made the threshold Infinity: deaf until Stop.
+    Also a pause stayed in the tempo average; a gap over 2 s now restarts it. Check with music.
+  - **45fa7d4d** The Asset Browser never showed the store's error (a failed upload vanished), and
+    in a batch a later success cleared an earlier failure; now an alert lists them. The upload
+    dialog's `accept` had no splat types (5.10's files could only be dropped). Desktop delete sent
+    the whole Windows path as the file name (worked only while the path stayed in the folder).
+- CHANGELOG 1.15.0 has the three (6aadae1b). Gates at the end: typecheck 0, `lint:check` clean,
+  full suite 527 files, 5,244 tests passed (11 todo) at 6aadae1b.
+- Lessons: `git rm` stages at once, so the next `git commit` takes the deletions with it (I had to
+  redo two local commits). A gate chain like `tsc | grep; lint && commit` doesn't stop on type
+  errors: count them and test the count. `describe.each` names join with " > " for `-t`.
+
+Next: the MediaPipe six (mock `services/ai` the way the existing MediaPipe tests do) and the BLE
+three, then the under-half list, then TypeScript 7 + vue-tsc 3, then deleting dirty mode
+(decision 33).
+
+---
+
 ## 2026-12-05, late: 5.10 Gaussian Splat; kickoff refreshed (local `post-1.14.0`)
 
 On the maintainer's "update handoff and continue working".
