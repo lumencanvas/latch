@@ -3238,6 +3238,8 @@ Reports the JavaScript type of the input value as a string, such as "number", "s
 
 Splits an incoming audio signal into level, bass, mid, and high frequency bands as numeric outputs. Use it to drive visuals, animations, or any parameter that should react to sound.
 
+Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
+
 - Inputs:
   - `audio` audio
 - Outputs:
@@ -3247,12 +3249,13 @@ Splits an incoming audio signal into level, bass, mid, and high frequency bands 
   - `high` number
   - `spectrum` data
 - Controls:
+  - `bands` (select; default `music`; one of `music` (Musical: bass to 250 Hz), `wide` (Wide: bass to 2.4 kHz)): Where Bass, Mid and High split. Musical: Bass under 250 Hz (kick, bass line), Mid to 4 kHz (voices, chords), High to 16 kHz (hats, air). Wide: Bass is the bottom tenth of the spectrum (to about 2.4 kHz, so voices and most instruments land in it), Mid to half, High the rest. Wide is how the bands split before 1.15, and flows saved before then keep it.
   - `smoothing` (number; default `0.8`; 0 to 0.99)
   - `attack` (number; default `0`; 0 to 5): How fast Level rises (an envelope follower; 0 = instantly)
   - `release` (number; default `0`; 0 to 10): How slowly Level falls back (0 = instantly)
 - Tips:
   - Increase smoothing (up to 0.99) for slower, more stable readings; decrease it for snappier response. At 1 the readings would never change, so 0.99 is the limit.
-  - Map the bass output to scale or brightness for kick-driven visual effects.
+  - Map the bass output to scale or brightness for kick-driven visual effects (with Bands on Musical, Bass is the kick and the bass line).
   - Place this after a gain node to control the analysis input level independently of the output volume.
   - Attack and Release turn Level into an envelope follower: a short attack with a long release gives a level that jumps on hits and decays smoothly.
 
@@ -4305,7 +4308,7 @@ Data version 2: write `"version": 2` on this node (a lower one would have its co
 - Tips:
   - Type any words as the seed. Same seed, same song: write it down to come back to one you like.
   - Energy shapes the arrangement live. Wire an Audio Analyzer, a slider or a hand tracker into it.
-  - New Seed moves to a fresh song (seed, seed+1, seed+2 …); the Seed output shows the one playing.
+  - New Seed moves to a fresh song (seed+1, seed+2 …) and writes it into Seed, so the flow keeps it. With a seed wired in, it steps from the wired one until Stop; the Seed output shows the one playing.
   - Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.
   - Every track has a level inlet: wire sliders, a MIDI controller or an LFO in to mix the band live. Track Activity gives one pulse per track for visuals.
   - Density thins a track out: 50% plays half its notes, the same half every pass. A Harmony track at Density 60% sounds like a second player joining in now and then.
@@ -9016,6 +9019,7 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge). Also l
   - Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.
   - Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.
   - The preview IS the print — what you see dithered is exactly what the printer lays down.
+  - Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.
 
 ## CLASP nodes (`clasp`)
 

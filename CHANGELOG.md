@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Audio Analyzer's Bass is the bass.** It was the bottom tenth of the spectrum, up to about
+  2.4 kHz, so a voice or a guitar moved it as much as a kick. A new Bands setting splits
+  musically: Bass under 250 Hz (the kick and the bass line), Mid to 4 kHz (voices, chords), High
+  to 16 kHz (hats, air). New Audio Analyzers start there. Flows saved before keep the old split,
+  Bands on Wide, and so do the four examples tuned to it.
+- **Workstation keeps the song New Seed finds.** New Seed writes the new seed into Seed (rain+1,
+  rain+2 …), so the flow saves it; Stop and Play used to go back to the typed seed. With a seed
+  wired in, it steps from that one until Stop, as before.
+- **Thermal Printer prints a press that comes while it's busy.** A wired Print pressed while the
+  printer was connecting or printing was dropped; now it prints next, the picture from the press.
+  Pressed again before then, the latest press is the one it prints, so a double press prints once.
+
 ## 1.15.0: depth as 3D, Gaussian splats, and fixes from testing every node
 
 - **Depth to 3D** (3D): a depth map as a point cloud, or as a solid you can 3D print. Wire Depth
