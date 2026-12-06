@@ -3,7 +3,7 @@
  * Panel, fullscreen; Esc, or leaving fullscreen, returns to the editor (in the player, Esc just
  * leaves fullscreen). Out of ControlPanelView (refactor 3.5).
  */
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { useUIStore } from '@/stores/ui'
 import { attachPointerSurface } from '@/services/input/pointer'
 import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/services/output/surface'
@@ -22,8 +22,9 @@ export function usePerformMode(opts: PerformModeOptions) {
   // ── Perform mode (2.2): Main Output's Perform button shows the output large beside the panel,
   // fullscreen; Esc, or leaving fullscreen, returns to the editor.
   const performId = computed(() => uiStore.performOutputId)
-  const performPaneRef = ref<HTMLElement | null>(null)
-  const performCanvasRef = ref<HTMLCanvasElement | null>(null)
+  // The view's `ref="performPaneRef"` / `ref="performCanvasRef"`, bound by key.
+  const performPaneRef = useTemplateRef<HTMLElement>('performPaneRef')
+  const performCanvasRef = useTemplateRef<HTMLCanvasElement>('performCanvasRef')
   const performHintHidden = ref(false)
   let performTeardown: (() => void) | null = null
 

@@ -148,7 +148,7 @@ const definition = computed<NodeDefinition | null>(() => {
 const nodeLabel = computed(() => {
   return props.data?.label ?? props.data?.nodeType ?? 'Node'
 })
-const { isEditingLabel, editedLabel, labelInputRef, startEditingLabel, saveLabel, onLabelKeydown } =
+const { isEditingLabel, editedLabel, startEditingLabel, saveLabel, onLabelKeydown } =
   useLabelEditing(nodeLabel, (label) => flowsStore.updateNodeData(props.id, { label }))
 
 const categoryIcon = computed(() => {
