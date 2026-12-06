@@ -61,6 +61,11 @@
   the bellows nodes stop trying again every frame; the next Play tries again. Workstation says why
   it is silent, and an empty wired Seed or Style leaves the typed seed and the chosen style (it
   played "latch" in lofi).
+- **An empty wired value no longer hides a typed setting** (a cleared Textbox, a model not yet
+  answered): Store's Name (it wrote to the shared "my-value"), Avatar's Expression (it went
+  neutral), LLM → JSON's System prompt (dropped), and the URLs of Audio to MIDI and Split Stems
+  (the file underneath was used). For custom-node authors, `wiredOrTyped(ctx, id)` reads a
+  setting this way.
 - For custom-node authors: the `pure` flag no longer does anything. It marked nodes the engine's
   change-driven mode could skip, and that mode, which never shipped, is gone. Files that set it
   still load.

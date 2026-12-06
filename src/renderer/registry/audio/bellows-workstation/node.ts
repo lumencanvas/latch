@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import { press } from '@/engine/nodePresses'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import { Tone } from '@/services/audio/AudioManager'
 import { KEYS, SCALES, STYLES } from '@/services/audio/workstation/composer'
 import { defaultTracks, normalizeTracks, trackPorts, type Track } from '@/services/audio/workstation/tracks'
@@ -112,15 +113,9 @@ function activityOf(tracks: readonly Track[], hits: ReadonlyMap<string, number[]
   })
 }
 
-/** A control's own value: its input shares its id, and an empty wired value read first would hide it. */
-const typed = (ctx: ExecutionContext, id: string, fallback: string): string => {
-  const v = ctx.controls.get(id)
-  return (typeof v === 'string' && v.trim()) || fallback
-}
-
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   // An empty wired Seed (a cleared Textbox) played "latch", not the typed seed.
-  const base = ctx.str('seed', '').trim() || typed(ctx, 'seed', 'latch')
+  const base = wiredOrTyped(ctx, 'seed', 'latch')
   if (ctx.trig('next')) bumpSeed(ctx.nodeId)
   const bump = seedBumpOf(ctx.nodeId)
   const seed = bump ? `${base}+${bump}` : base
@@ -128,7 +123,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   configureWorkstation(ctx.nodeId, {
     seed,
     // A wired style that is empty or no style's name leaves the chosen one (it played lofi).
-    style: styleIdOf(ctx.str('style', ''), styleIdOf(typed(ctx, 'style', 'lofi'))),
+    style: styleIdOf(wiredOrTyped(ctx, 'style'), styleIdOf(String(ctx.controls.get('style') ?? ''))),
     key: ctx.str('key', 'auto'),
     scale: ctx.str('scale', 'auto'),
     bpm: Math.max(0, Math.min(220, ctx.num('bpm', 0))),

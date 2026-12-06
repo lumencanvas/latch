@@ -1,6 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import { defineNodeState } from '@/engine/nodeState'
 import { webLLMService } from '@/services/ai/WebLLMService'
 import { parseLooseJSON } from '@hackbuild/structured'
@@ -118,7 +119,7 @@ const executor = (ctx: ExecutionContext) => {
       // The endpoint or Chrome's model takes the schema natively, falling back to words when refused.
       const why = startOnEngine(ctx, engine, {
         prompt,
-        system: ctx.str('system', '') || undefined,
+        system: wiredOrTyped(ctx, 'system') || undefined, // an empty wired one dropped the typed
         maxTokens: Math.floor(ctx.num('maxTokens', 256)),
         temperature: ctx.num('temperature', 0.3),
         schema: st.schema,
@@ -128,7 +129,7 @@ const executor = (ctx: ExecutionContext) => {
       void webLLMService.startGeneration(ctx.nodeId, {
         model: (ctx.controls.get('model') as string) || DEFAULT_WEBLLM_MODEL,
         prompt,
-        system: ctx.str('system', '') || undefined,
+        system: wiredOrTyped(ctx, 'system') || undefined, // an empty wired one dropped the typed
         maxTokens: Math.floor(ctx.num('maxTokens', 256)),
         temperature: ctx.num('temperature', 0.3),
         schema: JSON.stringify(st.schema),

@@ -1,6 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import { defineNodeState } from '@/engine/nodeState'
 import type * as THREE from 'three'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
@@ -303,7 +304,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const h = rig.handle
   if (h) {
     h.dt = Math.max(0, ctx.deltaTime)
-    const expression = ctx.str('expression', 'neutral').trim() || 'neutral'
+    const expression = wiredOrTyped(ctx, 'expression', 'neutral') // an empty wired one meant neutral
     const amount = Math.min(1, Math.max(0, ctx.num('amount', 1)))
     if (expression !== rig.expression && rig.expression && rig.expression !== 'neutral') h.avatar.expressions.setValue(rig.expression, 0)
     rig.expression = expression

@@ -53,6 +53,7 @@ export interface ExecutionResult {
 
 // The executor context (types, factory, port coercion) lives in ./context; re-exported here.
 export { createExecutionContext, coerceToPortType } from './context'
+export { wiredOrTyped } from './wiredOrTyped'
 export type { ExecutionContext, ExecutionContextData, NodeExecutorFn } from './context'
 
 const NO_WIRED_OUTPUTS: ReadonlySet<string> = new Set()
