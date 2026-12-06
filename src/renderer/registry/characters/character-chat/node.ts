@@ -8,8 +8,8 @@ import { webLLMService } from '@/services/ai/WebLLMService'
 import { stopChat } from '@/services/ai/chatRuns'
 import { engineOf, engineState, startOnEngine } from '@/engine/executors/chatEngines'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
-import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, ENGINE_CONTROL, ENDPOINT_CONTROL } from '../../ai/llm/node'
-import { cleanReply, loreScanText, systemPrompt, turnsToSend, HISTORY_CHARS, LORE_CHARS, LORE_DEPTH, type CardText, type Turn } from './logic'
+import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, ENGINE_CONTROL, ENDPOINT_CONTROL, webllmContextTokens } from '../../ai/llm/node'
+import { cleanReply, historyRoom, loreScanText, systemPrompt, turnsToSend, HISTORY_CHARS, LORE_CHARS, LORE_DEPTH, type CardText, type Turn } from './logic'
 import { placeOfNode } from '@/services/flowOfNode'
 import { closeMemory, forgetMemory, keepExchange, meaningReady, memoryName, openMemory, recallFor, type MemoryHandle } from '@/services/ai/characterMemory'
 import type { CharacterBook, CharacterCore } from '@hackbuild/character'
@@ -72,6 +72,8 @@ interface ChatNodeState {
   /** The request being answered, to send again with less history; and how often it was. */
   request: { system: string; maxTokens: number; temperature: number; model: string } | null
   shortened: number
+  /** What the last send carried: its turns' characters, and how many of them came before the last message. */
+  sent: { chars: number; earlier: number }
   /** Remember: this character's memory, and what the person said for the reply being written. */
   memory: MemoryHandle | null
   said: string
@@ -84,18 +86,21 @@ interface ChatNodeState {
 
 /** The largest card file read (a PNG card with its picture is usually well under 5 MB). */
 export const MAX_CARD_BYTES = 20 * 1024 * 1024
-/** Times a too-long request is sent again with half the history, and the least history sent. */
+/** Times a too-long request is sent again with half the history sent, before only the last message goes. */
 const MAX_SHORTEN = 3
-const MIN_HISTORY_CHARS = 500
 
 /**
- * An engine's "the input doesn't fit": Chrome's "The input is too large", WebLLM's "Prompt tokens
- * exceed context window size", an endpoint's "maximum context length" or "prompt is too long". Not
+ * An engine's "the input doesn't fit": Chrome's "The input (N tokens) exceeds the model's context
+ * window quota" (older: "The input is too large") or "The response size exceeded the remaining
+ * available context", WebLLM's "Prompt tokens exceed context window size", llama-server's "exceeds
+ * the available context size", a hosted API's "maximum context length" or "prompt is too long". Not
  * any quota or "exceeded": a full disk, a GPU buffer limit or a rate limit isn't the conversation's
  * length, and sending again with less history wouldn't help.
  */
 export function tooLong(error: string): boolean {
-  return /input is too (large|long)|prompt is too long|too many tokens|context (length|window)|maximum context/i.test(error)
+  return /input is too (large|long)|prompt is too long|too many tokens|context (length|window)|maximum context|available context/i.test(
+    error
+  )
 }
 
 /** A response's body, read until it passes `max` bytes (then refused): whatever its headers say. */
@@ -288,7 +293,7 @@ const definition: NodeDefinition = {
       "For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.",
       "Reply and History keep the tags; Speech Actions takes them out before the voice.",
       'Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.',
-      'Long conversations send the newest turns that fit; the greeting and the card are always sent.',
+      'Long conversations send the newest turns that fit; the greeting and the card are always sent. On this GPU a model holds 4,096 tokens (TinyLlama 2,048) for the card, the conversation and the reply together, so a long card or a high Max Tokens leaves less of the conversation.',
       "Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.",
       'What it remembers is kept per node and per card, only in this browser, and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint.',
     ],
@@ -305,7 +310,7 @@ const executor = (ctx: ExecutionContext) => {
   let st = states.get(ctx.nodeId)
   if (!st) {
     st = {
-      source: '', gen: 0, loading: false, error: '', card: null, user, greeting: '', history: [], pending: false, reply: '', announce: false, runError: '', lib: null, shown: null, budget: HISTORY_CHARS, request: null, shortened: 0,
+      source: '', gen: 0, loading: false, error: '', card: null, user, greeting: '', history: [], pending: false, reply: '', announce: false, runError: '', lib: null, shown: null, budget: HISTORY_CHARS, request: null, shortened: 0, sent: { chars: 0, earlier: 0 },
       memory: null, said: '', recallGen: 0, recalling: false, recallLanded: false, recalled: [],
     }
     states.set(ctx.nodeId, st)
@@ -345,12 +350,17 @@ const executor = (ctx: ExecutionContext) => {
   st.announce = false
 
   // Send the conversation for the request in hand, as much of it as the budget allows.
-  const ask = (): void => {
+  const ask = (budget?: number): void => {
     const cur = st!
     const r = cur.request
     const last = cur.history[cur.history.length - 1]
     if (!r || last?.role !== 'user') return
-    const messages = [{ role: 'system' as const, content: r.system }, ...turnsToSend(cur.history, cur.budget)]
+    // On this GPU the context is known: the card and room for the reply come first.
+    const room = engine === 'gpu' ? historyRoom(webllmContextTokens(r.model), r.system, r.maxTokens) : HISTORY_CHARS
+    const turns = turnsToSend(cur.history, Math.min(budget ?? cur.budget, room))
+    const chars = turns.reduce((n, t) => n + t.content.length, 0)
+    cur.sent = { chars, earlier: chars - (last.sent ?? last.content).length }
+    const messages = [{ role: 'system' as const, content: r.system }, ...turns]
     const req = { prompt: last.content, messages, maxTokens: r.maxTokens, temperature: r.temperature }
     if (engine === 'gpu') {
       void webLLMService.startGeneration(ctx.nodeId, { model: r.model, ...req })
@@ -383,15 +393,20 @@ const executor = (ctx: ExecutionContext) => {
     } else if (s.status === 'error' || s.status === 'unsupported') {
       st.pending = false
       const why = s.error ?? 'The reply failed'
-      // The conversation doesn't fit the model: send it again with half as much history (kept
-      // smaller for this card), a few times, before saying so.
-      if (st.request && tooLong(why) && st.shortened < MAX_SHORTEN && st.budget > MIN_HISTORY_CHARS) {
-        st.budget = Math.max(MIN_HISTORY_CHARS, Math.floor(st.budget / 2))
+      // The conversation doesn't fit the model: send it again with half of what went (kept smaller
+      // for this card), a few times, then only the last message. Halving what went, not the budget,
+      // always sends less, so a short conversation isn't sent again unchanged.
+      if (st.request && tooLong(why) && st.sent.earlier > 0) {
         st.shortened++
-        ask()
+        if (st.shortened <= MAX_SHORTEN) {
+          st.budget = Math.floor(st.sent.chars / 2)
+          ask()
+        } else ask(0) // this once: a long message shouldn't leave later turns with no history
       } else {
         st.shortened = 0
-        st.runError = tooLong(why) ? `${why} The conversation is too long for this model: Reset starts over.` : why
+        st.runError = tooLong(why)
+          ? `${why} The character's card with only your last message is too long for this model: shorten the card, its lorebook or your message, lower Max Tokens, or use an engine with a longer context.`
+          : why
       }
     }
   }

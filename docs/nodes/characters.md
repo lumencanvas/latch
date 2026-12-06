@@ -209,7 +209,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
 - For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.
 - Reply and History keep the tags; Speech Actions takes them out before the voice.
 - Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
-- Long conversations send the newest turns that fit; the greeting and the card are always sent.
+- Long conversations send the newest turns that fit; the greeting and the card are always sent. On this GPU a model holds 4,096 tokens (TinyLlama 2,048) for the card, the conversation and the reply together, so a long card or a high Max Tokens leaves less of the conversation.
 - Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.
 - What it remembers is kept per node and per card, only in this browser, and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint.
 

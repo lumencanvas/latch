@@ -7,9 +7,10 @@ import { press } from '@/engine/nodePresses'
 import { disposeChat } from '@/services/ai/chatRuns'
 import { resetNodeState } from '../../../../../tests/helpers/testNode'
 import spec, { characterLib, tooLong } from './node'
+import { webLLMService } from '@/services/ai/WebLLMService'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { __useTestSinks, closeMemory, memoryCount, memoryName, openMemory } from '@/services/ai/characterMemory'
-import { cleanReply, systemPrompt, turnsToSend, DEFAULT_MAIN, type CardText } from './logic'
+import { cleanReply, historyRoom, systemPrompt, turnsToSend, DEFAULT_MAIN, HISTORY_CHARS, type CardText } from './logic'
 
 /**
  * Character Chat on the real card library (its wasm core) and the real engine path (chatRuns,
@@ -232,7 +233,7 @@ describe('Character Chat', () => {
     expect(sizes.filter((n) => n > LIMIT)).toHaveLength(1)
   })
 
-  it('says the conversation is too long when even a little history is too much', async () => {
+  it("says the card is too long when nothing of the conversation went but the message, and doesn't send it again", async () => {
     const h = {
       protocol: 'ai-endpoint', status: 'connected', model: 'test', onStatusChange: () => () => {}, ask: vi.fn(),
       stream: vi.fn(async function* (): AsyncGenerator<{ type: string; text: string }, { text: string }> {
@@ -249,8 +250,82 @@ describe('Character Chat', () => {
       await flush()
       out = run({ message: 'Hi', send: 0 }, {}, h)
     }
-    expect(h.stream).toHaveBeenCalledTimes(4) // the first try and three shorter ones
-    expect(out.get('_error')).toMatch(/too long for this model: Reset starts over/)
+    expect(h.stream).toHaveBeenCalledTimes(1) // the same thing again would be refused again
+    expect(out.get('_error')).toMatch(/card with only your last message is too long for this model/)
+  })
+
+  it('cuts a conversation that never fits down to the last message, then says so', async () => {
+    let refuse = false
+    const h = {
+      protocol: 'ai-endpoint', status: 'connected', model: 'test', onStatusChange: () => () => {}, ask: vi.fn(),
+      stream: vi.fn(async function* (): AsyncGenerator<{ type: string; text: string }, { text: string }> {
+        if (refuse) throw new Error('request (5000 tokens) exceeds the available context size (4096 tokens), try increasing it')
+        yield { type: 'text', text: 'Hello there, friend.' }
+        return { text: '' }
+      }),
+    }
+    await loaded(h)
+    const say = async (message: string, frames = 3) => {
+      run({ message, send: 1 }, {}, h)
+      let out = run({ message, send: 0 }, {}, h)
+      for (let i = 0; i < frames; i++) {
+        await flush()
+        out = run({ message, send: 0 }, {}, h)
+      }
+      return out
+    }
+    for (let i = 0; i < 20; i++) await say(`message ${i} `.repeat(8))
+    refuse = true
+    const calls = (h.stream.mock.calls as unknown as Array<[Array<{ content: string }>]>)
+    const from = calls.length
+    const out = await say('And now?', 12)
+    const tries = calls.slice(from).map((c) => c[0].slice(1).map((m) => m.content))
+    expect(tries).toHaveLength(5) // as much as fits, three halvings, then the last message alone
+    expect(tries.at(-1)).toEqual(['And now?']) // the card and the message, nothing else
+    const sizes = tries.map((t) => t.join('').length)
+    for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeLessThan(sizes[i - 1]) // each try sends less
+    expect(out.get('_error')).toMatch(/available context size.*card with only your last message is too long/)
+    // the next message goes with history again: the last-message-only try was for that one
+    refuse = false
+    await say('Okay?')
+    expect(calls.at(-1)![0].map((m) => m.content).join('')).toContain('Hello there, friend.')
+  })
+
+  /** Four long exchanges on this GPU with a long system prompt; what the last send carried. */
+  async function onGpu(model?: string) {
+    const starts: Array<{ messages: Array<{ role: string; content: string }>; maxTokens: number }> = []
+    let state: { status: string; text: string; progress: number } = { status: 'idle', text: '', progress: 0 }
+    vi.spyOn(webLLMService, 'startGeneration').mockImplementation(async (_id, req) => {
+      starts.push(req as unknown as (typeof starts)[number])
+      state = { status: 'done', text: 'r'.repeat(1500), progress: 1 }
+    })
+    vi.spyOn(webLLMService, 'getState').mockImplementation(() => state as never)
+    const big = 'Speak in tags. '.repeat(500) // Speech Actions' prompt, joined to the system prompt
+    const gpu = { engine: 'gpu', ...(model ? { model } : {}) }
+    await loaded(null, gpu)
+    for (const m of ['a', 'b', 'c', 'd']) {
+      run({ message: m.repeat(1500), send: 1, actions: big }, gpu, null)
+      await flush()
+      run({ message: m.repeat(1500), send: 0, actions: big }, gpu, null)
+    }
+    return starts.at(-1)!
+  }
+
+  it("on TinyLlama's smaller context, a long card leaves room for the message alone", async () => {
+    const last = await onGpu('TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC')
+    expect(last.messages.slice(1).map((m) => m.content)).toEqual(['d'.repeat(1500)])
+  })
+
+  it('on this GPU, sends what fits beside the card and room for the reply', async () => {
+    const last = await onGpu()
+    const system = last.messages[0].content
+    const sent = last.messages.slice(1).reduce((n, m) => n + m.content.length, 0)
+    // 4,096 tokens, less the card (about 3.5 characters a token), the reply and the template
+    const room = (4096 - 256 - Math.ceil(system.length / 3.5) - 64) * 3.5
+    expect(system.length).toBeGreaterThan(8000)
+    expect(sent).toBeLessThanOrEqual(room)
+    expect(sent).toBeGreaterThan(1500) // more than the message alone: the reply before it too
+    expect(last.messages.at(-1)!.content).toBe('d'.repeat(1500))
   })
 
   it('a card file over 20 MB is refused before it is read', async () => {
@@ -282,7 +357,15 @@ describe('Character Chat', () => {
   })
 
   it('only "the input is too long" sends again with less history: a full disk or a rate limit does not', () => {
-    for (const e of ['The input is too large.', 'Prompt tokens exceed context window size', "This model's maximum context length is 8192 tokens", 'prompt is too long: 210000 tokens > 200000 maximum']) {
+    for (const e of [
+      'The input is too large.',
+      "The input (5120 tokens) exceeds the model's context window quota (4096 tokens).",
+      'The response size exceeded the remaining available context.',
+      'Prompt tokens exceed context window size',
+      'request (518 tokens) exceeds the available context size (512 tokens), try increasing it',
+      "This model's maximum context length is 8192 tokens",
+      'prompt is too long: 210000 tokens > 200000 maximum',
+    ]) {
       expect(tooLong(e), e).toBe(true)
     }
     for (const e of ['QuotaExceededError: Quota exceeded', 'Buffer size exceeds the max buffer size limit', 'You exceeded your current quota, please check your plan', 'Rate limit exceeded: exceeded call rate limit']) {
@@ -301,6 +384,14 @@ describe('Character Chat', () => {
 })
 
 describe('Character Chat logic', () => {
+  it('fits the conversation beside the card and room for the reply', () => {
+    expect(historyRoom(4096, 'x'.repeat(3500), 256)).toBe(HISTORY_CHARS) // a small card: all it would send
+    // a 3,000-token card: 4096 - 256 - 3000 - 64 template tokens, at 3.5 characters each
+    expect(historyRoom(4096, 'x'.repeat(10500), 256)).toBe(Math.floor(776 * 3.5))
+    expect(historyRoom(4096, 'x'.repeat(10500), 512)).toBe(Math.floor(520 * 3.5)) // a longer reply, less history
+    expect(historyRoom(4096, 'x'.repeat(14000), 256)).toBe(0) // only the message can go
+  })
+
   const card: CardText = {
     name: 'Ava', description: 'A pilot.', personality: '', scenario: '', first_mes: 'Hey.', mes_example: '<START>\n{{user}}: Hi\n{{char}}: Yo.',
     system_prompt: '', post_history_instructions: '',

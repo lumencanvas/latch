@@ -55,6 +55,8 @@ export interface ModelSpec {
    */
   readonly load?: {
     promptFormat?: PromptFormat
+    /** The context it runs with, in tokens, where it isn't its family's usual (WebLLM: 4,096). */
+    contextTokens?: number
   }
 }
 

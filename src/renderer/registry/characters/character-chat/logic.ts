@@ -29,6 +29,22 @@ export const HISTORY_CHARS = 8000
 export const LORE_CHARS = 2000
 /** How many turns back the lorebook looks for its keys when the book doesn't say. */
 export const LORE_DEPTH = 4
+/** Characters per token, on the low side for English (about 4), so an estimate errs toward less history. */
+export const CHARS_PER_TOKEN = 3.5
+/** Tokens a chat template adds around the messages. */
+const TEMPLATE_TOKENS = 64
+
+/**
+ * How much of the conversation (characters, at most HISTORY_CHARS) fits in a model of `context`
+ * tokens after the system prompt and room for a reply of `maxTokens`. An estimate by length (there
+ * is no tokenizer here), so a model's own "too long" is still handled; 0 when only the last message
+ * can go. Without the room kept for the reply, a long card left it a few words before the context
+ * filled and the reply stopped mid-sentence.
+ */
+export function historyRoom(context: number, system: string, maxTokens: number): number {
+  const tokens = context - maxTokens - Math.ceil(system.length / CHARS_PER_TOKEN) - TEMPLATE_TOKENS
+  return Math.max(0, Math.min(HISTORY_CHARS, Math.floor(tokens * CHARS_PER_TOKEN)))
+}
 
 /** The main instruction; a card's own system prompt replaces it, and can include it as {{original}}. */
 export const DEFAULT_MAIN = "Write {{char}}'s next reply in a chat with {{user}}. Stay in character."

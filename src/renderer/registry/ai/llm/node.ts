@@ -33,6 +33,7 @@ export const ENDPOINT_CONTROL: ControlDefinition = {
   props: { protocol: 'ai-endpoint', placeholder: 'Choose an AI Endpoint…' },
 }
 import { deriveWebllmCatalog } from '../../../services/ai/models/webllm/derive'
+import { modelSpecs } from '../../../services/ai/modelRegistry'
 
 /**
  * WebLLM (MLC) model catalog — derived from the co-located `*.model.ts` specs under
@@ -49,6 +50,15 @@ import { deriveWebllmCatalog } from '../../../services/ai/models/webllm/derive'
  * `models/webllm/order.ts` (the same head-of-list id), never from here.
  */
 export const WEBLLM_MODELS = deriveWebllmCatalog()
+
+/**
+ * The context a model above runs with, in tokens, which the prompt and the reply share. WebLLM's
+ * prebuilt config sets it and LATCH doesn't override it: 4,096, but for the models whose spec says
+ * otherwise (TinyLlama, 2,048). webllm-models.test.ts checks every one against the installed config.
+ */
+export function webllmContextTokens(modelId: string): number {
+  return modelSpecs[modelId]?.load?.contextTokens ?? 4096
+}
 
 export const DEFAULT_WEBLLM_MODEL = WEBLLM_MODELS[0].id
 

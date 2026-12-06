@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Character Chat fits long cards on this GPU.** Every WebLLM model holds 4,096 tokens (TinyLlama
+  2,048) for the card, the conversation and the reply together, but only the conversation was
+  measured, so a long card could fill the model and stop a reply mid-sentence. The card and room
+  for Max Tokens now come first and the conversation gets what's left. When a model says the input
+  is too long, it sends half of what went (before, a short conversation was sent again unchanged,
+  three times), and if even the card with your last message doesn't fit, it says that instead of
+  "Reset starts over". It also recognises llama-server's and Chrome's newer wording for too long.
 - **Live2D arms stay in front of the character when your elbows come forward.** An upper arm
   pointing at the camera, as at a desk, read as raised, so Natori flung both arms straight out
   sideways at full stretch. It now draws his arms swung in front of him, the forearm folded in.

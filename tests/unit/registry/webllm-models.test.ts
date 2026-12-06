@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, llmNode } from '@/registry/ai/llm/node'
+import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, webllmContextTokens, llmNode } from '@/registry/ai/llm/node'
 import { WEBLLM_MODEL_ORDER } from '@/services/ai/models/webllm/order'
 
 /**
@@ -72,6 +72,14 @@ describe('WEBLLM_MODELS derive gate', () => {
     const upstream = new Set(prebuiltAppConfig.model_list.map((m) => m.model_id))
     const missing = WEBLLM_MODELS.filter((m) => !upstream.has(m.id)).map((m) => m.id)
     expect(missing).toEqual([])
+  })
+
+  it('every model runs with the context Character Chat budgets for (webllmContextTokens)', async () => {
+    const { prebuiltAppConfig } = await import('@mlc-ai/web-llm')
+    const ctx = new Map(prebuiltAppConfig.model_list.map((m) => [m.model_id, m.overrides?.context_window_size]))
+    const other = WEBLLM_MODELS.filter((m) => ctx.get(m.id) !== webllmContextTokens(m.id))
+    expect(other.map((m) => `${m.id}: ${ctx.get(m.id)}, budgeted ${webllmContextTokens(m.id)}`)).toEqual([])
+    expect(webllmContextTokens('TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC')).toBe(2048)
   })
 })
 describe('WEBLLM_MODELS catalog', () => {
