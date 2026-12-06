@@ -316,6 +316,23 @@ describe('thermal-printer (Thermal Printer)', () => {
     expect(h.jobs.map((j) => j.tag)).toEqual([11])
   })
 
+  it('a press waiting for one printer is not printed on the next one chosen', async () => {
+    h.holdConnects = true
+    await frame({}, { image: picture(14), print: 0 })
+    now += 16
+    await frame({}, { image: picture(14), print: 1 }) // waits: still connecting
+    h.holdConnects = false
+    now += 16
+    await frame({ deviceId: 'dev-2' }, { image: picture(14), print: 0 }) // another printer
+    await flush()
+    for (let i = 0; i < 3; i++) {
+      now += 16
+      await frame({ deviceId: 'dev-2' }, { image: picture(14), print: 0 })
+    }
+    expect(h.printers.at(-1)!.ready).toBe(true)
+    expect(h.jobs).toEqual([])
+  })
+
   it('a press with no printer paired is not kept for later', async () => {
     await frame({ deviceId: '' }, { image: picture(13), print: 1 })
     await connected({}, { image: picture(13), print: 0 })

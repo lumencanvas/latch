@@ -257,6 +257,8 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     state.transport = transport
     state.lastConnectAt = 0
     state.error = null
+    // A print waiting for the printer before is not for this one.
+    state.pending = null
   }
   const adapter = state.adapter
 
