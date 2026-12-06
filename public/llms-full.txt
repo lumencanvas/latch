@@ -8807,7 +8807,7 @@ Needs a serial device (USB) and the desktop app or a browser with Web Serial.
   - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses).
 - Tips:
   - Select 115200 baud when working with modern Arduino boards that default to that speed.
-  - Use the Last Line output for line-delimited protocols like those from many sensor boards.
+  - Use the Line output for line-delimited protocols like those from many sensor boards; Lines has every line that arrived since the last frame.
   - Send text commands through the Send input to control serial devices interactively.
 
 ### `websocket` (WebSocket)

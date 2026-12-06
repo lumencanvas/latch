@@ -463,7 +463,7 @@ Communicates with hardware over a serial port using the Web Serial API. Received
 
 **Tips:**
 - Select 115200 baud when working with modern Arduino boards that default to that speed.
-- Use the Last Line output for line-delimited protocols like those from many sensor boards.
+- Use the Line output for line-delimited protocols like those from many sensor boards; Lines has every line that arrived since the last frame.
 - Send text commands through the Send input to control serial devices interactively.
 
 **Works well with:** [JSON Parse](./data.md#json-parse), [Expression](./code.md#expression), [Monitor](./debug.md#monitor), [Console](./debug.md#console), [Trigger](./inputs.md#trigger)
