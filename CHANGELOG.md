@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Live2D arms stay in front of the character when your elbows come forward.** An upper arm
+  pointing at the camera, as at a desk, read as raised, so Natori flung both arms straight out
+  sideways at full stretch. It now draws his arms swung in front of him, the forearm folded in.
+  A hand raised above your shoulder shows a raised hand he's drawn with (on his right, a hand up
+  by his head; on his left, a hand held out), since his arm's joints can't lift it that far, and
+  it switches back once your hand is below your shoulder.
 - **Gestures go back to the idle.** Motion has a Gesture and a Play Gesture: the clip plays once
   over the one playing, blending in and back out over Crossfade, while that clip goes on under it.
   Speech Actions' Gesture and Play Gesture wire into them, so a character waves as it talks and

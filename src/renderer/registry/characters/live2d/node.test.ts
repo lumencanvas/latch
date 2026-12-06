@@ -190,6 +190,34 @@ describe('Live2D', () => {
     expect(new Map(lastDrive().values).get('ParamArmAR01')).toBeCloseTo(30) // mirrored: his right
   })
 
+  it('switches an arm drawing at once while it eases the joints', async () => {
+    h.state.info = {
+      ...INFO,
+      parameters: ['ParamArmAL01', 'ParamArmAL02', 'ParamArmAR01', 'ParamArmAR02'],
+    }
+    const pose = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }))
+    Object.assign(pose, { 11: { x: 0.6, y: 0.4 }, 13: { x: 0.6, y: 0.55 }, 15: { x: 0.6, y: 0.7 } })
+    await loaded()
+    await frame({ pose }, { smoothing: 0.9 })
+    // the hand goes up: his right shows its raised drawing now, not once its old one has eased away
+    // (Cubism's pose shows the first of a group above 0, and fades between them itself)
+    Object.assign(pose, { 13: { x: 0.75, y: 0.4 }, 15: { x: 0.75, y: 0.25 } })
+    await frame({ pose }, { smoothing: 0.9 })
+    const raised = new Map(lastDrive().values)
+    expect([raised.get('PartArmAR'), raised.get('PartArmBR')]).toEqual([0, 1])
+    // lowered to just over the shoulder, it stays raised (it wouldn't be raised there from below)
+    Object.assign(pose, { 15: { x: 0.75, y: 0.37 } })
+    await frame({ pose }, { smoothing: 0.9 })
+    expect(new Map(lastDrive().values).get('PartArmBR')).toBe(1)
+    // down again, out to the side: set A shows at once, its shoulder eased from where it is
+    Object.assign(pose, { 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } })
+    await frame({ pose }, { smoothing: 0.9 })
+    await frame({ pose }, { smoothing: 0.9 })
+    const down = new Map(lastDrive().values)
+    expect([down.get('PartArmAR'), down.get('PartArmBR')]).toEqual([1, 0])
+    expect(down.get('ParamArmAR01')).toBeLessThan(30)
+  })
+
   it('stops blinking by itself while the eyes are tracked, and takes Params after the face', async () => {
     await loaded()
     await frame(

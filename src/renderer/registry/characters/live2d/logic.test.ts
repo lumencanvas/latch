@@ -142,7 +142,8 @@ describe('arms from Pose', () => {
   const natori = new Set(['ParamArmAL01', 'ParamArmAL02', 'ParamArmAR01', 'ParamArmAR02'])
 
   it('reads the upper arm from hanging: out to the side, in front, and up', () => {
-    expect(left(body())).toEqual({ shoulder: 0, elbow: 0 })
+    expect(left(body())).toMatchObject({ shoulder: 0, elbow: 0 })
+    expect(left(body()).lift).toBeCloseTo(-2) // the hand two upper-arm lengths below the shoulder
     expect(left(body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } })).shoulder).toBeCloseTo(90)
     // the right arm reaching across the body (toward the image's right) is negative
     expect(armPose(body({ 14: { x: 0.5, y: 0.5 } }), 12, 14, 16, -1)!.shoulder).toBeLessThan(0)
@@ -152,15 +153,19 @@ describe('arms from Pose', () => {
     ).toBeGreaterThan(90)
   })
 
-  it('an upper arm pointing at the camera reads as raised, not by its jitter in the picture', () => {
+  it('an upper arm pointing at the camera reads as in front of the body, not by its jitter in the picture', () => {
     for (const dx of [-0.01, 0.01]) {
       const lms = body({
         11: { x: 0.6, y: 0.4, z: 0 },
         13: { x: 0.6 + dx, y: 0.41, z: -0.25 },
         15: { x: 0.6 + dx, y: 0.41, z: -0.5 },
       })
-      expect(left(lms).shoulder).toBeCloseTo(88, 0)
+      expect(left(lms).shoulder).toBeCloseTo(-88, 0)
+      // its forearm folds in, whichever way it jitters
+      expect(left({ ...lms, 15: { x: 0.6 - 4 * dx, y: 0.3, z: -0.3 } } as P[]).elbow).toBeLessThan(-45)
     }
+    // pointing away from the camera, it hangs
+    expect(left(body({ 11: { x: 0.6, y: 0.4, z: 0 }, 13: { x: 0.61, y: 0.45, z: 0.25 } })).shoulder).toBe(0)
   })
 
   it('reads the elbow signed: folded in toward the body, or bent out', () => {
@@ -184,6 +189,23 @@ describe('arms from Pose', () => {
     }
   })
 
+  it("draws Natori's arms in front of him, not flung out, when your elbows come forward", () => {
+    // At a desk, World Landmarks in metres: elbows forward and a little down, hands further forward.
+    const desk = body({
+      11: { x: 0.17, y: -0.45, z: 0 },
+      13: { x: 0.19, y: -0.36, z: -0.27 },
+      15: { x: 0.15, y: -0.33, z: -0.5 },
+      12: { x: -0.17, y: -0.45, z: 0 },
+      14: { x: -0.19, y: -0.36, z: -0.27 },
+      16: { x: -0.15, y: -0.33, z: -0.5 },
+    })
+    const arms = armParams(desk, true, natori)
+    expect(arms.ParamArmAL01).toBe(-30)
+    expect(arms.ParamArmAR01).toBe(-30)
+    expect(arms.ParamArmAL02).toBeLessThanOrEqual(0)
+    expect(arms.PartArmAL).toBe(1)
+  })
+
   it("draws Natori's arm at your arm's angle, as far as his drawing goes", () => {
     const at = (deg: number, over: Record<number, P> = {}) =>
       armParams(body({ 13: leftArm(deg), ...over }), false, natori)
@@ -200,13 +222,32 @@ describe('arms from Pose', () => {
     expect(armParams(body({ 15: { x: 0.45, y: 0.55 } }), false, natori).ParamArmAL02).toBeCloseTo(
       (-40 * 90) / 130
     )
-    // a wave: the arm out and the forearm up bends his out, to his furthest (10, 25°)
-    const wave = armParams(
-      body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.75, y: 0.25 } }),
+    // the arm out and down, the forearm out level, the hand below the shoulder: his bends out, to
+    // his furthest (10, 25°)
+    const out = armParams(
+      body({ 13: { x: 0.73, y: 0.475 }, 15: { x: 0.83, y: 0.475 } }),
       false,
       natori
     )
-    expect([wave.ParamArmAL01, wave.ParamArmAL02]).toEqual([30, 10])
+    expect([out.ParamArmAL01, out.ParamArmAL02]).toEqual([30, 10])
+  })
+
+  it('shows the raised hand he is drawn with while yours is up, and his arm again when it is down', () => {
+    const wave = body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.75, y: 0.25 } })
+    // mirrored, your left is his right: B raises his hand by his head
+    const right = armParams(wave, true, natori)
+    expect(right).toMatchObject({ PartArmBR: 1, PartArmAR: 0, PartArmER: 0, PartArmAL: 1 })
+    expect(right.ParamArmAR01).toBe(30) // set A follows, hidden, so it comes back where your arm is
+    // not mirrored, his left: D, a hand held out
+    expect(armParams(wave, false, natori)).toMatchObject({ PartArmDL: 1, PartArmAL: 0, PartArmCL: 0 })
+    // arms out level (the hand at the shoulder) aren't raised
+    const level = body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } })
+    expect(armParams(level, true, natori)).toMatchObject({ PartArmAR: 1, PartArmBR: 0, ParamArmAR01: 30 })
+    // a hand just over the shoulder: raised only if it already was, so it doesn't flicker at the line
+    const just = body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.75, y: 0.37 } })
+    expect(armParams(just, true, natori).PartArmBR).toBe(0)
+    expect(armParams(just, true, natori, new Map([['PartArmBR', 1]])).PartArmBR).toBe(1)
+    expect(armParams(level, true, natori, new Map([['PartArmBR', 1]])).PartArmBR).toBe(0)
   })
 
   it("moves Natori's arms, like a reflection when mirrored", () => {
