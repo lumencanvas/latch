@@ -87,7 +87,10 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   let energy = 0
   for (let i = 0; i < bassEnd; i++) {
-    const val = fftData[i] + 100 // Normalize from dB
+    // dB above -100. Anything quieter is no energy: squaring (dB + 100) made a fade-out's very low
+    // readings count as loud (spurious beats), and silence's -Infinity made the threshold Infinity
+    // for good, so no beat was found again until Stop.
+    const val = Math.max(0, fftData[i] + 100)
     energy += val * val
   }
   energy = Math.sqrt(energy / Math.max(1, bassEnd)) / 100
@@ -105,7 +108,10 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   if (isBeat) {
     state.lastBeatTime = now
 
-    // Track beat times for BPM calculation (keep last 10 beats)
+    // Track beat times for BPM calculation (keep last 10 beats). After a gap longer than any
+    // beat (2 s is 30 BPM) start afresh, or a pause in the music drags the tempo down.
+    const lastBeat = state.beatTimes[state.beatTimes.length - 1]
+    if (lastBeat !== undefined && now - lastBeat > 2000) state.beatTimes = []
     state.beatTimes.push(now)
     if (state.beatTimes.length > 10) {
       state.beatTimes.shift()
