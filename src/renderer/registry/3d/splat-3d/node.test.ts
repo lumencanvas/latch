@@ -154,6 +154,11 @@ describe('Gaussian Splat', () => {
     expect(h.made[0].options).toMatchObject({ url: 'https://x.test/b', fileType: 'ksplat' })
   })
 
+  it('an empty wired URL leaves the typed one', async () => {
+    await frame({ url: ' https://x.test/a.spz ', file: 'asset_1' }, { url: '' })
+    expect(h.made[0].options).toMatchObject({ url: 'https://x.test/a.spz' })
+  })
+
   it('reads a library file itself and names it, so Spark can tell a .splat', async () => {
     h.urls.set('asset_1', 'blob:local/1')
     h.names.set('asset_1', 'garden.splat')

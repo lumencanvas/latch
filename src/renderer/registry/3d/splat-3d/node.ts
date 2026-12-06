@@ -3,6 +3,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
+import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { assetStorage } from '@/services/database'
 import { isSampleId, sampleById } from '@/services/assets/samples'
@@ -227,8 +228,8 @@ const executor = (ctx: ExecutionContext) => {
     return out
   }
 
-  const wired = ctx.inputs.get('url')
-  const url = (typeof wired === 'string' && wired.trim()) || ctx.str('url', '').trim()
+  // An empty wired URL (a cleared Textbox) leaves the typed one.
+  const url = wiredOrTyped(ctx, 'url')
   const picked = ctx.controls.get('file')
   const file = !url && typeof picked === 'string' ? picked : ''
   const chosen = ctx.str('format', 'auto')
