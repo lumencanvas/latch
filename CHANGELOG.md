@@ -50,6 +50,10 @@
   every frame.
 - **Wavetable plays a drawn wave the right way up.** It played the drawing negated and
   backwards: the same tone at audio rates, but at LFO rates a ramp drawn rising fell.
+- **Bellows Beatbox plays your Custom Pattern when the wired one is empty** (a cleared Textbox);
+  Play did nothing.
+- **The Audio Classifier says why it isn't classifying**: a model that didn't load, or audio it
+  couldn't listen to, which it used to try again every frame.
 - For custom-node authors: the `pure` flag no longer does anything. It marked nodes the engine's
   change-driven mode could skip, and that mode, which never shipped, is gone. Files that set it
   still load.
