@@ -46,9 +46,21 @@ On "continue. make the decisions". Supersedes the late entry's two W6 questions.
   redo two local commits). A gate chain like `tsc | grep; lint && commit` doesn't stop on type
   errors: count them and test the count. `describe.each` names join with " > " for `-t`.
 
-Next: the MediaPipe six (mock `services/ai` the way the existing MediaPipe tests do) and the BLE
-three, then the under-half list, then TypeScript 7 + vue-tsc 3, then deleting dirty mode
-(decision 33).
+- **Later the same night: the last nine.** The MediaPipe six (one file,
+  `tests/unit/registry/mediapipe-nodes.test.ts`), BLE, BLE Device and Neosensory Buzz are tested.
+  Fixed with them: the MediaPipe nodes held a departed hand/face/body/objects/mask and gave it back
+  when turned off or the video dropped (36ff7d02, `clearCached` in `ai/shared.ts`); Gesture's
+  Gesture/Confidence ignored Min Confidence (now None under it); BLE sent a byte slice's whole
+  buffer, skipped 0, couldn't send numbers and retried a failing write every frame (7e427993;
+  decided: a number is one byte, a list of numbers a byte each, true/false 1/0, new tip); Buzz kept
+  a stale error after connecting (34072fb2). Coverage rerun: **0 nodes never run**, 531 files /
+  5,298 tests passed. 15 still run under half their code (same list as above).
+- **TypeScript 7 can't be used with vue-tsc yet:** 7.0.2's package exports only a version stub and
+  `unstable/*` (no JS language service), which vue-tsc 3.4 runs on. W6 takes TS 6.0.x (newest 6.0.3;
+  typescript-eslint allows `<6.1.0`) with vue-tsc 3.4. TS 6 defaults `types` to `[]`, so the
+  @types we rely on implicitly (web-bluetooth, w3c-web-hid, webxr: transitive today) must be listed.
+
+Next: delete dirty mode (decision 33), then TS 6 + vue-tsc 3, then the under-half list.
 
 ---
 
