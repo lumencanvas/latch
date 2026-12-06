@@ -6,6 +6,46 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-05, late night: W6 under-half nodes, Shader preset edits, Natori's arms measured (local `post-1.14.0`)
+
+On "continue", and mid-way his "make sure at some point that arm tracking and mapping of motion is
+correct for live2d".
+
+- **Under-half nodes tested** (the 15 from the coverage run, lowest first): **95b80652** Wavetable
+  (bug: the PeriodicWave got the DFT's imaginary part, the negative of the sine coefficient, so a
+  drawn wave played negated and backwards); **ae50ef30** Serial (bugs: each read was decoded on its
+  own, so a UTF-8 character split across reads became two U+FFFD, now one streaming decoder; a
+  failed write wasn't recorded, so it retried every frame with Error empty); **154a70f0** LUT FX and
+  **81fd846a** Tracking Overlay (no bugs). **34afaaa1** Shader (bugs, below). Left, in order:
+  Mouth Voice, Beatbox, Audio Analyzer, MediaPipe Audio, Granular, Workstation, Thermal Printer,
+  Instances 3D, BLE Characteristic, Muse EEG.
+- **34afaaa1 Shader**: which preset was loaded into Code lived in runtime state (`lastPreset`), which
+  Stop clears, so every Play reloaded the preset over the user's edits. Now `_presetLoaded` in the
+  node's data (written through `_controlUpdates`), version 2 with `migrate`: a saved node whose code
+  is its own (not the starting code, not another preset's untouched code) is marked loaded. Also: a
+  uniform added to a preset's code got no value (the preset's list was used, not the code's; now
+  the code's, with the preset's definitions for the ones it declares); failing code was compiled
+  every frame (now once per change, `st.failed`); each code change kept its material until Stop
+  (now the previous one is freed). `lastPreset`/`cachedUniforms` deleted from `visual/shared.ts`.
+- **e6228754 Natori's arms, measured joint by joint** (worktree dev server, Params into Live2D,
+  idle/breath/blink off, rendered to an overlay; no camera). Shoulder `ParamArmA*01` runs -30..30:
+  30 draws the arm 45° out from hanging (linear, ~1.35°/unit), -30 a ~15° swing in front. Elbow
+  `ParamArmA*02` runs -40..10 (Cubism clamps; 20 and 40 draw as 10): -40 folds the forearm ~130°
+  in (hand to chest; -20 ~56°), 10 bends it ~25° out. Both sides alike. The old mapping sent every
+  bend as the inward fold (a wave drew his hand on his belly), scaled the shoulder as if 30 were
+  horizontal (45° showed as 26°), and wrapped an arm overhead-and-in to "across the body".
+  Now `ArmJoint { id, outward: Reach, inward: Reach }` with the measured angles; `armPose` returns
+  signed degrees (positive away from the body); the elbow's side comes from the 2D cross product,
+  its size from the 3D angle; where the picture can't tell (upper arm within ~60° of the camera
+  axis, a forearm turning under 15° sideways), the arm reads as raised and the forearm as folded
+  in. MediaPipe's source confirms World Landmarks share the image's axes (x right, y down):
+  `world_landmark_projection_calculator.cc` applies the same rotation as the image landmarks'.
+  Checked in Chrome with synthetic World Landmarks, mirrored and not: wave, hand on hip, hand to
+  chest, overhead, forearm toward the camera. **A real camera is still his to try.**
+- **3414c53a** CHANGELOG: Shader, Serial, Wavetable; the Natori arms bullet extended.
+- Gates at each commit: tsc 0, lint clean, the touched suites green (docs regenerated where info
+  or version changed).
+
 ## 2026-12-05, night: W6 decisions, 31 untested nodes tested, 3 bugs fixed (local `post-1.14.0`)
 
 On "continue. make the decisions". Supersedes the late entry's two W6 questions.
