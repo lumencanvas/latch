@@ -6,11 +6,13 @@ const h = vi.hoisted(() => ({
   meters: [] as Array<{ disposed: boolean }>,
   bins: new Float32Array(256).fill(-100),
   level: -12 as number | number[],
+  rate: 48000,
 }))
 vi.mock('tone', async (orig) => {
   class FFT {
     smoothing = 0.8
     disposed = false
+    context = { sampleRate: h.rate }
     constructor(public size: number) {
       h.ffts.push(this)
     }
@@ -36,7 +38,7 @@ vi.mock('tone', async (orig) => {
   return { ...(await orig<typeof import('tone')>()), FFT, Meter }
 })
 
-import spec from './node'
+import spec, { migrate } from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const source = () => ({ connect: vi.fn(), disconnect: vi.fn(), dispose: vi.fn() })
@@ -50,6 +52,7 @@ beforeEach(() => {
   h.meters.length = 0
   h.bins = new Float32Array(256).fill(-100)
   h.level = -12
+  h.rate = 48000
   now = 0
   vi.spyOn(performance, 'now').mockImplementation(() => now)
 })
@@ -80,14 +83,40 @@ describe('audio-analyzer (Audio Analyzer)', () => {
     expect(b.connect).toHaveBeenCalledTimes(2)
   })
 
-  it('splits the spectrum into bass (first tenth), mid (to half) and high, 0–1 from −100 dB', async () => {
+  it('Wide splits the spectrum into bass (first tenth), mid (to half) and high, 0–1 from −100 dB', async () => {
+    const wide = { bands: 'wide' }
     h.bins.fill(-20, 0, 25)
-    let out = await frame(source())
+    let out = await frame(source(), wide)
     expect([out.get('bass'), out.get('mid'), out.get('high')]).toEqual([0.8, 0, 0])
     h.bins.fill(-100).fill(-50, 25, 128)
-    out = await frame(source())
+    out = await frame(source(), wide)
     expect([out.get('bass'), out.get('mid'), out.get('high')]).toEqual([0, 0.5, 0])
     expect((out.get('spectrum') as number[]).length).toBe(32)
+  })
+
+  it('Musical, the default, splits at 250 Hz and 4 kHz, up to 16 kHz, without the 0 Hz bin', async () => {
+    // 48 kHz, 256 bins: 93.75 Hz apart. Bass is bins 1–2, Mid 3–42, High 43–170.
+    const bands = async (controls: Record<string, unknown> = {}) => {
+      const out = await frame(source(), controls)
+      return [out.get('bass'), out.get('mid'), out.get('high')].map((v) => +(v as number).toFixed(3))
+    }
+    h.bins.fill(-20, 1, 3)
+    expect(await bands()).toEqual([0.8, 0, 0])
+    h.bins.fill(-100).fill(-20, 0, 1).fill(-50, 3, 43)
+    expect(await bands({ bands: 'music' })).toEqual([0, 0.5, 0])
+    h.bins.fill(-100).fill(-40, 43, 171).fill(-20, 171)
+    expect(await bands({ bands: 'anything else' })).toEqual([0, 0, 0.6])
+  })
+
+  it('Musical follows the sample rate', async () => {
+    h.rate = 44100 // 86 Hz apart: 258 Hz (bin 3) is Mid, 4 kHz falls between bins 46 and 47
+    h.bins.fill(-50, 3, 4)
+    let out = await frame(source())
+    expect([out.get('bass'), +(out.get('mid') as number).toFixed(4)]).toEqual([0, +(0.5 / 44).toFixed(4)])
+    resetNodeState()
+    h.bins.fill(-100).fill(-50, 46, 47)
+    out = await frame(source())
+    expect([out.get('mid'), out.get('high')]).toEqual([0.5 / 44, 0])
   })
 
   it('Smoothing reaches the FFT, edits included, short of 1', async () => {
@@ -111,6 +140,15 @@ describe('audio-analyzer (Audio Analyzer)', () => {
     now = 100
     const up = (await frame(a, { attack: 0.1, release: 1 })).get('level') as number
     expect(up).toBeCloseTo(-60 + 60 * (1 - Math.exp(-1)), 5)
+  })
+
+  it('a node saved before Bands keeps the wide split; new and current data are left alone', () => {
+    expect([spec.version, spec.migrate]).toEqual([2, migrate])
+    expect(migrate({ smoothing: 0.85 }, 1)).toEqual({ smoothing: 0.85, bands: 'wide' })
+    const current = { smoothing: 0.85 }
+    expect(migrate(current, 2)).toBe(current)
+    const chosen = { bands: 'music' }
+    expect(migrate(chosen, 1)).toBe(chosen)
   })
 
   it('on Stop frees its FFT and meter, and makes new ones after', async () => {

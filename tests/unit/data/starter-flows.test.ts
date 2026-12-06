@@ -232,3 +232,16 @@ describe('the guard itself', () => {
     expect(p.some((m) => m.includes('incompatible'))).toBe(true)
   })
 })
+
+describe('examples that read Audio Analyzer’s bands', () => {
+  it('keep the split they were tuned with (Wide), where Bass reached 2.4 kHz', () => {
+    const readers = flowSnippets.flatMap((s) =>
+      s.nodes
+        .filter((n) => n.type === 'audio-analyzer')
+        .filter((n) => s.edges.some((e) => e.source === n.id && ['bass', 'mid', 'high'].includes(String(e.sourceHandle))))
+        .map((n) => [s.name, n.data?.bands])
+    )
+    expect(readers.length).toBe(4)
+    expect(readers.filter(([, bands]) => bands !== 'wide')).toEqual([])
+  })
+})
