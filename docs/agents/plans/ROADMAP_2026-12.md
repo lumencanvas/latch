@@ -19,6 +19,11 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-06):** 1.15.0 shipped (318740e9, tag v1.15.0). On local `post-1.15.0`:
+> decisions 40–46 below, MediaPipe 1.3, character memory, gestures over the idle, and the Live2D
+> arms fix (elbows forward no longer fling Natori's arms out). Next: Character Chat's input
+> budget, then 5.11 Physics, 5.12 WebXR (HANDOFF 2026-12-06, later).
+>
 > **Status (2026-12-05, night):** 1.14.0 shipped (598a3eb9, tag v1.14.0) and was audited after
 > release (`AUDIT_2026-12-05_1.14.0-release.md`). On local `post-1.14.0`: Natori's arms fixed
 > (cc807a35), **5.9 Depth to 3D** (`depth-mesh-3d`, two examples) and **5.10 Gaussian Splat**
@@ -590,6 +595,13 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 37 | Kiosk mode (decision 9, same) | **Build it** with K1's watchdog: 1.13.0, after 1.12.0 ships the desktop updater (`plans/INSTALLATIONS_PLAN_2026-12.md`). |
 | 38 | Update notice reloading by itself (same) | **No.** A show or unsaved work would be cut off; it keeps its Reload button. Installations use the desktop kiosk. |
 | 39 | Desktop updates (decision 12, same) | Now that releases publish: macOS updates itself (update.electronjs.org); Windows and Linux get a notice with a download link. First in 1.12.0. |
+| 40 | Workstation's New Seed (2026-12-06, "make those other decisions for me") | Writes the next seed into Seed, so the flow keeps the song (1ffb6c66). |
+| 41 | Thermal Printer presses while busy (same) | One waits, the latest press's picture (3bebf039). |
+| 42 | Audio Analyzer's bands (same) | Musical split for new nodes; saved nodes and the four examples tuned to it keep Wide (2a6a34a8). |
+| 43 | MediaPipe (same) | Vision 1.3; the Audio Classifier stays on 1.1.1, since 1.2+ triples its download for speech features it doesn't use (22bb3f31). |
+| 44 | Character memory (same) | Off by default; per flow, node and card; Reset keeps, Forget and flow deletion delete; recall by meaning only while MiniLM is loaded, never downloaded for it; 2000 kept, least recently used dropped (fbe226a6). |
+| 45 | Gestures (same) | Layered in Motion over the playing clip with a blend back, not by switching Clip (ee9dd60b). |
+| 46 | Live2D arms (same, on his report) | Arms toward the camera draw in front; a raised hand shows the model's own raised drawing (Natori: B right, D left, the nearest he has) (1a238b34). |
 
 **Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped); Live2D (Cubism Core licence);
 whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);
