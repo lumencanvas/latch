@@ -1,0 +1,125 @@
+/** Audio Analyzer's executor against stand-in Tone FFT and Meter nodes (the maths is in node.test.ts). */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+const h = vi.hoisted(() => ({
+  ffts: [] as Array<{ size: number; smoothing: number; disposed: boolean }>,
+  meters: [] as Array<{ disposed: boolean }>,
+  bins: new Float32Array(256).fill(-100),
+  level: -12 as number | number[],
+}))
+vi.mock('tone', async (orig) => {
+  class FFT {
+    smoothing = 0.8
+    disposed = false
+    constructor(public size: number) {
+      h.ffts.push(this)
+    }
+    getValue() {
+      return h.bins
+    }
+    dispose() {
+      this.disposed = true
+    }
+  }
+  class Meter {
+    disposed = false
+    constructor() {
+      h.meters.push(this)
+    }
+    getValue() {
+      return h.level
+    }
+    dispose() {
+      this.disposed = true
+    }
+  }
+  return { ...(await orig<typeof import('tone')>()), FFT, Meter }
+})
+
+import spec from './node'
+import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+const source = () => ({ connect: vi.fn(), disconnect: vi.fn(), dispose: vi.fn() })
+const frame = (audio: unknown, controls: Record<string, unknown> = {}) =>
+  runNode(spec, { nodeId: 'an', inputs: audio ? { audio } : {}, controls })
+let now = 0
+
+beforeEach(() => {
+  resetNodeState()
+  h.ffts.length = 0
+  h.meters.length = 0
+  h.bins = new Float32Array(256).fill(-100)
+  h.level = -12
+  now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('audio-analyzer (Audio Analyzer)', () => {
+  it('reads silence with nothing wired', async () => {
+    const out = await frame(null)
+    expect([...out.entries()]).toEqual([
+      ['level', -Infinity],
+      ['bass', 0],
+      ['mid', 0],
+      ['high', 0],
+      ['spectrum', []],
+    ])
+    expect(h.ffts).toEqual([])
+  })
+
+  it('listens to its input once, and lets go of it for another', async () => {
+    const a = source()
+    await frame(a)
+    await frame(a)
+    expect(a.connect).toHaveBeenCalledTimes(2) // the FFT and the meter
+    expect([h.ffts.length, h.ffts[0].size, h.meters.length]).toEqual([1, 256, 1])
+    const b = source()
+    await frame(b)
+    expect(a.disconnect.mock.calls.map((c) => c[0])).toEqual([h.ffts[0], h.meters[0]])
+    expect(b.connect).toHaveBeenCalledTimes(2)
+  })
+
+  it('splits the spectrum into bass (first tenth), mid (to half) and high, 0–1 from −100 dB', async () => {
+    h.bins.fill(-20, 0, 25)
+    let out = await frame(source())
+    expect([out.get('bass'), out.get('mid'), out.get('high')]).toEqual([0.8, 0, 0])
+    h.bins.fill(-100).fill(-50, 25, 128)
+    out = await frame(source())
+    expect([out.get('bass'), out.get('mid'), out.get('high')]).toEqual([0, 0.5, 0])
+    expect((out.get('spectrum') as number[]).length).toBe(32)
+  })
+
+  it('Smoothing reaches the FFT, edits included, short of 1', async () => {
+    const a = source()
+    await frame(a, { smoothing: 0.6 })
+    expect(h.ffts[0].smoothing).toBe(0.6)
+    await frame(a, { smoothing: 1 })
+    expect(h.ffts[0].smoothing).toBe(0.99)
+    await frame(a, { smoothing: 'x' })
+    expect(h.ffts[0].smoothing).toBe(0.8)
+  })
+
+  it('Level is the meter’s dB, followed with Attack and Release', async () => {
+    const a = source()
+    expect((await frame(a)).get('level')).toBe(-12)
+    h.level = [-30, -40]
+    expect((await frame(a)).get('level')).toBe(-30)
+    h.level = -60
+    await frame(a, { attack: 0.1, release: 1 })
+    h.level = 0
+    now = 100
+    const up = (await frame(a, { attack: 0.1, release: 1 })).get('level') as number
+    expect(up).toBeCloseTo(-60 + 60 * (1 - Math.exp(-1)), 5)
+  })
+
+  it('on Stop frees its FFT and meter, and makes new ones after', async () => {
+    const a = source()
+    await frame(a)
+    resetNodeState()
+    expect([h.ffts[0].disposed, h.meters[0].disposed]).toEqual([true, true])
+    await frame(a)
+    expect(h.ffts.length).toBe(2)
+    expect(a.connect).toHaveBeenCalledTimes(4) // listening again
+  })
+})
