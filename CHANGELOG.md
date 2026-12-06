@@ -57,6 +57,10 @@
 - **Granular nodes on seven or more files load each once.** Past six, every node fetched and
   decoded its file again every frame. A file that failed to load is tried again on the next Play
   (it stayed failed until the app was reloaded), and an empty wired URL leaves the typed one.
+- **When the bellows sound engine can't start** (a page served without HTTPS has no AudioWorklet),
+  the bellows nodes stop trying again every frame; the next Play tries again. Workstation says why
+  it is silent, and an empty wired Seed or Style leaves the typed seed and the chosen style (it
+  played "latch" in lofi).
 - For custom-node authors: the `pure` flag no longer does anything. It marked nodes the engine's
   change-driven mode could skip, and that mode, which never shipped, is gone. Files that set it
   still load.
