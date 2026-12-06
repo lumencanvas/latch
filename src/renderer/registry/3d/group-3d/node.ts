@@ -3,6 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
 import { nodeObjects, groupState } from '../shared'
+import { isLive } from '../liveObjects'
 
 const definition: NodeDefinition = {
   id: 'group-3d',
@@ -82,15 +83,18 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     // something of their own: a separate shadow map.
     for (const clone of state.clones) {
       group.remove(clone)
+      if (isLive(clone)) continue // the object itself, not a copy: its node owns it
       clone.traverse((o) => {
         if (o instanceof THREE.Light) o.dispose()
       })
     }
 
-    // Create new clones with shared geometry
+    // Create new clones with shared geometry. A live object (a splat, a depth mesh: its contents
+    // change after it is output) is held as it is, since a copy would keep its first contents, or
+    // none. Anything else is copied, so one object can go into several groups.
     state.clones = []
     for (const obj of inputObjects) {
-      const clone = obj.clone()
+      const clone = isLive(obj) ? obj : obj.clone()
       group.add(clone)
       state.clones.push(clone)
     }
@@ -103,7 +107,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   for (let i = 0; i < state.clones.length; i++) {
     const src = inputObjects[i]
     const clone = state.clones[i]
-    if (!src || !clone) continue
+    if (!src || !clone || clone === src) continue
     clone.position.copy(src.position)
     clone.quaternion.copy(src.quaternion)
     clone.scale.copy(src.scale)

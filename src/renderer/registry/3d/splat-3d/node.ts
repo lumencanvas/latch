@@ -4,6 +4,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { wiredOrTyped } from '@/engine/wiredOrTyped'
+import { markLive } from '../liveObjects'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { assetStorage } from '@/services/database'
 import { isSampleId, sampleById } from '@/services/assets/samples'
@@ -54,7 +55,8 @@ export const splatStates = defineNodeState<SplatState>({
 })
 
 function create(): SplatState {
-  const group = new THREE.Group()
+  // Live: its splats arrive after it is first output, so Group 3D holds it, not a copy.
+  const group = markLive(new THREE.Group())
   group.name = 'gaussian-splat'
   return {
     group,

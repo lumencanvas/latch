@@ -6,6 +6,7 @@ import { defineNodeState } from '@/engine/nodeState'
 import { downloadBlob } from '@/utils/download'
 import type { Cloud, Mesh } from '@hackbuild/depth-mesh'
 import { convertToThreeTexture } from '../shared'
+import { markLive } from '../liveObjects'
 import { depthMeshCore } from './core'
 import {
   cloudFrame,
@@ -128,7 +129,8 @@ function create(): DepthMeshState {
   )
   relief.castShadow = true
   relief.receiveShadow = true
-  const group = new THREE.Group()
+  // Live: rebuilt as the depth map moves, so Group 3D holds it, not a copy.
+  const group = markLive(new THREE.Group())
   group.add(points)
   return {
     group,

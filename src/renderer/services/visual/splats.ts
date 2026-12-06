@@ -6,8 +6,8 @@
  * Spark draws every splat in a scene through one `SparkRenderer`, a mesh that must be in that
  * scene and made with the WebGLRenderer that draws it. A splat object carries a hook (an empty
  * mesh, so three calls its `onBeforeRender`) that adds one to whichever scene it is drawn in:
- * Scene 3D, Group 3D and Render 3D need to know nothing about splats, and two splat nodes in one
- * scene share one. The first frame draws nothing; the next draws the splats.
+ * Scene 3D, Group 3D and Render 3D need to know nothing about splats (the node marks its group
+ * live, so Group 3D holds it rather than a copy), and two splat nodes in one scene share one. The first frame draws nothing; the next draws the splats.
  * `releaseSparkRenderers` takes them out again once a scene has no splats left.
  */
 import * as THREE from 'three'

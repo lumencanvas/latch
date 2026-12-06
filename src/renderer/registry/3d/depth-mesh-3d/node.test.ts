@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import * as THREE from 'three'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { runNodeAction } from '@/engine/nodeActions'
+import { isLive } from '../liveObjects'
 import { cloudFrame, cloudUvs, pointColors, readDepth, reliefUvs, sizeText } from './build'
 
 const downloads = vi.hoisted(() => [] as Array<{ blob: Blob; name: string }>)
@@ -100,6 +101,7 @@ describe('Depth to 3D', () => {
   it('says what to wire until it has a depth map', async () => {
     const out = await frame({})
     expect(out.get('object')).toBeInstanceOf(THREE.Group)
+    expect(isLive(out.get('object') as THREE.Group)).toBe(true) // Group 3D holds it, not a copy
     expect(out.get('count')).toBe(0)
     expect(out.get('status')).toMatch(/Depth Estimation's Depth Data/)
   })

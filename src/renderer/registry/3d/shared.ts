@@ -12,6 +12,7 @@ import { defineLifecycle } from '@/engine/nodeState'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { getThreeRenderer, peekThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { isLive } from './liveObjects'
 
 // Store for managing 3D objects per node
 export const nodeObjects = new Map<string, THREE.Object3D>()
@@ -357,8 +358,13 @@ export function dispose3DNode(nodeId: string): void {
   primitiveGeoKeys.delete(nodeId)
   disposeSceneNodeState(nodeId)
   gltfLoadState.delete(nodeId)
-  // Light clones held by a group own their own shadow maps
+  // Light clones held by a group own their own shadow maps. A live object it held is its own
+  // node's: it only leaves the group.
   for (const clone of groupState.get(nodeId)?.clones ?? []) {
+    if (isLive(clone)) {
+      if (obj && clone.parent === obj) obj.remove(clone)
+      continue
+    }
     clone.traverse((o) => {
       if (o instanceof THREE.Light) o.dispose()
     })

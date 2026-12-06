@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import * as THREE from 'three'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+import { isLive } from '../liveObjects'
 
 const h = vi.hoisted(() => ({
   lib: null as unknown,
@@ -94,6 +95,7 @@ describe('Gaussian Splat', () => {
   it('says what to give it, and outputs one group either way', async () => {
     const out = await frame()
     expect(out.get('object')).toBeInstanceOf(THREE.Group)
+    expect(isLive(out.get('object') as THREE.Group)).toBe(true) // Group 3D holds it, not a copy
     expect(out.get('count')).toBe(0)
     expect(out.get('status')).toMatch(/Paste a URL or pick a file/)
     expect(h.made).toHaveLength(0)
