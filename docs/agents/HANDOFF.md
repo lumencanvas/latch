@@ -6,6 +6,43 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-06, night: post-1.15.0 audited and fixed; Character Chat's budget; 5.11 Physics (local `post-1.15.0`)
+
+On "audit then continue working on remaining work and plan stuff". All on local `post-1.15.0`
+(worktree `wt-116`), not pushed; each fix has a test that fails without it, mutation-checked.
+
+- **Audit** (`AUDIT_2026-12-06_post-1.15.0.md`): one cold reviewer on 318740e9..94567375, six
+  findings, all fixed:
+  - **07f3b599** (High + Medium + Low): character memories now keep to the page's storage scope
+    (`latch:` or `latch-play-<hash>:`), so a flow played from a link can't reach your library's
+    memories by reusing its ids; the player prunes them with its database. One open copy per
+    memory per page, shared by every node (two subflow instances overwrote each other's ids), and
+    a Web Lock keeps it to one tab ("Remember is paused" in the other). The embedder stops when
+    MiniLM is unloaded (it was loading it); recall waits at most 4 s.
+  - **cb2fe113**: Audio Analyzer presets saved before Bands recalled Musical. Bands' default is
+    Wide again and new nodes start Musical through `initialData` (decision 48).
+  - **64b65206**: a waiting Thermal Printer print no longer prints on a newly chosen printer.
+  - **7476c21c**: MediaPipe says it needs WebAssembly SIMD before the 15 MB download (decision 49).
+- **4531479c Character Chat's input budget** (last entry's Next): on this GPU the card and Max
+  Tokens are counted against the model's context (4,096; TinyLlama 2,048, checked against WebLLM's
+  installed config by a test); a refusal halves what was sent, then tries your last message
+  alone, then says the card is too long. Chrome's and llama-server's wordings count as too long.
+- **c5270c6b 5.11 Physics** (`plans/PHYSICS_5.11_2026-12-06.md`): Physics World and Physics Body
+  on Rapier 0.21 (`@dimforge/rapier3d-compat`, inlined wasm, lazy chunk 4.3 MB / 1.7 MB gzipped,
+  licence picked up). New `physics` port type, World → Body. 25 tests run real Rapier in Node.
+  Checked in Chrome on the Drop and Bounce example: lands, rests, Stop and Play start it over, no
+  console errors. Things found while building, now in the node: a ball rolls for ever on a flat
+  floor (Spin Drag, default 0.05); Rapier stops a fast ball at fixed walls without CCD but not at a
+  thin moving body (Fast); a new mass applies after the next step; an animated model's moving
+  parts must not rebuild its body.
+- Full suite at c5270c6b: 546 files, 5,509 tests; tsc 0; lint clean.
+
+**Open for the maintainer:** ship 1.15.1 (the arms fix alone) or 1.16.0 (everything above, after a
+cold review of c5270c6b)? Real-camera check of the Live2D arms. 1.16.0 is what I'd do.
+**Next:** 5.12 WebXR, planned in `plans/WEBXR_5.12_2026-12-06.md`: XR draws from its own
+synchronous loop (the engine's frames are async), Enter VR/AR on Render 3D, an XR Input node,
+verified with IWER in Chrome; a headset check is his.
+
 ## 2026-12-06, later: 1.15.0 shipped; MediaPipe 1.3, character memory, gestures, Live2D arms (local `post-1.15.0`)
 
 On "publish, then continue. make those other decisions for me", then his "live2d arms are super
