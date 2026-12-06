@@ -44,6 +44,9 @@ describe('runtime pins', () => {
     expect(MEDIAPIPE_AUDIO_VERSION).toBe(version(nm('@mediapipe/tasks-audio')))
     expectPinsMatch(MEDIAPIPE_VISION, nm('@mediapipe/tasks-vision/wasm'))
     expectPinsMatch(MEDIAPIPE_AUDIO, nm('@mediapipe/tasks-audio/wasm'))
+    // The SIMD build is the one loaded (1.3 ships no other), so only it is pinned.
+    expect(Object.keys(MEDIAPIPE_VISION.files).sort()).toEqual(['vision_wasm_internal.js', 'vision_wasm_internal.wasm'])
+    expect(Object.keys(MEDIAPIPE_AUDIO.files).sort()).toEqual(['audio_wasm_internal.js', 'audio_wasm_internal.wasm'])
   })
 
   it('ONNX Runtime: the build transformers.js runs on, every backend it can pick', () => {

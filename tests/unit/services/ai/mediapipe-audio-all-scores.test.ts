@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ options: null as null | Record<string, unknown> }))
 vi.mock('@mediapipe/tasks-audio', () => ({
-  FilesetResolver: { isSimdSupported: async () => true },
+  FilesetResolver: {},
   AudioClassifier: {
     createFromOptions: async (_fileset: unknown, options: Record<string, unknown>) => {
       h.options = options

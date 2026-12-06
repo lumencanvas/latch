@@ -333,10 +333,10 @@ export { MEDIAPIPE_VISION_VERSION, MEDIAPIPE_AUDIO_VERSION }
 /**
  * A MediaPipe fileset whose loader script and WASM are the pinned files, checked before either
  * runs and handed to MediaPipe as blob: URLs (it loads the script with a <script> tag and the WASM
- * by URL). The SIMD build where the browser has SIMD, as MediaPipe itself would pick.
+ * by URL). The SIMD build: MediaPipe 1.3 ships no other.
  */
-async function pinnedFileset(rt: RuntimeFiles, prefix: 'vision' | 'audio', simd: boolean): Promise<{ wasmLoaderPath: string; wasmBinaryPath: string }> {
-  const stem = `${prefix}_wasm${simd ? '' : '_nosimd'}_internal`
+async function pinnedFileset(rt: RuntimeFiles, prefix: 'vision' | 'audio'): Promise<{ wasmLoaderPath: string; wasmBinaryPath: string }> {
+  const stem = `${prefix}_wasm_internal`
   const opts = { cache: rt.cache, what: rt.what }
   const [wasmLoaderPath, wasmBinaryPath] = await Promise.all([
     pinnedBlobUrl(pinOf(rt, `${stem}.js`), opts),
@@ -400,15 +400,13 @@ class MediaPipeServiceImpl {
   private async ensureFileset(): Promise<void> {
     if (this.filesetResolver) return
 
-    const { FilesetResolver } = await import('@mediapipe/tasks-vision')
-    this.filesetResolver = await pinnedFileset(MEDIAPIPE_VISION, 'vision', await FilesetResolver.isSimdSupported())
+    this.filesetResolver = await pinnedFileset(MEDIAPIPE_VISION, 'vision')
   }
 
   private async ensureAudioFileset(): Promise<void> {
     if (this.audioFilesetResolver) return
 
-    const { FilesetResolver } = await import('@mediapipe/tasks-audio')
-    this.audioFilesetResolver = await pinnedFileset(MEDIAPIPE_AUDIO, 'audio', await FilesetResolver.isSimdSupported())
+    this.audioFilesetResolver = await pinnedFileset(MEDIAPIPE_AUDIO, 'audio')
   }
 
   async loadHandLandmarker(): Promise<void> {

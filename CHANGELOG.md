@@ -13,6 +13,10 @@
 - **Thermal Printer prints a press that comes while it's busy.** A wired Print pressed while the
   printer was connecting or printing was dropped; now it prints next, the picture from the press.
   Pressed again before then, the latest press is the one it prints, so a double press prints once.
+- **MediaPipe 1.3** runs hand, face, pose, gesture, object and segmentation tracking (it was
+  0.10). Its runtime is a 15 MB download the first time, up from 11 MB. The Audio Classifier moves
+  to MediaPipe 1.1, not 1.3: from 1.2 the audio runtime carries speech recognition and synthesis,
+  three times the download, for nothing the classifier uses.
 
 ## 1.15.0: depth as 3D, Gaussian splats, and fixes from testing every node
 

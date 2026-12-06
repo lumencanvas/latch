@@ -36,20 +36,21 @@ export function pinOfUrl(rt: RuntimeFiles, url: string): Pin {
 
 /**
  * MediaPipe Tasks WASM, the same release as the bundled `@mediapipe/tasks-*` JS (they must match).
- * The SIMD pair and the pair for browsers without SIMD; the ES-module builds aren't used.
+ * The SIMD build only: every browser LATCH runs in has WebAssembly SIMD, and 1.3 ships no other
+ * (the ES-module builds aren't used). Audio stays on 1.1: 1.2 brought speech recognition and
+ * synthesis into the one audio runtime, 6.7 MB to 22 MB (2 MB to 7 MB compressed), and the Audio
+ * Classifier uses none of it.
  */
-export const MEDIAPIPE_VISION_VERSION = '0.10.35'
-export const MEDIAPIPE_AUDIO_VERSION = '0.10.35'
+export const MEDIAPIPE_VISION_VERSION = '1.3.0'
+export const MEDIAPIPE_AUDIO_VERSION = '1.1.1'
 
 export const MEDIAPIPE_VISION: RuntimeFiles = {
   what: "MediaPipe's vision runtime",
   base: `${JSD}/@mediapipe/tasks-vision@${MEDIAPIPE_VISION_VERSION}/wasm/`,
   cache: `latch-mediapipe-vision-${MEDIAPIPE_VISION_VERSION}`,
   files: {
-    'vision_wasm_internal.js': { size: 322044, sha256: '5/2YWOjo8iHZuW7dwR+OB38mPgt7vXnTy+iCsTQnT4w=' },
-    'vision_wasm_internal.wasm': { size: 11153617, sha256: 'alxkWEwqthx2O24gSvvbx84cr39SFhhzIryo35T2Rrw=' },
-    'vision_wasm_nosimd_internal.js': { size: 321847, sha256: 'Q40f6P9/TZRgJbwhHCkVQ8A32KN4XtTu5g8fUhsjYpY=' },
-    'vision_wasm_nosimd_internal.wasm': { size: 10481398, sha256: 'ijCS00x50/V+a6hZIQXoqQ9rB8J4kf/s0UzKQov9PjE=' },
+    'vision_wasm_internal.js': { size: 336957, sha256: 'Y8zaYmeOE9UHDWOOBnQGcXwpmm5yk2l518bvxK6cJy0=' },
+    'vision_wasm_internal.wasm': { size: 14936533, sha256: 'wXw4W/wAAIUtrPNQ+SwZoOS8NTwuF9lqhmJZvJ9o/o4=' },
   },
 }
 
@@ -58,10 +59,8 @@ export const MEDIAPIPE_AUDIO: RuntimeFiles = {
   base: `${JSD}/@mediapipe/tasks-audio@${MEDIAPIPE_AUDIO_VERSION}/wasm/`,
   cache: `latch-mediapipe-audio-${MEDIAPIPE_AUDIO_VERSION}`,
   files: {
-    'audio_wasm_internal.js': { size: 251982, sha256: 'p2kukbPq5LCbXFkZahR9op/F6gHOxK5S/MKAKPU9Ssw=' },
-    'audio_wasm_internal.wasm': { size: 6347372, sha256: 'ynWXxwbPI2prrxyRxmm4N46IlMPcxpwGvkuplSiacTo=' },
-    'audio_wasm_nosimd_internal.js': { size: 251785, sha256: 'fM0HRih6+EvPNwu8Q2p7mu82CCSMLvD/4tuVcHYP5rA=' },
-    'audio_wasm_nosimd_internal.wasm': { size: 6200812, sha256: 'tt3K8MKGI5uBCYLJ2ZL+vKs41SkwS3+rUk3dxqOOPJI=' },
+    'audio_wasm_internal.js': { size: 256897, sha256: 'JqAyEL5hPTCuG97Ng6tEPvPoq9Howuh1Vq+YP1ogURY=' },
+    'audio_wasm_internal.wasm': { size: 6707047, sha256: 'b5KHNIMgyqnXNtNEkUI1EDyeoM/jp0IJTOdqRcT9+HA=' },
   },
 }
 
