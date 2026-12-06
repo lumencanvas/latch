@@ -6,10 +6,10 @@ import { createExecutionContext } from '@/engine/context'
 import { press } from '@/engine/nodePresses'
 import { disposeChat } from '@/services/ai/chatRuns'
 import { resetNodeState } from '../../../../../tests/helpers/testNode'
-import spec, { characterLib, tooLong } from './node'
+import spec, { characterLib, tooLong, MEMORY_BUSY } from './node'
 import { webLLMService } from '@/services/ai/WebLLMService'
 import { __setFlowsForTest } from '@/services/flowOfNode'
-import { __useTestSinks, closeMemory, memoryCount, memoryName, openMemory } from '@/services/ai/characterMemory'
+import { __useTestSinks, closeMemory, forgetMemory, memoryCount, memoryName, openMemory } from '@/services/ai/characterMemory'
 import { cleanReply, historyRoom, systemPrompt, turnsToSend, DEFAULT_MAIN, HISTORY_CHARS, type CardText } from './logic'
 
 /**
@@ -504,6 +504,42 @@ describe('Character Chat: Remember', () => {
     await flush()
     expect(await remembered()).toBe(0)
     expect(sent(0)[0].content).not.toMatch(/\[memory\]/)
+  })
+
+  it('opens its memory again when another node forgot it, and keeps what is said next', async () => {
+    const { h } = endpoint(['Biscuit is a great name!', 'Noted.'])
+    await loaded(h, on)
+    await say(h, DOG)
+    await forgetMemory(memoryName('f1', id, 'Boxy')) // another instance of its subflow pressed Forget
+    await say(h, 'My cat is called Pepper and she sleeps all day')
+    await flush()
+    expect(await remembered()).toBe(1) // the cat, in the memory opened again
+  })
+
+  it("says Remember is paused while another tab has this character's memory, and talks on", async () => {
+    let elsewhere = true
+    const locks = { request: async (n: string, _o: unknown, cb: (lock: { name: string } | null) => unknown) => cb(elsewhere ? null : { name: n }) }
+    Object.defineProperty(navigator, 'locks', { value: locks, configurable: true })
+    try {
+      const { h } = endpoint(['Hello!', 'Lovely.'])
+      let out = await loaded(h, on)
+      for (let i = 0; i < 5; i++) {
+        await flush()
+        out = run({}, on, h)
+      }
+      expect(out.get('_error')).toBe(MEMORY_BUSY)
+      out = await say(h, DOG)
+      expect(out.get('reply')).toBe('Hello!')
+      expect(out.get('_error')).toBe(MEMORY_BUSY) // tried again on Send: still open there
+      expect(await remembered()).toBe(0)
+      elsewhere = false // closed there: the next Send has it
+      out = await say(h, 'My cat is called Pepper and she sleeps all day')
+      await flush()
+      expect(out.get('_error')).toBeNull()
+      expect(await remembered()).toBe(1)
+    } finally {
+      Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true })
+    }
   })
 
   it('Forget deletes what it remembers', async () => {

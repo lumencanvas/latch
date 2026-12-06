@@ -11,7 +11,9 @@ import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, ENGINE_CONTROL, ENDPOINT_CONTROL, webllmContextTokens } from '../../ai/llm/node'
 import { cleanReply, historyRoom, loreScanText, systemPrompt, turnsToSend, HISTORY_CHARS, LORE_CHARS, LORE_DEPTH, type CardText, type Turn } from './logic'
 import { placeOfNode } from '@/services/flowOfNode'
-import { closeMemory, forgetMemory, keepExchange, meaningReady, memoryName, openMemory, recallFor, type MemoryHandle } from '@/services/ai/characterMemory'
+import {
+  closeMemory, forgetMemory, keepExchange, meaningReady, memoryAlive, memoryBusy, memoryName, openMemory, recallFor, reopenMemory, type MemoryHandle,
+} from '@/services/ai/characterMemory'
 import type { CharacterBook, CharacterCore } from '@hackbuild/character'
 
 /**
@@ -86,6 +88,9 @@ interface ChatNodeState {
 
 /** The largest card file read (a PNG card with its picture is usually well under 5 MB). */
 export const MAX_CARD_BYTES = 20 * 1024 * 1024
+/** Shown while Remember can't keep or recall, because another tab has this character's memory open. */
+export const MEMORY_BUSY = "Remember is paused: this character's memory is open in another tab. Close it there, then send again."
+
 /** Times a too-long request is sent again with half the history sent, before only the last message goes. */
 const MAX_SHORTEN = 3
 
@@ -295,7 +300,7 @@ const definition: NodeDefinition = {
       'Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.',
       'Long conversations send the newest turns that fit; the greeting and the card are always sent. On this GPU a model holds 4,096 tokens (TinyLlama 2,048) for the card, the conversation and the reply together, so a long card or a high Max Tokens leaves less of the conversation.',
       "Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.",
-      'What it remembers is kept per node and per card, only in this browser, and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint.',
+      'What it remembers is kept per node and per card, only in this browser (a flow played from a link keeps its own), and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint. One tab at a time has it: in a second tab on the same flow, Remember pauses until the first lets go.',
     ],
     pairsWith: ['speech-actions', 'text-to-speech', 'speech-recognition', 'avatar', 'llm'],
   },
@@ -339,7 +344,8 @@ const executor = (ctx: ExecutionContext) => {
   }
   const wantMemory = ctx.controls.get('remember') === true && memName ? memName : ''
   const meaning = Boolean(wantMemory) && meaningReady()
-  if (st.memory && (st.memory.name !== wantMemory || st.memory.meaning !== meaning)) {
+  // Closed under it (another node's Forget, or a node opening it by meaning): opened again.
+  if (st.memory && (!memoryAlive(st.memory) || st.memory.name !== wantMemory || st.memory.meaning !== meaning)) {
     closeMemory(st.memory)
     st.memory = null
   }
@@ -460,6 +466,7 @@ const executor = (ctx: ExecutionContext) => {
       st.shortened = 0
       st.runError = ''
       st.said = message
+      if (st.memory && memoryBusy(st.memory)) st.memory = reopenMemory(st.memory) // free now?
       if (st.memory) {
         // What it remembers goes under the message, and the request goes once it's found.
         const cur = st
@@ -503,7 +510,7 @@ const executor = (ctx: ExecutionContext) => {
     ['done', done ? TRIGGER : 0],
     ['history', st.shown],
     ['recalled', st.recalled],
-    ['_error', st.error || st.runError || null],
+    ['_error', st.error || st.runError || (st.memory && memoryBusy(st.memory) ? MEMORY_BUSY : null)],
   ])
 }
 

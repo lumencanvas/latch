@@ -24,7 +24,9 @@
   up to three that fit come back to the character with your message. It recalls by words, and by
   meaning too while all-MiniLM-L6-v2 is loaded in the AI Model Manager. Off by default. Memories
   are kept per node and per card; Forget deletes them, and so does deleting the flow. Recalled
-  shows what came back for the last message.
+  shows what came back for the last message. A flow played from a link keeps its own memories,
+  apart from your library's; one tab at a time has a memory, and a second tab on the same flow
+  says Remember is paused there.
 - **Audio Analyzer's Bass is the bass.** It was the bottom tenth of the spectrum, up to about
   2.4 kHz, so a voice or a guitar moved it as much as a kick. A new Bands setting splits
   musically: Bass under 250 Hz (the kick and the bass line), Mid to 4 kHz (voices, chords), High

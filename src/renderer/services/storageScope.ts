@@ -11,6 +11,12 @@ import { isPlayerPage } from '@/player/route'
 
 export const LIBRARY_DATABASE = 'latch'
 export const PLAYER_DATABASE_PREFIX = 'latch-play-'
+/**
+ * What @hackbuild/memory names a character memory's database: this, then the memory's name, which
+ * starts with the database name above (`latch:` or `latch-play-<hash>:`), so a played flow's
+ * memories are its own and go when the player prunes its database.
+ */
+export const MEMORY_DATABASE_PREFIX = 'hackbuild-memory:'
 
 let name: string | null = isPlayerPage() ? null : LIBRARY_DATABASE
 

@@ -1,10 +1,10 @@
 /**
  * Each flow played keeps its own database (decision 8″); without pruning, every link ever opened
  * would leave one behind, sharing the site's storage quota with the viewer's library. The player
- * keeps the most recent few and deletes older ones when it starts. Only `latch-play-` databases are
- * ever touched.
+ * keeps the most recent few and deletes older ones when it starts, with the character memories kept
+ * under their names. Only `latch-play-` databases and those memories are ever touched.
  */
-import { PLAYER_DATABASE_PREFIX } from '@/services/storageScope'
+import { MEMORY_DATABASE_PREFIX, PLAYER_DATABASE_PREFIX } from '@/services/storageScope'
 
 export const RECENT_KEY = 'latch-play-recent'
 export const KEEP_PLAYED = 12
@@ -34,6 +34,12 @@ export async function prunePlayerStorage(current: string, idb: IDBLike = indexed
     /* not listable here: prune what the list knows */
   }
   const drop = all.filter((n) => n.startsWith(PLAYER_DATABASE_PREFIX) && !keep.has(n))
-  for (const name of drop) idb.deleteDatabase(name)
-  return drop
+  // A played flow's character memories are named from its database (characterMemory.memoryName).
+  const memories = all.filter(
+    (n) =>
+      n.startsWith(MEMORY_DATABASE_PREFIX + PLAYER_DATABASE_PREFIX) &&
+      !keep.has(n.slice(MEMORY_DATABASE_PREFIX.length).split(':')[0])
+  )
+  for (const name of [...drop, ...memories]) idb.deleteDatabase(name)
+  return [...drop, ...memories]
 }

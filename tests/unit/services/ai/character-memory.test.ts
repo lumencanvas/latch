@@ -6,8 +6,10 @@ vi.mock('@/services/ai/AIInference', () => ({
 }))
 
 import {
-  __useTestSinks, closeMemory, forgetFlowMemories, forgetMemory, keepExchange, meaningReady, memoryCount, memoryName, openMemory, recallFor,
+  __useTestSinks, closeMemory, forgetFlowMemories, forgetMemory, keepExchange, meaningReady, memoryAlive, memoryBusy, memoryCount, memoryName, openMemory,
+  recallFor, reopenMemory,
 } from '@/services/ai/characterMemory'
+import { __setDatabaseNameForTest } from '@/services/storageScope'
 
 /**
  * Character memory on the real @hackbuild/memory wasm core, kept in plain sinks that outlive a
@@ -95,6 +97,130 @@ describe('character memory', () => {
     expect(features).toHaveBeenCalled()
     expect(features.mock.calls.every((c) => (c as unknown[])[1] === 'Xenova/all-MiniLM-L6-v2')).toBe(true)
     closeMemory(meaning)
+  })
+
+  it("a flow played from a link keeps its own memories, apart from your library's", async () => {
+    const lib = openMemory(NAME, false)
+    await keepExchange(lib, 'my secret plan is to paint the barn red', 'Your secret is safe.')
+    closeMemory(lib)
+    try {
+      __setDatabaseNameForTest(`latch-play-${'a'.repeat(32)}`)
+      const played = memoryName('flowA', 'node1', 'Boxy') // the same flow, node and card
+      expect(played).toBe(`latch-play-${'a'.repeat(32)}:flowA:node1:Boxy`)
+      const h = openMemory(played, false)
+      expect(await memoryCount(h)).toBe(0)
+      expect((await recallFor(h, 'what is my secret plan?', { inView: [] })).lines).toEqual([])
+      closeMemory(h)
+      __setDatabaseNameForTest(null) // the player before it has scoped its storage
+      expect(memoryName('flowA', 'node1', 'Boxy')).toBe('')
+    } finally {
+      __setDatabaseNameForTest('latch')
+    }
+  })
+
+  it('two nodes on one memory (two instances of a subflow) keep both their exchanges', async () => {
+    const a = openMemory(NAME, false)
+    const b = openMemory(NAME, false)
+    await keepExchange(a, 'my dog is called Biscuit and loves the beach', 'A lovely dog.')
+    await keepExchange(b, 'my cat is called Pepper and sleeps all day', 'A sleepy cat.')
+    closeMemory(a)
+    expect(memoryAlive(b)).toBe(true) // still open for the other
+    expect(await memoryCount(b)).toBe(2)
+    const r = await recallFor(b, 'what is my dog called?', { inView: [] })
+    expect(r.lines.join(' ')).toContain('Biscuit')
+    closeMemory(b)
+    const c = openMemory(NAME, false)
+    expect(await memoryCount(c)).toBe(2)
+    closeMemory(c)
+  })
+
+  it('Forget from one node closes it for the others, which open it again empty', async () => {
+    const a = openMemory(NAME, false)
+    const b = openMemory(NAME, false)
+    await keepExchange(a, 'we sailed to the island on Sunday', 'What an adventure.')
+    await forgetMemory(NAME, a)
+    expect(memoryAlive(b)).toBe(false)
+    await keepExchange(b, 'this goes nowhere, it was closed', 'Dropped.')
+    closeMemory(b)
+    const c = openMemory(NAME, false)
+    expect(await memoryCount(c)).toBe(0)
+    closeMemory(c)
+  })
+
+  it('another tab holding the memory: this one keeps and recalls nothing, and tries again when asked', async () => {
+    const held = new Set<string>()
+    const requests: string[] = []
+    const locks = {
+      request: async (name: string, _o: unknown, cb: (lock: object | null) => unknown) => {
+        requests.push(name)
+        if (held.has(name)) return cb(null)
+        held.add(name)
+        try {
+          return await cb({ name })
+        } finally {
+          held.delete(name)
+        }
+      },
+    }
+    Object.defineProperty(navigator, 'locks', { value: locks, configurable: true })
+    try {
+      held.add(`latch-memory:${NAME}`) // the other tab
+      const h = openMemory(NAME, false)
+      await keepExchange(h, 'the other tab has this memory open', 'Nothing kept here.')
+      expect(memoryBusy(h)).toBe(true)
+      expect(await memoryCount(h)).toBe(0)
+      held.delete(`latch-memory:${NAME}`) // closed there
+      const again = reopenMemory(h)
+      await keepExchange(again, 'now this tab has the memory open', 'Kept.')
+      expect([memoryBusy(again), await memoryCount(again)]).toEqual([false, 1])
+      expect(held.has(`latch-memory:${NAME}`)).toBe(true) // held while open
+      closeMemory(again)
+      await forgetMemory('nothing') // lets the close settle
+      await new Promise((r) => setTimeout(r, 0))
+      expect(held.has(`latch-memory:${NAME}`)).toBe(false) // and let go when closed
+    } finally {
+      Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true })
+    }
+  })
+
+  it('opened by meaning while open by words, it opens again by meaning for every node holding it', async () => {
+    const words = openMemory(NAME, false)
+    await keepExchange(words, 'the lighthouse keeper waved at us', 'I waved back.')
+    loaded.on = true
+    const meaning = openMemory(NAME, true)
+    expect(memoryAlive(words)).toBe(false) // its node opens it again, by meaning too
+    await recallFor(meaning, 'who waved at us?', { inView: [] })
+    expect(features).toHaveBeenCalled()
+    closeMemory(words)
+    closeMemory(meaning)
+  })
+
+  it("stops recalling by meaning when the model is unloaded, rather than loading it again", async () => {
+    loaded.on = true
+    const h = openMemory(NAME, true)
+    await keepExchange(h, 'the lighthouse keeper waved at us', 'I waved back.')
+    const calls = features.mock.calls.length
+    expect(calls).toBeGreaterThan(0)
+    loaded.on = false // unloaded in the AI Model Manager
+    await keepExchange(h, 'the ferry left at noon from the pier', 'Right on time.')
+    expect(features.mock.calls.length).toBe(calls) // the worker would load it: not asked
+    expect((await recallFor(h, 'when did the ferry leave?', { inView: [] })).lines.join(' ')).toContain('ferry')
+    closeMemory(h)
+  })
+
+  it("a message waits a little for what's remembered, then goes without", async () => {
+    const words = openMemory(NAME, false)
+    await keepExchange(words, 'we planted an apple tree by the fence', 'It will grow tall.')
+    closeMemory(words)
+    loaded.on = true
+    features.mockImplementationOnce(() => new Promise(() => {})) // embedding the older memory never ends
+    const h = openMemory(NAME, true)
+    const t = Date.now()
+    const r = await recallFor(h, 'what did we plant?', { inView: [], wait: 50 })
+    expect(r.lines).toEqual([])
+    expect(r.sent).toBe('what did we plant?')
+    expect(Date.now() - t).toBeLessThan(1000)
+    closeMemory(h)
   })
 
   it("a deleted flow's memories go, and only that flow's", async () => {

@@ -67,6 +67,22 @@ describe('player storage pruning', () => {
     expect(deleted).not.toContain('latch')
     expect(JSON.parse(store.getItem(RECENT_KEY)!)).toHaveLength(KEEP_PLAYED)
   })
+
+  it("deletes an older played flow's character memories with its database, never the library's", async () => {
+    const store = memory()
+    const names = Array.from({ length: KEEP_PLAYED + 1 }, (_, i) => `latch-play-${String(i).padStart(32, '0')}`)
+    for (const n of names) await prunePlayerStorage(n, { deleteDatabase: () => ({} as IDBOpenDBRequest) }, store)
+    const oldest = `hackbuild-memory:${names[0]}:f1:n1:Boxy`
+    const newest = `hackbuild-memory:${names[names.length - 1]}:f1:n1:Boxy`
+    const library = 'hackbuild-memory:latch:f1:n1:Boxy'
+    const deleted: string[] = []
+    const idb = {
+      deleteDatabase: (n: string) => { deleted.push(n); return {} as IDBOpenDBRequest },
+      databases: async () => [...names, oldest, newest, library].map((name) => ({ name })),
+    }
+    await prunePlayerStorage(names[names.length - 1], idb, store)
+    expect(deleted.sort()).toEqual([names[0], oldest].sort())
+  })
 })
 
 describe('the player loads the Control Panel from the link', () => {
