@@ -4,7 +4,7 @@
  * Comprehensive tests for string manipulation node executors
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 // These string nodes are co-located (Phase 6); their executors ship on the
 // node.ts default export, not a legacy executor barrel. Alias so call sites are unchanged.
 import stringConcatNode from '@/registry/string/string-concat/node'

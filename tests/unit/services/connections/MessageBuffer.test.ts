@@ -3,8 +3,6 @@ import {
   MessageBufferManager,
   getMessageBufferManager,
   resetMessageBufferManager,
-  type BufferedMessage,
-  type MessagePriority,
 } from '@/services/connections/MessageBuffer'
 
 describe('MessageBufferManager', () => {

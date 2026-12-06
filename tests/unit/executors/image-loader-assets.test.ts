@@ -4,14 +4,12 @@
  * Tests for the enhanced image loader that supports asset library
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 describe('Image Loader with Asset Support Logic', () => {
   describe('Asset Priority', () => {
     it('prioritizes assetId over URL input', () => {
       const assetId = 'asset-123'
-      const urlInput = 'https://example.com/image.png'
-      const urlControl = 'https://example.com/fallback.png'
 
       // Asset takes priority
       const useAsset = !!assetId
@@ -32,7 +30,6 @@ describe('Image Loader with Asset Support Logic', () => {
     })
 
     it('falls back to control URL when no input URL', () => {
-      const assetId = null
       const urlInput = undefined
       const urlControl = 'https://example.com/fallback.png'
 
@@ -42,7 +39,6 @@ describe('Image Loader with Asset Support Logic', () => {
     })
 
     it('returns empty when no asset or URL', () => {
-      const assetId = null
       const urlInput = undefined
       const urlControl = ''
 

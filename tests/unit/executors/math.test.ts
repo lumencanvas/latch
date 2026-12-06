@@ -47,7 +47,6 @@ function createContext(
 }
 
 // Tolerance for floating-point comparisons
-const EPSILON = 1e-10
 
 describe('Math Executors', () => {
   // ============================================================================

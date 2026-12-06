@@ -5,7 +5,7 @@
  * Note: These tests focus on testable logic without full WebGL/DOM mocking
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 // Mock DOM elements before importing executors
 const mockImage = {

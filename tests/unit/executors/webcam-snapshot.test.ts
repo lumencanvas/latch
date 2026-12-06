@@ -4,7 +4,7 @@
  * Tests for trigger-based webcam capture logic
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import webcamSnapshot from '@/registry/visual/webcam-snapshot/node'
 
 /** A control's default in the real definition (these tests used to check `undefined ?? x`). */

@@ -4,7 +4,7 @@
  * Tests for audio capture, resampling, and VAD functionality
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 // Test the core logic patterns used by AudioBufferService
 
@@ -12,7 +12,6 @@ describe('AudioBufferService Logic', () => {
   describe('Ring Buffer Management', () => {
     it('stores chunks in ring buffer', () => {
       const ringBuffer: Float32Array[] = []
-      const maxChunks = 5
 
       // Add chunks
       for (let i = 0; i < 3; i++) {
@@ -214,7 +213,6 @@ describe('AudioBufferService Logic', () => {
     it('returns same data when sample rates match', () => {
       const sourceSampleRate = 16000
       const targetSampleRate = 16000
-      const input = new Float32Array([0.1, 0.2, 0.3])
 
       const shouldResample = sourceSampleRate !== targetSampleRate
 
@@ -277,7 +275,6 @@ describe('AudioBufferService Logic', () => {
 
   describe('Level Monitoring', () => {
     it('calculates current audio level', () => {
-      const fftSize = 8
       const dataArray = new Float32Array([0.1, -0.1, 0.2, -0.2, 0.1, -0.1, 0.2, -0.2])
 
       let sum = 0

@@ -4,8 +4,7 @@
  * Tests for the Pinia assets store
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { setActivePinia, createPinia } from 'pinia'
+import { describe, it, expect, vi } from 'vitest'
 
 // Mock the services before importing store
 vi.mock('@/services/assets/AssetStorage', () => ({

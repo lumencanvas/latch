@@ -2,8 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   ConnectionStateMachine,
   createConnectionStateMachine,
-  type ConnectionState,
-  type ConnectionEvent,
 } from '@/services/connections/ConnectionStateMachine'
 
 describe('ConnectionStateMachine', () => {

@@ -21,7 +21,7 @@
     "test:e2e": "playwright test",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint . --fix",
-    "lint:check": "eslint .",
+    "lint:check": "eslint . --max-warnings 0",
     "new-node": "node scripts/new-node.mjs node",
     "new-category": "node scripts/new-node.mjs category",
     "docs:nodes": "vitest run tests/unit/docs/nodeDocs.test.ts -u",

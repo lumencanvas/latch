@@ -2,6 +2,11 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useHistoryStore, createSnapshot } from '@/stores/history'
 
+type SnapshotArgs = Parameters<typeof createSnapshot>
+/** These tests' nodes and edges carry only the fields the history reads. */
+const asNodes = (v: unknown) => v as SnapshotArgs[0]
+const asEdges = (v: unknown) => v as SnapshotArgs[1]
+
 describe('history store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -12,7 +17,7 @@ describe('history store', () => {
       const nodes = [{ id: '1', position: { x: 0, y: 0 }, data: { label: 'Test' } }]
       const edges = [{ id: 'e1', source: '1', target: '2' }]
 
-      const snapshot = createSnapshot(nodes as any, edges as any)
+      const snapshot = createSnapshot(asNodes(nodes), asEdges(edges))
 
       expect(snapshot.nodes).toEqual(nodes)
       expect(snapshot.edges).toEqual(edges)
@@ -28,7 +33,7 @@ describe('history store', () => {
       const flowId = 'flow1'
 
       const before = createSnapshot([], [])
-      const after = createSnapshot([{ id: '1' }] as any, [])
+      const after = createSnapshot(asNodes([{ id: '1' }]), [])
 
       store.recordChange(flowId, before, after, 'Add node')
 
@@ -43,7 +48,7 @@ describe('history store', () => {
 
       // Record initial change
       const before1 = createSnapshot([], [])
-      const after1 = createSnapshot([{ id: '1' }] as any, [])
+      const after1 = createSnapshot(asNodes([{ id: '1' }]), [])
       store.recordChange(flowId, before1, after1, 'Add node 1')
 
       // Undo to populate redo stack
@@ -52,7 +57,7 @@ describe('history store', () => {
 
       // Record new change
       const before2 = createSnapshot([], [])
-      const after2 = createSnapshot([{ id: '2' }] as any, [])
+      const after2 = createSnapshot(asNodes([{ id: '2' }]), [])
       store.recordChange(flowId, before2, after2, 'Add node 2')
 
       // Redo stack should be cleared
@@ -66,8 +71,8 @@ describe('history store', () => {
 
       // Add 5 changes
       for (let i = 0; i < 5; i++) {
-        const before = createSnapshot([{ id: String(i) }] as any, [])
-        const after = createSnapshot([{ id: String(i + 1) }] as any, [])
+        const before = createSnapshot(asNodes([{ id: String(i) }]), [])
+        const after = createSnapshot(asNodes([{ id: String(i + 1) }]), [])
         store.recordChange(flowId, before, after, `Change ${i}`)
       }
 
@@ -81,7 +86,7 @@ describe('history store', () => {
       store.setUndoingOrRedoing(true)
 
       const before = createSnapshot([], [])
-      const after = createSnapshot([{ id: '1' }] as any, [])
+      const after = createSnapshot(asNodes([{ id: '1' }]), [])
       store.recordChange(flowId, before, after, 'Add node')
 
       expect(store.canUndo(flowId)).toBe(false)
@@ -94,7 +99,7 @@ describe('history store', () => {
       const flowId = 'flow1'
 
       const before = createSnapshot([], [])
-      const after = createSnapshot([{ id: '1' }] as any, [])
+      const after = createSnapshot(asNodes([{ id: '1' }]), [])
       store.recordChange(flowId, before, after, 'Add node')
 
       const result = store.undo(flowId)
@@ -107,7 +112,7 @@ describe('history store', () => {
       const flowId = 'flow1'
 
       const before = createSnapshot([], [])
-      const after = createSnapshot([{ id: '1' }] as any, [])
+      const after = createSnapshot(asNodes([{ id: '1' }]), [])
       store.recordChange(flowId, before, after, 'Add node')
 
       store.undo(flowId)
@@ -129,7 +134,7 @@ describe('history store', () => {
       const flowId = 'flow1'
 
       const before = createSnapshot([], [])
-      const after = createSnapshot([{ id: '1' }] as any, [])
+      const after = createSnapshot(asNodes([{ id: '1' }]), [])
       store.recordChange(flowId, before, after, 'Add node')
       store.undo(flowId)
 
@@ -143,7 +148,7 @@ describe('history store', () => {
       const flowId = 'flow1'
 
       const before = createSnapshot([], [])
-      const after = createSnapshot([{ id: '1' }] as any, [])
+      const after = createSnapshot(asNodes([{ id: '1' }]), [])
       store.recordChange(flowId, before, after, 'Add node')
       store.undo(flowId)
       store.redo(flowId)
@@ -166,7 +171,7 @@ describe('history store', () => {
       const flowId2 = 'flow2'
 
       const before = createSnapshot([], [])
-      const after = createSnapshot([{ id: '1' }] as any, [])
+      const after = createSnapshot(asNodes([{ id: '1' }]), [])
 
       store.recordChange(flowId1, before, after, 'Change 1')
       store.recordChange(flowId2, before, after, 'Change 2')

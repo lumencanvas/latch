@@ -4,7 +4,7 @@
  * Tests for asset storage, thumbnails, and URL management
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 
 describe('Asset Storage Logic', () => {
   describe('Asset Type Detection', () => {
@@ -46,8 +46,7 @@ describe('Asset Storage Logic', () => {
 
   describe('Asset ID Generation', () => {
     it('generates unique IDs', () => {
-      const generateId = () =>
-        `asset_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+      const generateId = () => `asset_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 
       const id1 = generateId()
       const id2 = generateId()
@@ -115,7 +114,8 @@ describe('Asset Storage Logic', () => {
   describe('Electron Detection', () => {
     it('detects non-Electron environment', () => {
       const isElectron = () =>
-        typeof window !== 'undefined' && (window as any).electronAPI?.isElectron === true
+        typeof window !== 'undefined' &&
+        (window as { electronAPI?: { isElectron?: boolean } }).electronAPI?.isElectron === true
 
       // In test environment, should be false
       expect(isElectron()).toBe(false)
@@ -270,8 +270,6 @@ describe('Asset Storage Logic', () => {
       const height = 100
 
       const scale = Math.min(maxSize / width, maxSize / height)
-      const thumbWidth = width * scale
-      const thumbHeight = height * scale
 
       // Scale would be 2, but we typically clamp to max 1
       const clampedScale = Math.min(1, scale)
