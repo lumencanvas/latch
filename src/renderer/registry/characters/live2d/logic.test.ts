@@ -119,7 +119,7 @@ describe('pickMotion', () => {
 
 describe('arms from Pose', () => {
   // The camera's image, y down: the person faces it, so their left side is on the image's right.
-  type P = { x: number; y: number; visibility?: number }
+  type P = { x: number; y: number; z?: number; visibility?: number }
   const body = (over: Record<number, P> = {}) => {
     const lms: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }))
     Object.assign(lms, {
@@ -133,19 +133,80 @@ describe('arms from Pose', () => {
     })
     return lms
   }
+  /** The left upper arm at `deg` out from hanging (negative: in front of the body), 0.15 long. */
+  const leftArm = (deg: number) => ({
+    x: 0.6 + 0.15 * Math.sin(deg / 57.29578),
+    y: 0.4 + 0.15 * Math.cos(deg / 57.29578),
+  })
+  const left = (lms: P[]) => armPose(lms, 11, 13, 15, 1)!
   const natori = new Set(['ParamArmAL01', 'ParamArmAL02', 'ParamArmAR01', 'ParamArmAR02'])
 
-  it('reads an arm hanging, out to the side, raised across, and bent', () => {
-    expect(armPose(body(), 11, 13, 15, 1)).toEqual({ raise: 0, bend: 0 })
-    const out = armPose(body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } }), 11, 13, 15, 1)!
-    expect(out.raise).toBeCloseTo(1)
-    expect(out.bend).toBeCloseTo(0)
+  it('reads the upper arm from hanging: out to the side, in front, and up', () => {
+    expect(left(body())).toEqual({ shoulder: 0, elbow: 0 })
+    expect(left(body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.9, y: 0.4 } })).shoulder).toBeCloseTo(90)
     // the right arm reaching across the body (toward the image's right) is negative
-    expect(armPose(body({ 14: { x: 0.5, y: 0.5 } }), 12, 14, 16, -1)!.raise).toBeLessThan(0)
-    // forearm folded straight back up: fully bent
-    expect(armPose(body({ 15: { x: 0.6, y: 0.4 } }), 11, 13, 15, 1)!.bend).toBe(1)
-    // forearm at a right angle: two thirds
-    expect(armPose(body({ 15: { x: 0.75, y: 0.55 } }), 11, 13, 15, 1)!.bend).toBeCloseTo(2 / 3)
+    expect(armPose(body({ 14: { x: 0.5, y: 0.5 } }), 12, 14, 16, -1)!.shoulder).toBeLessThan(0)
+    // straight up and a little in toward the head is still up (it read as across the body)
+    expect(
+      left(body({ 13: { x: 0.59, y: 0.25 }, 15: { x: 0.58, y: 0.1 } })).shoulder
+    ).toBeGreaterThan(90)
+  })
+
+  it('an upper arm pointing at the camera reads as raised, not by its jitter in the picture', () => {
+    for (const dx of [-0.01, 0.01]) {
+      const lms = body({
+        11: { x: 0.6, y: 0.4, z: 0 },
+        13: { x: 0.6 + dx, y: 0.41, z: -0.25 },
+        15: { x: 0.6 + dx, y: 0.41, z: -0.5 },
+      })
+      expect(left(lms).shoulder).toBeCloseTo(88, 0)
+    }
+  })
+
+  it('reads the elbow signed: folded in toward the body, or bent out', () => {
+    // hanging, the forearm turned in across the waist, then folded up to the chest
+    expect(left(body({ 15: { x: 0.45, y: 0.55 } })).elbow).toBeCloseTo(-90)
+    expect(left(body({ 15: { x: 0.5, y: 0.45 } })).elbow).toBeLessThan(-130)
+    // a wave: the arm out to the side, the forearm up
+    expect(left(body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.75, y: 0.25 } })).elbow).toBeCloseTo(90)
+    // hands on hips: the arm out and down, the forearm in toward the hip
+    expect(left(body({ 13: { x: 0.7, y: 0.5 }, 15: { x: 0.62, y: 0.6 } })).elbow).toBeLessThan(0)
+    // the right arm reads the same way round
+    expect(
+      armPose(body({ 14: { x: 0.25, y: 0.4 }, 16: { x: 0.25, y: 0.25 } }), 12, 14, 16, -1)!.elbow
+    ).toBeCloseTo(90)
+  })
+
+  it('a forearm bent toward the camera folds in, whichever way it jitters', () => {
+    for (const dx of [-0.005, 0.005]) {
+      const lms = body({ 13: { x: 0.6, y: 0.55, z: 0 }, 15: { x: 0.6 + dx, y: 0.55, z: -0.15 } })
+      expect(left(lms).elbow).toBeCloseTo(-90, -1)
+    }
+  })
+
+  it("draws Natori's arm at your arm's angle, as far as his drawing goes", () => {
+    const at = (deg: number, over: Record<number, P> = {}) =>
+      armParams(body({ 13: leftArm(deg), ...over }), false, natori)
+    expect(at(0).ParamArmAL01).toBeCloseTo(0)
+    expect(at(22.5).ParamArmAL01).toBeCloseTo(15) // half way to the 45° his 30 draws
+    expect(at(45).ParamArmAL01).toBeCloseTo(30)
+    expect(at(90).ParamArmAL01).toBeCloseTo(30) // held at his furthest
+    expect(at(-7.5).ParamArmAL01).toBeCloseTo(-15) // in front: his -30 swings 15°
+  })
+
+  it("folds Natori's forearm in, or bends it out, as yours", () => {
+    // hand to chest: his -40 folds 130°
+    expect(armParams(body({ 15: { x: 0.5, y: 0.45 } }), false, natori).ParamArmAL02).toBe(-40)
+    expect(armParams(body({ 15: { x: 0.45, y: 0.55 } }), false, natori).ParamArmAL02).toBeCloseTo(
+      (-40 * 90) / 130
+    )
+    // a wave: the arm out and the forearm up bends his out, to his furthest (10, 25°)
+    const wave = armParams(
+      body({ 13: { x: 0.75, y: 0.4 }, 15: { x: 0.75, y: 0.25 } }),
+      false,
+      natori
+    )
+    expect([wave.ParamArmAL01, wave.ParamArmAL02]).toEqual([30, 10])
   })
 
   it("moves Natori's arms, like a reflection when mirrored", () => {
