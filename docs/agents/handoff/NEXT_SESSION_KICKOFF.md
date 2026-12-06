@@ -67,9 +67,9 @@ maintainer is Moheeb Zara.
 
 ## Work order (NEXT_STEPS_2026-12-04 "After 1.11.0")
 1. Finish anything the last HANDOFF entry left open on `post-1.14.0`.
-2. W6 (lint warnings, vacuous tests and 31 of 39 untested nodes done 2026-12-05; HANDOFF
-   2026-12-05 night has the coverage command and what's left): the MediaPipe six and the BLE
-   three, the 15 under-half nodes, TypeScript 7 with vue-tsc 3, delete dirty mode (decision 33).
+2. W6 (done 2026-12-05: lint, vacuous tests, all 39 untested nodes, dirty mode deleted, TS 6 +
+   vue-tsc 3 since TS 7 can't host vue-tsc; HANDOFF 2026-12-05 night): left, the 15 nodes run under
+   half their code.
 3. MediaPipe tasks 1.x with new pins; Character long-term memory (`@hackbuild/memory`); gestures that
    return to idle; Character Chat input trimming.
 4. Then 5.11 Physics (Rapier) and 5.12 WebXR (L each).

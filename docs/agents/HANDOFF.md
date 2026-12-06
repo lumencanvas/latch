@@ -60,7 +60,22 @@ On "continue. make the decisions". Supersedes the late entry's two W6 questions.
   typescript-eslint allows `<6.1.0`) with vue-tsc 3.4. TS 6 defaults `types` to `[]`, so the
   @types we rely on implicitly (web-bluetooth, w3c-web-hid, webxr: transitive today) must be listed.
 
-Next: delete dirty mode (decision 33), then TS 6 + vue-tsc 3, then the under-half list.
+- **Dirty mode deleted** (f61ec8bc, decision 33): the dirty loop, its tracking, the pure allow-list,
+  `pure` on 29 specs and `defineNode`, three dirty-only test files; `graphIndex` lost
+  `sourcesByTarget`/`feedbackTargets` (only the dirty loop read them). Custom-node files declaring
+  `pure` still load (ignored; tested). Golden flow snapshots unchanged. CHANGELOG notes it.
+- **TypeScript 6.0.3 + vue-tsc 3.4** (26302ad8): `types: ["web-bluetooth"]` with
+  `@types/web-bluetooth` as a real dependency; OSC encoders typed `Uint8Array<ArrayBuffer>`;
+  the rename field and Perform pane/canvas refs moved to `useTemplateRef` in their composables
+  (vue-tsc 3 doesn't count `ref="x"` as using a destructured binding; mutation-checked through
+  label-editing and ControlPanel-behaviour tests). **package-lock changed: `npm ci` after
+  checkout**; don't run it in the main checkout while his dev server runs.
+- Gates at 26302ad8: typecheck (both configs + tsconfig.node) 0, lint clean, 528 files /
+  5,279 tests passed, `vite build` OK.
+
+Next: the 15 under-half nodes; after that W6 is done and the branch (1.15.0) needs his word and a
+cold review before shipping. Pitch Detect, Beat Detect, BLE and Buzz changes want a real check
+(mic/music, a BLE device, a Buzz).
 
 ---
 
