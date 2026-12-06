@@ -6,6 +6,38 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-06: 1.15.0 prepared and cold-reviewed on `release-1.15.0`
+
+On the maintainer's "publish, then continue. make those other decisions for me". `release-1.15.0`
+is `post-1.14.0` plus 6021ac14 "Prepare 1.15.0" (version, changelog title) and the review's fixes.
+
+- **Cold review** (one reviewer, the code from 598a3eb9 only): no high-severity bugs; four findings,
+  all real, each fixed with a test that fails without it (mutation-checked):
+  1. **aab01bce Group 3D showed nothing of a Gaussian Splat or Depth to 3D** (medium). Group 3D
+     copies each input once, when the object changes; the splat's group is empty until Spark loads
+     it and Depth to 3D swaps geometry, so the copies stayed empty or stale. Worse than reported: a
+     Spark `SplatMesh` has no `clone` of its own, so any copy is an empty mesh. Both nodes now mark
+     their group live (`registry/3d/liveObjects.ts`, a WeakSet) and Group 3D holds a live object
+     itself; anything else is still copied. Checked in Chrome: Splat Galaxy through Group 3D draws
+     all 31,060 splats.
+  2. **5b067e17 Depth to 3D rebuilt every frame with a moving Size**: Size only scales, but was in
+     the rebuild key. Now scaled each frame; the relief by the Print Width it was made at.
+  3. **b99d9230 Gaussian Splat**: an empty wired URL hid the typed one; now `wiredOrTyped`.
+  4. **59b57311 Thermal Printer**: a button press whose picture composed to nothing (a texture
+     that can't be read back) stayed waiting and composed every frame past the 10/s limit; spent.
+- Gates on the release head: tsc 0, lint clean, 543 files / 5,427 tests, `vite build` passes.
+
+The three decisions left in the late-night entry are taken on local `post-1.15.0` (worktree
+`wt-116`, from `release-1.15.0`), for the next release, each with mutation-checked tests:
+- e6f28849 **Workstation**: New Seed writes the next seed into Seed (rain → rain+1, the same songs as
+  before), so the flow keeps it through Stop and reloads; a wired seed still steps at runtime.
+- 0c2d9204 **Thermal Printer**: a wired Print pressed while connecting or printing waits, like the
+  button; one waits at a time, the latest press's picture (a double press prints once).
+- adc287c0 **Audio Analyzer**: a Bands control, version 2: Musical (Bass under 250 Hz, Mid to 4 kHz,
+  High to 16 kHz, by the sample rate) for new nodes; `migrate` gives saved nodes Wide, the old split
+  (Bass to ~2.4 kHz). The four examples that read the bands were tuned by ear to Wide (Sound City's
+  "bass" is its marimba) and keep it; moving them to Musical wants a listen.
+
 ## 2026-12-05, late night: W6 under-half nodes all done, Shader preset edits, Natori's arms measured (local `post-1.14.0`)
 
 On "continue", and mid-way his "make sure at some point that arm tracking and mapping of motion is
