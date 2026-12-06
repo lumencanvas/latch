@@ -53,7 +53,7 @@ maintainer is Moheeb Zara.
 - **1.14.0 is live** on web and desktop (main = 598a3eb9, tag v1.14.0; the Release run publishes all
   nine desktop downloads; Apple's agreement is signed, macOS updates itself).
 - **`post-1.14.0`** (local, unpushed, gates green): the post-release audit, Natori's arm fix
-  (cc807a35), **Depth to 3D** (5.9), then whatever the last HANDOFF entry adds (5.10 Splats was next).
+  (cc807a35), **Depth to 3D** (5.9), **Gaussian Splat** (5.10), and whatever later HANDOFF entries add.
   CHANGELOG calls it 1.15.0; releasing waits on his word (or 1.14.1 from cc807a35 alone). The cold
   review runs at release time.
 - Every other local branch is already shipped: releases are squash-merged, so `git branch --merged`
@@ -63,10 +63,10 @@ maintainer is Moheeb Zara.
   server on :5173**: don't switch branches or `npm install` there. Work in a worktree:
   `git worktree add <your scratchpad>/wt-post post-1.14.0 && cd <it> && npm ci`.
 - Still his, needing a camera or mic: Live2D Face Puppet's face and arms, Natori Hears You, the two
-  depth examples (3D Photo Booth, Print Your Face), printing an STL.
+  depth examples (3D Photo Booth, Print Your Face), printing an STL, a real splat scan from his phone.
 
 ## Work order (NEXT_STEPS_2026-12-04 "After 1.11.0")
-1. Finish what the last HANDOFF entry left open on `post-1.14.0` (5.10 Gaussian Splat, Spark).
+1. Finish anything the last HANDOFF entry left open on `post-1.14.0`.
 2. W6: tests for nodes that have none; the 46 lint warnings, then `--max-warnings 0`; TypeScript 7 with
    vue-tsc 3; delete dirty mode (decision 33).
 3. MediaPipe tasks 1.x with new pins; Character long-term memory (`@hackbuild/memory`); gestures that
@@ -91,7 +91,8 @@ Ask him before a release; don't hold work for it.
   `document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s`. Make scratch flows
   named `zz …` and delete them after (store `deleteFlow` + the IndexedDB `latch` → `flows` row + a
   `BroadcastChannel('latch-flows')` `{ kind: 'deleted', flowId }` if another tab is open). Never
-  delete flows you didn't make. Avoid anything that opens `confirm()`: the code editor modal asks on
+  delete flows you didn't make. Play and Stop with the toolbar buttons: the `runtime` store's
+  `stop()` only flips the UI state, the engine's stop disposes node state. Avoid anything that opens `confirm()`: the code editor modal asks on
   close with unsaved changes, so press Save first. Transform 3D's rotations are in degrees.
 - Desktop: `npx electron-forge package`, run the app with `--user-data-dir=<scratch>` and read it via
   `--remote-debugging-port`; never against `~/Library/Application Support/latch` (his real data).

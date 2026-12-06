@@ -6,6 +6,46 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-05, late: 5.10 Gaussian Splat; kickoff refreshed (local `post-1.14.0`)
+
+On the maintainer's "update handoff and continue working".
+
+- **52cd8961** `handoff/NEXT_SESSION_KICKOFF.md` rewritten for today (it still described 1.10.0 as live).
+- **932b39f9** **Gaussian Splat** (`registry/3d/splat-3d/`, `@sparkjsdev/spark` 2.4.0, MIT, World Labs):
+  - `services/visual/splats.ts` is the only module touching Spark (a lazy 2.8 MB chunk, 980 KB
+    gzipped: its wasm and workers are inlined). Spark needs one `SparkRenderer` inside each scene,
+    made with the WebGLRenderer that draws it. A loaded splat's group carries an empty mesh
+    (`spark-hook`, `frustumCulled = false`) whose `onBeforeRender` gives the scene it is drawn in
+    one, shared by every splat there; Scene 3D, Group 3D, Render 3D (effects included) know
+    nothing of splats. The first frame draws nothing, the next the splats. The node's dispose
+    calls `releaseSparkRenderers()`, which frees the ones in scenes with no splat left
+    (`userData.latchSplat`).
+  - The node outputs one group for its life; Flip Upright (default on: most scans are y-down) and
+    Scale go on the splats inside, so Transform 3D, which mutates its input, can move the group.
+    Tint is applied as display values (`setStyle(hex, LinearSRGBColorSpace)`). Library files and
+    samples are fetched in the page and passed with their names (`.splat` has no header, blob
+    URLs no extension); URLs are fetched by Spark with progress. Old splats stay up while a new
+    source loads and are cleared if it fails.
+  - Sample **Galaxy** (`public/samples/galaxy.spz`, 264 KB, 31,060 splats, MIT): made by
+    `scripts/make-splat-sample.mjs` with Spark's own SPZ encoder, seeded (same bytes each run).
+    Spark's demo splats state no licence, so the example doesn't hotlink them. New sample kind
+    `splat`.
+  - Example **Splat Galaxy** (tilted, turning, bloom). Node count 401; 510 files / 5,267 tests.
+  - Tests: the adapter's scene bookkeeping and loading against a stand-in Spark
+    (`tests/unit/services/visual/splats.test.ts`), the node's loads, races, failures and Stop.
+    Mutation-checked (one equivalent survivor: `sr.parent !== scene` vs `!sr.parent`).
+  - Chrome, production build: the sample renders (68 fps); two splats in one scene share one
+    SparkRenderer and sort together; bloom, tint, opacity work; a node deleted while running and
+    a real Stop leave the scene clean, and Play rebuilds; a bad URL shows Spark's error on the
+    badge; the example opens from the gallery. **Not checked**: the desktop app (its CSP allows
+    blob workers and wasm, read, not run), a real phone scan, a large (millions) scan's memory.
+  - Lesson: `runtime` store `stop()` only flips the UI state; the engine's `stop()` (the Stop
+    button) is what disposes node state. Use the button in browser checks.
+
+Open: as below (release on his word; the cold review then). Next in the work order: W6.
+
+---
+
 ## 2026-12-05: audit after 1.14.0, Natori's arms, 5.9 Depth to 3D (local `post-1.14.0`)
 
 On the maintainer's "ultrathink audit then continue".
