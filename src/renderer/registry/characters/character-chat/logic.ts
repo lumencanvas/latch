@@ -19,6 +19,8 @@ export interface CardText {
 export interface Turn {
   role: 'user' | 'assistant'
   content: string
+  /** What was sent for it, when that differs: the person's message with what the character remembered under it. */
+  sent?: string
 }
 
 /** How much of the conversation is sent, at most: the newest turns that fit. */
@@ -54,14 +56,15 @@ export function systemPrompt(card: CardText, o: { lore: readonly string[]; greet
 }
 
 /**
- * The turns to send: the newest that fit in `budget` characters (the last always goes), starting
- * with the person's turn and with turns of the same side joined, as every chat template accepts.
+ * The turns to send, as they were sent (with what the character remembered, so earlier turns never
+ * change): the newest that fit in `budget` characters (the last always goes), starting with the
+ * person's turn and with turns of the same side joined, as every chat template accepts.
  */
 export function turnsToSend(history: readonly Turn[], budget = HISTORY_CHARS): Turn[] {
   const kept: Turn[] = []
   let used = 0
   for (let i = history.length - 1; i >= 0; i--) {
-    const t = history[i]
+    const t = { role: history[i].role, content: history[i].sent ?? history[i].content }
     if (kept.length && used + t.content.length > budget) break
     kept.unshift(t)
     used += t.content.length
@@ -71,7 +74,7 @@ export function turnsToSend(history: readonly Turn[], budget = HISTORY_CHARS): T
   for (const t of kept) {
     const last = out[out.length - 1]
     if (last && last.role === t.role) out[out.length - 1] = { role: t.role, content: `${last.content}\n\n${t.content}` }
-    else out.push({ ...t })
+    else out.push(t)
   }
   return out
 }

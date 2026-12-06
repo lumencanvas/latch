@@ -202,7 +202,7 @@ Chat with a character from a Character Card (JSON or PNG): its persona, greeting
 
 ### Info
 
-A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
+A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange in this browser and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
 
 **Tips:**
 - To try it, pick the Boxy sample card and press Send with a message.
@@ -210,6 +210,8 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
 - Reply and History keep the tags; Speech Actions takes them out before the voice.
 - Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
 - Long conversations send the newest turns that fit; the greeting and the card are always sent.
+- Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.
+- What it remembers is kept per node and per card, only in this browser, and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint.
 
 **Works well with:** [Speech Actions](#speech-actions), [Text to Speech](./ai.md#text-to-speech), [Speech to Text](./ai.md#speech-to-text), [Avatar](#avatar), [LLM (Streaming)](./ai.md#llm-streaming)
 
@@ -228,7 +230,8 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
 | `message` | `string` | Message: What you say (Speech to Text's Text, or a text field); sent on Send |
 | `send` | `trigger` | Send: Sends the message. A reply still being written ends where it is |
 | `stop` | `trigger` | Stop: Stops the reply; what it had written stays in the conversation |
-| `reset` | `trigger` | Reset: Starts the conversation over from the greeting |
+| `reset` | `trigger` | Reset: Starts the conversation over from the greeting (what it remembers stays) |
+| `forget` | `trigger` | Forget: Deletes what this character remembers from earlier conversations |
 | `actions` | `string` | Actions: Speech Actions' Prompt: the tags the character may use, added to its system prompt |
 
 ### Outputs
@@ -241,6 +244,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
 | `generating` | `boolean` | Generating |
 | `done` | `trigger` | Done: Fires when a reply is whole, and when the greeting arrives: to Speech Actions' Done |
 | `history` | `array` | History: The conversation, from the greeting: role and content per line |
+| `recalled` | `array` | Recalled: With Remember on: what the character remembered for the last message |
 
 ### Controls
 
@@ -252,6 +256,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
 | `file` | `asset-picker` | — |  | Card: A Character Card (.json or .png) from your library, or a sample |
 | `url` | `text` | `""` |  | or URL: A card on the web (used instead of the file) |
 | `user` | `text` | `User` |  | Your Name: Who the character talks to: {{user}} in the card |
+| `remember` | `toggle` | `false` |  | Remember: Keeps what was said, in this browser, and brings it back in later conversations: after Reset, Stop or a reload |
 | `message` | `text` | `""` |  | Message |
 | `maxTokens` | `number` | `256` | 16 – 4096 | Max Tokens |
 | `temperature` | `slider` | `0.8` | 0 – 2, step 0.1 | Temperature |

@@ -49,6 +49,7 @@
     "@hackbuild/lipsync": "0.1.8",
     "@hackbuild/listen": "0.1.8",
     "@hackbuild/media": "0.1.2",
+    "@hackbuild/memory": "0.1.4",
     "@hackbuild/models": "0.2.5",
     "@hackbuild/notes": "0.1.6",
     "@hackbuild/presence": "0.1.7",

@@ -9716,13 +9716,14 @@ Brings an avatar to life without any animation files: its arms come down from th
 
 ### `character-chat` (Character Chat)
 
-A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
+A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange in this browser and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
 
 - Inputs:
   - `message` string: What you say (Speech to Text's Text, or a text field); sent on Send
   - `send` trigger: Sends the message. A reply still being written ends where it is
   - `stop` trigger: Stops the reply; what it had written stays in the conversation
-  - `reset` trigger: Starts the conversation over from the greeting
+  - `reset` trigger: Starts the conversation over from the greeting (what it remembers stays)
+  - `forget` trigger: Deletes what this character remembers from earlier conversations
   - `actions` string: Speech Actions' Prompt: the tags the character may use, added to its system prompt
 - Outputs:
   - `reply` string: The last whole reply, with its tags
@@ -9731,6 +9732,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - `generating` boolean
   - `done` trigger: Fires when a reply is whole, and when the greeting arrives: to Speech Actions' Done
   - `history` array: The conversation, from the greeting: role and content per line
+  - `recalled` array: With Remember on: what the character remembered for the last message
 - Controls:
   - `engine` (select; default `gpu`; one of `gpu` (This GPU), `chrome` (Chrome's built-in), `endpoint` (Your endpoint)): This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab
   - `endpoint` (connection; default `""`; used when engine = endpoint)
@@ -9738,6 +9740,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - `file` (asset-picker; default —): A Character Card (.json or .png) from your library, or a sample
   - `url` (text; default `""`): A card on the web (used instead of the file)
   - `user` (text; default `User`): Who the character talks to: {{user}} in the card
+  - `remember` (toggle; default `false`): Keeps what was said, in this browser, and brings it back in later conversations: after Reset, Stop or a reload
   - `message` (text; default `""`)
   - `maxTokens` (number; default `256`; 16 to 4096)
   - `temperature` (slider; default `0.8`; 0 to 2)
@@ -9747,6 +9750,8 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - Reply and History keep the tags; Speech Actions takes them out before the voice.
   - Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
   - Long conversations send the newest turns that fit; the greeting and the card are always sent.
+  - Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.
+  - What it remembers is kept per node and per card, only in this browser, and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint.
 
 ### `lip-sync` (Lip Sync)
 

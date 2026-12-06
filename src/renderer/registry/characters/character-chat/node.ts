@@ -10,6 +10,8 @@ import { engineOf, engineState, startOnEngine } from '@/engine/executors/chatEng
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, ENGINE_CONTROL, ENDPOINT_CONTROL } from '../../ai/llm/node'
 import { cleanReply, loreScanText, systemPrompt, turnsToSend, HISTORY_CHARS, LORE_CHARS, LORE_DEPTH, type CardText, type Turn } from './logic'
+import { placeOfNode } from '@/services/flowOfNode'
+import { closeMemory, forgetMemory, keepExchange, meaningReady, memoryName, openMemory, recallFor, type MemoryHandle } from '@/services/ai/characterMemory'
 import type { CharacterBook, CharacterCore } from '@hackbuild/character'
 
 /**
@@ -70,6 +72,14 @@ interface ChatNodeState {
   /** The request being answered, to send again with less history; and how often it was. */
   request: { system: string; maxTokens: number; temperature: number; model: string } | null
   shortened: number
+  /** Remember: this character's memory, and what the person said for the reply being written. */
+  memory: MemoryHandle | null
+  said: string
+  /** A recall for the request is running (its number, to drop it when overtaken); it landed, so the request goes. */
+  recallGen: number
+  recalling: boolean
+  recallLanded: boolean
+  recalled: string[]
 }
 
 /** The largest card file read (a PNG card with its picture is usually well under 5 MB). */
@@ -124,7 +134,13 @@ const stopRun = (nodeId: string) => {
   stopChat(nodeId)
 }
 
-const states = defineNodeState<ChatNodeState>({ label: 'character-chat', dispose: (_s, nodeId) => stopRun(nodeId) })
+const states = defineNodeState<ChatNodeState>({
+  label: 'character-chat',
+  dispose: (s, nodeId) => {
+    stopRun(nodeId)
+    if (s.memory) closeMemory(s.memory)
+  },
+})
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
@@ -159,6 +175,10 @@ function restart(st: ChatNodeState, user: string): void {
   st.history = []
   st.pending = false
   st.request = null
+  st.recallGen++
+  st.recalling = false
+  st.recallLanded = false
+  st.recalled = []
   st.runError = ''
   st.user = user
   st.greeting = st.card && st.lib ? st.lib.fillMacros(st.card.text.first_mes, { char: st.card.text.name, user }).trim() : ''
@@ -204,7 +224,8 @@ const definition: NodeDefinition = {
     { id: 'message', type: 'string', label: 'Message', description: 'What you say (Speech to Text\'s Text, or a text field); sent on Send' },
     { id: 'send', type: 'trigger', label: 'Send', description: 'Sends the message. A reply still being written ends where it is' },
     { id: 'stop', type: 'trigger', label: 'Stop', description: 'Stops the reply; what it had written stays in the conversation' },
-    { id: 'reset', type: 'trigger', label: 'Reset', description: 'Starts the conversation over from the greeting' },
+    { id: 'reset', type: 'trigger', label: 'Reset', description: 'Starts the conversation over from the greeting (what it remembers stays)' },
+    { id: 'forget', type: 'trigger', label: 'Forget', description: 'Deletes what this character remembers from earlier conversations' },
     // Feedback: Speech Actions reads this node's reply, so its Prompt coming back is a loop otherwise.
     { id: 'actions', type: 'string', label: 'Actions', feedback: true, description: "Speech Actions' Prompt: the tags the character may use, added to its system prompt" },
   ],
@@ -215,6 +236,7 @@ const definition: NodeDefinition = {
     { id: 'generating', type: 'boolean', label: 'Generating' },
     { id: 'done', type: 'trigger', label: 'Done', description: "Fires when a reply is whole, and when the greeting arrives: to Speech Actions' Done" },
     { id: 'history', type: 'array', label: 'History', description: 'The conversation, from the greeting: role and content per line' },
+    { id: 'recalled', type: 'array', label: 'Recalled', description: 'With Remember on: what the character remembered for the last message' },
   ],
   controls: [
     ENGINE_CONTROL,
@@ -230,6 +252,13 @@ const definition: NodeDefinition = {
     { id: 'file', type: 'asset-picker', label: 'Card', default: null, description: 'A Character Card (.json or .png) from your library, or a sample', props: { assetType: 'all', samples: 'character' } },
     { id: 'url', type: 'text', label: 'or URL', default: '', description: 'A card on the web (used instead of the file)', props: { placeholder: 'https://…/character.png' } },
     { id: 'user', type: 'text', label: 'Your Name', default: 'User', description: 'Who the character talks to: {{user}} in the card' },
+    {
+      id: 'remember',
+      type: 'toggle',
+      label: 'Remember',
+      default: false,
+      description: 'Keeps what was said, in this browser, and brings it back in later conversations: after Reset, Stop or a reload',
+    },
     { id: 'message', type: 'text', label: 'Message', default: '' },
     { id: 'maxTokens', type: 'number', label: 'Max Tokens', default: 256, props: { min: 16, max: 4096 } },
     { id: 'temperature', type: 'slider', label: 'Temperature', default: 0.8, props: { min: 0, max: 2, step: 0.1 } },
@@ -238,6 +267,7 @@ const definition: NodeDefinition = {
     rows: [
       { widgets: [{ type: 'button', bind: 'send', label: 'Send' }, { type: 'button', bind: 'stop', label: 'Stop' }, { type: 'button', bind: 'reset', label: 'Reset' }] },
       { widgets: [{ type: 'asset', bind: 'file', label: 'Card', props: { assetType: 'all' } }] },
+      { widgets: [{ type: 'toggle', bind: 'remember', label: 'Remember' }] },
       { widgets: [{ type: 'select', bind: 'engine', label: 'Engine' }] },
       { widgets: [{ type: 'select', bind: 'model', label: 'Model' }], when: { engine: 'gpu' } },
       { widgets: [{ type: 'connection', bind: 'endpoint', label: 'Endpoint' }], when: { engine: 'endpoint' } },
@@ -246,18 +276,21 @@ const definition: NodeDefinition = {
       { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'user', label: 'Your Name' }] },
       { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'maxTokens', label: 'Max tokens' }] },
       { surfaces: ['panel'], widgets: [{ type: 'slider', bind: 'temperature', label: 'Temperature' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'button', bind: 'forget', label: 'Forget' }] },
     ],
   },
   tags: ['character', 'card', 'persona', 'chat', 'roleplay', 'lorebook', 'chara', 'tavern', 'llm', 'avatar', 'companion'],
   info: {
     overview:
-      "A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.",
+      "A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange in this browser and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.",
     tips: [
       'To try it, pick the Boxy sample card and press Send with a message.',
       "For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.",
       "Reply and History keep the tags; Speech Actions takes them out before the voice.",
       'Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.',
       'Long conversations send the newest turns that fit; the greeting and the card are always sent.',
+      "Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.",
+      'What it remembers is kept per node and per card, only in this browser, and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint.',
     ],
     pairsWith: ['speech-actions', 'text-to-speech', 'speech-recognition', 'avatar', 'llm'],
   },
@@ -271,7 +304,10 @@ const executor = (ctx: ExecutionContext) => {
 
   let st = states.get(ctx.nodeId)
   if (!st) {
-    st = { source: '', gen: 0, loading: false, error: '', card: null, user, greeting: '', history: [], pending: false, reply: '', announce: false, runError: '', lib: null, shown: null, budget: HISTORY_CHARS, request: null, shortened: 0 }
+    st = {
+      source: '', gen: 0, loading: false, error: '', card: null, user, greeting: '', history: [], pending: false, reply: '', announce: false, runError: '', lib: null, shown: null, budget: HISTORY_CHARS, request: null, shortened: 0,
+      memory: null, said: '', recallGen: 0, recalling: false, recallLanded: false, recalled: [],
+    }
     states.set(ctx.nodeId, st)
   }
   if (source !== st.source) {
@@ -285,6 +321,24 @@ const executor = (ctx: ExecutionContext) => {
     restart(st, user)
     if (source) void load(st, source, user)
   }
+
+  // This character's memory: per node and card, opened while Remember is on (again when the
+  // embedding model comes or goes, so recall by meaning follows it).
+  const place = st.card ? placeOfNode(ctx.nodeId) : null
+  const memName = place && st.card ? memoryName(place.flowId, place.nodeId, st.card.text.name) : ''
+  if (ctx.trig('forget')) {
+    if (memName) void forgetMemory(memName, st.memory)
+    else if (st.memory) closeMemory(st.memory)
+    st.memory = null
+    st.recalled = []
+  }
+  const wantMemory = ctx.controls.get('remember') === true && memName ? memName : ''
+  const meaning = Boolean(wantMemory) && meaningReady()
+  if (st.memory && (st.memory.name !== wantMemory || st.memory.meaning !== meaning)) {
+    closeMemory(st.memory)
+    st.memory = null
+  }
+  if (wantMemory && !st.memory) st.memory = openMemory(wantMemory, meaning)
 
   const state = () => (engine === 'gpu' ? webLLMService.getState(ctx.nodeId) : engineState(ctx, engine))
   let done = st.announce
@@ -324,6 +378,7 @@ const executor = (ctx: ExecutionContext) => {
         st.shown = null
         st.reply = text
         done = true
+        if (st.memory && st.said) void keepExchange(st.memory, st.said, text)
       }
     } else if (s.status === 'error' || s.status === 'unsupported') {
       st.pending = false
@@ -347,7 +402,12 @@ const executor = (ctx: ExecutionContext) => {
     done = st.announce
     st.announce = false
   }
-  if (ctx.trig('stop')) stopRun(ctx.nodeId)
+  if (ctx.trig('stop')) {
+    stopRun(ctx.nodeId)
+    st.recallGen++
+    st.recalling = false
+    st.recallLanded = false
+  }
   settle()
 
   if (ctx.trig('send')) {
@@ -359,6 +419,9 @@ const executor = (ctx: ExecutionContext) => {
         stopRun(ctx.nodeId)
         settle()
       }
+      st.recallGen++
+      st.recalling = false
+      st.recallLanded = false
       const { card, lib } = st
       const fill = (t: string) => lib.fillMacros(t, { char: card.text.name, user: st!.user })
       st.history.push({ role: 'user', content: message })
@@ -381,15 +444,42 @@ const executor = (ctx: ExecutionContext) => {
       }
       st.shortened = 0
       st.runError = ''
-      ask()
+      st.said = message
+      if (st.memory) {
+        // What it remembers goes under the message, and the request goes once it's found.
+        const cur = st
+        const gen = cur.recallGen
+        const turn = cur.history[cur.history.length - 1]
+        const said = cur.history.filter((t) => t.role === 'user').map((t) => t.content)
+        cur.recalling = true
+        recallFor(cur.memory!, message, { previous: said[said.length - 2], inView: said })
+          .then((r) => {
+            if (gen !== cur.recallGen) return
+            turn.sent = r.sent
+            cur.recalled = r.lines
+            if (cur.request) cur.request.system = `${cur.request.system}\n\n${r.note}`
+          })
+          .catch(() => {
+            /* nothing recalled: the message goes as it is */
+          })
+          .finally(() => {
+            if (gen !== cur.recallGen) return
+            cur.recalling = false
+            cur.recallLanded = true
+          })
+      } else ask()
     }
+  }
+  if (st.recallLanded) {
+    st.recallLanded = false
+    ask()
   }
 
   const s = state()
-  const writing = st.pending && (s.status === 'loading' || s.status === 'generating')
+  const writing = st.recalling || (st.pending && (s.status === 'loading' || s.status === 'generating'))
   const name = st.card?.text.name ?? ''
   const text = st.pending ? cleanReply(s.text, name, st.user) : st.reply
-  st.shown ??= (st.greeting ? [{ role: 'assistant' as const, content: st.greeting }, ...st.history] : st.history).map((t) => ({ ...t }))
+  st.shown ??= (st.greeting ? [{ role: 'assistant' as const, content: st.greeting }, ...st.history] : st.history).map((t) => ({ role: t.role, content: t.content }))
   return new Map<string, unknown>([
     ['reply', st.reply],
     ['text', text],
@@ -397,6 +487,7 @@ const executor = (ctx: ExecutionContext) => {
     ['generating', writing],
     ['done', done ? TRIGGER : 0],
     ['history', st.shown],
+    ['recalled', st.recalled],
     ['_error', st.error || st.runError || null],
   ])
 }
@@ -408,5 +499,6 @@ export default defineNode({
     send: (nodeId) => press(nodeId, 'send'),
     stop: (nodeId) => press(nodeId, 'stop'),
     reset: (nodeId) => press(nodeId, 'reset'),
+    forget: (nodeId) => press(nodeId, 'forget'),
   },
 })

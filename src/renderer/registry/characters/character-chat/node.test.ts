@@ -7,6 +7,8 @@ import { press } from '@/engine/nodePresses'
 import { disposeChat } from '@/services/ai/chatRuns'
 import { resetNodeState } from '../../../../../tests/helpers/testNode'
 import spec, { characterLib, tooLong } from './node'
+import { __setFlowsForTest } from '@/services/flowOfNode'
+import { __useTestSinks, closeMemory, memoryCount, memoryName, openMemory } from '@/services/ai/characterMemory'
 import { cleanReply, systemPrompt, turnsToSend, DEFAULT_MAIN, type CardText } from './logic'
 
 /**
@@ -311,6 +313,20 @@ describe('Character Chat logic', () => {
     expect(own).toContain('How {{char}} talks:\n{{user}}: Hi') // <START> taken out; macros left for the caller
   })
 
+  it('sends each turn as it was first sent: with what was remembered under it', () => {
+    const turns = [
+      { role: 'user' as const, content: 'hi', sent: 'hi\n[memory] they like kites' },
+      { role: 'assistant' as const, content: 'Hello!' },
+      { role: 'user' as const, content: 'and?' },
+    ]
+    expect(turnsToSend(turns)).toEqual([
+      { role: 'user', content: 'hi\n[memory] they like kites' },
+      { role: 'assistant', content: 'Hello!' },
+      { role: 'user', content: 'and?' },
+    ])
+    expect(turnsToSend(turns, 10)).toEqual([{ role: 'user', content: 'and?' }]) // its sent length counts
+  })
+
   it('sends the newest turns that fit, starting with the person, with same-side turns joined', () => {
     const turns = [
       { role: 'user' as const, content: 'a'.repeat(50) },
@@ -328,5 +344,103 @@ describe('Character Chat logic', () => {
     expect(cleanReply('Sure.\nsam: ok then', 'Ava', 'Sam')).toBe('Sure.')
     expect(cleanReply('Sure.\nUser: ok then', 'Ava', 'Sam')).toBe('Sure.')
     expect(cleanReply('Ava says hi', 'Ava', 'Sam')).toBe('Ava says hi')
+  })
+})
+
+describe('Character Chat: Remember', () => {
+  const DOG = 'My dog is called Biscuit and he loves the beach'
+  const on = { remember: true }
+
+  beforeEach(() => {
+    __useTestSinks(true)
+    __setFlowsForTest({ activeFlowId: 'f1', flows: [{ id: 'f1', nodes: [{ id }] }] })
+  })
+  afterEach(() => {
+    __setFlowsForTest(null)
+    __useTestSinks(false)
+  })
+
+  /** Send `message` and run frames until the reply is in. */
+  async function say(h: unknown, message: string, controls: Record<string, unknown> = on): Promise<Map<string, unknown>> {
+    const before = run({ message }, controls, h).get('reply')
+    run({ message, send: 1 }, controls, h)
+    let out = run({ message }, controls, h)
+    for (let i = 0; i < 30 && (out.get('reply') === before || out.get('generating')); i++) {
+      await flush()
+      out = run({ message }, controls, h)
+    }
+    return out
+  }
+
+  async function remembered(): Promise<number> {
+    const m = openMemory(memoryName('f1', id, 'Boxy'), false)
+    const count = await memoryCount(m)
+    closeMemory(m)
+    return count
+  }
+
+  it('brings what was said back in a later conversation, under the message, after Stop', async () => {
+    const { h, sent } = endpoint(['Biscuit is a great name!', 'You told me: Biscuit.', 'Sure.'])
+    await loaded(h, on)
+    expect((await say(h, DOG)).get('reply')).toBe('Biscuit is a great name!')
+    expect(sent(0)[1].content).toBe(DOG) // nothing to recall yet
+
+    resetNodeState() // Stop
+    await loaded(h, on)
+    const out = await say(h, 'What is my dog called?')
+    expect(out.get('reply')).toBe('You told me: Biscuit.')
+    const second = sent(1)
+    const memory = '[memory] They said: "My dog is called Biscuit and he loves the beach" I answered: "Biscuit is a great name!"'
+    expect(second[second.length - 1].content).toBe(`What is my dog called?\n${memory}`)
+    expect(second[0].content).toMatch(/Lines that start with \[memory\]/)
+    expect(out.get('recalled')).toEqual([memory.slice('[memory] '.length)])
+    expect(out.get('history')).toEqual([
+      { role: 'assistant', content: GREETING },
+      { role: 'user', content: 'What is my dog called?' },
+      { role: 'assistant', content: 'You told me: Biscuit.' },
+    ])
+
+    // The next request sends that turn as it was sent, so the start of the prompt never changes.
+    await say(h, 'Can you say his name again?')
+    expect(sent(2)[1].content).toBe(`What is my dog called?\n${memory}`)
+    expect(sent(2)[0].content).toBe(second[0].content)
+  })
+
+  it('keeps nothing with Remember off', async () => {
+    const { h, sent } = endpoint(['Biscuit is a great name!'])
+    await loaded(h)
+    await say(h, DOG, {})
+    await flush()
+    expect(await remembered()).toBe(0)
+    expect(sent(0)[0].content).not.toMatch(/\[memory\]/)
+  })
+
+  it('Forget deletes what it remembers', async () => {
+    const { h, sent } = endpoint(['Biscuit is a great name!', 'I do not know.'])
+    await loaded(h, on)
+    await say(h, DOG)
+    await flush()
+    expect(await remembered()).toBe(1)
+    run({ forget: 1 }, on, h)
+    await flush()
+    expect(await remembered()).toBe(0)
+    const out = await say(h, 'What is my dog called?')
+    expect(sent(1)[sent(1).length - 1].content).toBe('What is my dog called?')
+    expect(out.get('recalled')).toEqual([])
+  })
+
+  it("a Stop press while it's remembering sends nothing", async () => {
+    const { h } = endpoint(['Biscuit is a great name!', 'never'])
+    await loaded(h, on)
+    await say(h, DOG)
+    run({ message: 'What is my dog called?', send: 1 }, on, h)
+    expect(run({}, on, h).get('generating')).toBe(true) // remembering
+    run({ stop: 1 }, on, h)
+    for (let i = 0; i < 5; i++) {
+      await flush()
+      run({}, on, h)
+    }
+    expect(h.stream).toHaveBeenCalledTimes(1)
+    expect(run({}, on, h).get('generating')).toBe(false)
   })
 })
