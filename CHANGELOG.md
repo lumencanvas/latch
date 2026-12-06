@@ -29,6 +29,15 @@
   it used to walk down the scale a semitone a frame, which a synth on its MIDI output played.
 - **Beat Detect keeps the beat after a silence.** Silence stopped it detecting anything until
   Stop, and a fade-out fired beats. A pause in the music no longer drags the BPM down either.
+- **The MediaPipe nodes don't bring back what has left the frame.** Turned off, or with the
+  video gone, they hold their last result; that was the last thing they saw rather than nothing,
+  so a hand that had left came back. **Gesture's Min Confidence** now applies to its Gesture and
+  Confidence outputs too: a guess under it reads None, where only Detected used to drop it.
+- **BLE sends numbers.** Its Send input takes a number (one byte), a list of numbers (a byte each)
+  and true/false (1/0) as well as text and bytes; a byte array cut from a bigger one sends only its
+  own bytes, and 0 is sent rather than skipped. A write that fails says why on Error and isn't
+  retried every frame, and so does a characteristic it can't read.
+- Neosensory Buzz clears its error once it connects or a send gets through.
 - The asset library says why a file couldn't be added (storage full, say), where it used to leave
   it out silently, and splat files (.ply, .spz, .splat, .ksplat, .sog) can be picked in its upload
   dialog, not only dropped.
