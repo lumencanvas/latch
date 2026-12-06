@@ -79,7 +79,11 @@ const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const wired = !!ctx.connectedOutputs?.has('audio')
   const asset = ctx.controls.get('file')
-  const source = ctx.str('url', '').trim() || (typeof asset === 'string' ? asset : '')
+  // The URL input and control share an id: an empty wired URL (a cleared Textbox) used to hide the
+  // typed one, while the file underneath still showed through.
+  const typed = ctx.controls.get('url')
+  const source =
+    ctx.str('url', '').trim() || (typeof typed === 'string' ? typed.trim() : '') || (typeof asset === 'string' ? asset : '')
   const params: Record<string, number> = {}
   for (const p of GRANULAR_PARAMS) params[p.name] = Math.min(p.max, Math.max(p.min, ctx.num(p.name, p.default)))
   params.baseNote = Math.round(params.baseNote)

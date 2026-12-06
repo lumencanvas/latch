@@ -54,6 +54,9 @@
   Play did nothing.
 - **The Audio Classifier says why it isn't classifying**: a model that didn't load, or audio it
   couldn't listen to, which it used to try again every frame.
+- **Granular nodes on seven or more files load each once.** Past six, every node fetched and
+  decoded its file again every frame. A file that failed to load is tried again on the next Play
+  (it stayed failed until the app was reloaded), and an empty wired URL leaves the typed one.
 - For custom-node authors: the `pure` flag no longer does anything. It marked nodes the engine's
   change-driven mode could skip, and that mode, which never shipped, is gone. Files that set it
   still load.
