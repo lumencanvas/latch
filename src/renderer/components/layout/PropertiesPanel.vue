@@ -250,7 +250,7 @@ const nodeLabel = computed(() => {
 })
 
 // Label editing: a rename is its own undo step (one action, not a burst of control edits).
-const { isEditingLabel, editedLabel, labelInputRef, startEditingLabel, saveLabel, onLabelKeydown } = useLabelEditing(nodeLabel, (label) => {
+const { isEditingLabel, editedLabel, startEditingLabel, saveLabel, onLabelKeydown } = useLabelEditing(nodeLabel, (label) => {
   const id = inspectedNode.value?.id
   if (id) withHistory(`Rename to ${label}`, () => flowsStore.updateNodeData(id, { label }))
 })

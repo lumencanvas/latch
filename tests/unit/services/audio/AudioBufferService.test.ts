@@ -1,349 +1,208 @@
 /**
- * Audio Buffer Service Tests
- *
- * Tests for audio capture, resampling, and VAD functionality
+ * The capture service behind Speech to Text and the voice nodes, driven through its real capture
+ * callback by a stand-in AudioContext. Reading the tap is in audioBufferTap.test.ts.
  */
-
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { AudioBufferServiceImpl } from '@/services/audio/AudioBufferService'
 
-// Test the core logic patterns used by AudioBufferService
+class FakeNode {
+  connect = vi.fn()
+  disconnect = vi.fn()
+}
+class FakeProcessor extends FakeNode {
+  onaudioprocess: ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void) | null =
+    null
+}
+class FakeAudioContext {
+  static made: FakeAudioContext[] = []
+  static rate = 16000
+  sampleRate = FakeAudioContext.rate
+  state = 'running'
+  destination = {}
+  processor = new FakeProcessor()
+  analyser = Object.assign(new FakeNode(), {
+    fftSize: 0,
+    smoothingTimeConstant: 0,
+    getFloatTimeDomainData: (a: Float32Array) => a.forEach((_, i) => (a[i] = i % 2 ? -0.5 : 0.5)),
+  })
+  close = vi.fn(async () => void (this.state = 'closed'))
+  constructor() {
+    FakeAudioContext.made.push(this)
+  }
+  createAnalyser() {
+    return this.analyser
+  }
+  createScriptProcessor() {
+    return this.processor
+  }
+  createGain() {
+    return Object.assign(new FakeNode(), { gain: { value: 1 } })
+  }
+  createMediaStreamSource() {
+    return new FakeNode()
+  }
+}
+class FakeMediaStream {
+  track = { stop: vi.fn() }
+  getTracks() {
+    return [this.track]
+  }
+}
 
-describe('AudioBufferService Logic', () => {
-  describe('Ring Buffer Management', () => {
-    it('stores chunks in ring buffer', () => {
-      const ringBuffer: Float32Array[] = []
-      const maxChunks = 5
+let now = 0
+let svc: AudioBufferServiceImpl
+const ctx = () => FakeAudioContext.made.at(-1)!
+/** One chunk arriving from the microphone, as the ScriptProcessor delivers it. */
+const hear = (samples: Float32Array, at = now) => {
+  now = at
+  ctx().processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => samples } })
+}
+const level = (v: number, n = 2048) => new Float32Array(n).fill(v)
+const ramp = (from: number, n = 2048) => Float32Array.from({ length: n }, (_, i) => from + i)
+const connect = (opts = {}) =>
+  svc.connectSource(new FakeMediaStream() as unknown as MediaStream, opts)
 
-      // Add chunks
-      for (let i = 0; i < 3; i++) {
-        ringBuffer.push(new Float32Array([i, i + 0.1, i + 0.2]))
-      }
+beforeEach(() => {
+  FakeAudioContext.made = []
+  FakeAudioContext.rate = 16000
+  now = 0
+  vi.stubGlobal('AudioContext', FakeAudioContext)
+  vi.stubGlobal('MediaStream', FakeMediaStream)
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  svc = new AudioBufferServiceImpl()
+})
+afterEach(() => {
+  svc.disconnect()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
-      expect(ringBuffer.length).toBe(3)
-    })
-
-    it('trims buffer when exceeding max size', () => {
-      const ringBuffer: Float32Array[] = []
-      const maxChunks = 3
-
-      // Add more chunks than max
-      for (let i = 0; i < 5; i++) {
-        ringBuffer.push(new Float32Array([i]))
-        while (ringBuffer.length > maxChunks) {
-          ringBuffer.shift()
-        }
-      }
-
-      expect(ringBuffer.length).toBe(3)
-      expect(ringBuffer[0][0]).toBe(2) // First two were removed
-    })
-
-    it('calculates max chunks from duration and sample rate', () => {
-      const sampleRate = 44100
-      const chunkSize = 2048
-      const bufferDuration = 5 // seconds
-
-      const chunksPerSecond = sampleRate / chunkSize
-      const maxChunks = Math.ceil(bufferDuration * chunksPerSecond)
-
-      expect(chunksPerSecond).toBeCloseTo(21.53, 1)
-      expect(maxChunks).toBe(108) // 5 seconds worth
-    })
+describe('capturing', () => {
+  it('keeps only the last few seconds it heard', async () => {
+    await connect({ bufferDuration: 1 }) // 1 s at 16 kHz is 8 chunks of 2048
+    for (let i = 0; i < 10; i++) hear(level(i))
+    const all = svc.getFullBuffer()
+    expect(all.length).toBe(8 * 2048)
+    expect([all[0], all.at(-1)]).toEqual([2, 9])
   })
 
-  describe('RMS Calculation (VAD)', () => {
-    it('calculates RMS of audio samples', () => {
-      const samples = new Float32Array([0.5, -0.5, 0.5, -0.5])
-
-      let sum = 0
-      for (let i = 0; i < samples.length; i++) {
-        sum += samples[i] * samples[i]
-      }
-      const rms = Math.sqrt(sum / samples.length)
-
-      expect(rms).toBe(0.5)
-    })
-
-    it('returns 0 for silent audio', () => {
-      const samples = new Float32Array([0, 0, 0, 0])
-
-      let sum = 0
-      for (let i = 0; i < samples.length; i++) {
-        sum += samples[i] * samples[i]
-      }
-      const rms = Math.sqrt(sum / samples.length)
-
-      expect(rms).toBe(0)
-    })
-
-    it('returns 1 for full-scale audio', () => {
-      const samples = new Float32Array([1, 1, 1, 1])
-
-      let sum = 0
-      for (let i = 0; i < samples.length; i++) {
-        sum += samples[i] * samples[i]
-      }
-      const rms = Math.sqrt(sum / samples.length)
-
-      expect(rms).toBe(1)
-    })
-
-    it('detects voice activity above threshold', () => {
-      const vadThreshold = 0.01
-      const rms = 0.05
-
-      const isSpeaking = rms > vadThreshold
-
-      expect(isSpeaking).toBe(true)
-    })
-
-    it('detects silence below threshold', () => {
-      const vadThreshold = 0.01
-      const rms = 0.005
-
-      const isSpeaking = rms > vadThreshold
-
-      expect(isSpeaking).toBe(false)
-    })
+  it('gives the last N milliseconds, at 16 kHz from any rate', async () => {
+    FakeAudioContext.rate = 48000
+    await connect()
+    for (let c = 0; c < 3; c++) hear(ramp(c * 2048))
+    const last100 = svc.getBuffer(100) // 4,800 samples at 48 kHz, 1,600 at 16 kHz
+    expect(last100.length).toBe(1600)
+    expect([last100[0], last100[1], last100.at(-1)]).toEqual([1344, 1347, 6141])
+    expect(svc.getBuffer(60_000).length).toBe(2048) // no more than it has
   })
 
-  describe('VAD State Machine', () => {
-    interface VADState {
-      speaking: boolean
-      speechStartTime: number | null
-      silenceStartTime: number | null
-    }
-
-    it('transitions to speaking when voice detected', () => {
-      const state: VADState = {
-        speaking: false,
-        speechStartTime: null,
-        silenceStartTime: null,
-      }
-      const vadThreshold = 0.01
-      const rms = 0.05
-      const now = 1000
-
-      if (rms > vadThreshold) {
-        if (!state.speaking) {
-          state.speaking = true
-          state.speechStartTime = now
-          state.silenceStartTime = null
-        }
-      }
-
-      expect(state.speaking).toBe(true)
-      expect(state.speechStartTime).toBe(1000)
-    })
-
-    it('transitions to silence after duration', () => {
-      const state: VADState = {
-        speaking: true,
-        speechStartTime: 1000,
-        silenceStartTime: 2000,
-      }
-      const vadSilenceDuration = 500
-      const now = 2600
-
-      if (state.speaking && state.silenceStartTime) {
-        if (now - state.silenceStartTime > vadSilenceDuration) {
-          state.speaking = false
-          state.speechStartTime = null
-          state.silenceStartTime = null
-        }
-      }
-
-      expect(state.speaking).toBe(false)
-      expect(state.speechStartTime).toBeNull()
-    })
-
-    it('resets silence timer when voice resumes', () => {
-      const state: VADState = {
-        speaking: true,
-        speechStartTime: 1000,
-        silenceStartTime: 1500,
-      }
-      const vadThreshold = 0.01
-      const rms = 0.05
-
-      if (rms > vadThreshold && state.speaking) {
-        state.silenceStartTime = null
-      }
-
-      expect(state.silenceStartTime).toBeNull()
-    })
+  it('resamples 44.1 kHz by interpolating between samples', async () => {
+    FakeAudioContext.rate = 44100
+    await connect()
+    hear(ramp(0))
+    const out = svc.getFullBuffer()
+    expect(out.length).toBe(Math.floor(2048 / (44100 / 16000)))
+    expect(out[1]).toBeCloseTo(2.75625, 4) // between samples 2 and 3 of the ramp
+    expect(out[100]).toBeCloseTo(275.625, 3)
   })
 
-  describe('Audio Resampling', () => {
-    it('calculates output length for downsampling', () => {
-      const inputLength = 44100
-      const sourceSampleRate = 44100
-      const targetSampleRate = 16000
-
-      const ratio = sourceSampleRate / targetSampleRate
-      const outputLength = Math.floor(inputLength / ratio)
-
-      expect(outputLength).toBe(16000)
-    })
-
-    it('calculates source index for interpolation', () => {
-      const sourceSampleRate = 44100
-      const targetSampleRate = 16000
-      const ratio = sourceSampleRate / targetSampleRate
-
-      const outputIndex = 100
-      const srcIndex = outputIndex * ratio
-      const srcIndexFloor = Math.floor(srcIndex)
-      const fraction = srcIndex - srcIndexFloor
-
-      expect(srcIndex).toBeCloseTo(275.625, 2)
-      expect(srcIndexFloor).toBe(275)
-      expect(fraction).toBeCloseTo(0.625, 2)
-    })
-
-    it('performs linear interpolation', () => {
-      const sample1 = 0.5
-      const sample2 = 1.0
-      const fraction = 0.4
-
-      const interpolated = sample1 * (1 - fraction) + sample2 * fraction
-
-      expect(interpolated).toBeCloseTo(0.7, 5)
-    })
-
-    it('returns same data when sample rates match', () => {
-      const sourceSampleRate = 16000
-      const targetSampleRate = 16000
-      const input = new Float32Array([0.1, 0.2, 0.3])
-
-      const shouldResample = sourceSampleRate !== targetSampleRate
-
-      expect(shouldResample).toBe(false)
-    })
+  it('keeps at most ten seconds for a tap nobody reads', async () => {
+    await connect()
+    svc.startTap()
+    for (let i = 0; i < 100; i++) hear(level(0)) // 12.8 s
+    const n = svc.takeTap().length
+    expect(n).toBeLessThanOrEqual(160_000)
+    expect(n).toBeGreaterThan(160_000 - 2048)
   })
 
-  describe('Buffer Duration Extraction', () => {
-    it('calculates samples needed for duration', () => {
-      const durationMs = 3000
-      const sampleRate = 44100
-      const samplesPerMs = sampleRate / 1000
-
-      const samplesNeeded = durationMs * samplesPerMs
-
-      expect(samplesNeeded).toBe(132300)
-    })
-
-    it('calculates chunks needed', () => {
-      const samplesNeeded = 132300
-      const chunkSize = 2048
-
-      const chunksNeeded = Math.ceil(samplesNeeded / chunkSize)
-
-      expect(chunksNeeded).toBe(65)
-    })
-
-    it('combines chunks into single buffer', () => {
-      const chunks = [
-        new Float32Array([0.1, 0.2]),
-        new Float32Array([0.3, 0.4]),
-        new Float32Array([0.5, 0.6]),
-      ]
-
-      const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
-      const combined = new Float32Array(totalLength)
-      let offset = 0
-      for (const chunk of chunks) {
-        combined.set(chunk, offset)
-        offset += chunk.length
-      }
-
-      expect(combined.length).toBe(6)
-      expect(combined[0]).toBeCloseTo(0.1, 5)
-      expect(combined[5]).toBeCloseTo(0.6, 5)
-    })
-
-    it('trims buffer to exact duration', () => {
-      const combined = new Float32Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-      const samplesNeeded = 6
-
-      const startSample = Math.max(0, combined.length - samplesNeeded)
-      const trimmed = combined.slice(startSample)
-
-      expect(trimmed.length).toBe(6)
-      expect(trimmed[0]).toBe(5)
-      expect(trimmed[5]).toBe(10)
-    })
-  })
-
-  describe('Level Monitoring', () => {
-    it('calculates current audio level', () => {
-      const fftSize = 8
-      const dataArray = new Float32Array([0.1, -0.1, 0.2, -0.2, 0.1, -0.1, 0.2, -0.2])
-
-      let sum = 0
-      for (let i = 0; i < dataArray.length; i++) {
-        sum += dataArray[i] * dataArray[i]
-      }
-      const level = Math.sqrt(sum / dataArray.length)
-
-      expect(level).toBeCloseTo(0.158, 2)
-    })
-
-    it('returns 0 when not connected', () => {
-      const isConnected = false
-      const level = isConnected ? 0.5 : 0
-
-      expect(level).toBe(0)
-    })
+  it('reads the level from the analyser, and 0 before it is connected', async () => {
+    expect(svc.getCurrentLevel()).toBe(0)
+    await connect()
+    expect(svc.getCurrentLevel()).toBeCloseTo(0.5)
   })
 })
 
-describe('AudioBufferService State', () => {
-  it('tracks connection status', () => {
-    let isConnected: boolean
-
-    // Simulate connect
-    isConnected = true
-    expect(isConnected).toBe(true)
-
-    // Simulate disconnect
-    isConnected = false
-    expect(isConnected).toBe(false)
+describe('voice activity', () => {
+  it('starts on speech, and ends once the silence has lasted', async () => {
+    await connect({ vadThreshold: 0.01, vadSilenceDuration: 500 })
+    const seen: boolean[] = []
+    svc.onVadChange((s) => seen.push(s.speaking))
+    hear(level(0.001), 0) // the room
+    hear(level(0.2), 10)
+    expect(svc.isVoiceActive()).toBe(true)
+    expect(svc.getVadState().speechStartTime).toBe(10)
+    hear(level(0.001), 100)
+    hear(level(0.001), 550) // 450 ms quiet: a pause, not the end
+    expect(svc.isVoiceActive()).toBe(true)
+    hear(level(0.2), 560) // speaking again restarts the count
+    hear(level(0.001), 600)
+    hear(level(0.001), 1050)
+    expect(svc.isVoiceActive()).toBe(true)
+    hear(level(0.001), 1101)
+    expect(svc.isVoiceActive()).toBe(false)
+    expect(seen).toEqual([true, false])
   })
 
-  it('manages listener subscriptions', () => {
-    const listeners = new Set<(state: unknown) => void>()
-
-    const callback1 = vi.fn()
-    const callback2 = vi.fn()
-
-    listeners.add(callback1)
-    listeners.add(callback2)
-    expect(listeners.size).toBe(2)
-
-    // Notify listeners
-    const state = { speaking: true }
-    for (const listener of listeners) {
-      listener(state)
-    }
-
-    expect(callback1).toHaveBeenCalledWith(state)
-    expect(callback2).toHaveBeenCalledWith(state)
-
-    // Unsubscribe
-    listeners.delete(callback1)
-    expect(listeners.size).toBe(1)
+  it('takes a steady hum above the threshold for the room, not for endless speech', async () => {
+    await connect({ vadThreshold: 0.01 })
+    for (let t = 0; t < 20; t++) hear(level(0.05), t * 100)
+    expect(svc.isVoiceActive()).toBe(false)
+    expect(svc.effectiveVadThreshold()).toBeGreaterThan(0.1)
+    hear(level(0.5), 2100) // a voice over the hum
+    expect(svc.isVoiceActive()).toBe(true)
   })
 
-  it('clears buffer on disconnect', () => {
-    const ringBuffer: Float32Array[] = [
-      new Float32Array([1, 2, 3]),
-      new Float32Array([4, 5, 6]),
-    ]
+  it('a listener that throws does not stop the others, and one can stop listening', async () => {
+    await connect()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const second = vi.fn()
+    svc.onVadChange(() => {
+      throw new Error('boom')
+    })
+    const stop = svc.onVadChange(second)
+    hear(level(0.001), 0)
+    hear(level(0.3), 10)
+    expect(second).toHaveBeenCalledTimes(1)
+    stop()
+    hear(level(0.001), 20)
+    hear(level(0.001), 1000)
+    expect(second).toHaveBeenCalledTimes(1)
+  })
+})
 
-    // Simulate disconnect
-    ringBuffer.length = 0
+describe('letting go', () => {
+  it('disconnect frees the graph, the context and the microphone, and forgets what it heard', async () => {
+    const mic = new FakeMediaStream()
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => mic) } })
+    await svc.connectMicrophone()
+    const c = ctx()
+    const heard = vi.fn()
+    svc.onVadChange(heard)
+    hear(level(0.001), 0)
+    hear(level(0.3), 10)
+    expect(svc.connected).toBe(true)
+    heard.mockClear()
 
-    expect(ringBuffer.length).toBe(0)
+    svc.disconnect()
+    expect(mic.track.stop).toHaveBeenCalled()
+    expect(c.close).toHaveBeenCalled()
+    expect(c.processor.onaudioprocess).toBe(null)
+    expect(c.processor.disconnect).toHaveBeenCalled()
+    expect(svc.connected).toBe(false)
+    expect(svc.getFullBuffer().length).toBe(0)
+    expect(svc.isVoiceActive()).toBe(false)
+    expect(svc.getCurrentLevel()).toBe(0)
+    await connect()
+    hear(level(0.001), 2000)
+    hear(level(0.3), 2010)
+    expect(heard).not.toHaveBeenCalled() // listeners went with the old connection
+  })
+
+  it('connecting again closes the context it had', async () => {
+    await connect()
+    const first = ctx()
+    await connect()
+    expect(first.close).toHaveBeenCalled()
+    expect(FakeAudioContext.made).toHaveLength(2)
   })
 })

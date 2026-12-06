@@ -29,7 +29,6 @@ Returns the absolute value of the input, converting negative numbers to positive
 | **Icon** | `flip-horizontal` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -74,7 +73,6 @@ Adds two numbers together and outputs the sum. This is one of the core arithmeti
 | **Icon** | `plus` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -120,7 +118,6 @@ Computes atan2(Y, X) — the angle of the vector (X, Y) measured from the positi
 | **Icon** | `triangle` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -163,7 +160,6 @@ Constrains a value to stay within a minimum and maximum range. Values below the 
 | **Icon** | `shrink` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -251,7 +247,6 @@ Divides the first input by the second and outputs the quotient. Division by zero
 | **Icon** | `divide` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -437,7 +432,6 @@ Performs linear interpolation between values A and B using parameter T. When T i
 | **Icon** | `git-commit-horizontal` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 | **Tags** | lerp, interpolate, blend, mix |
 
 ### Inputs
@@ -480,7 +474,6 @@ Rescales a value from one numeric range to another. For example, an input in the
 | **Icon** | `arrow-right-left` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -533,7 +526,6 @@ Outputs whichever of the two inputs is larger. Both inputs default to 0 when unc
 | **Icon** | `chevrons-up` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -574,7 +566,6 @@ Outputs whichever of the two inputs is smaller. Both inputs default to 0 when un
 | **Icon** | `chevrons-down` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -615,7 +606,6 @@ Computes the remainder after dividing a value by a divisor. Supports Standard (J
 | **Icon** | `percent` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -667,7 +657,6 @@ Multiplies two numbers together and outputs the product. This is one of the core
 | **Icon** | `x` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -762,7 +751,6 @@ Applies power, root, and logarithmic functions to numeric values. Includes power
 | **Icon** | `superscript` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -818,7 +806,6 @@ Rounds a value to the nearest multiple of the specified step size. For example, 
 | **Icon** | `grid` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 | **Tags** | quantize, snap, round, grid, step |
 
 ### Inputs
@@ -921,7 +908,6 @@ Rescales a value from one range to another with optional clamping and easing. Un
 | **Icon** | `sliders-horizontal` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 | **Tags** | remap, map, range, scale, easing |
 
 ### Inputs
@@ -1064,7 +1050,6 @@ Applies Hermite interpolation to produce a smooth S-curve between 0 and 1. Value
 | **Icon** | `wave` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 | **Tags** | smoothstep, ease, hermite, smooth |
 
 ### Inputs
@@ -1159,7 +1144,6 @@ Outputs 0 when the input is below the edge value and 1 when it is at or above th
 | **Icon** | `stairs` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 | **Tags** | step, threshold, binary, heaviside |
 
 ### Inputs
@@ -1203,7 +1187,6 @@ Subtracts the second input from the first and outputs the difference. This is on
 | **Icon** | `minus` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -1249,7 +1232,6 @@ Applies trigonometric functions including sin, cos, tan, and their inverses and 
 | **Icon** | `waves` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -1343,7 +1325,6 @@ Performs 3D vector operations on two input vectors, including addition, subtract
 | **Icon** | `move-3d` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -1406,7 +1387,6 @@ Wraps a value so it always stays within the specified min/max range, looping aro
 | **Icon** | `repeat` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 | **Tags** | wrap, modulo, loop, cycle, circular |
 
 ### Inputs

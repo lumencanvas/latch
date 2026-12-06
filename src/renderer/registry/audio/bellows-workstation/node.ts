@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import { press } from '@/engine/nodePresses'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import { Tone } from '@/services/audio/AudioManager'
 import { KEYS, SCALES, STYLES } from '@/services/audio/workstation/composer'
 import { defaultTracks, normalizeTracks, trackPorts, type Track } from '@/services/audio/workstation/tracks'
@@ -90,9 +91,9 @@ const definition: NodeDefinition = {
 }
 
 /** A style from an id or a name, any case (a wired Style input); unknown gives Lo-fi. */
-export function styleIdOf(raw: string): string {
+export function styleIdOf(raw: string, fallback = 'lofi'): string {
   const v = raw.trim().toLowerCase()
-  return STYLES.find((s) => s.id === v || s.name.toLowerCase() === v)?.id ?? 'lofi'
+  return STYLES.find((s) => s.id === v || s.name.toLowerCase() === v)?.id ?? fallback
 }
 
 /** The tracks to play: wired, or the panel's; a wired level inlet sets that track's level. */
@@ -113,14 +114,16 @@ function activityOf(tracks: readonly Track[], hits: ReadonlyMap<string, number[]
 }
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const base = ctx.str('seed', 'latch').trim() || 'latch'
+  // An empty wired Seed (a cleared Textbox) played "latch", not the typed seed.
+  const base = wiredOrTyped(ctx, 'seed', 'latch')
   if (ctx.trig('next')) bumpSeed(ctx.nodeId)
   const bump = seedBumpOf(ctx.nodeId)
   const seed = bump ? `${base}+${bump}` : base
   const tracks = tracksOf(ctx)
   configureWorkstation(ctx.nodeId, {
     seed,
-    style: styleIdOf(ctx.str('style', 'lofi')),
+    // A wired style that is empty or no style's name leaves the chosen one (it played lofi).
+    style: styleIdOf(wiredOrTyped(ctx, 'style'), styleIdOf(String(ctx.controls.get('style') ?? ''))),
     key: ctx.str('key', 'auto'),
     scale: ctx.str('scale', 'auto'),
     bpm: Math.max(0, Math.min(220, ctx.num('bpm', 0))),
@@ -137,6 +140,8 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   if (JSON.stringify(ports) !== JSON.stringify(ctx.controls.get('_dynamicInputs') ?? [])) out.set('_dynamicInputs', ports)
   const now = (Tone.getContext().rawContext as BaseAudioContext).currentTime
   const st = readWorkstation(ctx.nodeId, now)
+  // Why it is silent: the sound engine failed to start (it used to say nothing).
+  out.set('_error', st?.error ?? null)
   for (const id of ['kick', 'snare', 'hat', 'leadHit']) out.set(id, 0)
   if (st) {
     for (const h of st.due) {

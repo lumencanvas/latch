@@ -151,10 +151,17 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   if (adapter.canConnect() && now - state.lastConnectAt >= 2000) {
     state.lastConnectAt = now
     const a = adapter
-    a.connect().catch((e) => {
-      const s = buzzState.get(ctx.nodeId)
-      if (s && s.adapter === a) s.error = e instanceof Error ? e.message : 'Connection failed'
-    })
+    a.connect().then(
+      () => {
+        // Connected: an earlier attempt's error no longer applies.
+        const s = buzzState.get(ctx.nodeId)
+        if (s && s.adapter === a) s.error = null
+      },
+      (e) => {
+        const s = buzzState.get(ctx.nodeId)
+        if (s && s.adapter === a) s.error = e instanceof Error ? e.message : 'Connection failed'
+      }
+    )
   }
 
   const connected = adapter.status === 'connected'
@@ -188,10 +195,17 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     if (now - state.lastSendAt >= PACE_MS) {
       state.lastSendAt = now
       const a = adapter
-      a.vibrate(frame, minByte, maxByte).catch((e) => {
-        const s = buzzState.get(ctx.nodeId)
-        if (s && s.adapter === a) s.error = e instanceof Error ? e.message : 'Send failed'
-      })
+      a.vibrate(frame, minByte, maxByte).then(
+        () => {
+          // A send got through: a failed one before it is over.
+          const s = buzzState.get(ctx.nodeId)
+          if (s && s.adapter === a) s.error = null
+        },
+        (e) => {
+          const s = buzzState.get(ctx.nodeId)
+          if (s && s.adapter === a) s.error = e instanceof Error ? e.message : 'Send failed'
+        }
+      )
     }
     // Experimental LED, on change (never blocks/breaks motor control).
     if (typeof led === 'string' && led && led !== state.lastLed) {

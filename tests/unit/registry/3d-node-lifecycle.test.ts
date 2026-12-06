@@ -43,6 +43,7 @@ import group from '@/registry/3d/group-3d/node'
 import scene3d from '@/registry/3d/scene-3d/node'
 import gltf from '@/registry/3d/gltf-loader/node'
 import { dispose3DNode, disposeAll3DNodes, nodeObjects } from '@/registry/3d/shared'
+import { markLive } from '@/registry/3d/liveObjects'
 
 const run = (node: { executor: (c: ReturnType<typeof makeContext>) => unknown }, id: string, inputs = {}, controls = {}) =>
   node.executor(makeContext(inputs, controls, { nodeId: id })) as Map<string, unknown>
@@ -143,6 +144,22 @@ describe('group-3d', () => {
     run(group, 'g1', { objects: [] })
     expect(g.children).toHaveLength(0)
     expect(matSpy).not.toHaveBeenCalled()
+  })
+
+  it('holds a live object itself, so it shows what arrives later; Stop leaves it to its node', () => {
+    // A splat's group, empty until Spark has loaded it: a copy made on the first frame stayed empty.
+    const live = markLive(new THREE.Group())
+    const box3 = run(box, 'gb3', {}, { width: 1 }).get('object') as THREE.Mesh
+    const g = run(group, 'g2', { objects: [live, box3] }).get('object') as THREE.Group
+    expect(g.children[0]).toBe(live)
+    expect(g.children[1]).not.toBe(box3) // anything else is still copied
+    const later = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+    live.add(later)
+    run(group, 'g2', { objects: [live, box3] })
+    expect(g.children[0].children).toEqual([later])
+    const geo = vi.spyOn(later.geometry, 'dispose')
+    dispose3DNode('g2')
+    expect([live.parent, geo.mock.calls.length]).toEqual([null, 0])
   })
 })
 

@@ -134,11 +134,28 @@ function formatSize(bytes: number): string {
         ref="fileInput"
         type="file"
         multiple
-        accept="image/*,video/*,audio/*,.vrm,.glb,.gltf,.fbx,.obj,.usdz,.bvh,.vmd,.vrma,.cube,.mid,.midi,.sf2,.nes,.fds,.sfc,.smc,.swc,.fig,.n64,.z64,.v64,.gb,.sgb,.gbc,.gba,.md,.gen,.smd,.sms,.gg,.pce,.a26,.bin,.iso,.cue,.pbp,.chd,.zip"
+        accept="image/*,video/*,audio/*,.vrm,.glb,.gltf,.fbx,.obj,.usdz,.ply,.spz,.splat,.ksplat,.sog,.bvh,.vmd,.vrma,.cube,.mid,.midi,.sf2,.nes,.fds,.sfc,.smc,.swc,.fig,.n64,.z64,.v64,.gb,.sgb,.gbc,.gba,.md,.gen,.smd,.sms,.gg,.pce,.a26,.bin,.iso,.cue,.pbp,.chd,.zip"
         class="file-input"
         @change="onFileSelect"
       >
     </div>
+
+    <!-- Why an upload or a delete didn't happen (the store keeps the reason) -->
+    <p
+      v-if="assetsStore.error"
+      class="browser-error"
+      role="alert"
+    >
+      <span>{{ assetsStore.error }}</span>
+      <button
+        type="button"
+        class="browser-error-close"
+        aria-label="Dismiss"
+        @click="assetsStore.clearError()"
+      >
+        ×
+      </button>
+    </p>
 
     <!-- Asset grid -->
     <div class="asset-list">
@@ -430,6 +447,31 @@ function formatSize(bytes: number): string {
 
 .file-input {
   display: none;
+}
+
+.browser-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 var(--space-3) var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-50);
+  color: var(--color-error-600);
+  font-size: var(--font-size-xs);
+}
+
+.browser-error span {
+  flex: 1;
+}
+
+.browser-error-close {
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1;
+  cursor: pointer;
 }
 
 .asset-list {

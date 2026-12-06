@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 class FakeBaseAudioContext {}
 const nativeCtx = new FakeBaseAudioContext()
 
-const boots: { resolve: (b: unknown) => void; kernel: ReturnType<typeof makeKernel> }[] = []
+const boots: { resolve: (b: unknown) => void; reject: (e: Error) => void; kernel: ReturnType<typeof makeKernel> }[] = []
 
 function makeKernel() {
   const created: { engine: string; params: unknown; inst: Record<string, ReturnType<typeof vi.fn>> }[] = []
@@ -48,8 +48,8 @@ vi.mock('@/services/audio/AudioManager', () => ({
 
 vi.mock('bellowsjs', () => ({
   Bellows: {
-    boot: vi.fn(() => new Promise((resolve) => {
-      boots.push({ resolve, kernel: makeKernel() })
+    boot: vi.fn(() => new Promise((resolve, reject) => {
+      boots.push({ resolve, reject, kernel: makeKernel() })
     })),
   },
   getPreset: (id: string) => {
@@ -60,6 +60,7 @@ vi.mock('bellowsjs', () => ({
 }))
 
 import {
+  acquireBellows,
   configureVoice,
   queueNote,
   __resetBellowsForTest,
@@ -121,6 +122,51 @@ describe('bellows kernel boot', () => {
     await settle()
     expect(fresh.kernel.dispose).not.toHaveBeenCalled()
     expect(fresh.kernel.voice).toHaveBeenCalledWith('fm', {})
+  })
+})
+
+describe('a kernel that fails to start', () => {
+  it('is not booted again every frame, and is tried again after Stop', async () => {
+    const first = acquireBellows()
+    await settle()
+    boots[0].reject(new Error('AudioWorklet is not available'))
+    await expect(first).rejects.toThrow('AudioWorklet is not available')
+    // Every bellows node asks again each frame: each gets the same answer, without a boot.
+    for (let i = 0; i < 3; i++) await expect(acquireBellows()).rejects.toThrow('AudioWorklet is not available')
+    await settle()
+    expect(boots).toHaveLength(1)
+
+    __disposeAllForTest() // Stop
+    void acquireBellows() // Play
+    await settle()
+    expect(boots).toHaveLength(2)
+    boots[1].resolve(boots[1].kernel)
+    await expect(acquireBellows()).resolves.toBe(boots[1].kernel)
+  })
+
+  it('a boot overtaken by Stop is not remembered as a failure', async () => {
+    const first = acquireBellows()
+    await settle()
+    __disposeAllForTest()
+    boots[0].resolve(boots[0].kernel) // lands stale: disposes itself
+    await expect(first).rejects.toThrow('kernel disposed while booting')
+    void acquireBellows()
+    await settle()
+    expect(boots).toHaveLength(2)
+  })
+
+  it('a stale boot landing after the next one failed does not undo that failure', async () => {
+    const stale = acquireBellows().catch(() => {})
+    await settle()
+    __disposeAllForTest() // Stop during boot #1
+    const next = acquireBellows() // Play: boot #2
+    await settle()
+    boots[1].reject(new Error('no worklet'))
+    await expect(next).rejects.toThrow('no worklet')
+    boots[0].resolve(boots[0].kernel) // #1 lands now, stale
+    await stale
+    await expect(acquireBellows()).rejects.toThrow('no worklet')
+    expect(boots).toHaveLength(2)
   })
 })
 

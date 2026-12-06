@@ -36,6 +36,7 @@ A simplified all-in-one Bluetooth LE node that handles scanning, connecting, and
 **Tips:**
 - Enter both the service UUID and characteristic UUID before toggling Connect.
 - Use the dedicated BLE Scanner and BLE Characteristic nodes for multi-characteristic workflows.
+- Send takes text (sent as UTF-8), bytes, a number (one byte, 0–255), a list of numbers (one byte each) or true/false (1/0). It sends when the value changes.
 
 **Works well with:** [BLE Scanner](./devices.md#ble-scanner), [BLE Device](./devices.md#ble-device), [BLE Characteristic](./devices.md#ble-characteristic), [Monitor](./debug.md#monitor)
 
@@ -462,7 +463,7 @@ Communicates with hardware over a serial port using the Web Serial API. Received
 
 **Tips:**
 - Select 115200 baud when working with modern Arduino boards that default to that speed.
-- Use the Last Line output for line-delimited protocols like those from many sensor boards.
+- Use the Line output for line-delimited protocols like those from many sensor boards; Lines has every line that arrived since the last frame.
 - Send text commands through the Send input to control serial devices interactively.
 
 **Works well with:** [JSON Parse](./data.md#json-parse), [Expression](./code.md#expression), [Monitor](./debug.md#monitor), [Console](./debug.md#console), [Trigger](./inputs.md#trigger)

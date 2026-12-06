@@ -15,7 +15,19 @@ import { collectedLifecycles } from '@/engine/nodeState'
 import { flowSnippets } from '@/data/flow-snippets'
 
 /** Nodes that run for real. */
-const LOGIC = new Set(['object-get', 'object-set', 'smooth', 'expression', 'remap', 'edge', 'toggle', 'tween-to-target', 'spring', 'lfo', 'monitor'])
+const LOGIC = new Set([
+  'object-get',
+  'object-set',
+  'smooth',
+  'expression',
+  'remap',
+  'edge',
+  'toggle',
+  'tween-to-target',
+  'spring',
+  'lfo',
+  'monitor',
+])
 
 let clock = 0
 let heard: Record<string, number> = {}
@@ -37,28 +49,53 @@ beforeAll(() => {
 function load(id: string) {
   const snippet = flowSnippets.find((s) => s.id === id)!
   engine = new ExecutionEngine()
-  const record = (extra: () => Array<[string, unknown]> = () => []): NodeExecutorFn => (ctx) => {
-    seen[ctx.nodeId] = Object.fromEntries(ctx.inputs)
-    return new Map(extra())
-  }
-  for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, LOGIC.has(type) ? fn : record())
-  engine.registerExecutor('audio-input', record(() => [['audio', { fake: 'mic' }]]))
-  engine.registerExecutor('pitch-detect', record(() => [['frequency', pitch]]))
-  engine.registerExecutor('lip-sync', record(() => [['open', mouth]]))
+  const record =
+    (extra: () => Array<[string, unknown]> = () => []): NodeExecutorFn =>
+    (ctx) => {
+      seen[ctx.nodeId] = Object.fromEntries(ctx.inputs)
+      return new Map(extra())
+    }
+  for (const [type, fn] of Object.entries(builtinExecutors))
+    engine.registerExecutor(type, LOGIC.has(type) ? fn : record())
+  engine.registerExecutor(
+    'audio-input',
+    record(() => [['audio', { fake: 'mic' }]])
+  )
+  engine.registerExecutor(
+    'pitch-detect',
+    record(() => [['frequency', pitch]])
+  )
+  engine.registerExecutor(
+    'lip-sync',
+    record(() => [['open', mouth]])
+  )
   engine.registerExecutor('live2d', (ctx) => {
     seen[ctx.nodeId] = Object.fromEntries(ctx.inputs)
     if (ctx.inputs.get('play')) plays++
     return new Map()
   })
-  engine.registerExecutor('mediapipe-audio', record(() => {
-    const top = Object.entries(heard).sort((a, b) => b[1] - a[1])[0]
-    return [['scores', { ...heard }], ['category', top?.[0] ?? ''], ['confidence', top?.[1] ?? 0]]
-  }))
+  engine.registerExecutor(
+    'mediapipe-audio',
+    record(() => {
+      const top = Object.entries(heard).sort((a, b) => b[1] - a[1])[0]
+      return [
+        ['scores', { ...heard }],
+        ['category', top?.[0] ?? ''],
+        ['confidence', top?.[1] ?? 0],
+      ]
+    })
+  )
   engine.registerLifecycles(collectedLifecycles())
-  nodes = snippet.nodes.map((n) => ({ id: n.id, type: 'custom', position: n.position, data: { nodeType: n.type, ...n.data } })) as unknown as Node[]
+  nodes = snippet.nodes.map((n) => ({
+    id: n.id,
+    type: 'custom',
+    position: n.position,
+    data: { nodeType: n.type, ...n.data },
+  })) as unknown as Node[]
   engine.updateGraph(nodes, snippet.edges as unknown as Edge[])
 }
-const byType = (type: string, nth = 0) => nodes.filter((n) => (n.data as { nodeType: string }).nodeType === type)[nth].id
+const byType = (type: string, nth = 0) =>
+  nodes.filter((n) => (n.data as { nodeType: string }).nodeType === type)[nth].id
 async function run(seconds: number) {
   for (let i = 0; i < seconds * 60; i++) {
     clock += 1000 / 60
@@ -164,6 +201,20 @@ describe('listening examples', () => {
     await run(2)
     expect(input('text-3d', 'text')).toBe('Dog')
     expect(input('transform-3d', 'scaleX')).toBeGreaterThan(1.3)
+  })
+
+  it("Live2D Face Puppet moves Natori's arms from Pose's World Landmarks (metres: the camera's aspect doesn't squash the angles)", () => {
+    const ex = flowSnippets.find((s) => s.id === 'live2d-face-puppet')!
+    const live2d = ex.nodes.find((n) => n.type === 'live2d')!
+    const pose = ex.nodes.find((n) => n.type === 'mediapipe-pose')!
+    expect(ex.edges).toContainEqual(
+      expect.objectContaining({
+        source: pose.id,
+        sourceHandle: 'worldLandmarks',
+        target: live2d.id,
+        targetHandle: 'pose',
+      })
+    )
   })
 
   it('Natori Hears You: a clap plays his motion once, music sways his head, a laugh makes him laugh along', async () => {

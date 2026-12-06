@@ -19,6 +19,15 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-05, night):** 1.14.0 shipped (598a3eb9, tag v1.14.0) and was audited after
+> release (`AUDIT_2026-12-05_1.14.0-release.md`). On local `post-1.14.0`: Natori's arms fixed
+> (cc807a35), **5.9 Depth to 3D** (`depth-mesh-3d`, two examples) and **5.10 Gaussian Splat**
+> (`splat-3d`, Spark, a Galaxy sample). Release (1.15.0, or 1.14.1 from cc807a35 alone) waits on
+> the maintainer's word. W6 under way: lint at zero warnings (CI fails on any), vacuous tests
+> replaced, all 39 untested nodes tested (fixing Pitch Detect, Beat Detect, the MediaPipe nodes,
+> BLE send and Buzz errors), dirty mode deleted, TypeScript 6 + vue-tsc 3 (TS 7 can't host vue-tsc
+> yet). Left of W6: the 15 nodes run under half their code (HANDOFF 2026-12-05 night).
+>
 > **Status (2026-12-05, later):** on local `release-1.14.0` (from main after 1.13.0): lazy
 > libraries say why they didn't load and retry (the stale-tab Spark Fountain report); the Audio
 > Classifier's Scores output; MediaPipe nodes draw every declared port; five listening examples;
@@ -346,7 +355,7 @@ work; then what the audience uses most; then breadth.
 | 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
 | 10 | Desktop app stuck at 1.5.0. Tags are regular again (v1.7.1 … v1.10.0), but Create Release needs all four builds and macOS notarization fails (Apple's agreement), so no release is published. Fix: the maintainer accepts the agreement and re-runs the failed jobs (AUDIT_2026-12-02_1.10.0 #1). | distribution | XS (maintainer) | `release.yml` |
 | 11 | ✅ (found fixed 2026-12-02: `withHistory`). Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
-| 12 | ✅ mostly (ESLint 10, Vite 8, Pinia 4, `@lucide/vue`; vue-router 5 on local `toolchain-router5`). Left: TypeScript 6/7 + vue-tsc 3. | maintenance | M each | `package.json` |
+| 12 | ✅ mostly (ESLint 10, Vite 8, Pinia 4, `@lucide/vue`; vue-router 5 on local `toolchain-router5`). TypeScript 6.0 + vue-tsc 3.4 done 2026-12-05 (TS 7 can't host vue-tsc yet). | maintenance | M each | `package.json` |
 | 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
 | 14 | Tab switch while playing releases the previous flow (R4): by design today; see §5 "several flows playing". | design | — | `ExecutionEngine.ts:349-365` |
 | 15 | Stream Deck keys lit after Stop (R6), Store scope key (R7), PNG zip memory (R5). | minor | XS–S each | see §1.4 |

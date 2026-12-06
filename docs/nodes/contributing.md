@@ -203,6 +203,13 @@ accessors — prefer them over raw `ctx.inputs.get()` / `ctx.controls.get()`:
 Also on `ctx`: `nodeId`, `definition`, `deltaTime`, `totalTime`, `frameCount`, and
 the raw `inputs`/`controls` Maps.
 
+A wired empty string still counts as wired, so `ctx.str` returns `''` over the
+typed control. For a setting a wire can fill in (a URL, a name, a seed), read it
+with `wiredOrTyped(ctx, id, fallback?)` from `@/engine/wiredOrTyped`. It returns
+the wired text, else the typed text, else the fallback, so a cleared Textbox
+doesn't hide what was typed. Keep `ctx.str` where an empty wired string means
+"say nothing" (text to show or speak).
+
 Trigger-emitting nodes should output the canonical fired value `TRIGGER` (`= 1`,
 from `@/engine/trigger`).
 

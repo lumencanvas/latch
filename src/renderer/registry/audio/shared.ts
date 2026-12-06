@@ -426,6 +426,8 @@ export const pitchState = new Map<
     prevInput: Tone.ToneAudioNode | null
     lastFreq: number
     lastConfidence: number
+    /** Seconds since a pitch was last detected (Pitch Detect holds it briefly). */
+    silentFor?: number
   }
 >()
 

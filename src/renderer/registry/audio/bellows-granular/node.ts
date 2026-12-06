@@ -1,6 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import {
   configureGranular,
   granularTrigger,
@@ -79,7 +80,8 @@ const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const wired = !!ctx.connectedOutputs?.has('audio')
   const asset = ctx.controls.get('file')
-  const source = ctx.str('url', '').trim() || (typeof asset === 'string' ? asset : '')
+  // An empty wired URL used to hide the typed one, while the file underneath still showed through.
+  const source = wiredOrTyped(ctx, 'url') || (typeof asset === 'string' ? asset : '')
   const params: Record<string, number> = {}
   for (const p of GRANULAR_PARAMS) params[p.name] = Math.min(p.max, Math.max(p.min, ctx.num(p.name, p.default)))
   params.baseNote = Math.round(params.baseNote)

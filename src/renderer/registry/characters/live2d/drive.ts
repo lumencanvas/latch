@@ -150,35 +150,82 @@ export function idleGroup(groups: readonly MotionGroup[]): string | null {
 export interface PoseLandmark {
   x?: unknown
   y?: unknown
+  z?: unknown
   visibility?: unknown
 }
 
-/** One arm's parameters: `raise` is the shoulder's value straight out to the side, `bend` the elbow's folded. */
-export interface ArmRig {
-  shoulder?: string
-  raise?: number
-  elbow?: string
-  bend?: number
+/** A joint's furthest value one way, and the angle in degrees it draws there. */
+export interface Reach {
+  value: number
+  angle: number
 }
 
 /**
+ * One joint of an arm: its parameter, and how far it reaches away from the body (`outward`: the
+ * shoulder out to the side, the elbow bent outward) and toward it (`inward`: the arm swung in front,
+ * the forearm folded in). The angles are what the model draws, so the drawn arm follows yours as
+ * far as the drawing goes and stops there.
+ */
+export interface ArmJoint {
+  id: string
+  outward: Reach
+  inward: Reach
+}
+
+/**
+ * One arm's joints. `show` and `hide` are the parts of its pose group (pose3.json): rigs that draw
+ * an arm several ways switch between them in their motions, and tracking moves only one of them.
+ */
+export interface ArmRig {
+  shoulder?: ArmJoint
+  elbow?: ArmJoint
+  show?: string
+  hide?: readonly string[]
+}
+
+/**
+ * Natori's arm set A, the same on both sides, measured on screen 2026-12-05 with idle, breath and
+ * blink off: the shoulder runs -30 to 30, and 30 draws the arm 45° out from hanging, -30 a swing
+ * about 15° in front of him; the elbow runs -40 to 10, and -40 folds the forearm about 130° in (hand
+ * to chest), 10 bends it about 25° out. Values past those draw the same.
+ */
+const NATORI_SHOULDER = { outward: { value: 30, angle: 45 }, inward: { value: -30, angle: 15 } }
+const NATORI_ELBOW = { outward: { value: 10, angle: 25 }, inward: { value: -40, angle: 130 } }
+
+/**
  * Arm parameters by model. Arms aren't standard in Live2D: each rig names and ranges its own, and
- * many (Hiyori, Haru) only switch between drawn arm poses, which tracking can't move. Seen on
- * Natori, 2026-12-05: his right arm is set A (ParamArmAR01 +30 out to the side, AR02 -40 folded
- * up); the left one his pose shows is set C, a hand across the waist (ParamArmCR02, despite its R,
- * lifts it to the chest at +30), which bends but doesn't raise.
+ * many (Hiyori, Haru) only switch between drawn arm poses, which tracking can't move. Natori is
+ * drawn at rest with arm set A on both sides; his motions show other sets (C, D on the left; B, E on
+ * the right) by part opacity, so while tracked, set A is kept shown.
  */
 export const ARM_RIGS: ReadonlyArray<{ name: string; left: ArmRig; right: ArmRig }> = [
   {
     name: 'Natori',
-    left: { elbow: 'ParamArmCR02', bend: 30 },
-    right: { shoulder: 'ParamArmAR01', raise: 30, elbow: 'ParamArmAR02', bend: -40 },
+    left: {
+      shoulder: { id: 'ParamArmAL01', ...NATORI_SHOULDER },
+      elbow: { id: 'ParamArmAL02', ...NATORI_ELBOW },
+      show: 'PartArmAL',
+      hide: ['PartArmCL', 'PartArmDL'],
+    },
+    right: {
+      shoulder: { id: 'ParamArmAR01', ...NATORI_SHOULDER },
+      elbow: { id: 'ParamArmAR02', ...NATORI_ELBOW },
+      show: 'PartArmAR',
+      hide: ['PartArmBR', 'PartArmER'],
+    },
   },
 ]
 
 const MIN_VISIBILITY = 0.5
+const DEG = 180 / Math.PI
+/** Below this share of its length in the picture, a limb points mostly at or away from the camera. */
+const IN_PICTURE = 0.5
+/** A forearm turning less than this (sine) sideways in the picture bends toward or away from the camera. */
+const SIDEWAYS = Math.sin(15 / DEG)
 
-function point(lms: readonly PoseLandmark[], i: number): [number, number] | null {
+type Pt = [number, number, number | null]
+
+function point(lms: readonly PoseLandmark[], i: number): Pt | null {
   const p = lms[i]
   if (
     !p ||
@@ -189,14 +236,20 @@ function point(lms: readonly PoseLandmark[], i: number): [number, number] | null
   )
     return null
   if (typeof p.visibility === 'number' && p.visibility < MIN_VISIBILITY) return null
-  return [p.x, p.y]
+  return [p.x, p.y, typeof p.z === 'number' && Number.isFinite(p.z) ? p.z : null]
 }
 
 /**
- * How far one arm is raised and bent, 0–1, from Pose's landmarks (shoulder, elbow, wrist): raise is
- * 0 hanging down and 1 straight out to the side (negative across the body); bend 0 straight and 1
- * folded. `outward` is +1 when that side's outside is toward the image's right. Null when the
- * shoulder or elbow can't be seen.
+ * One arm from Pose's landmarks (shoulder, elbow, wrist), as two angles in degrees, positive away
+ * from the body: `shoulder` from hanging (out to the side; negative swung in front), `elbow` the
+ * forearm's bend (outward; negative folded in). World Landmarks (metres, so the camera's aspect
+ * doesn't squash the angles) or Landmarks, both with x toward the image's right (the person's left)
+ * and y down; `outward` is +1 when that side's outside is toward the image's right, so both arms
+ * read the same way. Null when the shoulder or elbow can't be seen.
+ *
+ * A 2D character's arms move in the picture's plane, so the angles are read there, except where
+ * the picture can't tell: an upper arm pointing mostly at the camera reads as raised by how far it
+ * is from hanging, and an elbow bending toward the camera as folded in.
  */
 export function armPose(
   lms: readonly PoseLandmark[],
@@ -204,22 +257,46 @@ export function armPose(
   elbow: number,
   wrist: number,
   outward: 1 | -1
-): { raise: number; bend: number } | null {
+): { shoulder: number; elbow: number } | null {
   const s = point(lms, shoulder)
   const e = point(lms, elbow)
   if (!s || !e) return null
-  const ux = (e[0] - s[0]) * outward
-  const uy = e[1] - s[1]
-  const raise = clamp(Math.atan2(ux, uy) / (Math.PI / 2), -0.5, 1)
-  const w = point(lms, wrist)
-  let bend = 0
-  if (w) {
-    const fx = (w[0] - e[0]) * outward
-    const fy = w[1] - e[1]
-    const cos = (ux * fx + uy * fy) / (Math.hypot(ux, uy) * Math.hypot(fx, fy) || 1)
-    bend = clamp(Math.acos(clamp(cos, -1, 1)) / ((Math.PI * 3) / 4), 0, 1)
+  const u = [(e[0] - s[0]) * outward, e[1] - s[1], s[2] !== null && e[2] !== null ? e[2] - s[2] : 0]
+  const flat = Math.hypot(u[0], u[1])
+  const long = Math.hypot(u[0], u[1], u[2])
+  let shoulderAngle: number
+  if (flat < IN_PICTURE * long) {
+    shoulderAngle = Math.acos(clamp(u[1] / long, -1, 1)) * DEG
+  } else {
+    shoulderAngle = Math.atan2(u[0], u[1]) * DEG
+    // Up and in (past horizontal, across the head) is still up: atan2 would put it at -90…-180.
+    if (shoulderAngle < -90) shoulderAngle += 360
   }
-  return { raise, bend }
+
+  let elbowAngle = 0
+  const w = point(lms, wrist)
+  if (w) {
+    const f = [
+      (w[0] - e[0]) * outward,
+      w[1] - e[1],
+      e[2] !== null && w[2] !== null ? w[2] - e[2] : 0,
+    ]
+    const fLong = Math.hypot(f[0], f[1], f[2])
+    const bend =
+      Math.acos(clamp((u[0] * f[0] + u[1] * f[1] + u[2] * f[2]) / (long * fLong || 1), -1, 1)) * DEG
+    // Turning toward the body is positive here (x outward, y down).
+    const turn = u[0] * f[1] - u[1] * f[0]
+    // Sideways in the picture by its whole length: a forearm toward the camera has no side to take.
+    const out = turn < -SIDEWAYS * flat * fLong
+    elbowAngle = (out ? bend : -bend) || 0
+  }
+  return { shoulder: shoulderAngle, elbow: elbowAngle }
+}
+
+/** A joint's value for an angle: as far as the model draws it, then held there. */
+function reach(joint: ArmJoint, angle: number): number {
+  const r = angle >= 0 ? joint.outward : joint.inward
+  return r.value * Math.min(1, Math.abs(angle) / r.angle) || 0
 }
 
 /**
@@ -235,13 +312,13 @@ export function armParams(
 ): Record<string, number> {
   const out: Record<string, number> = {}
   if (!Array.isArray(lms) || lms.length < 17) return out
-  const ids = (r: ArmRig) => [r.shoulder, r.elbow].filter((x): x is string => !!x)
+  const ids = (r: ArmRig) => [r.shoulder?.id, r.elbow?.id].filter((x): x is string => !!x)
   const rig = ARM_RIGS.find((r) => [...ids(r.left), ...ids(r.right)].every((id) => has.has(id)))
   if (!rig) return out
   // In the camera's image the person's left side is on the right.
   const personLeft = armPose(lms as PoseLandmark[], 11, 13, 15, 1)
   const personRight = armPose(lms as PoseLandmark[], 12, 14, 16, -1)
-  const sides: Array<[ArmRig, { raise: number; bend: number } | null]> = mirror
+  const sides: Array<[ArmRig, { shoulder: number; elbow: number } | null]> = mirror
     ? [
         [rig.right, personLeft],
         [rig.left, personRight],
@@ -252,8 +329,11 @@ export function armParams(
       ]
   for (const [arm, pose] of sides) {
     if (!pose) continue
-    if (arm.shoulder) out[arm.shoulder] = pose.raise * (arm.raise ?? 0) || 0
-    if (arm.elbow) out[arm.elbow] = pose.bend * (arm.bend ?? 0) || 0
+    if (arm.shoulder) out[arm.shoulder.id] = reach(arm.shoulder, pose.shoulder)
+    if (arm.elbow) out[arm.elbow.id] = reach(arm.elbow, pose.elbow)
+    // Cubism's pose reads a part's visibility from a value under the part's id, as motions write it.
+    if (arm.show) out[arm.show] = 1
+    for (const part of arm.hide ?? []) out[part] = 0
   }
   return out
 }

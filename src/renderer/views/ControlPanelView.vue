@@ -271,7 +271,7 @@ function goToEditor() {
 }
 
 // Perform mode (2.2): the output large beside the panel, fullscreen.
-const { performId, performPaneRef, performCanvasRef, performHintHidden } = usePerformMode({ player: () => player.value, goToEditor })
+const { performId, performHintHidden } = usePerformMode({ player: () => player.value, goToEditor })
 
 const isRunning = computed(() => runtimeStore.isRunning)
 

@@ -1,6 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
 import { clearStored, readStored, reloadStored, scopeFor, writeStored, type StoreScope } from '@/services/data/store'
@@ -59,7 +60,8 @@ const definition: NodeDefinition = {
 
 const executor = (ctx: ExecutionContext) => {
   const s = storeState.getOrCreate(ctx.nodeId, () => ({ version: -1, id: '', error: null }))
-  const key = ctx.str('key', 'my-value').trim() || 'my-value'
+  // An empty wired name used to write to the default "my-value", shared with every Store left on it.
+  const key = wiredOrTyped(ctx, 'key', 'my-value')
   const scope = scopeFor(ctx.nodeId, ctx.str('scope', 'flow') === 'all' ? 'all' : ('flow' as StoreScope))
   if (scope === null) {
     return new Map<string, unknown>([['value', undefined], ['exists', false], ['ready', false], ['changed', 0], ['error', '']])

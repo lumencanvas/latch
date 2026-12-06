@@ -49,14 +49,14 @@ export const oscConnections = new Map<string, WebSocket>()
 export const oscState = new Map<string, unknown>()
 
 // OSC message encoding/decoding helpers
-export function encodeOSCString(str: string): Uint8Array {
+export function encodeOSCString(str: string): Uint8Array<ArrayBuffer> {
   const bytes = new TextEncoder().encode(str)
   const padded = new Uint8Array(Math.ceil((bytes.length + 1) / 4) * 4)
   padded.set(bytes)
   return padded
 }
 
-export function encodeOSCMessage(address: string, args: unknown[]): Uint8Array {
+export function encodeOSCMessage(address: string, args: unknown[]): Uint8Array<ArrayBuffer> {
   const addressBytes = encodeOSCString(address)
 
   // Build type tag string

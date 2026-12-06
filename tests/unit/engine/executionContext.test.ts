@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { makeContext } from '../_helpers/executionContext'
-import { createExecutionContext } from '@/engine/ExecutionEngine'
+import { createExecutionContext, wiredOrTyped } from '@/engine/ExecutionEngine'
 import { press } from '@/engine/nodePresses'
 import type { ConnectionCapabilityContext } from '@/engine/connection'
 import type { NodeDefinition } from '@/stores/nodes'
@@ -117,5 +117,16 @@ describe('capability context is not executor-reachable (SECURITY_MODEL anti-spoo
     // the gate. Assert no enumerable ctx value leaks the cap object.
     expect('capabilityContext' in context).toBe(false)
     expect(Object.values(context).some((v) => v === cap)).toBe(false)
+  })
+})
+
+describe('wiredOrTyped', () => {
+  it('takes the wired text, else the typed, else the fallback; an empty wire does not hide the typed', () => {
+    expect(wiredOrTyped(ctx({ url: ' /a.wav ' }, { url: '/b.wav' }), 'url')).toBe('/a.wav')
+    expect(wiredOrTyped(ctx({ url: '  ' }, { url: ' /b.wav ' }), 'url')).toBe('/b.wav')
+    expect(wiredOrTyped(ctx({ url: null }, { url: '/b.wav' }), 'url')).toBe('/b.wav')
+    expect(wiredOrTyped(ctx({ url: '' }, { url: '' }), 'url', 'none')).toBe('none')
+    expect(wiredOrTyped(ctx({}, { url: 7 }), 'url', 'none')).toBe('7') // a number reads as text
+    expect(wiredOrTyped(ctx({ url: '' }, { url: 7 }), 'url', 'none')).toBe('none')
   })
 })

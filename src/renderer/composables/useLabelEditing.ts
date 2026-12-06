@@ -1,4 +1,4 @@
-import { nextTick, ref, type Ref } from 'vue'
+import { nextTick, ref, useTemplateRef, type Ref } from 'vue'
 
 /**
  * Editing a node's name in place: `start` opens the field with the name shown, focused and selected;
@@ -8,7 +8,8 @@ import { nextTick, ref, type Ref } from 'vue'
 export function useLabelEditing(shown: Ref<string>, save: (label: string) => void) {
   const isEditingLabel = ref(false)
   const editedLabel = ref('')
-  const labelInputRef = ref<HTMLInputElement | null>(null)
+  // The component's `<input ref="labelInputRef">`, bound by key (call this during setup).
+  const labelInputRef = useTemplateRef<HTMLInputElement>('labelInputRef')
 
   function startEditingLabel() {
     editedLabel.value = shown.value

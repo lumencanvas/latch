@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { mediaPipeService } from '@/services/ai/MediaPipeService'
-import { getCached, setCached, POSE_LANDMARKS } from '../shared'
+import { getCached, setCached, clearCached, POSE_LANDMARKS } from '../shared'
 
 import { markRaw } from 'vue'
 import MediaPipePoseNode from './MediaPipePoseNode.vue'
@@ -146,6 +146,7 @@ export const mediapipePoseExecutor: NodeExecutorFn = async (ctx: ExecutionContex
     const result = await mediaPipeService.detectPose(videoInput, ctx.totalTime * 1000)
 
     if (!result || result.landmarks.length === 0) {
+      clearCached(ctx.nodeId, 'landmarks', 'worldLandmarks', 'visibility')
       outputs.set('landmarks', [])
       outputs.set('worldLandmarks', [])
       outputs.set('visibility', {})

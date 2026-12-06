@@ -22,7 +22,6 @@ const files = Object.fromEntries(
 const { files: generated, warnings } = generateNodeDocs({
   nodes: allNodes.map((definition) => ({
     definition,
-    pure: nodeSpecs[definition.id]?.pure,
     deferred: nodeSpecs[definition.id]?.deferred,
   })),
   categories: Object.entries(categoryMeta).map(([id, m]) => ({ id, label: m.label, icon: String(m.icon), color: m.color })),

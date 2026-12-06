@@ -158,6 +158,8 @@ describe('avatar (Avatar)', () => {
     expect(av.values.get('happy')).toBe(1)
     await runFrames(spec, [{ controls: { url: '/m.vrm', expression: 'happy' }, inputs: { expression: 'sad', amount: 0.5 } }], 'a3')
     expect([av.values.get('happy'), av.values.get('sad')]).toEqual([0, 0.5])
+    await runFrames(spec, [{ controls: { url: '/m.vrm', expression: 'happy' }, inputs: { expression: '', amount: 0.5 } }], 'a3')
+    expect([av.values.get('sad'), av.values.get('happy')]).toEqual([0, 0.5]) // an empty wire leaves the chosen one
     await runFrames(spec, [{ controls: { url: '/m.vrm', expression: 'neutral' } }], 'a3')
     expect(av.values.get('sad')).toBe(0)
     expect(av.expressions.setValue).not.toHaveBeenCalledWith('neutral', expect.anything())

@@ -40,4 +40,4 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return new Map([['result', Number.isFinite(r) ? r : 0]])
 }
 
-export default defineNode({ definition, executor, pure: true })
+export default defineNode({ definition, executor })

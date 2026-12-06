@@ -97,3 +97,12 @@ describe('Audio to MIDI', () => {
     expect(h.save).not.toHaveBeenCalled()
   })
 })
+
+describe('Audio to MIDI sources', () => {
+  it('an empty wired URL leaves the typed one, not the file picked underneath', async () => {
+    const controls = { file: 'asset_rec', url: 'https://x.test/typed.wav', listen: 'both', detail: 'tight', tempo: 0 }
+    await runNode(spec, { nodeId: 'a9', inputs: { convert: true, url: '' }, controls })
+    await settle()
+    expect(vi.mocked(fetch).mock.calls.map((c) => c[0])).toEqual(['https://x.test/typed.wav'])
+  })
+})

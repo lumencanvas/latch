@@ -4,7 +4,7 @@
  * Comprehensive tests for interval, delay, timer, metronome, and step sequencer executors
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import {
   intervalExecutor,
   delayExecutor,

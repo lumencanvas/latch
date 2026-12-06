@@ -86,7 +86,7 @@ describe('HTTP Executor', () => {
       })
       global.fetch = mockFetch
 
-      const outputs = await httpExecutor(ctx)
+      await httpExecutor(ctx)
 
       expect(mockFetch).toHaveBeenCalled()
     })
@@ -164,9 +164,7 @@ describe('HTTP Executor', () => {
       })
 
       // Create a slow request that we can abort
-      let abortController: AbortController | undefined
       global.fetch = vi.fn().mockImplementation((_url, options) => {
-        abortController = new AbortController()
         // Return a promise that won't resolve immediately
         return new Promise((resolve, reject) => {
           options?.signal?.addEventListener('abort', () => {

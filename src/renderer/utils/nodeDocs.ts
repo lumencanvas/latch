@@ -20,7 +20,6 @@ export const README_END = '<!-- END GENERATED CATALOG -->'
 
 export interface DocNode {
   definition: NodeDefinition
-  pure?: boolean
   deferred?: boolean
 }
 
@@ -157,7 +156,6 @@ function renderNode(entry: Located, byId: ReadonlyMap<string, Located>, notes: s
   if (d.alsoIn?.length) props.push(['Also listed in', d.alsoIn.map((c) => `[${c}](./${c}.md)`).join(', ')])
   if (d.requires?.length) props.push(['Requires', d.requires.map((r) => `\`${String(r)}\``).join(', ')])
   if (d.connections?.length) props.push(['Connections', d.connections.map((c) => `\`${c.protocol}\``).join(', ')])
-  if (entry.node.pure) props.push(['Pure', 'yes (skipped when its inputs don\'t change)'])
   if (entry.node.deferred) props.push(['Async', 'yes (results arrive on a later frame)'])
   if (d.tags?.length) props.push(['Tags', cell(d.tags.join(', '))])
   out.push('', '| Property | Value |', '|----------|-------|', ...props.map(([k, v]) => `| **${k}** | ${v} |`))

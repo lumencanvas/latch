@@ -97,3 +97,14 @@ describe('store (Store)', () => {
     expect(h.rows.get('flowA\u001fslider')?.value).toBe(1)
   })
 })
+
+describe('store names', () => {
+  it('an empty wired Name keeps the typed one, not the shared default', async () => {
+    await settle('n1', { controls: { key: 'score' } })
+    await settle('n3', { controls: { key: 'my-value' } })
+    await runFrames(spec, [{ inputs: { value: 5, set: 1, key: '' }, controls: { key: 'score' } }], 'n1')
+    const [same] = await runFrames(spec, [{ controls: { key: 'score' } }], 'n2')
+    const [dflt] = await runFrames(spec, [{ controls: { key: 'my-value' } }], 'n3')
+    expect([same.get('value'), dflt.get('exists')]).toEqual([5, false])
+  })
+})

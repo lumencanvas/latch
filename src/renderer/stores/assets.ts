@@ -165,14 +165,20 @@ export const useAssetsStore = defineStore('assets', {
      */
     async uploadAssets(files: FileList | File[]): Promise<Asset[]> {
       const uploaded: Asset[] = []
+      // Each upload clears `error` as it starts, so a later file's success would hide an earlier
+      // one's failure: keep every failure and report them together at the end.
+      const failed: string[] = []
 
       for (const file of files) {
         const asset = await this.uploadAsset(file)
         if (asset) {
           uploaded.push(asset)
+        } else {
+          failed.push(`${file.name}: ${this.error}`)
         }
       }
 
+      if (failed.length > 0) this.error = `Couldn't add ${failed.join('; ')}`
       return uploaded
     },
 

@@ -181,7 +181,10 @@ describe('Live2D', () => {
     expect(lastDrive().values.some(([k]) => k.startsWith('ParamArm'))).toBe(false)
 
     id = `l2d${++n}`
-    h.state.info = { ...INFO, parameters: ['ParamArmAR01', 'ParamArmAR02', 'ParamArmCR02'] }
+    h.state.info = {
+      ...INFO,
+      parameters: ['ParamArmAL01', 'ParamArmAL02', 'ParamArmAR01', 'ParamArmAR02'],
+    }
     await loaded()
     await frame({ pose }, { smoothing: 0 })
     expect(new Map(lastDrive().values).get('ParamArmAR01')).toBeCloseTo(30) // mirrored: his right

@@ -2,6 +2,7 @@ import * as Tone from 'tone'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import { defineNodeState } from '@/engine/nodeState'
 import { press } from '@/engine/nodePresses'
 import { aiInference } from '@/services/ai/AIInference'
@@ -192,9 +193,9 @@ const executor = (ctx: ExecutionContext) => {
   const loop = () => ctx.bool('loop', true)
 
   if (ctx.trig('separate') && !st.busy) {
-    const wired = ctx.inputs.get('url')
     const picked = ctx.controls.get('file')
-    const source = (typeof wired === 'string' && wired) || ctx.str('url', '').trim() || (typeof picked === 'string' ? picked : '')
+    // An empty wired URL used to hide the typed one (the file picked underneath still showed).
+    const source = wiredOrTyped(ctx, 'url') || (typeof picked === 'string' ? picked : '')
     if (!source) st.error = 'Choose a song or give a URL'
     else void separate(st, source, ctx.str('quality', 'fast') === 'best' ? 'best' : 'fast', () => ctx.bool('autoPlay', true), loop)
   }

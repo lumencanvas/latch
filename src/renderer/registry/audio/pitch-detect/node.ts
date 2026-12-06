@@ -52,60 +52,68 @@ const definition: NodeDefinition = {
 const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 
 let scratch = new Float32Array(0)
+let corr = new Float32Array(0)
+let energy = new Float64Array(0)
 
+/** How long a detected pitch is held through frames with none (a breath, a dropout). */
+const HOLD_SECONDS = 0.15
+
+/**
+ * Pitch by McLeod's normalised square difference (NSDF): each lag's correlation is divided by the
+ * energy of the two stretches it compares, so it reads 1 for a clean period at any loudness and
+ * low notes (few periods in the window) aren't pulled flat. The period is the FIRST peak that
+ * comes near the strongest: taking the strongest lag outright mistook multiples of the period
+ * (which correlate as well) for it, so 440 Hz read as 55 Hz or 880 Hz as 440. The peak is refined
+ * between samples. `confidence` is the peak's height: how periodic the sound is, not how loud.
+ */
 function autoCorrelate(buffer: Float32Array, sampleRate: number, minFreq: number, maxFreq: number): { frequency: number; confidence: number } {
   const size = buffer.length
-  let maxCorrelation = 0
-  let bestOffset = -1
 
-  // Find the DC offset
+  // Remove the DC offset into a reused scratch copy (this runs every frame: don't allocate).
   let sum = 0
-  for (let i = 0; i < size; i++) {
-    sum += buffer[i]
-  }
+  for (let i = 0; i < size; i++) sum += buffer[i]
   const dc = sum / size
-
-  // Copy buffer and remove DC offset to avoid mutating input (scratch reused across frames —
-  // this runs every frame, so don't allocate 8 KB each time)
   if (scratch.length !== size) scratch = new Float32Array(size)
-  const processed = scratch
-  let rms = 0
+  const x = scratch
+  // energy[j]: the sum of x² over the first j samples, for each lag's normaliser.
+  if (energy.length !== size + 1) energy = new Float64Array(size + 1)
   for (let i = 0; i < size; i++) {
-    processed[i] = buffer[i] - dc
-    rms += processed[i] * processed[i]
+    x[i] = buffer[i] - dc
+    energy[i + 1] = energy[i] + x[i] * x[i]
   }
-  rms = Math.sqrt(rms / size)
 
   // Not enough signal
-  if (rms < 0.01) {
-    return { frequency: 0, confidence: 0 }
+  if (Math.sqrt(energy[size] / size) < 0.01) return { frequency: 0, confidence: 0 }
+
+  // Lags to search, one wider on each side so the ends can be told apart from peaks.
+  const lo = Math.max(1, Math.floor(sampleRate / maxFreq) - 1)
+  const hi = Math.min(size - 2, Math.ceil(sampleRate / minFreq) + 1)
+  if (hi - lo < 2) return { frequency: 0, confidence: 0 }
+  if (corr.length !== size) corr = new Float32Array(size)
+  let best = -Infinity
+  for (let k = lo; k <= hi; k++) {
+    let c = 0
+    for (let i = 0; i < size - k; i++) c += x[i] * x[i + k]
+    const m = energy[size - k] + (energy[size] - energy[k])
+    corr[k] = m > 0 ? (2 * c) / m : 0
+    if (k > lo && k < hi && corr[k] > best) best = corr[k]
   }
+  if (!(best > 0)) return { frequency: 0, confidence: 0 }
 
-  const minPeriod = Math.floor(sampleRate / maxFreq)
-  const maxPeriod = Math.floor(sampleRate / minFreq)
-
-  // Autocorrelation
-  for (let offset = minPeriod; offset < Math.min(maxPeriod, size); offset++) {
-    let correlation = 0
-    for (let i = 0; i < size - offset; i++) {
-      correlation += processed[i] * processed[i + offset]
+  // The first local peak that comes close to the strongest one is the period.
+  for (let k = lo + 1; k < hi; k++) {
+    if (corr[k] >= best * 0.9 && corr[k] >= corr[k - 1] && corr[k] >= corr[k + 1]) {
+      const a = corr[k - 1]
+      const b = corr[k]
+      const c = corr[k + 1]
+      const bend = a - 2 * b + c
+      const lag = bend < 0 ? k + (a - c) / (2 * bend) : k
+      const frequency = sampleRate / lag
+      if (frequency < minFreq || frequency > maxFreq) return { frequency: 0, confidence: 0 }
+      return { frequency, confidence: Math.max(0, Math.min(1, b)) }
     }
-    correlation /= size - offset
-
-    if (correlation > maxCorrelation) {
-      maxCorrelation = correlation
-      bestOffset = offset
-    }
   }
-
-  if (bestOffset === -1) {
-    return { frequency: 0, confidence: 0 }
-  }
-
-  const frequency = sampleRate / bestOffset
-  const confidence = maxCorrelation / rms
-
-  return { frequency, confidence: Math.min(1, confidence) }
+  return { frequency: 0, confidence: 0 }
 }
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
@@ -172,8 +180,11 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     maxFreq
   )
 
-  // Smooth the frequency
-  const smoothedFreq = frequency > 0 ? frequency : state.lastFreq * 0.95
+  // A frame with no pitch keeps the last one briefly, then lets it go. (It used to keep 95% of
+  // it each frame, so in silence the note walked down the scale, a semitone a frame.)
+  if (frequency > 0) state.silentFor = 0
+  else state.silentFor = (state.silentFor ?? 0) + (ctx.deltaTime || 1 / 60)
+  const smoothedFreq = frequency > 0 ? frequency : (state.silentFor ?? 0) <= HOLD_SECONDS ? state.lastFreq : 0
   state.lastFreq = smoothedFreq
   state.lastConfidence = confidence
 

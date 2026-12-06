@@ -4,7 +4,6 @@ import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { createExecutionContext, type NodeExecutorFn } from './context'
 import { buildGraphIndex, readNodeInputs } from './graphIndex'
-import { PURE_NODE_TYPES, controlSnapshot, snapshotsEqual, outputsDiffer, anyUpstreamChanged, type ExecutionMode } from './dirtyMode'
 import { getOverrides } from './overrides'
 import type { ConnectionCapabilityContext } from './connection'
 import { nodeTrust } from '@/services/security/trust'
@@ -42,10 +41,6 @@ export function clampDelta(deltaSeconds: number, max: number = MAX_FRAME_DELTA):
   return deltaSeconds > max ? max : deltaSeconds
 }
 
-// Dirty-mode pieces (the mode type, the pure-node allow-list) live in ./dirtyMode; re-exported here.
-export { PURE_NODE_TYPES } from './dirtyMode'
-export type { ExecutionMode } from './dirtyMode'
-
 /**
  * Result of executing a node
  */
@@ -58,6 +53,7 @@ export interface ExecutionResult {
 
 // The executor context (types, factory, port coercion) lives in ./context; re-exported here.
 export { createExecutionContext, coerceToPortType } from './context'
+export { wiredOrTyped } from './wiredOrTyped'
 export type { ExecutionContext, ExecutionContextData, NodeExecutorFn } from './context'
 
 const NO_WIRED_OUTPUTS: ReadonlySet<string> = new Set()
@@ -104,18 +100,8 @@ export class ExecutionEngine {
   /** Each visible instance's expanded nodes, for surfacing an error inside it on the instance. */
   private instanceMembers: Map<string, string[]> = new Map()
   private executionOrder: string[] = []
-  /** target nodeId -> source nodeIds (incoming adjacency), for dirty-mode change propagation. */
-  private sourcesByTarget: Map<string, string[]> = new Map()
   /** source nodeId -> its output port ids that have a wire (ExecutionContext.connectedOutputs). */
   private wiredOutputs: Map<string, Set<string>> = new Map()
-  private feedbackTargets: Set<string> = new Set()
-
-  // --- Change-driven (dirty) execution (Phase 2) ---
-  private executionMode: ExecutionMode = 'full'
-  /** Last-seen control snapshot per node, to detect control edits between frames. */
-  private prevControlSnapshots: Map<string, Map<string, unknown>> = new Map()
-  /** Number of nodes actually executed in the most recent frame (for diagnostics/tests). */
-  private lastFrameExecutedCount: number = 0
 
   // --- Deferred (fire-and-latch) async execution (Phase 2) ---
   /**
@@ -127,15 +113,12 @@ export class ExecutionEngine {
    * default (no behavior change until a type is opted in).
    */
   private deferredNodeTypes: Set<string> = new Set()
-  /** Pure/deferred opt-ins for DYNAMICALLY-registered node types (custom/user nodes), kept
-   * separate from the built-in `PURE_NODE_TYPES` / `deferredNodeTypes` so `setDeferredNodeTypes`
-   * can't wipe them. Populated via `registerExecutor(type, exec, { pure, deferred })`. */
-  private dynamicPureNodeTypes: Set<string> = new Set()
+  /** Deferred opt-ins for DYNAMICALLY-registered node types (custom/user nodes), kept separate
+   * from the built-in `deferredNodeTypes` so `setDeferredNodeTypes` can't wipe them. Populated via
+   * `registerExecutor(type, exec, { deferred })`. */
   private dynamicDeferredNodeTypes: Set<string> = new Set()
   /** Deferred node ids with an async op currently in flight (prevents request storms). */
   private inFlightAsync: Set<string> = new Set()
-  /** Deferred node ids whose result landed out-of-band, for dirty-mode propagation. */
-  private pendingAsyncChange: Set<string> = new Set()
   /** Whether late async results may still be applied (false after stop()). */
   private acceptAsyncResults: boolean = true
   private nodeOutputs: Map<string, Map<string, unknown>> = new Map()
@@ -168,15 +151,12 @@ export class ExecutionEngine {
   private runGeneration = 0
 
   /**
-   * Register a node executor. `opts.pure`/`opts.deferred` let a DYNAMICALLY-registered node type
-   * (a custom/user node loaded at runtime) opt into the same execution hints a built-in gets from
-   * its `defineNode` spec — `pure` → skippable in dirty mode, `deferred` → fire-and-latch async.
-   * Built-in nodes get these from `PURE_NODE_TYPES` / `deferredNodeTypes`; this is the runtime path.
+   * Register a node executor. `opts.deferred` lets a DYNAMICALLY-registered node type (a custom/user
+   * node loaded at runtime) opt into fire-and-latch async, as a built-in does from its `defineNode`
+   * spec via `deferredNodeTypes`; this is the runtime path.
    */
-  registerExecutor(nodeType: string, executor: NodeExecutorFn, opts?: { pure?: boolean; deferred?: boolean }): void {
+  registerExecutor(nodeType: string, executor: NodeExecutorFn, opts?: { deferred?: boolean }): void {
     this.executors.set(nodeType, executor)
-    if (opts?.pure) this.dynamicPureNodeTypes.add(nodeType)
-    else this.dynamicPureNodeTypes.delete(nodeType)
     if (opts?.deferred) this.dynamicDeferredNodeTypes.add(nodeType)
     else this.dynamicDeferredNodeTypes.delete(nodeType)
   }
@@ -186,7 +166,6 @@ export class ExecutionEngine {
    */
   unregisterExecutor(nodeType: string): void {
     this.executors.delete(nodeType)
-    this.dynamicPureNodeTypes.delete(nodeType)
     this.dynamicDeferredNodeTypes.delete(nodeType)
   }
 
@@ -236,13 +215,6 @@ export class ExecutionEngine {
         this.runtimeStore.gcNodeMetrics(validNodeIds)
         // Generic defineNodeState / defineLifecycle cleanup.
         for (const l of this.lifecycles) l.gc(validNodeIds)
-        // Drop dirty-mode / async tracking for removed nodes
-        for (const id of this.prevControlSnapshots.keys()) {
-          if (!validNodeIds.has(id)) this.prevControlSnapshots.delete(id)
-        }
-        for (const id of this.pendingAsyncChange) {
-          if (!validNodeIds.has(id)) this.pendingAsyncChange.delete(id)
-        }
       }
     }
 
@@ -250,10 +222,8 @@ export class ExecutionEngine {
     const index = buildGraphIndex(nodes, edges, (e, byId) => this.intoFeedbackInput(e, byId))
     this.nodeById = index.nodeById
     this.edgesByTarget = index.edgesByTarget
-    this.sourcesByTarget = index.sourcesByTarget
     this.wiredOutputs = index.wiredOutputs
     this.executionOrder = index.executionOrder
-    this.feedbackTargets = index.feedbackTargets
     // A node on a wiring loop, or after one, never runs: say so on the node, not only in the console.
     if (this.executionOrder.length < nodes.length) {
       const ordered = new Set(this.executionOrder)
@@ -512,29 +482,16 @@ export class ExecutionEngine {
     const executionOrderSnapshot = [...this.executionOrder]
     const nodeByIdSnapshot = this.nodeById
 
-    if (this.executionMode === 'dirty') {
-      await this.executeFrameDirty(executionOrderSnapshot, nodeByIdSnapshot, deltaTime, gen)
-      if (gen !== this.runGeneration) return
-    } else {
-      // Full mode: execute every node in topological order, every frame.
-      let executed = 0
-      for (const nodeId of executionOrderSnapshot) {
-        if (gen !== this.runGeneration) return // stopped mid-frame: run nothing more
-        // Deleted, or its flow switched away, while this frame awaited an earlier node: running it
-        // now would re-create what the graph change just released.
-        if (this.nodeById !== nodeByIdSnapshot && !this.nodeById.has(nodeId)) continue
-        const node = nodeByIdSnapshot.get(nodeId)
-        if (node) {
-          await this.executeNode(node, deltaTime, gen)
-          executed++
-        }
-      }
-      if (gen !== this.runGeneration) return
-      this.lastFrameExecutedCount = executed
-      // Full mode recomputes everything each frame, so async-change hints aren't
-      // needed; clear them to keep the set bounded.
-      this.pendingAsyncChange.clear()
+    // Every node in topological order, every frame.
+    for (const nodeId of executionOrderSnapshot) {
+      if (gen !== this.runGeneration) return // stopped mid-frame: run nothing more
+      // Deleted, or its flow switched away, while this frame awaited an earlier node: running it
+      // now would re-create what the graph change just released.
+      if (this.nodeById !== nodeByIdSnapshot && !this.nodeById.has(nodeId)) continue
+      const node = nodeByIdSnapshot.get(nodeId)
+      if (node) await this.executeNode(node, deltaTime, gen)
     }
+    if (gen !== this.runGeneration) return
 
     // End-of-frame hooks (messaging change-flag reset, etc.) via the generic loop.
     for (const l of this.lifecycles) l.endFrame?.()
@@ -581,80 +538,6 @@ export class ExecutionEngine {
   }
 
   /**
-   * Change-driven frame execution. A node runs this frame only if it is not a
-   * verified-pure node (always run), or — for pure nodes — if it has never run,
-   * its controls changed, or any upstream output changed this frame. Skipped
-   * nodes keep their previous outputs, which (for pure nodes with unchanged
-   * inputs) are exactly what full mode would recompute. Behavior is identical to
-   * full mode; only redundant pure recomputation is avoided.
-   */
-  private async executeFrameDirty(
-    order: string[],
-    nodeById: Map<string, Node>,
-    deltaTime: number,
-    gen = this.runGeneration,
-  ): Promise<void> {
-    const changed = new Set<string>() // nodes whose output changed this frame
-    let executed = 0
-
-    for (const nodeId of order) {
-      if (gen !== this.runGeneration) return // stopped mid-frame
-      if (this.nodeById !== nodeById && !this.nodeById.has(nodeId)) continue // removed meanwhile
-      const node = nodeById.get(nodeId)
-      if (!node) continue
-
-      const nodeType = node.data?.nodeType as string
-      const pure = PURE_NODE_TYPES.has(nodeType) || this.dynamicPureNodeTypes.has(nodeType)
-
-      let curControls: Map<string, unknown> | null = null
-      let mustRun = true
-      if (pure) {
-        curControls = controlSnapshot(node)
-        const neverRan = !this.nodeOutputs.has(nodeId)
-        const prevControls = this.prevControlSnapshots.get(nodeId)
-        const controlsChanged = !prevControls || !snapshotsEqual(prevControls, curControls)
-        const inputsChanged = anyUpstreamChanged(this.sourcesByTarget.get(nodeId), changed)
-        // A feedback input's source ran after this node last frame, so its change isn't in `changed`.
-        mustRun = neverRan || controlsChanged || inputsChanged || this.feedbackTargets.has(nodeId)
-      }
-
-      if (mustRun) {
-        const prevOutputs = this.nodeOutputs.get(nodeId)
-        const result = await this.executeNode(node, deltaTime, gen)
-        executed++
-        // A deferred async result that landed out-of-band counts as a change too
-        // (delete doubles as has-and-clear).
-        const asyncChanged = this.pendingAsyncChange.delete(nodeId)
-        if (asyncChanged || outputsDiffer(prevOutputs, result.outputs)) changed.add(nodeId)
-        if (pure && curControls) this.prevControlSnapshots.set(nodeId, curControls)
-      }
-      // Skipped: outputs are unchanged and intentionally not added to `changed`.
-    }
-
-    this.lastFrameExecutedCount = executed
-  }
-
-  /**
-   * Select the execution strategy. 'full' (default) re-executes every node each
-   * frame. 'dirty' is change-driven (see executeFrameDirty). Switching modes
-   * clears change-tracking state so the next frame cold-starts correctly.
-   */
-  setExecutionMode(mode: ExecutionMode): void {
-    if (mode === this.executionMode) return
-    this.executionMode = mode
-    this.prevControlSnapshots.clear()
-  }
-
-  getExecutionMode(): ExecutionMode {
-    return this.executionMode
-  }
-
-  /** Number of nodes executed in the most recent frame (0 for a fully-idle dirty graph). */
-  getLastFrameExecutedCount(): number {
-    return this.lastFrameExecutedCount
-  }
-
-  /**
    * Opt node types into fire-and-latch (non-blocking) execution. Use only for
    * long, occasionally-triggered async work (HTTP, heavy inference) — never for
    * per-frame async nodes (MediaPipe, webcam) that rely on awaited results.
@@ -669,7 +552,7 @@ export class ExecutionEngine {
 
   /**
    * Last resolved outputs for a deferred node, persisting a STABLE empty map
-   * until the first result so dirty mode sees an unchanged output while pending.
+   * until the first result.
    */
   private stableCachedOutputs(id: string): Map<string, unknown> {
     let cached = this.nodeOutputs.get(id)
@@ -686,7 +569,6 @@ export class ExecutionEngine {
     if (!this.acceptAsyncResults || !this.nodeById.has(id)) return
     this.nodeOutputs.set(id, outputs)
     this.handleSpecialOutputs(id, outputs)
-    this.pendingAsyncChange.add(id) // signal dirty mode that this output changed
     this.runtimeStore.updateNodeMetrics(id, {
       lastExecutionTime: 0,
       outputValues: Object.fromEntries(outputs),
@@ -712,9 +594,7 @@ export class ExecutionEngine {
     this.frameCount = 0
     // Clear stale outputs from previous execution
     this.nodeOutputs.clear()
-    this.prevControlSnapshots.clear()
     this.inFlightAsync.clear()
-    this.pendingAsyncChange.clear()
     this.acceptAsyncResults = true
     // ai + opencv un-flag their disposed-node markers here via their defineLifecycle
     // onStart hooks (stop→restart guard) — drained by the generic loop below.
@@ -772,11 +652,9 @@ export class ExecutionEngine {
     this.driver.stop()
     this.runtimeStore.stop()
     this.nodeOutputs.clear()
-    this.prevControlSnapshots.clear()
     // Stop accepting any in-flight async results that resolve after this point.
     this.acceptAsyncResults = false
     this.inFlightAsync.clear()
-    this.pendingAsyncChange.clear()
     this.frameCount = 0
 
     // Clean up all executor state to prevent memory leaks and stop audio: every category

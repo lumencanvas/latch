@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import museNode from '@/registry/connectivity/muse-eeg/node'
 import printerNode from '@/registry/connectivity/thermal-printer/node'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { makeContext } from '../../_helpers/executionContext'
 
 // The printer composes its (empty) print source before the Web-Bluetooth check, which touches
 // `ImageBitmap` (a browser global absent in the vitest env). Stub it so the `instanceof` check
@@ -13,15 +14,8 @@ beforeAll(() => {
 })
 
 function ctx(nodeId: string, controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}): ExecutionContext {
-  return {
-    nodeId,
-    inputs: new Map(Object.entries(inputs)),
-    controls: new Map(Object.entries(controls)),
-    definition: { controls: [] } as unknown as ExecutionContext['definition'],
-    deltaTime: 0,
-    totalTime: 0,
-    frameCount: 0,
-  }
+  // The real accessors (ctx.str and co.): a hand-built ctx lacked them.
+  return makeContext(inputs, controls, { nodeId })
 }
 
 /**

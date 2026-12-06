@@ -27,6 +27,8 @@ import {
 /** Longest source kept (seconds): grains read anywhere in it, and it is copied into the kernel. */
 const MAX_SECONDS = 60
 const RAMP_SECONDS = 0.03
+/** Decoded files kept for no node (one can be 11 MB); files a node is using are always kept. */
+const MAX_SOURCES = 6
 const STEPPED = new Set(['reverse', 'baseNote'])
 
 interface Decoded { data: Float32Array; sampleRate: number; seconds: number }
@@ -54,6 +56,8 @@ interface GrRec {
   held: number[]
   booting: boolean
   error: string | null
+  /** The file this node asked for last, playing or still loading: never let go of from the cache. */
+  want: string
 }
 
 const recs = new Map<string, GrRec>()
@@ -84,11 +88,26 @@ function sourceAudio(source: string): Decoded | null {
   if (st?.status === 'ready') return st.audio
   if (st) return null
   sources.set(source, { status: 'loading' })
+  // A load let go of while it ran (no node wants it now) is not put back when it lands.
   decode(source)
-    .then((audio) => sources.set(source, { status: 'ready', audio }))
-    .catch((e) => sources.set(source, { status: 'error', error: errText(e) }))
-  while (sources.size > 6) sources.delete(sources.keys().next().value as string)
+    .then((audio) => { if (sources.has(source)) sources.set(source, { status: 'ready', audio }) })
+    .catch((e) => { if (sources.has(source)) sources.set(source, { status: 'error', error: errText(e) }) })
+  letGoOfUnused()
   return null
+}
+
+/**
+ * Past MAX_SOURCES, drop the oldest files no node is using. It used to drop the oldest whatever
+ * used it: with seven nodes on seven files, each frame's node dropped the next one's file, and
+ * every node fetched and decoded its file again every frame.
+ */
+function letGoOfUnused(): void {
+  if (sources.size <= MAX_SOURCES) return
+  const wanted = new Set([...recs.values()].map((r) => r.want))
+  for (const source of [...sources.keys()]) {
+    if (sources.size <= MAX_SOURCES) return
+    if (!wanted.has(source)) sources.delete(source)
+  }
 }
 
 export function granularSourceState(source: string): { loading: boolean; seconds: number; error: string | null } {
@@ -117,9 +136,10 @@ function retire(rec: GrRec, releaseSeconds: number): void {
 export function configureGranular(nodeId: string, cfg: GranularConfig): void {
   let rec = recs.get(nodeId)
   if (!rec) {
-    rec = { instrument: null, gen: -1, source: '', params: {}, mix: null, held: [], booting: false, error: null }
+    rec = { instrument: null, gen: -1, source: '', params: {}, mix: null, held: [], booting: false, error: null, want: '' }
     recs.set(nodeId, rec)
   }
+  rec.want = cfg.source
   if (!cfg.source) {
     if (rec.instrument) retire(rec, 0.5)
     rec.error = null
@@ -221,6 +241,9 @@ function gcGranular(valid: Set<string>): void {
 
 function disposeAllGranular(): void {
   for (const [id, rec] of recs) { retire(rec, 0); releaseDirectPorts(id) }
+  // A file that failed (offline, not in the library yet) is tried again on the next Play; it
+  // used to stay failed until the app was reloaded. Decoded files are kept.
+  for (const [source, st] of [...sources]) if (st.status === 'error') sources.delete(source)
   recs.clear()
   engines = new Map()
   enginesGen = -1

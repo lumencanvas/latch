@@ -39,4 +39,4 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return new Map([['result', Math.min(hi, Math.max(lo, v))]])
 }
 
-export default defineNode({ definition, executor, pure: true })
+export default defineNode({ definition, executor })

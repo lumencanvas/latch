@@ -124,3 +124,11 @@ describe('LLM → JSON', () => {
     expect(h.calls).toHaveLength(0)
   })
 })
+
+describe('LLM → JSON system prompt', () => {
+  it('an empty wired System leaves the typed one', async () => {
+    h.reply = '{"mood": "calm", "color": "#00ff00", "speed": 0.1}'
+    await generate('j9', { prompt: 'a pond', system: 'Answer as a pirate' }, { system: '' })
+    expect(h.calls[0].messages.find((m) => m.role === 'system')?.content).toContain('Answer as a pirate')
+  })
+})

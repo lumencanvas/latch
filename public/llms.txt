@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 399 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 401 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -359,6 +359,7 @@ the full reference.
 - `clip-player`: Plays a 3D model's animations (a walk, a wave, an idle), with speed, looping and crossfades.
 - `collide-3d`: Detects when a point (a player) touches any of a list of positions: hit trigger, contact, nearest distance
 - `cylinder-3d`: Create a cylinder mesh
+- `depth-mesh-3d`: A depth map as a 3D point cloud, or as a relief you can 3D print (STL)
 - `directional-light-3d`: Light from a specific direction (like sun)
 - `environment-3d`: Light a 3D scene from a studio, a sky or an HDRI, and show it behind
 - `gltf-loader`: Loads a 3D model from a URL: glTF/GLB, OBJ, FBX or USD/USDZ, with its animations
@@ -378,6 +379,7 @@ the full reference.
 - `render-3d`: Render 3D scene to texture
 - `scene-3d`: Container for 3D objects
 - `sphere-3d`: Create a sphere mesh
+- `splat-3d`: A Gaussian splat scan (.ply, .spz, .splat, .sog) in a 3D scene
 - `spot-light-3d`: Cone-shaped light like a spotlight
 - `text-3d`: Words as solid 3D letters, in the built-in font or any TTF, OTF or WOFF.
 - `torus-3d`: Create a torus (donut) mesh

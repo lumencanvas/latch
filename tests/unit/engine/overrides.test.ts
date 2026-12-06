@@ -28,28 +28,21 @@ describe('override layer', () => {
     expect(plain.num('gain')).toBe(0.2)
   })
 
-  it('reaches executors every frame without touching the node data, pure nodes included', async () => {
+  it('reaches executors every frame without touching the node data', async () => {
     const engine = new ExecutionEngine()
     const seen: unknown[] = []
-    let runs = 0
-    engine.registerExecutor('pure-probe', (ctx: ExecutionContext) => {
-      runs++
+    engine.registerExecutor('probe', (ctx: ExecutionContext) => {
       seen.push(ctx.controls.get('level'))
       return new Map([['out', ctx.num('level')]])
-    }, { pure: true })
-    const n = node('p', 'pure-probe', { level: 1 })
-    engine.setExecutionMode('dirty') // the mode that skips unchanged pure nodes
+    })
+    const n = node('p', 'probe', { level: 1 })
     engine.updateGraph([n], [])
-    for (let i = 0; i < 3; i++) await engine.executeFrame() // settle
-    const settled = runs
     await engine.executeFrame()
-    expect(runs).toBe(settled) // pure and unchanged: skipped
     setOverride('p', 'level', 7)
-    await engine.executeFrame() // the override counts as a change
-    expect([runs, seen.at(-1)]).toEqual([settled + 1, 7])
+    await engine.executeFrame()
     clearOverride('p', 'level')
     await engine.executeFrame()
-    expect([runs, seen.at(-1)]).toEqual([settled + 2, 1])
+    expect(seen).toEqual([1, 7, 1])
     expect((n.data as Record<string, unknown>).level).toBe(1) // the store's copy is untouched
   })
 

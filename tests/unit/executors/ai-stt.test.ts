@@ -4,7 +4,7 @@
  * Tests for the enhanced STT executor with 3 modes: manual, continuous, VAD
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import speechRecognition from '@/registry/ai/speech-recognition/node'
 
 /** A control's default in the real definition (these tests used to check `undefined ?? x`). */
@@ -192,7 +192,6 @@ describe('Speech-to-Text Executor Logic', () => {
         speechStartTime: 1000,
       }
       const isSpeaking = false
-      const vadSilenceDuration = 500
 
       let shouldTranscribe = false
       if (!isSpeaking && state.vadWasSpeaking && state.speechBuffer.length > 0) {

@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { mediaPipeService, extractHeadRotation, calculateFaceBox, extractBlendshapeValues } from '@/services/ai/MediaPipeService'
-import { getCached, setCached } from '../shared'
+import { getCached, setCached, clearCached } from '../shared'
 
 import { markRaw } from 'vue'
 import MediaPipeFaceNode from './MediaPipeFaceNode.vue'
@@ -139,6 +139,7 @@ export const mediapipeFaceExecutor: NodeExecutorFn = async (ctx: ExecutionContex
     const result = await mediaPipeService.detectFace(videoInput, ctx.totalTime * 1000)
 
     if (!result || result.landmarks.length === 0) {
+      clearCached(ctx.nodeId, 'landmarks', 'blendshapes', 'headRotation', 'faceBox')
       outputs.set('landmarks', [])
       outputs.set('blendshapes', {})
       outputs.set('headRotation', null)

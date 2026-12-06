@@ -125,3 +125,12 @@ describe('Split Stems', () => {
     expect(signal?.aborted).toBe(true)
   })
 })
+
+describe('Split Stems sources', () => {
+  it('an empty wired URL leaves the typed one, not the song picked underneath', async () => {
+    const controls = { file: 'asset_song', url: 'https://x.test/typed.mp3', quality: 'fast', autoPlay: false }
+    await runNode(spec, { nodeId: 's9', inputs: { separate: true, url: '' }, controls })
+    await settle()
+    expect(vi.mocked(fetch).mock.calls.map((c) => c[0])).toEqual(['https://x.test/typed.mp3'])
+  })
+})

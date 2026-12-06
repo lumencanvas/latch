@@ -49,13 +49,12 @@ describe('generateNodeDocs', () => {
   const not = def({ id: 'not', name: 'Not', category: 'logic', description: 'Invert.' })
 
   it('renders ports, controls with ranges and when, and cross-file links', () => {
-    const { files } = generateNodeDocs({ nodes: [{ definition: add, pure: true }, { definition: not }], categories: CATS, files: {} })
+    const { files } = generateNodeDocs({ nodes: [{ definition: add }, { definition: not }], categories: CATS, files: {} })
     const math = files['math.md']
     expect(math).toContain('| `a` | `number` | A: First |')
     expect(math).toContain('| `mode` | `select` | `sum` | `sum`, `avg` | Mode |')
     expect(math).toContain('| `k` | `slider` | `1` | 0 – 2, step 0.1 | K Shown when `mode` is `avg`. |')
     expect(math).toContain('**Works well with:** [Not](./logic.md#not), `gone`')
-    expect(math).toContain('| **Pure** |')
     expect(math.indexOf(BEGIN_MARKER)).toBeGreaterThan(math.indexOf('# Math Category'))
     expect(math.trimEnd().endsWith(END_MARKER)).toBe(true)
   })

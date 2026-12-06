@@ -1,5 +1,86 @@
 # Changelog
 
+## 1.15.0: depth as 3D, Gaussian splats, and fixes from testing every node
+
+- **Depth to 3D** (3D): a depth map as a point cloud, or as a solid you can 3D print. Wire Depth
+  Estimation's Depth Data into Depth and the picture it looked at into Color. Point Cloud puts
+  every pixel where a camera would have seen it, in its own colour, so a photo or a webcam comes
+  out with its own perspective; Cut Background drops the wall behind you. Relief makes a closed
+  solid in millimetres, nearer things standing up from a base. Export saves the relief as STL, for
+  a slicer, and the cloud as PLY. It runs on `@hackbuild/depth-mesh`, a 57 KB core that loads with
+  the first Depth to 3D node.
+- **Gaussian Splat** (3D): Gaussian splat scans in a 3D scene: .ply, .spz, .splat, .ksplat and
+  .sog, what Polycam, Scaniverse, Luma, KIRI Engine, Postshot and 3DGS training export. Load one
+  from a URL or your library, or try the new Galaxy sample (31,000 splats, made for LATCH). Splats
+  mix with meshes and several sort together in one scene; Flip Upright, Scale, Tint and Opacity
+  are on the node. Drawn by Spark (World Labs, MIT), which loads with the first Gaussian Splat
+  node. Example: **Splat Galaxy**.
+- Two examples: **3D Photo Booth** (you from the webcam, as a cloud of points swaying so you can
+  see round it) and **Print Your Face** (from the webcam to an STL).
+- **Natori's arms follow yours in Live2D Face Puppet.** His left arm moved a drawing of the arm
+  that only one of his idle motions shows, so it stayed still; both arms now move the ones he is
+  drawn with, and while you're tracked his motions don't swap them for others. The arms read
+  Pose's World Landmarks, so a raised arm keeps its angle on a wide camera (an arm at 45° read as
+  about 30°). Face Puppet frames him to the waist, hands in view. His elbows bend both ways now:
+  a wave lifts his forearm, where every bend used to fold his hand onto his chest, and a hand on
+  your hip is a hand on his. His arm follows yours at your angle as far as he is drawn to go
+  (45° out), and an arm raised overhead no longer swings across his body.
+- **Pitch Detect hears the right octave.** It heard 220 and 440 Hz as 55 Hz and 880 Hz as 440; it
+  now names every note from C2 to B6 within a few cents. Confidence now means what it says, how
+  clearly pitched the sound is (a quiet clean whistle reads near 1, noise low), where it used to
+  follow loudness. And when the sound stops it holds the last note a moment, then reports none:
+  it used to walk down the scale a semitone a frame, which a synth on its MIDI output played.
+- **Beat Detect keeps the beat after a silence.** Silence stopped it detecting anything until
+  Stop, and a fade-out fired beats. A pause in the music no longer drags the BPM down either.
+- **The MediaPipe nodes don't bring back what has left the frame.** Turned off, or with the
+  video gone, they hold their last result; that was the last thing they saw rather than nothing,
+  so a hand that had left came back. **Gesture's Min Confidence** now applies to its Gesture and
+  Confidence outputs too: a guess under it reads None, where only Detected used to drop it.
+- **BLE sends numbers.** Its Send input takes a number (one byte), a list of numbers (a byte each)
+  and true/false (1/0) as well as text and bytes; a byte array cut from a bigger one sends only its
+  own bytes, and 0 is sent rather than skipped. A write that fails says why on Error and isn't
+  retried every frame, and so does a characteristic it can't read.
+- Neosensory Buzz clears its error once it connects or a send gets through.
+- **Shader keeps your edits to a preset.** Code edited after choosing a preset went back to the
+  preset's at the next Play or reload; now the preset loads once, when you choose it. A uniform
+  you add to a preset's code gets its value, and code that fails to compile is tried once, not
+  every frame.
+- **Serial keeps characters that arrive in two pieces** (the ° of "25.3°C" came out as two
+  unknown characters), and a write that fails says why on Error rather than failing silently
+  every frame.
+- **Wavetable plays a drawn wave the right way up.** It played the drawing negated and
+  backwards: the same tone at audio rates, but at LFO rates a ramp drawn rising fell.
+- **Bellows Beatbox plays your Custom Pattern when the wired one is empty** (a cleared Textbox);
+  Play did nothing.
+- **The Audio Classifier says why it isn't classifying**: a model that didn't load, or audio it
+  couldn't listen to, which it used to try again every frame.
+- **Granular nodes on seven or more files load each once.** Past six, every node fetched and
+  decoded its file again every frame. A file that failed to load is tried again on the next Play
+  (it stayed failed until the app was reloaded), and an empty wired URL leaves the typed one.
+- **When the bellows sound engine can't start** (a page served without HTTPS has no AudioWorklet),
+  the bellows nodes stop trying again every frame; the next Play tries again. Workstation says why
+  it is silent, and an empty wired Seed or Style leaves the typed seed and the chosen style (it
+  played "latch" in lofi).
+- **Thermal Printer prints the picture that arrives with the press.** With Snapshot and Print on
+  one button (a photo booth) it printed the photo before, and nothing on the first press. A wired
+  number prints as text (a ticket counter stopped the node).
+- BLE Characteristic leaves notifications alone on a characteristic that can't send them (it
+  tried every 2 s), says why when they couldn't start, and its Properties follow the chosen
+  characteristic. Muse EEG no longer shows an old connection error after a later drop.
+- Instances 3D frees its copies' positions and colours on the graphics card at Stop and when it
+  is deleted (up to 380 KB each time, kept until the page was reloaded).
+- **An empty wired value no longer hides a typed setting** (a cleared Textbox, a model not yet
+  answered): Store's Name (it wrote to the shared "my-value"), Avatar's Expression (it went
+  neutral), LLM → JSON's System prompt (dropped), and the URLs of Audio to MIDI and Split Stems
+  (the file underneath was used). For custom-node authors, `wiredOrTyped(ctx, id)` reads a
+  setting this way.
+- For custom-node authors: the `pure` flag no longer does anything. It marked nodes the engine's
+  change-driven mode could skip, and that mode, which never shipped, is gone. Files that set it
+  still load.
+- The asset library says why a file couldn't be added (storage full, say), where it used to leave
+  it out silently, and splat files (.ply, .spz, .splat, .ksplat, .sog) can be picked in its upload
+  dialog, not only dropped.
+
 ## 1.14.0: Live2D characters, and examples that listen
 
 - **Live2D** (Characters): the 2D characters most VTubers use, drawn as a texture with a

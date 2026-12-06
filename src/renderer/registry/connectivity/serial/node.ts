@@ -36,7 +36,7 @@ const definition: NodeDefinition = {
     overview: 'Communicates with hardware over a serial port using the Web Serial API. Received data is available as raw bytes, parsed lines, or a numeric value. Common uses include reading from Arduino boards, microcontrollers, and other serial peripherals.',
     tips: [
       'Select 115200 baud when working with modern Arduino boards that default to that speed.',
-      'Use the Last Line output for line-delimited protocols like those from many sensor boards.',
+      'Use the Line output for line-delimited protocols like those from many sensor boards; Lines has every line that arrived since the last frame.',
       'Send text commands through the Send input to control serial devices interactively.',
     ],
     pairsWith: ['json-parse', 'expression', 'monitor', 'console', 'trigger'],
@@ -87,6 +87,9 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
 
         // Maximum buffer size to prevent unbounded memory growth (64KB)
         const MAX_BUFFER_SIZE = 64 * 1024
+        // One decoder for the link, streaming: a character whose bytes arrive in two reads (the ° of
+        // "25.3°C") used to come out as two replacement characters.
+        const decoder = new TextDecoder()
 
         // Read loop
         const readLoop = async () => {
@@ -95,7 +98,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
               const { value, done } = await connection.reader.read()
               if (done) break
               if (value) {
-                const text = new TextDecoder().decode(value)
+                const text = decoder.decode(value, { stream: true })
                 let existingData = getCached<string>(`${ctx.nodeId}:data`, '')
 
                 // Cap buffer size to prevent unbounded memory growth
@@ -162,6 +165,8 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   // re-arms it, so sending the same command twice works via send → '' → send.
   if (!sendData) serialState.delete(sendKey)
   if (connection && sendData && connection.port.writable && serialState.get(sendKey) !== sendData) {
+    // One attempt per value: a write that fails isn't retried every frame.
+    serialState.set(sendKey, sendData)
     try {
       const writer = connection.port.writable.getWriter()
       try {
@@ -169,9 +174,10 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
       } finally {
         writer.releaseLock() // a failed write must not leave the stream locked forever
       }
-      serialState.set(sendKey, sendData)
+      setCached(serialState, `${ctx.nodeId}:error`, null)
     } catch (error) {
       console.error('[Serial] Write error:', error)
+      setCached(serialState, `${ctx.nodeId}:error`, `Write failed: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 

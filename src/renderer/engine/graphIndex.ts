@@ -12,13 +12,9 @@ export interface GraphIndex {
   nodeById: Map<string, Node>
   /** target node id → the edges into it (every frame reads a node's inputs through this). */
   edgesByTarget: Map<string, Edge[]>
-  /** target nodeId → source nodeIds (incoming adjacency), for dirty-mode change propagation. */
-  sourcesByTarget: Map<string, string[]>
   /** source nodeId → its output port ids that have a wire (ExecutionContext.connectedOutputs). */
   wiredOutputs: Map<string, Set<string>>
   executionOrder: string[]
-  /** Nodes with a wire into a feedback input: dirty mode always runs them (the change came last frame). */
-  feedbackTargets: Set<string>
 }
 
 /** Whether a wire goes into a feedback input (`PortDefinition.feedback`), given the graph's nodes. */
@@ -28,19 +24,13 @@ export function buildGraphIndex(nodes: Node[], edges: Edge[], isFeedback?: IsFee
   // The id->node lookup lets executeFrame() resolve nodes in O(1) instead of an O(n) Array.find()
   // per node (O(n^2) per frame).
   const nodeById = new Map(nodes.map((n) => [n.id, n]))
-  // Incoming adjacency (target -> sources) for dirty-mode change propagation, and the edges
-  // themselves for reading inputs (a scan of every edge per node made each frame O(nodes × edges)).
-  const sourcesByTarget = new Map<string, string[]>()
+  // The edges into each node, for reading inputs (a scan of every edge per node made each frame
+  // O(nodes × edges)).
   const edgesByTarget = new Map<string, Edge[]>()
   for (const edge of edges) {
     const into = edgesByTarget.get(edge.target)
     if (into) into.push(edge)
     else edgesByTarget.set(edge.target, [edge])
-  }
-  for (const edge of edges) {
-    const arr = sourcesByTarget.get(edge.target)
-    if (arr) arr.push(edge.source)
-    else sourcesByTarget.set(edge.target, [edge.source])
   }
   const wiredOutputs = new Map<string, Set<string>>()
   for (const edge of edges) {
@@ -50,8 +40,7 @@ export function buildGraphIndex(nodes: Node[], edges: Edge[], isFeedback?: IsFee
     else wiredOutputs.set(edge.source, new Set([edge.sourceHandle]))
   }
   const feedback = isFeedback ? (e: Edge) => isFeedback(e, nodeById) : undefined
-  const feedbackTargets = new Set(feedback ? edges.filter(feedback).map((e) => e.target) : [])
-  return { nodeById, edgesByTarget, sourcesByTarget, wiredOutputs, executionOrder: topologicalSort(nodes, edges, feedback), feedbackTargets }
+  return { nodeById, edgesByTarget, wiredOutputs, executionOrder: topologicalSort(nodes, edges, feedback) }
 }
 
 /**

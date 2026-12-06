@@ -1,0 +1,309 @@
+/**
+ * Thermal Printer against a stand-in printer adapter and a canvas that tags what it draws, so a
+ * test can see which image (or text) went into a print job.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+interface FakePrinter {
+  config: Record<string, unknown>
+  status: string
+  ready: boolean
+  isPrinting: boolean
+  connects: number
+  connectError: Error | null
+  prints: Uint8Array[]
+  feeds: number[]
+  disposed: boolean
+}
+const h = vi.hoisted(() => ({
+  printers: [] as FakePrinter[],
+  jobs: [] as Array<{ tag: number; width: number; height: number; opts: unknown }>,
+  texts: [] as string[],
+  /** Connections held open until released (a printer still connecting). */
+  slow: [] as Array<() => void>,
+  holdConnects: false,
+  /** Readbacks of the composed source (a GPU readback for a texture). */
+  reads: 0,
+  /** Textures drawn for printing, and whether drawing one fails (a render target it can't read). */
+  renders: 0,
+  renderFails: false,
+}))
+vi.mock('@/services/connections/adapters/EscPosPrinterAdapter', () => ({
+  EscPosPrinterAdapter: class {
+    status = 'disconnected'
+    ready = false
+    isPrinting = false
+    connects = 0
+    connectError: Error | null = null
+    prints: Uint8Array[] = []
+    feeds: number[] = []
+    disposed = false
+    constructor(
+      _nodeId: string,
+      public config: Record<string, unknown>
+    ) {
+      h.printers.push(this as unknown as FakePrinter)
+    }
+    canConnect() {
+      return this.status === 'disconnected' || this.status === 'error'
+    }
+    async connect() {
+      this.connects++
+      if (h.holdConnects) await new Promise<void>((r) => h.slow.push(r))
+      if (this.connectError) {
+        this.status = 'error'
+        throw this.connectError
+      }
+      this.status = 'connected'
+      this.ready = true
+    }
+    async print(job: Uint8Array) {
+      this.prints.push(job)
+    }
+    async feed(lines: number) {
+      this.feeds.push(lines)
+    }
+    dispose() {
+      this.disposed = true
+    }
+  },
+}))
+vi.mock('@/services/ble/escpos/escpos', () => ({
+  buildPrintJob: (data: Uint8ClampedArray, width: number, height: number, opts: unknown) => {
+    h.jobs.push({ tag: data[0], width, height, opts })
+    return new Uint8Array([data[0]])
+  },
+}))
+vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
+  getThreeShaderRenderer: () => ({
+    renderToCanvas: () => {
+      h.renders++
+      if (h.renderFails) throw new Error('no readback')
+    },
+  }),
+}))
+
+import spec from './node'
+import { requestPrint } from './printerState'
+import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+/** An image to print, tagged so the print job says which one it was. */
+const tags = new WeakMap<object, number>()
+function picture(tag: number, w = 640, hh = 480) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = hh
+  tags.set(c, tag)
+  return c
+}
+let now = 100_000
+const frame = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>
+  runNode(spec, { nodeId: 'tp', controls: { deviceId: 'dev-1', ...controls }, inputs })
+const flush = () => new Promise((r) => setTimeout(r, 0))
+/** Connected and ready. */
+async function connected(
+  controls: Record<string, unknown> = {},
+  inputs: Record<string, unknown> = {}
+) {
+  await frame(controls, inputs)
+  await flush()
+  now += 16
+  return frame(controls, inputs)
+}
+
+beforeEach(() => {
+  resetNodeState()
+  h.printers.length = 0
+  h.jobs.length = 0
+  h.texts.length = 0
+  h.slow.length = 0
+  h.holdConnects = false
+  h.reads = 0
+  h.renders = 0
+  h.renderFails = false
+  now = 100_000
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  Object.defineProperty(navigator, 'bluetooth', { value: {}, configurable: true })
+  if (typeof ImageBitmap === 'undefined') vi.stubGlobal('ImageBitmap', class {})
+  if (typeof ImageData === 'undefined') vi.stubGlobal('ImageData', class {})
+  let drawn = 0
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement
+  ) {
+    const { width, height } = this // the node sizes the canvas before each getContext
+    return {
+      font: '',
+      fillStyle: '',
+      textBaseline: '',
+      imageSmoothingEnabled: true,
+      imageSmoothingQuality: 'low',
+      fillRect: () => {
+        drawn = 0
+      },
+      drawImage: (src: object) => {
+        drawn = tags.get(src) ?? 99
+      },
+      measureText: (t: string) => ({ width: t.length * 10 }),
+      fillText: (t: string) => {
+        h.texts.push(t)
+        drawn = 200
+      },
+      getImageData: () => {
+        h.reads++
+        return {
+          data: new Uint8ClampedArray(4).fill(drawn),
+          width,
+          height,
+        }
+      },
+      putImageData: () => {},
+    } as unknown as CanvasRenderingContext2D
+  } as never)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  delete (navigator as unknown as Record<string, unknown>).bluetooth
+})
+
+describe('thermal-printer (Thermal Printer)', () => {
+  it('reads its source for the preview ten times a second, not every frame', async () => {
+    const img = picture(7)
+    for (let i = 0; i < 12; i++) {
+      await frame({ deviceId: '' }, { image: img })
+      now += 16
+    }
+    expect(h.reads).toBe(2) // at 0 and 112 ms
+  })
+
+  it('says so without Web Bluetooth, and with no printer paired', async () => {
+    delete (navigator as unknown as Record<string, unknown>).bluetooth
+    let out = await frame()
+    expect([out.get('status'), out.get('error')]).toEqual([
+      'unsupported',
+      'Web Bluetooth needs Chrome/Edge or the desktop app',
+    ])
+    Object.defineProperty(navigator, 'bluetooth', { value: {}, configurable: true })
+    out = await frame({ deviceId: '' })
+    expect([out.get('status'), out.get('connected')]).toEqual(['no device', false])
+    expect(h.printers).toEqual([])
+  })
+
+  it('connects by itself, tries again every 2 s at most, and says why it could not', async () => {
+    await frame()
+    const p = h.printers[0]
+    expect([p.config.deviceId, p.config.autoReconnect, p.connects]).toEqual(['dev-1', false, 1])
+    p.status = 'error'
+    p.connectError = new Error('Device out of range')
+    now += 1000
+    await frame()
+    expect(p.connects).toBe(1)
+    now += 1000
+    await frame()
+    await flush()
+    expect(p.connects).toBe(2)
+    expect((await frame()).get('error')).toBe('Device out of range')
+  })
+
+  it('prints the image at the paper’s width once per press, with the dither and feed', async () => {
+    const img = picture(5)
+    await connected(
+      { width: '576', dither: 'atkinson', threshold: 100, feedLines: 6 },
+      { image: img, print: 0 }
+    )
+    now += 200
+    const out = await frame(
+      { width: '576', dither: 'atkinson', threshold: 100, feedLines: 6 },
+      { image: img, print: 1 }
+    )
+    now += 200
+    await frame(
+      { width: '576', dither: 'atkinson', threshold: 100, feedLines: 6 },
+      { image: img, print: 1 }
+    )
+    expect(h.jobs).toEqual([
+      { tag: 5, width: 576, height: 432, opts: { mode: 'atkinson', threshold: 100, feed: 6 } },
+    ])
+    expect([out.get('connected'), out.get('ready')]).toEqual([true, true])
+    expect(h.printers[0].prints).toHaveLength(1)
+  })
+
+  it('prints the picture that arrives with the press (a photo booth), not the one before', async () => {
+    await connected({}, { image: picture(1), print: 0 })
+    now += 16 // the same moment: a snapshot and Print fire together
+    await frame({}, { image: picture(2), print: 1 })
+    expect(h.jobs.map((j) => j.tag)).toEqual([2])
+  })
+
+  it('the first press prints even when nothing was there the frame before', async () => {
+    await connected({}, { print: 0 })
+    now += 16
+    await frame({}, { image: picture(3), print: 1 })
+    expect(h.jobs.map((j) => j.tag)).toEqual([3])
+  })
+
+  it('prints text, a number included, word-wrapped at the Text Size', async () => {
+    await connected({ fontSize: 20 }, { text: 'Ticket', print: 0 })
+    now += 16
+    await frame({ fontSize: 20 }, { text: 42, print: 1 })
+    expect(h.texts).toContain('42')
+    expect(h.jobs.map((j) => j.tag)).toEqual([200])
+  })
+
+  it('the preview’s Print waits for the printer, then prints once', async () => {
+    const img = picture(4)
+    h.holdConnects = true
+    await frame({}, { image: img })
+    requestPrint('tp')
+    await frame({}, { image: img }) // still connecting
+    expect(h.jobs).toEqual([])
+    h.slow[0]()
+    await flush()
+    now += 200
+    await frame({}, { image: img })
+    now += 200
+    await frame({}, { image: img })
+    expect(h.jobs.map((j) => j.tag)).toEqual([4])
+  })
+
+  it('a press with nothing it can print is spent, not tried again every frame', async () => {
+    const { Texture } = await import('three')
+    const tex = new Texture()
+    h.renderFails = true
+    await connected({}, { image: tex })
+    h.renders = 0
+    requestPrint('tp')
+    for (let i = 0; i < 5; i++) {
+      now += 16
+      await frame({}, { image: tex })
+    }
+    expect(h.jobs).toEqual([])
+    expect(h.renders).toBeLessThanOrEqual(2) // the press's, and the preview's 10 a second
+  })
+
+  it('does not print or feed over a print in progress; feeds once per press', async () => {
+    const img = picture(6)
+    await connected({ feedLines: 4 }, { image: img, print: 0, feed: 0 })
+    h.printers[0].isPrinting = true
+    now += 200
+    await frame({ feedLines: 4 }, { image: img, print: 1, feed: 1 })
+    expect([h.jobs.length, h.printers[0].feeds]).toEqual([0, []])
+    h.printers[0].isPrinting = false
+    await frame({ feedLines: 4 }, { image: img, print: 0, feed: 0 })
+    await frame({ feedLines: 4 }, { image: img, print: 0, feed: 1 })
+    await frame({ feedLines: 4 }, { image: img, print: 0, feed: 1 })
+    expect(h.printers[0].feeds).toEqual([4])
+  })
+
+  it('a new device or transport replaces the printer; Stop lets go of it', async () => {
+    await connected()
+    await frame({ transport: 'phomemo' })
+    expect([h.printers[0].disposed, h.printers.length, h.printers[1].config.transport]).toEqual([
+      true,
+      2,
+      'phomemo',
+    ])
+    resetNodeState()
+    expect(h.printers[1].disposed).toBe(true)
+  })
+})

@@ -6,10 +6,311 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-06: 1.15.0 prepared and cold-reviewed on `release-1.15.0`
+
+On the maintainer's "publish, then continue. make those other decisions for me". `release-1.15.0`
+is `post-1.14.0` plus 6021ac14 "Prepare 1.15.0" (version, changelog title) and the review's fixes.
+
+- **Cold review** (one reviewer, the code from 598a3eb9 only): no high-severity bugs; four findings,
+  all real, each fixed with a test that fails without it (mutation-checked):
+  1. **aab01bce Group 3D showed nothing of a Gaussian Splat or Depth to 3D** (medium). Group 3D
+     copies each input once, when the object changes; the splat's group is empty until Spark loads
+     it and Depth to 3D swaps geometry, so the copies stayed empty or stale. Worse than reported: a
+     Spark `SplatMesh` has no `clone` of its own, so any copy is an empty mesh. Both nodes now mark
+     their group live (`registry/3d/liveObjects.ts`, a WeakSet) and Group 3D holds a live object
+     itself; anything else is still copied. Checked in Chrome: Splat Galaxy through Group 3D draws
+     all 31,060 splats.
+  2. **5b067e17 Depth to 3D rebuilt every frame with a moving Size**: Size only scales, but was in
+     the rebuild key. Now scaled each frame; the relief by the Print Width it was made at.
+  3. **b99d9230 Gaussian Splat**: an empty wired URL hid the typed one; now `wiredOrTyped`.
+  4. **59b57311 Thermal Printer**: a button press whose picture composed to nothing (a texture
+     that can't be read back) stayed waiting and composed every frame past the 10/s limit; spent.
+- Gates on the release head: tsc 0, lint clean, 543 files / 5,427 tests, `vite build` passes.
+
+The three decisions left in the late-night entry are taken on local `post-1.15.0` (worktree
+`wt-116`, from `release-1.15.0`), for the next release, each with mutation-checked tests:
+- e6f28849 **Workstation**: New Seed writes the next seed into Seed (rain → rain+1, the same songs as
+  before), so the flow keeps it through Stop and reloads; a wired seed still steps at runtime.
+- 0c2d9204 **Thermal Printer**: a wired Print pressed while connecting or printing waits, like the
+  button; one waits at a time, the latest press's picture (a double press prints once).
+- adc287c0 **Audio Analyzer**: a Bands control, version 2: Musical (Bass under 250 Hz, Mid to 4 kHz,
+  High to 16 kHz, by the sample rate) for new nodes; `migrate` gives saved nodes Wide, the old split
+  (Bass to ~2.4 kHz). The four examples that read the bands were tuned by ear to Wide (Sound City's
+  "bass" is its marimba) and keep it; moving them to Musical wants a listen.
+
+## 2026-12-05, late night: W6 under-half nodes all done, Shader preset edits, Natori's arms measured (local `post-1.14.0`)
+
+On "continue", and mid-way his "make sure at some point that arm tracking and mapping of motion is
+correct for live2d".
+
+- **Under-half nodes tested** (the 15 from the coverage run, lowest first): **95b80652** Wavetable
+  (bug: the PeriodicWave got the DFT's imaginary part, the negative of the sine coefficient, so a
+  drawn wave played negated and backwards); **ae50ef30** Serial (bugs: each read was decoded on its
+  own, so a UTF-8 character split across reads became two U+FFFD, now one streaming decoder; a
+  failed write wasn't recorded, so it retried every frame with Error empty); **154a70f0** LUT FX and
+  **81fd846a** Tracking Overlay (no bugs). **34afaaa1** Shader (bugs, below). Then **dacb8878**
+  Mouth Voice and **b83741a4** Audio Analyzer (no bugs; Analyzer's Bass is the first tenth of a
+  linear 256-bin FFT, 0 to ~2.4 kHz: a maintainer call, since changing it retunes every flow).
+  **All 15 done: the coverage rerun shows none under half and none that never ran** (543 files,
+  5423 tests green under coverage). Between 50 and 60%, next if wanted: BLE Scanner 0.51, Collide
+  3D, Audio Output, SFZ, Compare 0.55, Output Window 0.60.
+- **Bugs found and fixed in the rest, each with a test that fails without it, mutation-checked:**
+  - **6f1ff366 Beatbox**: an empty wired Pattern hid the typed Custom one (Play did nothing).
+  - **5fc6732e Audio Classifier**: a model that failed to load, or a classify that threw, went only
+    to the console; a source it couldn't listen to was retried every frame. Now `_error`, and a
+    failed source waits for another one (or Stop/Play).
+  - **73d711ab Granular**: the decoded-file cache let go of the oldest past six whether in use or
+    not; seven nodes on seven files re-fetched and re-decoded every frame, for good. Now only files
+    no node wants are dropped, a load dropped mid-flight isn't put back, a failed load retries on
+    Play, an empty wired URL leaves the typed one.
+  - **56d67e87 bellows kernel boot**: a failed boot cleared `bootPromise`, and every bellows node
+    asks each frame, so it booted again every frame (Instrument held its own failure; Workstation,
+    Granular, SoundFont, SFZ and FX didn't). `getBellows` now keeps `bootFailure` for its
+    generation: one answer until Stop/Play bumps it. A stale boot landing late can't replace it.
+  - **0a54fa9d Workstation**: the boot error was read but never output (a silent node); empty wired
+    Seed/Style played "latch" in lofi; an unknown style name fell to lofi, now the chosen one.
+  - **851e8b45 `wiredOrTyped`** (`@/engine/wiredOrTyped`, its own module: `engine/context.ts`
+    reaches the stores via `connection.ts`, so a value import would close the registry cycle that
+    `node-import-hygiene.test.ts` guards). The empty-wired-value class: where an input and a control
+    share an id, `ctx.str` takes a wired `''` over the control. Fixed for settings in Store's Name
+    (wrote to the shared "my-value"), Avatar's Expression, LLM → JSON's System, Audio to MIDI's and
+    Split Stems' URL; Granular and Workstation use it. `ctx.str` unchanged (an empty wired string
+    meaning "say nothing" is right for text). 54 nodes share a string input and control id; only
+    these read them as settings with a `||` fallback. Contributing guide updated.
+  - **54ef72f8 Thermal Printer**: the print sent the source composed up to 100 ms before, so with
+    Snapshot and Print on one button it printed the photo before, and nothing on the first press.
+    A print now composes that frame (the preview keeps 10/s). A wired number threw in composing.
+  - **0c339141 Instances 3D**: `dispose3DNode` never called `InstancedMesh.dispose()`, which is what
+    frees its instanceMatrix/instanceColor GPU buffers: up to 380 KB leaked per Stop or delete.
+  - **c8be90c1 BLE Characteristic**: notifications are on by default; a characteristic that can't
+    notify was tried every 2 s for good (a console warning each). Skipped now by its properties; a
+    failing subscribe shows on Error; Properties follow the chosen characteristic.
+  - **6a63de60 Muse EEG**: an old connect error came back after a later drop; cleared on connect.
+- **34afaaa1 Shader**: which preset was loaded into Code lived in runtime state (`lastPreset`), which
+  Stop clears, so every Play reloaded the preset over the user's edits. Now `_presetLoaded` in the
+  node's data (written through `_controlUpdates`), version 2 with `migrate`: a saved node whose code
+  is its own (not the starting code, not another preset's untouched code) is marked loaded. Also: a
+  uniform added to a preset's code got no value (the preset's list was used, not the code's; now
+  the code's, with the preset's definitions for the ones it declares); failing code was compiled
+  every frame (now once per change, `st.failed`); each code change kept its material until Stop
+  (now the previous one is freed). `lastPreset`/`cachedUniforms` deleted from `visual/shared.ts`.
+- **e6228754 Natori's arms, measured joint by joint** (worktree dev server, Params into Live2D,
+  idle/breath/blink off, rendered to an overlay; no camera). Shoulder `ParamArmA*01` runs -30..30:
+  30 draws the arm 45° out from hanging (linear, ~1.35°/unit), -30 a ~15° swing in front. Elbow
+  `ParamArmA*02` runs -40..10 (Cubism clamps; 20 and 40 draw as 10): -40 folds the forearm ~130°
+  in (hand to chest; -20 ~56°), 10 bends it ~25° out. Both sides alike. The old mapping sent every
+  bend as the inward fold (a wave drew his hand on his belly), scaled the shoulder as if 30 were
+  horizontal (45° showed as 26°), and wrapped an arm overhead-and-in to "across the body".
+  Now `ArmJoint { id, outward: Reach, inward: Reach }` with the measured angles; `armPose` returns
+  signed degrees (positive away from the body); the elbow's side comes from the 2D cross product,
+  its size from the 3D angle; where the picture can't tell (upper arm within ~60° of the camera
+  axis, a forearm turning under 15° sideways), the arm reads as raised and the forearm as folded
+  in. MediaPipe's source confirms World Landmarks share the image's axes (x right, y down):
+  `world_landmark_projection_calculator.cc` applies the same rotation as the image landmarks'.
+  Checked in Chrome with synthetic World Landmarks, mirrored and not: wave, hand on hip, hand to
+  chest, overhead, forearm toward the camera. **A real camera is still his to try.**
+- **3414c53a** CHANGELOG: Shader, Serial, Wavetable; the Natori arms bullet extended. Each later
+  fix added its own 1.15.0 line.
+- **Not changed, for him:** Workstation's New Seed count is runtime state, so Stop/Play (or a reload)
+  returns to the typed seed and loses a song found with it; writing it into the Seed control would
+  fix that but changes what the control shows. Thermal Printer drops a wired Print pressed while
+  connecting or mid-print (the preview's button waits); left as once-per-press.
+- Gates at each commit: tsc 0, lint clean, the touched suites green (docs regenerated where info
+  or version changed); the full suite at the end. One slip, caught by the full run: 851e8b45 first
+  imported `wiredOrTyped` from `ExecutionEngine`; amended before anything else built on it.
+
+## 2026-12-05, night: W6 decisions, 31 untested nodes tested, 3 bugs fixed (local `post-1.14.0`)
+
+On "continue. make the decisions". Supersedes the late entry's two W6 questions.
+
+- **Decided: the six vacuous test files.** Each real module they imitated got a real test first
+  (Image Loader, AssetStorage, the assets store, AudioBufferService, all mutation-checked); the
+  three files with nothing left to cover (`executors/visual`, `executors/image-loader-assets`,
+  `executors/3d-depth`: Render 3D's own test covers depth) are deleted (2057aed6).
+- **The real untested-node list** came from coverage (load had dropped to ~23):
+  `CI=true npx vitest run --coverage --coverage.reportOnFailure --coverage.reporter=json
+  --coverage.include='src/renderer/registry/**/node.ts' --coverage.reportsDirectory=<dir>
+  --testTimeout=30000`, then a node counts as untested when none of its functions ran (v8 names
+  them `(anonymous_N)`). **39**, not the 111 a path search suggested. Now tested (fcdda809,
+  5af9c7e7, 4cee5747, 6009b2db, and with the fixes below): Not, Or, Abs, Subtract, Cylinder,
+  Sphere, Plane, Torus, Transform 3D, Color, Texture Display, Transform 2D, Image Loader,
+  Oscillator, Parametric EQ, SVF Filter, Pitch Detect, Beat Detect, Envelope Visual, SoundFont,
+  Audio Input, Blob Track, and the ten CLASP nodes' wiring. **Left: the six MediaPipe nodes and
+  BLE, BLE Device, Neosensory Buzz.** Also 15 nodes run under half their code (Instances 3D,
+  MediaPipe Audio, Audio Analyzer, Beatbox, Granular, Mouth Voice, Workstation, Wavetable, BLE
+  Characteristic, Muse EEG, Serial, Thermal Printer, LUT, Shader, Tracking Overlay).
+- **Bugs the new tests found, fixed with them:**
+  - **6fbad48e Pitch Detect** took the strongest autocorrelation lag, so multiples of the period
+    won: 220/440 Hz read 55 Hz, 880 read 440. Now McLeod's NSDF, first peak within 90% of the
+    strongest, parabolic refinement (every semitone C2–B6 within 5 cents; a sawtooth on its
+    fundamental). Confidence was correlation/rms (= loudness); now the normalised peak. In silence
+    it decayed 5%/frame, walking the note down a semitone a frame; now holds 0.15 s then none.
+    The Whistle Lift example uses it: **check it with a real whistle** (his; mic).
+  - **b199f981 Beat Detect**: energy squared (dB + 100), so readings under -100 dB (a fade) were
+    loud and fired beats, and silence's -Infinity made the threshold Infinity: deaf until Stop.
+    Also a pause stayed in the tempo average; a gap over 2 s now restarts it. Check with music.
+  - **45fa7d4d** The Asset Browser never showed the store's error (a failed upload vanished), and
+    in a batch a later success cleared an earlier failure; now an alert lists them. The upload
+    dialog's `accept` had no splat types (5.10's files could only be dropped). Desktop delete sent
+    the whole Windows path as the file name (worked only while the path stayed in the folder).
+- CHANGELOG 1.15.0 has the three (6aadae1b). Gates at the end: typecheck 0, `lint:check` clean,
+  full suite 527 files, 5,244 tests passed (11 todo) at 6aadae1b.
+- Lessons: `git rm` stages at once, so the next `git commit` takes the deletions with it (I had to
+  redo two local commits). A gate chain like `tsc | grep; lint && commit` doesn't stop on type
+  errors: count them and test the count. `describe.each` names join with " > " for `-t`.
+
+- **Later the same night: the last nine.** The MediaPipe six (one file,
+  `tests/unit/registry/mediapipe-nodes.test.ts`), BLE, BLE Device and Neosensory Buzz are tested.
+  Fixed with them: the MediaPipe nodes held a departed hand/face/body/objects/mask and gave it back
+  when turned off or the video dropped (36ff7d02, `clearCached` in `ai/shared.ts`); Gesture's
+  Gesture/Confidence ignored Min Confidence (now None under it); BLE sent a byte slice's whole
+  buffer, skipped 0, couldn't send numbers and retried a failing write every frame (7e427993;
+  decided: a number is one byte, a list of numbers a byte each, true/false 1/0, new tip); Buzz kept
+  a stale error after connecting (34072fb2). Coverage rerun: **0 nodes never run**, 531 files /
+  5,298 tests passed. 15 still run under half their code (same list as above).
+- **TypeScript 7 can't be used with vue-tsc yet:** 7.0.2's package exports only a version stub and
+  `unstable/*` (no JS language service), which vue-tsc 3.4 runs on. W6 takes TS 6.0.x (newest 6.0.3;
+  typescript-eslint allows `<6.1.0`) with vue-tsc 3.4. TS 6 defaults `types` to `[]`, so the
+  @types we rely on implicitly (web-bluetooth, w3c-web-hid, webxr: transitive today) must be listed.
+
+- **Dirty mode deleted** (f61ec8bc, decision 33): the dirty loop, its tracking, the pure allow-list,
+  `pure` on 29 specs and `defineNode`, three dirty-only test files; `graphIndex` lost
+  `sourcesByTarget`/`feedbackTargets` (only the dirty loop read them). Custom-node files declaring
+  `pure` still load (ignored; tested). Golden flow snapshots unchanged. CHANGELOG notes it.
+- **TypeScript 6.0.3 + vue-tsc 3.4** (26302ad8): `types: ["web-bluetooth"]` with
+  `@types/web-bluetooth` as a real dependency; OSC encoders typed `Uint8Array<ArrayBuffer>`;
+  the rename field and Perform pane/canvas refs moved to `useTemplateRef` in their composables
+  (vue-tsc 3 doesn't count `ref="x"` as using a destructured binding; mutation-checked through
+  label-editing and ControlPanel-behaviour tests). **package-lock changed: `npm ci` after
+  checkout**; don't run it in the main checkout while his dev server runs.
+- Gates at 26302ad8: typecheck (both configs + tsconfig.node) 0, lint clean, 528 files /
+  5,279 tests passed, `vite build` OK.
+
+Next: the 15 under-half nodes; after that W6 is done and the branch (1.15.0) needs his word and a
+cold review before shipping. Pitch Detect, Beat Detect, BLE and Buzz changes want a real check
+(mic/music, a BLE device, a Buzz).
+
+---
+
+## 2026-12-05, late: 5.10 Gaussian Splat; kickoff refreshed (local `post-1.14.0`)
+
+On the maintainer's "update handoff and continue working".
+
+- **52cd8961** `handoff/NEXT_SESSION_KICKOFF.md` rewritten for today (it still described 1.10.0 as live).
+- **932b39f9** **Gaussian Splat** (`registry/3d/splat-3d/`, `@sparkjsdev/spark` 2.4.0, MIT, World Labs):
+  - `services/visual/splats.ts` is the only module touching Spark (a lazy 2.8 MB chunk, 980 KB
+    gzipped: its wasm and workers are inlined). Spark needs one `SparkRenderer` inside each scene,
+    made with the WebGLRenderer that draws it. A loaded splat's group carries an empty mesh
+    (`spark-hook`, `frustumCulled = false`) whose `onBeforeRender` gives the scene it is drawn in
+    one, shared by every splat there; Scene 3D, Group 3D, Render 3D (effects included) know
+    nothing of splats. The first frame draws nothing, the next the splats. The node's dispose
+    calls `releaseSparkRenderers()`, which frees the ones in scenes with no splat left
+    (`userData.latchSplat`).
+  - The node outputs one group for its life; Flip Upright (default on: most scans are y-down) and
+    Scale go on the splats inside, so Transform 3D, which mutates its input, can move the group.
+    Tint is applied as display values (`setStyle(hex, LinearSRGBColorSpace)`). Library files and
+    samples are fetched in the page and passed with their names (`.splat` has no header, blob
+    URLs no extension); URLs are fetched by Spark with progress. Old splats stay up while a new
+    source loads and are cleared if it fails.
+  - Sample **Galaxy** (`public/samples/galaxy.spz`, 264 KB, 31,060 splats, MIT): made by
+    `scripts/make-splat-sample.mjs` with Spark's own SPZ encoder, seeded (same bytes each run).
+    Spark's demo splats state no licence, so the example doesn't hotlink them. New sample kind
+    `splat`.
+  - Example **Splat Galaxy** (tilted, turning, bloom). Node count 401; 510 files / 5,267 tests.
+  - Tests: the adapter's scene bookkeeping and loading against a stand-in Spark
+    (`tests/unit/services/visual/splats.test.ts`), the node's loads, races, failures and Stop.
+    Mutation-checked (one equivalent survivor: `sr.parent !== scene` vs `!sr.parent`).
+  - Chrome, production build: the sample renders (68 fps); two splats in one scene share one
+    SparkRenderer and sort together; bloom, tint, opacity work; a node deleted while running and
+    a real Stop leave the scene clean, and Play rebuilds; a bad URL shows Spark's error on the
+    badge; the example opens from the gallery. **Not checked**: the desktop app (its CSP allows
+    blob workers and wasm, read, not run), a real phone scan, a large (millions) scan's memory.
+  - Lesson: `runtime` store `stop()` only flips the UI state; the engine's `stop()` (the Stop
+    button) is what disposes node state. Use the button in browser checks.
+
+- **e1919fa3** W6: the 46 lint warnings cleared (all in tests: unused imports and locals, `as any`
+  replaced by a typed helper or a narrow cast); `lint:check`, which CI runs, is now
+  `eslint . --max-warnings 0` (a probe file with one warning fails it).
+- W6 measured, not done:
+  - **Vacuous tests, a decision for the maintainer:** six files import nothing from the app and
+    test copies of logic written inside them (e.g. JavaScript's `??`): `executors/visual`,
+    `executors/image-loader-assets`, `executors/3d-depth`, `services/assets/AssetStorage`,
+    `services/audio/AudioBufferService`, `stores/assets`. 167 of the 5,267 tests. Replace them
+    with tests of the real code, or delete them; not done without his word. (The config, styles
+    and registry tests that read source files are fine.)
+  - **Untested nodes:** 280 of 403 node folders have no `node.test.ts`; 111 nodes are imported by
+    no test at all (16 visual, 13 audio, 12 logic, 10 math, 9 AI, 8 OpenCV, 8 inputs, 7 CLASP…).
+    That is an over-count: older `tests/unit/executors/*` tests import shared executors that some
+    registry nodes wrap (`is-empty`, `pass-if`, `coalesce` via `engine/executors/utility`). For
+    the real list, on a quiet machine: `CI=true npx vitest run --coverage
+    --coverage.reportOnFailure --coverage.reporter=json-summary
+    --coverage.include='src/renderer/registry/**/node.ts'` and read executor function coverage.
+    Tried today at load average ~147: three 5 s timeouts under instrumentation (player payload,
+    player share, Loudness), which pass in a normal run, so no report.
+
+Open: as below (release on his word; the cold review then). Next: W6's untested nodes (from the
+coverage list), then TypeScript 7 + vue-tsc 3, then deleting dirty mode (decision 33).
+
+---
+
+## 2026-12-05: audit after 1.14.0, Natori's arms, 5.9 Depth to 3D (local `post-1.14.0`)
+
+On the maintainer's "ultrathink audit then continue".
+
+- **956ab207** `AUDIT_2026-12-05_1.14.0-release.md`: latch.design and the desktop build checked
+  live. Four findings in Face Puppet's arms and framing, all fixed in **cc807a35**: Natori's left
+  arm drove arm set C, which only idle motion mtn_02 draws (measured with idle, breath and blink
+  off; set A, `ParamArmAL01`/`AL02`, is what he is drawn with); his motions swapped arm drawings
+  under the tracked ones (the node now holds the parts it moves visible); arms read Pose's World
+  Landmarks, not the image ones, whose aspect squashed angles; Face Puppet frames him to the waist.
+  DMX In was never built (decision 35 read it as Art-Net/sACN through the bundled CLASP, set aside).
+- **047582cc** **Depth to 3D** (`registry/3d/depth-mesh-3d/`, `@hackbuild/depth-mesh` 0.2.1):
+  - `core.ts` loads the wasm by URL through `lazyModule` (Vite emits `depth-mesh-*.wasm`; Electron
+    serves it through the app protocol). `build.ts` holds the arithmetic: 0–255 or 0–1 depth to
+    0–1, the cloud's camera and scale, per-point and relief UVs, PLY colours.
+  - Point Cloud: `dm.cloud` with a pinhole camera, recentred on z, drawn by a small ShaderMaterial
+    that samples Color per point on the GPU (manual sRGB decode when the texture isn't tagged
+    sRGB). It rebuilds only on a new depth array or a settings change: Depth Estimation wraps the
+    same array in a new object every frame.
+  - Relief: `photoRelief` with `source: 'depth'` and an opaque picture of the map's size (it only
+    reads size and cover); a generation counter drops a build that lands after a newer one or after
+    Stop. Scaled into the scene by Size / Print Width.
+  - Export (a node action): relief as binary STL, cloud as PLY, coloured from the picture when it
+    can be read. The core's outputs are `.slice()` copies, so keeping them for export is safe.
+  - Tests run the real wasm (read from `node_modules` in a mocked `./core`); the relief race is
+    driven with per-build gates. Mutation-checked: the generation check, the rebuild guard, the
+    z recentring, the background cut, relief scale, dispose.
+  - Examples **3D Photo Booth** and **Print Your Face**. Node count 400.
+  - Checked in Chrome on a production build (`vite preview` on :5212, scratch flows deleted after):
+    a synthetic depth dome as a cloud (1,853 points, background cut) and a relief (32,764
+    triangles), coloured by Gradient Texture, no console errors; both node faces show the right
+    rows per Shape. **Not checked**: a real camera through Depth Estimation, Export's download (not
+    pressed), printing the STL.
+
+Open:
+- Release on his word: 1.15.0 for all of `post-1.14.0` (CHANGELOG has it so), or 1.14.1 from cc807a35
+  alone. The cold review runs at release time.
+- Still his: Face Puppet's arms and both depth examples with a real camera; Natori Hears You.
+- Next on the roadmap: 5.10 Gaussian Splats (Spark).
+
+---
+
+## 2026-12-05: 1.14.0 shipped
+
+On the maintainer's "ship it" and "merge it": PR #24 squash-merged as 598a3eb9, tagged `v1.14.0`.
+Before the merge, on his ask, the Live2D examples moved from Hiyori to Natori and gained arms from
+Pose (54182058, see below). latch.design serves it (the examples chunk has Natori Talks, Cubism
+Core is served, no console errors on load). The tag's Release run passed: nine desktop downloads
+on the GitHub release.
+
+Still his, needing a camera or mic: Live2D Face Puppet (face and arms) and Natori Hears You.
+
+---
+
 ## 2026-12-05: 1.14.0 on `release-1.14.0`: Live2D, listening examples, load errors that say why
 
 1.12.0 and 1.13.0 shipped on web and desktop on the maintainer's "ship it". `release-1.14.0`
-branches from main after 1.13.0 (c9243e30). Nothing on it is pushed.
+branches from main after 1.13.0 (c9243e30).
 
 - **ca8728f4** `engine/lazyModule.ts`: the maintainer's "spark fountain doesnt work" was a tab left
   open across the 1.13.0 deploy (the old chunk names 404 and come back as index.html, "MIME type

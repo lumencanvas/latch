@@ -434,7 +434,9 @@ class AssetStorageManager {
       return
     }
 
-    const filename = path.split('/').pop() || path.split('\\').pop()
+    // By name, as getAssetUrl reads it: a Windows path has no '/', so splitting on '/' alone sent
+    // the whole path, which only worked while it still pointed into this assets folder.
+    const filename = path.split(/[\\/]/).pop()
     if (filename) {
       await window.electronAPI.assets.deleteFile(filename)
     }

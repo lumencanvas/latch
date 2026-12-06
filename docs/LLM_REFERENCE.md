@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 399 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 401 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1157,7 +1157,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -5769,6 +5769,8 @@ Samples one point of its source and outputs its colour and brightness, read back
 
 Runs custom GLSL fragment shaders with automatic uniform detection. Declared uniforms become input ports so other nodes can feed values into the shader. Includes Shadertoy compatibility mode and a library of built-in presets for common effects and generators.
 
+Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
+
 - Inputs:
   - `iChannel0` texture
   - `iChannel1` texture
@@ -7881,6 +7883,39 @@ Generates a cylinder mesh with independent top and bottom radii. Setting one rad
   - Increase the segment count for smoother silhouettes when the cylinder is large on screen.
   - Combine with Transform 3D to lay the cylinder on its side for log or pipe shapes.
 
+### `depth-mesh-3d` (Depth to 3D)
+
+Turns a depth map into 3D: wire Depth Estimation's Depth Data into Depth, and the picture it looked at into Color. Point Cloud unprojects every pixel through a camera, so the photo comes out with its own perspective, coloured pixel by pixel (a live camera keeps colouring it while the depth updates at the model's pace). Relief makes a closed solid in millimetres, nearer things standing up from a base, ready for a slicer: press Export for an STL (the point cloud exports as PLY). Out comes an object for Scene 3D.
+
+- Inputs:
+  - `depth` data: Depth Estimation's Depth Data (nearer is brighter)
+  - `color` texture: The picture the depth came from: paints the points or the relief
+  - `size` number: Overrides the Size control
+- Outputs:
+  - `object` object3d
+  - `count` number: Points, or the relief’s triangles
+  - `status` string
+- Controls:
+  - `mode` (select; default `cloud`; one of `cloud` (Point Cloud), `relief` (Relief (to print)))
+  - `size` (number; default `2`; 0.01 to 1000): About how wide it is in the scene
+  - `cut` (slider; default `0.15`; 0 to 0.95): Leaves out what is farther than this (0 keeps everything)
+  - `detail` (number; default `2`; 1 to 8; used when mode = cloud): A point for every Nth pixel: 1 is the most points
+  - `depth` (slider; default `1`; 0.05 to 5; used when mode = cloud): How deep the cloud is, for its distance from the camera
+  - `fov` (slider; default `60`; 10 to 150; used when mode = cloud): The camera's, in degrees: wider spreads the far points out
+  - `pointSize` (slider; default `0.02`; 0.001 to 0.3; used when mode = cloud)
+  - `printWidth` (number; default `60`; 1 to 1000; used when mode = relief)
+  - `reliefHeight` (number; default `4`; 0.1 to 200; used when mode = relief): The nearest point, from the bed
+  - `base` (number; default `0.6`; 0 to 50; used when mode = relief): The farthest kept point, from the bed
+  - `smooth` (number; default `0.5`; 0 to 10; used when mode = relief)
+  - `cells` (number; default `160`; 8 to 400; used when mode = relief): Cells across: more is finer and slower
+  - `invert` (toggle; default `false`; used when mode = relief): Far things stand up instead (a mould)
+  - `colorHex` (color; default `#9ad7ff`): Without a Color picture
+- Tips:
+  - Cut Background drops the far wall behind a person; raise it until only they are left.
+  - Depth Estimation guesses relative depth, not distances: set Depth to taste.
+  - For a print, a still photo through Image Loader gives a steadier relief than a live camera.
+  - Relief Height is the nearest point and Base the farthest kept one, both from the bed.
+
 ### `directional-light-3d` (Directional Light)
 
 Emits parallel light rays from a given direction, simulating a distant source like the sun. All objects receive the same angle of light regardless of their position. Supports shadow casting for grounded, realistic scenes.
@@ -8399,6 +8434,30 @@ Creates a sphere mesh with configurable radius and segment counts. Higher segmen
   - Lower segment counts intentionally for a faceted, low-poly look.
   - Connect a Material 3D with high metalness and low roughness to see clear environment reflections.
 
+### `splat-3d` (Gaussian Splat)
+
+Shows a Gaussian splat in Scene 3D: a scan made of millions of soft, coloured blobs that looks like a photo from every side. Load a .ply, .spz, .splat, .ksplat or .sog from a URL or your library (Polycam, Scaniverse, Luma, KIRI Engine, Postshot and 3DGS training export these), or try the Galaxy sample. Wire Object into Scene 3D, through Transform 3D to move it. Splats mix with meshes, lights don't change them (their light is baked in), and several splats in one scene sort together. Drawn by Spark, which loads with the first Gaussian Splat node.
+
+- Inputs:
+  - `url` string: Overrides the URL control
+- Outputs:
+  - `object` object3d
+  - `count` number: How many splats it has
+  - `status` string
+- Controls:
+  - `url` (text; default `""`)
+  - `file` (asset-picker; default —): A splat file from your library, or the Galaxy sample; a URL overrides it
+  - `format` (select; default `auto`; one of `auto` (Auto), `ply` (PLY), `spz` (SPZ), `splat` (SPLAT), `ksplat` (KSPLAT), `sog` (SOG (PlayCanvas))): Auto reads it from the file (and its name for .splat and .ksplat); choose one when a URL doesn't say
+  - `flip` (toggle; default `true`): Most scans come in upside down (their y points down); turn this off if yours stands the right way up
+  - `scale` (number; default `1`; 0.001 to 1000)
+  - `opacity` (slider; default `1`; 0 to 1)
+  - `tint` (color; default `#ffffff`): Multiplies every splat’s colour
+- Tips:
+  - If it comes in upside down, toggle Flip Upright; scans' sizes vary, so set Scale (or move the camera) to frame it.
+  - Big scans are millions of splats: a phone may need a smaller one. Splats shows how many there are.
+  - Host files where CORS allows them (or put them in your library): a page on another site can only load what that site allows.
+  - Opacity fades it in and out; Tint multiplies its colours (white leaves them as scanned).
+
 ### `spot-light-3d` (Spot Light)
 
 Projects a cone of light from a point toward a target, like a stage spotlight or flashlight. The angle and penumbra controls shape the cone edge. Supports shadow casting for dramatic, focused lighting.
@@ -8539,6 +8598,7 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge).
 - Tips:
   - Enter both the service UUID and characteristic UUID before toggling Connect.
   - Use the dedicated BLE Scanner and BLE Characteristic nodes for multi-characteristic workflows.
+  - Send takes text (sent as UTF-8), bytes, a number (one byte, 0–255), a list of numbers (one byte each) or true/false (1/0). It sends when the value changes.
 
 ### `http-request` (HTTP Request)
 
@@ -8749,7 +8809,7 @@ Needs a serial device (USB) and the desktop app or a browser with Web Serial.
   - `deliver` (select; default `latest`; one of `latest` (Latest), `every` (Every message)): Latest gives the newest message each frame. Every message queues them and gives one every other frame, in order, so none is lost in a burst (Received needs a low frame between pulses).
 - Tips:
   - Select 115200 baud when working with modern Arduino boards that default to that speed.
-  - Use the Last Line output for line-delimited protocols like those from many sensor boards.
+  - Use the Line output for line-delimited protocols like those from many sensor boards; Lines has every line that arrived since the last frame.
   - Send text commands through the Send input to control serial devices interactively.
 
 ### `websocket` (WebSocket)
@@ -9713,7 +9773,7 @@ Makes an avatar talk or sing. Wire the avatar into Avatar and a sound into Voice
 
 ### `live2d` (Live2D)
 
-Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face, and Pose's Landmarks into Pose to move its arms (on models whose arms LATCH knows, such as Live2D's Natori); Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
+Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture with a transparent background: wire Texture into Main Output, or a Blend over a background. It breathes, blinks and plays its Idle motions by itself. Wire Face Mesh's Head Rotation and Blendshapes and it turns, blinks, raises its brows and talks with your face, and Pose's World Landmarks into Pose to move its arms (on models whose arms LATCH knows, such as Live2D's Natori); Lip Sync's Open moves its mouth with a voice; Speech Actions picks its expressions and motions from what a character says. Load a model as a .zip of the folder Cubism exports for the web, or by the URL of its .model3.json.
 
 - Inputs:
   - `url` string: A .model3.json (its files beside it) or a .zip; overrides the file and the URL control
@@ -9726,7 +9786,7 @@ Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture wi
   - `lookY` number: −1 (down) to 1 (up)
   - `headRotation` data: From Face Mesh
   - `blendshapes` data: From Face Mesh: eyes, brows and mouth
-  - `pose` data: From Pose's Landmarks: moves the arms of models whose arms LATCH knows (Live2D's Natori); for others, set their own arm parameters with Params
+  - `pose` data: From Pose's World Landmarks: moves the arms of models whose arms LATCH knows (Live2D's Natori); for others, set their own arm parameters with Params
   - `params` data: Any of its parameters by id, e.g. { "ParamCheek": 1 } (the Parameters output lists them)
 - Outputs:
   - `texture` texture: The character on a transparent background

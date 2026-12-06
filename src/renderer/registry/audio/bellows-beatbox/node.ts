@@ -79,7 +79,12 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const presetId = ctx.str('preset', 'boots-and-cats')
   const preset = BEAT_PATTERNS.find((p) => p.id === presetId)
   const wiredPattern = ctx.inputs.get('pattern')
-  const pattern = (typeof wiredPattern === 'string' && wiredPattern.trim()) || (preset ? preset.text : ctx.str('pattern', '').trim())
+  // The typed pattern is the control's own: the input shares its id, and an empty wired value
+  // read through ctx.str used to hide it.
+  const typed = ctx.controls.get('pattern')
+  const pattern =
+    (typeof wiredPattern === 'string' && wiredPattern.trim()) ||
+    (preset ? preset.text : typeof typed === 'string' ? typed.trim() : '')
   const bpmSet = ctx.num('bpm', 0)
   const swingSet = ctx.num('swing', -1)
   const line = {
