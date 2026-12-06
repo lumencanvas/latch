@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-05, late night: W6 under-half nodes, Shader preset edits, Natori's arms measured (local `post-1.14.0`)
+## 2026-12-05, late night: W6 under-half nodes all done, Shader preset edits, Natori's arms measured (local `post-1.14.0`)
 
 On "continue", and mid-way his "make sure at some point that arm tracking and mapping of motion is
 correct for live2d".
@@ -16,9 +16,44 @@ correct for live2d".
   drawn wave played negated and backwards); **ae50ef30** Serial (bugs: each read was decoded on its
   own, so a UTF-8 character split across reads became two U+FFFD, now one streaming decoder; a
   failed write wasn't recorded, so it retried every frame with Error empty); **154a70f0** LUT FX and
-  **81fd846a** Tracking Overlay (no bugs). **34afaaa1** Shader (bugs, below). Left, in order:
-  Mouth Voice, Beatbox, Audio Analyzer, MediaPipe Audio, Granular, Workstation, Thermal Printer,
-  Instances 3D, BLE Characteristic, Muse EEG.
+  **81fd846a** Tracking Overlay (no bugs). **34afaaa1** Shader (bugs, below). Then **dacb8878**
+  Mouth Voice and **b83741a4** Audio Analyzer (no bugs; Analyzer's Bass is the first tenth of a
+  linear 256-bin FFT, 0 to ~2.4 kHz: a maintainer call, since changing it retunes every flow).
+  **All 15 done: the coverage rerun shows none under half and none that never ran** (543 files,
+  5423 tests green under coverage). Between 50 and 60%, next if wanted: BLE Scanner 0.51, Collide
+  3D, Audio Output, SFZ, Compare 0.55, Output Window 0.60.
+- **Bugs found and fixed in the rest, each with a test that fails without it, mutation-checked:**
+  - **6f1ff366 Beatbox**: an empty wired Pattern hid the typed Custom one (Play did nothing).
+  - **5fc6732e Audio Classifier**: a model that failed to load, or a classify that threw, went only
+    to the console; a source it couldn't listen to was retried every frame. Now `_error`, and a
+    failed source waits for another one (or Stop/Play).
+  - **73d711ab Granular**: the decoded-file cache let go of the oldest past six whether in use or
+    not; seven nodes on seven files re-fetched and re-decoded every frame, for good. Now only files
+    no node wants are dropped, a load dropped mid-flight isn't put back, a failed load retries on
+    Play, an empty wired URL leaves the typed one.
+  - **56d67e87 bellows kernel boot**: a failed boot cleared `bootPromise`, and every bellows node
+    asks each frame, so it booted again every frame (Instrument held its own failure; Workstation,
+    Granular, SoundFont, SFZ and FX didn't). `getBellows` now keeps `bootFailure` for its
+    generation: one answer until Stop/Play bumps it. A stale boot landing late can't replace it.
+  - **0a54fa9d Workstation**: the boot error was read but never output (a silent node); empty wired
+    Seed/Style played "latch" in lofi; an unknown style name fell to lofi, now the chosen one.
+  - **851e8b45 `wiredOrTyped`** (`@/engine/wiredOrTyped`, its own module: `engine/context.ts`
+    reaches the stores via `connection.ts`, so a value import would close the registry cycle that
+    `node-import-hygiene.test.ts` guards). The empty-wired-value class: where an input and a control
+    share an id, `ctx.str` takes a wired `''` over the control. Fixed for settings in Store's Name
+    (wrote to the shared "my-value"), Avatar's Expression, LLM → JSON's System, Audio to MIDI's and
+    Split Stems' URL; Granular and Workstation use it. `ctx.str` unchanged (an empty wired string
+    meaning "say nothing" is right for text). 54 nodes share a string input and control id; only
+    these read them as settings with a `||` fallback. Contributing guide updated.
+  - **54ef72f8 Thermal Printer**: the print sent the source composed up to 100 ms before, so with
+    Snapshot and Print on one button it printed the photo before, and nothing on the first press.
+    A print now composes that frame (the preview keeps 10/s). A wired number threw in composing.
+  - **0c339141 Instances 3D**: `dispose3DNode` never called `InstancedMesh.dispose()`, which is what
+    frees its instanceMatrix/instanceColor GPU buffers: up to 380 KB leaked per Stop or delete.
+  - **c8be90c1 BLE Characteristic**: notifications are on by default; a characteristic that can't
+    notify was tried every 2 s for good (a console warning each). Skipped now by its properties; a
+    failing subscribe shows on Error; Properties follow the chosen characteristic.
+  - **6a63de60 Muse EEG**: an old connect error came back after a later drop; cleared on connect.
 - **34afaaa1 Shader**: which preset was loaded into Code lived in runtime state (`lastPreset`), which
   Stop clears, so every Play reloaded the preset over the user's edits. Now `_presetLoaded` in the
   node's data (written through `_controlUpdates`), version 2 with `migrate`: a saved node whose code
@@ -42,9 +77,15 @@ correct for live2d".
   `world_landmark_projection_calculator.cc` applies the same rotation as the image landmarks'.
   Checked in Chrome with synthetic World Landmarks, mirrored and not: wave, hand on hip, hand to
   chest, overhead, forearm toward the camera. **A real camera is still his to try.**
-- **3414c53a** CHANGELOG: Shader, Serial, Wavetable; the Natori arms bullet extended.
+- **3414c53a** CHANGELOG: Shader, Serial, Wavetable; the Natori arms bullet extended. Each later
+  fix added its own 1.15.0 line.
+- **Not changed, for him:** Workstation's New Seed count is runtime state, so Stop/Play (or a reload)
+  returns to the typed seed and loses a song found with it; writing it into the Seed control would
+  fix that but changes what the control shows. Thermal Printer drops a wired Print pressed while
+  connecting or mid-print (the preview's button waits); left as once-per-press.
 - Gates at each commit: tsc 0, lint clean, the touched suites green (docs regenerated where info
-  or version changed).
+  or version changed); the full suite at the end. One slip, caught by the full run: 851e8b45 first
+  imported `wiredOrTyped` from `ExecutionEngine`; amended before anything else built on it.
 
 ## 2026-12-05, night: W6 decisions, 31 untested nodes tested, 3 bugs fixed (local `post-1.14.0`)
 
