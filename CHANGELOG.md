@@ -21,7 +21,10 @@
   that only one of his idle motions shows, so it stayed still; both arms now move the ones he is
   drawn with, and while you're tracked his motions don't swap them for others. The arms read
   Pose's World Landmarks, so a raised arm keeps its angle on a wide camera (an arm at 45° read as
-  about 30°). Face Puppet frames him to the waist, hands in view.
+  about 30°). Face Puppet frames him to the waist, hands in view. His elbows bend both ways now:
+  a wave lifts his forearm, where every bend used to fold his hand onto his chest, and a hand on
+  your hip is a hand on his. His arm follows yours at your angle as far as he is drawn to go
+  (45° out), and an arm raised overhead no longer swings across his body.
 - **Pitch Detect hears the right octave.** It heard 220 and 440 Hz as 55 Hz and 880 Hz as 440; it
   now names every note from C2 to B6 within a few cents. Confidence now means what it says, how
   clearly pitched the sound is (a quiet clean whistle reads near 1, noise low), where it used to
@@ -38,6 +41,15 @@
   own bytes, and 0 is sent rather than skipped. A write that fails says why on Error and isn't
   retried every frame, and so does a characteristic it can't read.
 - Neosensory Buzz clears its error once it connects or a send gets through.
+- **Shader keeps your edits to a preset.** Code edited after choosing a preset went back to the
+  preset's at the next Play or reload; now the preset loads once, when you choose it. A uniform
+  you add to a preset's code gets its value, and code that fails to compile is tried once, not
+  every frame.
+- **Serial keeps characters that arrive in two pieces** (the ° of "25.3°C" came out as two
+  unknown characters), and a write that fails says why on Error rather than failing silently
+  every frame.
+- **Wavetable plays a drawn wave the right way up.** It played the drawing negated and
+  backwards: the same tone at audio rates, but at LFO rates a ramp drawn rising fell.
 - For custom-node authors: the `pure` flag no longer does anything. It marked nodes the engine's
   change-driven mode could skip, and that mode, which never shipped, is gone. Files that set it
   still load.
