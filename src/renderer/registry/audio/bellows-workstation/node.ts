@@ -76,7 +76,7 @@ const definition: NodeDefinition = {
     tips: [
       'Type any words as the seed. Same seed, same song: write it down to come back to one you like.',
       'Energy shapes the arrangement live. Wire an Audio Analyzer, a slider or a hand tracker into it.',
-      'New Seed moves to a fresh song (seed, seed+1, seed+2 …); the Seed output shows the one playing.',
+      'New Seed moves to a fresh song (seed+1, seed+2 …) and writes it into Seed, so the flow keeps it. With a seed wired in, it steps from the wired one until Stop; the Seed output shows the one playing.',
       'Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.',
       'Every track has a level inlet: wire sliders, a MIDI controller or an LFO in to mix the band live. Track Activity gives one pulse per track for visuals.',
       'Density thins a track out: 50% plays half its notes, the same half every pass. A Harmony track at Density 60% sounds like a second player joining in now and then.',
@@ -113,11 +113,27 @@ function activityOf(tracks: readonly Track[], hits: ReadonlyMap<string, number[]
   })
 }
 
+/** The song after `seed` (rain, rain+1, rain+2 …): the order New Seed has always stepped in. */
+export function nextSeed(seed: string): string {
+  const m = /^(.*)\+(\d+)$/.exec(seed)
+  return m ? `${m[1]}+${Number(m[2]) + 1}` : `${seed}+1`
+}
+
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   // An empty wired Seed (a cleared Textbox) played "latch", not the typed seed.
-  const base = wiredOrTyped(ctx, 'seed', 'latch')
-  if (ctx.trig('next')) bumpSeed(ctx.nodeId)
-  const bump = seedBumpOf(ctx.nodeId)
+  let base = wiredOrTyped(ctx, 'seed', 'latch')
+  const wired = ctx.inputs.get('seed')
+  const seedIsWired = (typeof wired === 'string' || typeof wired === 'number') && String(wired).trim() !== ''
+  const pressed = ctx.trig('next')
+  let controlUpdates: Record<string, unknown> | null = null
+  if (pressed && !seedIsWired) {
+    // Into the Seed field, so the song is saved with the flow: a count kept at runtime went back
+    // to the typed seed at Stop, losing the song it had found.
+    base = nextSeed(base)
+    controlUpdates = { seed: base }
+  } else if (pressed) bumpSeed(ctx.nodeId)
+  // A wired seed can't be written back, so New Seed steps from it until Stop.
+  const bump = seedIsWired ? seedBumpOf(ctx.nodeId) : 0
   const seed = bump ? `${base}+${bump}` : base
   const tracks = tracksOf(ctx)
   configureWorkstation(ctx.nodeId, {
@@ -135,6 +151,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   })
 
   const out = new Map<string, unknown>([['audio', routeWorkstation(ctx.nodeId, !!ctx.connectedOutputs?.has('audio'))], ['seedOut', seed]])
+  if (controlUpdates) out.set('_controlUpdates', controlUpdates)
   // Each track's level inlet follows the track list (a wired Tracks list too).
   const ports = trackPorts(tracks)
   if (JSON.stringify(ports) !== JSON.stringify(ctx.controls.get('_dynamicInputs') ?? [])) out.set('_dynamicInputs', ports)
