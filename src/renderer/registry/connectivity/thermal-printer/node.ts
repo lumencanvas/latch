@@ -180,7 +180,8 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const fontSize = (ctx.controls.get('fontSize') as number) ?? 24
   const feedLines = (ctx.controls.get('feedLines') as number) ?? 3
   const image = ctx.inputs.get('image')
-  const text = (ctx.inputs.get('text') as string) ?? ''
+  // ctx.str: a wired number (a ticket counter) is text too; read raw, it threw in composing.
+  const text = ctx.str('text', '')
   const printTrig = ctx.inputs.get('print')
   const feedTrig = ctx.inputs.get('feed')
 
@@ -223,10 +224,13 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   // (renderToCanvas + getImageData) that is too costly for the 60 fps loop, and a null result
   // (no input / failed readback) must not bypass the throttle and re-attempt every frame.
   const nowC = Date.now()
-  if (nowC - state.lastComposeAt >= 100) {
-    state.lastComposeAt = nowC
-    state.source = composeSource(image, text, width, fontSize)
+  let composedNow = false
+  const compose = (s: PrinterState) => {
+    s.lastComposeAt = nowC
+    s.source = composeSource(image, text, width, fontSize)
+    composedNow = true
   }
+  if (nowC - state.lastComposeAt >= 100) compose(state)
 
   // Web Bluetooth is Chromium-only — feature-detect so the node reports "unsupported"
   // with guidance instead of a confusing adapter connect error on Safari/Firefox.
@@ -269,6 +273,11 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   // Print on a RISING EDGE of the trigger (a held-high trigger must NOT re-print every frame)
   // OR the preview's Print button (printRequested). The request survives until a print is
   // actually dispatched — so a click while still connecting prints once ready, not never.
+  if ((printEdge || state.printRequested) && adapter.ready && !adapter.isPrinting) {
+    // Print what is there now. The preview's source can be 100 ms old: in a photo booth, where
+    // Snapshot and Print fire together, that printed the picture before, or nothing at all.
+    if (!composedNow) compose(state)
+  }
   if ((printEdge || state.printRequested) && adapter.ready && state.source && !adapter.isPrinting) {
     state.printRequested = false // drain only when actually enqueued
     const a = adapter

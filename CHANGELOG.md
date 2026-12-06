@@ -61,6 +61,9 @@
   the bellows nodes stop trying again every frame; the next Play tries again. Workstation says why
   it is silent, and an empty wired Seed or Style leaves the typed seed and the chosen style (it
   played "latch" in lofi).
+- **Thermal Printer prints the picture that arrives with the press.** With Snapshot and Print on
+  one button (a photo booth) it printed the photo before, and nothing on the first press. A wired
+  number prints as text (a ticket counter stopped the node).
 - **An empty wired value no longer hides a typed setting** (a cleared Textbox, a model not yet
   answered): Store's Name (it wrote to the shared "my-value"), Avatar's Expression (it went
   neutral), LLM → JSON's System prompt (dropped), and the URLs of Audio to MIDI and Split Stems
