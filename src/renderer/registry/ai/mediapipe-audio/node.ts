@@ -122,6 +122,10 @@ export const mediapipeAudioExecutor: NodeExecutorFn = async (ctx: ExecutionConte
   // Get node-specific state
   const state = getAudioClassifierState(ctx.nodeId)
   const now = Date.now()
+  // Why the last connection or classification failed (shown until one works), and the source a
+  // connection failed for (not tried again every frame; another source is). Cleared on Stop.
+  const errorKey = `${ctx.nodeId}:error`
+  const failedKey = `${ctx.nodeId}:connectFailed`
 
   /** The last classification's outputs; `detected` false unless `keepDetected`. */
   const last = (loading: boolean, keepDetected = false): Map<string, unknown> => {
@@ -135,6 +139,7 @@ export const mediapipeAudioExecutor: NodeExecutorFn = async (ctx: ExecutionConte
       ['isMusic', r.isMusic],
       ['detected', keepDetected ? r.detected : false],
       ['loading', loading],
+      ['_error', getCached<string | null>(errorKey, null)],
     ])
   }
 
@@ -146,7 +151,7 @@ export const mediapipeAudioExecutor: NodeExecutorFn = async (ctx: ExecutionConte
   // Handle audio input - can be Tone.js node
   if (isToneAudioNode(audioInput)) {
     // Connect AudioBufferService to Tone.js node if not already connected
-    if (state.connectedAudioNode !== audioInput && !state.connecting) {
+    if (state.connectedAudioNode !== audioInput && !state.connecting && getCached(failedKey, null) !== audioInput) {
       state.connecting = true
       state.connectedAudioNode = audioInput
 
@@ -157,11 +162,14 @@ export const mediapipeAudioExecutor: NodeExecutorFn = async (ctx: ExecutionConte
         })
         .then(() => {
           state.connecting = false
+          setCached(errorKey, null)
         })
         .catch((err) => {
           console.error('[MediaPipe Audio] Failed to connect AudioBufferService:', err)
           state.connecting = false
           state.connectedAudioNode = null
+          setCached(failedKey, audioInput)
+          setCached(errorKey, `Couldn't listen to the audio: ${err instanceof Error ? err.message : String(err)}`)
         })
     }
   }
@@ -188,13 +196,16 @@ export const mediapipeAudioExecutor: NodeExecutorFn = async (ctx: ExecutionConte
   const operation = (async () => {
     try {
       const result = await mediaPipeService.classifyAudio(audioBuffer, 16000)
+      setCached(errorKey, null)
       if (!result || result.categories.length === 0) {
         setCached(`${ctx.nodeId}:summary`, { ...getCached<AudioSummary>(`${ctx.nodeId}:summary`, EMPTY), detected: false })
         return
       }
       setCached(`${ctx.nodeId}:summary`, summarizeAudio(result.categories, maxResults, scoreThreshold))
     } catch (error) {
+      // e.g. the model failed to load: it used to go only to the console
       console.error('[MediaPipe Audio] Classification error:', error)
+      setCached(errorKey, error instanceof Error ? error.message : String(error))
     } finally {
       pendingOperations.delete(ctx.nodeId)
     }
