@@ -5769,6 +5769,8 @@ Samples one point of its source and outputs its colour and brightness, read back
 
 Runs custom GLSL fragment shaders with automatic uniform detection. Declared uniforms become input ports so other nodes can feed values into the shader. Includes Shadertoy compatibility mode and a library of built-in presets for common effects and generators.
 
+Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
+
 - Inputs:
   - `iChannel0` texture
   - `iChannel1` texture

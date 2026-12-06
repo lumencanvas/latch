@@ -3,7 +3,8 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getPresetById, parseUniformsFromCode, generateInputsFromUniforms, generateControlsFromUniforms, injectUniformDeclarations, type UniformDefinition } from '@/services/visual/ShaderPresets'
 import { getThreeShaderRenderer, type ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
-import { compiledShaderMaterials, lastPreset, cachedUniforms, resolveEffectSource } from '../shared'
+import { defineNodeState } from '@/engine/nodeState'
+import { compiledShaderMaterials, resolveEffectSource } from '../shared'
 
 const definition: NodeDefinition = {
   id: 'shader',
@@ -98,6 +99,62 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   },
 }
 
+/**
+ * Which preset's code is in Code, kept in the node's data. It used to be runtime state, which Stop
+ * clears, so every Play loaded the preset again over any edit made to its code since.
+ */
+const PRESET_LOADED = '_presetLoaded'
+
+const DEFAULT_CODE = definition.controls!.find((c) => c.id === 'code')!.default as string
+
+/** A preset id that names a preset (not Custom, not a heading). */
+const isPresetId = (v: unknown): v is string => typeof v === 'string' && v !== 'custom' && !v.startsWith('---')
+
+/** The code a preset puts in Code. */
+function presetCode(id: string): string | null {
+  const p = getPresetById(id)
+  return p ? injectUniformDeclarations(p.fragmentCode, p.uniforms) : null
+}
+
+/**
+ * Version 2: the loaded preset is recorded with the node. A saved node whose code is its own (the
+ * preset's, or edited since) is marked as loaded, so the edits survive; one whose code is the
+ * starting code, or another preset's untouched, still loads its preset on Play.
+ */
+export function migrate(data: Record<string, unknown>, from: number): Record<string, unknown> {
+  if (from >= 2 || !isPresetId(data.preset) || PRESET_LOADED in data) return data
+  const code = data.code
+  if (typeof code !== 'string' || !code.trim() || code === DEFAULT_CODE) return data
+  const opts = definition.controls!.find((c) => c.id === 'preset')!.props!.options as string[]
+  const anotherPreset = opts.some((id) => isPresetId(id) && id !== data.preset && presetCode(id) === code)
+  return anotherPreset ? data : { ...data, [PRESET_LOADED]: data.preset }
+}
+
+/**
+ * Per node: the uniforms of the code last seen (parsed once per change, not every frame), the
+ * compiled material's cache key (its predecessor is freed when the code changes) and the key of
+ * code that failed to compile (not tried again every frame).
+ */
+interface ShaderState {
+  code: string | null
+  preset: string
+  uniforms: UniformDefinition[]
+  key: string | null
+  failed: { key: string; error: string } | null
+}
+const shaderStates = defineNodeState<ShaderState>({ label: 'shader' })
+
+/** The code's uniforms; a preset's definition (its default and range) for any it declares the same way. */
+function uniformsOf(code: string, preset: ReturnType<typeof getPresetById>): UniformDefinition[] {
+  const parsed = parseUniformsFromCode(code)
+  if (!preset) return parsed
+  const own = parsed.map((u) => preset.uniforms.find((p) => p.name === u.name && glslTypeOf(p) === u.type) ?? u)
+  // Ones the code doesn't declare are declared when it compiles, as before.
+  return [...own, ...preset.uniforms.filter((p) => !parsed.some((u) => u.name === p.name))]
+}
+/** The type `parseUniformsFromCode` reads a definition's declaration as. */
+const glslTypeOf = (u: UniformDefinition) => (u.type === 'bool' || u.type === 'select' ? 'int' : u.type)
+
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const preset = (ctx.controls.get('preset') as string) ?? 'custom'
   let fragmentCode = (ctx.controls.get('code') as string) ?? ''
@@ -107,39 +164,20 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const renderer = getThreeShaderRenderer()
   const outputs = new Map<string, unknown>()
 
-  // Detected uniforms for dynamic port generation
-  let detectedUniforms: UniformDefinition[] = []
-
-  // Check if preset changed - load preset code and uniforms
-  const prevPreset = lastPreset.get(ctx.nodeId)
-  if (preset !== 'custom' && !preset.startsWith('---')) {
-    if (preset !== prevPreset) {
-      // Preset changed - load and cache uniforms
-      const presetData = getPresetById(preset)
-      if (presetData) {
-        detectedUniforms = presetData.uniforms
-        cachedUniforms.set(ctx.nodeId, detectedUniforms)
-
-        // Inject uniform declarations into preset code so parseUniformsFromCode() can find them
-        // This ensures the stored code is self-contained and works in the shader editor
-        fragmentCode = injectUniformDeclarations(presetData.fragmentCode, detectedUniforms)
-
-        // Signal that code and ports need updating
-        outputs.set('_preset_code', fragmentCode)
-        outputs.set('_preset_uniforms', presetData.uniforms)
-
-        // Generate dynamic ports from preset uniforms
-        outputs.set('_dynamicInputs', generateInputsFromUniforms(detectedUniforms))
-        outputs.set('_dynamicControls', generateControlsFromUniforms(detectedUniforms))
-      }
-      lastPreset.set(ctx.nodeId, preset)
-    } else {
-      // Same preset - use cached uniforms
-      detectedUniforms = cachedUniforms.get(ctx.nodeId) || []
-    }
-  } else if (preset === 'custom') {
-    lastPreset.set(ctx.nodeId, 'custom')
-    cachedUniforms.delete(ctx.nodeId)
+  // A preset loads into Code once, when it is chosen; after that Code is the shader, edits and all.
+  const loaded = ctx.controls.get(PRESET_LOADED)
+  const presetData = isPresetId(preset) ? getPresetById(preset) : undefined
+  if (presetData && loaded !== preset) {
+    // Uniform declarations go into the stored code, so it is self-contained in the shader editor
+    fragmentCode = injectUniformDeclarations(presetData.fragmentCode, presetData.uniforms)
+    outputs.set('_preset_code', fragmentCode)
+    outputs.set('_preset_uniforms', presetData.uniforms)
+    outputs.set('_dynamicInputs', generateInputsFromUniforms(presetData.uniforms))
+    outputs.set('_dynamicControls', generateControlsFromUniforms(presetData.uniforms))
+    outputs.set('_controlUpdates', { [PRESET_LOADED]: preset })
+  } else if (preset === 'custom' && isPresetId(loaded)) {
+    // Choosing the preset again later loads it again
+    outputs.set('_controlUpdates', { [PRESET_LOADED]: 'custom' })
   }
 
   // Skip separator options
@@ -155,10 +193,13 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     return outputs
   }
 
-  // Parse uniforms from code if not already done (from preset)
-  if (detectedUniforms.length === 0) {
-    detectedUniforms = parseUniformsFromCode(fragmentCode)
+  const st = shaderStates.getOrCreate(ctx.nodeId, () => ({ code: null, preset: '', uniforms: [], key: null, failed: null }))
+  if (st.code !== fragmentCode || st.preset !== preset) {
+    st.code = fragmentCode
+    st.preset = preset
+    st.uniforms = uniformsOf(fragmentCode, presetData)
   }
+  const detectedUniforms = st.uniforms
 
   // Get or compile shader using Three.js
   const customVertex = vertexCode.trim() ? vertexCode : undefined
@@ -175,15 +216,28 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   let shaderMaterial = compiledShaderMaterials.get(cacheKey)
   if (!shaderMaterial) {
-    // Pass uniform definitions so declarations get injected into GLSL
-    const result = renderer.compileShader(fragmentCode, customVertex, isShadertoy, detectedUniforms)
+    // Code that failed waits for a change: compiling it every frame cost a compile and a console
+    // error a frame.
+    const result: ReturnType<typeof renderer.compileShader> =
+      st.failed?.key === cacheKey
+        ? { error: st.failed.error }
+        : renderer.compileShader(fragmentCode, customVertex, isShadertoy, detectedUniforms)
 
     if ('error' in result) {
+      st.failed = { key: cacheKey, error: result.error }
       outputs.set('texture', null)
       outputs.set('_error', result.error)
       return outputs
     }
 
+    // The material for the code before this one is done with (each edit used to keep its own
+    // until Stop).
+    if (st.key && st.key !== cacheKey) {
+      compiledShaderMaterials.get(st.key)?.material.dispose()
+      compiledShaderMaterials.delete(st.key)
+    }
+    st.key = cacheKey
+    st.failed = null
     shaderMaterial = result
     compiledShaderMaterials.set(cacheKey, shaderMaterial)
     compiledShaderMaterials.set(ctx.nodeId, shaderMaterial)
@@ -340,4 +394,4 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return outputs
 }
 
-export default defineNode({ definition, executor })
+export default defineNode({ definition, executor, version: 2, migrate })

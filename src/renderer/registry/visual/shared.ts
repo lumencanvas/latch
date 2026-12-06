@@ -54,10 +54,6 @@ export const videoPlayerState = new Map<
     lastSeek: number | null
   }
 >()
-// Track last preset to detect changes
-export const lastPreset = new Map<string, string>()
-// Cache detected uniforms per-node to persist across frames
-export const cachedUniforms = new Map<string, UniformDefinition[]>()
 // Per-node video→canvas conversion for shader-effect nodes (image-fx + blur /
 // color-correction / displacement / transform-2d). A video-backed THREE.Texture
 // can't be uploaded through the offscreen ThreeShaderRenderer (it samples BLACK — the
@@ -125,8 +121,6 @@ export function disposeVisualNode(nodeId: string): void {
     }
   }
   compiledShaders.delete(nodeId)
-  lastPreset.delete(nodeId)
-  cachedUniforms.delete(nodeId)
 
   // Clean up Three.js render target
   threeRenderer.disposeNode(nodeId)
@@ -198,8 +192,6 @@ export function disposeAllVisualNodes(): void {
   }
   compiledShaderMaterials.clear()
   compiledShaders.clear()
-  lastPreset.clear()
-  cachedUniforms.clear()
 
   // Clean up Three.js textures
   for (const texture of nodeTextures.values()) {
@@ -327,20 +319,6 @@ export function gcVisualState(validNodeIds: Set<string>): void {
   // Free render targets of deleted nodes (ownership by prefix: `${id}` and `${id}_…` passes;
   // node ids can contain '_', so never split). peek: GC must not create a WebGL context.
   peekThreeShaderRenderer()?.gcRenderTargets((renderId) => shaderCacheKeyOwned(renderId, validNodeIds))
-
-  // Clean lastPreset
-  for (const nodeId of lastPreset.keys()) {
-    if (!validNodeIds.has(nodeId)) {
-      lastPreset.delete(nodeId)
-    }
-  }
-
-  // Clean cachedUniforms
-  for (const nodeId of cachedUniforms.keys()) {
-    if (!validNodeIds.has(nodeId)) {
-      cachedUniforms.delete(nodeId)
-    }
-  }
 
   // Clean image-fx video-conversion state
   for (const key of [...effectVideoState.keys(), ...effectCanvasTextures.keys(), ...effectWebGLTextures.keys()]) {
