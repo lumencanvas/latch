@@ -210,6 +210,8 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     return emit(IDLE_SNAPSHOT, adapter.status, state.error)
   }
 
+  // Connected: an earlier failure is over. It used to stay, and show again after a later drop.
+  state.error = null
   const snapshot = adapter.getSnapshot()
   return emit(snapshot, 'connected', null, adapter.takeBlink(), adapter.takeClench())
 }

@@ -66,7 +66,7 @@
   number prints as text (a ticket counter stopped the node).
 - BLE Characteristic leaves notifications alone on a characteristic that can't send them (it
   tried every 2 s), says why when they couldn't start, and its Properties follow the chosen
-  characteristic.
+  characteristic. Muse EEG no longer shows an old connection error after a later drop.
 - Instances 3D frees its copies' positions and colours on the graphics card at Stop and when it
   is deleted (up to 380 KB each time, kept until the page was reloaded).
 - **An empty wired value no longer hides a typed setting** (a cleared Textbox, a model not yet
