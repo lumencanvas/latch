@@ -39,8 +39,6 @@ export interface NodeSpec {
    * ports both read from the start (the Workstation's tracks and their level inlets).
    */
   readonly initialData?: () => Record<string, unknown>
-  /** Pure (no side effects / state) → safe to skip in dirty mode. Replaces `PURE_NODE_TYPES`. */
-  readonly pure?: boolean
   /** Fire-and-latch async (don't block the frame). Replaces `setDeferredNodeTypes`. */
   readonly deferred?: boolean
   /** Bespoke SFC escape hatch; otherwise the node renders with BaseNode. */
@@ -174,7 +172,7 @@ export function defineNode(spec: NodeSpec): NodeSpec {
  * parametric set (`['is-null','is-empty',…].map(makeCheck)`). Each spec flows through
  * `defineNode` (so the `models` derivation etc. applies per node), and the returned array
  * becomes the file's default export; the `nodeRegistry` collector flattens `NodeSpec[]`
- * defaults, applying the same dup-id / count / pure-set guards per spec. Lets one file
+ * defaults, applying the same dup-id / count guards per spec. Lets one file
  * register many nodes instead of N near-identical folders (the Node-RED "one package,
  * many node types" idea, co-located).
  */

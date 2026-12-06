@@ -38,6 +38,9 @@
   own bytes, and 0 is sent rather than skipped. A write that fails says why on Error and isn't
   retried every frame, and so does a characteristic it can't read.
 - Neosensory Buzz clears its error once it connects or a send gets through.
+- For custom-node authors: the `pure` flag no longer does anything. It marked nodes the engine's
+  change-driven mode could skip, and that mode, which never shipped, is gone. Files that set it
+  still load.
 - The asset library says why a file couldn't be added (storage full, say), where it used to leave
   it out silently, and splat files (.ply, .spz, .splat, .ksplat, .sog) can be picked in its upload
   dialog, not only dropped.

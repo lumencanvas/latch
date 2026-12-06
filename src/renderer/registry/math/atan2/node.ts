@@ -43,4 +43,4 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return new Map([['result', Math.atan2(y, x) * (deg ? 180 / Math.PI : 1)]])
 }
 
-export default defineNode({ definition, executor, pure: true })
+export default defineNode({ definition, executor })

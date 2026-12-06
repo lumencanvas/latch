@@ -18,10 +18,9 @@ const def: NodeDefinition = {
 describe('defineNode', () => {
   it('returns the spec unchanged when it declares no models (identity brand)', () => {
     const executor = () => new Map<string, unknown>()
-    const spec = defineNode({ definition: def, executor, pure: true, version: 2 })
+    const spec = defineNode({ definition: def, executor, version: 2 })
     expect(spec.definition).toBe(def)
     expect(spec.executor).toBe(executor)
-    expect(spec.pure).toBe(true)
     expect(spec.version).toBe(2)
   })
 

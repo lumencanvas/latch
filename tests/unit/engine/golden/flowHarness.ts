@@ -5,11 +5,7 @@
  * for a fixed number of frames with deterministic time, and captures a
  * serializable snapshot of every node's outputs each frame.
  *
- * Two uses:
- *  - Golden snapshots of the CURRENT engine — a regression oracle so the dirty-
- *    flag rewrite can be proven not to change observable behavior.
- *  - Equivalence checks — run the same flow in two engine configurations
- *    (e.g. full vs change-driven) and deep-equal the per-frame snapshots.
+ * Used for golden snapshots of the engine: a regression oracle for changes to how it runs a frame.
  *
  * NOTE: not a *.test file, so vitest does not collect it as a suite.
  */
@@ -28,17 +24,15 @@ export interface RunOptions {
   frames?: number
   /** Milliseconds of (mocked) wall-clock advance per frame. */
   stepMs?: number
-  /** Hook to configure the engine before the run (e.g. set execution mode). */
+  /** Hook to configure the engine before the run. */
   configure?: (engine: ExecutionEngine) => void
   /**
    * Namespace applied to node ids for this run. Executor state is module-global
-   * keyed by nodeId, so two runs of the same flow (e.g. full vs dirty) use
+   * keyed by nodeId, so two runs of the same flow use
    * distinct prefixes to avoid cross-run state leakage. Snapshots are keyed by
    * the ORIGINAL (unprefixed) id so runs remain comparable.
    */
   idPrefix?: string
-  /** If provided, the executed-node count for each frame is pushed here. */
-  executedPerFrame?: number[]
 }
 
 /** One frame's outputs: nodeId -> outputHandle -> serializable value. */
@@ -110,8 +104,7 @@ function applyPrefix(flow: FlowDef, prefix: string): FlowDef {
 }
 
 // ---------------------------------------------------------------------------
-// Canonical flows — shared by the golden snapshots and the full-vs-dirty
-// equivalence tests. All use module-state-free node types so two runs don't
+// Canonical flows for the golden snapshots. All use module-state-free node types so two runs don't
 // interfere (id-prefixing in runFlow also isolates state defensively).
 // ---------------------------------------------------------------------------
 
@@ -221,7 +214,6 @@ export async function runFlow(flow: FlowDef, options: RunOptions = {}): Promise<
       nowMs = (f + 1) * stepMs // start > 0 so frame deltas are stable
       await engine.executeFrame()
       snapshots.push(captureOutputs(engine, engineFlow.nodes, prefix))
-      options.executedPerFrame?.push(engine.getLastFrameExecutedCount())
     }
   } finally {
     nowSpy.mockRestore()

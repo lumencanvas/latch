@@ -27,8 +27,7 @@ const run = (spec: typeof atan2Node, inputs: Record<string, unknown>) =>
   spec.executor(ctx(inputs)).get('result')
 
 describe('math primitive: atan2', () => {
-  it('is declared pure with Y and X inputs and an angle output', () => {
-    expect(atan2Node.pure).toBe(true)
+  it('has Y and X inputs and an angle output', () => {
     expect(atan2Node.definition.id).toBe('atan2')
     expect(atan2Node.definition.inputs.map((p) => p.id)).toEqual(['y', 'x'])
     expect(atan2Node.definition.outputs[0].id).toBe('result')
@@ -49,8 +48,7 @@ describe('math primitive: atan2', () => {
 })
 
 describe('math primitive: min', () => {
-  it('is declared pure with two inputs', () => {
-    expect(minNode.pure).toBe(true)
+  it('has two inputs', () => {
     expect(minNode.definition.inputs.map((p) => p.id)).toEqual(['a', 'b'])
   })
 
@@ -66,8 +64,7 @@ describe('math primitive: min', () => {
 })
 
 describe('math primitive: max', () => {
-  it('is declared pure with two inputs', () => {
-    expect(maxNode.pure).toBe(true)
+  it('has two inputs', () => {
     expect(maxNode.definition.inputs.map((p) => p.id)).toEqual(['a', 'b'])
   })
 

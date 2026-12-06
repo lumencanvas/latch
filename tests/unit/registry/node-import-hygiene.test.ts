@@ -11,8 +11,8 @@ import { describe, it, expect } from 'vitest'
  * (see the clasp lazy-import wrapper, which exists precisely to dodge this via a dynamic import).
  *
  * The safety today rests on an "import type only" convention with no enforcement. The realistic
- * footgun is an editor auto-import of an ExecutionEngine VALUE (e.g. `coerceToPortType`,
- * `PURE_NODE_TYPES`) merging into the existing `import type { ExecutionContext }` line and silently
+ * footgun is an editor auto-import of an ExecutionEngine VALUE (e.g. `coerceToPortType`)
+ * merging into the existing `import type { ExecutionContext }` line and silently
  * dropping `type`. This test makes the convention a gate: a co-located `node.ts` may only VALUE-import
  * `@/engine/defineNode`, `@/engine/executors/*`, `vue`, and its own `./*.vue`; anything reaching the
  * stores/registry/ExecutionEngine values must be `import type`.

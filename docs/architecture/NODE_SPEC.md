@@ -52,7 +52,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return new Map([['result', a + b]])
 }
 
-export default defineNode({ definition, executor, pure: true })
+export default defineNode({ definition, executor })
 ```
 
 ### `NodeSpec` fields (`src/renderer/engine/defineNode.ts`)
@@ -63,7 +63,6 @@ interface NodeSpec {
   readonly executor: NodeExecutorFn            // runtime behavior
   readonly version?: number                     // node-data schema version (default 1); drives migrate()
   readonly migrate?: (data, from: number) => data   // upgrade saved control data
-  readonly pure?: boolean                       // no side-effects/state → safe to skip in dirty mode
   readonly deferred?: boolean                   // fire-and-latch async (don't block the frame)
   readonly component?: Component                // bespoke-SFC UI escape hatch (else BaseNode / `ui`)
   readonly requires?: NodeRequirement[]         // hardware/runtime capabilities (serial/webgpu/mic…)
@@ -300,19 +299,18 @@ default export or a duplicate id:
 
 ```ts
 const modules = import.meta.glob<NodeSpec>('./**/node.ts', { eager: true, import: 'default' })
-// → nodeSpecs, colocatedDefinitions, colocatedExecutors, COLOCATED_PURE_NODE_TYPES
+// → nodeSpecs, colocatedDefinitions, colocatedExecutors
 ```
 
 `src/renderer/engine/executors/index.ts` then exposes `builtinExecutors = { ...colocatedExecutors,
 ...subflowExecutors }` — the glob plus the one dynamically-instantiated `subflow` instance node
-(which has no `NodeDefinition`, so it isn't glob-discovered). The `pure` set is derived from
-`pure: true`; a `models` declaration auto-appends standardized `loading/progress/done/error` outputs
+(which has no `NodeDefinition`, so it isn't glob-discovered). A `models` declaration auto-appends standardized `loading/progress/done/error` outputs
 plus a populated `model` select.
 
 **Adding a built-in node** = drop one folder `registry/<cat>/<id>/node.ts` (+ an optional `.vue` if
 using `component`). Nothing else. CI guard tests enforce the invariants:
 
-- `nodeRegistry.test.ts` — count-equality (`colocatedNodeIds.length === allNodes.length`), no dup ids, default-export present, pure ⊆ colocated.
+- `nodeRegistry.test.ts` — count-equality (`colocatedNodeIds.length === allNodes.length`), no dup ids, default-export present.
 - `node-import-hygiene.test.ts` — no `node.ts` may value-import a store/registry/ExecutionEngine-value (would close the eager-glob load-time cycle; use `import type` or a lazy dynamic import).
 - `registry-integrity.test.ts` — the historically dual-id `counter`/`sample-hold` are each served by the executor whose outputs match their def.
 - `custom-node-components.test.ts` — `nodeTypes`/`CUSTOM_NODE_TYPE_IDS` derive correctly from `component`.
@@ -349,7 +347,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return new Map([['result', next]])
 }
 
-export default defineNode({ definition, executor })   // stateful ⇒ not pure
+export default defineNode({ definition, executor })
 ```
 
 ---

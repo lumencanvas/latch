@@ -76,18 +76,6 @@ describe('feedback inputs', () => {
     expect(heard).toEqual([undefined, true, false])
   })
 
-  it('a node fed through a feedback input runs in dirty mode even when it is pure', async () => {
-    register(true)
-    engine.registerExecutor('ears', (ctx: ExecutionContext) => {
-      heard.push(ctx.inputs.get('talking'))
-      return new Map<string, unknown>([['bargeIn', 0]])
-    }, { pure: true })
-    engine.setExecutionMode('dirty')
-    engine.updateGraph([node('voice', 'voice'), node('ears', 'ears')], loop)
-    for (let i = 0; i < 3; i++) await engine.executeFrame()
-    expect(heard).toEqual([undefined, true, false])
-  })
-
   it('the order leaves feedback wires out', () => {
     const nodes = [node('voice', 'voice'), node('ears', 'ears')]
     expect(topologicalSort(nodes, loop)).toEqual([])

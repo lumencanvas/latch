@@ -113,10 +113,3 @@ export const colocatedDefinitions = Object.values(specsById).map((s) => s.defini
 export const colocatedExecutors: Readonly<Record<string, NodeSpec['executor']>> = Object.fromEntries(
   Object.values(specsById).map((s) => [s.definition.id, s.executor])
 )
-
-/** Derived pure set — will replace the hand-maintained `PURE_NODE_TYPES` (Phase 1). */
-export const COLOCATED_PURE_NODE_TYPES: ReadonlySet<string> = new Set(
-  Object.values(specsById)
-    .filter((s) => s.pure)
-    .map((s) => s.definition.id)
-)

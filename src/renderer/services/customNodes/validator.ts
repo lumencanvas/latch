@@ -445,7 +445,6 @@ export function validateDefinition(definition: unknown): NodeDefinition {
 
 /** The `defineNode`-level fields a custom node may declare alongside its `NodeDefinition`. */
 export interface NodeSpecExtras {
-  pure?: boolean
   deferred?: boolean
   models?: ModelRequirement[]
 }
@@ -454,7 +453,8 @@ export interface NodeSpecExtras {
  * Validate the optional `defineNode` NodeSpec-level fields a custom node may declare next to its
  * definition — so a user node flows through the SAME `defineNode` assembly as a built-in and can
  * tap the declarative `models:` subsystem (a populated model select + standardized loading/progress/
- * done/error outputs) and the `pure`/`deferred` execution hints.
+ * done/error outputs) and the `deferred` execution hint. A `pure` flag (the dirty-mode hint, removed
+ * in 1.15) is still accepted in old files and ignored.
  *
  * Security-neutral by construction: these fields drive derivation/optimization only. It does NOT
  * touch the trust boundary — `component` is still never accepted (only `validateDefinition` builds the
@@ -466,7 +466,6 @@ export function validateSpecExtras(definition: unknown): NodeSpecExtras {
   const def = definition as Record<string, unknown>
   const out: NodeSpecExtras = {}
 
-  if (def.pure !== undefined) out.pure = Boolean(def.pure)
   if (def.deferred !== undefined) out.deferred = Boolean(def.deferred)
 
   if (def.models !== undefined) {

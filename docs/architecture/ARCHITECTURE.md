@@ -75,7 +75,7 @@ registration list.
 // registry/nodeRegistry.ts
 const modules = import.meta.glob<NodeSpec>('./**/node.ts', { eager: true, import: 'default' })
 // Fails LOUDLY at import (CI-caught) on a missing default export or a duplicate id.
-export const nodeSpecs, colocatedNodeIds, colocatedDefinitions, colocatedExecutors, COLOCATED_PURE_NODE_TYPES
+export const nodeSpecs, colocatedNodeIds, colocatedDefinitions, colocatedExecutors
 ```
 
 - **`allNodes.ts`** merges the (now-empty) legacy category barrels with `colocatedDefinitions`
@@ -105,8 +105,9 @@ UI + the public contract.
 
 `engine/ExecutionEngine.ts` runs a **per-frame requestAnimationFrame loop**: topological order,
 propagate outputs → inputs, coerce each value to the target port's declared type at the boundary,
-call each node's executor `(ctx) => Map`. A "dirty mode" skips `pure` nodes whose inputs are
-unchanged (the seed of demand-driven recompute).
+call each node's executor `(ctx) => Map`. Every node runs every frame. (A change-driven "dirty
+mode" that skipped unchanged pure math nodes was built and removed in 1.15: it could only skip
+nodes costing microseconds, so it bought nothing measurable. Roadmap decision 33.)
 
 ```ts
 interface ExecutionContext {          // built per node, per frame
@@ -221,7 +222,7 @@ per-node code. `webFallback` names an alternate id when a node can't run on web.
 - **Render:** only-render-visible-elements on the canvas; CSS transforms for node position; CSS-driven
   selection/hover; decouple cosmetic edits from execution; profile at 500+ nodes (Vue Flow inherits
   React Flow's re-render tendencies).
-- **Execution:** `pure` + dirty-mode skip unchanged nodes; mark heavy async work `deferred`; offload
+- **Execution:** mark heavy async work `deferred`; offload
   to workers (`services/worker`, ai/opencv workers); pool audio buffers / reuse textures.
 - **Memory:** `defineNodeState` with a `dispose` for every Tone node / socket / worker / texture;
   bounded undo history; lazy-load large assets/models.

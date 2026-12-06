@@ -143,7 +143,6 @@ Outputs a single fixed numeric value that does not change over time. It is the s
 | **Icon** | `hash` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 | **Tags** | constant, value, number, fixed, literal, source |
 
 ### Inputs

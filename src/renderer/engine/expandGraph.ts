@@ -1,7 +1,7 @@
 /**
  * Subflow expansion (SUBFLOW_REBUILD_SPEC §3, SUBFLOW_RUNTIME_2026-11 §4): before the engine sorts
  * a graph, every subflow instance is replaced by the nodes of the subflow it points at, so the
- * engine runs one flat graph: async nodes, timing, dirty mode, per-node state and GC all work
+ * engine runs one flat graph: async nodes, timing, per-node state and GC all work
  * inside subflows exactly as outside.
  *
  * Expanded nodes get instance-qualified ids, `${instanceId}/${innerId}` (nested: `a/b/c`), so two

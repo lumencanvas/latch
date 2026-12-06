@@ -7,7 +7,7 @@ import { validateSpecExtras, ValidationError } from '@/services/customNodes/vali
 
 /**
  * Workstream C (safe slice): a custom (user) node now flows through the SAME `defineNode` assembly
- * as a built-in, so it can declare the optional NodeSpec-level fields (`models`, `pure`, `deferred`)
+ * as a built-in, so it can declare the optional NodeSpec-level fields (`models`, `deferred`)
  * and tap the declarative `models:` subsystem — while the trust boundary is unchanged (trust stamped
  * by origin, `component` still stripped, custom `ui` still Tier-A).
  */
@@ -35,9 +35,9 @@ describe('validateSpecExtras', () => {
     expect(validateSpecExtras(baseDef())).toEqual({})
   })
 
-  it('coerces pure/deferred to booleans and validates models', () => {
+  it('coerces deferred to a boolean, validates models, and ignores an old file\'s pure', () => {
     const extras = validateSpecExtras(baseDef({ pure: true, deferred: 1, models: [{ task: 'object-detection' }] }))
-    expect(extras.pure).toBe(true)
+    expect('pure' in extras).toBe(false)
     expect(extras.deferred).toBe(true)
     expect(extras.models).toEqual([{ task: 'object-detection' }])
   })
@@ -79,16 +79,17 @@ describe('CustomNodeLoader convergence on defineNode', () => {
     expect(def!.trust).toBe('community')
   })
 
-  it('threads pure/deferred hints into engine.registerExecutor (the load-bearing wiring)', () => {
+  it('threads the deferred hint into engine.registerExecutor (the load-bearing wiring)', () => {
     const spy = vi.spyOn(getExecutionEngine(), 'registerExecutor')
     const loader = getCustomNodeLoader()
 
+    // an old file that still declares pure loads, and pure is dropped
     loader.loadFromCode(JSON.stringify(baseDef({ pure: true, deferred: true })), CODE)
-    expect(spy).toHaveBeenLastCalledWith('user-thing', expect.any(Function), { pure: true, deferred: true })
+    expect(spy).toHaveBeenLastCalledWith('user-thing', expect.any(Function), { deferred: true })
 
-    // a plain node opts into neither (falsy → the engine clears any prior opt-in)
+    // a plain node doesn't opt in (falsy → the engine clears any prior opt-in)
     loader.loadFromCode(JSON.stringify(baseDef()), CODE)
-    expect(spy).toHaveBeenLastCalledWith('user-thing', expect.any(Function), { pure: undefined, deferred: undefined })
+    expect(spy).toHaveBeenLastCalledWith('user-thing', expect.any(Function), { deferred: undefined })
 
     spy.mockRestore()
   })

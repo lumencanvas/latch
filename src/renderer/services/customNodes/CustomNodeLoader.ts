@@ -8,8 +8,8 @@ import { compileExecutor, CompilationError } from './compiler'
  * Assemble a validated custom-node definition + compiled executor into the SAME `defineNode`
  * NodeSpec a built-in uses, stamp the trust tier by ORIGIN, and register it (store + engine).
  * Routing through `defineNode` is what lets a user node tap the declarative `models:` subsystem (a
- * populated select + standardized loading/progress/done/error outputs) and the `pure`/`deferred`
- * execution hints — one contract for built-in and user nodes. Returns the (possibly model-derived)
+ * populated select + standardized loading/progress/done/error outputs) and the `deferred`
+ * execution hint — one contract for built-in and user nodes. Returns the (possibly model-derived)
  * definition + executor for the loaded-package record.
  *
  * `trust` is assigned HERE by origin (never read from author input); the validator already stripped
@@ -26,7 +26,7 @@ function registerCustomSpec(
   const finalDef = spec.definition
   finalDef.trust = trust
   useNodesStore().register(finalDef)
-  getExecutionEngine().registerExecutor(finalDef.id, spec.executor, { pure: spec.pure, deferred: spec.deferred })
+  getExecutionEngine().registerExecutor(finalDef.id, spec.executor, { deferred: spec.deferred })
   return { definition: finalDef, executor: spec.executor }
 }
 
@@ -135,7 +135,7 @@ class CustomNodeLoaderService {
       return null
     }
 
-    // Validate definition + the optional defineNode-level fields (pure/deferred/models)
+    // Validate definition + the optional defineNode-level fields (deferred/models)
     let definition: NodeDefinition
     let extras: NodeSpecExtras
     try {
@@ -350,7 +350,7 @@ class CustomNodeLoaderService {
       throw new ValidationError('Invalid JSON in definition')
     }
 
-    // Validate definition + the optional defineNode-level fields (pure/deferred/models)
+    // Validate definition + the optional defineNode-level fields (deferred/models)
     const definition = validateDefinition(defObj)
     const extras = validateSpecExtras(defObj)
 

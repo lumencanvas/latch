@@ -62,4 +62,4 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return new Map([['result', result ? 1 : 0]])
 }
 
-export default defineNode({ definition, executor, pure: true })
+export default defineNode({ definition, executor })

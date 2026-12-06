@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nodeSpecs, colocatedNodeIds, COLOCATED_PURE_NODE_TYPES } from '@/registry/nodeRegistry'
+import { nodeSpecs, colocatedNodeIds } from '@/registry/nodeRegistry'
 // Load the SFC component map standalone BEFORE '@/registry'. Importing '@/registry'
 // re-exports './components' mid-evaluation (index.ts:72), which trips a happy-dom
 // circular-init hazard (markRaw(undefined)); loading components first is the
@@ -49,9 +49,5 @@ describe('nodeRegistry auto-glob', () => {
     // Every allNodes id is a co-located id (belt-and-suspenders on the count check).
     const colocated = new Set(colocatedNodeIds)
     for (const d of allNodes) expect(colocated.has(d.id)).toBe(true)
-  })
-
-  it('derived pure set is a subset of the co-located ids', () => {
-    for (const id of COLOCATED_PURE_NODE_TYPES) expect(colocatedNodeIds).toContain(id)
   })
 })

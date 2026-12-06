@@ -29,7 +29,6 @@ Outputs true only when both inputs are true. This is the standard boolean AND op
 | **Icon** | `circle-dot` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -256,7 +255,6 @@ Compares two numeric values using a selectable operator and outputs a boolean re
 | **Icon** | `git-compare` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -761,7 +759,6 @@ Inverts a boolean value, turning true into false and false into true. This is th
 | **Icon** | `circle-off` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -806,7 +803,6 @@ Outputs true when at least one of the two inputs is true. This is the standard b
 | **Icon** | `circle` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -944,7 +940,6 @@ Picks one of up to four inputs based on a numeric index. Index 0 selects input A
 | **Icon** | `list` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 
@@ -1001,7 +996,6 @@ Outputs one of two values depending on a boolean condition. When the condition i
 | **Icon** | `git-branch` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Pure** | yes (skipped when its inputs don't change) |
 
 ### Inputs
 

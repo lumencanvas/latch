@@ -79,4 +79,4 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   ])
 }
 
-export default defineNode({ definition, executor, pure: true })
+export default defineNode({ definition, executor })
