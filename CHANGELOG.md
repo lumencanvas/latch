@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Physics.** Two new 3D nodes put objects under gravity: Physics World makes a world (gravity,
+  an invisible floor, Speed for slow motion or a pause, Reset), and Physics Body gives any 3D
+  object a body in it. A body Falls (it drops, bounces, tumbles and knocks others over), Stays (a
+  wall, a ramp, a table) or Follows its position (a hand-tracked paddle that shoves what falls). Its
+  shape is fitted to the object: a box, a ball, its convex outline, or its exact triangles for
+  things that stay. Bounce, Friction, Mass, Drag and Spin Drag set how it moves, Push gives it a
+  shove, and Hit and Force say when and how hard it ran into something, for sounds as hard as
+  the hit. Try the Drop and Bounce example. It runs Rapier, which loads with the first physics node.
 - **Character Chat fits long cards on this GPU.** Every WebLLM model holds 4,096 tokens (TinyLlama
   2,048) for the card, the conversation and the reply together, but only the conversation was
   measured, so a long card could fill the model and stop a reply mid-sentence. The card and room

@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@clasp-to/core": "^4.3.2",
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@elgato-stream-deck/webhid": "^7.9.0",
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",

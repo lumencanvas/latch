@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 401 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 403 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -83,7 +83,7 @@ Rules:
 
 ### Port types
 
-`trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `any`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device`. An input of type `any` accepts everything.
+`trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `any`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device`, `physics`. An input of type `any` accepts everything.
 
 | Output type | Also connects to (besides the same type) |
 |---|---|
@@ -96,7 +96,7 @@ Rules:
 | `texture` | `any` |
 | `data` | `string`, `any` |
 | `array` | `data`, `any` |
-| `any` | `trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device` |
+| `any` | `trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device`, `physics` |
 | `scene3d` | `any` |
 | `object3d` | `any` |
 | `geometry3d` | `any` |
@@ -105,6 +105,7 @@ Rules:
 | `light3d` | `any`, `object3d` |
 | `transform3d` | `data`, `any` |
 | `device` | `any` |
+| `physics` | `any` |
 
 ### Nodes with extra ports
 
@@ -1157,7 +1158,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `physics-body`, `physics-world`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -8222,6 +8223,76 @@ Throws out particles that live a while, drift, change colour and fade: sparks, e
   - Rate 0 and Burst from an Edge on the audio level gives a puff of particles on every beat.
   - Snow: Sphere around the scene, white, Glow off, Gravity 0.5, slow Speed and a long Lifetime.
   - A Transform 3D after it moves and turns the whole emitter.
+
+### `physics-body` (Physics Body)
+
+Puts a 3D object in a Physics World: wire World from a Physics World node and Object from a Box 3D, a model or any 3D node, then Object on into Scene 3D. A body that Falls drops, bounces, tumbles and knocks others over; one that Stays is a wall, ramp or table; one that Follows its position goes wherever you put the object (a hand-tracked paddle) and shoves what falls. Its shape is fitted to the object. Push gives it a shove of Push X/Y/Z metres per second, whatever its mass. Hit fires when it lands on or runs into something, and Force says how hard (louder sounds for harder hits).
+
+- Inputs:
+  - `world` physics
+  - `object` object3d
+  - `push` trigger
+  - `pushX` number
+  - `pushY` number
+  - `pushZ` number
+  - `reset` trigger
+- Outputs:
+  - `object` object3d
+  - `x` number
+  - `y` number
+  - `z` number
+  - `speed` number
+  - `hit` trigger
+  - `touching` boolean
+  - `force` number
+  - `status` string
+- Controls:
+  - `moves` (select; default `dynamic`; one of `dynamic` (Falls (gravity, pushes)), `fixed` (Stays (walls, ramps)), `kinematic` (Follows its position))
+  - `shape` (select; default `box`; one of `box` (Box (fits its bounds)), `ball` (Ball (fits its bounds)), `hull` (Hull (its outline, convex)), `mesh` (Mesh (its exact triangles))): Fitted to the object, scale included. Mesh is for bodies that stay or follow: a falling body that is a Mesh uses its Hull.
+  - `mass` (number; default `1`; 0.001 to 10000; used when moves = dynamic)
+  - `bounce` (slider; default `0.3`; 0 to 1): 0 lands dead, 1 bounces back as high. Two bodies bounce as the bouncier one.
+  - `friction` (slider; default `0.5`; 0 to 2): 0 slides like ice. Two bodies grip as the slipperier one.
+  - `drag` (slider; default `0`; 0 to 5; used when moves = dynamic): Air resistance: slows it down, falling included (1 is floaty).
+  - `spinDrag` (slider; default `0.05`; 0 to 10; used when moves = dynamic): Slows its spinning, so a rolling ball comes to rest (3 stops one in a few metres; 0 rolls on for ever).
+  - `upright` (toggle; default `false`; used when moves = dynamic): Never tips or spins: for a player or a character.
+  - `fast` (toggle; default `false`; used when moves = dynamic): For something quick and small (a bullet, a ball shot hard): checks between steps so it can’t pass through a thin body that moves (walls that stay stop it anyway).
+  - `pushX` (number; default `0`)
+  - `pushY` (number; default `5`)
+  - `pushZ` (number; default `0`)
+- Tips:
+  - A falling body starts where its object is: set that with Transform 3D (or the Box’s Pos inputs). Move it later and Reset to start from there.
+  - Hit → an envelope or a drum, Force → Remap → its volume: every landing makes a sound as hard as it hit.
+  - For a paddle, wire hand or mouse X/Y into the Transform 3D before a body that Follows its position.
+  - Wire the object straight into Scene 3D (or a Group 3D you don’t move): the body’s position is its place in the scene.
+  - A Mesh shape matches a model exactly, for a floor, a bowl or a track that Stays; falling things are Box, Ball or Hull.
+  - A ball rolls on and on across a flat floor: Spin Drag of 2–4 brings it to rest.
+
+### `physics-world` (Physics World)
+
+Makes a physics world for Physics Body nodes: wire World into each Body, and the objects wired through them fall, bounce, stack and knock each other over. Gravity pulls down at 9.81 m/s² (one unit is a metre), and an invisible Floor at Floor Y catches them. Speed slows time down (0.25 is slow motion) or pauses it (0); Reset puts every body back where it started. Runs Rapier, which loads with the first physics node.
+
+- Inputs:
+  - `gravityX` number
+  - `gravityY` number
+  - `gravityZ` number
+  - `speed` number
+  - `reset` trigger
+- Outputs:
+  - `world` physics
+  - `bodies` number
+  - `status` string
+- Controls:
+  - `gravityY` (number; default `-9.81`; -50 to 50)
+  - `gravityX` (number; default `0`; -50 to 50)
+  - `gravityZ` (number; default `0`; -50 to 50)
+  - `speed` (slider; default `1`; 0 to 4): 1 is real time, 0 pauses, 0.25 is slow motion.
+  - `floor` (toggle; default `true`): An invisible ground at Floor Y that bodies land on. Add a Plane 3D to see it.
+  - `floorY` (number; default `0`; used when floor = true)
+- Tips:
+  - Wire a phone’s tilt (Device Motion) into Gravity X and Z to tip the world.
+  - Gravity Y of 0 floats everything: push bodies around in space.
+  - Turn Floor off to let things fall forever, or build your own ground from a Box 3D with a Physics Body that Stays.
+  - Wire a key or a beat into Reset to drop everything again.
 
 ### `pick-3d` (Pick 3D)
 

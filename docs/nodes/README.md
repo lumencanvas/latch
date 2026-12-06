@@ -32,7 +32,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
 | [AI (Local)](./ai.md) | 27 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
-| [3D](./3d.md) | 31 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
+| [3D](./3d.md) | 33 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
 | [Devices](./devices.md) | 6 | Hardware you pair from the browser or desktop app: Bluetooth LE devices, the Muse EEG headband, Neosensory Buzz and thermal printers. |
 | [CLASP](./clasp.md) | 10 | Realtime messaging over CLASP, LumenCanvas's open protocol: share values, events, streams and video between flows, devices and apps through a relay. |
@@ -44,7 +44,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 | [Projection Mapping](./projection.md) | 3 | Projection Mapping nodes in LATCH. |
 
-**Total: 401 nodes in 23 categories.**
+**Total: 403 nodes in 23 categories.**
 
 ## Node Categories
 
@@ -428,6 +428,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Line 3D](./3d.md#line-3d) | A line through points in 3D: thin, or a tube with a thickness; straight or smooth, open or closed. |
 | [Material 3D](./3d.md#material-3d) | Create a PBR material |
 | [Particles 3D](./3d.md#particles-3d) | A particle emitter: sparks, embers, smoke, snow, fountains, bursts on a beat. |
+| [Physics Body](./3d.md#physics-body) | Gives a 3D object a body in a Physics World: it falls, bounces and collides, or stays put as a wall |
+| [Physics World](./3d.md#physics-world) | Gravity, a floor and time for Physics Body nodes: things fall, bounce, stack and collide |
 | [Pick 3D](./3d.md#pick-3d) | Finds the 3D object under a point of the camera's view: hover and click on 3D scenes. |
 | [Plane 3D](./3d.md#plane-3d) | Create a plane mesh |
 | [Point Light](./3d.md#point-light) | Light that radiates in all directions from a point |
