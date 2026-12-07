@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.17.0: VR and AR, and every setting in the Properties panel
 
 - **VR and AR.** Render 3D has Enter VR and Enter AR buttons: in a headset's browser (Quest,
   Vision Pro) you step into the scene, standing below the camera and facing where it looks; in AR
