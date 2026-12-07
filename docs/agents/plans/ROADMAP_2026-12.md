@@ -251,7 +251,7 @@ check:
 | R3 | Medium | FFmpeg core loads from jsdelivr pinned by version but with no hash check (`ffmpeg.ts:14,44-48,109-112`); it runs in a worker on LATCH's origin. Fix: pin SHA-256 of both files. | confirmed no integrity check |
 | R4 | (design) | Switching flow tabs while playing GCs the previous flow's nodes: output windows close, recordings stop (and save), FFmpeg jobs cancel (`ExecutionEngine.updateGraph:349-365`). | **verified, not a bug as such:** the engine runs only the active flow (`useExecutionEngine.ts` syncs `activeFlow` on every change), so a tab switch while playing swaps the running graph and releases the old flow like a Stop. Keeping its resources without running it would hang notes and leave cameras on. Whether several flows should play at once is a design question (§5). |
 | R5 | Low | PNG-sequence zip can peak near 3 GB at the 1 GB frame cap (`capture/pngSequence.ts:48-53,82`). | estimate |
-| R6 | Low | Stream Deck keys can stay lit after Stop/delete; presses queued while stopped fire on next Play (`services/hardware/streamDeck.ts:141-161`). | needs hardware |
+| R6 | Low | ✅ Stream Deck keys can stay lit after Stop/delete (blanked on Stop since the deck rework); presses queued while stopped fire on next Play (fixed 2026-12-06: a run's first frame drops them). | a real deck check |
 | R7 | Low | Store's per-flow scope keys on the flow id, not the per-session token, so values outlive a deleted flow and pass to a re-import with that id (`services/data/store.ts:37-39`). | plausible |
 
 Checked clean by the reviewer: Electron IPC sender checks (`handleTrusted`), the output-window popup
@@ -377,7 +377,7 @@ work; then what the audience uses most; then breadth.
 | 12 | ✅ mostly (ESLint 10, Vite 8, Pinia 4, `@lucide/vue`; vue-router 5 on local `toolchain-router5`). TypeScript 6.0 + vue-tsc 3.4 done 2026-12-05 (TS 7 can't host vue-tsc yet). | maintenance | M each | `package.json` |
 | 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
 | 14 | Tab switch while playing releases the previous flow (R4): by design today; see §5 "several flows playing". | design | — | `ExecutionEngine.ts:349-365` |
-| 15 | Stream Deck keys lit after Stop (R6), Store scope key (R7), PNG zip memory (R5). | minor | XS–S each | see §1.4 |
+| 15 | ✅ Stream Deck keys lit after Stop (R6, 2026-12-06), Store scope key (R7, f865908), PNG zip memory (R5, c8d7c65a). | minor | XS–S each | see §1.4 |
 
 ---
 

@@ -11,6 +11,8 @@
   in the scene's coordinates. The **Knock Them Over (VR)** example makes your right hand a ball
   that knocks a tower of blocks off a table. While you're in VR the flow runs at up to 60 frames a
   second, after each of the headset's frames, so a busy flow can't make the headset drop frames.
+- **Stream Deck presses made while stopped no longer fire on Play.** They were kept and all
+  arrived on the first frame.
 - **Every setting is in the Properties panel again.** Nodes with their own layout showed only
   the settings on their face, so some could never be set: Physics Body's Mass, Friction, Drag,
   Spin Drag, Upright, Fast and Push X/Y/Z; Physics World's Gravity X/Z and Floor Y; Schedule's
