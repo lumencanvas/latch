@@ -33,7 +33,10 @@ Apache-2.0, wasm inlined, no CDN). `collide-3d` stays: it is the cheap point-aga
 - A body's Bounce is what it gets (restitution combine Max; the floor has 0), and its Friction too
   (combine Min against the floor's 1), so a lone ball on the floor behaves as its controls say.
 - Shapes are fitted in the object's own frame, scaled by its scale; a new geometry (a primitive's
-  size changed) or scale rebuilds the collider. The body treats the object's local position as
+  size changed) or scale refits the collider on the same body, which keeps moving (an object
+  pulsing with the music still falls; a new collider each time, since Rapier 0.21's `setShape`
+  doesn't change what it collides as, and contacts carry over so a refit isn't a new Hit). A shape
+  Rapier can't make (the hull of a zero-size box, the mesh of a line) is a box, with a note. The body treats the object's local position as
   world space: wire it straight into Scene 3D or a Group 3D that isn't moved.
 - Stop puts a falling object back where it started, so the next Play starts there too (a loaded
   model isn't moved by its loader again).

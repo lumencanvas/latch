@@ -310,6 +310,105 @@ describe('physics-body (Physics Body)', () => {
     expect(last.m.get('y') as number).toBeLessThan(4)
   })
 
+  it('an object whose scale changes every frame still falls, and a refit isn’t a new hit', async () => {
+    worldControls = { floor: false }
+    const obj = box(4)
+    let frame = 0
+    let tableHits = 0
+    let boxHits = 0
+    const table: Body = { id: 'table', obj: box(-3, 8), controls: { moves: 'fixed' } } // its top at 1
+    // Pulsing with the music while it falls; then growing slowly, so it stays on the table.
+    const pulsing: Body = {
+      id: 'p',
+      obj,
+      before: (o) => o.scale.setScalar(++frame < 100 ? 1 + 0.1 * Math.sin(frame * 0.3) : o.scale.x + 0.002),
+    }
+    // The table runs after the refit each frame, so it sees the contact carried over to the new collider.
+    const last = await frames(180, [pulsing, table], (o, i) => {
+      if (i > 110) {
+        tableHits += o.table.get('hit') as number
+        boxHits += o.p.get('hit') as number
+        expect([o.p.get('touching'), o.table.get('touching')]).toEqual([true, true])
+      }
+    })
+    expect(last.p.get('y') as number).toBeGreaterThan(1.5) // on the table (half its size above 1), not left at 4
+    expect(last.p.get('y') as number).toBeLessThan(2)
+    expect([boxHits, tableHits]).toEqual([0, 0]) // refitted every frame while resting there
+  })
+
+  it('a refit that leaves what it touched ends the contact; its mass, bounce and friction carry over', async () => {
+    let shrink = false
+    const small: Body = { id: 's', obj: box(0.5), before: (o) => shrink && o.scale.setScalar(0.2) }
+    const heavy: Body = { id: 'h', obj: box(0.5), controls: { mass: 8 }, before: (o) => o.scale.setScalar(o.scale.x + 0.0005) }
+    const light: Body = { id: 'l', obj: box(0.5), before: (o) => o.scale.setScalar(o.scale.x + 0.0005) }
+    heavy.obj!.position.x = 3
+    light.obj!.position.x = -3
+    let o = await frames(60, [small, heavy, light])
+    expect((o.h.get('force') as number) / (o.l.get('force') as number)).toBeGreaterThan(4) // 8 kg presses harder than 1
+    expect(o.s.get('touching')).toBe(true)
+    shrink = true // 0.2 m now, its middle 0.5 up: off the floor until it falls 0.4 m
+    await frame([small, heavy, light])
+    o = await frame([small, heavy, light])
+    expect(o.s.get('touching')).toBe(false)
+  })
+
+  it('a shape Rapier can’t make is a box, once, not a new body every frame', async () => {
+    // A line (two points) has no triangles to be a Mesh of; a zero-size box no hull.
+    const line = new THREE.BufferGeometry()
+    line.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0], 3))
+    for (const [controls, geometry] of [
+      [{ shape: 'hull' }, new THREE.BoxGeometry(0, 0, 0)],
+      [{ shape: 'mesh', moves: 'fixed' }, line],
+      [{ shape: 'mesh' }, new THREE.BoxGeometry(0, 0, 0)],
+    ] as const) {
+      resetNodeState()
+      const flat = new THREE.Mesh(geometry)
+      flat.position.y = 2
+      let last = await frame([{ id: 'z', obj: flat, controls }])
+      for (let i = 0; i < 30; i++) last = await frame([{ id: 'z', obj: flat, controls }])
+      expect(last.world.get('bodies')).toBe(1)
+      expect(last.z.get('status')).toMatch(/Couldn’t make a (hull|mesh) of it: it is a box|it uses its Hull/)
+    }
+  })
+
+  it('a Push or Reset pressed before there is a body is spent, not used when it comes', async () => {
+    worldControls = { gravityY: 0, floor: false }
+    const obj = box(2)
+    await runNode(spec, { nodeId: 'early', inputs: { object: obj, push: 1 }, controls: { pushX: 3, pushY: 0 } })
+    spec.actions!.push('early')
+    await runNode(spec, { nodeId: 'early', inputs: { object: obj, push: 1 }, controls: { pushX: 3, pushY: 0 } })
+    const b: Body = { id: 'early', obj, controls: { pushX: 3, pushY: 0 }, inputs: { push: 1 } }
+    await frame([b])
+    const o = await frame([b])
+    expect(o.early.get('speed')).toBe(0)
+  })
+
+  it('a NaN position isn’t where it starts again', async () => {
+    const obj = box(3)
+    const b: Body = { id: 'n', obj, inputs: { reset: 0 } }
+    await frames(5, [b])
+    obj.position.set(NaN, NaN, NaN) // written once by something upstream, then never again
+    await frames(30, [b])
+    b.inputs = { reset: 1 }
+    const o = await frame([b])
+    expect(o.n.get('y')).toBeCloseTo(3, 5)
+    expect(obj.position.y).toBeCloseTo(3, 5)
+  })
+
+  it('a contact starting the frame after a hit is a hit of its own, a frame later', async () => {
+    worldControls = { gravityY: 0, floor: false }
+    const b: Body = { id: 'h', obj: box(0) }
+    const hits: number[] = []
+    for (let i = 0; i < 5; i++) {
+      const w = await runNode(worldSpec, { nodeId: 'w', controls: worldControls })
+      // two contacts starting on frames 1 and 2, as a bounce then a knock
+      if (i === 1 || i === 2) for (const c of (w.get('world') as PhysicsWorld).contacts.values()) c.started = 1
+      const o = await runNode(spec, { nodeId: 'h', inputs: { world: w.get('world'), object: b.obj } })
+      hits.push(o.get('hit') as number)
+    }
+    expect(hits).toEqual([0, 1, 0, 1, 0])
+  })
+
   it('Upright never tips; without it a box pushed off-centre spins', async () => {
     worldControls = { gravityY: 0, floor: false }
     const spun = async (upright: boolean) => {

@@ -264,4 +264,26 @@ describe('character memory', () => {
     }
     expect(deleted.sort()).toEqual(['hackbuild-memory:latch:flowA:n1:Boxy', 'hackbuild-memory:latch:flowA:n2:Ada'])
   })
+
+  it('on a player page not yet scoped, deletes nothing (no scope would match every memory)', async () => {
+    __useTestSinks(false)
+    const deleted: string[] = []
+    vi.stubGlobal('indexedDB', {
+      databases: async () => [{ name: 'hackbuild-memory:latch:flowA:n1:Boxy' }, { name: 'hackbuild-memory:latch-play-aa:flowA:n1:Ada' }],
+      deleteDatabase: (name: string) => {
+        deleted.push(name)
+        const r: { onsuccess?: () => void } = {}
+        setTimeout(() => r.onsuccess?.(), 0)
+        return r
+      },
+    })
+    __setDatabaseNameForTest(null)
+    try {
+      await forgetFlowMemories('flowA')
+    } finally {
+      __setDatabaseNameForTest('latch')
+      vi.unstubAllGlobals()
+    }
+    expect(deleted).toEqual([])
+  })
 })

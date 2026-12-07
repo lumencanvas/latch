@@ -27,6 +27,11 @@ export interface Contacts {
   with: Set<number>
   /** The largest contact force on it this frame (newtons; 0 when not touching). */
   force: number
+  /**
+   * Contacts carried over when a collider was made anew (its shape refitted), until a step says
+   * whether they go on: the new collider's contacts start again, and they aren't new hits.
+   */
+  pending?: Set<number>
 }
 
 export interface PhysicsWorld {
@@ -80,6 +85,13 @@ export function stepWorld(pw: PhysicsWorld, queue: RAPIER.EventQueue, dt: number
       }
     })
   }
+  // A carried-over contact the step didn't start again has ended.
+  if (n > 0)
+    for (const c of pw.contacts.values()) {
+      if (!c.pending) continue
+      for (const h of c.pending) c.with.delete(h)
+      c.pending = undefined
+    }
   return n
 }
 
@@ -87,9 +99,24 @@ function touch(pw: PhysicsWorld, self: number, other: number, started: boolean):
   const c = pw.contacts.get(self)
   if (!c) return
   if (started) {
-    c.started++
+    if (!c.pending?.delete(other)) c.started++
     c.with.add(other)
   } else c.with.delete(other)
+}
+
+/**
+ * A body's collider was made anew (`oldHandle` → `newHandle`, its contacts `own`): what it touched,
+ * and what touched it, carry over until the next step says whether they go on.
+ */
+export function swapCollider(pw: PhysicsWorld, oldHandle: number, newHandle: number, own: Contacts): void {
+  pw.contacts.delete(oldHandle)
+  own.pending = new Set(own.with)
+  pw.contacts.set(newHandle, own)
+  for (const c of pw.contacts.values()) {
+    if (c === own || !c.with.delete(oldHandle)) continue
+    c.with.add(newHandle)
+    ;(c.pending ??= new Set()).add(newHandle)
+  }
 }
 
 /** Forget a removed collider: its own contacts, and it in everyone else's. */
@@ -158,10 +185,9 @@ export function fitCollider(R: Rapier, obj: THREE.Object3D, shape: Shape): { des
   const v = objectVertices(obj)
   if (!v) return { desc: R.ColliderDesc.cuboid(0.5, 0.5, 0.5), note: 'Nothing to fit a shape to: it is a 1 m box' }
   if (shape === 'mesh') return { desc: R.ColliderDesc.trimesh(v.points, v.indices), note: null }
-  if (shape === 'hull') {
-    const hull = R.ColliderDesc.convexHull(v.points)
-    if (hull) return { desc: hull, note: null }
-  }
+  // A hull of points with no volume (a zero-size box) fails only when the collider is made or given
+  // it: the caller falls back to a box then.
+  if (shape === 'hull') return { desc: R.ColliderDesc.convexHull(v.points)!, note: null }
   const box = new THREE.Box3()
   const p = new THREE.Vector3()
   for (let i = 0; i < v.points.length; i += 3) box.expandByPoint(p.set(v.points[i], v.points[i + 1], v.points[i + 2]))
@@ -169,5 +195,5 @@ export function fitCollider(R: Rapier, obj: THREE.Object3D, shape: Shape): { des
   const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5).max(new THREE.Vector3(1e-3, 1e-3, 1e-3))
   const desc =
     shape === 'ball' ? R.ColliderDesc.ball(Math.max(half.x, half.y, half.z)) : R.ColliderDesc.cuboid(half.x, half.y, half.z)
-  return { desc: desc.setTranslation(c.x, c.y, c.z), note: shape === 'hull' ? 'Its hull is flat: it is a box' : null }
+  return { desc: desc.setTranslation(c.x, c.y, c.z), note: null }
 }

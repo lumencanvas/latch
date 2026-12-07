@@ -388,6 +388,9 @@ describe('Character Chat logic', () => {
     expect(historyRoom(4096, 'x'.repeat(3500), 256)).toBe(HISTORY_CHARS) // a small card: all it would send
     // a 3,000-token card: 4096 - 256 - 3000 - 64 template tokens, at 3.5 characters each
     expect(historyRoom(4096, 'x'.repeat(10500), 256)).toBe(Math.floor(776 * 3.5))
+    // A card in Japanese (or emoji) is about a token a character: 3000 of them leave 776 tokens too.
+    expect(historyRoom(4096, '猫'.repeat(3000), 256)).toBe(Math.floor(776 * 3.5))
+    expect(historyRoom(4096, '😀'.repeat(1500), 256)).toBe(Math.floor(776 * 3.5))
     expect(historyRoom(4096, 'x'.repeat(10500), 512)).toBe(Math.floor(520 * 3.5)) // a longer reply, less history
     expect(historyRoom(4096, 'x'.repeat(14000), 256)).toBe(0) // only the message can go
   })

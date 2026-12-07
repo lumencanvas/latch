@@ -291,8 +291,9 @@ export function forgetMemory(name: string, open?: MemoryHandle | null): Promise<
 
 /** Deletes every character memory of a deleted flow. Open ones close when their nodes go. */
 export async function forgetFlowMemories(flowId: string): Promise<void> {
-  if (!flowId) return
   const prefix = memoryName(flowId)
+  // No scope yet (the player before it scoped its storage): an empty one would match every memory.
+  if (!flowId || !prefix) return
   if (testSinks) for (const name of [...testSinks.keys()]) if (name.startsWith(prefix)) await forgetMemory(name)
   if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') return
   try {

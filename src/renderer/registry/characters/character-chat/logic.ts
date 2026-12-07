@@ -35,6 +35,16 @@ export const CHARS_PER_TOKEN = 3.5
 const TEMPLATE_TOKENS = 64
 
 /**
+ * Tokens in `text`, on the high side: CHARS_PER_TOKEN for ASCII, but a token each for anything else
+ * (Chinese, Japanese, emoji run about one character per token, often less).
+ */
+export function estimateTokens(text: string): number {
+  let other = 0
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) > 127) other++
+  return Math.ceil((text.length - other) / CHARS_PER_TOKEN + other)
+}
+
+/**
  * How much of the conversation (characters, at most HISTORY_CHARS) fits in a model of `context`
  * tokens after the system prompt and room for a reply of `maxTokens`. An estimate by length (there
  * is no tokenizer here), so a model's own "too long" is still handled; 0 when only the last message
@@ -42,7 +52,7 @@ const TEMPLATE_TOKENS = 64
  * filled and the reply stopped mid-sentence.
  */
 export function historyRoom(context: number, system: string, maxTokens: number): number {
-  const tokens = context - maxTokens - Math.ceil(system.length / CHARS_PER_TOKEN) - TEMPLATE_TOKENS
+  const tokens = context - maxTokens - estimateTokens(system) - TEMPLATE_TOKENS
   return Math.max(0, Math.min(HISTORY_CHARS, Math.floor(tokens * CHARS_PER_TOKEN)))
 }
 
