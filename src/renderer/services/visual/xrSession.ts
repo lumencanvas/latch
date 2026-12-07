@@ -4,9 +4,9 @@
  *
  * A headset takes drawing only inside its session's frame callback, synchronously, and the engine's
  * frames are async, so the session draws from its own loop: each XR frame reads the controllers and
- * hands, runs an engine frame (a headset stops the page's requestAnimationFrame while it presents,
- * and the page isn't hidden, so nothing else would), then draws the presenting node's scene as it is
- * now, at the headset's rate with fresh head tracking. A slow graph slows how things move, never the
+ * hands, posts an engine frame to run after it (a headset stops the page's requestAnimationFrame
+ * while it presents, and the page isn't hidden, so nothing else would), then draws the presenting
+ * node's scene as it is now, at the headset's rate with fresh head tracking. A slow graph slows how things move, never the
  * head tracking.
  *
  * three swaps its XR camera into every render while `renderer.xr.enabled`, and refuses to resize
@@ -88,6 +88,10 @@ const views = new Map<string, View>()
 const messages = new Map<string, string>()
 
 let session: XRSession | null = null
+/** The canvas's pixel ratio and size as the session began, to put back if three can't. */
+let saved: { ratio: number; size: THREE.Vector2 } | null = null
+/** An engine frame is posted to run after the XR frame. */
+let drivePosted = false
 /** The node presenting, from the press until the session ends. */
 let current: { nodeId: string; mode: XRMode } | null = null
 
@@ -167,10 +171,11 @@ export function enterXR(nodeId: string, mode: XRMode): string | Promise<string> 
     exitXR()
     return leaving
   }
+  // Before Play the node has no view and its status isn't shown: the button says why, nothing is kept.
   const xr = env.xr()
-  if (!xr) return say(nodeId, 'No VR or AR here: open LATCH in a headset’s browser')
+  if (!xr) return 'No VR or AR here: open LATCH in a headset’s browser'
   const view = views.get(nodeId)
-  if (!view) return say(nodeId, `Press Play first, then Enter ${LABEL[mode]}`)
+  if (!view) return `Press Play first, then Enter ${LABEL[mode]}`
   if (env === browserEnv) loadEngineDrive()
   current = { nodeId, mode }
   let request: Promise<XRSession>
@@ -206,9 +211,10 @@ async function begin(s: XRSession, nodeId: string, mode: XRMode): Promise<string
   session = s
   s.addEventListener('end', () => ended(s))
   const r = env.renderer()
+  saved = { ratio: r.getPixelRatio(), size: r.getSize(new THREE.Vector2()) }
   try {
-    placeRig(view.camera)
     const floor = !s.enabledFeatures || s.enabledFeatures.includes('local-floor')
+    placeRig(view.camera, floor)
     r.xr.setReferenceSpaceType(floor ? 'local-floor' : 'local')
     r.xr.enabled = false
     await r.xr.setSession(s)
@@ -228,6 +234,20 @@ function ended(s: XRSession): void {
   r.xr.setAnimationLoop(null)
   r.xr.enabled = false
   resetInput()
+  // three's own end handler runs after this one. It restarts the renderer's animation loop, empty
+  // for good (LATCH draws from the engine), and when the session ended before three had saved the
+  // canvas's size (while making the context XR-compatible) it sets the pixel ratio to null and the
+  // size to 0 × 0, which leaves every later 3D render blank. Tidy both once it has run.
+  const before = saved
+  saved = null
+  setTimeout(() => {
+    if (session) return
+    r.setAnimationLoop(null)
+    if (before && !(r.getPixelRatio() > 0)) {
+      r.setPixelRatio(before.ratio)
+      r.setSize(before.size.x, before.size.y, false)
+    }
+  }, 0)
 }
 
 function say(nodeId: string, message: string): string {
@@ -250,11 +270,12 @@ const _d = new THREE.Vector3()
  * session begins: a camera that moves (orbits, rides) would carry the player with it, which makes
  * people sick.
  */
-function placeRig(camera: THREE.Camera): void {
+function placeRig(camera: THREE.Camera, floor: boolean): void {
   camera.updateMatrixWorld()
   camera.getWorldPosition(_p)
   camera.getWorldDirection(_d)
-  rig.position.set(_p.x, 0, _p.z)
+  // `local-floor` starts at the floor below the head; plain `local` starts at the head itself.
+  rig.position.set(_p.x, floor ? 0 : _p.y, _p.z)
   rig.rotation.set(0, Math.atan2(-_d.x, -_d.z), 0)
   rig.updateMatrixWorld(true)
   if (camera instanceof THREE.PerspectiveCamera) {
@@ -268,7 +289,15 @@ function draw(_time: number, frame?: XRFrame): void {
   // three has bound the headset's framebuffer; an engine frame may bind others.
   const target = r.getRenderTarget()
   if (frame) readInput(frame, r)
-  env.drive(performance.now())
+  // The engine frame runs as a task of its own after this one, so a slow graph never holds up the
+  // headset's frame (the draw below shows the scene as the last engine frame left it).
+  if (!drivePosted) {
+    drivePosted = true
+    setTimeout(() => {
+      drivePosted = false
+      if (session) env.drive(performance.now())
+    }, 0)
+  }
   const v = current && views.get(current.nodeId)
   if (!v || !current) return
   const background = v.scene.background
@@ -356,15 +385,33 @@ function readInput(frame: XRFrame, r: THREE.WebGLRenderer): void {
   if (viewer) place(viewer.transform.matrix, input.head)
 
   const seen = { left: false, right: false }
+  const pinching: Partial<Record<'left' | 'right', XRInputSource>> = {}
   for (const src of frame.session.inputSources) {
     const side = src.handedness === 'left' || src.handedness === 'right' ? src.handedness : null
     if (!side) continue
+    // Vision Pro adds a transient pointer for a hand while it pinches (look and pinch), beside the
+    // hand itself when hand tracking is granted. It is the pinch, not a controller.
+    if (src.targetRayMode === 'transient-pointer') {
+      pinching[side] = src
+      continue
+    }
     seen[side] = true
     const h = input[side]
     if (src.hand && frame.getJointPose) readHand(frame, src.hand, ref, h)
     else readController(frame, src, ref, h)
   }
-  for (const side of ['left', 'right'] as const) if (!seen[side]) input[side] = emptyHand()
+  for (const side of ['left', 'right'] as const) {
+    const pinch = pinching[side]
+    if (pinch) {
+      const h = input[side]
+      if (!seen[side]) {
+        // No hand tracking: where the pinching hand is, and the pinch.
+        readController(frame, pinch, ref, h)
+        h.trigger = 1
+      }
+      h.select = true
+    } else if (!seen[side]) input[side] = emptyHand()
+  }
 }
 
 function readController(frame: XRFrame, src: XRInputSource, ref: XRReferenceSpace, h: XRHandInput): void {
@@ -426,6 +473,8 @@ export function __setXREnvForTest(e: XREnv | null): void {
   messages.clear()
   session = null
   current = null
+  saved = null
+  drivePosted = false
   supportAsked = false
   delete support.vr
   delete support.ar

@@ -22,8 +22,11 @@ const composers = defineNodeState<PostFx>({
   dispose: (fx) => fx.dispose(),
 })
 
-/** Nodes whose scene and camera an XR session could show: Stop and delete end a session they present. */
-const xrViews = defineNodeState<true>({
+/**
+ * Nodes whose scene and camera an XR session could show (Stop and delete end a session they
+ * present), with the last texture and depth they put out: held while a session runs.
+ */
+const xrViews = defineNodeState<{ texture: unknown; depth: unknown }>({
   label: 'render-3d-xr',
   dispose: (_v, nodeId) => dropXRView(nodeId),
 })
@@ -128,15 +131,14 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     return outputs
   }
 
-  xrViews.getOrCreate(ctx.nodeId, () => true)
+  const held = xrViews.getOrCreate(ctx.nodeId, () => ({ texture: null, depth: null }))
   setXRView(ctx.nodeId, scene, camera)
   if (xrPresenting()) {
     // The session draws the scene from its own loop; the shared renderer belongs to it meanwhile.
     updateAvatars()
-    const held = outputCanvases.get(ctx.nodeId)
     return new Map<string, unknown>([
-      ['texture', held ?? null],
-      ['depth', null],
+      ['texture', held.texture],
+      ['depth', held.depth],
       ['xr', xrStatus(ctx.nodeId)],
     ])
   }
@@ -191,6 +193,8 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     if (!includeDepth) outputs.set('depth', null)
   }
 
+  held.texture = outputs.get('texture') ?? null
+  held.depth = outputs.get('depth') ?? null
   outputs.set('xr', xrStatus(ctx.nodeId))
   return outputs
 }

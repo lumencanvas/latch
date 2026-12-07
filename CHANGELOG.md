@@ -7,8 +7,10 @@
   the room shows through. The headset draws at its own rate with your head's latest position, so a
   busy flow slows how things move but never how the view follows your head. The new **XR Input**
   node gives your head, each controller (position, rotation, trigger, squeeze, thumbstick, A/B)
-  and each hand (21 joints in Hand Tracking's order, and a pinch) in the scene's coordinates:
-  wire a hand into a Physics Body that follows it and knock things over.
+  and each hand (21 joints in Hand Tracking's order, and a pinch; on Vision Pro, look and pinch)
+  in the scene's coordinates. The **Knock Them Over (VR)** example makes your right hand a ball
+  that knocks a tower of blocks off a table. While you're in VR the flow runs at up to 60 frames a
+  second, after each of the headset's frames, so a busy flow can't make the headset drop frames.
 - **Every setting is in the Properties panel again.** Nodes with their own layout showed only
   the settings on their face, so some could never be set: Physics Body's Mass, Friction, Drag,
   Spin Drag, Upright, Fast and Push X/Y/Z; Physics World's Gravity X/Z and Floor Y; Schedule's
@@ -16,7 +18,8 @@
   Audio, Record Video, MIDI File Recorder and Audio to MIDI; Note Pattern's Steps, Velocity and
   Chance; Live2D's size and smoothing; the SFZ file and Pan; CONDUYT Board's Baud Rate and
   Built-in Pins; GPU Particles' C, D, Speed, Seed and custom kernel; Corner Pin's corners as
-  numbers. A test now fails when a node leaves a setting out.
+  numbers (the kernel applies when you leave its box, not on every key). A test now fails when a
+  node leaves a setting out.
 
 ## 1.16.0: physics, characters that remember, and gestures over the idle
 

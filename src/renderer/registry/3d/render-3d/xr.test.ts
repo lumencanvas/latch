@@ -64,6 +64,13 @@ let gl: {
   getRenderTarget(): unknown
   setRenderTarget(t: unknown): void
   render(s: THREE.Scene, c: THREE.Camera): void
+  ratio: number | null
+  size: [number, number]
+  getPixelRatio(): number | null
+  setPixelRatio(r: number | null): void
+  getSize(v: THREE.Vector2): THREE.Vector2
+  setSize(w: number, h: number): void
+  setAnimationLoop: ReturnType<typeof vi.fn>
 }
 let support: { vr: boolean; ar: boolean }
 const ref = {}
@@ -91,6 +98,13 @@ function install(xr = true) {
     getRenderTarget: () => target,
     setRenderTarget: (t) => (target = t),
     render: (scene, camera) => draws.push({ scene, xr: gl.xr.enabled, background: scene.background, target, camera }),
+    ratio: 2,
+    size: [800, 600],
+    getPixelRatio: () => gl.ratio,
+    setPixelRatio: (r) => (gl.ratio = r),
+    getSize: (v) => v.set(gl.size[0], gl.size[1]),
+    setSize: (w, hh) => (gl.size = [w, hh]),
+    setAnimationLoop: vi.fn(),
   }
   const env: XREnv = {
     xr: () =>
@@ -181,10 +195,65 @@ describe('Render 3D in VR and AR', () => {
     expect([h.calls, o.get('xr')]).toEqual([[], 'In VR'])
 
     loop!(0)
-    expect(drives).toBe(1) // the loop runs the engine: the headset stops the page's rAF
+    expect(drives).toBe(0) // the engine frame runs after the headset's, as a task of its own
     expect(draws).toHaveLength(1)
     expect(draws[0]).toMatchObject({ scene, xr: true, target: 'headset', background: scene.background })
     expect(gl.xr.enabled).toBe(false)
+    loop!(1) // a second XR frame before it ran: still one
+    await flush()
+    expect(drives).toBe(1) // the loop runs the engine: the headset stops the page's rAF
+    expect(draws[1].target).toBe('headset')
+    loop!(2)
+    await flush()
+    expect(drives).toBe(2)
+  })
+
+  it('holds the texture and depth it last put out, Include Depth on too', async () => {
+    const depthFrame = () => runNode(spec, { nodeId: 'r', inputs: { scene, camera }, controls: { includeDepth: true } })
+    const before = await depthFrame()
+    expect([before.get('texture'), before.get('depth')]).toEqual(['tex', 'depth'])
+    const entered = press('enterVR')
+    resolveRequest!(session)
+    await entered
+    h.calls = []
+    const o = await depthFrame()
+    expect([h.calls, o.get('texture'), o.get('depth')]).toEqual([[], 'tex', 'depth'])
+  })
+
+  it('pressed before Play, the button says so and the status doesn’t keep it', async () => {
+    expect(await press('enterVR')).toBe('Press Play first, then Enter VR')
+    await frame()
+    await flush()
+    expect((await frame()).get('xr')).toBe('VR ready')
+  })
+
+  it('a session that ends before three is ready puts the canvas back and stops three’s idle loop', async () => {
+    await frame()
+    // three's own end handler, which runs after LATCH's: on an early end it hasn't saved the size.
+    gl.xr.setSession = vi.fn(async (s: FakeSession) => {
+      s.addEventListener('end', () => {
+        gl.setPixelRatio(null)
+        gl.setSize(0, 0)
+      })
+      throw new Error('Couldn’t make the context XR-compatible')
+    })
+    const entered = press('enterVR')
+    resolveRequest!(session)
+    expect(await entered).toBe('Couldn’t enter VR: Couldn’t make the context XR-compatible')
+    await flush()
+    expect([xrPresenting(), gl.ratio, gl.size]).toEqual([false, 2, [800, 600]])
+    expect(gl.setAnimationLoop).toHaveBeenCalledWith(null)
+  })
+
+  it('after a normal exit three’s size stands, and its idle loop is stopped', async () => {
+    await frame()
+    const entered = press('enterVR')
+    resolveRequest!(session)
+    await entered
+    gl.ratio = 1.5 // three put back what it saved
+    await session.end()
+    await flush()
+    expect([gl.ratio, gl.setAnimationLoop.mock.calls]).toEqual([1.5, [[null]]])
   })
 
   it('in AR the room shows through: no background while drawing, put back after', async () => {
@@ -258,6 +327,44 @@ describe('Render 3D in VR and AR', () => {
     expect(o.get('headZ')).toBeCloseTo(5, 5)
     expect(o.get('headRotY')).toBeCloseTo(90, 3)
   })
+
+  it('an engine frame posted by the last XR frame doesn’t run once the session has ended', async () => {
+    await frame()
+    const entered = press('enterVR')
+    resolveRequest!(session)
+    await entered
+    loop!(0)
+    await session.end()
+    await flush()
+    expect(drives).toBe(0)
+  })
+
+  it('entering again straight after leaving keeps the new session’s loop', async () => {
+    await frame()
+    let entered = press('enterVR')
+    resolveRequest!(session)
+    await entered
+    await session.end()
+    session = new FakeSession()
+    entered = press('enterVR') // before the tidy-up after the last session has run
+    resolveRequest!(session)
+    expect(await entered).toBe('In VR')
+    await flush()
+    expect([xrPresenting(), gl.setAnimationLoop.mock.calls]).toEqual([true, []])
+  })
+
+  it('without local-floor the session starts at your head: your eyes are where the camera is', async () => {
+    camera.position.set(0, 1.2, 4)
+    session.enabledFeatures = ['hand-tracking']
+    await frame()
+    const entered = press('enterVR')
+    resolveRequest!(session)
+    await entered
+    expect(gl.xr.setReferenceSpaceType).toHaveBeenCalledWith('local')
+    loop!(0, { session, getViewerPose: () => pose(0, 0, 0), getPose: () => null })
+    const o = await runNode(inputSpec, { nodeId: 'in', controls: {} })
+    expect([o.get('headX'), o.get('headY'), o.get('headZ')]).toEqual([0, 1.2, 4])
+  })
 })
 
 describe('XR Input', () => {
@@ -318,6 +425,30 @@ describe('XR Input', () => {
     o = await read()
     expect(o.get('select')).toBe(false)
     expect(o.get('trigger')).toBeCloseTo(0.4 / 0.6, 5)
+  })
+
+  it('Vision Pro’s look-and-pinch pointer is the pinch, beside the hand or without hand tracking', async () => {
+    await enter()
+    const joints = new Map(HAND_JOINTS.map((n) => [n, { name: n }]))
+    const hand = { handedness: 'right', targetRayMode: 'tracked-pointer', hand: { get: (n: XRHandJoint) => joints.get(n) } }
+    const grip = {}
+    const pointer = { handedness: 'right', targetRayMode: 'transient-pointer', gripSpace: grip, targetRaySpace: {}, gamepad: null }
+    // Fingers 5 cm apart: the hand alone isn't pinching, so Select comes from the pointer.
+    const at = (j: { name: string }) => (j.name === 'index-finger-tip' ? pose(0.05, 1, 0) : pose(0, 1, 0))
+    const xrFrame = { session, getViewerPose: () => pose(0, 1.6, 0), getPose: (s: unknown) => (s === grip ? pose(0.2, 1.1, -0.3) : null), getJointPose: at }
+    const read = async (sources: unknown[]) => {
+      session.inputSources = sources
+      loop!(0, xrFrame)
+      return runNode(inputSpec, { nodeId: 'in', controls: { side: 'right' } })
+    }
+    for (const sources of [[hand, pointer], [pointer, hand]]) {
+      const o = await read(sources)
+      expect([o.get('select'), (o.get('landmarks') as unknown[]).length, o.get('status')]).toEqual([true, 21, 'Right hand'])
+    }
+    expect((await read([hand])).get('select')).toBe(false) // let go: the pointer is gone
+    const o = await read([pointer]) // no hand tracking granted
+    expect([o.get('select'), o.get('trigger'), o.get('tracked'), o.get('x'), o.get('status')]).toEqual([true, 1, true, expect.closeTo(0.2, 5), 'Right controller'])
+    expect((await read([])).get('select')).toBe(false)
   })
 
   it('outside VR and AR reads nothing', async () => {

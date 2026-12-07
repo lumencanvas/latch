@@ -9,7 +9,7 @@ const LIVE2D_NATORI =
   'https://raw.githubusercontent.com/Live2D/CubismWebSamples/ed1e0b714826d92469b9e51cacc3346f4e393f03/Samples/Resources/Natori/Natori.model3.json'
 
 /** What a starter needs from the user/machine before it does anything — shown as a hint on its card. */
-export type SnippetRequirement = 'camera' | 'microphone' | 'hardware' | 'network' | 'model'
+export type SnippetRequirement = 'camera' | 'microphone' | 'hardware' | 'network' | 'model' | 'headset'
 
 /** Who a starter is for — drives grouping in the snippet gallery. Order here is display order. */
 export const SNIPPET_PERSONAS = [
@@ -63,6 +63,7 @@ export const REQUIREMENT_LABELS: Record<SnippetRequirement, string> = {
   hardware: 'Hardware',
   network: 'Network',
   model: 'AI model',
+  headset: 'VR headset',
 }
 
 // Starter flows offered on the empty canvas (and in the node explorer's Snippets tab). Each is a
@@ -594,6 +595,73 @@ export const flowSnippets: FlowSnippet[] = [
       { id: 'se-16', source: 'sn-14', sourceHandle: 'scene', target: 'sn-16', targetHandle: 'scene' },
       { id: 'se-17', source: 'sn-15', sourceHandle: 'camera', target: 'sn-16', targetHandle: 'camera' },
       { id: 'se-18', source: 'sn-16', sourceHandle: 'texture', target: 'sn-17', targetHandle: 'texture' },
+    ],
+  },
+  {
+    id: 'vr-knock-over',
+    name: 'Knock Them Over (VR)',
+    description: 'In a headset’s browser: press Play, then Enter VR on Render 3D. You stand at a table with a tower of blocks, and your right hand is a ball that knocks them off. Stack Again rebuilds it',
+    category: '3d',
+    persona: '3D & games',
+    requires: ['headset'],
+    relatedNodes: ['xr-input', 'physics-world', 'physics-body', 'sphere-3d', 'box-3d', 'transform-3d', 'scene-3d', 'camera-3d', 'render-3d', 'main-output'],
+    nodes: [
+      { id: 'sn-1', type: 'physics-world', position: { x: 0, y: -320 }, data: {} },
+      { id: 'sn-2', type: 'trigger', position: { x: -300, y: -320 }, data: { label: 'Stack Again' } },
+      { id: 'sn-3', type: 'xr-input', position: { x: -300, y: 0 }, data: { side: 'right' } },
+      { id: 'sn-4', type: 'sphere-3d', position: { x: 0, y: 0 }, data: { radius: 0.07, color: '#ffd166' } },
+      { id: 'sn-5', type: 'transform-3d', position: { x: 300, y: 0 }, data: {} },
+      { id: 'sn-6', type: 'physics-body', position: { x: 600, y: 0 }, data: { moves: 'kinematic', shape: 'ball' } },
+      { id: 'sn-7', type: 'box-3d', position: { x: 0, y: 320 }, data: { width: 0.8, height: 0.8, depth: 0.6, color: '#5c6378' } },
+      { id: 'sn-8', type: 'transform-3d', position: { x: 300, y: 320 }, data: { posY: 0.4, posZ: 0.9 } },
+      { id: 'sn-9', type: 'physics-body', position: { x: 600, y: 320 }, data: { moves: 'fixed' } },
+      { id: 'sn-10', type: 'box-3d', position: { x: 0, y: 640 }, data: { width: 0.2, height: 0.2, depth: 0.2, color: '#ff7a45' } },
+      { id: 'sn-11', type: 'transform-3d', position: { x: 300, y: 640 }, data: { posY: 0.905, posZ: 0.9 } },
+      { id: 'sn-12', type: 'physics-body', position: { x: 600, y: 640 }, data: { mass: 0.3 } },
+      { id: 'sn-13', type: 'box-3d', position: { x: 0, y: 960 }, data: { width: 0.2, height: 0.2, depth: 0.2, color: '#4fc3f7' } },
+      { id: 'sn-14', type: 'transform-3d', position: { x: 300, y: 960 }, data: { posY: 1.11, posZ: 0.9, rotY: 20 } },
+      { id: 'sn-15', type: 'physics-body', position: { x: 600, y: 960 }, data: { mass: 0.3 } },
+      { id: 'sn-16', type: 'box-3d', position: { x: 0, y: 1280 }, data: { width: 0.2, height: 0.2, depth: 0.2, color: '#a3e635' } },
+      { id: 'sn-17', type: 'transform-3d', position: { x: 300, y: 1280 }, data: { posY: 1.315, posZ: 0.9, rotY: -15 } },
+      { id: 'sn-18', type: 'physics-body', position: { x: 600, y: 1280 }, data: { mass: 0.3 } },
+      { id: 'sn-19', type: 'plane-3d', position: { x: 300, y: 1600 }, data: { width: 10, height: 10, color: '#2a2f3a' } },
+      { id: 'sn-20', type: 'transform-3d', position: { x: 600, y: 1600 }, data: { rotX: -90 } },
+      { id: 'sn-21', type: 'scene-3d', position: { x: 950, y: 400 }, data: { backgroundColor: '#14161c' } },
+      // You stand where the camera is, on the floor, facing its target: half a metre from the table.
+      { id: 'sn-22', type: 'camera-3d', position: { x: 950, y: 680 }, data: { mode: 'fixed', posX: 0, posY: 1.6, posZ: 1.5, targetX: 0, targetY: 1, targetZ: 0 } },
+      { id: 'sn-23', type: 'render-3d', position: { x: 1250, y: 400 }, data: {} },
+      { id: 'sn-24', type: 'main-output', position: { x: 1550, y: 400 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-2', sourceHandle: 'trigger', target: 'sn-1', targetHandle: 'reset' },
+      { id: 'se-2', source: 'sn-3', sourceHandle: 'x', target: 'sn-5', targetHandle: 'posX' },
+      { id: 'se-3', source: 'sn-3', sourceHandle: 'y', target: 'sn-5', targetHandle: 'posY' },
+      { id: 'se-4', source: 'sn-3', sourceHandle: 'z', target: 'sn-5', targetHandle: 'posZ' },
+      { id: 'se-5', source: 'sn-4', sourceHandle: 'object', target: 'sn-5', targetHandle: 'object' },
+      { id: 'se-6', source: 'sn-5', sourceHandle: 'object', target: 'sn-6', targetHandle: 'object' },
+      { id: 'se-7', source: 'sn-1', sourceHandle: 'world', target: 'sn-6', targetHandle: 'world' },
+      { id: 'se-8', source: 'sn-7', sourceHandle: 'object', target: 'sn-8', targetHandle: 'object' },
+      { id: 'se-9', source: 'sn-8', sourceHandle: 'object', target: 'sn-9', targetHandle: 'object' },
+      { id: 'se-10', source: 'sn-1', sourceHandle: 'world', target: 'sn-9', targetHandle: 'world' },
+      { id: 'se-11', source: 'sn-10', sourceHandle: 'object', target: 'sn-11', targetHandle: 'object' },
+      { id: 'se-12', source: 'sn-11', sourceHandle: 'object', target: 'sn-12', targetHandle: 'object' },
+      { id: 'se-13', source: 'sn-1', sourceHandle: 'world', target: 'sn-12', targetHandle: 'world' },
+      { id: 'se-14', source: 'sn-13', sourceHandle: 'object', target: 'sn-14', targetHandle: 'object' },
+      { id: 'se-15', source: 'sn-14', sourceHandle: 'object', target: 'sn-15', targetHandle: 'object' },
+      { id: 'se-16', source: 'sn-1', sourceHandle: 'world', target: 'sn-15', targetHandle: 'world' },
+      { id: 'se-17', source: 'sn-16', sourceHandle: 'object', target: 'sn-17', targetHandle: 'object' },
+      { id: 'se-18', source: 'sn-17', sourceHandle: 'object', target: 'sn-18', targetHandle: 'object' },
+      { id: 'se-19', source: 'sn-1', sourceHandle: 'world', target: 'sn-18', targetHandle: 'world' },
+      { id: 'se-20', source: 'sn-19', sourceHandle: 'object', target: 'sn-20', targetHandle: 'object' },
+      { id: 'se-21', source: 'sn-6', sourceHandle: 'object', target: 'sn-21', targetHandle: 'objects' },
+      { id: 'se-22', source: 'sn-9', sourceHandle: 'object', target: 'sn-21', targetHandle: 'objects' },
+      { id: 'se-23', source: 'sn-12', sourceHandle: 'object', target: 'sn-21', targetHandle: 'objects' },
+      { id: 'se-24', source: 'sn-15', sourceHandle: 'object', target: 'sn-21', targetHandle: 'objects' },
+      { id: 'se-25', source: 'sn-18', sourceHandle: 'object', target: 'sn-21', targetHandle: 'objects' },
+      { id: 'se-26', source: 'sn-20', sourceHandle: 'object', target: 'sn-21', targetHandle: 'objects' },
+      { id: 'se-27', source: 'sn-21', sourceHandle: 'scene', target: 'sn-23', targetHandle: 'scene' },
+      { id: 'se-28', source: 'sn-22', sourceHandle: 'camera', target: 'sn-23', targetHandle: 'camera' },
+      { id: 'se-29', source: 'sn-23', sourceHandle: 'texture', target: 'sn-24', targetHandle: 'texture' },
     ],
   },
   {

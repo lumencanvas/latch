@@ -5,7 +5,8 @@ import { nodeSpecs } from '@/registry/nodeRegistry'
  * A node with a `ui` schema shows only its rows in the Properties panel (NodeView replaces the
  * control list), so a control no panel row binds can't be set at all: Physics Body's Mass, Record
  * Audio's File Name and Schedule's latitude shipped that way. Every control needs a widget on the
- * panel, bound directly or as one of an editor's `props.fields`.
+ * panel, bound directly or as one of an editor's `props.fields`. A `ui` without the panel among its
+ * `surfaces` still replaces the list (with nothing), so it binds nothing there.
  */
 describe('ui nodes', () => {
   it('put every control on the Properties panel', () => {
@@ -13,9 +14,9 @@ describe('ui nodes', () => {
     for (const [id, spec] of Object.entries(nodeSpecs)) {
       const ui = spec.definition.ui
       if (!ui) continue
-      if (!(ui.surfaces ?? ['node', 'panel']).includes('panel')) continue
       const bound = new Set<string>()
-      for (const row of ui.rows) {
+      const onPanel = (ui.surfaces ?? ['node', 'panel']).includes('panel')
+      for (const row of onPanel ? ui.rows : []) {
         if (row.surfaces && !row.surfaces.includes('panel')) continue
         for (const w of row.widgets) {
           if (w.source === 'output') continue
@@ -34,8 +35,10 @@ describe('ui nodes', () => {
     for (const [id, spec] of Object.entries(nodeSpecs)) {
       for (const row of spec.definition.ui?.rows ?? []) {
         for (const w of row.widgets) {
-          if (w.source === 'output' || w.type === 'button' || !w.bind) continue
-          if (!spec.definition.controls.some((c) => c.id === w.bind)) problems.push(`${id}: ${w.type} "${w.bind}" has no control`)
+          if (w.source === 'output' || !w.bind) continue
+          if (w.type === 'button') {
+            if (!spec.actions?.[w.bind]) problems.push(`${id}: button "${w.bind}" has no action`)
+          } else if (!spec.definition.controls.some((c) => c.id === w.bind)) problems.push(`${id}: ${w.type} "${w.bind}" has no control`)
         }
       }
     }
