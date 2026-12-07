@@ -6,6 +6,28 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-07, later: the last FFmpeg nodes (local `post-1.17.0`)
+
+On "continue", after listing what's left. Picked as the only self-contained item needing no decision.
+- **18d80754 FFmpeg Extract Frames and Frames to Video** (parity 4.8; extract audio is Convert's
+  MP3/WAV).
+  - `runJob` reads back every output matching a pattern, and takes arguments computed from its
+    input files.
+  - A list source with the same items doesn't re-run.
+  - Real ffmpeg.wasm in Chrome: 12 PNGs → 2 s H.264 at an even size → 6 frames back out.
+  - 406 nodes.
+- The parity plan's tracking rows (5.x, 7.7) corrected.
+- Gates: tsc 0, lint clean, 550 files / 5,558 tests.
+
+**Not built, deliberately:** a raw FFmpeg command node (ffmpeg.wasm can't reach the network or the
+disk, so the risk is a hung tab, but the plan never asked for it).
+
+**Still open:**
+- **Needs his decision first:** the import reach prompt; subflow presets and agent tools; DMX In.
+- **Hardware checks:** as in the entry below.
+
+---
+
 ## 2026-12-07: 1.17.0 shipped
 
 On "release". Everything on `post-1.16.0` went out as **1.17.0** rather than 1.16.1, because it
