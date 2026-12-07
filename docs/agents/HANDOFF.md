@@ -6,6 +6,17 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-07, night: 1.18.0 released
+
+- PR #28 squash-merged as **672b994b**, tag **v1.18.0**: 9 release assets, latch.design lists
+  406 nodes.
+- GitHub Actions had a major outage: CI didn't start until about an hour after the PR opened
+  (closing and reopening the PR queued a second run, which cancelled the first). Nothing failed.
+- **Left:** the hardware checks (headset, Stream Deck, CONDUYT/BLE); everything else on the
+  roadmap is done or decided.
+
+---
+
 ## 2026-12-07, evening: the open decisions, made (local `post-1.17.0`)
 
 On "whatever you think is best. make the decisions". Decisions 53–55 in `ROADMAP_2026-12.md` §6.

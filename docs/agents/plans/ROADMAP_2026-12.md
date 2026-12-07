@@ -19,6 +19,10 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-07, night):** 1.18.0 shipped (672b994b, tag v1.18.0): FFmpeg frames, the
+> import prompt for files that reach devices or the network, subflow presets and agent tools.
+> Left: hardware checks.
+>
 > **Status (2026-12-07, later):** on `post-1.17.0`: FFmpeg Extract Frames and Frames to Video, the
 > import prompt for code-free files that reach devices or the network, subflow presets and scenes,
 > subflow agent tools (decisions 53–55). Next: a cold review, then 1.18.0.
