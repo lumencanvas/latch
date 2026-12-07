@@ -25,8 +25,12 @@ function presetTarget(data: Record<string, unknown> | undefined): { def: NodeDef
   const type = data?.nodeType
   const def = typeof type === 'string' ? useNodesStore().getDefinition(type) : undefined
   if (!def || !data) return undefined
-  const sub = hostsSubflow(type) && typeof data.subflowId === 'string' && data.subflowId ? `:${data.subflowId}` : ''
-  return { def: { ...def, controls: effectiveControls(def, data) }, key: `${def.id}${sub}` }
+  const hosts = hostsSubflow(type)
+  const sub = hosts && typeof data.subflowId === 'string' && data.subflowId ? `:${data.subflowId}` : ''
+  // Which subflow runs is what the node is, not a setting: switching it changes its ports and drops
+  // their wires, so no preset or scene holds it.
+  const controls = effectiveControls(def, data).filter((c) => !(hosts && c.id === 'subflowId'))
+  return { def: { ...def, controls }, key: `${def.id}${sub}` }
 }
 
 /** Overrides the panel's morph has set, so release can commit and clear exactly those. */
