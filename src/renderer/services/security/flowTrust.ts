@@ -59,6 +59,11 @@ export function safeDynamicControls<T>(nodeType: unknown, list: unknown): T[] {
   })
 }
 
+/** An internal node-data key no control may be (`_codeDisabled`, `nodeType`…). */
+export function isInternalKey(id: string): boolean {
+  return NOT_A_CONTROL.has(id)
+}
+
 export function isCodeNodeType(type: string): boolean {
   return Object.prototype.hasOwnProperty.call(CODE_NODE_TYPES, type)
 }

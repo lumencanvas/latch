@@ -6,11 +6,13 @@
  * - A scene is a named snapshot of the Control Panel's exposed controls across nodes. Morphing
  *   between two scenes interpolates numbers and colours and switches everything else at halfway.
  *
- * Code controls and internal (`_`) keys are never captured or written: a preset or scene from an
- * imported file must not be a way to slip code past the import trust check.
+ * Code controls and internal keys are never captured or written: a preset or scene from an imported
+ * file must not be a way to slip code past the import trust check. A node's own controls (a
+ * Subflow node's parameters, a Shader's uniforms) count, given as the definition's `controls`
+ * (`effectiveControls`): their ids are nanoids, which may start with `_`.
  */
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
-import { codeKeyOf } from '@/services/security/flowTrust'
+import { codeKeyOf, isInternalKey } from '@/services/security/flowTrust'
 import { isSecretControl } from '@/utils/secretControls'
 
 export interface NodePreset {
@@ -32,7 +34,7 @@ export interface Scene {
  */
 export function isPresettable(c: Pick<ControlDefinition, 'id' | 'type' | 'props'>, nodeType: string | undefined): boolean {
   // Secrets (tokens, passwords) stay on the node: a preset or scene is shared and exported freely.
-  if (c.type === 'code' || c.id.startsWith('_') || isSecretControl(c)) return false
+  if (c.type === 'code' || isInternalKey(c.id) || isSecretControl(c)) return false
   return !(nodeType && codeKeyOf(nodeType) === c.id)
 }
 

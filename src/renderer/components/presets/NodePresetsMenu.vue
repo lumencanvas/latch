@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Node presets (node parity plan, 2.3) in the Properties panel: save the selected node's values
- * under a name, recall, rename or delete them. Presets belong to the flow and to the node type, so
- * every node of that type in the flow can use them.
+ * under a name, recall, rename or delete them. Presets belong to the flow and to the node type (for
+ * a Subflow node, to its subflow), so every such node in the flow can use them.
  */
 import { computed, nextTick, ref } from 'vue'
 import { Pencil, X } from '@lucide/vue'
@@ -12,7 +12,8 @@ import { usePresetsStore } from '@/stores/presets'
 const props = defineProps<{ nodeId: string; definition: NodeDefinition }>()
 const presets = usePresetsStore()
 
-const list = computed(() => presets.presetsFor(props.definition.id))
+const key = computed(() => presets.presetKeyOf(props.nodeId) ?? props.definition.id)
+const list = computed(() => presets.presetsFor(key.value))
 const name = ref('')
 const message = ref('')
 const renaming = ref<string | null>(null)
@@ -44,13 +45,13 @@ function finishRename(): void {
   const from = renaming.value
   renaming.value = null
   if (!from || renameText.value.trim() === from) return
-  message.value = presets.renamePreset(props.definition.id, from, renameText.value)
+  message.value = presets.renamePreset(key.value, from, renameText.value)
     ? `Renamed to "${renameText.value.trim()}"`
     : 'That name is taken or empty'
 }
 
 function remove(preset: string): void {
-  presets.deletePreset(props.definition.id, preset)
+  presets.deletePreset(key.value, preset)
   message.value = `Deleted "${preset}"`
 }
 </script>

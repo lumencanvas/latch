@@ -2,14 +2,15 @@ import { isSecretControl, replaceDocSecrets, scrubDocTextSecrets, scrubTextSecre
 import type { Node } from '@vue-flow/core'
 import * as THREE from 'three'
 import { useFlowsStore } from '@/stores/flows'
-import { useNodesStore, dataTypeMeta, type ControlDefinition, type DataType, type NodeDefinition, type PortDefinition } from '@/stores/nodes'
+import { useNodesStore, dataTypeMeta, type DataType, type NodeDefinition, type PortDefinition } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { areTypesCompatible, getPortType } from '@/utils/connections'
 import { parseEndpoint } from '@/services/fileFormat'
 import { REDACTED_SECRET } from '@/services/connections/redactSecrets'
-import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType, safeDynamicControls } from '@/services/security/flowTrust'
+import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType } from '@/services/security/flowTrust'
 import { parseUniformsFromCode, generateInputsFromUniforms, generateControlsFromUniforms } from '@/services/visual/ShaderPresets'
 import { ToolError } from './types'
+import { effectiveControls } from '@/utils/effectiveControls'
 
 /** Shared helpers for the agent tools: ports, secrets, value summaries, node creation. */
 
@@ -35,14 +36,8 @@ export function effectivePorts(def: NodeDefinition | undefined, data: Record<str
   }
 }
 
-/** All controls a node has, including ones a shader made from its uniforms. */
-export function effectiveControls(def: NodeDefinition | undefined, data: Record<string, unknown>): ControlDefinition[] {
-  const out = [...(def?.controls ?? [])]
-  for (const c of safeDynamicControls<ControlDefinition>(data.nodeType, data._dynamicControls)) {
-    if (c && typeof c.id === 'string' && !out.some((d) => d.id === c.id)) out.push(c)
-  }
-  return out
-}
+/** All controls a node has, including ones a shader made from its uniforms (see utils/effectiveControls). */
+export { effectiveControls }
 
 export { isSecretControl }
 

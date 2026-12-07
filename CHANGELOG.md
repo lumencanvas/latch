@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Presets and scenes take a Subflow node's parameters.** Save a Subflow node's settings as a
+  preset (kept per subflow, since each has its own parameters), and expose its parameters to the
+  Control Panel to capture them in scenes and morph between them.
 - **A flow file that can use your camera, devices or the network asks before it opens**, even
   without code: what it can reach (camera or microphone, serial, MIDI, Bluetooth and HID devices,
   your connections, the hosts it names), then Open or Cancel. Once you've allowed this site
