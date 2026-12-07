@@ -6,6 +6,32 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-06, after the release: the panel gap and 5.12 WebXR (local `post-1.16.0`)
+
+Continuing after the 1.16.0 release; on local `post-1.16.0` (worktree `wt-116`), not pushed.
+
+- **6afbd1f7 Every setting in the Properties panel.** A node with a `ui` schema shows only its
+  rows in the panel (NodeView replaces the control list), so controls no row bound could never be
+  set, in 13 nodes: Physics Body's Mass, Friction, Drag, Spin Drag, Upright, Fast, Push X/Y/Z
+  (shipped in 1.16.0 that way), Physics World's Gravity X/Z and Floor Y, Schedule's latitude and
+  longitude, the recorders' file names, Note Pattern, Live2D's size, SFZ, CONDUYT Board's Baud
+  Rate and Built-in Pins, GPU Particles (its custom kernel had no editor at all: `code` is now a
+  widget type), Corner Pin's corners. Panel-only rows for each; a guard test
+  (`tests/unit/registry/ui-panel-guard.test.ts`) fails when a `ui` node leaves a control off the
+  panel. Checked in Chrome. **A 1.16.1 candidate**, waiting on his word.
+- **ff5fa517 5.12 WebXR** (`plans/WEBXR_5.12_2026-12-06.md`, "As built"): Enter VR / Enter AR on
+  Render 3D, a VR / AR status output, the XR Input node, `engine.drive()`. Three corrections to
+  the plan, all from reading the code (the XR loop drives the engine; XR enabled only around its
+  draw; no trigger inputs, since a session needs the click). 11 tests on a fake `navigator.xr`,
+  mutation-checked; verified in Chrome with IWER emulating a Quest 3 (stereo draw, controllers,
+  hands and pinch, leaving three ways, no console errors). 404 nodes.
+- Full suite at ff5fa517: 548 files, 5,532 tests; tsc 0; lint clean.
+
+**Open for the maintainer:** ship 1.16.1 (the panel fix alone) or 1.17.0 (that and WebXR); a
+headset check of VR (Quest browser, or Safari on Vision Pro) and AR (a phone or passthrough).
+
+---
+
 ## 2026-12-06, late night: 1.16.0 shipped
 
 On "ship, then continue". 1.16.0 = everything since 1.15.0 (physics, character memory, Character
