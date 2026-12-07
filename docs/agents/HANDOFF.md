@@ -6,6 +6,29 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-06, late night: 1.16.0 shipped
+
+On "ship, then continue". 1.16.0 = everything since 1.15.0 (physics, character memory, Character
+Chat's budget, Live2D arms in front, Motion gestures, Audio Analyzer Bands, the audit fixes).
+
+- Cold review of the unreviewed work (`AUDIT_2026-12-06_1.16.0.md`): two proven Medium findings in
+  Physics Body (a failing collider leaked a body per frame; a body whose object changed size never
+  fell) and four Low; all fixed in 8f0d6033 with tests, mutation-checked. Physics Body now refits
+  its collider on the same body (a new collider: Rapier 0.21's `setShape` doesn't change what it
+  collides as) and carries contacts over.
+- PR #26: CI green (all four Electron builds first time), squash-merged as **17e32186**, tagged
+  **v1.16.0**. Deploy preview checked in Chrome: 403 nodes, Drop and Bounce runs clean.
+- Full suite at 8f0d6033: 546 files, 5,516 tests; tsc 0; lint clean.
+
+**Next:** 5.12 WebXR (`plans/WEBXR_5.12_2026-12-06.md`), on local `post-1.16.0`. Two things the
+plan missed, found reading the code: a Quest stops the page's rAF while immersive but the page
+isn't hidden, so FrameDriver's keep-awake (hidden pages only) won't run the engine: the XR loop
+has to drive frames itself. And three swaps the XR camera into every render while `xr.enabled`, and
+refuses `setSize` while presenting, so `xr.enabled` goes on only inside the XR draw and Render 3D
+holds its last texture while presenting.
+
+---
+
 ## 2026-12-06, night: post-1.15.0 audited and fixed; Character Chat's budget; 5.11 Physics (local `post-1.15.0`)
 
 On "audit then continue working on remaining work and plan stuff". All on local `post-1.15.0`
