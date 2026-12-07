@@ -127,6 +127,27 @@ describe('presets store', () => {
     expect('presets' in JSON.parse(flows.exportFlow(plain.id)).flow).toBe(false)
   })
 
+  it('a Subflow node’s presets follow its subflow when an import gives the subflow a new id', () => {
+    useNodesStore().register({ ...def, id: 'subflow', controls: [{ id: 'subflowId', type: 'select', label: 'Subflow', default: '', props: { optionsFrom: 'subflows' } }] } as unknown as NodeDefinition)
+    const main = flows.activeFlow!
+    const sub = flows.createSubflow('Scale')
+    flows.setActiveFlow(main.id)
+    const params = [{ id: 'size', type: 'number', label: 'Size', default: 1 }]
+    const node = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: sub.id, _dynamicControls: params, size: 3 })!.id
+    presets.savePreset(node, 'Big')
+    expect(Object.keys(main.presets!)).toEqual([`subflow:${sub.id}`])
+
+    // The same file opened again here: its subflow's id is taken, so the copy gets a new one.
+    const report = flows.importFlows(flows.exportFlow(main.id))
+    const copy = flows.getFlowById(report.flowIds![0])!
+    const copied = copy.nodes.find((n) => n.data?.nodeType === 'subflow')!
+    expect(copied.data.subflowId).not.toBe(sub.id)
+    flows.setActiveFlow(copy.id)
+    expect(presets.presetsFor(presets.presetKeyOf(copied.id)!).map((p) => p.name)).toEqual(['Big'])
+    expect(Object.keys(copy.presets!)).toEqual([`subflow:${copied.data.subflowId}`])
+    expect(Object.keys(main.presets!)).toEqual([`subflow:${sub.id}`]) // the original keeps its own
+  })
+
   it('never writes code from a scene (an imported file could carry it)', () => {
     writeSceneValues({ [nodeId]: { code: 'evil()', gain: 0.2 } })
     expect(data().code).toBeUndefined()

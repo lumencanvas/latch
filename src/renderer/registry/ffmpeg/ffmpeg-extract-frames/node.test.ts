@@ -18,8 +18,11 @@ vi.mock('@/services/media/ffmpeg', async (orig) => ({
 
 import { unzipSync } from 'fflate'
 import spec, { extractArgs } from './node'
+import { storedZip } from '../shared'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { __setFlowsForTest } from '@/services/flowOfNode'
+import { collectedLifecycles } from '@/engine/nodeState'
+import { TRIGGER } from '@/engine/trigger'
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
 const png = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, n])
@@ -57,7 +60,7 @@ describe('ffmpeg-extract-frames (FFmpeg Extract Frames)', () => {
     expect(zip['f00002.png'][4]).toBe(2)
   })
 
-  it('frees the frames’ URLs on Stop, and Play again with the same video reuses them without running', async () => {
+  it('keeps the frames’ URLs across Stop, so Play hands on the same list (no re-run downstream); frees them when replaced or deleted', async () => {
     const revoked: string[] = []
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u) => { revoked.push(u) })
     const src = new Blob(['v'], { type: 'video/mp4' })
@@ -66,11 +69,47 @@ describe('ffmpeg-extract-frames (FFmpeg Extract Frames)', () => {
     h.jobs[0].resolve({ data: null, files: [{ name: 'f00001.png', data: png(1) }], log: [], exitCode: 0 })
     await flush()
     const [o] = await runFrames(spec, [{ inputs: { source: src } }], 'x2')
-    const first = (o.get('frames') as string[])[0]
+    const first = o.get('frames') as string[]
     resetNodeState() // Stop
-    expect(revoked).toContain(first)
+    expect(revoked).not.toContain(first[0])
     const [again] = await runFrames(spec, [{ inputs: { source: src } }], 'x2')
-    expect([h.jobs.length, (again.get('frames') as string[]).length]).toEqual([1, 1])
+    expect(h.jobs.length).toBe(1) // reused, not run again
+    expect(again.get('frames')).toEqual(first) // the same URLs: Frames to Video sees the same source
+    resetNodeState() // Stop again: still the kept run's, still alive
+    expect(revoked).not.toContain(first[0])
+
+    // A new run replaces them: the old URLs go.
+    await runFrames(spec, [{ inputs: { source: src, run: TRIGGER } }], 'x2')
+    await flush()
+    h.jobs[1].resolve({ data: null, files: [{ name: 'f00001.png', data: png(2) }], log: [], exitCode: 0 })
+    await flush()
+    expect(revoked).toContain(first[0])
+    const [third] = await runFrames(spec, [{ inputs: { source: src } }], 'x2')
+    const second = (third.get('frames') as string[])[0]
+
+    // Deleted (its node no longer in any flow): the kept run's URLs go too.
+    resetNodeState()
+    __setFlowsForTest({ activeFlowId: 'A', flows: [{ id: 'A', nodes: [{ id: 'x1' }] }] })
+    for (const l of collectedLifecycles()) l.gc(new Set(['x1']))
+    expect(revoked).toContain(second)
     revoke.mockRestore()
+  })
+
+  it('the zip is made of the frames’ own Blobs: no second copy of the images', async () => {
+    const big = new Uint8Array(4000).fill(7)
+    const frame = new Blob([big], { type: 'image/png' })
+    const RealBlob = globalThis.Blob
+    const copied: number[] = []
+    globalThis.Blob = class extends RealBlob {
+      constructor(parts?: BlobPart[], o?: BlobPropertyBag) {
+        super(parts, o)
+        for (const p of parts ?? []) if (p instanceof Uint8Array) copied.push(p.byteLength)
+      }
+    } as typeof Blob
+    let zip: Blob
+    try { zip = storedZip([{ name: 'f00001.png', data: big, blob: frame }]) } finally { globalThis.Blob = RealBlob }
+    expect(copied.every((n) => n < 4000)).toBe(true) // only headers
+    const files = unzipSync(new Uint8Array(await zip.arrayBuffer()))
+    expect(files['f00001.png']).toEqual(big)
   })
 })

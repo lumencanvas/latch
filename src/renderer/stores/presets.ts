@@ -10,7 +10,7 @@ import { useFlowsStore } from './flows'
 import { useNodesStore } from './nodes'
 import { useControlPanelStore } from './controlPanel'
 import { clearOverride, getOverrides, setOverride } from '@/engine/overrides'
-import { captureScene, isPresettable, morphScenes, presetPatch, presetValues, safeSceneRow, type NodePreset, type Scene } from '@/utils/presets'
+import { captureScene, isPresettable, morphScenes, presetKey, presetPatch, presetValues, safeSceneRow, type NodePreset, type Scene } from '@/utils/presets'
 import { connectScenes } from '@/services/scenes'
 import { effectiveControls } from '@/utils/effectiveControls'
 import { hostsSubflow } from '@/engine/expandGraph'
@@ -26,11 +26,11 @@ function presetTarget(data: Record<string, unknown> | undefined): { def: NodeDef
   const def = typeof type === 'string' ? useNodesStore().getDefinition(type) : undefined
   if (!def || !data) return undefined
   const hosts = hostsSubflow(type)
-  const sub = hosts && typeof data.subflowId === 'string' && data.subflowId ? `:${data.subflowId}` : ''
+  const sub = hosts && typeof data.subflowId === 'string' && data.subflowId ? data.subflowId : undefined
   // Which subflow runs is what the node is, not a setting: switching it changes its ports and drops
   // their wires, so no preset or scene holds it.
   const controls = effectiveControls(def, data).filter((c) => !(hosts && c.id === 'subflowId'))
-  return { def: { ...def, controls }, key: `${def.id}${sub}` }
+  return { def: { ...def, controls }, key: presetKey(def.id, sub) }
 }
 
 /** Overrides the panel's morph has set, so release can commit and clear exactly those. */

@@ -35,25 +35,37 @@ const isZip = (b: Uint8Array) => b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03
  * a list of images (URLs, files or bytes, in list order). All PNG or all JPEG.
  */
 export async function sequenceFiles(src: unknown): Promise<Array<{ name: string; data: Uint8Array }>> {
+  // Checked as it goes: a zip's sizes before anything is inflated (a small zip can unpack to
+  // gigabytes, and fflate sets aside each entry's stated size up front), a list after each item.
+  let total = 0
+  const add = (n: number) => {
+    total += n
+    if (total > MAX_INPUT_BYTES) throw new Error(`the frames come to over ${MAX_INPUT_BYTES / 1024 / 1024} MB, too big for FFmpeg here`)
+  }
   let images: Uint8Array[]
   if (Array.isArray(src)) {
     images = []
     for (const item of src) {
       if (!isSource(item)) throw new Error('every item in the list must be an image (a URL or a file)')
-      images.push(await toBytes(item))
+      const data = await toBytes(item)
+      add(data.byteLength)
+      images.push(data)
     }
   } else {
     const bytes = await toBytes(src as MediaSource)
     if (!isZip(bytes)) throw new Error('Source must be a zip of images (Record Video\'s PNG sequence) or a list of images')
-    const entries = unzipSync(bytes, { filter: (f) => IMAGE.test(f.name) && !f.name.split('/').some((p) => p.startsWith('.') || p === '__MACOSX') })
+    const entries = unzipSync(bytes, {
+      filter: (f) => {
+        if (!IMAGE.test(f.name) || f.name.split('/').some((p) => p.startsWith('.') || p === '__MACOSX')) return false
+        add(f.originalSize)
+        return true
+      },
+    })
     images = Object.keys(entries)
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
       .map((k) => entries[k])
   }
   if (images.length === 0) throw new Error('no PNG or JPEG frames in Source')
-  let total = 0
-  for (const b of images) total += b.byteLength
-  if (total > MAX_INPUT_BYTES) throw new Error(`the frames come to over ${MAX_INPUT_BYTES / 1024 / 1024} MB, too big for FFmpeg here`)
   const kind = imageKind(images[0])
   if (!kind) throw new Error('the frames must be PNG or JPEG images')
   return images.map((data, i) => {

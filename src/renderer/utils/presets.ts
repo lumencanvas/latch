@@ -38,6 +38,26 @@ export function isPresettable(c: Pick<ControlDefinition, 'id' | 'type' | 'props'
   return !(nodeType && codeKeyOf(nodeType) === c.id)
 }
 
+/** The key a node's presets are kept under: its type, or for a node running a subflow, `type:subflowId`. */
+export function presetKey(nodeType: string, subflowId?: string): string {
+  return subflowId ? `${nodeType}:${subflowId}` : nodeType
+}
+
+/**
+ * Presets kept under a renamed subflow's key, moved to its new id (an import re-ids a subflow
+ * whose id is already in use, and its Subflow nodes follow; their presets must too).
+ */
+export function renameSubflowPresetKeys(presets: Record<string, NodePreset[]> | undefined, newId: ReadonlyMap<string, string>): void {
+  if (!presets) return
+  for (const key of Object.keys(presets)) {
+    const at = key.indexOf(':')
+    const id = at > 0 ? newId.get(key.slice(at + 1)) : undefined
+    if (!id) continue
+    presets[presetKey(key.slice(0, at), id)] = presets[key]
+    delete presets[key]
+  }
+}
+
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)))
 

@@ -13,8 +13,8 @@ import {
  * Import trust prompt — shown before a flow FILE carrying executable code
  * (Function / Expression nodes) is imported, and in a shorter form (open or cancel) before a file
  * without code that can reach the camera, devices or the network (decision 53). Registers itself as the
- * flowTrust resolver on mount; the safe choice ("open with code disabled") is
- * focused by default, Escape cancels the import.
+ * flowTrust resolver on mount; the safe choice is focused by default ("open with code disabled",
+ * or Cancel for a file without code), Escape cancels the import.
  */
 /** `play`: shown by the standalone player before a shared flow with code starts (decision 8′b). */
 const props = withDefaults(defineProps<{ mode?: 'import' | 'play' }>(), { mode: 'import' })
@@ -182,13 +182,13 @@ onUnmounted(() => {
         >
           <button
             class="btn btn-ghost"
+            data-autofocus
             @click="decide('cancel')"
           >
             Cancel
           </button>
           <button
             class="btn btn-primary"
-            data-autofocus
             @click="decide('trust')"
           >
             Open

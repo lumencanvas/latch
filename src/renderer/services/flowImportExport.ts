@@ -13,6 +13,7 @@ import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType, needsReachPrompt, needsTr
 import type { FlowState } from '@/stores/flows'
 import { downloadText, fileSlug } from '@/utils/download'
 import { freshNodeIds, renewNodeIds } from '@/utils/renewNodeIds'
+import { renameSubflowPresetKeys } from '@/utils/presets'
 import { leaveOutDocSecrets, listDocSecrets, type DocSecret } from '@/utils/secretControls'
 
 /** Structured result of an import (back-compat superset of the old shape). */
@@ -250,6 +251,7 @@ export function importFlowsInto(
             const id = hostsSubflow(n.data?.nodeType) ? newId.get(n.data?.subflowId as string) : undefined
             if (id) n.data = { ...n.data, subflowId: id }
           }
+          renameSubflowPresetKeys(flow.presets, newId)
         }
       }
     }

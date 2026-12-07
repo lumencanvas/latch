@@ -7,7 +7,7 @@
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineLifecycle, defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
-import { zipSync } from 'fflate'
+import { Zip, ZipPassThrough } from 'fflate'
 import { runJob, toBytes, type Job, type MediaSource } from '@/services/media/ffmpeg'
 import { resourceAlive, resourceKey } from '@/services/flowOfNode'
 
@@ -19,7 +19,9 @@ export interface FfmpegState {
   progress: number
   result: { blob: Blob; url: string } | null
   /** Jobs that write several files (frames): each one, with a URL for image nodes. */
-  frames: { blobs: Blob[]; urls: string[] } | null
+  frames: FrameSet | null
+  /** The frames belong to the kept last run (below), which frees their URLs: not this state. */
+  framesKept: boolean
   info: Record<string, unknown> | null
   done: boolean
   error: string | null
@@ -41,18 +43,56 @@ export const ffmpegState = defineNodeState<FfmpegState>({
  * The last result per node, kept across Stop (by flow + node, see flowOfNode.ts): Play again with
  * the same source and settings reuses it instead of running a long job (and re-saving) again.
  */
-const lastRuns = new Map<string, { source: unknown; argsKey: string; blob: Blob | null; frames: Blob[] | null; info: Record<string, unknown> | null }>()
+const lastRuns = new Map<string, { source: unknown; argsKey: string; blob: Blob | null; frames: FrameSet | null; info: Record<string, unknown> | null }>()
+
+/**
+ * Frames and their URLs. A kept run's frames keep their URLs across Stop, so Play hands on the same
+ * list and whatever it feeds (Frames to Video) sees the same source and doesn't run again.
+ */
+export interface FrameSet { blobs: Blob[]; urls: string[] }
+
+const revokeFrames = (f: FrameSet | null | undefined) => { for (const u of f?.urls ?? []) URL.revokeObjectURL(u) }
 
 function dropFrames(s: FfmpegState): void {
-  for (const u of s.frames?.urls ?? []) URL.revokeObjectURL(u)
+  if (!s.framesKept) revokeFrames(s.frames)
   s.frames = null
+  s.framesKept = false
 }
 
-function setFrames(s: FfmpegState, blobs: Blob[]): void {
+function setFrames(s: FfmpegState, frames: FrameSet, kept: boolean): void {
   dropFrames(s)
-  s.frames = { blobs, urls: blobs.map((b) => URL.createObjectURL(b)) }
+  s.frames = frames
+  s.framesKept = kept
 }
-defineLifecycle({ label: 'ffmpeg-results', gc: () => { for (const k of [...lastRuns.keys()]) if (!resourceAlive(k)) lastRuns.delete(k) } })
+
+function forgetRun(key: string): void {
+  revokeFrames(lastRuns.get(key)?.frames)
+  lastRuns.delete(key)
+}
+defineLifecycle({ label: 'ffmpeg-results', gc: () => { for (const k of [...lastRuns.keys()]) if (!resourceAlive(k)) forgetRun(k) } })
+
+/**
+ * A zip that stores the files as they are (they're PNG or JPEG already), made of the frames' own
+ * Blobs: the zip adds only its headers to memory, not a second copy of every frame.
+ */
+export function storedZip(files: ReadonlyArray<{ name: string; data: Uint8Array; blob: Blob }>): Blob {
+  const parts: BlobPart[] = []
+  let current: { data: Uint8Array; blob: Blob } | null = null
+  const zip = new Zip((err, chunk) => {
+    if (err) throw err
+    // fflate hands a stored file's bytes through untouched: use the Blob already holding them.
+    parts.push(current && chunk === current.data ? current.blob : new Blob([chunk as Uint8Array<ArrayBuffer>]))
+  })
+  for (const f of files) {
+    const entry = new ZipPassThrough(f.name)
+    zip.add(entry)
+    current = f
+    entry.push(f.data, true)
+    current = null
+  }
+  zip.end()
+  return new Blob(parts, { type: 'application/zip' })
+}
 
 const MIME: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', gif: 'image/gif', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', png: 'image/png', jpg: 'image/jpeg' }
 
@@ -119,7 +159,7 @@ export function runFfmpegNode(
   /** Said when Run fires with nothing usable wired. */
   needs = 'connect a file, a recording or a URL to Source',
 ): FfmpegState {
-  const s = ffmpegState.getOrCreate(ctx.nodeId, () => ({ source: undefined, job: 0, current: null, busy: false, progress: 0, result: null, frames: null, info: null, done: false, error: null }))
+  const s = ffmpegState.getOrCreate(ctx.nodeId, () => ({ source: undefined, job: 0, current: null, busy: false, progress: 0, result: null, frames: null, framesKept: false, info: null, done: false, error: null }))
   const src = ctx.inputs.get('source')
   const changed = !sameSource(src, s.source)
   if (changed) s.source = src
@@ -136,7 +176,7 @@ export function runFfmpegNode(
   if (!manual && last && sameSource(last.source, src) && last.argsKey === argsKey) {
     // Same source and settings as last time (e.g. Play again): reuse the result.
     if (last.blob && !s.result) s.result = { blob: last.blob, url: URL.createObjectURL(last.blob) }
-    if (last.frames && !s.frames) setFrames(s, last.frames)
+    if (last.frames && !s.frames) setFrames(s, last.frames, true)
     s.info = last.info
     return s
   }
@@ -153,21 +193,23 @@ export function runFfmpegNode(
       if (s.job !== id) return
       const info = p.info ? p.info(r.log) : null
       let blob: Blob | null = null
-      let frames: Blob[] | null = null
+      let frames: FrameSet | null = null
       if (r.files && p.ext) {
         const type = mimeFor(p.ext)
-        frames = r.files.map((f) => new Blob([f.data as Uint8Array<ArrayBuffer>], { type }))
-        setFrames(s, frames)
-        // Stored, not compressed: the frames are PNG or JPEG already.
-        const zip = zipSync(Object.fromEntries(r.files.map((f) => [f.name, [f.data, { level: 0 }]])))
-        blob = new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
+        const blobs = r.files.map((f) => new Blob([f.data as Uint8Array<ArrayBuffer>], { type }))
+        frames = { blobs, urls: blobs.map((b) => URL.createObjectURL(b)) }
+        setFrames(s, frames, !!key)
+        blob = storedZip(r.files.map((f, i) => ({ name: f.name, data: f.data, blob: blobs[i] })))
       } else if (r.data && p.ext) blob = new Blob([r.data as Uint8Array<ArrayBuffer>], { type: mimeFor(p.ext) })
       if (blob) {
         if (s.result) URL.revokeObjectURL(s.result.url)
         s.result = { blob, url: URL.createObjectURL(blob) }
       }
       if (info) s.info = info
-      if (key) lastRuns.set(key, { source: src, argsKey, blob, frames, info })
+      if (key) {
+        forgetRun(key) // its frames' URLs: the new run's replace them
+        lastRuns.set(key, { source: src, argsKey, blob, frames, info })
+      }
       s.done = true
       s.progress = 1
     },

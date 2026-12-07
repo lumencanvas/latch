@@ -866,13 +866,18 @@ export const useFlowsStore = defineStore('flows', {
      * what it contains and chooses: open with code disabled (default), trust and run, or
      * cancel. Files without code import silently. See services/security/flowTrust.ts.
      */
+    /**
+     * Import after the trust prompt. `beforeImport` runs once the person has said yes and before
+     * anything changes (the import may switch the active flow): where playback stops.
+     */
     async importFlowsWithTrustPrompt(
       jsonString: string,
-      options: { replace?: boolean } = {}
+      options: { replace?: boolean; beforeImport?: () => void } = {}
     ): Promise<ImportReport> {
       const codePolicy = await flowIO.importCodePolicy(jsonString, useNodesStore().getDefinition)
       if (typeof codePolicy !== 'string') return codePolicy // refused, or cancelled
-      return this.importFlows(jsonString, { ...options, codePolicy })
+      options.beforeImport?.()
+      return this.importFlows(jsonString, { replace: options.replace, codePolicy })
     },
 
     /**
@@ -897,7 +902,7 @@ export const useFlowsStore = defineStore('flows', {
     /**
      * Trigger file picker for import
      */
-    async promptImport(options: { replace?: boolean } = {}): Promise<ImportReport> {
+    async promptImport(options: { replace?: boolean; beforeImport?: () => void } = {}): Promise<ImportReport> {
       return flowIO.pickFlowFile((text) => this.importFlowsWithTrustPrompt(text, options))
     },
   },

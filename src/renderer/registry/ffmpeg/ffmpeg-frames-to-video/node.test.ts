@@ -63,6 +63,14 @@ describe('ffmpeg-frames-to-video (FFmpeg Frames to Video)', () => {
     await expect(sequenceFiles(Array.from({ length: 20 }, (_, i) => new Blob([png(i)])))).rejects.toThrow('too big for FFmpeg here')
   })
 
+  it('refuses a zip by the sizes it states, before unpacking anything', async () => {
+    // A zip bomb's frames are tiny packed and huge unpacked. This one's data is broken too, so
+    // reading it would fail differently: refusing it first is what says nothing was unpacked.
+    const zip = zipSync({ 'a.png': new Uint8Array(200) }, { level: 9 })
+    zip[30 + 'a.png'.length] = 0xff // the first deflate block: a reserved type, invalid
+    await expect(sequenceFiles(new Blob([zip as Uint8Array<ArrayBuffer>]))).rejects.toThrow('too big for FFmpeg here')
+  })
+
   it('runs on a zip with the frame rate and the format of its frames, giving an MP4', async () => {
     const zip = zipOf({ 'a/1.jpg': jpg(1), 'a/2.jpg': jpg(2) })
     await runFrames(spec, [{ inputs: { source: zip }, controls: { fps: 12 } }], 'v1')

@@ -20,6 +20,7 @@ describe('ImportTrustModal', () => {
     expect(w.get('#import-trust-title').text()).toBe('This file can reach your devices or the network')
     expect(w.findAll('.cap-list li').map((li) => li.text())).toEqual(['Access your camera or microphone', 'Connect to a.example'])
     expect(w.findAll('.modal-actions button').map((b) => b.text())).toEqual(['Cancel', 'Open'])
+    expect(w.get('[data-autofocus]').text()).toBe('Cancel') // Enter doesn't open it
     await w.get('button.btn-primary').trigger('click')
     expect(await asked).toBe('trust')
 
@@ -35,6 +36,7 @@ describe('ImportTrustModal', () => {
     await flushPromises()
     expect(w.get('#import-trust-title').text()).toBe('This file contains code')
     expect(w.findAll('.modal-actions button').map((b) => b.text())).toEqual(['Cancel', 'Trust and run', 'Open with code disabled'])
+    expect(w.get('[data-autofocus]').text()).toBe('Open with code disabled')
     await w.get('button.btn-primary').trigger('click')
     expect(await asked).toBe('disable')
   })
