@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Every setting is in the Properties panel again.** Nodes with their own layout showed only
+  the settings on their face, so some could never be set: Physics Body's Mass, Friction, Drag,
+  Spin Drag, Upright, Fast and Push X/Y/Z; Physics World's Gravity X/Z and Floor Y; Schedule's
+  latitude and longitude for sunrise and sunset; the file name and download settings of Record
+  Audio, Record Video, MIDI File Recorder and Audio to MIDI; Note Pattern's Steps, Velocity and
+  Chance; Live2D's size and smoothing; the SFZ file and Pan; CONDUYT Board's Baud Rate and
+  Built-in Pins; GPU Particles' C, D, Speed, Seed and custom kernel; Corner Pin's corners as
+  numbers. A test now fails when a node leaves a setting out.
+
 ## 1.16.0: physics, characters that remember, and gestures over the idle
 
 - **Physics.** Two new 3D nodes put objects under gravity: Physics World makes a world (gravity,

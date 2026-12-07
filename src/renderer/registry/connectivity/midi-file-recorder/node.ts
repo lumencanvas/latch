@@ -139,6 +139,8 @@ const definition: NodeDefinition = {
       { when: { source: 'midi' }, widgets: [{ type: 'select', bind: 'inDevice', label: 'From' }] },
       { widgets: [{ type: 'number', bind: 'bpm', label: 'BPM' }] },
       { widgets: [{ type: 'toggle', bind: 'toAssets', label: 'Add to Assets' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'filename', label: 'File Name' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'toggle', bind: 'autoDownload', label: 'Auto-download' }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],
   },

@@ -373,6 +373,8 @@ const definition: NodeDefinition = {
           { type: 'toggle', bind: 'mirror', label: 'Mirror' },
         ],
       },
+      { surfaces: ['panel'], widgets: [{ type: 'slider', bind: 'smoothing', label: 'Smoothing' }] },
+      { surfaces: ['panel'], inline: true, widgets: [{ type: 'number', bind: 'width', label: 'Width (px)' }, { type: 'number', bind: 'height', label: 'Height (px)' }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],
   },

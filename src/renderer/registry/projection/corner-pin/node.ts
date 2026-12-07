@@ -91,6 +91,10 @@ const definition: NodeDefinition = {
     rows: [
       { widgets: [{ type: 'toggle', bind: 'edit', label: 'Edit on the output' }] },
       { widgets: [{ type: 'button', bind: 'reset', label: 'Reset corners' }] },
+      { surfaces: ['panel'], inline: true, widgets: [{ type: 'number', bind: 'tlX', label: 'Top Left X' }, { type: 'number', bind: 'tlY', label: 'Top Left Y' }] },
+      { surfaces: ['panel'], inline: true, widgets: [{ type: 'number', bind: 'trX', label: 'Top Right X' }, { type: 'number', bind: 'trY', label: 'Top Right Y' }] },
+      { surfaces: ['panel'], inline: true, widgets: [{ type: 'number', bind: 'blX', label: 'Bottom Left X' }, { type: 'number', bind: 'blY', label: 'Bottom Left Y' }] },
+      { surfaces: ['panel'], inline: true, widgets: [{ type: 'number', bind: 'brX', label: 'Bottom Right X' }, { type: 'number', bind: 'brY', label: 'Bottom Right Y' }] },
     ],
   },
   tags: ['projection mapping', 'corner pin', 'keystone', 'perspective', 'warp', 'projector', 'mapping', 'quad warp', 'four corner', 'homography', 'installation', 'vj', 'output'],

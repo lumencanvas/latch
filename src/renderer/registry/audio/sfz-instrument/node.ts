@@ -35,6 +35,8 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'button', bind: 'pickFolder', label: 'Choose folder' }] },
       { widgets: [{ type: 'text', bind: 'url', label: 'URL' }] },
       { widgets: [{ type: 'slider', bind: 'gain', label: 'Level' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'file', label: '.sfz in folder' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'slider', bind: 'pan', label: 'Pan' }] },
       { widgets: [{ type: 'readout', bind: 'error', source: 'output', label: 'Status' }] },
     ],
   },

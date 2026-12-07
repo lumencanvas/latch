@@ -44,6 +44,8 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'slider', bind: 'speed', label: 'Speed' }] },
       { widgets: [{ type: 'toggle', bind: 'floor', label: 'Floor' }] },
       { widgets: [{ type: 'button', bind: 'reset', label: 'Reset' }] },
+      { surfaces: ['panel'], inline: true, widgets: [{ type: 'number', bind: 'gravityX', label: 'Gravity X' }, { type: 'number', bind: 'gravityZ', label: 'Gravity Z' }] },
+      { surfaces: ['panel'], when: { floor: true }, widgets: [{ type: 'number', bind: 'floorY', label: 'Floor Y' }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],
   },

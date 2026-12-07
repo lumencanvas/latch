@@ -127,7 +127,7 @@ export type Surface = 'node' | 'panel'
 
 export type WidgetType =
   // primitives (delegated to <ControlRenderer>)
-  | 'slider' | 'number' | 'toggle' | 'select' | 'text' | 'color'
+  | 'slider' | 'number' | 'toggle' | 'select' | 'text' | 'code' | 'color'
   // tier A — simple 2-way / readout
   | 'knob' | 'asset' | 'connection' | 'readout'
   // tier B — aggregate (one structured value ↔ many flat fields). All dispatched by NodeView.
