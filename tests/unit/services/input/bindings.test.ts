@@ -11,12 +11,14 @@ const toggle = { id: 'on', type: 'toggle', label: 'On' } as ControlDefinition
 const select = { id: 'shape', type: 'select', label: 'Shape', props: { options: ['sine', 'square', { value: 3, label: 'Three' }] } } as ControlDefinition
 
 describe('which controls take a mapping', () => {
-  it('sliders, numbers, toggles and selects; not text, code, device pickers, `_` keys or bindable: false', () => {
+  it('sliders, numbers, toggles and selects; not text, code, device pickers, internal keys or bindable: false', () => {
     expect([slider, bare, toggle, select].every((c) => isBindableControl(c, 'lfo'))).toBe(true)
     expect(isBindableControl({ id: 'label', type: 'text', label: '' }, 'lfo')).toBe(false)
     expect(isBindableControl({ id: 'src', type: 'code', label: '' }, 'lfo')).toBe(false)
     expect(isBindableControl({ id: 'dev', type: 'select', label: '', props: { deviceType: 'midi-input' } }, 'midi-input')).toBe(false)
-    expect(isBindableControl({ id: '_w', type: 'number', label: '' }, 'lfo')).toBe(false)
+    expect(isBindableControl({ id: '_codeDisabled', type: 'toggle', label: '' }, 'lfo')).toBe(false) // an internal key
+    expect(isBindableControl({ id: '_dynamicControls', type: 'number', label: '' }, 'lfo')).toBe(false)
+    expect(isBindableControl({ id: '_x4Yt9', type: 'number', label: '' }, 'subflow')).toBe(true) // a subflow parameter's nanoid
     expect(isBindableControl({ ...slider, bindable: false }, 'lfo')).toBe(false)
   })
 

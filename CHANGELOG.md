@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.18.0: Frames in and out of video, a warning before risky files, and subflow presets
+
+- **Agents can work with subflows** (WebMCP): list them, pack nodes into one, step inside to edit
+  it and back out, and unpack a Subflow node, each one undo step.
+- **Presets and scenes take a Subflow node's parameters.** Save a Subflow node's settings as a
+  preset (kept per subflow, since each has its own parameters), and expose its parameters to the
+  Control Panel to capture them in scenes and morph between them.
+- **A flow file that can use your camera, devices or the network asks before it opens**, even
+  without code: what it can reach (camera or microphone, serial, MIDI, Bluetooth and HID devices,
+  your connections, the hosts it names), then Open or Cancel. Once you've allowed this site
+  something, the browser doesn't ask again, so this is the only warning. And an imported flow never
+  starts by itself: importing while playing stops, and Play runs it.
+- **FFmpeg Extract Frames** pulls still images out of a video: so many per second, from a start
+  time, as a list of image URLs (Array Get → Image Loader shows one) and a zip for Save File.
+  Most Frames 1 makes a thumbnail.
+- **FFmpeg Frames to Video** turns a sequence of images into an MP4: Record Video's PNG sequence
+  zip, Extract Frames' zip, or a list of images, at the Frame Rate you choose.
+
 ## 1.17.0: VR and AR, and every setting in the Properties panel
 
 - **VR and AR.** Render 3D has Enter VR and Enter AR buttons: in a headset's browser (Quest,

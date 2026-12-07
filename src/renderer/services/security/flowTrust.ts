@@ -23,7 +23,7 @@
  * Like `capabilityGrants`, the UI is an INJECTED resolver so this stays dependency-free;
  * the default resolver (no modal mounted, tests) chooses `disable` — secure by default.
  */
-import { formatCapabilityConsent, type CapabilityManifestLike } from './capabilities'
+import { describeCapabilities, formatCapabilityConsent, type CapabilityManifestLike } from './capabilities'
 
 /** Node types whose stored source is executed as JavaScript. */
 export const CODE_NODE_TYPES: Readonly<Record<string, { codeKey: string; what: string }>> = Object.freeze({
@@ -59,6 +59,11 @@ export function safeDynamicControls<T>(nodeType: unknown, list: unknown): T[] {
   })
 }
 
+/** An internal node-data key no control may be (`_codeDisabled`, `nodeType`…). */
+export function isInternalKey(id: string): boolean {
+  return NOT_A_CONTROL.has(id)
+}
+
 export function isCodeNodeType(type: string): boolean {
   return Object.prototype.hasOwnProperty.call(CODE_NODE_TYPES, type)
 }
@@ -85,7 +90,17 @@ export interface FlowTrustSummary {
   capabilities: string[]
   /** Network hosts named in the flow's settings (its own and the nodes' defaults), lowercased. */
   hosts: string[]
+  /**
+   * The capabilities that reach the person or past the page: camera and microphone, the screen,
+   * location, motion sensors, devices, chosen files and the network. A flow with any of these is
+   * asked about even without code (decision 53): once the site holds a permission the browser no
+   * longer asks, so a file someone sent could otherwise turn the camera on as it opens.
+   */
+  reach: string[]
 }
+
+/** Hardware capabilities that reach the person (`requires` keys; see HARDWARE_LABEL). */
+const REACH_HARDWARE = new Set(['camera', 'screenCapture', 'geolocation', 'deviceMotion', 'serial', 'midi', 'bluetooth', 'webHid', 'fileSystemAccess'])
 
 export type ImportTrustDecision = 'trust' | 'disable' | 'cancel'
 
@@ -160,6 +175,7 @@ export function summarizeFlowTrust(
 ): FlowTrustSummary {
   const codeNodes: CodeNodeEntry[] = []
   const caps = new Set<string>()
+  const reach = new Set<string>()
   const hosts = new Set<string>()
   const seenTypes = new Set<string>()
   let builtAddress = false
@@ -200,19 +216,38 @@ export function summarizeFlowTrust(
       seenTypes.add(n.type)
       if (n.type === 'shader') caps.add('Run custom GLSL shaders on your GPU')
       const def = getDef(n.type)
-      if (def) for (const line of formatCapabilityConsent(def)) caps.add(line)
+      if (def) {
+        for (const line of formatCapabilityConsent(def)) caps.add(line)
+        const d = describeCapabilities(def)
+        // Each line as the full list words it, so the two lists read alike.
+        for (const line of formatCapabilityConsent({ connections: def.connections })) reach.add(line)
+        const touching = d.hardware.filter((h) => REACH_HARDWARE.has(h))
+        for (const line of formatCapabilityConsent({ requires: touching as CapabilityManifestLike['requires'] })) reach.add(line)
+      }
     }
   }
   const hostList = [...hosts].sort()
-  if (hostList.length) caps.add(hostsLine(hostList))
-  if (builtAddress) caps.add('Connect to addresses it builds while it runs (wired into a URL or host)')
+  if (hostList.length) {
+    caps.add(hostsLine(hostList))
+    reach.add(hostsLine(hostList))
+  }
+  if (builtAddress) {
+    const line = 'Connect to addresses it builds while it runs (wired into a URL or host)'
+    caps.add(line)
+    reach.add(line)
+  }
   if (savesFiles) caps.add('Save files to your computer')
-  return { codeNodes, capabilities: [...caps], hosts: hostList }
+  return { codeNodes, capabilities: [...caps], hosts: hostList, reach: [...reach] }
 }
 
-/** Whether the summary warrants a prompt (only executable code triggers one). */
+/** Whether the summary warrants the code prompt (executable code). */
 export function needsTrustPrompt(s: FlowTrustSummary): boolean {
   return s.codeNodes.length > 0
+}
+
+/** Whether a file without code still warrants a prompt: it reaches the person or the network. */
+export function needsReachPrompt(s: FlowTrustSummary): boolean {
+  return s.codeNodes.length === 0 && s.reach.length > 0
 }
 
 let resolver: (summary: FlowTrustSummary) => Promise<ImportTrustDecision> = async () => 'disable'

@@ -9,10 +9,11 @@ import { nanoid } from 'nanoid'
 import { hostsSubflow } from '@/engine/expandGraph'
 import * as fileFormat from '@/services/fileFormat'
 import { flowStateToDoc, docToFlowState, unimportable, type GetDef } from '@/services/flowDoc'
-import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType, needsTrustPrompt, requestImportTrust, summarizeFlowTrust } from '@/services/security/flowTrust'
+import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType, needsReachPrompt, needsTrustPrompt, requestImportTrust, summarizeFlowTrust } from '@/services/security/flowTrust'
 import type { FlowState } from '@/stores/flows'
 import { downloadText, fileSlug } from '@/utils/download'
 import { freshNodeIds, renewNodeIds } from '@/utils/renewNodeIds'
+import { renameSubflowPresetKeys } from '@/utils/presets'
 import { leaveOutDocSecrets, listDocSecrets, type DocSecret } from '@/utils/secretControls'
 
 /** Structured result of an import (back-compat superset of the old shape). */
@@ -250,6 +251,7 @@ export function importFlowsInto(
             const id = hostsSubflow(n.data?.nodeType) ? newId.get(n.data?.subflowId as string) : undefined
             if (id) n.data = { ...n.data, subflowId: id }
           }
+          renameSubflowPresetKeys(flow.presets, newId)
         }
       }
     }
@@ -336,6 +338,10 @@ export async function importCodePolicy(jsonString: string, getDef: GetDef): Prom
     const decision = await requestImportTrust(summary)
     if (decision === 'cancel') return { success: false, message: 'Import cancelled', count: 0 }
     codePolicy = decision
+  } else if (needsReachPrompt(summary)) {
+    // No code, but it can use the camera, devices or the network: open or cancel (decision 53).
+    // With no prompt to show (tests, a failed modal) it opens, as files without code always did.
+    if ((await requestImportTrust(summary)) === 'cancel') return { success: false, message: 'Import cancelled', count: 0 }
   }
   return codePolicy
 }

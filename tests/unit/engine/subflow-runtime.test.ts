@@ -285,6 +285,7 @@ describe('instance-qualified ids (SUBFLOW_RUNTIME §3)', () => {
       'engine/executors/mqtt.ts', 'engine/executors/clasp/video.ts', 'services/ai/AIInference.ts', 'services/ai/modelInventory.ts', 'services/assets/AssetStorage.ts',
       'utils/renewNodeIds.ts', // splits a Watch entry's `instance/inner` path into its node ids, on purpose
       'registry/characters/live2d/files.ts', // paths of the files in a Live2D model's folder
+      'registry/ffmpeg/ffmpeg-frames-to-video/node.ts', // paths of the images in a zip of frames
     ])
     const hits: string[] = []
     const walk = (dir: string) => {

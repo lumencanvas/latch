@@ -5,6 +5,7 @@ import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import {
   summarizeFlowTrust,
   needsTrustPrompt,
+  needsReachPrompt,
   requestImportTrust,
   setImportTrustResolver,
   resetImportTrustResolver,
@@ -13,6 +14,7 @@ import {
 } from '@/services/security/flowTrust'
 import { functionExecutor, expressionExecutor, CODE_DISABLED_MESSAGE } from '@/engine/executors/code'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
+import type { TrustDefLike as TrustDefLikeT } from '@/services/security/flowTrust'
 
 function def(id: string, extra: Partial<NodeDefinition> = {}): NodeDefinition {
   return {
@@ -63,6 +65,30 @@ describe('flowTrust — summary', () => {
     expect(s.capabilities).toContain('Use your MQTT connections')
     expect(s.capabilities).toContain('Run custom GLSL shaders on your GPU')
     expect(needsTrustPrompt(s)).toBe(false)
+  })
+
+  it('picks out what reaches the person or the network: camera, devices, connections, hosts, built addresses', () => {
+    const defs: Record<string, TrustDefLikeT> = {
+      cam: { requires: ['camera'] },
+      gpu: { requires: ['webgpu', 'wakeLock', 'mediaRecorder', 'webXr'] },
+      ai: { models: [{ task: 'depth-estimation' }] },
+      deck: { requires: ['webHid', 'serial'] },
+      mqtt: { connections: [{ protocol: 'mqtt' }] },
+      http: { inputs: [{ id: 'url' }] },
+    }
+    const reach = (nodes: Array<{ id: string; type: string; controls?: Record<string, unknown> }>, edges: Array<{ to: string }> = []) =>
+      summarizeFlowTrust([{ flow: { nodes, edges } }], (t) => defs[t]).reach
+    // Shaders, the GPU, models, the wake lock, recording, a headset and saving files don't reach out.
+    expect(reach([{ id: 'g', type: 'gpu' }, { id: 'a', type: 'ai' }, { id: 's', type: 'shader' }, { id: 'f', type: 'file-save' }])).toEqual([])
+    expect(reach([{ id: 'c', type: 'cam' }])).toEqual(['Access your camera or microphone'])
+    expect(reach([{ id: 'd', type: 'deck' }])).toEqual(['Access HID devices (such as a Stream Deck)', 'Access serial (USB) devices'])
+    expect(reach([{ id: 'm', type: 'mqtt' }])).toEqual(['Use your MQTT connections'])
+    expect(reach([{ id: 'x', type: 'other', controls: { url: 'https://a.example' } }])).toEqual(['Connect to a.example'])
+    expect(reach([{ id: 'h', type: 'http' }], [{ to: 'h:url' }])).toEqual(['Connect to addresses it builds while it runs (wired into a URL or host)'])
+    const s = summarizeFlowTrust([{ flow: { nodes: [{ id: 'c', type: 'cam' }] } }], (t) => defs[t])
+    expect([needsTrustPrompt(s), needsReachPrompt(s)]).toEqual([false, true])
+    const withCode = summarizeFlowTrust([{ flow: { nodes: [{ id: 'c', type: 'cam' }, { id: 'f', type: 'function', controls: { code: 'return 1' } }] } }], (t) => defs[t])
+    expect([needsTrustPrompt(withCode), needsReachPrompt(withCode)]).toEqual([true, false]) // the code prompt lists it
   })
 
   it('names the hosts a flow connects to: URLs anywhere, host settings, and unsaved defaults', () => {
@@ -175,6 +201,20 @@ describe('flowsStore import trust prompt', () => {
     expect(nodeData(store, 'f')[CODE_DISABLED_KEY]).toBeUndefined()
   })
 
+  it('asks before opening a file without code that reaches the camera; Cancel imports nothing', async () => {
+    useNodesStore().register(def('webcam-x', { requires: ['camera'] } as Partial<NodeDefinition>))
+    const store = useFlowsStore()
+    let seen: FlowTrustSummary | null = null
+    setImportTrustResolver(async (s) => { seen = s; return 'cancel' })
+    const cancelled = await store.importFlowsWithTrustPrompt(flowFile([{ id: 'w', type: 'webcam-x' }]))
+    expect([cancelled.success, cancelled.message, store.flows.length]).toEqual([false, 'Import cancelled', 0])
+    expect(seen!.reach).toEqual(['Access your camera or microphone'])
+    setImportTrustResolver(async () => 'trust')
+    expect((await store.importFlowsWithTrustPrompt(flowFile([{ id: 'w', type: 'webcam-x' }]))).success).toBe(true)
+    resetImportTrustResolver() // no prompt to show: it opens, as before
+    expect((await store.importFlowsWithTrustPrompt(flowFile([{ id: 'w2', type: 'webcam-x' }]))).success).toBe(true)
+  })
+
   it('does not prompt for a code-free file', async () => {
     let asked = false
     setImportTrustResolver(async () => { asked = true; return 'cancel' })
@@ -185,13 +225,14 @@ describe('flowsStore import trust prompt', () => {
   })
 
   it('a node cannot smuggle a different nodeType (or label/definition) in via controls', async () => {
-    let asked = false
-    setImportTrustResolver(async () => { asked = true; return 'trust' })
+    let seen: FlowTrustSummary | null = null
+    setImportTrustResolver(async (s) => { seen = s; return 'trust' })
     const store = useFlowsStore()
     await store.importFlowsWithTrustPrompt(flowFile([
       { id: 'x', type: 'constant', controls: { nodeType: 'function', code: EVIL, definition: { id: 'evil' }, label: 'L' } },
     ]))
-    expect(asked).toBe(false) // nothing executable is declared…
+    // Nothing executable is declared (it's asked about only for the host its text names)…
+    expect([seen!.codeNodes, seen!.reach]).toEqual([[], ['Connect to evil.example']])
     const d = nodeData(store, 'x')
     expect(d.nodeType).toBe('constant') // …and the declared type is the one that runs
     expect(d.definition).toBeUndefined()

@@ -1,5 +1,7 @@
 import { useFlowsStore, type ImportReport } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
+import { useRuntimeStore } from '@/stores/runtime'
+import { getExecutionEngine } from '@/engine/ExecutionEngine'
 import { useControlPanelStore } from '@/stores/controlPanel'
 import { usePersistence } from '@/composables/usePersistence'
 import * as fileFormat from '@/services/fileFormat'
@@ -26,8 +28,21 @@ export function useFlowLibrary() {
   const controlPanel = useControlPanelStore()
   const { saveFlow, saveChangedFlows, deleteFlow: deleteFromDb } = usePersistence()
 
+  /**
+   * An imported flow never starts by itself (decision 53): the import can switch the active flow,
+   * and switching while playing runs the new one at once, camera, devices and all. So playback
+   * stops before anything is imported, and Play runs it.
+   */
+  let stoppedForImport = false
+  function stopForImport(): void {
+    stoppedForImport = useRuntimeStore().status !== 'stopped'
+    if (stoppedForImport) getExecutionEngine().stop()
+  }
+
   /** After an import: persist, switch to the first new flow, report the outcome. */
   async function finishImport(result: ImportReport): Promise<void> {
+    const stopped = stoppedForImport
+    stoppedForImport = false
     if (result.success) {
       // Imported flows live only in the store until written (autosave covers just the active flow);
       // the import marks them dirty, so this writes them (and nothing this tab hasn't changed).
@@ -35,14 +50,14 @@ export function useFlowLibrary() {
       const first = result.flowIds?.[0]
       if (first) flows.setActiveFlow(first)
       const hadIssues = !!(result.unknownNodes || result.droppedEdges || result.warnings?.length)
-      ui.notify(result.message, hadIssues ? 'warning' : 'success')
+      ui.notify(stopped ? `${result.message}. Stopped: press Play to run it` : result.message, hadIssues ? 'warning' : 'success')
     } else if (result.message !== 'Import cancelled' && result.message !== 'No file selected') {
       ui.notify(result.message, 'error', 0)
     }
   }
 
   async function importFile(): Promise<void> {
-    await finishImport(await flows.promptImport({ replace: false }))
+    await finishImport(await flows.promptImport({ replace: false, beforeImport: stopForImport }))
   }
 
   /** Open pasted flow JSON as new flow tab(s). Returns false (and does nothing) if it isn't flow JSON. */
@@ -52,9 +67,11 @@ export function useFlowLibrary() {
    */
   async function importText(text: string, options: { untrusted?: boolean } = {}): Promise<boolean> {
     if (!looksLikeFlowText(text)) return false
+    // An agent's import was asked for already (its tool asks the person before every call).
+    if (options.untrusted) stopForImport()
     const result = options.untrusted
       ? flows.importFlows(text.trim(), { replace: false, codePolicy: 'disable' })
-      : await flows.importFlowsWithTrustPrompt(text.trim(), { replace: false })
+      : await flows.importFlowsWithTrustPrompt(text.trim(), { replace: false, beforeImport: stopForImport })
     await finishImport(result)
     return result.success
   }

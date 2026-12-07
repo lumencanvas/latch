@@ -16,7 +16,7 @@ import HttpTemplateEditor from '@/components/connections/HttpTemplateEditor.vue'
 import AssetPickerControl from '@/components/controls/AssetPickerControl.vue'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import NodePresetsMenu from '@/components/presets/NodePresetsMenu.vue'
-import { isPresettable } from '@/utils/presets'
+import { usePresetsStore } from '@/stores/presets'
 import PairDeviceButton from '@/registry/connectivity/PairDeviceButton.vue'
 import NodeView from '@/components/controls/NodeView.vue'
 import type { HttpConnectionConfig, HttpEndpointTemplate } from '@/services/connections/types'
@@ -32,6 +32,7 @@ const flowsStore = useFlowsStore()
 const graphEdits = useGraphEdits()
 const nodesStore = useNodesStore()
 const runtimeStore = useRuntimeStore()
+const presetsStore = usePresetsStore()
 const { recordParamEdit, withHistory } = useFlowHistory()
 
 // Panel tab state
@@ -687,7 +688,7 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
 
           <!-- Presets (2.3): this node type's saved control values in this flow -->
           <div
-            v-if="inspectedNode && nodeDefinition && nodeDefinition.controls.some((c) => isPresettable(c, nodeDefinition?.id))"
+            v-if="inspectedNode && nodeDefinition && presetsStore.canPreset(inspectedNode.id)"
             class="presets-section"
           >
             <div class="section-header">

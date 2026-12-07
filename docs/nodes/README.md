@@ -41,10 +41,10 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Messaging](./messaging.md) | 2 | Internal message passing between nodes via named channels in LATCH. |
 | [Characters](./characters.md) | 11 | Characters nodes in LATCH. |
 | [CONDUYT](./conduyt.md) | 12 | Microcontrollers (Arduino, ESP32, Pico and others) running CONDUYT firmware, over USB: a Board node holds the connection and one node per thing the board can do drives pins, servos, NeoPixels, an OLED, sensors and steppers. |
-| [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
+| [FFmpeg](./ffmpeg.md) | 5 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 | [Projection Mapping](./projection.md) | 3 | Projection Mapping nodes in LATCH. |
 
-**Total: 404 nodes in 23 categories.**
+**Total: 406 nodes in 23 categories.**
 
 ## Node Categories
 
@@ -556,6 +556,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Node | Description |
 |------|-------------|
 | [FFmpeg Convert](./ffmpeg.md#ffmpeg-convert) | Converts video and audio: WebM to MP4, any video to GIF, or the sound out as MP3 or WAV. |
+| [FFmpeg Extract Frames](./ffmpeg.md#ffmpeg-extract-frames) | Pulls still frames out of a video: a list of images, and a zip of them. |
+| [FFmpeg Frames to Video](./ffmpeg.md#ffmpeg-frames-to-video) | Turns a sequence of images into an MP4: Record Video's PNG sequence, or a list of frames. |
 | [FFmpeg Probe](./ffmpeg.md#ffmpeg-probe) | Tells you what a video or sound file is: length, size, frame rate and codecs. |
 | [FFmpeg Trim](./ffmpeg.md#ffmpeg-trim) | Cuts a video or sound file down to a start and end time. |
 

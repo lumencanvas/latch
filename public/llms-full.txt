@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 404 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 406 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1167,7 +1167,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Messaging** (`messaging`): `receive`, `send`
 - **Characters** (`characters`): `avatar`, `avatar-face`, `avatar-motion`, `avatar-pose`, `avatar-presence`, `character-chat`, `lip-sync`, `live2d`, `look-at`, `reach`, `speech-actions`
 - **CONDUYT** (`conduyt`): `conduyt-analog-in`, `conduyt-board`, `conduyt-datastream`, `conduyt-dht`, `conduyt-digital-in`, `conduyt-digital-out`, `conduyt-encoder`, `conduyt-neopixel`, `conduyt-oled`, `conduyt-pwm-out`, `conduyt-servo`, `conduyt-stepper`
-- **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-probe`, `ffmpeg-trim`
+- **FFmpeg** (`ffmpeg`): `ffmpeg-convert`, `ffmpeg-extract-frames`, `ffmpeg-frames-to-video`, `ffmpeg-probe`, `ffmpeg-trim`
 - **Projection Mapping** (`projection`): `corner-pin`, `edge-blend`, `mesh-warp`
 
 ## Debug nodes (`debug`)
@@ -10327,6 +10327,58 @@ Converts a video or sound file with FFmpeg, right in the browser or desktop app:
   - Record Video's Last take into Source and File into Save File gives you an MP4 of your piece.
   - Width 480 and Frame rate 12 make a GIF small enough to share.
   - MP3 pulls the soundtrack out of a video.
+
+### `ffmpeg-extract-frames` (FFmpeg Extract Frames)
+
+Takes still images out of a video with FFmpeg: Frames per Second of them, from Start, up to Most Frames. Frames is a list of image URLs in order (Array Get picks one for Image Loader); File is a zip of them all, for Save File. One frame per second of a minute-long clip is 60 images; a thumbnail is Most Frames 1.
+
+- Inputs:
+  - `source` any: A file (Open File, Record Video's Last take) or a URL
+  - `run` trigger: Run now (with Auto on it also runs when Source changes)
+- Outputs:
+  - `frames` array: One image URL per frame, in order: Array Get → Image Loader shows one
+  - `count` number
+  - `file` data: A zip of the frames, for Save File
+  - `url` string: The zip of the frames
+  - `progress` number: 0–1
+  - `busy` boolean
+  - `done` trigger
+  - `status` string
+  - `error` string
+- Controls:
+  - `fps` (number; default `1`; 0.01 to 60): How many frames to take for each second of video
+  - `start` (number; default `0`; 0 to …)
+  - `max` (number; default `100`; 1 to 1000): Stops after this many (up to 1000)
+  - `width` (number; default `0`; 0 to 3840): 0 keeps the size
+  - `format` (select; default `png`; one of `png` (PNG), `jpg` (JPEG)): PNG is lossless; JPEG is far smaller
+  - `auto` (toggle; default `true`)
+- Tips:
+  - Most Frames 1 and Start where you like makes a thumbnail.
+  - An LFO or Counter into Array Get's index flips through the frames: a stop-motion loop.
+  - Frames to Video puts a list of frames back together.
+
+### `ffmpeg-frames-to-video` (FFmpeg Frames to Video)
+
+Puts a sequence of still images together into an MP4 (H.264) with FFmpeg. Frames takes a zip of PNG or JPEG images, such as the one Record Video makes in PNG sequence mode, in file-name order; or a list of images (URLs or files) in list order. Frame Rate sets how fast they play: 30 for smooth motion, 12 or less for stop motion. All frames should be the same size and format.
+
+- Inputs:
+  - `source` any: A zip of PNG or JPEG images (Record Video's PNG sequence, Extract Frames' File), or a list of images
+  - `run` trigger: Run now (with Auto on it also runs when Frames changes)
+- Outputs:
+  - `file` data: The result (a Blob): into Save File, or another FFmpeg node
+  - `url` string: The result for Video Player, Audio Player or image nodes
+  - `progress` number: 0–1
+  - `busy` boolean
+  - `done` trigger
+  - `status` string
+  - `error` string
+- Controls:
+  - `fps` (number; default `30`; 1 to 120): Frames shown per second
+  - `auto` (toggle; default `true`)
+- Tips:
+  - Record Video set to PNG sequence records every frame losslessly, even when the computer can't keep up in real time; this makes it a video afterwards.
+  - Extract Frames, then Frames to Video at a lower Frame Rate, makes a slowed-down, choppy version of a clip.
+  - Convert turns the MP4 into a GIF.
 
 ### `ffmpeg-probe` (FFmpeg Probe)
 

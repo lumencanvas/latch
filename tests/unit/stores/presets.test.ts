@@ -69,6 +69,43 @@ describe('presets store', () => {
     expect(findScene(0)?.id).toBe(a.id)
   })
 
+  it('a Subflow node’s parameters: presets per subflow, and in scenes and morphs', () => {
+    useNodesStore().register({ ...def, id: 'subflow', controls: [{ id: 'subflowId', type: 'select', label: 'Subflow', default: '', props: { optionsFrom: 'subflows' } }] } as unknown as NodeDefinition)
+    // Parameter ids are nanoids, which can start with `_`.
+    const params = [{ id: '_a1', type: 'slider', label: 'Size', default: 1, props: { min: 0, max: 10 } }]
+    const one = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: 'S1', _dynamicControls: params, _a1: 3 })!.id
+    const other = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: 'S2', _dynamicControls: params, _a1: 7 })!.id
+    const sub = (id: string) => flows.activeFlow!.nodes.find((n) => n.id === id)!.data as Record<string, unknown>
+
+    expect([presets.canPreset(one), presets.presetKeyOf(one), presets.presetKeyOf(other)]).toEqual([true, 'subflow:S1', 'subflow:S2'])
+    expect(presets.savePreset(one, 'Big')).toBe(true)
+    expect(presets.presetsFor('subflow:S1')).toEqual([{ name: 'Big', values: { _a1: 3 } }])
+    expect(presets.presetsFor('subflow:S2')).toEqual([]) // another subflow, other parameters
+    flows.updateNodeData(one, { _a1: 9 })
+    expect(presets.recallPreset(one, 'Big')).toBe(true)
+    expect(sub(one)._a1).toBe(3)
+    expect(presets.recallPreset(other, 'Big')).toBe(false)
+
+    useControlPanelStore().exposeControl(one, '_a1', 'Size')
+    const a = presets.saveScene('A')!
+    flows.updateNodeData(one, { _a1: 5 })
+    const b = presets.saveScene('B')!
+    expect([a.values[one], b.values[one]]).toEqual([{ _a1: 3 }, { _a1: 5 }])
+    presets.morph(a.id, b.id, 0.5)
+    expect(getOverrides(one)?.get('_a1')).toBe(4)
+    presets.releaseMorph()
+    expect(presets.recallScene(a.id)).toBe(true)
+    expect(sub(one)._a1).toBe(3)
+    // An imported scene can still only set real parameters, never an internal key.
+    writeSceneValues({ [one]: { _a1: 6, _codeDisabled: false, _dynamicControls: [], subflowId: 'S2' } })
+    // Nor can a preset or scene switch which subflow runs (its wires would go).
+    useControlPanelStore().exposeControl(one, 'subflowId', 'Subflow')
+    expect(presets.saveScene('C')!.values[one]).toEqual({ _a1: 6 })
+    const bare = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: 'S3' })!.id
+    expect(presets.canPreset(bare)).toBe(false) // only the subflow choice: nothing to keep
+    expect([sub(one)._a1, sub(one).subflowId, (sub(one)._dynamicControls as unknown[]).length]).toEqual([6, 'S1', 1])
+  })
+
   it('round-trips presets and scenes through a .latch file, and drops malformed ones', () => {
     useControlPanelStore().exposeControl(nodeId, 'gain', 'Gain')
     presets.savePreset(nodeId, 'Loud')
@@ -88,6 +125,27 @@ describe('presets store', () => {
     expect([bad.presets, bad.scenes]).toEqual([undefined, undefined])
     const plain = flows.createFlow('Plain')
     expect('presets' in JSON.parse(flows.exportFlow(plain.id)).flow).toBe(false)
+  })
+
+  it('a Subflow node’s presets follow its subflow when an import gives the subflow a new id', () => {
+    useNodesStore().register({ ...def, id: 'subflow', controls: [{ id: 'subflowId', type: 'select', label: 'Subflow', default: '', props: { optionsFrom: 'subflows' } }] } as unknown as NodeDefinition)
+    const main = flows.activeFlow!
+    const sub = flows.createSubflow('Scale')
+    flows.setActiveFlow(main.id)
+    const params = [{ id: 'size', type: 'number', label: 'Size', default: 1 }]
+    const node = flows.addNode('subflow', { x: 0, y: 0 }, { subflowId: sub.id, _dynamicControls: params, size: 3 })!.id
+    presets.savePreset(node, 'Big')
+    expect(Object.keys(main.presets!)).toEqual([`subflow:${sub.id}`])
+
+    // The same file opened again here: its subflow's id is taken, so the copy gets a new one.
+    const report = flows.importFlows(flows.exportFlow(main.id))
+    const copy = flows.getFlowById(report.flowIds![0])!
+    const copied = copy.nodes.find((n) => n.data?.nodeType === 'subflow')!
+    expect(copied.data.subflowId).not.toBe(sub.id)
+    flows.setActiveFlow(copy.id)
+    expect(presets.presetsFor(presets.presetKeyOf(copied.id)!).map((p) => p.name)).toEqual(['Big'])
+    expect(Object.keys(copy.presets!)).toEqual([`subflow:${copied.data.subflowId}`])
+    expect(Object.keys(main.presets!)).toEqual([`subflow:${sub.id}`]) // the original keeps its own
   })
 
   it('never writes code from a scene (an imported file could carry it)', () => {

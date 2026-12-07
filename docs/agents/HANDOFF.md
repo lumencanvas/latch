@@ -6,6 +6,65 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-07, evening: the open decisions, made (local `post-1.17.0`)
+
+On "whatever you think is best. make the decisions". Decisions 53–55 in `ROADMAP_2026-12.md` §6.
+- **59e336fe Import prompt for files without code** that can reach the camera, devices or the
+  network: what they can reach, then Open or Cancel. An import while playing stops first.
+- **b3f30b74 + a4988c06 Subflow presets and scenes.** Presets and scenes read every control a node
+  has, so a Subflow node's parameters count; its presets are kept per subflow. Which subflow
+  it runs is never saved in a preset or scene, since switching it would drop wires. That was
+  found by checking in Chrome.
+- **bacc011c Subflow agent tools:** list, group, enter, leave, unpack.
+- **Left as they are:** DMX In (no hardware), Analog In's `A0`, `isSessionSupported` on load, and no raw
+  FFmpeg command node.
+- Checked in Chrome on :5191: the presets section on a Subflow node (save, recall), and the reach
+  prompt (Cancel imports nothing). No console errors; scratch flows deleted.
+- Gates: tsc 0, lint clean, 551 files / 5,566 tests. Every fix mutation-checked.
+
+**Cold review:** 2 medium and 4 low findings, all fixed in fd687035 (`AUDIT_2026-12-07_post-1.17.0.md`).
+Then released as 1.18.0.
+
+---
+
+## 2026-12-07, later: the last FFmpeg nodes (local `post-1.17.0`)
+
+On "continue", after listing what's left. Picked as the only self-contained item needing no decision.
+- **18d80754 FFmpeg Extract Frames and Frames to Video** (parity 4.8; extract audio is Convert's
+  MP3/WAV).
+  - `runJob` reads back every output matching a pattern, and takes arguments computed from its
+    input files.
+  - A list source with the same items doesn't re-run.
+  - Real ffmpeg.wasm in Chrome: 12 PNGs → 2 s H.264 at an even size → 6 frames back out.
+  - 406 nodes.
+- The parity plan's tracking rows (5.x, 7.7) corrected.
+- Gates: tsc 0, lint clean, 550 files / 5,558 tests.
+
+**Not built, deliberately:** a raw FFmpeg command node (ffmpeg.wasm can't reach the network or the
+disk, so the risk is a hung tab, but the plan never asked for it).
+
+**Still open:**
+- **Needs his decision first:** the import reach prompt; subflow presets and agent tools; DMX In.
+- **Hardware checks:** as in the entry below.
+
+---
+
+## 2026-12-07: 1.17.0 shipped
+
+On "release". Everything on `post-1.16.0` went out as **1.17.0** rather than 1.16.1, because it
+adds a node (XR Input) and a feature (VR and AR).
+- PR #27: CI green, including all four Electron builds. Squash-merged as **7610d85a** and tagged
+  **v1.17.0**. The Release run passed with 9 assets.
+- latch.design serves 404 nodes.
+- Gates at the release commit: tsc 0, lint clean, 548 files / 5,547 tests, `vite build` OK.
+
+**Still the maintainer's:** checks on real hardware: a headset (Quest browser, Vision Pro Safari,
+AR on a phone) and a Stream Deck. Also whether `isSessionSupported` starts an OpenXR runtime on
+Windows, and which board's numbering Analog In's new default should assume. The roadmap has no
+open item that can go ahead without one of these.
+
+---
+
 ## 2026-12-06, later: post-1.16.0 audited and fixed; a VR example (local `post-1.16.0`)
 
 On the maintainer's "audit, update handoff, then continue". Still on local `post-1.16.0`

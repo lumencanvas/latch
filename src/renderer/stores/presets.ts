@@ -10,8 +10,28 @@ import { useFlowsStore } from './flows'
 import { useNodesStore } from './nodes'
 import { useControlPanelStore } from './controlPanel'
 import { clearOverride, getOverrides, setOverride } from '@/engine/overrides'
-import { captureScene, morphScenes, presetPatch, presetValues, safeSceneRow, type NodePreset, type Scene } from '@/utils/presets'
+import { captureScene, isPresettable, morphScenes, presetKey, presetPatch, presetValues, safeSceneRow, type NodePreset, type Scene } from '@/utils/presets'
 import { connectScenes } from '@/services/scenes'
+import { effectiveControls } from '@/utils/effectiveControls'
+import { hostsSubflow } from '@/engine/expandGraph'
+import type { NodeDefinition } from './nodes'
+
+/**
+ * A node's definition with every control it has (its own too: a Subflow node's parameters, a
+ * Shader's uniforms), and the key its presets are kept under: the type, or for a node running a
+ * subflow the type and that subflow, since each subflow has its own parameters.
+ */
+function presetTarget(data: Record<string, unknown> | undefined): { def: NodeDefinition; key: string } | undefined {
+  const type = data?.nodeType
+  const def = typeof type === 'string' ? useNodesStore().getDefinition(type) : undefined
+  if (!def || !data) return undefined
+  const hosts = hostsSubflow(type)
+  const sub = hosts && typeof data.subflowId === 'string' && data.subflowId ? data.subflowId : undefined
+  // Which subflow runs is what the node is, not a setting: switching it changes its ports and drops
+  // their wires, so no preset or scene holds it.
+  const controls = effectiveControls(def, data).filter((c) => !(hosts && c.id === 'subflowId'))
+  return { def: { ...def, controls }, key: presetKey(def.id, sub) }
+}
 
 /** Overrides the panel's morph has set, so release can commit and clear exactly those. */
 const morphKeys = new Map<string, Set<string>>()
@@ -29,8 +49,22 @@ export const usePresetsStore = defineStore('presets', {
 
     // ── Node presets ───────────────────────────────────────────────────────────
 
-    presetsFor(nodeType: string): NodePreset[] {
-      return useFlowsStore().activeFlow?.presets?.[nodeType] ?? []
+    /** The presets kept under `key` (`presetKeyOf`). */
+    presetsFor(key: string): NodePreset[] {
+      return useFlowsStore().activeFlow?.presets?.[key] ?? []
+    },
+
+    /** Where node `nodeId`'s presets are kept: its type, or its type and subflow. */
+    presetKeyOf(nodeId: string): string | undefined {
+      const node = useFlowsStore().activeFlow?.nodes.find((n) => n.id === nodeId)
+      return presetTarget(node?.data as Record<string, unknown> | undefined)?.key
+    },
+
+    /** Whether node `nodeId` has any control a preset can hold. */
+    canPreset(nodeId: string): boolean {
+      const node = useFlowsStore().activeFlow?.nodes.find((n) => n.id === nodeId)
+      const t = presetTarget(node?.data as Record<string, unknown> | undefined)
+      return !!t && t.def.controls.some((c) => isPresettable(c, t.def.id))
     },
 
     /** Save node `nodeId`'s current values as a preset named `name` (replacing one of that name). */
@@ -38,13 +72,12 @@ export const usePresetsStore = defineStore('presets', {
       const flows = useFlowsStore()
       const flow = flows.activeFlow
       const node = flow?.nodes.find((n) => n.id === nodeId)
-      const type = node?.data?.nodeType as string | undefined
-      const def = type ? useNodesStore().getDefinition(type) : undefined
+      const t = presetTarget(node?.data as Record<string, unknown> | undefined)
       const clean = name.trim()
-      if (!flow || !node || !def || !clean) return false
-      const list = (flow.presets ??= {})[def.id] ?? []
-      const preset = { name: clean, values: presetValues(def, node.data as Record<string, unknown>) }
-      flow.presets[def.id] = [...list.filter((p) => p.name !== clean), preset]
+      if (!flow || !node || !t || !clean) return false
+      const list = (flow.presets ??= {})[t.key] ?? []
+      const preset = { name: clean, values: presetValues(t.def, node.data as Record<string, unknown>) }
+      flow.presets[t.key] = [...list.filter((p) => p.name !== clean), preset]
       flow.dirty = true
       return true
     },
@@ -52,17 +85,16 @@ export const usePresetsStore = defineStore('presets', {
     recallPreset(nodeId: string, name: string): boolean {
       const flows = useFlowsStore()
       const node = flows.activeFlow?.nodes.find((n) => n.id === nodeId)
-      const type = node?.data?.nodeType as string | undefined
-      const def = type ? useNodesStore().getDefinition(type) : undefined
-      const preset = type ? this.presetsFor(type).find((p) => p.name === name) : undefined
-      if (!node || !def || !preset) return false
-      flows.updateNodeData(nodeId, presetPatch(def, preset))
+      const t = presetTarget(node?.data as Record<string, unknown> | undefined)
+      const preset = t ? this.presetsFor(t.key).find((p) => p.name === name) : undefined
+      if (!node || !t || !preset) return false
+      flows.updateNodeData(nodeId, presetPatch(t.def, preset))
       return true
     },
 
-    renamePreset(nodeType: string, from: string, to: string): boolean {
+    renamePreset(key: string, from: string, to: string): boolean {
       const flow = useFlowsStore().activeFlow
-      const list = flow?.presets?.[nodeType]
+      const list = flow?.presets?.[key]
       const clean = to.trim()
       if (!flow || !list || !clean || list.some((p) => p.name === clean)) return false
       const p = list.find((x) => x.name === from)
@@ -72,13 +104,13 @@ export const usePresetsStore = defineStore('presets', {
       return true
     },
 
-    deletePreset(nodeType: string, name: string): void {
+    deletePreset(key: string, name: string): void {
       const flow = useFlowsStore().activeFlow
-      const list = flow?.presets?.[nodeType]
+      const list = flow?.presets?.[key]
       if (!flow || !list) return
       const next = list.filter((p) => p.name !== name)
-      if (next.length) flow.presets![nodeType] = next
-      else delete flow.presets![nodeType]
+      if (next.length) flow.presets![key] = next
+      else delete flow.presets![key]
       flow.dirty = true
     },
 
@@ -93,15 +125,14 @@ export const usePresetsStore = defineStore('presets', {
       const flow = useFlowsStore().activeFlow
       const clean = name.trim()
       if (!flow || !clean) return null
-      const nodes = useNodesStore()
       const byId = new Map(flow.nodes.map((n) => [n.id, n]))
       const exposed = useControlPanelStore().exposedIn(flow.id).filter((e) => byId.has(e.nodeId))
       const values = captureScene(exposed, (nodeId, controlId) => {
         const data = byId.get(nodeId)?.data as Record<string, unknown> | undefined
-        const def = data ? nodes.getDefinition(data.nodeType as string) : undefined
-        const control = def?.controls.find((c) => c.id === controlId)
-        if (!data || !def || !control) return undefined
-        return { value: data[controlId] ?? control.default, control, nodeType: def.id }
+        const t = presetTarget(data)
+        const control = t?.def.controls.find((c) => c.id === controlId)
+        if (!data || !t || !control) return undefined
+        return { value: data[controlId] ?? control.default, control, nodeType: t.def.id }
       })
       const existing = flow.scenes?.find((s) => s.name === clean)
       const scene: Scene = { id: existing?.id ?? nanoid(8), name: clean, values }
@@ -139,11 +170,10 @@ export const usePresetsStore = defineStore('presets', {
     /** Scene values limited to controls a scene may set, by each node's definition. */
     safeValues(values: Scene['values']): Scene['values'] {
       const flow = useFlowsStore().activeFlow
-      const nodes = useNodesStore()
       const out: Scene['values'] = {}
       for (const [nodeId, row] of Object.entries(values)) {
         const node = flow?.nodes.find((n) => n.id === nodeId)
-        const safe = safeSceneRow(node ? nodes.getDefinition(node.data?.nodeType as string) : undefined, row)
+        const safe = safeSceneRow(presetTarget(node?.data as Record<string, unknown> | undefined)?.def, row)
         if (Object.keys(safe).length) out[nodeId] = safe
       }
       return out
@@ -152,11 +182,9 @@ export const usePresetsStore = defineStore('presets', {
     /** Write scene values to the nodes' saved controls (presettable controls only). */
     writeValues(values: Scene['values']): void {
       const flows = useFlowsStore()
-      const nodes = useNodesStore()
       for (const [nodeId, row] of Object.entries(values)) {
         const node = flows.activeFlow?.nodes.find((n) => n.id === nodeId)
-        const def = node ? nodes.getDefinition(node.data?.nodeType as string) : undefined
-        const patch = safeSceneRow(def, row)
+        const patch = safeSceneRow(presetTarget(node?.data as Record<string, unknown> | undefined)?.def, row)
         if (Object.keys(patch).length) flows.updateNodeData(nodeId, patch)
       }
     },
@@ -166,11 +194,10 @@ export const usePresetsStore = defineStore('presets', {
       const a = this.scenes().find((s) => s.id === aId)
       const b = this.scenes().find((s) => s.id === bId)
       if (!a || !b) return
-      const nodes = useNodesStore()
       const flow = useFlowsStore().activeFlow
       for (const [nodeId, row] of Object.entries(morphScenes(a, b, t))) {
         const node = flow?.nodes.find((n) => n.id === nodeId)
-        const safe = safeSceneRow(node ? nodes.getDefinition(node.data?.nodeType as string) : undefined, row)
+        const safe = safeSceneRow(presetTarget(node?.data as Record<string, unknown> | undefined)?.def, row)
         for (const [controlId, value] of Object.entries(safe)) {
           setOverride(nodeId, controlId, value)
           let keys = morphKeys.get(nodeId)

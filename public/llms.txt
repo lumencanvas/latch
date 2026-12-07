@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 404 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 406 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -482,6 +482,8 @@ the full reference.
 ### FFmpeg
 
 - `ffmpeg-convert`: Converts video and audio: WebM to MP4, any video to GIF, or the sound out as MP3 or WAV.
+- `ffmpeg-extract-frames`: Pulls still frames out of a video: a list of images, and a zip of them.
+- `ffmpeg-frames-to-video`: Turns a sequence of images into an MP4: Record Video's PNG sequence, or a list of frames.
 - `ffmpeg-probe`: Tells you what a video or sound file is: length, size, frame rate and codecs.
 - `ffmpeg-trim`: Cuts a video or sound file down to a start and end time.
 

@@ -161,8 +161,10 @@ export async function toBytes(src: MediaSource): Promise<Uint8Array> {
 }
 
 export interface JobResult {
-  /** The output file, or null for jobs that only read (probe). */
+  /** The output file, or null for jobs that only read (probe) or write several files. */
   data: Uint8Array | null
+  /** Every output file matching a pattern, in name order (jobs that write several, e.g. frames). */
+  files?: Array<{ name: string; data: Uint8Array }>
   /** FFmpeg's log lines for this job. */
   log: string[]
   exitCode: number
@@ -177,9 +179,14 @@ export interface Job {
 /**
  * Run one FFmpeg job (queued behind any running one): read the inputs (only when its turn comes,
  * so queued jobs don't hold copies of their files), write them, run `args`, read `output` (when
- * given), delete everything.
+ * given: one file's name, or a pattern for every file the job wrote that matches it), delete
+ * everything.
  */
-export function runJob(inputs: () => Promise<Array<{ name: string; data: Uint8Array }>>, args: string[], output: string | null, progress?: (p: number) => void): Job {
+export function runJob(
+  inputs: () => Promise<Array<{ name: string; data: Uint8Array }>>,
+  /** FFmpeg's arguments, or a function of the input files when they decide (a sequence's format). */
+  args: string[] | ((files: Array<{ name: string; data: Uint8Array }>) => string[]),
+  output: string | RegExp | null, progress?: (p: number) => void): Job {
   let cancelled = false
   let running = false
   const result = queue.then(async () => {
@@ -199,12 +206,23 @@ export function runJob(inputs: () => Promise<Array<{ name: string; data: Uint8Ar
       }
       let exitCode: number
       try {
-        exitCode = await ff.exec(args)
+        exitCode = await ff.exec(typeof args === 'function' ? args(files) : args)
       } catch (e) {
         resetEngine() // it crashed (out of memory, an abort): start clean next time
         throw cancelled ? new Error('cancelled') : e
       }
       let data: Uint8Array | null = null
+      if (output instanceof RegExp) {
+        const names = (await ff.listDir('/'))
+          .filter((n) => !n.isDir && output.test(n.name))
+          .map((n) => n.name)
+          .sort()
+        written.push(...names)
+        const files: Array<{ name: string; data: Uint8Array }> = []
+        for (const name of names) files.push({ name, data: (await ff.readFile(name)) as Uint8Array })
+        if (files.length === 0) throw new Error(lastError(log) || `FFmpeg made no output (exit ${exitCode})`)
+        return { data, files, log: log.slice(), exitCode }
+      }
       if (output) {
         try {
           data = (await ff.readFile(output)) as Uint8Array

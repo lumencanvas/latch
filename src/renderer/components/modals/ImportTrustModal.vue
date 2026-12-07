@@ -11,13 +11,16 @@ import {
 
 /**
  * Import trust prompt — shown before a flow FILE carrying executable code
- * (Function / Expression nodes) is imported. Registers itself as the
- * flowTrust resolver on mount; the safe choice ("open with code disabled") is
- * focused by default, Escape cancels the import.
+ * (Function / Expression nodes) is imported, and in a shorter form (open or cancel) before a file
+ * without code that can reach the camera, devices or the network (decision 53). Registers itself as the
+ * flowTrust resolver on mount; the safe choice is focused by default ("open with code disabled",
+ * or Cancel for a file without code), Escape cancels the import.
  */
 /** `play`: shown by the standalone player before a shared flow with code starts (decision 8′b). */
 const props = withDefaults(defineProps<{ mode?: 'import' | 'play' }>(), { mode: 'import' })
 const playing = computed(() => props.mode === 'play')
+/** A file without code that can still reach the camera, devices or the network (decision 53). */
+const reachOnly = computed(() => summary.value !== null && summary.value.codeNodes.length === 0)
 
 const summary = ref<FlowTrustSummary | null>(null)
 let pending: ((d: ImportTrustDecision) => void) | null = null
@@ -78,11 +81,43 @@ onUnmounted(() => {
             id="import-trust-title"
             class="modal-title"
           >
-            {{ playing ? 'This flow contains code' : 'This file contains code' }}
+            <template v-if="reachOnly">
+              This file can reach your devices or the network
+            </template>
+            <template v-else>
+              {{ playing ? 'This flow contains code' : 'This file contains code' }}
+            </template>
           </h2>
         </div>
 
-        <div class="modal-body">
+        <div
+          v-if="reachOnly"
+          class="modal-body"
+        >
+          <p
+            id="import-trust-desc"
+            class="lead"
+          >
+            When it runs, this flow can:
+          </p>
+          <ul class="cap-list">
+            <li
+              v-for="c in summary.reach"
+              :key="c"
+            >
+              {{ c }}
+            </li>
+          </ul>
+          <p class="hint">
+            Your browser may not ask again for what you have already allowed this site, so open
+            files only from people you trust. It doesn't start until you press Play.
+          </p>
+        </div>
+
+        <div
+          v-else
+          class="modal-body"
+        >
           <p
             id="import-trust-desc"
             class="lead"
@@ -141,7 +176,28 @@ onUnmounted(() => {
           </p>
         </div>
 
-        <div class="modal-actions">
+        <div
+          v-if="reachOnly"
+          class="modal-actions"
+        >
+          <button
+            class="btn btn-ghost"
+            data-autofocus
+            @click="decide('cancel')"
+          >
+            Cancel
+          </button>
+          <button
+            class="btn btn-primary"
+            @click="decide('trust')"
+          >
+            Open
+          </button>
+        </div>
+        <div
+          v-else
+          class="modal-actions"
+        >
           <button
             class="btn btn-ghost"
             @click="decide('cancel')"

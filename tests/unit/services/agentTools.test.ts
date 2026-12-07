@@ -376,3 +376,64 @@ describe('WebMCP phase 4: what agents changed shows, and undo has room', () => {
     expect(history.maxHistorySize).toBe(20)
   })
 })
+
+describe('subflow tools', () => {
+  it('packs nodes into a subflow, lists it, edits inside it, steps out and unpacks it', async () => {
+    const built = json(await call('latch_build_graph', {
+      nodes: [{ ref: 'lfo', type: 'lfo' }, { ref: 'map', type: 'map-range' }, { ref: 'mon', type: 'monitor' }],
+      edges: [{ from: 'lfo:value', to: 'map:value' }, { from: 'map:result', to: 'mon:value' }],
+    })) as { nodeIds: Record<string, string> }
+    const flows = useFlowsStore()
+    const main = flows.activeFlow!
+
+    const g = await call('latch_group_into_subflow', { nodeIds: [built.nodeIds.map], name: ' Scale ' })
+    expect(g.isError).toBeFalsy()
+    const made = json(g) as { subflowId: string; nodeId: string; inputs: Array<{ type: string }>; outputs: unknown[] }
+    expect([made.inputs.length, made.outputs.length]).toEqual([1, 1])
+    expect(main.nodes.map((n) => n.data?.nodeType).sort()).toEqual(['lfo', 'monitor', 'subflow'])
+    expect(useHistoryStore().undoStacks.get(main.id)).toHaveLength(2) // the build, then the grouping
+
+    const listed = json(await call('latch_list_subflows')) as { subflows: Array<Record<string, unknown>>; insideSubflow: boolean }
+    expect(listed.subflows).toHaveLength(1)
+    expect(listed.subflows[0]).toMatchObject({ id: made.subflowId, name: 'Scale', usedInOpenFlow: 1 })
+    expect(listed.insideSubflow).toBe(false)
+
+    // Step in by the node, add a node inside with the ordinary tools, read where we are, step out.
+    const inside = json(await call('latch_enter_subflow', { nodeId: made.nodeId })) as { flowId: string; insideSubflow: boolean; path: string[] }
+    expect(inside).toMatchObject({ flowId: made.subflowId, insideSubflow: true, path: ['Agent test'] })
+    expect((await call('latch_add_node', { type: 'monitor' })).isError).toBeFalsy()
+    expect(flows.getFlowById(made.subflowId)!.nodes.some((n) => n.data?.nodeType === 'monitor')).toBe(true)
+    expect((json(await call('latch_get_flow')) as { flow: Record<string, unknown> }).flow.insideSubflow).toBe(true)
+    expect((await call('latch_enter_subflow', { subflowId: made.subflowId })).isError).toBe(true) // already inside
+    // A subflow inside it: one level up is the outer subflow, two is the flow.
+    const innerMap = flows.getFlowById(made.subflowId)!.nodes.find((n) => n.data?.nodeType === 'map-range')!.id
+    const nested = json(await call('latch_group_into_subflow', { nodeIds: [innerMap], name: 'Inner' })) as { nodeId: string }
+    expect(json(await call('latch_enter_subflow', { nodeId: nested.nodeId }))).toMatchObject({ insideSubflow: true, path: ['Agent test', 'Scale'] })
+    expect(json(await call('latch_leave_subflow'))).toMatchObject({ flowId: made.subflowId, insideSubflow: true })
+    expect(json(await call('latch_leave_subflow'))).toMatchObject({ flowId: main.id, insideSubflow: false })
+    expect((await call('latch_leave_subflow')).isError).toBe(true)
+    await call('latch_enter_subflow', { subflowId: made.subflowId })
+    await call('latch_enter_subflow', { nodeId: nested.nodeId })
+    expect(json(await call('latch_leave_subflow', { levels: 2 }))).toMatchObject({ flowId: main.id })
+
+    // Each subflow counts its own Subflow nodes.
+    const wave = json(await call('latch_group_into_subflow', { nodeIds: [built.nodeIds.lfo], name: 'Wave' })) as { subflowId: string }
+    const counts = (json(await call('latch_list_subflows')) as { subflows: Array<{ id: string; usedInOpenFlow: number }> }).subflows
+    expect(Object.fromEntries(counts.map((c) => [c.id, c.usedInOpenFlow]))).toMatchObject({ [made.subflowId]: 1, [wave.subflowId]: 1 })
+
+    const u = await call('latch_unpack_subflow', { nodeId: made.nodeId })
+    expect(u.isError).toBeFalsy()
+    expect(main.nodes.map((n) => n.data?.nodeType).sort()).toEqual(['monitor', 'monitor', 'subflow', 'subflow']) // Wave, and Inner unpacked from Scale
+    expect(flows.getFlowById(made.subflowId)).toBeTruthy() // the subflow stays
+  })
+
+  it('refuses nodes that are not Subflow nodes, unknown subflows and empty groups', async () => {
+    const lfo = (json(await call('latch_add_node', { type: 'lfo' })) as { nodeId: string }).nodeId
+    expect(text(await call('latch_enter_subflow', { nodeId: lfo }))).toMatch(/isn't a Subflow node/)
+    expect(text(await call('latch_enter_subflow', { subflowId: 'nope' }))).toMatch(/No subflow "nope"/)
+    expect(text(await call('latch_enter_subflow', {}))).toMatch(/Give subflowId or nodeId/)
+    expect(text(await call('latch_unpack_subflow', { nodeId: lfo }))).toMatch(/isn't a Subflow node/)
+    expect((await call('latch_group_into_subflow', { nodeIds: ['missing'], name: 'X' })).isError).toBe(true)
+    expect(useFlowsStore().subflows).toHaveLength(0)
+  })
+})
