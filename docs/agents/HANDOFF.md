@@ -22,7 +22,8 @@ On "whatever you think is best. make the decisions". Decisions 53–55 in `ROADM
   prompt (Cancel imports nothing). No console errors; scratch flows deleted.
 - Gates: tsc 0, lint clean, 551 files / 5,566 tests. Every fix mutation-checked.
 
-**Next:** a cold review of 7610d85a..HEAD, its fixes, then 1.18.0.
+**Cold review:** 2 medium and 4 low findings, all fixed in fd687035 (`AUDIT_2026-12-07_post-1.17.0.md`).
+Then released as 1.18.0.
 
 ---
 
