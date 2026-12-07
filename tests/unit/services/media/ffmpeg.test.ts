@@ -2,6 +2,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 
 // A stand-in FFmpeg whose load finishes when the test says so.
 const made: Array<{ terminated: boolean; execs: number }> = []
+/** The fake FFmpeg's file system, and what it deleted. */
+const fs = new Map<string, Uint8Array>()
+const deleted: string[] = []
+const execArgs: string[][] = []
 const loads: Array<() => void> = []
 vi.mock('@ffmpeg/ffmpeg', () => ({
   FFmpeg: class {
@@ -10,10 +14,11 @@ vi.mock('@ffmpeg/ffmpeg', () => ({
     on() {}
     load() { return new Promise<void>((resolve) => loads.push(resolve)) }
     terminate() { this.state.terminated = true }
-    async exec() { this.state.execs++; return 0 }
-    async writeFile() {}
-    async readFile() { return new Uint8Array() }
-    async deleteFile() {}
+    async exec(args: string[]) { this.state.execs++; execArgs.push(args); return 0 }
+    async writeFile(name: string, data: Uint8Array) { fs.set(name, data) }
+    async readFile(name: string) { return fs.get(name) ?? new Uint8Array() }
+    async deleteFile(name: string) { deleted.push(name); fs.delete(name) }
+    async listDir() { return [{ name: '.', isDir: true }, { name: 'tmp', isDir: true }, ...[...fs.keys()].map((name) => ({ name, isDir: false }))] }
   },
 }))
 
@@ -56,5 +61,32 @@ describe('ffmpeg service', () => {
     expect(made[1]).toEqual({ terminated: false, execs: 1 })
     expect(made).toHaveLength(2)
     expect(engineStatus().state).toBe('ready') // a dropped load is not an error
+  })
+
+  it('reads every output matching a pattern in name order, and deletes them', async () => {
+    __setCoreFetchForTest(async () => 'blob:core')
+    useEngine('node-1')
+    // The FFmpeg from the test before is loaded; the job "writes" three frames out of order.
+    const job = runJob(async () => {
+      fs.set('f00002.png', new Uint8Array([2]))
+      fs.set('f00001.png', new Uint8Array([1]))
+      fs.set('f00010.png', new Uint8Array([10]))
+      fs.set('notes.txt', new Uint8Array([0]))
+      return [{ name: 'in.mp4', data: new Uint8Array([9]) }]
+    }, ['-i', 'in.mp4', 'f%05d.png'], /^f\d{5}\.png$/)
+    const r = await job.result
+    expect(r.files?.map((f) => [f.name, f.data[0]])).toEqual([['f00001.png', 1], ['f00002.png', 2], ['f00010.png', 10]])
+    expect(r.data).toBe(null)
+    expect([...fs.keys()]).toEqual(['notes.txt'])
+    expect(deleted).toEqual(expect.arrayContaining(['in.mp4', 'f00001.png', 'f00002.png', 'f00010.png']))
+
+    // Arguments from the inputs, when they decide (a sequence's format).
+    const fromFiles = runJob(async () => [{ name: 'f000001.jpg', data: new Uint8Array([1]) }], (files) => ['-i', files[0].name], null)
+    await fromFiles.result
+    expect(execArgs.at(-1)).toEqual(['-i', 'f000001.jpg'])
+
+    fs.clear()
+    const none = runJob(async () => [], ['-i', 'x'], /^f\d{5}\.png$/)
+    await expect(none.result).rejects.toThrow('FFmpeg made no output')
   })
 })

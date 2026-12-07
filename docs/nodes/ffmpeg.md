@@ -63,6 +63,114 @@ Converts a video or sound file with FFmpeg, right in the browser or desktop app:
 
 ---
 
+## FFmpeg Extract Frames
+
+Pulls still frames out of a video: a list of images, and a zip of them.
+
+### Info
+
+Takes still images out of a video with FFmpeg: Frames per Second of them, from Start, up to Most Frames. Frames is a list of image URLs in order (Array Get picks one for Image Loader); File is a zip of them all, for Save File. One frame per second of a minute-long clip is 60 images; a thumbnail is Most Frames 1.
+
+**Tips:**
+- Most Frames 1 and Start where you like makes a thumbnail.
+- An LFO or Counter into Array Get's index flips through the frames: a stop-motion loop.
+- Frames to Video puts a list of frames back together.
+
+**Works well with:** [Array Get](./data.md#array-get), [Image Loader](./visual.md#image-loader), [Save File](./outputs.md#save-file), [FFmpeg Frames to Video](#ffmpeg-frames-to-video), [Record Video](./outputs.md#record-video)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `ffmpeg-extract-frames` |
+| **Icon** | `images` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | ffmpeg, frames, extract, stills, thumbnail, images, png, jpeg, video, contact sheet |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `any` | Source: A file (Open File, Record Video's Last take) or a URL |
+| `run` | `trigger` | Run: Run now (with Auto on it also runs when Source changes) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `frames` | `array` | Frames: One image URL per frame, in order: Array Get → Image Loader shows one |
+| `count` | `number` | Count |
+| `file` | `data` | File: A zip of the frames, for Save File |
+| `url` | `string` | URL: The zip of the frames |
+| `progress` | `number` | Progress: 0–1 |
+| `busy` | `boolean` | Working |
+| `done` | `trigger` | Done |
+| `status` | `string` | Status |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `fps` | `number` | `1` | 0.01 – 60, step 0.1 | Frames per Second: How many frames to take for each second of video |
+| `start` | `number` | `0` | 0 – …, step 0.1 | Start (s) |
+| `max` | `number` | `100` | 1 – 1000, step 1 | Most Frames: Stops after this many (up to 1000) |
+| `width` | `number` | `0` | 0 – 3840, step 2 | Width (px): 0 keeps the size |
+| `format` | `select` | `png` | `png`, `jpg` | Format: PNG is lossless; JPEG is far smaller |
+| `auto` | `toggle` | `true` |  | Run When Source Changes |
+
+---
+
+## FFmpeg Frames to Video
+
+Turns a sequence of images into an MP4: Record Video's PNG sequence, or a list of frames.
+
+### Info
+
+Puts a sequence of still images together into an MP4 (H.264) with FFmpeg. Frames takes a zip of PNG or JPEG images, such as the one Record Video makes in PNG sequence mode, in file-name order; or a list of images (URLs or files) in list order. Frame Rate sets how fast they play: 30 for smooth motion, 12 or less for stop motion. All frames should be the same size and format.
+
+**Tips:**
+- Record Video set to PNG sequence records every frame losslessly, even when the computer can't keep up in real time; this makes it a video afterwards.
+- Extract Frames, then Frames to Video at a lower Frame Rate, makes a slowed-down, choppy version of a clip.
+- Convert turns the MP4 into a GIF.
+
+**Works well with:** [Record Video](./outputs.md#record-video), [FFmpeg Extract Frames](#ffmpeg-extract-frames), [FFmpeg Convert](#ffmpeg-convert), [Save File](./outputs.md#save-file), [Video Player](./visual.md#video-player)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `ffmpeg-frames-to-video` |
+| **Icon** | `clapperboard` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | ffmpeg, frames, image sequence, png sequence, stop motion, timelapse, mp4, video, encode |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `source` | `any` | Frames: A zip of PNG or JPEG images (Record Video's PNG sequence, Extract Frames' File), or a list of images |
+| `run` | `trigger` | Run: Run now (with Auto on it also runs when Frames changes) |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `file` | `data` | File: The result (a Blob): into Save File, or another FFmpeg node |
+| `url` | `string` | URL: The result for Video Player, Audio Player or image nodes |
+| `progress` | `number` | Progress: 0–1 |
+| `busy` | `boolean` | Working |
+| `done` | `trigger` | Done |
+| `status` | `string` | Status |
+| `error` | `string` | Error |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `fps` | `number` | `30` | 1 – 120, step 1 | Frame Rate: Frames shown per second |
+| `auto` | `toggle` | `true` |  | Run When Source Changes |
+
+---
+
 ## FFmpeg Probe
 
 Tells you what a video or sound file is: length, size, frame rate and codecs.

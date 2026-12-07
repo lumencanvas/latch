@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **FFmpeg Extract Frames** pulls still images out of a video: so many per second, from a start
+  time, as a list of image URLs (Array Get → Image Loader shows one) and a zip for Save File.
+  Most Frames 1 makes a thumbnail.
+- **FFmpeg Frames to Video** turns a sequence of images into an MP4: Record Video's PNG sequence
+  zip, Extract Frames' zip, or a list of images, at the Frame Rate you choose.
+
 ## 1.17.0: VR and AR, and every setting in the Properties panel
 
 - **VR and AR.** Render 3D has Enter VR and Enter AR buttons: in a headset's browser (Quest,
