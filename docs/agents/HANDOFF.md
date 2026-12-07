@@ -6,6 +6,30 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-06, later: post-1.16.0 audited and fixed; a VR example (local `post-1.16.0`)
+
+On the maintainer's "audit, update handoff, then continue". Still on local `post-1.16.0`
+(`wt-116`), not pushed.
+
+- **Audit** (`AUDIT_2026-12-06_post-1.16.0.md`): one cold reviewer on `17e32186..5715a55c`.
+  No high findings; two medium, both WebXR: Vision Pro's look-and-pinch pointer overwrote the
+  hand (Select never fired), and each XR frame ran a full uncapped engine frame before submitting
+  (a busy flow dropped headset frames). Seven low, among them a failed first session leaving 3D
+  blank until reload (three's pixel ratio null) and the code box rebuilding GPU Particles' kernel
+  on every key. **All fixed in d36c7138**, each with a test that fails without it; the finer
+  parts were mutation-checked.
+- **Knock Them Over (VR)**, an example: your right hand is a ball that knocks a tower off a table.
+  Examples gained a "VR headset" requirement.
+- Housekeeping: CLAUDE.md's node count (404); stale memory notes corrected.
+- Gates at d36c7138: tsc 0, lint clean, 548 files / 5,546 tests.
+
+**Open for the maintainer:**
+- ship 1.16.1 (the panel fix) or 1.17.0 (that and WebXR);
+- a headset check (Quest browser, Vision Pro Safari, AR on a phone);
+- whether `isSessionSupported` on load starts an OpenXR runtime on Windows (see the audit).
+
+---
+
 ## 2026-12-06, after the release: the panel gap and 5.12 WebXR (local `post-1.16.0`)
 
 Continuing after the 1.16.0 release; on local `post-1.16.0` (worktree `wt-116`), not pushed.

@@ -74,5 +74,11 @@ and pinch on/off; leaving by the button's action, by the session ending and by S
 errors. IWER notes: in Chrome it needs `installRuntime({ forceInstall: true })` (Chrome has its own
 `navigator.xr`), and while presenting it lays a full-page DIV over the page that eats clicks.
 
+**After the review (d36c7138):** the engine frame is posted as a task after each XR frame and
+capped at 60, not run inside it, so a busy flow never drops headset frames. Vision Pro's
+`transient-pointer` (look and pinch) is the pinch, not a controller. Plain `local` space puts
+your eyes at the camera. The canvas size and three's idle rAF loop are tidied after a session
+ends (`AUDIT_2026-12-06_post-1.16.0.md`).
+
 **Still his:** a real headset (Quest browser; Safari on Vision Pro for VR and hands), and AR on a
 phone or passthrough headset.

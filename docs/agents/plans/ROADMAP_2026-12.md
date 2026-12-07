@@ -19,6 +19,10 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-06, later):** post-1.16.0 cold-reviewed; the two medium and seven low
+> findings are fixed (d36c7138, `AUDIT_2026-12-06_post-1.16.0.md`), plus a VR example. It waits
+> on his word: 1.16.1 or 1.17.0.
+>
 > **Status (2026-12-06, late night):** 1.16.0 shipped (17e32186, tag v1.16.0). On local
 > `post-1.16.0`: every setting of a custom-layout node back in the Properties panel (13 nodes,
 > 6afbd1f7; a 1.16.1 candidate) and **5.12 WebXR** built (ff5fa517), verified with IWER; a real
