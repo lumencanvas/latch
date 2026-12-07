@@ -58,6 +58,7 @@ Conventions:
 - Control values are set by control id. Numbers are snapped to the control's step and clamped to its range (the result says when). Selects take one of the listed option values.
 - A custom Shader's \`uniform float u_name;\` lines become input ports as soon as its code is set (in latch_build_graph too), so you can wire them in the same step. Shaders use Shadertoy-style mainImage(out vec4 fragColor, in vec2 fragCoord) with iTime, iResolution and iChannel0-3.
 - Other ports a node creates at runtime appear in latch_get_node once it has run.
+- Subflows pack nodes into one reusable Subflow node: latch_group_into_subflow makes one, latch_enter_subflow steps inside so the other tools edit it (subflow-input and subflow-output nodes are its ports), latch_leave_subflow steps out.
 - Wire types must be compatible; the matrix below lists, for each output type, which input types accept it ("any" inputs accept everything).
 - Code nodes (Function, Expression) are always created disabled: the person must click "Enable code" on the node. Device pairing (Bluetooth, serial) and camera or microphone permission also need the person.
 - Audio only starts after the person has clicked somewhere on the page: if latch_get_runtime_state says audioSuspended, ask them to click Play or the page once.
@@ -233,7 +234,7 @@ export const readTools: AgentTool<never>[] = [
       const getDef = useNodesStore().getDefinition
       const metrics = useRuntimeStore().nodeMetrics
       return {
-        flow: { id: flow.id, name: flow.name },
+        flow: { id: flow.id, name: flow.name, ...(flow.isSubflow ? { insideSubflow: true, note: 'This is a subflow, opened for editing; latch_leave_subflow steps back out.' } : {}) },
         nodeCount: flow.nodes.length,
         edgeCount: flow.edges.length,
         nodes: flow.nodes.map((n) => {

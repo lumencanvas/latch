@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Agents can work with subflows** (WebMCP): list them, pack nodes into one, step inside to edit
+  it and back out, and unpack a Subflow node, each one undo step.
 - **Presets and scenes take a Subflow node's parameters.** Save a Subflow node's settings as a
   preset (kept per subflow, since each has its own parameters), and expose its parameters to the
   Control Panel to capture them in scenes and morph between them.

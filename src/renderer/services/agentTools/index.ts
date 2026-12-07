@@ -4,6 +4,7 @@ import { AgentToolRegistry } from './registry'
 import { readTools } from './tools/read'
 import { editTools } from './tools/edit'
 import { flowTools } from './tools/flows'
+import { subflowTools } from './tools/subflows'
 import { registerWebMCP } from './adapters/webmcp'
 import { nudgeRelayWidget, startRelayWidget, stopRelayWidget } from './adapters/relay'
 import type { ToolEnv } from './types'
@@ -18,7 +19,7 @@ let registry: AgentToolRegistry | null = null
 export function getAgentToolRegistry(): AgentToolRegistry {
   if (!registry) {
     registry = new AgentToolRegistry()
-    registry.register(...readTools, ...editTools, ...flowTools)
+    registry.register(...readTools, ...editTools, ...flowTools, ...subflowTools)
   }
   return registry
 }

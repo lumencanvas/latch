@@ -94,7 +94,8 @@ polyfill (`@w3c/webmcp-polyfill`) only when agent access is turned on.
 Read: `latch_get_guide`, `latch_get_app_info`, `latch_search_node_types`, `latch_list_categories`,
 `latch_get_node_type`, `latch_suggest_nodes_for_port`, `latch_list_snippets`, `latch_get_flow`,
 `latch_get_node`, `latch_list_flows`, `latch_get_runtime_state`, `latch_read_node_outputs`,
-`latch_validate_flow`, `latch_export_flow`, `latch_select_nodes`, `latch_list_models`.
+`latch_validate_flow`, `latch_export_flow`, `latch_select_nodes`, `latch_list_models`,
+`latch_list_subflows`.
 
 Asks first: `latch_capture_output`, `latch_list_connections`, `latch_set_transport`,
 `latch_import_flow`.
@@ -102,7 +103,12 @@ Asks first: `latch_capture_output`, `latch_list_connections`, `latch_set_transpo
 Edit: `latch_add_node`, `latch_build_graph`, `latch_insert_snippet`, `latch_remove_nodes`,
 `latch_move_nodes`, `latch_auto_arrange`, `latch_connect`, `latch_disconnect`,
 `latch_set_controls`, `latch_rename_node`, `latch_undo`, `latch_redo`, `latch_create_flow`,
-`latch_open_flow`, `latch_rename_flow`, `latch_duplicate_flow`, `latch_close_flow`.
+`latch_open_flow`, `latch_rename_flow`, `latch_duplicate_flow`, `latch_close_flow`,
+`latch_group_into_subflow`, `latch_enter_subflow`, `latch_leave_subflow`, `latch_unpack_subflow`.
+
+Subflows: an agent packs nodes into one, steps inside to edit it with the ordinary tools (as
+Ctrl+E does; `latch_get_flow` says when it is inside one), and steps back out. A Subflow node's
+parameters are ordinary controls to `latch_set_controls`.
 
 The code lives in `src/renderer/services/agentTools/`, and the design in
 `docs/agents/plans/WEBMCP_PLAN.md`.
