@@ -21,7 +21,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Category | Nodes | Description |
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
-| [Inputs](./inputs.md) | 20 | User-interactive input controls for creating values in LATCH flows. |
+| [Inputs](./inputs.md) | 21 | User-interactive input controls for creating values in LATCH flows. |
 | [Outputs](./outputs.md) | 7 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 24 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
@@ -44,7 +44,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [FFmpeg](./ffmpeg.md) | 3 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 | [Projection Mapping](./projection.md) | 3 | Projection Mapping nodes in LATCH. |
 
-**Total: 403 nodes in 23 categories.**
+**Total: 404 nodes in 23 categories.**
 
 ## Node Categories
 
@@ -81,6 +81,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Trigger](./inputs.md#trigger) | Manual trigger button with various output types |
 | [Visual Gamepad](./inputs.md#visual-gamepad) | A controller you can see and play — visualizes an incoming ControllerState and outputs your touches |
 | [Webcam](./inputs.md#webcam) | Capture video from camera |
+| [XR Input](./inputs.md#xr-input) | Your head, controllers and hands in VR or AR: positions in the scene, triggers, thumbsticks and pinches |
 | [XY Pad](./inputs.md#xy-pad) | 2D position controller with X/Y outputs |
 
 ### [Outputs](./outputs.md)

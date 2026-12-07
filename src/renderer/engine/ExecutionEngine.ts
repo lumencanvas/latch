@@ -626,6 +626,11 @@ export class ExecutionEngine {
     return this.driver.tick(now)
   }
 
+  /** Run one frame now, from an XR session's loop (it replaces the page's while presenting). */
+  drive(now: number = performance.now()): Promise<void> {
+    return this.driver.drive(now)
+  }
+
   /** Test seam: replace the hidden-page clock. */
   setHiddenTickerFactory(factory: TickerFactory): void {
     this.driver.setHiddenTickerFactory(factory)

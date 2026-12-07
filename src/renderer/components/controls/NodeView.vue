@@ -41,7 +41,7 @@ const emit = defineEmits<{
 const runtimeStore = useRuntimeStore()
 
 /** Primitive widget types delegate to <ControlRenderer>; the rest dispatch below. */
-const PRIMITIVES = new Set(['slider', 'number', 'toggle', 'select', 'text', 'color', 'gradient', 'curve'])
+const PRIMITIVES = new Set(['slider', 'number', 'toggle', 'select', 'text', 'code', 'color', 'gradient', 'curve'])
 
 // ── button: runs a node action (E5) inside the click, so permission prompts, pickers, fullscreen
 // and windows get the user gesture they require. Works while the flow is stopped.

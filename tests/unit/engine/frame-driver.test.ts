@@ -152,6 +152,34 @@ describe('frame driver', () => {
     expect(frames).toBe(3)
   })
 
+  it('drive() runs a frame visible or hidden, never overlapping, and not while stopped', async () => {
+    engine.start()
+    await engine.drive(1000) // visible: a headset stops the page's rAF without hiding it
+    expect(frames).toBe(1)
+    hide(true)
+    await engine.drive(1020)
+    expect(frames).toBe(2)
+    let release: () => void = () => {}
+    engine.registerExecutor('count', () => {
+      frames++
+      return new Promise((r) => (release = () => r(new Map())))
+    })
+    const slow = engine.drive(1040)
+    await engine.drive(1060) // the frame before is still running
+    release()
+    await slow
+    expect(frames).toBe(3)
+    engine.stop()
+    await engine.drive(2000)
+    expect(frames).toBe(3)
+  })
+
+  it('drive() keeps to 60 frames a second when uncapped: a headset calls it at 90 or 120 Hz', async () => {
+    engine.start()
+    for (let i = 0; i < 12; i++) await engine.drive(1000 + i * (1000 / 120)) // 0.1 s at 120 Hz
+    expect(frames).toBe(6)
+  })
+
   it('stop and pause end hidden driving; holds survive for the next run', () => {
     engine.keepAwake('window')
     engine.start()

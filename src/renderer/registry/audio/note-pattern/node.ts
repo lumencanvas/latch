@@ -52,6 +52,8 @@ const definition: NodeDefinition = {
   ui: {
     rows: [
       { widgets: [{ type: 'text', bind: 'pattern', label: 'Pattern' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'steps', label: 'Steps per Cycle' }] },
+      { surfaces: ['panel'], inline: true, widgets: [{ type: 'number', bind: 'velocity', label: 'Velocity' }, { type: 'number', bind: 'chance', label: 'Chance for ?' }] },
       { widgets: [{ type: 'readout', bind: 'error', source: 'output', label: 'Error' }] },
     ],
   },

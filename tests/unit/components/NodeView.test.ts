@@ -53,6 +53,19 @@ describe('NodeView (Tier A interpreter)', () => {
     expect(w.emitted('update')?.at(-1)).toEqual(['amount', 4])
   })
 
+  it('edits a code control in a monospace text box, committing when it loses focus', async () => {
+    const d = def({ rows: [{ widgets: [{ type: 'code', bind: 'src' }] }] })
+    d.controls.push({ id: 'src', type: 'code', label: 'Kernel', default: '' })
+    const w = mount(NodeView, { props: { nodeId: 'n1', definition: d, values: { src: 'p = p;' }, surface: 'panel' } })
+    const box = w.get('textarea')
+    expect([(box.element as HTMLTextAreaElement).value, box.classes()]).toEqual(['p = p;', expect.arrayContaining(['control-code-text'])])
+    ;(box.element as HTMLTextAreaElement).value = 'p = p + v;'
+    await box.trigger('input') // typing: half-written code isn't rebuilt on each key
+    expect(w.emitted('update')).toBeUndefined()
+    await box.trigger('change')
+    expect(w.emitted('update')).toEqual([['src', 'p = p + v;']])
+  })
+
   it('dispatches a knob widget and maps its update to update(controlId, value)', async () => {
     const w = mountView({ rows: [{ widgets: [{ type: 'knob', bind: 'gain' }] }] }, { gain: 5 })
     const knob = w.findComponent(RotaryKnob)

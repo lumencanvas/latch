@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.17.0: VR and AR, and every setting in the Properties panel
+
+- **VR and AR.** Render 3D has Enter VR and Enter AR buttons: in a headset's browser (Quest,
+  Vision Pro) you step into the scene, standing below the camera and facing where it looks; in AR
+  the room shows through. The headset draws at its own rate with your head's latest position, so a
+  busy flow slows how things move but never how the view follows your head. The new **XR Input**
+  node gives your head, each controller (position, rotation, trigger, squeeze, thumbstick, A/B)
+  and each hand (21 joints in Hand Tracking's order, and a pinch; on Vision Pro, look and pinch)
+  in the scene's coordinates. The **Knock Them Over (VR)** example makes your right hand a ball
+  that knocks a tower of blocks off a table. While you're in VR the flow runs at up to 60 frames a
+  second, after each of the headset's frames, so a busy flow can't make the headset drop frames.
+- **Stream Deck presses made while stopped no longer fire on Play.** They were kept and all
+  arrived on the first frame.
+- **Every setting is in the Properties panel again.** Nodes with their own layout showed only
+  the settings on their face, so some could never be set: Physics Body's Mass, Friction, Drag,
+  Spin Drag, Upright, Fast and Push X/Y/Z; Physics World's Gravity X/Z and Floor Y; Schedule's
+  latitude and longitude for sunrise and sunset; the file name and download settings of Record
+  Audio, Record Video, MIDI File Recorder and Audio to MIDI; Note Pattern's Steps, Velocity and
+  Chance; Live2D's size and smoothing; the SFZ file and Pan; CONDUYT Board's Baud Rate and
+  Built-in Pins; GPU Particles' C, D, Speed, Seed and custom kernel; Corner Pin's corners as
+  numbers (the kernel applies when you leave its box, not on every key). A test now fails when a
+  node leaves a setting out.
+
 ## 1.16.0: physics, characters that remember, and gestures over the idle
 
 - **Physics.** Two new 3D nodes put objects under gravity: Physics World makes a world (gravity,

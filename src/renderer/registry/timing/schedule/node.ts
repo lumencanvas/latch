@@ -76,6 +76,7 @@ const definition: NodeDefinition = {
       { when: { mode: { in: ['time', 'sun'] } }, widgets: [{ type: 'select', bind: 'days', label: 'Days' }] },
       { when: { mode: 'cron' }, widgets: [{ type: 'text', bind: 'cron', label: 'Cron' }] },
       { widgets: [{ type: 'toggle', bind: 'enabled', label: 'Enabled' }] },
+      { surfaces: ['panel'], when: { mode: 'sun' }, inline: true, widgets: [{ type: 'number', bind: 'latitude', label: 'Latitude (°)' }, { type: 'number', bind: 'longitude', label: 'Longitude (°)' }] },
       { widgets: [{ type: 'readout', bind: 'next', source: 'output', label: 'Next' }] },
     ],
   },

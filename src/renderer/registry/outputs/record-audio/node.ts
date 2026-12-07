@@ -103,6 +103,8 @@ const definition: NodeDefinition = {
         ],
       },
       { widgets: [{ type: 'select', bind: 'format', label: 'Format' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'filename', label: 'File Name' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'toggle', bind: 'autoDownload', label: 'Auto-download' }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],
   },

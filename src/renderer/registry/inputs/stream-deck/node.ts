@@ -7,8 +7,11 @@ import { blankDeck, chooseDeck, deckFor, peekDeck, preloadStreamDeck, showColors
 import { toColors } from '@/services/hardware/conduyt'
 import { probeTexture } from '../../visual/probe'
 
-/** Per node: the last key pressed and when the panel image was last sent. Stop blanks the keys. */
-export const streamDeckState = defineNodeState<{ key: number; sentAt: number; nodeId: string }>({
+/**
+ * Per node: the last key pressed, when the panel image was last sent, and whether this run has
+ * taken the deck's presses yet. Stop blanks the keys.
+ */
+export const streamDeckState = defineNodeState<{ key: number; sentAt: number; nodeId: string; listening: boolean }>({
   label: 'stream-deck',
   dispose: (s) => {
     const h = peekDeck(s.nodeId) // never reopens (deckFor would, for a node being deleted)
@@ -69,12 +72,17 @@ const definition: NodeDefinition = {
 }
 
 const executor = (ctx: ExecutionContext) => {
-  const s = streamDeckState.getOrCreate(ctx.nodeId, () => ({ key: -1, sentAt: -Infinity, nodeId: ctx.nodeId }))
+  const s = streamDeckState.getOrCreate(ctx.nodeId, () => ({ key: -1, sentAt: -Infinity, nodeId: ctx.nodeId, listening: false }))
   preloadStreamDeck()
   const h = deckFor(ctx.nodeId)
   let down = false
   let up = false
   if (h) {
+    // Presses made while stopped (or before this run first saw the deck) don't fire on Play.
+    if (!s.listening) {
+      s.listening = true
+      takeEvents(h)
+    }
     for (const e of takeEvents(h)) {
       if (e.down) {
         down = true

@@ -19,6 +19,15 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-06, later):** post-1.16.0 cold-reviewed; the two medium and seven low
+> findings are fixed (d36c7138, `AUDIT_2026-12-06_post-1.16.0.md`), plus a VR example. It waits
+> on his word: 1.16.1 or 1.17.0.
+>
+> **Status (2026-12-06, late night):** 1.16.0 shipped (17e32186, tag v1.16.0). On local
+> `post-1.16.0`: every setting of a custom-layout node back in the Properties panel (13 nodes,
+> 6afbd1f7; a 1.16.1 candidate) and **5.12 WebXR** built (ff5fa517), verified with IWER; a real
+> headset check is the maintainer's. The roadmap's §5 is then done.
+>
 > **Status (2026-12-06, night):** on local `post-1.15.0`: the cold review's six findings fixed
 > (`AUDIT_2026-12-06_post-1.15.0.md`), Character Chat's input budget, **5.11 Physics** (Physics
 > World + Physics Body, Rapier). Next: 5.12 WebXR (`plans/WEBXR_5.12_2026-12-06.md`). Release
@@ -242,7 +251,7 @@ check:
 | R3 | Medium | FFmpeg core loads from jsdelivr pinned by version but with no hash check (`ffmpeg.ts:14,44-48,109-112`); it runs in a worker on LATCH's origin. Fix: pin SHA-256 of both files. | confirmed no integrity check |
 | R4 | (design) | Switching flow tabs while playing GCs the previous flow's nodes: output windows close, recordings stop (and save), FFmpeg jobs cancel (`ExecutionEngine.updateGraph:349-365`). | **verified, not a bug as such:** the engine runs only the active flow (`useExecutionEngine.ts` syncs `activeFlow` on every change), so a tab switch while playing swaps the running graph and releases the old flow like a Stop. Keeping its resources without running it would hang notes and leave cameras on. Whether several flows should play at once is a design question (§5). |
 | R5 | Low | PNG-sequence zip can peak near 3 GB at the 1 GB frame cap (`capture/pngSequence.ts:48-53,82`). | estimate |
-| R6 | Low | Stream Deck keys can stay lit after Stop/delete; presses queued while stopped fire on next Play (`services/hardware/streamDeck.ts:141-161`). | needs hardware |
+| R6 | Low | ✅ Stream Deck keys can stay lit after Stop/delete (blanked on Stop since the deck rework); presses queued while stopped fire on next Play (fixed 2026-12-06: a run's first frame drops them). | a real deck check |
 | R7 | Low | Store's per-flow scope keys on the flow id, not the per-session token, so values outlive a deleted flow and pass to a re-import with that id (`services/data/store.ts:37-39`). | plausible |
 
 Checked clean by the reviewer: Electron IPC sender checks (`handleTrusted`), the output-window popup
@@ -318,7 +327,7 @@ Convert/Trim/Probe/GIF, 5.1, 5.2, the CONDUYT category. Open:
 | 2.5 Scheduler (`schedule`) | S | passed over; `croner` + `suncalc` (already a dep) |
 | 4.8 later FFmpeg nodes (extract audio/frames, frames-to-video, raw command) | S each | |
 | 5.3 camera modes, 5.4 clips, 5.5 formats, 5.6 geometry, 5.7 picking | S–M each | 5.3/5.5 change existing nodes' data: need per-node migration first |
-| 5.8 particles, 5.9 depth to 3D, 5.10 splats, 5.11 physics, 5.12 WebXR | M–L | 5.8–5.11 done (5.11: c5270c6b); 5.12 planned |
+| 5.8 particles, 5.9 depth to 3D, 5.10 splats, 5.11 physics, 5.12 WebXR | M–L | done (5.11: c5270c6b; 5.12: ff5fa517, needs a headset check) |
 | Phase 6 characters (6.1–6.8) | ~2–3 wk | needs decision 6 (category) and pose-solver spike |
 | Phase 7 AI (7.1–7.10) | ~3 wk | |
 | Phase 8 platform: subflows + replicator, timeline, record motion, projection mapping, CLASP control, desktop bridge, Syphon | L each | |
@@ -368,7 +377,7 @@ work; then what the audience uses most; then breadth.
 | 12 | ✅ mostly (ESLint 10, Vite 8, Pinia 4, `@lucide/vue`; vue-router 5 on local `toolchain-router5`). TypeScript 6.0 + vue-tsc 3.4 done 2026-12-05 (TS 7 can't host vue-tsc yet). | maintenance | M each | `package.json` |
 | 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
 | 14 | Tab switch while playing releases the previous flow (R4): by design today; see §5 "several flows playing". | design | — | `ExecutionEngine.ts:349-365` |
-| 15 | Stream Deck keys lit after Stop (R6), Store scope key (R7), PNG zip memory (R5). | minor | XS–S each | see §1.4 |
+| 15 | ✅ Stream Deck keys lit after Stop (R6, 2026-12-06), Store scope key (R7, f865908), PNG zip memory (R5, c8d7c65a). | minor | XS–S each | see §1.4 |
 
 ---
 
@@ -612,7 +621,7 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 49 | MediaPipe without WebAssembly SIMD (same) | Say which browsers it needs before downloading; no second, no-SIMD runtime for browsers that old (7476c21c). |
 | 50 | Character Chat's context (same) | Counted per model (`contextTokens` on the model spec, 4,096 default); on a refusal halve, then the last message alone, then a clear error (4531479c). |
 | 51 | Physics (5.11) | Rapier compat (inlined wasm, no CDN), lazily loaded; World wired to each Body by a `physics` port; floor on by default; a body's bounce and friction are its own against the floor; Spin Drag default 0.05 (c5270c6b). |
-| 52 | WebXR (5.12, planned) | XR draws from its own synchronous loop while the engine runs on; buttons on Render 3D; verified with IWER, a headset check is the maintainer's (`plans/WEBXR_5.12_2026-12-06.md`). |
+| 52 | WebXR (5.12, built ff5fa517) | XR draws from its own synchronous loop while the engine runs on; buttons on Render 3D; verified with IWER, a headset check is the maintainer's (`plans/WEBXR_5.12_2026-12-06.md`). |
 
 **Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped); Live2D (Cubism Core licence);
 whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);

@@ -6,6 +6,83 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-06, later: post-1.16.0 audited and fixed; a VR example (local `post-1.16.0`)
+
+On the maintainer's "audit, update handoff, then continue". Still on local `post-1.16.0`
+(`wt-116`), not pushed.
+
+- **Audit** (`AUDIT_2026-12-06_post-1.16.0.md`): one cold reviewer on `17e32186..5715a55c`.
+  No high findings; two medium, both WebXR: Vision Pro's look-and-pinch pointer overwrote the
+  hand (Select never fired), and each XR frame ran a full uncapped engine frame before submitting
+  (a busy flow dropped headset frames). Seven low, among them a failed first session leaving 3D
+  blank until reload (three's pixel ratio null) and the code box rebuilding GPU Particles' kernel
+  on every key. **All fixed in d36c7138**, each with a test that fails without it; the finer
+  parts were mutation-checked.
+- **Knock Them Over (VR)**, an example: your right hand is a ball that knocks a tower off a table.
+  Examples gained a "VR headset" requirement.
+- **9b3c0137 R6:** Stream Deck presses made while stopped fired on Play; a run's first frame now
+  drops them. That was the last open row of the roadmap's §3 that needed no decision or hardware.
+  The one left, Analog In's `A0` default, needs a call on which board's numbering a new node
+  should assume.
+- Housekeeping: CLAUDE.md's node count (404); stale memory notes corrected.
+- Gates at 9b3c0137: tsc 0, lint clean, 548 files / 5,547 tests.
+
+**Open for the maintainer:**
+- ship 1.16.1 (the panel fix) or 1.17.0 (that and WebXR);
+- a headset check (Quest browser, Vision Pro Safari, AR on a phone);
+- whether `isSessionSupported` on load starts an OpenXR runtime on Windows (see the audit).
+
+---
+
+## 2026-12-06, after the release: the panel gap and 5.12 WebXR (local `post-1.16.0`)
+
+Continuing after the 1.16.0 release; on local `post-1.16.0` (worktree `wt-116`), not pushed.
+
+- **6afbd1f7 Every setting in the Properties panel.** A node with a `ui` schema shows only its
+  rows in the panel (NodeView replaces the control list), so controls no row bound could never be
+  set, in 13 nodes: Physics Body's Mass, Friction, Drag, Spin Drag, Upright, Fast, Push X/Y/Z
+  (shipped in 1.16.0 that way), Physics World's Gravity X/Z and Floor Y, Schedule's latitude and
+  longitude, the recorders' file names, Note Pattern, Live2D's size, SFZ, CONDUYT Board's Baud
+  Rate and Built-in Pins, GPU Particles (its custom kernel had no editor at all: `code` is now a
+  widget type), Corner Pin's corners. Panel-only rows for each; a guard test
+  (`tests/unit/registry/ui-panel-guard.test.ts`) fails when a `ui` node leaves a control off the
+  panel. Checked in Chrome. **A 1.16.1 candidate**, waiting on his word.
+- **ff5fa517 5.12 WebXR** (`plans/WEBXR_5.12_2026-12-06.md`, "As built"): Enter VR / Enter AR on
+  Render 3D, a VR / AR status output, the XR Input node, `engine.drive()`. Three corrections to
+  the plan, all from reading the code (the XR loop drives the engine; XR enabled only around its
+  draw; no trigger inputs, since a session needs the click). 11 tests on a fake `navigator.xr`,
+  mutation-checked; verified in Chrome with IWER emulating a Quest 3 (stereo draw, controllers,
+  hands and pinch, leaving three ways, no console errors). 404 nodes.
+- Full suite at ff5fa517: 548 files, 5,532 tests; tsc 0; lint clean.
+
+**Open for the maintainer:** ship 1.16.1 (the panel fix alone) or 1.17.0 (that and WebXR); a
+headset check of VR (Quest browser, or Safari on Vision Pro) and AR (a phone or passthrough).
+
+---
+
+## 2026-12-06, late night: 1.16.0 shipped
+
+On "ship, then continue". 1.16.0 = everything since 1.15.0 (physics, character memory, Character
+Chat's budget, Live2D arms in front, Motion gestures, Audio Analyzer Bands, the audit fixes).
+
+- Cold review of the unreviewed work (`AUDIT_2026-12-06_1.16.0.md`): two proven Medium findings in
+  Physics Body (a failing collider leaked a body per frame; a body whose object changed size never
+  fell) and four Low; all fixed in 8f0d6033 with tests, mutation-checked. Physics Body now refits
+  its collider on the same body (a new collider: Rapier 0.21's `setShape` doesn't change what it
+  collides as) and carries contacts over.
+- PR #26: CI green (all four Electron builds first time), squash-merged as **17e32186**, tagged
+  **v1.16.0**. Deploy preview checked in Chrome: 403 nodes, Drop and Bounce runs clean.
+- Full suite at 8f0d6033: 546 files, 5,516 tests; tsc 0; lint clean.
+
+**Next:** 5.12 WebXR (`plans/WEBXR_5.12_2026-12-06.md`), on local `post-1.16.0`. Two things the
+plan missed, found reading the code: a Quest stops the page's rAF while immersive but the page
+isn't hidden, so FrameDriver's keep-awake (hidden pages only) won't run the engine: the XR loop
+has to drive frames itself. And three swaps the XR camera into every render while `xr.enabled`, and
+refuses `setSize` while presenting, so `xr.enabled` goes on only inside the XR draw and Render 3D
+holds its last texture while presenting.
+
+---
+
 ## 2026-12-06, night: post-1.15.0 audited and fixed; Character Chat's budget; 5.11 Physics (local `post-1.15.0`)
 
 On "audit then continue working on remaining work and plan stuff". All on local `post-1.15.0`

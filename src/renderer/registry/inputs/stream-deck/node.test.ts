@@ -27,13 +27,13 @@ import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
 
-const flows = { activeFlowId: 'A', flows: [{ id: 'A', nodes: ['d0', 'd1', 'd2', 'd3', 'd4'].map((id) => ({ id })) }] }
+const flows = { activeFlowId: 'A', flows: [{ id: 'A', nodes: ['d0', 'd1', 'd2', 'd3', 'd4', 'd5'].map((id) => ({ id })) }] }
 
 beforeEach(() => {
   resetNodeState()
   __resetDecksForTest()
   __setFlowsForTest(flows)
-  flows.flows[0].nodes = ['d0', 'd1', 'd2', 'd3', 'd4'].map((id) => ({ id }))
+  flows.flows[0].nodes = ['d0', 'd1', 'd2', 'd3', 'd4', 'd5'].map((id) => ({ id }))
   h.calls.length = 0
   for (const k of Object.keys(h.listeners)) delete h.listeners[k]
   h.probe = null
@@ -77,12 +77,26 @@ describe('stream-deck (Stream Deck)', () => {
 
   it('reports key presses between frames', async () => {
     expect(await spec.actions!.choose('d1', {})).toBe('Using Stream Deck Mini (3 keys)')
+    await runFrames(spec, [{}], 'd1')
     h.deck.emit('down', { type: 'button', index: 2 })
     const [a] = await runFrames(spec, [{}], 'd1')
     expect([a.get('down'), a.get('key'), a.get('pressed'), a.get('keys')]).toEqual([1, 2, [false, false, true], 3])
     h.deck.emit('up', { type: 'button', index: 2 })
     const [b] = await runFrames(spec, [{}], 'd1')
     expect([b.get('down'), b.get('up'), b.get('pressed')]).toEqual([0, 1, [false, false, false]])
+  })
+
+  it('presses made while stopped don’t fire on the next Play', async () => {
+    await spec.actions!.choose('d5', {})
+    await runFrames(spec, [{}], 'd5')
+    resetNodeState() // Stop
+    h.deck.emit('down', { type: 'button', index: 1 })
+    h.deck.emit('up', { type: 'button', index: 1 })
+    const [a] = await runFrames(spec, [{}], 'd5') // Play
+    expect([a.get('down'), a.get('up')]).toEqual([0, 0])
+    h.deck.emit('down', { type: 'button', index: 0 })
+    const [b] = await runFrames(spec, [{}], 'd5')
+    expect([b.get('down'), b.get('key')]).toEqual([1, 0])
   })
 
   it('colours the keys once per change, and blanks them on Stop', async () => {
