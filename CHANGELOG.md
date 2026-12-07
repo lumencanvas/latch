@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.18.0: Frames in and out of video, a warning before risky files, and subflow presets
 
 - **Agents can work with subflows** (WebMCP): list them, pack nodes into one, step inside to edit
   it and back out, and unpack a Subflow node, each one undo step.
