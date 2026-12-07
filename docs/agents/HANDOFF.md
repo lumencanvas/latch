@@ -6,6 +6,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-07: 1.17.0 shipped
+
+On "release". Everything on `post-1.16.0` went out as **1.17.0** rather than 1.16.1, because it
+adds a node (XR Input) and a feature (VR and AR).
+- PR #27: CI green, including all four Electron builds. Squash-merged as **7610d85a** and tagged
+  **v1.17.0**. The Release run passed with 9 assets.
+- latch.design serves 404 nodes.
+- Gates at the release commit: tsc 0, lint clean, 548 files / 5,547 tests, `vite build` OK.
+
+**Still the maintainer's:** checks on real hardware: a headset (Quest browser, Vision Pro Safari,
+AR on a phone) and a Stream Deck. Also whether `isSessionSupported` starts an OpenXR runtime on
+Windows, and which board's numbering Analog In's new default should assume. The roadmap has no
+open item that can go ahead without one of these.
+
+---
+
 ## 2026-12-06, later: post-1.16.0 audited and fixed; a VR example (local `post-1.16.0`)
 
 On the maintainer's "audit, update handoff, then continue". Still on local `post-1.16.0`
