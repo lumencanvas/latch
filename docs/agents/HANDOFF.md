@@ -20,8 +20,12 @@ On the maintainer's "audit, update handoff, then continue". Still on local `post
   parts were mutation-checked.
 - **Knock Them Over (VR)**, an example: your right hand is a ball that knocks a tower off a table.
   Examples gained a "VR headset" requirement.
+- **9b3c0137 R6:** Stream Deck presses made while stopped fired on Play; a run's first frame now
+  drops them. That was the last open row of the roadmap's §3 that needed no decision or hardware.
+  The one left, Analog In's `A0` default, needs a call on which board's numbering a new node
+  should assume.
 - Housekeeping: CLAUDE.md's node count (404); stale memory notes corrected.
-- Gates at d36c7138: tsc 0, lint clean, 548 files / 5,546 tests.
+- Gates at 9b3c0137: tsc 0, lint clean, 548 files / 5,547 tests.
 
 **Open for the maintainer:**
 - ship 1.16.1 (the panel fix) or 1.17.0 (that and WebXR);
