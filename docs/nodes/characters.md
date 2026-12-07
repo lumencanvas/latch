@@ -202,14 +202,16 @@ Chat with a character from a Character Card (JSON or PNG): its persona, greeting
 
 ### Info
 
-A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
+A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange in this browser and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
 
 **Tips:**
 - To try it, pick the Boxy sample card and press Send with a message.
 - For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.
 - Reply and History keep the tags; Speech Actions takes them out before the voice.
 - Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
-- Long conversations send the newest turns that fit; the greeting and the card are always sent.
+- Long conversations send the newest turns that fit; the greeting and the card are always sent. On this GPU a model holds 4,096 tokens (TinyLlama 2,048) for the card, the conversation and the reply together, so a long card or a high Max Tokens leaves less of the conversation.
+- Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.
+- What it remembers is kept per node and per card, only in this browser (a flow played from a link keeps its own), and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint. One tab at a time has it: in a second tab on the same flow, Remember pauses until the first lets go.
 
 **Works well with:** [Speech Actions](#speech-actions), [Text to Speech](./ai.md#text-to-speech), [Speech to Text](./ai.md#speech-to-text), [Avatar](#avatar), [LLM (Streaming)](./ai.md#llm-streaming)
 
@@ -228,7 +230,8 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
 | `message` | `string` | Message: What you say (Speech to Text's Text, or a text field); sent on Send |
 | `send` | `trigger` | Send: Sends the message. A reply still being written ends where it is |
 | `stop` | `trigger` | Stop: Stops the reply; what it had written stays in the conversation |
-| `reset` | `trigger` | Reset: Starts the conversation over from the greeting |
+| `reset` | `trigger` | Reset: Starts the conversation over from the greeting (what it remembers stays) |
+| `forget` | `trigger` | Forget: Deletes what this character remembers from earlier conversations |
 | `actions` | `string` | Actions: Speech Actions' Prompt: the tags the character may use, added to its system prompt |
 
 ### Outputs
@@ -241,6 +244,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
 | `generating` | `boolean` | Generating |
 | `done` | `trigger` | Done: Fires when a reply is whole, and when the greeting arrives: to Speech Actions' Done |
 | `history` | `array` | History: The conversation, from the greeting: role and content per line |
+| `recalled` | `array` | Recalled: With Remember on: what the character remembered for the last message |
 
 ### Controls
 
@@ -252,6 +256,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
 | `file` | `asset-picker` | — |  | Card: A Character Card (.json or .png) from your library, or a sample |
 | `url` | `text` | `""` |  | or URL: A card on the web (used instead of the file) |
 | `user` | `text` | `User` |  | Your Name: Who the character talks to: {{user}} in the card |
+| `remember` | `toggle` | `false` |  | Remember: Keeps what was said, in this browser, and brings it back in later conversations: after Reset, Stop or a reload |
 | `message` | `text` | `""` |  | Message |
 | `maxTokens` | `number` | `256` | 16 – 4096 | Max Tokens |
 | `temperature` | `slider` | `0.8` | 0 – 2, step 0.1 | Temperature |
@@ -379,6 +384,7 @@ Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture wi
 - Params moves anything the model has, by the ids the Parameters output lists: { "ParamCheek": 1 } blushes on most models.
 - Models made from Live2D's template share parameter ids (ParamAngleX, ParamEyeLOpen, ParamMouthOpenY…), which is how tracking finds them; a model with its own ids moves only through Params.
 - It draws at Width × Height (1280 × 720, as the generators) into its own WebGL canvas: give it the size of the background it goes over, or it is stretched to fit, and lower both on a slow machine.
+- A 2D character's arms move only across the picture, and only as far as they're drawn: Natori's swing about 45° out and fold in to his chest. Arms reaching toward the camera draw swung in front of him, and a hand raised above your shoulder shows a raised hand he's drawn with.
 
 **Works well with:** [Face Mesh](./ai.md#face-mesh), [Lip Sync](#lip-sync), [Speech Actions](#speech-actions), [Blend](./visual.md#blend), [Main Output](./outputs.md#main-output), [Webcam](./inputs.md#webcam)
 
@@ -500,12 +506,13 @@ Plays motion on an avatar: a BVH, VMD, VRMA, FBX or GLB animation, or the avatar
 
 ### Info
 
-Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.
+Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. A gesture plays once over the clip and blends back to it, so an idle keeps going under a wave. Travel lets a walk walk away; off, it stays on its spot.
 
 **Tips:**
 - To try it, pick the Wave sample in File, or put the Robot sample in Avatar and leave File empty: it has 21 moves of its own (Clip: Dance, Walk, Idle…).
 - Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
 - A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
+- For a character that gestures as it talks: an idle clip in Clip, and Speech Actions' Gesture and Play Gesture into Gesture and Play Gesture.
 - Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.
 
 **Works well with:** [Avatar](#avatar), [Alive](#alive), [Look At](#look-at), [Cue List](./timing.md#cue-list), [Scene 3D](./3d.md#scene-3d)
@@ -528,6 +535,8 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
 | `clip` | `any` | Clip: A clip's name or number; overrides the Clip control |
 | `speed` | `number` | Speed: Overrides the Speed control |
 | `url` | `string` | URL: Overrides the file and the URL control |
+| `gesture` | `any` | Gesture: A clip to play once over Clip, then back to it: a name or number (Speech Actions' Gesture) |
+| `playGesture` | `trigger` | Play Gesture: Plays Gesture (Speech Actions' Play Gesture) |
 
 ### Outputs
 
@@ -538,6 +547,7 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
 | `duration` | `number` | Duration |
 | `done` | `trigger` | Done: Fires when a clip that doesn't loop reaches its end |
 | `playing` | `boolean` | Playing |
+| `gesturing` | `boolean` | Gesturing: A gesture is playing over the clip |
 | `clipName` | `string` | Clip Name |
 | `clips` | `array` | Clips: Every clip in the file |
 | `status` | `string` | Status |
@@ -554,6 +564,7 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
 | `autoPlay` | `toggle` | `true` |  | Play on Start: Play as soon as the file has loaded or the clip changes; off waits for Play |
 | `fade` | `number` | `0.3` | 0 – 5, step 0.05 | Crossfade (s): Blend time when the clip changes |
 | `travel` | `toggle` | `false` |  | Travel: Let the hips move across the floor as in the file; off keeps it on its spot |
+| `gesture` | `text` | `""` |  | Gesture: A clip to play once over Clip, blending in and back out over Crossfade (Play Gesture plays it) |
 
 ---
 
@@ -620,7 +631,7 @@ Lets a character act while it speaks. A language model writes tags in its reply,
 
 **Tips:**
 - Chain: LLM Text → Reply, LLM Done → Done; Say → Text to Speech's Text, Ready → its Speak; its Spoken → Spoken.
-- Mood and Amount → Alive's Mood and Amount; Gesture → Motion's Clip and Play Gesture → its Play.
+- Mood and Amount → Alive's Mood and Amount; Gesture and Play Gesture → Motion's Gesture and Play Gesture, which play it over the idle clip and blend back.
 - Add Prompt to the LLM's system prompt (a Template node), so it knows which tags it may use.
 - Keep the reply with its tags in the chat history, so the model keeps tagging.
 - Without Spoken wired, cues fire as the text arrives, not as it is said.
@@ -653,8 +664,8 @@ Lets a character act while it speaks. A language model writes tags in its reply,
 | `ready` | `trigger` | Ready: Fires when the whole reply is in Say: to Text to Speech's Speak |
 | `mood` | `string` | Mood: The mood now (neutral when none): to Alive's Mood or the Avatar's Expression |
 | `amount` | `number` | Amount: How strong the mood is, 0–1; it fades after a while |
-| `gesture` | `string` | Gesture: The clip to play (its name without Clips): to Motion's Clip |
-| `gestureFired` | `trigger` | Play Gesture: Fires as the voice reaches a gesture: to Motion's Play |
+| `gesture` | `string` | Gesture: The clip to play (its name without Clips): to Motion's Gesture |
+| `gestureFired` | `trigger` | Play Gesture: Fires as the voice reaches a gesture: to Motion's Play Gesture |
 | `posture` | `string` | Posture: The posture held now (its clip with Clips wired), empty when none |
 | `cues` | `array` | Cues: This reply's cues: kind, name and where in Say |
 | `prompt` | `string` | Prompt: Lines for the LLM's system prompt: the tags it may use |

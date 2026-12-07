@@ -68,6 +68,8 @@ export type DataType =
   | 'transform3d'
   // Hardware: a connected device handle (CONDUYT Board → its pin and module nodes)
   | 'device'
+  // A physics world (Physics World → its Physics Body nodes)
+  | 'physics'
 
 export type Platform = 'web' | 'electron'
 
@@ -446,6 +448,7 @@ export const dataTypeMeta: Record<DataType, { label: string; color: string; line
   light3d: { label: 'Light 3D', color: '#FCD34D', lineStyle: 'solid', glyph: 'L' },
   transform3d: { label: 'Transform 3D', color: '#A5F3FC', lineStyle: 'solid', glyph: 'T' },
   device: { label: 'Device', color: '#F97316', lineStyle: 'dashed', glyph: 'D' },
+  physics: { label: 'Physics World', color: '#FB7185', lineStyle: 'dashed', glyph: 'P' },
 }
 
 /** A section's nodes with its essentials first (in their listed order), the rest as they were. */

@@ -6,6 +6,90 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-06, night: post-1.15.0 audited and fixed; Character Chat's budget; 5.11 Physics (local `post-1.15.0`)
+
+On "audit then continue working on remaining work and plan stuff". All on local `post-1.15.0`
+(worktree `wt-116`), not pushed; each fix has a test that fails without it, mutation-checked.
+
+- **Audit** (`AUDIT_2026-12-06_post-1.15.0.md`): one cold reviewer on 318740e9..94567375, six
+  findings, all fixed:
+  - **07f3b599** (High + Medium + Low): character memories now keep to the page's storage scope
+    (`latch:` or `latch-play-<hash>:`), so a flow played from a link can't reach your library's
+    memories by reusing its ids; the player prunes them with its database. One open copy per
+    memory per page, shared by every node (two subflow instances overwrote each other's ids), and
+    a Web Lock keeps it to one tab ("Remember is paused" in the other). The embedder stops when
+    MiniLM is unloaded (it was loading it); recall waits at most 4 s.
+  - **cb2fe113**: Audio Analyzer presets saved before Bands recalled Musical. Bands' default is
+    Wide again and new nodes start Musical through `initialData` (decision 48).
+  - **64b65206**: a waiting Thermal Printer print no longer prints on a newly chosen printer.
+  - **7476c21c**: MediaPipe says it needs WebAssembly SIMD before the 15 MB download (decision 49).
+- **4531479c Character Chat's input budget** (last entry's Next): on this GPU the card and Max
+  Tokens are counted against the model's context (4,096; TinyLlama 2,048, checked against WebLLM's
+  installed config by a test); a refusal halves what was sent, then tries your last message
+  alone, then says the card is too long. Chrome's and llama-server's wordings count as too long.
+- **c5270c6b 5.11 Physics** (`plans/PHYSICS_5.11_2026-12-06.md`): Physics World and Physics Body
+  on Rapier 0.21 (`@dimforge/rapier3d-compat`, inlined wasm, lazy chunk 4.3 MB / 1.7 MB gzipped,
+  licence picked up). New `physics` port type, World → Body. 25 tests run real Rapier in Node.
+  Checked in Chrome on the Drop and Bounce example: lands, rests, Stop and Play start it over, no
+  console errors. Things found while building, now in the node: a ball rolls for ever on a flat
+  floor (Spin Drag, default 0.05); Rapier stops a fast ball at fixed walls without CCD but not at a
+  thin moving body (Fast); a new mass applies after the next step; an animated model's moving
+  parts must not rebuild its body.
+- Full suite at c5270c6b: 546 files, 5,509 tests; tsc 0; lint clean.
+
+**Open for the maintainer:** ship 1.15.1 (the arms fix alone) or 1.16.0 (everything above, after a
+cold review of c5270c6b)? Real-camera check of the Live2D arms. 1.16.0 is what I'd do.
+**Next:** 5.12 WebXR, planned in `plans/WEBXR_5.12_2026-12-06.md`: XR draws from its own
+synchronous loop (the engine's frames are async), Enter VR/AR on Render 3D, an XR Input node,
+verified with IWER in Chrome; a headset check is his.
+
+## 2026-12-06, later: 1.15.0 shipped; MediaPipe 1.3, character memory, gestures, Live2D arms (local `post-1.15.0`)
+
+On "publish, then continue. make those other decisions for me", then his "live2d arms are super
+long now and still wrong".
+
+- **1.15.0 shipped**: PR #25 squash-merged (318740e9), tag `v1.15.0`, the GitHub release with all
+  nine desktop assets, latch.design checked. The mac-arm64 build failed once at codesign ("code has
+  no resources but signature indicates they must be present") on the runner image the passing runs
+  used; `gh run rerun --failed` passed. Re-run before suspecting the build.
+- **On local `post-1.15.0`** (worktree `wt-116`, from origin/main 318740e9; not pushed), each with
+  tests that fail without it, mutation-checked:
+  - 1ffb6c66, 3bebf039, 2a6a34a8, d5fe3f53: the three decisions of the entry below (hashes there
+    corrected; they were rebased onto main after the merge).
+  - **22bb3f31 MediaPipe 1.3** for the vision tasks (15 MB runtime, was 11). The Audio Classifier
+    stays on 1.1.1: from 1.2 the audio runtime carries speech recognition and synthesis (about
+    three times the download) that it doesn't use.
+  - **fbe226a6 Characters remember** (`services/ai/characterMemory.ts` on `@hackbuild/memory`
+    0.1.4, inline wasm): Character Chat's Remember (off by default), Forget, Recalled. One
+    IndexedDB database per flow + node + card (`latch:<flow>:<node>:<card>`); Reset keeps it,
+    Forget deletes it, deleting the flow deletes its databases (`usePersistence`). Recall by meaning
+    only while all-MiniLM-L6-v2 is already loaded (never downloaded from here), else by words; up
+    to three notes ride under the message as sent (`turn.sent`), history shows what was typed;
+    2000 kept, least recently used dropped. Every operation on a memory runs in turn, so a close
+    or Forget never lands mid-write (a test caught a dropped write at Stop).
+  - **ee9dd60b Gestures over the idle**: Motion's Gesture + Play Gesture play a clip once over the
+    playing one, blending in and back out over Crossfade (at most a third of the clip); Speech
+    Actions' gesture outputs wire there. `findMotion` never falls back to the first clip.
+  - **1a238b34 Live2D arms** (his report). Cause: since cc807a35 an upper arm pointing mostly at
+    the camera read as raised (its angle from hanging), so elbows forward at a desk drove Natori's
+    shoulders to +30 and flung both arms straight out: the "super long" arms. Now it reads as
+    swung in front (-30, forearm folded in); pointing away, it hangs. A hand above the shoulder
+    (0.25 upper-arm lengths; down again below the shoulder) shows the raised drawing he has: on
+    his right B, a hand up by his head; on his left D, a hand held out, palm up (he has no raised
+    left hand; C is a hand across the waist, E a hand to the chin). Joints keep following under
+    it. Drawing switches aren't eased any more: Cubism's pose shows the first part of a group
+    above 0.001 and fades between them itself, so an eased switch kept the old drawing up.
+    Checked in Chrome with synthetic World Landmarks (hanging, desk elbows forward and down,
+    either or both hands up, arms out level, hands on hips). **A camera check is his.**
+- Gates on 1a238b34: tsc 0, lint clean, registry and characters tests green; docs regenerated.
+
+**Next:** Character Chat's input budget. Every WebLLM model it offers has a 4,096-token context,
+but the system prompt (the card) isn't counted in the 8,000-character history budget, and
+Chrome's built-in model's quota is only knowable from a session (`inputQuota` /
+`measureInputUsage`); the too-long regex may not match "initial prompts are too large". Plan:
+budget the whole request (system + history + max tokens) against the engine's context, with a
+clear error when the card alone doesn't fit. Then the roadmap: 5.11 Physics (Rapier), 5.12 WebXR.
+
 ## 2026-12-06: 1.15.0 prepared and cold-reviewed on `release-1.15.0`
 
 On the maintainer's "publish, then continue. make those other decisions for me". `release-1.15.0`
@@ -29,11 +113,11 @@ is `post-1.14.0` plus 6021ac14 "Prepare 1.15.0" (version, changelog title) and t
 
 The three decisions left in the late-night entry are taken on local `post-1.15.0` (worktree
 `wt-116`, from `release-1.15.0`), for the next release, each with mutation-checked tests:
-- e6f28849 **Workstation**: New Seed writes the next seed into Seed (rain → rain+1, the same songs as
+- 1ffb6c66 **Workstation**: New Seed writes the next seed into Seed (rain → rain+1, the same songs as
   before), so the flow keeps it through Stop and reloads; a wired seed still steps at runtime.
-- 0c2d9204 **Thermal Printer**: a wired Print pressed while connecting or printing waits, like the
+- 3bebf039 **Thermal Printer**: a wired Print pressed while connecting or printing waits, like the
   button; one waits at a time, the latest press's picture (a double press prints once).
-- adc287c0 **Audio Analyzer**: a Bands control, version 2: Musical (Bass under 250 Hz, Mid to 4 kHz,
+- 2a6a34a8 **Audio Analyzer**: a Bands control, version 2: Musical (Bass under 250 Hz, Mid to 4 kHz,
   High to 16 kHz, by the sample rate) for new nodes; `migrate` gives saved nodes Wide, the old split
   (Bass to ~2.4 kHz). The four examples that read the bands were tuned by ear to Wide (Sound City's
   "bass" is its marimba) and keep it; moving them to Musical wants a listen.

@@ -14,6 +14,7 @@ import { sanitizeBindings } from '@/services/input/bindings'
 import { sanitizeMotions } from '@/services/input/recordMotion'
 import { announceFlowChange, onFlowChangeElsewhere, type FlowChange } from '@/services/crossTab'
 import { forgetFlowValues } from '@/services/data/store'
+import { forgetFlowMemories } from '@/services/ai/characterMemory'
 
 /**
  * Node types with their own bespoke Vue component, used by `toFlowState` to keep the Vue Flow `type`
@@ -386,6 +387,7 @@ export function usePersistence() {
       deleting.delete(flowId)
     }
     await forgetFlowValues(flowId)
+    await forgetFlowMemories(flowId) // and what its characters remember
     announceFlowChange({ kind: 'deleted', flowId })
   }
 

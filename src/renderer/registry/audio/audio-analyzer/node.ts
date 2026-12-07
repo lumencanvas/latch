@@ -22,6 +22,21 @@ const definition: NodeDefinition = {
     { id: 'spectrum', type: 'data', label: 'Spectrum (32 bands, 0–1)' },
   ],
   controls: [
+    {
+      id: 'bands',
+      type: 'select',
+      label: 'Bands',
+      // Wide, the split before 1.15, so data and presets saved without Bands keep it; new nodes start Musical (initialData).
+      default: 'wide',
+      description:
+        'Where Bass, Mid and High split. Musical: Bass under 250 Hz (kick, bass line), Mid to 4 kHz (voices, chords), High to 16 kHz (hats, air). Wide: Bass is the bottom tenth of the spectrum (to about 2.4 kHz, so voices and most instruments land in it), Mid to half, High the rest. New Audio Analyzers start on Musical; Wide is how the bands split before 1.15, which flows and presets saved before then keep.',
+      props: {
+        options: [
+          { value: 'music', label: 'Musical: bass to 250 Hz' },
+          { value: 'wide', label: 'Wide: bass to 2.4 kHz' },
+        ],
+      },
+    },
     { id: 'smoothing', type: 'number', label: 'Smoothing', default: 0.8, props: { min: 0, max: 0.99, step: 0.01 } },
     { id: 'attack', type: 'number', label: 'Attack (s)', default: 0, description: 'How fast Level rises (an envelope follower; 0 = instantly)', props: { min: 0, max: 5, step: 0.005 } },
     { id: 'release', type: 'number', label: 'Release (s)', default: 0, description: 'How slowly Level falls back (0 = instantly)', props: { min: 0, max: 10, step: 0.01 } },
@@ -30,7 +45,7 @@ const definition: NodeDefinition = {
     overview: 'Splits an incoming audio signal into level, bass, mid, and high frequency bands as numeric outputs. Use it to drive visuals, animations, or any parameter that should react to sound.',
     tips: [
       'Increase smoothing (up to 0.99) for slower, more stable readings; decrease it for snappier response. At 1 the readings would never change, so 0.99 is the limit.',
-      'Map the bass output to scale or brightness for kick-driven visual effects.',
+      'Map the bass output to scale or brightness for kick-driven visual effects (with Bands on Musical, Bass is the kick and the bass line).',
       'Place this after a gain node to control the analysis input level independently of the output volume.',
       'Attack and Release turn Level into an envelope follower: a short attack with a long release gives a level that jumps on hits and decays smoothly.',
     ],
@@ -52,6 +67,29 @@ export function spectrumBands(fft: ArrayLike<number>, n: number): number[] {
     out.push(Math.max(0, Math.min(1, (db + 90) / 70)))
   }
   return out
+}
+
+/** Musical's band edges, Hz: Bass from 20, Mid from 250, High from 4 k to 16 k. */
+const MUSIC_EDGES = [20, 250, 4000, 16000] as const
+
+/**
+ * The FFT bins of Bass, Mid and High, each [start, end). Musical by frequency (`MUSIC_EDGES`, a
+ * bin per band at least, the 0 Hz bin left out); Wide the bottom tenth, on to half, and the rest.
+ * Pure (tested).
+ */
+export function bandBins(bins: number, binHz: number, split: 'music' | 'wide'): Array<[number, number]> {
+  if (split === 'wide') {
+    const tenth = Math.floor(bins * 0.1)
+    const half = Math.floor(bins * 0.5)
+    return [[0, tenth], [tenth, half], [half, bins]]
+  }
+  const from = (hz: number) => Math.ceil(hz / binHz) // the first bin at or over hz
+  const e0 = Math.max(1, from(MUSIC_EDGES[0]))
+  const e1 = Math.max(e0 + 1, from(MUSIC_EDGES[1]))
+  const e2 = Math.max(e1 + 1, from(MUSIC_EDGES[2]))
+  const e3 = Math.max(e2 + 1, from(MUSIC_EDGES[3]))
+  const clip = (i: number) => Math.min(i, bins)
+  return [[clip(e0), clip(e1)], [clip(e1), clip(e2)], [clip(e2), clip(e3)]]
 }
 
 /** The quietest level the follower tracks, dB (the meter reads −Infinity in silence). */
@@ -117,28 +155,14 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   // Get FFT data
   const fftData = fft.getValue()
 
-  // Calculate frequency bands (simple averaging)
-  const bassRange = Math.floor(fftData.length * 0.1) // 0-10%
-  const midStart = bassRange
-  const midEnd = Math.floor(fftData.length * 0.5) // 10-50%
-  const highStart = midEnd
-
-  let bass = 0, mid = 0, high = 0
-
-  for (let i = 0; i < bassRange; i++) {
-    bass += fftData[i] + 100 // Normalize from dB
-  }
-  bass = Math.max(0, bass / Math.max(1, bassRange) / 100)
-
-  for (let i = midStart; i < midEnd; i++) {
-    mid += fftData[i] + 100
-  }
-  mid = Math.max(0, mid / Math.max(1, midEnd - midStart) / 100)
-
-  for (let i = highStart; i < fftData.length; i++) {
-    high += fftData[i] + 100
-  }
-  high = Math.max(0, high / Math.max(1, fftData.length - highStart) / 100)
+  // Bass, Mid and High: each band's bins averaged, 0 at −100 dB, 1 at 0 dB.
+  const binHz = fft.context.sampleRate / (2 * fftData.length)
+  const split = ctx.controls.get('bands') === 'wide' ? 'wide' : 'music'
+  const [bass, mid, high] = bandBins(fftData.length, binHz, split).map(([start, end]) => {
+    let sum = 0
+    for (let i = start; i < end; i++) sum += fftData[i] + 100 // Normalize from dB
+    return Math.max(0, sum / Math.max(1, end - start) / 100)
+  })
 
   const level = meter.getValue()
   let normalizedLevel = typeof level === 'number' ? level : level[0]
@@ -161,4 +185,15 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return outputs
 }
 
-export default defineNode({ definition, executor })
+/**
+ * Version 2 (1.15): Bands. Bass used to be the bottom tenth of the spectrum, to about 2.4 kHz; new
+ * nodes split it musically. A saved node keeps the split it was tuned with. Bands' default is the
+ * old split too, since a preset keeps only what differs from the defaults: one saved before Bands
+ * would otherwise recall the new split.
+ */
+export function migrate(data: Record<string, unknown>, from: number): Record<string, unknown> {
+  if (from >= 2 || data.bands !== undefined) return data
+  return { ...data, bands: 'wide' }
+}
+
+export default defineNode({ definition, executor, version: 2, migrate, initialData: () => ({ bands: 'music' }) })

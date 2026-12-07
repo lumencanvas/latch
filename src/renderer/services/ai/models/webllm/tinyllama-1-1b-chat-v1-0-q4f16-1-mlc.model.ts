@@ -7,5 +7,5 @@ export default defineModel({
   task: 'text-generation',
   size: '~0.7 GB',
   license: 'apache-2.0',
-  load: { promptFormat: 'chat' },
+  load: { promptFormat: 'chat', contextTokens: 2048 },
 })

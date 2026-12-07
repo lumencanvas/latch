@@ -281,18 +281,64 @@ describe('thermal-printer (Thermal Printer)', () => {
     expect(h.renders).toBeLessThanOrEqual(2) // the press's, and the preview's 10 a second
   })
 
-  it('does not print or feed over a print in progress; feeds once per press', async () => {
-    const img = picture(6)
-    await connected({ feedLines: 4 }, { image: img, print: 0, feed: 0 })
+  it('a press during a print prints after it, the latest press’s picture; a feed during it is dropped', async () => {
+    await connected({ feedLines: 4 }, { image: picture(6), print: 0, feed: 0 })
     h.printers[0].isPrinting = true
-    now += 200
-    await frame({ feedLines: 4 }, { image: img, print: 1, feed: 1 })
+    now += 16
+    await frame({ feedLines: 4 }, { image: picture(7), print: 1, feed: 1 })
+    await frame({ feedLines: 4 }, { image: picture(8), print: 0, feed: 0 })
+    now += 16
+    await frame({ feedLines: 4 }, { image: picture(9), print: 1, feed: 0 })
     expect([h.jobs.length, h.printers[0].feeds]).toEqual([0, []])
     h.printers[0].isPrinting = false
-    await frame({ feedLines: 4 }, { image: img, print: 0, feed: 0 })
-    await frame({ feedLines: 4 }, { image: img, print: 0, feed: 1 })
-    await frame({ feedLines: 4 }, { image: img, print: 0, feed: 1 })
+    now += 16
+    await frame({ feedLines: 4 }, { image: picture(10), print: 0, feed: 0 })
+    await frame({ feedLines: 4 }, { image: picture(10), print: 0, feed: 1 })
+    await frame({ feedLines: 4 }, { image: picture(10), print: 0, feed: 1 })
+    expect(h.jobs.map((j) => j.tag)).toEqual([9]) // once, the picture at the second press
     expect(h.printers[0].feeds).toEqual([4])
+  })
+
+  it('a wired press while connecting prints its picture once connected', async () => {
+    h.holdConnects = true
+    await frame({}, { image: picture(11), print: 0 })
+    now += 16
+    await frame({}, { image: picture(11), print: 1 }) // still connecting
+    now += 16
+    await frame({}, { image: picture(12), print: 0 })
+    expect(h.jobs).toEqual([])
+    h.slow[0]()
+    await flush()
+    now += 16
+    await frame({}, { image: picture(12), print: 0 })
+    now += 16
+    await frame({}, { image: picture(12), print: 0 })
+    expect(h.jobs.map((j) => j.tag)).toEqual([11])
+  })
+
+  it('a press waiting for one printer is not printed on the next one chosen', async () => {
+    h.holdConnects = true
+    await frame({}, { image: picture(14), print: 0 })
+    now += 16
+    await frame({}, { image: picture(14), print: 1 }) // waits: still connecting
+    h.holdConnects = false
+    now += 16
+    await frame({ deviceId: 'dev-2' }, { image: picture(14), print: 0 }) // another printer
+    await flush()
+    for (let i = 0; i < 3; i++) {
+      now += 16
+      await frame({ deviceId: 'dev-2' }, { image: picture(14), print: 0 })
+    }
+    expect(h.printers.at(-1)!.ready).toBe(true)
+    expect(h.jobs).toEqual([])
+  })
+
+  it('a press with no printer paired is not kept for later', async () => {
+    await frame({ deviceId: '' }, { image: picture(13), print: 1 })
+    await connected({}, { image: picture(13), print: 0 })
+    now += 16
+    await frame({}, { image: picture(13), print: 0 })
+    expect(h.jobs).toEqual([])
   })
 
   it('a new device or transport replaces the printer; Stop lets go of it', async () => {

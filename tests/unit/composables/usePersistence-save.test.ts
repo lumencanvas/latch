@@ -21,8 +21,9 @@ vi.mock('@/services/database', () => ({
   initializeDatabase: async () => {},
 }))
 
-const { forget } = vi.hoisted(() => ({ forget: vi.fn(async () => {}) }))
+const { forget, forgetMemories } = vi.hoisted(() => ({ forget: vi.fn(async () => {}), forgetMemories: vi.fn(async () => {}) }))
 vi.mock('@/services/data/store', async (orig) => ({ ...(await orig<object>()), forgetFlowValues: forget }))
+vi.mock('@/services/ai/characterMemory', async (orig) => ({ ...(await orig<object>()), forgetFlowMemories: forgetMemories }))
 
 import { useFlowsStore } from '@/stores/flows'
 import { usePersistence, useSaveStatus, autosaveDelay, __resetSaveStatusForTest, AUTOSAVE_MAX_MS } from '@/composables/usePersistence'
@@ -214,6 +215,15 @@ describe('deleting a flow', () => {
     await deleteFlow(flow.id)
     expect(db.has(flow.id)).toBe(false)
     expect(forget).toHaveBeenCalledWith(flow.id)
+  })
+
+  it("deletes what the flow's characters remember", async () => {
+    const { saveFlow, deleteFlow } = usePersistence()
+    const flow = flows.createFlow('Talking')
+    await saveFlow(flow.id)
+    forgetMemories.mockClear()
+    await deleteFlow(flow.id)
+    expect(forgetMemories).toHaveBeenCalledWith(flow.id)
   })
 
   it('takes the flow out of memory first, so its nodes cannot write those values back meanwhile', async () => {

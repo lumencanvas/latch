@@ -19,6 +19,16 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-06, night):** on local `post-1.15.0`: the cold review's six findings fixed
+> (`AUDIT_2026-12-06_post-1.15.0.md`), Character Chat's input budget, **5.11 Physics** (Physics
+> World + Physics Body, Rapier). Next: 5.12 WebXR (`plans/WEBXR_5.12_2026-12-06.md`). Release
+> (1.16.0) waits on the maintainer's word.
+>
+> **Status (2026-12-06):** 1.15.0 shipped (318740e9, tag v1.15.0). On local `post-1.15.0`:
+> decisions 40–46 below, MediaPipe 1.3, character memory, gestures over the idle, and the Live2D
+> arms fix (elbows forward no longer fling Natori's arms out). Next: Character Chat's input
+> budget, then 5.11 Physics, 5.12 WebXR (HANDOFF 2026-12-06, later).
+>
 > **Status (2026-12-05, night):** 1.14.0 shipped (598a3eb9, tag v1.14.0) and was audited after
 > release (`AUDIT_2026-12-05_1.14.0-release.md`). On local `post-1.14.0`: Natori's arms fixed
 > (cc807a35), **5.9 Depth to 3D** (`depth-mesh-3d`, two examples) and **5.10 Gaussian Splat**
@@ -308,7 +318,7 @@ Convert/Trim/Probe/GIF, 5.1, 5.2, the CONDUYT category. Open:
 | 2.5 Scheduler (`schedule`) | S | passed over; `croner` + `suncalc` (already a dep) |
 | 4.8 later FFmpeg nodes (extract audio/frames, frames-to-video, raw command) | S each | |
 | 5.3 camera modes, 5.4 clips, 5.5 formats, 5.6 geometry, 5.7 picking | S–M each | 5.3/5.5 change existing nodes' data: need per-node migration first |
-| 5.8 particles, 5.9 depth to 3D, 5.10 splats, 5.11 physics, 5.12 WebXR | M–L | |
+| 5.8 particles, 5.9 depth to 3D, 5.10 splats, 5.11 physics, 5.12 WebXR | M–L | 5.8–5.11 done (5.11: c5270c6b); 5.12 planned |
 | Phase 6 characters (6.1–6.8) | ~2–3 wk | needs decision 6 (category) and pose-solver spike |
 | Phase 7 AI (7.1–7.10) | ~3 wk | |
 | Phase 8 platform: subflows + replicator, timeline, record motion, projection mapping, CLASP control, desktop bridge, Syphon | L each | |
@@ -590,6 +600,19 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 37 | Kiosk mode (decision 9, same) | **Build it** with K1's watchdog: 1.13.0, after 1.12.0 ships the desktop updater (`plans/INSTALLATIONS_PLAN_2026-12.md`). |
 | 38 | Update notice reloading by itself (same) | **No.** A show or unsaved work would be cut off; it keeps its Reload button. Installations use the desktop kiosk. |
 | 39 | Desktop updates (decision 12, same) | Now that releases publish: macOS updates itself (update.electronjs.org); Windows and Linux get a notice with a download link. First in 1.12.0. |
+| 40 | Workstation's New Seed (2026-12-06, "make those other decisions for me") | Writes the next seed into Seed, so the flow keeps the song (1ffb6c66). |
+| 41 | Thermal Printer presses while busy (same) | One waits, the latest press's picture (3bebf039). |
+| 42 | Audio Analyzer's bands (same) | Musical split for new nodes; saved nodes and the four examples tuned to it keep Wide (2a6a34a8). |
+| 43 | MediaPipe (same) | Vision 1.3; the Audio Classifier stays on 1.1.1, since 1.2+ triples its download for speech features it doesn't use (22bb3f31). |
+| 44 | Character memory (same) | Off by default; per flow, node and card; Reset keeps, Forget and flow deletion delete; recall by meaning only while MiniLM is loaded, never downloaded for it; 2000 kept, least recently used dropped (fbe226a6). |
+| 45 | Gestures (same) | Layered in Motion over the playing clip with a blend back, not by switching Clip (ee9dd60b). |
+| 46 | Live2D arms (same, on his report) | Arms toward the camera draw in front; a raised hand shows the model's own raised drawing (Natori: B right, D left, the nearest he has) (1a238b34). |
+| 47 | Character memory's reach (2026-12-06, the post-1.15.0 review) | Scoped to the page's storage (editor or each played flow); one open copy per page, shared by its nodes; one tab at a time by a Web Lock, the other says Remember is paused. Sharing across tabs would need `@hackbuild/memory` to take ids from the database: a package change, not made (07f3b599). |
+| 48 | Changing a control's default (same) | Keep the old value as the definition's default and give new nodes the new one through `initialData`: presets store only what differs from the defaults, so a new default changes old presets (cb2fe113). |
+| 49 | MediaPipe without WebAssembly SIMD (same) | Say which browsers it needs before downloading; no second, no-SIMD runtime for browsers that old (7476c21c). |
+| 50 | Character Chat's context (same) | Counted per model (`contextTokens` on the model spec, 4,096 default); on a refusal halve, then the last message alone, then a clear error (4531479c). |
+| 51 | Physics (5.11) | Rapier compat (inlined wasm, no CDN), lazily loaded; World wired to each Body by a `physics` port; floor on by default; a body's bounce and friction are its own against the floor; Spin Drag default 0.05 (c5270c6b). |
+| 52 | WebXR (5.12, planned) | XR draws from its own synchronous loop while the engine runs on; buttons on Render 3D; verified with IWER, a headset check is the maintainer's (`plans/WEBXR_5.12_2026-12-06.md`). |
 
 **Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped); Live2D (Cubism Core licence);
 whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);

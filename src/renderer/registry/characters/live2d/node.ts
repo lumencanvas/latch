@@ -10,6 +10,7 @@ import type * as THREE from 'three'
 import { ease } from '../avatar-face/logic'
 import {
   armParams,
+  ARM_PARTS,
   eyesTracked,
   faceParams,
   findMotion,
@@ -398,6 +399,7 @@ const definition: NodeDefinition = {
       'Params moves anything the model has, by the ids the Parameters output lists: { "ParamCheek": 1 } blushes on most models.',
       "Models made from Live2D's template share parameter ids (ParamAngleX, ParamEyeLOpen, ParamMouthOpenY…), which is how tracking finds them; a model with its own ids moves only through Params.",
       'It draws at Width × Height (1280 × 720, as the generators) into its own WebGL canvas: give it the size of the background it goes over, or it is stretched to fit, and lower both on a slow machine.',
+      "A 2D character's arms move only across the picture, and only as far as they're drawn: Natori's swing about 45° out and fold in to his chest. Arms reaching toward the camera draw swung in front of him, and a hand raised above your shoulder shows a raised hand he's drawn with.",
     ],
     pairsWith: ['mediapipe-face', 'lip-sync', 'speech-actions', 'blend', 'main-output', 'webcam'],
   },
@@ -482,7 +484,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     const mirror = ctx.bool('mirror', true)
     const goal = {
       ...faceParams(shapeMap, rot, mirror),
-      ...armParams(ctx.inputs.get('pose'), mirror, parameterSet(info)),
+      ...armParams(ctx.inputs.get('pose'), mirror, parameterSet(info), rig.face),
     }
     const dt = Math.min(0.1, Math.max(0, ctx.deltaTime))
     const smoothing = ctx.num('smoothing', 0.5)
@@ -490,7 +492,8 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     const values: Array<[string, number]> = []
     for (const [id, v] of Object.entries(goal)) {
       const prev = rig.face.get(id)
-      const next = prev === undefined ? v : ease(prev, v, smoothing, dt)
+      // An arm drawing switches at once: eased, the one going away would stay shown until it reached 0.
+      const next = prev === undefined || ARM_PARTS.has(id) ? v : ease(prev, v, smoothing, dt)
       rig.face.set(id, next)
       values.push([id, next])
     }

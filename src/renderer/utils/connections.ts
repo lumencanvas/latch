@@ -10,7 +10,7 @@ const compatibilityMatrix: Record<DataType, DataType[]> = {
   // 'any' can connect to/from anything
   any: [
     'any', 'trigger', 'number', 'string', 'boolean', 'audio', 'video', 'texture', 'data', 'array', 'buffer',
-    'scene3d', 'object3d', 'geometry3d', 'material3d', 'camera3d', 'light3d', 'transform3d', 'device',
+    'scene3d', 'object3d', 'geometry3d', 'material3d', 'camera3d', 'light3d', 'transform3d', 'device', 'physics',
   ],
 
   // Trigger is event-based, only connects to trigger or any
@@ -59,6 +59,9 @@ const compatibilityMatrix: Record<DataType, DataType[]> = {
 
   // A hardware handle only means something to that hardware's nodes
   device: ['device', 'any'],
+
+  // A physics world only means something to its bodies
+  physics: ['physics', 'any'],
 }
 
 /**

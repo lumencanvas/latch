@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 
 const created: Array<{ wasmLoaderPath: string; wasmBinaryPath: string }> = []
 vi.mock('@mediapipe/tasks-vision', () => ({
-  FilesetResolver: { isSimdSupported: async () => true, forVisionTasks: async () => { throw new Error('unpinned loader used') } },
+  FilesetResolver: { forVisionTasks: async () => { throw new Error('unpinned loader used') } },
   HandLandmarker: { createFromOptions: async (fileset: { wasmLoaderPath: string; wasmBinaryPath: string }) => { created.push(fileset); return { close() {} } } },
 }))
 
@@ -40,15 +40,23 @@ afterEach(() => {
 describe('MediaPipe WASM, pinned', () => {
   it('hands MediaPipe blob: URLs of the pinned SIMD files', async () => {
     vi.resetModules()
-    const { mediaPipeService } = await import('@/services/ai/MediaPipeService')
+    const { mediaPipeService, MEDIAPIPE_VISION_VERSION } = await import('@/services/ai/MediaPipeService')
     await mediaPipeService.loadHandLandmarker()
     expect(created).toHaveLength(1)
     expect(created[0].wasmLoaderPath).toMatch(/^blob:pinned-/)
     expect(created[0].wasmBinaryPath).toMatch(/^blob:pinned-/)
     expect(requested.sort()).toEqual([
-      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm/vision_wasm_internal.js',
-      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm/vision_wasm_internal.wasm',
+      `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VISION_VERSION}/wasm/vision_wasm_internal.js`,
+      `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VISION_VERSION}/wasm/vision_wasm_internal.wasm`,
     ])
+  })
+
+  it('says a browser without WebAssembly SIMD needs a newer one, before downloading anything', async () => {
+    vi.resetModules()
+    vi.spyOn(WebAssembly, 'validate').mockReturnValue(false)
+    const { mediaPipeService, NO_SIMD } = await import('@/services/ai/MediaPipeService')
+    await expect(mediaPipeService.loadHandLandmarker()).rejects.toThrow(NO_SIMD)
+    expect(requested).toEqual([])
   })
 
   it('never gives MediaPipe a loader that is not the pinned file', async () => {

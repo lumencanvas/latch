@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 401 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 403 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -83,7 +83,7 @@ Rules:
 
 ### Port types
 
-`trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `any`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device`. An input of type `any` accepts everything.
+`trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `any`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device`, `physics`. An input of type `any` accepts everything.
 
 | Output type | Also connects to (besides the same type) |
 |---|---|
@@ -96,7 +96,7 @@ Rules:
 | `texture` | `any` |
 | `data` | `string`, `any` |
 | `array` | `data`, `any` |
-| `any` | `trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device` |
+| `any` | `trigger`, `number`, `string`, `boolean`, `audio`, `video`, `texture`, `data`, `array`, `scene3d`, `object3d`, `geometry3d`, `material3d`, `camera3d`, `light3d`, `transform3d`, `device`, `physics` |
 | `scene3d` | `any` |
 | `object3d` | `any` |
 | `geometry3d` | `any` |
@@ -105,6 +105,7 @@ Rules:
 | `light3d` | `any`, `object3d` |
 | `transform3d` | `data`, `any` |
 | `device` | `any` |
+| `physics` | `any` |
 
 ### Nodes with extra ports
 
@@ -1157,7 +1158,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
 - **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
-- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
+- **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `physics-body`, `physics-world`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
 - **Devices** (`devices`): `ble-characteristic`, `ble-device`, `ble-scanner`, `muse-eeg`, `neosensory-buzz`, `thermal-printer`
 - **CLASP** (`clasp`): `clasp-bundle`, `clasp-connection`, `clasp-emit`, `clasp-gesture`, `clasp-get`, `clasp-set`, `clasp-stream`, `clasp-subscribe`, `clasp-video-receive`, `clasp-video-send`
@@ -3238,6 +3239,8 @@ Reports the JavaScript type of the input value as a string, such as "number", "s
 
 Splits an incoming audio signal into level, bass, mid, and high frequency bands as numeric outputs. Use it to drive visuals, animations, or any parameter that should react to sound.
 
+Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
+
 - Inputs:
   - `audio` audio
 - Outputs:
@@ -3247,12 +3250,13 @@ Splits an incoming audio signal into level, bass, mid, and high frequency bands 
   - `high` number
   - `spectrum` data
 - Controls:
+  - `bands` (select; default `wide`; one of `music` (Musical: bass to 250 Hz), `wide` (Wide: bass to 2.4 kHz)): Where Bass, Mid and High split. Musical: Bass under 250 Hz (kick, bass line), Mid to 4 kHz (voices, chords), High to 16 kHz (hats, air). Wide: Bass is the bottom tenth of the spectrum (to about 2.4 kHz, so voices and most instruments land in it), Mid to half, High the rest. New Audio Analyzers start on Musical; Wide is how the bands split before 1.15, which flows and presets saved before then keep.
   - `smoothing` (number; default `0.8`; 0 to 0.99)
   - `attack` (number; default `0`; 0 to 5): How fast Level rises (an envelope follower; 0 = instantly)
   - `release` (number; default `0`; 0 to 10): How slowly Level falls back (0 = instantly)
 - Tips:
   - Increase smoothing (up to 0.99) for slower, more stable readings; decrease it for snappier response. At 1 the readings would never change, so 0.99 is the limit.
-  - Map the bass output to scale or brightness for kick-driven visual effects.
+  - Map the bass output to scale or brightness for kick-driven visual effects (with Bands on Musical, Bass is the kick and the bass line).
   - Place this after a gain node to control the analysis input level independently of the output volume.
   - Attack and Release turn Level into an envelope follower: a short attack with a long release gives a level that jumps on hits and decays smoothly.
 
@@ -4305,7 +4309,7 @@ Data version 2: write `"version": 2` on this node (a lower one would have its co
 - Tips:
   - Type any words as the seed. Same seed, same song: write it down to come back to one you like.
   - Energy shapes the arrangement live. Wire an Audio Analyzer, a slider or a hand tracker into it.
-  - New Seed moves to a fresh song (seed, seed+1, seed+2 …); the Seed output shows the one playing.
+  - New Seed moves to a fresh song (seed+1, seed+2 …) and writes it into Seed, so the flow keeps it. With a seed wired in, it steps from the wired one until Stop; the Seed output shows the one playing.
   - Kick, Snare and Hat fire as they sound, so they line up with the audio, not the scheduler.
   - Every track has a level inlet: wire sliders, a MIDI controller or an LFO in to mix the band live. Track Activity gives one pulse per track for visuals.
   - Density thins a track out: 50% plays half its notes, the same half every pass. A Harmony track at Density 60% sounds like a second player joining in now and then.
@@ -8220,6 +8224,76 @@ Throws out particles that live a while, drift, change colour and fade: sparks, e
   - Snow: Sphere around the scene, white, Glow off, Gravity 0.5, slow Speed and a long Lifetime.
   - A Transform 3D after it moves and turns the whole emitter.
 
+### `physics-body` (Physics Body)
+
+Puts a 3D object in a Physics World: wire World from a Physics World node and Object from a Box 3D, a model or any 3D node, then Object on into Scene 3D. A body that Falls drops, bounces, tumbles and knocks others over; one that Stays is a wall, ramp or table; one that Follows its position goes wherever you put the object (a hand-tracked paddle) and shoves what falls. Its shape is fitted to the object. Push gives it a shove of Push X/Y/Z metres per second, whatever its mass. Hit fires when it lands on or runs into something, and Force says how hard (louder sounds for harder hits).
+
+- Inputs:
+  - `world` physics
+  - `object` object3d
+  - `push` trigger
+  - `pushX` number
+  - `pushY` number
+  - `pushZ` number
+  - `reset` trigger
+- Outputs:
+  - `object` object3d
+  - `x` number
+  - `y` number
+  - `z` number
+  - `speed` number
+  - `hit` trigger
+  - `touching` boolean
+  - `force` number
+  - `status` string
+- Controls:
+  - `moves` (select; default `dynamic`; one of `dynamic` (Falls (gravity, pushes)), `fixed` (Stays (walls, ramps)), `kinematic` (Follows its position))
+  - `shape` (select; default `box`; one of `box` (Box (fits its bounds)), `ball` (Ball (fits its bounds)), `hull` (Hull (its outline, convex)), `mesh` (Mesh (its exact triangles))): Fitted to the object, scale included. Mesh is for bodies that stay or follow: a falling body that is a Mesh uses its Hull.
+  - `mass` (number; default `1`; 0.001 to 10000; used when moves = dynamic)
+  - `bounce` (slider; default `0.3`; 0 to 1): 0 lands dead, 1 bounces back as high. Two bodies bounce as the bouncier one.
+  - `friction` (slider; default `0.5`; 0 to 2): 0 slides like ice. Two bodies grip as the slipperier one.
+  - `drag` (slider; default `0`; 0 to 5; used when moves = dynamic): Air resistance: slows it down, falling included (1 is floaty).
+  - `spinDrag` (slider; default `0.05`; 0 to 10; used when moves = dynamic): Slows its spinning, so a rolling ball comes to rest (3 stops one in a few metres; 0 rolls on for ever).
+  - `upright` (toggle; default `false`; used when moves = dynamic): Never tips or spins: for a player or a character.
+  - `fast` (toggle; default `false`; used when moves = dynamic): For something quick and small (a bullet, a ball shot hard): checks between steps so it can’t pass through a thin body that moves (walls that stay stop it anyway).
+  - `pushX` (number; default `0`)
+  - `pushY` (number; default `5`)
+  - `pushZ` (number; default `0`)
+- Tips:
+  - A falling body starts where its object is: set that with Transform 3D (or the Box’s Pos inputs). Move it later and Reset to start from there.
+  - Hit → an envelope or a drum, Force → Remap → its volume: every landing makes a sound as hard as it hit.
+  - For a paddle, wire hand or mouse X/Y into the Transform 3D before a body that Follows its position.
+  - Wire the object straight into Scene 3D (or a Group 3D you don’t move): the body’s position is its place in the scene.
+  - A Mesh shape matches a model exactly, for a floor, a bowl or a track that Stays; falling things are Box, Ball or Hull.
+  - A ball rolls on and on across a flat floor: Spin Drag of 2–4 brings it to rest.
+
+### `physics-world` (Physics World)
+
+Makes a physics world for Physics Body nodes: wire World into each Body, and the objects wired through them fall, bounce, stack and knock each other over. Gravity pulls down at 9.81 m/s² (one unit is a metre), and an invisible Floor at Floor Y catches them. Speed slows time down (0.25 is slow motion) or pauses it (0); Reset puts every body back where it started. Runs Rapier, which loads with the first physics node.
+
+- Inputs:
+  - `gravityX` number
+  - `gravityY` number
+  - `gravityZ` number
+  - `speed` number
+  - `reset` trigger
+- Outputs:
+  - `world` physics
+  - `bodies` number
+  - `status` string
+- Controls:
+  - `gravityY` (number; default `-9.81`; -50 to 50)
+  - `gravityX` (number; default `0`; -50 to 50)
+  - `gravityZ` (number; default `0`; -50 to 50)
+  - `speed` (slider; default `1`; 0 to 4): 1 is real time, 0 pauses, 0.25 is slow motion.
+  - `floor` (toggle; default `true`): An invisible ground at Floor Y that bodies land on. Add a Plane 3D to see it.
+  - `floorY` (number; default `0`; used when floor = true)
+- Tips:
+  - Wire a phone’s tilt (Device Motion) into Gravity X and Z to tip the world.
+  - Gravity Y of 0 floats everything: push bodies around in space.
+  - Turn Floor off to let things fall forever, or build your own ground from a Box 3D with a Physics Body that Stays.
+  - Wire a key or a beat into Reset to drop everything again.
+
 ### `pick-3d` (Pick 3D)
 
 Answers "what is under this point?" for a 3D scene. Wire the same Scene and Camera that go into Render 3D, and a Pointer's X and Y: Hit says whether the pointer is over something, Object and Name say what, Point and Normal say exactly where on its surface, and Changed fires as the pointer moves from one object to another. With X and Y at 0.5 it is what the camera looks straight at.
@@ -9016,6 +9090,7 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge). Also l
   - Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.
   - Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.
   - The preview IS the print — what you see dithered is exactly what the printer lays down.
+  - Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.
 
 ## CLASP nodes (`clasp`)
 
@@ -9619,7 +9694,7 @@ Puppets an avatar with your face, VTuber style. Wire a Webcam into Face Mesh, it
 
 ### `avatar-motion` (Motion)
 
-Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.
+Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar's own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. A gesture plays once over the clip and blends back to it, so an idle keeps going under a wave. Travel lets a walk walk away; off, it stays on its spot.
 
 - Inputs:
   - `object` object3d: From an Avatar
@@ -9628,12 +9703,15 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
   - `clip` any: A clip's name or number; overrides the Clip control
   - `speed` number: Overrides the Speed control
   - `url` string: Overrides the file and the URL control
+  - `gesture` any: A clip to play once over Clip, then back to it: a name or number (Speech Actions' Gesture)
+  - `playGesture` trigger: Plays Gesture (Speech Actions' Play Gesture)
 - Outputs:
   - `object` object3d: The same avatar, moving: on to Alive, Look At or Scene 3D
   - `time` number: Seconds into the clip
   - `duration` number
   - `done` trigger: Fires when a clip that doesn't loop reaches its end
   - `playing` boolean
+  - `gesturing` boolean: A gesture is playing over the clip
   - `clipName` string
   - `clips` array: Every clip in the file
   - `status` string
@@ -9646,10 +9724,12 @@ Makes an avatar move: plays a motion file on it, whatever skeleton the motion wa
   - `autoPlay` (toggle; default `true`): Play as soon as the file has loaded or the clip changes; off waits for Play
   - `fade` (number; default `0.3`; 0 to 5): Blend time when the clip changes
   - `travel` (toggle; default `false`): Let the hips move across the floor as in the file; off keeps it on its spot
+  - `gesture` (text; default `""`): A clip to play once over Clip, blending in and back out over Crossfade (Play Gesture plays it)
 - Tips:
   - To try it, pick the Wave sample in File, or put the Robot sample in Avatar and leave File empty: it has 21 moves of its own (Clip: Dance, Walk, Idle…).
   - Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.
   - A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.
+  - For a character that gestures as it talks: an idle clip in Clip, and Speech Actions' Gesture and Play Gesture into Gesture and Play Gesture.
   - Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.
 
 ### `avatar-pose` (Body → Avatar)
@@ -9712,13 +9792,14 @@ Brings an avatar to life without any animation files: its arms come down from th
 
 ### `character-chat` (Character Chat)
 
-A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
+A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange in this browser and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
 
 - Inputs:
   - `message` string: What you say (Speech to Text's Text, or a text field); sent on Send
   - `send` trigger: Sends the message. A reply still being written ends where it is
   - `stop` trigger: Stops the reply; what it had written stays in the conversation
-  - `reset` trigger: Starts the conversation over from the greeting
+  - `reset` trigger: Starts the conversation over from the greeting (what it remembers stays)
+  - `forget` trigger: Deletes what this character remembers from earlier conversations
   - `actions` string: Speech Actions' Prompt: the tags the character may use, added to its system prompt
 - Outputs:
   - `reply` string: The last whole reply, with its tags
@@ -9727,6 +9808,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - `generating` boolean
   - `done` trigger: Fires when a reply is whole, and when the greeting arrives: to Speech Actions' Done
   - `history` array: The conversation, from the greeting: role and content per line
+  - `recalled` array: With Remember on: what the character remembered for the last message
 - Controls:
   - `engine` (select; default `gpu`; one of `gpu` (This GPU), `chrome` (Chrome's built-in), `endpoint` (Your endpoint)): This GPU runs a model in the tab (WebLLM). Chrome's built-in model needs no download from LATCH (Chrome fetches its own). Your endpoint is a server you choose: Ollama, llama-server, LM Studio or a hosted API, for models too big for a tab
   - `endpoint` (connection; default `""`; used when engine = endpoint)
@@ -9734,6 +9816,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - `file` (asset-picker; default —): A Character Card (.json or .png) from your library, or a sample
   - `url` (text; default `""`): A card on the web (used instead of the file)
   - `user` (text; default `User`): Who the character talks to: {{user}} in the card
+  - `remember` (toggle; default `false`): Keeps what was said, in this browser, and brings it back in later conversations: after Reset, Stop or a reload
   - `message` (text; default `""`)
   - `maxTokens` (number; default `256`; 16 to 4096)
   - `temperature` (slider; default `0.8`; 0 to 2)
@@ -9742,7 +9825,9 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.
   - Reply and History keep the tags; Speech Actions takes them out before the voice.
   - Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
-  - Long conversations send the newest turns that fit; the greeting and the card are always sent.
+  - Long conversations send the newest turns that fit; the greeting and the card are always sent. On this GPU a model holds 4,096 tokens (TinyLlama 2,048) for the card, the conversation and the reply together, so a long card or a high Max Tokens leaves less of the conversation.
+  - Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.
+  - What it remembers is kept per node and per card, only in this browser (a flow played from a link keeps its own), and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint. One tab at a time has it: in a second tab on the same flow, Remember pauses until the first lets go.
 
 ### `lip-sync` (Lip Sync)
 
@@ -9817,6 +9902,7 @@ Draws a Live2D Cubism character, the 2D models most VTubers use, as a texture wi
   - Params moves anything the model has, by the ids the Parameters output lists: { "ParamCheek": 1 } blushes on most models.
   - Models made from Live2D's template share parameter ids (ParamAngleX, ParamEyeLOpen, ParamMouthOpenY…), which is how tracking finds them; a model with its own ids moves only through Params.
   - It draws at Width × Height (1280 × 720, as the generators) into its own WebGL canvas: give it the size of the background it goes over, or it is stretched to fit, and lower both on a slow machine.
+  - A 2D character's arms move only across the picture, and only as far as they're drawn: Natori's swing about 45° out and fold in to his chest. Arms reaching toward the camera draw swung in front of him, and a hand raised above your shoulder shows a raised hand he's drawn with.
 
 ### `look-at` (Look At)
 
@@ -9884,8 +9970,8 @@ Lets a character act while it speaks. A language model writes tags in its reply,
   - `ready` trigger: Fires when the whole reply is in Say: to Text to Speech's Speak
   - `mood` string: The mood now (neutral when none): to Alive's Mood or the Avatar's Expression
   - `amount` number: How strong the mood is, 0–1; it fades after a while
-  - `gesture` string: The clip to play (its name without Clips): to Motion's Clip
-  - `gestureFired` trigger: Fires as the voice reaches a gesture: to Motion's Play
+  - `gesture` string: The clip to play (its name without Clips): to Motion's Gesture
+  - `gestureFired` trigger: Fires as the voice reaches a gesture: to Motion's Play Gesture
   - `posture` string: The posture held now (its clip with Clips wired), empty when none
   - `cues` array: This reply's cues: kind, name and where in Say
   - `prompt` string: Lines for the LLM's system prompt: the tags it may use
@@ -9893,7 +9979,7 @@ Lets a character act while it speaks. A language model writes tags in its reply,
   - `mode` (select; default `tags`; one of `tags` (Tags only), `hybrid` (Tags, and from the words)): Tags only, or also moods and gestures found in what is said (no model: by its words)
 - Tips:
   - Chain: LLM Text → Reply, LLM Done → Done; Say → Text to Speech's Text, Ready → its Speak; its Spoken → Spoken.
-  - Mood and Amount → Alive's Mood and Amount; Gesture → Motion's Clip and Play Gesture → its Play.
+  - Mood and Amount → Alive's Mood and Amount; Gesture and Play Gesture → Motion's Gesture and Play Gesture, which play it over the idle clip and blend back.
   - Add Prompt to the LLM's system prompt (a Template node), so it knows which tags it may use.
   - Keep the reply with its tags in the chat history, so the model keeps tagging.
   - Without Spoken wired, cues fire as the text arrives, not as it is said.

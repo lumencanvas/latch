@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.16.0: physics, characters that remember, and gestures over the idle
+
+- **Physics.** Two new 3D nodes put objects under gravity: Physics World makes a world (gravity,
+  an invisible floor, Speed for slow motion or a pause, Reset), and Physics Body gives any 3D
+  object a body in it. A body Falls (it drops, bounces, tumbles and knocks others over), Stays (a
+  wall, a ramp, a table) or Follows its position (a hand-tracked paddle that shoves what falls). Its
+  shape is fitted to the object: a box, a ball, its convex outline, or its exact triangles for
+  things that stay. Bounce, Friction, Mass, Drag and Spin Drag set how it moves, Push gives it a
+  shove, and Hit and Force say when and how hard it ran into something, for sounds as hard as
+  the hit. Try the Drop and Bounce example. It runs Rapier, which loads with the first physics node.
+- **Character Chat fits long cards on this GPU.** Every WebLLM model holds 4,096 tokens (TinyLlama
+  2,048) for the card, the conversation and the reply together, but only the conversation was
+  measured, so a long card could fill the model and stop a reply mid-sentence. The card and room
+  for Max Tokens now come first and the conversation gets what's left. When a model says the input
+  is too long, it sends half of what went (before, a short conversation was sent again unchanged,
+  three times), and if even the card with your last message doesn't fit, it says that instead of
+  "Reset starts over". It also recognises llama-server's and Chrome's newer wording for too long.
+- **Live2D arms stay in front of the character when your elbows come forward.** An upper arm
+  pointing at the camera, as at a desk, read as raised, so Natori flung both arms straight out
+  sideways at full stretch. It now draws his arms swung in front of him, the forearm folded in.
+  A hand raised above your shoulder shows a raised hand he's drawn with (on his right, a hand up
+  by his head; on his left, a hand held out), since his arm's joints can't lift it that far, and
+  it switches back once your hand is below your shoulder.
+- **Gestures go back to the idle.** Motion has a Gesture and a Play Gesture: the clip plays once
+  over the one playing, blending in and back out over Crossfade, while that clip goes on under it.
+  Speech Actions' Gesture and Play Gesture wire into them, so a character waves as it talks and
+  returns to its idle; before, a gesture into Clip replaced the idle and held its last frame.
+- **Characters remember earlier conversations.** Turn on Remember in Character Chat and each
+  exchange is kept in this browser. When you say something later, after Reset, Stop or a reload,
+  up to three that fit come back to the character with your message. It recalls by words, and by
+  meaning too while all-MiniLM-L6-v2 is loaded in the AI Model Manager. Off by default. Memories
+  are kept per node and per card; Forget deletes them, and so does deleting the flow. Recalled
+  shows what came back for the last message. A flow played from a link keeps its own memories,
+  apart from your library's; one tab at a time has a memory, and a second tab on the same flow
+  says Remember is paused there.
+- **Audio Analyzer's Bass is the bass.** It was the bottom tenth of the spectrum, up to about
+  2.4 kHz, so a voice or a guitar moved it as much as a kick. A new Bands setting splits
+  musically: Bass under 250 Hz (the kick and the bass line), Mid to 4 kHz (voices, chords), High
+  to 16 kHz (hats, air). New Audio Analyzers start there. Flows saved before keep the old split,
+  Bands on Wide, and so do the four examples tuned to it.
+- **Workstation keeps the song New Seed finds.** New Seed writes the new seed into Seed (rain+1,
+  rain+2 …), so the flow saves it; Stop and Play used to go back to the typed seed. With a seed
+  wired in, it steps from that one until Stop, as before.
+- **Thermal Printer prints a press that comes while it's busy.** A wired Print pressed while the
+  printer was connecting or printing was dropped; now it prints next, the picture from the press.
+  Pressed again before then, the latest press is the one it prints, so a double press prints once.
+  Switching the node to another printer drops it.
+- **MediaPipe 1.3** runs hand, face, pose, gesture, object and segmentation tracking (it was
+  0.10). Its runtime is a 15 MB download the first time, up from 11 MB. The Audio Classifier moves
+  to MediaPipe 1.1, not 1.3: from 1.2 the audio runtime carries speech recognition and synthesis,
+  three times the download, for nothing the classifier uses. Both need WebAssembly SIMD (Safari
+  16.4, Chrome 91, Firefox 89 or later): without it, the node says so before downloading anything.
+
 ## 1.15.0: depth as 3D, Gaussian splats, and fixes from testing every node
 
 - **Depth to 3D** (3D): a depth map as a point cloud, or as a solid you can 3D print. Wire Depth

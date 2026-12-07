@@ -320,6 +320,7 @@ Prints an image, a live texture (shader/webcam/render), or text to a BLE ESC/POS
 - Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.
 - Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.
 - The preview IS the print — what you see dithered is exactly what the printer lays down.
+- Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.
 
 **Works well with:** [Webcam](./inputs.md#webcam), [Shader](./visual.md#shader), `text`, [Trigger](./inputs.md#trigger), [Image Loader](./visual.md#image-loader)
 

@@ -24,7 +24,7 @@ vi.mock('@/services/audio/AudioManager', () => ({
 }))
 vi.mock('@/services/capture/recorder', () => ({ saveFile: () => {} }))
 
-import spec from './node'
+import spec, { nextSeed } from './node'
 import { defaultTracks, trackPorts } from '@/services/audio/workstation/tracks'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
@@ -66,14 +66,41 @@ describe('bellows-workstation (Workstation)', () => {
     expect(h.cfgs.map((c) => c.seed)).toEqual(['rain', 'snow', 'rain', 'latch'])
   })
 
-  it('New Seed moves to seed+1, seed+2, once per press, and says so', async () => {
-    await frame({ seed: 'rain' }, { next: 0 })
-    await frame({ seed: 'rain' }, { next: 1 })
-    const out = await frame({ seed: 'rain' }, { next: 1 })
-    await frame({ seed: 'rain' }, { next: 0 })
-    await frame({ seed: 'rain' }, { next: 1 })
+  it('New Seed writes seed+1, seed+2 into Seed, once per press, so Stop and Play keep the song', async () => {
+    // As the engine does: a _controlUpdates output is written into the node's controls.
+    const controls: Record<string, unknown> = { seed: 'rain' }
+    const step = async (next: number) => {
+      const out = await frame(controls, { next })
+      Object.assign(controls, (out.get('_controlUpdates') as Record<string, unknown> | undefined) ?? {})
+      return out
+    }
+    await step(0)
+    const pressed = await step(1)
+    await step(1) // held: once per press
+    await step(0)
+    await step(1)
     expect(h.cfgs.map((c) => c.seed)).toEqual(['rain', 'rain+1', 'rain+1', 'rain+1', 'rain+2'])
-    expect(out.get('seedOut')).toBe('rain+1')
+    expect([pressed.get('seedOut'), pressed.get('_controlUpdates')]).toEqual(['rain+1', { seed: 'rain+1' }])
+    resetNodeState() // Stop, Play
+    await step(0)
+    expect(last().seed).toBe('rain+2')
+  })
+
+  it('with a seed wired in, New Seed steps from it until Stop and leaves the field alone', async () => {
+    const pressed = await frame({ seed: 'rain' }, { seed: 'snow', next: 1 })
+    await frame({ seed: 'rain' }, { seed: 'snow', next: 0 })
+    expect(h.cfgs.map((c) => c.seed)).toEqual(['snow+1', 'snow+1'])
+    expect(pressed.has('_controlUpdates')).toBe(false)
+    // Unwired, the typed seed plays as it is, not with the wired one's step.
+    await frame({ seed: 'rain' })
+    expect(last().seed).toBe('rain')
+    // An empty wired seed is the typed one: New Seed writes the next into the field.
+    const typed = await frame({ seed: 'rain' }, { seed: ' ', next: 1 })
+    expect(typed.get('_controlUpdates')).toEqual({ seed: 'rain+1' })
+  })
+
+  it('nextSeed counts on from a stepped seed', () => {
+    expect(['rain', 'rain+1', 'rain+9', 'a+b', 'snow +2'].map(nextSeed)).toEqual(['rain+1', 'rain+2', 'rain+10', 'a+b+1', 'snow +3'])
   })
 
   it('a wired style by id or name wins; an empty or unknown one leaves the chosen style', async () => {

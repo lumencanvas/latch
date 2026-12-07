@@ -73,6 +73,17 @@ export function resourceKey(nodeId: string): string | null {
   return flow ? `${tokenOf(flow)}:${expanded.get(nodeId)?.nodeId ?? nodeId}` : null
 }
 
+/**
+ * Where `nodeId` is kept: its flow's id and its own id there (for a node inside a subflow instance,
+ * the subflow node's flow and its id in the subflow). For what a node keeps across reloads, like
+ * Store's "This flow" values, which the flow's deletion takes with it. Null while unknown.
+ */
+export function placeOfNode(nodeId: string): { flowId: string; nodeId: string } | null {
+  const s = flowsStore()
+  const flow = s && findFlow(s, nodeId)
+  return flow ? { flowId: flow.id, nodeId: expanded.get(nodeId)?.nodeId ?? nodeId } : null
+}
+
 /** Does `key` (from resourceKey) still name a node in a flow that is still here? Unknown store: assume yes. */
 export function resourceAlive(key: string): boolean {
   const s = flowsStore()

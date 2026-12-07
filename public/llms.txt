@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 401 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 403 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -371,6 +371,8 @@ the full reference.
 - `line-3d`: A line through points in 3D: thin, or a tube with a thickness; straight or smooth, open or closed.
 - `material-3d`: Create a PBR material
 - `particles-3d`: A particle emitter: sparks, embers, smoke, snow, fountains, bursts on a beat.
+- `physics-body`: Gives a 3D object a body in a Physics World: it falls, bounces and collides, or stays put as a wall
+- `physics-world`: Gravity, a floor and time for Physics Body nodes: things fall, bounce, stack and collide
 - `pick-3d`: Finds the 3D object under a point of the camera's view: hover and click on 3D scenes.
 - `plane-3d`: Create a plane mesh
 - `point-light-3d`: Light that radiates in all directions from a point

@@ -9,20 +9,29 @@ import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { avatarOf, type AvatarHandle } from '@/services/visual/avatars'
 import type { Avatar } from '@hackbuild/avatar/three'
 import { loadMotions, type NamedMotion } from './motions'
-import { frameAt, pickMotion, step } from './sample'
+import { findMotion, frameAt, pickMotion, step } from './sample'
 
 /**
  * Motion (parity plan 6.6): plays motion on an avatar. A BVH, VMD (MikuMikuDance), VRMA (VRM
  * animation), FBX or GLB file from the library or a URL, or with none given, the avatar's own
  * clips. `@hackbuild/retarget` turns each into motion on the normalized skeleton every avatar has, so
  * any rig's clips fit any avatar. It writes the pose each frame; Alive, Look At, Reach and Face →
- * Avatar after it add to that pose.
+ * Avatar after it add to that pose. A gesture plays once over the clip and blends back to it.
  */
 
 interface Fade {
   from: Map<THREE.Object3D, THREE.Quaternion>
   t: number
   length: number
+}
+
+/** A gesture playing over the clip: its time, and the pose it started from. */
+interface Gesture {
+  motion: NamedMotion
+  t: number
+  from: Map<THREE.Object3D, THREE.Quaternion>
+  /** Seconds it takes to blend in, and back out. */
+  fade: number
 }
 
 interface MotionState {
@@ -38,6 +47,7 @@ interface MotionState {
   playing: boolean
   started: boolean
   fade: Fade | null
+  gesture: Gesture | null
   /** Bones this node posed (back to rest when it goes), and the hips' place at rest. */
   touched: Set<THREE.Object3D>
   hipsRest: THREE.Vector3 | null
@@ -150,6 +160,29 @@ function pose(st: MotionState, avatar: Avatar, m: NamedMotion, travel: boolean):
   }
 }
 
+/**
+ * Writes the gesture's frame over the clip's, just posed: blending in from the pose it started
+ * from, then back out to the clip near its end. The gesture and the clip come from one file, and
+ * retargeting gives every clip of a file the same bones, so the clip has posed each bone it moves.
+ */
+function poseGesture(avatar: Avatar, st: MotionState, g: Gesture): void {
+  const start = g.motion.motion.times[0] ?? 0
+  const into = g.t - start
+  const k = g.fade > 0 ? Math.min(1, into / g.fade) : 1
+  const back = g.fade > 0 ? Math.min(1, Math.max(0, (g.motion.duration - into) / g.fade)) : 1
+  const { i0, i1, a } = frameAt(g.motion.motion.times, g.t)
+  const bones = avatar.bones as Partial<Record<string, THREE.Object3D>>
+  for (const [name, arr] of Object.entries(g.motion.motion.rotations)) {
+    const b = bones[name]
+    if (!b || !arr) continue
+    THREE.Quaternion.slerpFlat(flat, 0, arr as unknown as number[], i0 * 4, arr as unknown as number[], i1 * 4, a)
+    target.fromArray(flat)
+    if (k < 1) b.quaternion.copy(g.from.get(b) ?? b.quaternion).slerp(target, k)
+    else b.quaternion.slerp(target, back)
+    st.touched.add(b)
+  }
+}
+
 const definition: NodeDefinition = {
   id: 'avatar-motion',
   name: 'Motion',
@@ -165,6 +198,8 @@ const definition: NodeDefinition = {
     { id: 'clip', type: 'any', label: 'Clip', description: 'A clip\'s name or number; overrides the Clip control' },
     { id: 'speed', type: 'number', label: 'Speed', description: 'Overrides the Speed control' },
     { id: 'url', type: 'string', label: 'URL', description: 'Overrides the file and the URL control' },
+    { id: 'gesture', type: 'any', label: 'Gesture', description: "A clip to play once over Clip, then back to it: a name or number (Speech Actions' Gesture)" },
+    { id: 'playGesture', type: 'trigger', label: 'Play Gesture', description: "Plays Gesture (Speech Actions' Play Gesture)" },
   ],
   outputs: [
     { id: 'object', type: 'object3d', label: 'Avatar', description: 'The same avatar, moving: on to Alive, Look At or Scene 3D' },
@@ -172,6 +207,7 @@ const definition: NodeDefinition = {
     { id: 'duration', type: 'number', label: 'Duration' },
     { id: 'done', type: 'trigger', label: 'Done', description: 'Fires when a clip that doesn\'t loop reaches its end' },
     { id: 'playing', type: 'boolean', label: 'Playing' },
+    { id: 'gesturing', type: 'boolean', label: 'Gesturing', description: 'A gesture is playing over the clip' },
     { id: 'clipName', type: 'string', label: 'Clip Name' },
     { id: 'clips', type: 'array', label: 'Clips', description: 'Every clip in the file' },
     { id: 'status', type: 'string', label: 'Status' },
@@ -185,10 +221,11 @@ const definition: NodeDefinition = {
     { id: 'autoPlay', type: 'toggle', label: 'Play on Start', default: true, description: 'Play as soon as the file has loaded or the clip changes; off waits for Play' },
     { id: 'fade', type: 'number', label: 'Crossfade (s)', default: 0.3, description: 'Blend time when the clip changes', props: { min: 0, max: 5, step: 0.05 } },
     { id: 'travel', type: 'toggle', label: 'Travel', default: false, description: 'Let the hips move across the floor as in the file; off keeps it on its spot' },
+    { id: 'gesture', type: 'text', label: 'Gesture', default: '', description: 'A clip to play once over Clip, blending in and back out over Crossfade (Play Gesture plays it)' },
   ],
   ui: {
     rows: [
-      { widgets: [{ type: 'button', bind: 'play', label: 'Play' }, { type: 'button', bind: 'stop', label: 'Stop' }] },
+      { widgets: [{ type: 'button', bind: 'play', label: 'Play' }, { type: 'button', bind: 'stop', label: 'Stop' }, { type: 'button', bind: 'playGesture', label: 'Gesture' }] },
       { widgets: [{ type: 'asset', bind: 'file', label: 'File', props: { assetType: 'all' } }] },
       { widgets: [{ type: 'text', bind: 'url', label: 'or URL' }] },
       { widgets: [{ type: 'text', bind: 'clip', label: 'Clip' }] },
@@ -197,17 +234,19 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'toggle', bind: 'autoPlay', label: 'Play on Start' }] },
       { widgets: [{ type: 'toggle', bind: 'travel', label: 'Travel' }] },
       { widgets: [{ type: 'number', bind: 'fade', label: 'Crossfade (s)' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'text', bind: 'gesture', label: 'Gesture' }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],
   },
   tags: ['motion', 'animation', 'mocap', 'motion capture', 'bvh', 'vmd', 'mmd', 'vrma', 'mixamo', 'fbx', 'dance', 'retarget', 'clip', 'avatar', 'character'],
   info: {
     overview:
-      'Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar\'s own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. Travel lets a walk walk away; off, it stays on its spot.',
+      'Makes an avatar move: plays a motion file on it, whatever skeleton the motion was made for. BVH (motion capture), VMD (MikuMikuDance dances), VRMA (VRM animation), and FBX or GLB animations (Mixamo and the like) all work; with no file it plays the clips that came in the avatar\'s own file. Clip picks one by name or number, Speed and Loop as on Clip Player, and changing clip crossfades. A gesture plays once over the clip and blends back to it, so an idle keeps going under a wave. Travel lets a walk walk away; off, it stays on its spot.',
     tips: [
       'To try it, pick the Wave sample in File, or put the Robot sample in Avatar and leave File empty: it has 21 moves of its own (Clip: Dance, Walk, Idle…).',
       'Put Alive after it with Arms down off: the motion keeps the arms, Alive adds breathing, blinking and looking around.',
       'A Switch or a Cue List into Clip changes dances on cue, blended by Crossfade.',
+      "For a character that gestures as it talks: an idle clip in Clip, and Speech Actions' Gesture and Play Gesture into Gesture and Play Gesture.",
       'Mixamo: download the animation as FBX ("without skin" is enough) and drop it in your library.',
     ],
     pairsWith: ['avatar', 'avatar-presence', 'look-at', 'cue-list', 'scene-3d'],
@@ -218,7 +257,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const obj = ctx.inputs.get('object')
   const out = new Map<string, unknown>([
     ['object', obj ?? null], ['time', 0], ['duration', 0], ['done', 0], ['playing', false],
-    ['clipName', ''], ['clips', []], ['status', ''],
+    ['clipName', ''], ['clips', []], ['status', ''], ['gesturing', false],
   ])
   if (!obj) return out
   const handle = avatarOf(obj)
@@ -229,7 +268,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   let st = motionStates.get(ctx.nodeId)
   if (!st) {
-    st = { avatar: null, key: '', gen: 0, loading: false, error: '', motions: [], current: null, t: 0, playing: false, started: false, fade: null, touched: new Set(), hipsRest: null, hipHeight: 1 }
+    st = { avatar: null, key: '', gen: 0, loading: false, error: '', motions: [], current: null, t: 0, playing: false, started: false, fade: null, gesture: null, touched: new Set(), hipsRest: null, hipHeight: 1 }
     motionStates.set(ctx.nodeId, st)
   }
   const avatar = handle.avatar
@@ -244,6 +283,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     }
     st.current = null
     st.started = false
+    st.gesture = null
   }
 
   const url = ctx.str('url', '').trim()
@@ -255,6 +295,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     st.gen++
     st.motions = []
     st.current = null
+    st.gesture = null
     st.error = ''
     st.started = false
     if (key) void load(st, key, url, assetId, handle.source)
@@ -292,11 +333,31 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
         done = true
       }
     }
+    if (ctx.trig('playGesture')) {
+      const wired = ctx.inputs.get('gesture')
+      const which = typeof wired === 'number' || (typeof wired === 'string' && wired.trim()) ? wired : ctx.controls.get('gesture')
+      const g = findMotion(st.motions, which)
+      if (g) {
+        const from = new Map<THREE.Object3D, THREE.Quaternion>()
+        for (const b of st.touched) from.set(b, b.quaternion.clone())
+        // From the pose showing, so one gesture over another starts where the last one was.
+        const fade = Math.min(Math.max(0, ctx.num('fade', 0.3)), g.duration / 3)
+        st.gesture = { motion: g, t: g.motion.times[0] ?? 0, from, fade }
+      }
+    }
     if (st.fade) {
       st.fade.t += dt
       if (st.fade.t >= st.fade.length) st.fade = null
     }
     pose(st, avatar, m, ctx.bool('travel', false))
+    if (st.gesture) {
+      const g = st.gesture
+      if (g.t >= (g.motion.motion.times[0] ?? 0) + g.motion.duration) st.gesture = null
+      else {
+        poseGesture(avatar, st, g)
+        g.t += dt * (Math.abs(speed) || 1)
+      }
+    }
     out.set('time', st.t - start)
     out.set('duration', m.duration)
     out.set('clipName', m.name)
@@ -304,6 +365,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   out.set('done', done ? TRIGGER : 0)
   out.set('playing', st.playing)
+  out.set('gesturing', st.gesture !== null)
   out.set('clips', st.motions.map((x) => x.name))
   const status = st.loading
     ? 'Loading…'
@@ -325,5 +387,6 @@ export default defineNode({
   actions: {
     play: (nodeId) => press(nodeId, 'play'),
     stop: (nodeId) => press(nodeId, 'stop'),
+    playGesture: (nodeId) => press(nodeId, 'playGesture'),
   },
 })

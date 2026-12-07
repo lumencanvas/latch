@@ -23,6 +23,8 @@ export interface PrinterState {
   dither: DitherMode
   threshold: number
   printRequested: boolean
+  /** A press's picture, waiting while the printer connects or prints: the latest press's. */
+  pending: ImageData | null
   /** Previous frame's print/feed trigger levels — for rising-edge detection (no re-fire while held). */
   lastPrintHigh: boolean
   lastFeedHigh: boolean

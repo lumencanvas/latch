@@ -449,7 +449,7 @@ export const gallerySnippets: FlowSnippet[] = [
       node('sn-35', 'bellows-singer', 1920, 260, { voice: 'contralto', shape: 'operatic', melodyMode: 'improvise', improvKey: 'D', improvScale: 'dorian', improvOctave: 4, noteLength: 2, bpm: 60, gain: 0.7 }),
       node('sn-36', 'bellows-reverb', 2240, 260, { effect: 'plate', fx_plate_decay: 0.8, fx_plate_mix: 0.45 }),
       node('sn-37', 'audio-output', 2560, 260),
-      node('sn-38', 'audio-analyzer', 1280, 1500, { smoothing: 0.85 }),
+      node('sn-38', 'audio-analyzer', 1280, 1500, { smoothing: 0.85, bands: 'wide' }),
       node('sn-39', 'remap', 1600, 1500, { inMin: 0, inMax: 0.4, outMin: 0, outMax: 1, clamp: true }),
       node('sn-40', 'remap', 1600, 1300, { inMin: 0, inMax: 0.4, outMin: 0, outMax: 0.01, clamp: true }),
     ],

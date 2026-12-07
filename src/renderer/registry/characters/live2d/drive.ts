@@ -175,12 +175,15 @@ export interface ArmJoint {
 /**
  * One arm's joints. `show` and `hide` are the parts of its pose group (pose3.json): rigs that draw
  * an arm several ways switch between them in their motions, and tracking moves only one of them.
+ * `raised` is a drawing of the hand held up, shown instead while yours is above your shoulder: the
+ * joints can't lift the arm that far, and pushed to their ends they draw it straight out sideways.
  */
 export interface ArmRig {
   shoulder?: ArmJoint
   elbow?: ArmJoint
   show?: string
   hide?: readonly string[]
+  raised?: { show: string; hide: readonly string[] }
 }
 
 /**
@@ -195,8 +198,10 @@ const NATORI_ELBOW = { outward: { value: 10, angle: 25 }, inward: { value: -40, 
 /**
  * Arm parameters by model. Arms aren't standard in Live2D: each rig names and ranges its own, and
  * many (Hiyori, Haru) only switch between drawn arm poses, which tracking can't move. Natori is
- * drawn at rest with arm set A on both sides; his motions show other sets (C, D on the left; B, E on
- * the right) by part opacity, so while tracked, set A is kept shown.
+ * drawn at rest with arm set A on both sides; his motions show other sets by part opacity (on his
+ * right, B a hand raised by his head and E a hand to his chin; on his left, C a hand across his
+ * waist and D a hand held out, palm up), so while tracked, set A is kept shown, or for a raised hand
+ * B on his right and D, the nearest he has, on his left (looked at on screen 2026-12-06).
  */
 export const ARM_RIGS: ReadonlyArray<{ name: string; left: ArmRig; right: ArmRig }> = [
   {
@@ -206,15 +211,24 @@ export const ARM_RIGS: ReadonlyArray<{ name: string; left: ArmRig; right: ArmRig
       elbow: { id: 'ParamArmAL02', ...NATORI_ELBOW },
       show: 'PartArmAL',
       hide: ['PartArmCL', 'PartArmDL'],
+      raised: { show: 'PartArmDL', hide: ['PartArmAL', 'PartArmCL'] },
     },
     right: {
       shoulder: { id: 'ParamArmAR01', ...NATORI_SHOULDER },
       elbow: { id: 'ParamArmAR02', ...NATORI_ELBOW },
       show: 'PartArmAR',
       hide: ['PartArmBR', 'PartArmER'],
+      raised: { show: 'PartArmBR', hide: ['PartArmAR', 'PartArmER'] },
     },
   },
 ]
+
+/** The arm drawings the rigs show and hide: switched at once, not eased (Cubism's pose fades them). */
+export const ARM_PARTS: ReadonlySet<string> = new Set(
+  ARM_RIGS.flatMap((r) =>
+    [r.left, r.right].flatMap((a) => [a.show, ...(a.hide ?? []), a.raised?.show, ...(a.raised?.hide ?? [])])
+  ).filter((x): x is string => !!x)
+)
 
 const MIN_VISIBILITY = 0.5
 const DEG = 180 / Math.PI
@@ -222,6 +236,9 @@ const DEG = 180 / Math.PI
 const IN_PICTURE = 0.5
 /** A forearm turning less than this (sine) sideways in the picture bends toward or away from the camera. */
 const SIDEWAYS = Math.sin(15 / DEG)
+/** A hand this far (in upper-arm lengths) above its shoulder is raised; once raised, until it is back below. */
+const RAISED = 0.25
+const LOWERED = 0
 
 type Pt = [number, number, number | null]
 
@@ -242,14 +259,18 @@ function point(lms: readonly PoseLandmark[], i: number): Pt | null {
 /**
  * One arm from Pose's landmarks (shoulder, elbow, wrist), as two angles in degrees, positive away
  * from the body: `shoulder` from hanging (out to the side; negative swung in front), `elbow` the
- * forearm's bend (outward; negative folded in). World Landmarks (metres, so the camera's aspect
- * doesn't squash the angles) or Landmarks, both with x toward the image's right (the person's left)
- * and y down; `outward` is +1 when that side's outside is toward the image's right, so both arms
- * read the same way. Null when the shoulder or elbow can't be seen.
+ * forearm's bend (outward; negative folded in), and `lift`, how far the hand is above the shoulder
+ * in upper-arm lengths (0 when the wrist can't be seen).
+ * World Landmarks (metres, so the camera's aspect doesn't squash the angles) or Landmarks, both with
+ * x toward the image's right (the person's left), y down and z away from the camera; `outward` is +1
+ * when that side's outside is toward the image's right, so both arms read the same way. Null when
+ * the shoulder or elbow can't be seen.
  *
  * A 2D character's arms move in the picture's plane, so the angles are read there, except where
- * the picture can't tell: an upper arm pointing mostly at the camera reads as raised by how far it
- * is from hanging, and an elbow bending toward the camera as folded in.
+ * the picture can't tell: an upper arm pointing mostly at the camera is in front of the body, which
+ * a character draws as the arm swung in front (by how far it is from hanging), with its forearm
+ * folded in; one pointing mostly away hangs. (It read as raised, which flung a character's arms
+ * straight out whenever your elbows came forward, as they do at a desk.)
  */
 export function armPose(
   lms: readonly PoseLandmark[],
@@ -257,7 +278,7 @@ export function armPose(
   elbow: number,
   wrist: number,
   outward: 1 | -1
-): { shoulder: number; elbow: number } | null {
+): { shoulder: number; elbow: number; lift: number } | null {
   const s = point(lms, shoulder)
   const e = point(lms, elbow)
   if (!s || !e) return null
@@ -265,8 +286,10 @@ export function armPose(
   const flat = Math.hypot(u[0], u[1])
   const long = Math.hypot(u[0], u[1], u[2])
   let shoulderAngle: number
-  if (flat < IN_PICTURE * long) {
-    shoulderAngle = Math.acos(clamp(u[1] / long, -1, 1)) * DEG
+  const endOn = flat < IN_PICTURE * long
+  const forward = endOn && u[2] < 0
+  if (endOn) {
+    shoulderAngle = forward ? -Math.acos(clamp(u[1] / long, -1, 1)) * DEG : 0
   } else {
     shoulderAngle = Math.atan2(u[0], u[1]) * DEG
     // Up and in (past horizontal, across the head) is still up: atan2 would put it at -90…-180.
@@ -274,8 +297,10 @@ export function armPose(
   }
 
   let elbowAngle = 0
+  let lift = 0
   const w = point(lms, wrist)
   if (w) {
+    lift = (s[1] - w[1]) / long || 0
     const f = [
       (w[0] - e[0]) * outward,
       w[1] - e[1],
@@ -287,10 +312,10 @@ export function armPose(
     // Turning toward the body is positive here (x outward, y down).
     const turn = u[0] * f[1] - u[1] * f[0]
     // Sideways in the picture by its whole length: a forearm toward the camera has no side to take.
-    const out = turn < -SIDEWAYS * flat * fLong
+    const out = !endOn && turn < -SIDEWAYS * flat * fLong
     elbowAngle = (out ? bend : -bend) || 0
   }
-  return { shoulder: shoulderAngle, elbow: elbowAngle }
+  return { shoulder: shoulderAngle, elbow: elbowAngle, lift }
 }
 
 /** A joint's value for an angle: as far as the model draws it, then held there. */
@@ -303,12 +328,14 @@ function reach(joint: ArmJoint, angle: number): number {
  * The arms as parameter values for the first rig in ARM_RIGS the model has (`has` its parameter
  * ids). Pose's left is the person's own; mirrored, it moves the character's right arm, like a
  * reflection, as the face's left and right swap. An arm that can't be seen is left out, so the
- * model's own motion moves it.
+ * model's own motion moves it. `was` is what it gave last time, so a raised hand stays raised until
+ * it is back below the shoulder rather than flickering between drawings at the line.
  */
 export function armParams(
   lms: unknown,
   mirror: boolean,
-  has: ReadonlySet<string>
+  has: ReadonlySet<string>,
+  was?: ReadonlyMap<string, number>
 ): Record<string, number> {
   const out: Record<string, number> = {}
   if (!Array.isArray(lms) || lms.length < 17) return out
@@ -318,7 +345,7 @@ export function armParams(
   // In the camera's image the person's left side is on the right.
   const personLeft = armPose(lms as PoseLandmark[], 11, 13, 15, 1)
   const personRight = armPose(lms as PoseLandmark[], 12, 14, 16, -1)
-  const sides: Array<[ArmRig, { shoulder: number; elbow: number } | null]> = mirror
+  const sides: Array<[ArmRig, ReturnType<typeof armPose>]> = mirror
     ? [
         [rig.right, personLeft],
         [rig.left, personRight],
@@ -329,11 +356,14 @@ export function armParams(
       ]
   for (const [arm, pose] of sides) {
     if (!pose) continue
+    // The joints follow even while a raised drawing shows, so the arm comes back where yours is.
     if (arm.shoulder) out[arm.shoulder.id] = reach(arm.shoulder, pose.shoulder)
     if (arm.elbow) out[arm.elbow.id] = reach(arm.elbow, pose.elbow)
+    const raised = arm.raised && pose.lift > (was?.get(arm.raised.show) === 1 ? LOWERED : RAISED)
+    const drawing: { show?: string; hide?: readonly string[] } = raised ? arm.raised! : arm
     // Cubism's pose reads a part's visibility from a value under the part's id, as motions write it.
-    if (arm.show) out[arm.show] = 1
-    for (const part of arm.hide ?? []) out[part] = 0
+    if (drawing.show) out[drawing.show] = 1
+    for (const part of drawing.hide ?? []) out[part] = 0
   }
   return out
 }

@@ -50,6 +50,7 @@ const TYPE_LABELS: Record<string, string> = {
   light3d: 'light',
   transform3d: 'xfm',
   device: 'dev',
+  physics: 'phys',
   video: 'video',
 }
 
