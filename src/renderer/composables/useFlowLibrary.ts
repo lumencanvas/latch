@@ -1,5 +1,7 @@
 import { useFlowsStore, type ImportReport } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
+import { useRuntimeStore } from '@/stores/runtime'
+import { getExecutionEngine } from '@/engine/ExecutionEngine'
 import { useControlPanelStore } from '@/stores/controlPanel'
 import { usePersistence } from '@/composables/usePersistence'
 import * as fileFormat from '@/services/fileFormat'
@@ -33,9 +35,13 @@ export function useFlowLibrary() {
       // the import marks them dirty, so this writes them (and nothing this tab hasn't changed).
       await saveChangedFlows()
       const first = result.flowIds?.[0]
+      // An imported flow never starts by itself (decision 53): opening it while playing would run
+      // it at once, camera, devices and all. Stop first; Play runs it.
+      const wasPlaying = !!first && useRuntimeStore().status !== 'stopped'
+      if (wasPlaying) getExecutionEngine().stop()
       if (first) flows.setActiveFlow(first)
       const hadIssues = !!(result.unknownNodes || result.droppedEdges || result.warnings?.length)
-      ui.notify(result.message, hadIssues ? 'warning' : 'success')
+      ui.notify(wasPlaying ? `${result.message}. Stopped: press Play to run it` : result.message, hadIssues ? 'warning' : 'success')
     } else if (result.message !== 'Import cancelled' && result.message !== 'No file selected') {
       ui.notify(result.message, 'error', 0)
     }

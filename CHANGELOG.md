@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A flow file that can use your camera, devices or the network asks before it opens**, even
+  without code: what it can reach (camera or microphone, serial, MIDI, Bluetooth and HID devices,
+  your connections, the hosts it names), then Open or Cancel. Once you've allowed this site
+  something, the browser doesn't ask again, so this is the only warning. And an imported flow never
+  starts by itself: importing while playing stops, and Play runs it.
 - **FFmpeg Extract Frames** pulls still images out of a video: so many per second, from a start
   time, as a list of image URLs (Array Get → Image Loader shows one) and a zip for Save File.
   Most Frames 1 makes a thumbnail.
