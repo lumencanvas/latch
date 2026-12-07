@@ -6,6 +6,26 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-07, evening: the open decisions, made (local `post-1.17.0`)
+
+On "whatever you think is best. make the decisions". Decisions 53–55 in `ROADMAP_2026-12.md` §6.
+- **59e336fe Import prompt for files without code** that can reach the camera, devices or the
+  network: what they can reach, then Open or Cancel. An import while playing stops first.
+- **b3f30b74 + a4988c06 Subflow presets and scenes.** Presets and scenes read every control a node
+  has, so a Subflow node's parameters count; its presets are kept per subflow. Which subflow
+  it runs is never saved in a preset or scene, since switching it would drop wires. That was
+  found by checking in Chrome.
+- **bacc011c Subflow agent tools:** list, group, enter, leave, unpack.
+- **Left as they are:** DMX In (no hardware), Analog In's `A0`, `isSessionSupported` on load, and no raw
+  FFmpeg command node.
+- Checked in Chrome on :5191: the presets section on a Subflow node (save, recall), and the reach
+  prompt (Cancel imports nothing). No console errors; scratch flows deleted.
+- Gates: tsc 0, lint clean, 551 files / 5,566 tests. Every fix mutation-checked.
+
+**Next:** a cold review of 7610d85a..HEAD, its fixes, then 1.18.0.
+
+---
+
 ## 2026-12-07, later: the last FFmpeg nodes (local `post-1.17.0`)
 
 On "continue", after listing what's left. Picked as the only self-contained item needing no decision.
