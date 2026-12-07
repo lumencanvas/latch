@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **VR and AR.** Render 3D has Enter VR and Enter AR buttons: in a headset's browser (Quest,
+  Vision Pro) you step into the scene, standing below the camera and facing where it looks; in AR
+  the room shows through. The headset draws at its own rate with your head's latest position, so a
+  busy flow slows how things move but never how the view follows your head. The new **XR Input**
+  node gives your head, each controller (position, rotation, trigger, squeeze, thumbstick, A/B)
+  and each hand (21 joints in Hand Tracking's order, and a pinch) in the scene's coordinates:
+  wire a hand into a Physics Body that follows it and knock things over.
 - **Every setting is in the Properties panel again.** Nodes with their own layout showed only
   the settings on their face, so some could never be set: Physics Body's Mass, Friction, Drag,
   Spin Drag, Upright, Fast and Push X/Y/Z; Physics World's Gravity X/Z and Floor Y; Schedule's

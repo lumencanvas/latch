@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 403 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 404 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -47,6 +47,7 @@ the full reference.
 - `textbox`: Resizable text input that outputs a string
 - `trigger`: Manual trigger button with various output types
 - `webcam`: Capture video from camera
+- `xr-input`: Your head, controllers and hands in VR or AR: positions in the scene, triggers, thumbsticks and pinches
 - `xy-pad`: 2D position controller with X/Y outputs
 
 ### Outputs

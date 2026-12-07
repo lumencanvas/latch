@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 403 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 404 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1147,7 +1147,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 ## All nodes by category
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
-- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xy-pad`
+- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xr-input`, `xy-pad`
 - **Outputs** (`outputs`): `dmx-fixture`, `dmx-out`, `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timeline`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
@@ -1636,6 +1636,42 @@ Needs a camera or microphone and permission to use it. Also listed under `visual
   - Disable the node when not in use to release the camera and free system resources.
   - If you have multiple cameras, use the device selector to pick a specific one rather than relying on the default.
   - The video element output can be fed into both shader and blend nodes simultaneously for parallel processing.
+
+### `xr-input` (XR Input)
+
+Reads a VR or AR headset while a Render 3D node is in VR or AR (its Enter VR and Enter AR buttons). X, Y and Z are where the chosen hand or controller is in the scene, in metres, and Rot X/Y/Z its rotation in degrees, ready for Transform 3D. With controllers: Trigger (0–1), Select (the trigger pulled), Squeeze, the thumbstick and the A/B (X/Y on the left) buttons. With hand tracking: Trigger is how close your thumb and index finger are, Select is a pinch, and Hand Landmarks are the 21 joints in Hand Tracking’s order. Head X/Y/Z and Head Rot are where you are looking from.
+
+- Inputs: none
+- Outputs:
+  - `x` number
+  - `y` number
+  - `z` number
+  - `rotX` number
+  - `rotY` number
+  - `rotZ` number
+  - `trigger` number
+  - `select` boolean
+  - `squeeze` number
+  - `stickX` number
+  - `stickY` number
+  - `buttonA` boolean
+  - `buttonB` boolean
+  - `landmarks` data
+  - `tracked` boolean
+  - `headX` number
+  - `headY` number
+  - `headZ` number
+  - `headRotX` number
+  - `headRotY` number
+  - `headRotZ` number
+  - `status` string
+- Controls:
+  - `side` (select; default `right`; one of `right` (Right), `left` (Left))
+- Tips:
+  - X/Y/Z and Rot X/Y/Z → Transform 3D on a Box 3D → Physics Body set to Follow its position: a paddle in your hand that knocks things over.
+  - Select → a trigger input: pinch or pull the trigger to fire it.
+  - Use two XR Input nodes, one Right and one Left, for both hands.
+  - Outside VR or AR everything reads 0 and Tracked is off.
 
 ### `xy-pad` (XY Pad)
 
@@ -8443,6 +8479,7 @@ Takes a scene and a camera and produces a rendered texture output. This is the f
 - Outputs:
   - `texture` texture
   - `depth` texture
+  - `xr` string
 - Controls:
   - `width` (number; default `512`; 64 to 2048)
   - `height` (number; default `512`; 64 to 2048)
@@ -8469,6 +8506,8 @@ Takes a scene and a camera and produces a rendered texture output. This is the f
   - Connect the texture output to an image display or further processing nodes.
   - Tone Mapping (ACES, AgX, Neutral) squeezes bright lights into range; Exposure brightens or darkens before it.
   - Turn on Effects for Bloom, Depth of Field, Ambient Occlusion and Vignette. They run on the GPU next to the scene, so they can read its depth; each costs frame time, so turn on only what you use.
+  - Enter VR or Enter AR (in a headset’s browser, while playing) puts you in the scene: you stand on the ground below the camera, facing where it looks. In AR the room shows through instead of the background. Press again, or take the headset off, to leave. Effects and tone mapping are left out in the headset.
+  - Wire XR Input into the scene for your head, controllers and hands: a hand can be a Physics Body that Follows its position.
 
 ### `scene-3d` (Scene 3D)
 

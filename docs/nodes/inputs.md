@@ -963,6 +963,69 @@ Uses `navigator.mediaDevices.getUserMedia()` to access camera. Creates a `VideoT
 
 ---
 
+## XR Input
+
+Your head, controllers and hands in VR or AR: positions in the scene, triggers, thumbsticks and pinches
+
+### Info
+
+Reads a VR or AR headset while a Render 3D node is in VR or AR (its Enter VR and Enter AR buttons). X, Y and Z are where the chosen hand or controller is in the scene, in metres, and Rot X/Y/Z its rotation in degrees, ready for Transform 3D. With controllers: Trigger (0–1), Select (the trigger pulled), Squeeze, the thumbstick and the A/B (X/Y on the left) buttons. With hand tracking: Trigger is how close your thumb and index finger are, Select is a pinch, and Hand Landmarks are the 21 joints in Hand Tracking’s order. Head X/Y/Z and Head Rot are where you are looking from.
+
+**Tips:**
+- X/Y/Z and Rot X/Y/Z → Transform 3D on a Box 3D → Physics Body set to Follow its position: a paddle in your hand that knocks things over.
+- Select → a trigger input: pinch or pull the trigger to fire it.
+- Use two XR Input nodes, one Right and one Left, for both hands.
+- Outside VR or AR everything reads 0 and Tracked is off.
+
+**Works well with:** [Render 3D](./3d.md#render-3d), [Transform 3D](./3d.md#transform-3d), [Physics Body](./3d.md#physics-body), [Body → Avatar](./characters.md#body--avatar)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `xr-input` |
+| **Icon** | `glasses` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | vr, ar, xr, webxr, headset, quest, vision pro, controller, hand tracking, pinch, thumbstick, head |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `x` | `number` | X |
+| `y` | `number` | Y |
+| `z` | `number` | Z |
+| `rotX` | `number` | Rot X |
+| `rotY` | `number` | Rot Y |
+| `rotZ` | `number` | Rot Z |
+| `trigger` | `number` | Trigger |
+| `select` | `boolean` | Select |
+| `squeeze` | `number` | Squeeze |
+| `stickX` | `number` | Stick X |
+| `stickY` | `number` | Stick Y |
+| `buttonA` | `boolean` | A / X |
+| `buttonB` | `boolean` | B / Y |
+| `landmarks` | `data` | Hand Landmarks |
+| `tracked` | `boolean` | Tracked |
+| `headX` | `number` | Head X |
+| `headY` | `number` | Head Y |
+| `headZ` | `number` | Head Z |
+| `headRotX` | `number` | Head Rot X |
+| `headRotY` | `number` | Head Rot Y |
+| `headRotZ` | `number` | Head Rot Z |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `side` | `select` | `right` | `right`, `left` | Hand |
+
+---
+
 ## XY Pad
 
 2D position controller with X/Y outputs

@@ -5,6 +5,7 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
 import { defineNodeState } from '@/engine/nodeState'
 import { PostFx, readPostFx, hasEffects, withToneMapping } from '@/services/visual/postfx'
+import { dropXRView, enterXR, setXRView, xrPresenting, xrStatus } from '@/services/visual/xrSession'
 
 /** Per-node output canvas (copy of the shared renderer canvas). Freed on delete / Stop. */
 const outputCanvases = defineNodeState<HTMLCanvasElement>({
@@ -21,7 +22,14 @@ const composers = defineNodeState<PostFx>({
   dispose: (fx) => fx.dispose(),
 })
 
+/** Nodes whose scene and camera an XR session could show: Stop and delete end a session they present. */
+const xrViews = defineNodeState<true>({
+  label: 'render-3d-xr',
+  dispose: (_v, nodeId) => dropXRView(nodeId),
+})
+
 const FX = { effects: true }
+const FX_PANEL = { surfaces: ['panel' as const], inline: true }
 
 const definition: NodeDefinition = {
   id: 'render-3d',
@@ -38,6 +46,7 @@ const definition: NodeDefinition = {
   outputs: [
     { id: 'texture', type: 'texture', label: 'Texture' },
     { id: 'depth', type: 'texture', label: 'Depth' },
+    { id: 'xr', type: 'string', label: 'VR / AR' },
   ],
   controls: [
     { id: 'width', type: 'number', label: 'Width', default: 512, props: { min: 64, max: 2048 } },
@@ -66,7 +75,31 @@ const definition: NodeDefinition = {
     { id: 'vignette', type: 'toggle', label: 'Vignette', default: false, when: FX },
     { id: 'vignetteAmount', type: 'slider', label: 'Vignette Amount', default: 1, props: { min: 0, max: 2, step: 0.01 }, when: { ...FX, vignette: true } },
   ],
-  tags: ['render', '3d', 'output', 'rasterize', 'draw', 'camera', 'scene'],
+  ui: {
+    rows: [
+      { inline: true, widgets: [{ type: 'number', bind: 'width', label: 'Width' }, { type: 'number', bind: 'height', label: 'Height' }] },
+      { widgets: [{ type: 'button', bind: 'enterVR', label: 'Enter VR' }, { type: 'button', bind: 'enterAR', label: 'Enter AR' }] },
+      { widgets: [{ type: 'readout', bind: 'xr', source: 'output', label: 'VR / AR' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'toggle', bind: 'includeDepth', label: 'Include Depth' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'select', bind: 'toneMapping', label: 'Tone Mapping' }] },
+      { surfaces: ['panel'], when: { toneMapping: { ne: 'none' } }, widgets: [{ type: 'slider', bind: 'exposure', label: 'Exposure' }] },
+      { surfaces: ['panel'], widgets: [{ type: 'toggle', bind: 'effects', label: 'Effects' }] },
+      { ...FX_PANEL, when: FX, widgets: [{ type: 'toggle', bind: 'bloom', label: 'Bloom' }] },
+      { surfaces: ['panel'], when: { ...FX, bloom: true }, widgets: [{ type: 'slider', bind: 'bloomStrength', label: 'Bloom Strength' }] },
+      { surfaces: ['panel'], when: { ...FX, bloom: true }, widgets: [{ type: 'slider', bind: 'bloomRadius', label: 'Bloom Radius' }] },
+      { surfaces: ['panel'], when: { ...FX, bloom: true }, widgets: [{ type: 'slider', bind: 'bloomThreshold', label: 'Bloom Threshold' }] },
+      { ...FX_PANEL, when: FX, widgets: [{ type: 'toggle', bind: 'dof', label: 'Depth of Field' }] },
+      { surfaces: ['panel'], when: { ...FX, dof: true }, widgets: [{ type: 'number', bind: 'focus', label: 'Focus Distance' }] },
+      { surfaces: ['panel'], when: { ...FX, dof: true }, widgets: [{ type: 'slider', bind: 'aperture', label: 'Aperture' }] },
+      { surfaces: ['panel'], when: { ...FX, dof: true }, widgets: [{ type: 'slider', bind: 'maxBlur', label: 'Max Blur' }] },
+      { ...FX_PANEL, when: FX, widgets: [{ type: 'toggle', bind: 'ao', label: 'Ambient Occlusion' }] },
+      { surfaces: ['panel'], when: { ...FX, ao: true }, widgets: [{ type: 'slider', bind: 'aoRadius', label: 'AO Radius' }] },
+      { surfaces: ['panel'], when: { ...FX, ao: true }, widgets: [{ type: 'slider', bind: 'aoIntensity', label: 'AO Intensity' }] },
+      { ...FX_PANEL, when: FX, widgets: [{ type: 'toggle', bind: 'vignette', label: 'Vignette' }] },
+      { surfaces: ['panel'], when: { ...FX, vignette: true }, widgets: [{ type: 'slider', bind: 'vignetteAmount', label: 'Vignette Amount' }] },
+    ],
+  },
+  tags: ['render', '3d', 'output', 'rasterize', 'draw', 'camera', 'scene', 'vr', 'ar', 'xr', 'webxr', 'headset', 'quest', 'vision pro'],
   info: {
     overview: 'Takes a scene and a camera and produces a rendered texture output. This is the final step in any 3D pipeline. It can also output a depth buffer for post-processing effects.',
     tips: [
@@ -75,8 +108,10 @@ const definition: NodeDefinition = {
       'Connect the texture output to an image display or further processing nodes.',
       'Tone Mapping (ACES, AgX, Neutral) squeezes bright lights into range; Exposure brightens or darkens before it.',
       'Turn on Effects for Bloom, Depth of Field, Ambient Occlusion and Vignette. They run on the GPU next to the scene, so they can read its depth; each costs frame time, so turn on only what you use.',
+      'Enter VR or Enter AR (in a headset’s browser, while playing) puts you in the scene: you stand on the ground below the camera, facing where it looks. In AR the room shows through instead of the background. Press again, or take the headset off, to leave. Effects and tone mapping are left out in the headset.',
+      'Wire XR Input into the scene for your head, controllers and hands: a hand can be a Physics Body that Follows its position.',
     ],
-    pairsWith: ['scene-3d', 'camera-3d'],
+    pairsWith: ['scene-3d', 'camera-3d', 'xr-input'],
   },
 }
 
@@ -85,10 +120,25 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const camera = ctx.inputs.get('camera') as THREE.Camera | undefined
 
   if (!scene || !camera) {
+    if (xrViews.has(ctx.nodeId)) xrViews.delete(ctx.nodeId)
     const outputs = new Map<string, unknown>()
     outputs.set('texture', null)
     outputs.set('depth', null)
+    outputs.set('xr', xrStatus(ctx.nodeId))
     return outputs
+  }
+
+  xrViews.getOrCreate(ctx.nodeId, () => true)
+  setXRView(ctx.nodeId, scene, camera)
+  if (xrPresenting()) {
+    // The session draws the scene from its own loop; the shared renderer belongs to it meanwhile.
+    updateAvatars()
+    const held = outputCanvases.get(ctx.nodeId)
+    return new Map<string, unknown>([
+      ['texture', held ?? null],
+      ['depth', null],
+      ['xr', xrStatus(ctx.nodeId)],
+    ])
   }
 
   const renderer = getThreeRenderer()
@@ -141,7 +191,15 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     if (!includeDepth) outputs.set('depth', null)
   }
 
+  outputs.set('xr', xrStatus(ctx.nodeId))
   return outputs
 }
 
-export default defineNode({ definition, executor })
+export default defineNode({
+  definition,
+  executor,
+  actions: {
+    enterVR: (nodeId) => enterXR(nodeId, 'vr'),
+    enterAR: (nodeId) => enterXR(nodeId, 'ar'),
+  },
+})

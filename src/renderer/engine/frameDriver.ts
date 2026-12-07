@@ -157,6 +157,16 @@ export class FrameDriver {
     await this.runFrame(now, this.drivenFpsCap)
   }
 
+  /**
+   * Run one frame now, for a loop that stands in for the page's: an XR session's. A headset stops
+   * the page's requestAnimationFrame while it presents, and the page isn't hidden, so neither the
+   * rAF loop nor the hidden-page clock would run the engine. Runs whether or not the page is
+   * hidden, never overlapping another frame, under the target fps; a no-op while stopped or paused.
+   */
+  async drive(now: number = performance.now()): Promise<void> {
+    await this.runFrame(now, this.targetFps)
+  }
+
   /** Test seam: replace the hidden-page clock. */
   setHiddenTickerFactory(factory: TickerFactory): void {
     this.tickerFactory = factory
