@@ -19,6 +19,10 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-07, later):** on `post-1.17.0`: FFmpeg Extract Frames and Frames to Video, the
+> import prompt for code-free files that reach devices or the network, subflow presets and scenes,
+> subflow agent tools (decisions 53–55). Next: a cold review, then 1.18.0.
+>
 > **Status (2026-12-07):** 1.17.0 shipped (7610d85a, tag v1.17.0): VR and AR, XR Input, every
 > setting in the Properties panel, the review's fixes. What's left needs his decision or hardware.
 >
@@ -558,7 +562,7 @@ param diffing, later FFmpeg nodes, timeline (8.2) and record motion (8.3) after 
 | Jul-23 D1 `pure` flags | hold | perf gain, but a semantics change across 45 nodes (decision 11) |
 | SFC → declarative `ui` migration | defer | no user-facing gain |
 | Several flows playing at once | design question, after 1.9 | Today the engine runs only the active flow; a tab switch while playing swaps the graph and releases the old flow (output windows close, takes are saved). Performers switching flows mid-show would want the old one to keep running or to crossfade. Needs an engine-per-flow or multi-graph design; scenes and Cue List cover much of the need meanwhile. |
-| Analog In default `A0` → a pin number | after #2 | Defaults aren't saved in flows, so changing one silently changes old flows; do it with a `migrate()` once migration is wired. |
+| Analog In default `A0` → a pin number | **no** (decision 55) | Defaults aren't saved in flows, so changing one silently changes old flows; `A0` names the pin and the node explains it. |
 
 ---
 
@@ -625,6 +629,9 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 50 | Character Chat's context (same) | Counted per model (`contextTokens` on the model spec, 4,096 default); on a refusal halve, then the last message alone, then a clear error (4531479c). |
 | 51 | Physics (5.11) | Rapier compat (inlined wasm, no CDN), lazily loaded; World wired to each Body by a `physics` port; floor on by default; a body's bounce and friction are its own against the floor; Spin Drag default 0.05 (c5270c6b). |
 | 52 | WebXR (5.12, built ff5fa517) | XR draws from its own synchronous loop while the engine runs on; buttons on Render 3D; verified with IWER, a headset check is the maintainer's (`plans/WEBXR_5.12_2026-12-06.md`). |
+| 53 | Import prompt for files without code (2026-12-07, "make the decisions") | A file that can use the camera or microphone, serial, MIDI, Bluetooth or HID devices, connections or named hosts asks Open or Cancel first; shaders, models, the GPU and saving files don't count. An import while playing stops first (59e336fe). |
+| 54 | Subflow presets, scenes and agent tools (same) | Presets and scenes read every control a node has; a Subflow node's presets are kept per subflow (`subflow:<id>`). Five agent tools mirror Ctrl+G/E/Shift+G (b3f30b74, bacc011c). |
+| 55 | Left as they are (same) | **DMX In: no** (no hardware to test; Art-Net in through CLASP later). **Analog In keeps `A0`** (it names the pin and the node explains it; a new default would change old flows). **Render 3D keeps checking `isSessionSupported` on load** (three's VRButton does the same, and it labels the buttons). **No raw FFmpeg command node** (a shared flow could carry any argument string, which is code in all but name and would need the trust prompt; the task nodes cover the uses). |
 
 **Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped); Live2D (Cubism Core licence);
 whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);
