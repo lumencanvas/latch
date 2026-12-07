@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.16.0: physics, characters that remember, and gestures over the idle
 
 - **Physics.** Two new 3D nodes put objects under gravity: Physics World makes a world (gravity,
   an invisible floor, Speed for slow motion or a pause, Reset), and Physics Body gives any 3D
