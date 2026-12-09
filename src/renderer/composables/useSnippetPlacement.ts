@@ -12,6 +12,7 @@ import { useFlowHistory } from '@/composables/useFlowHistory'
 import { flowSnippets, STARTER_FLOW_IDS, REQUIREMENT_LABELS } from '@/data/flow-snippets'
 import { snippetToInsertableNodes, snippetOffsetToCenter } from '@/utils/snippets'
 import { nodeTypeColor } from '@/utils/nodeColor'
+import { stepCheck, trackSnippetSteps } from '@/utils/snippetSteps'
 
 /** A placed node's size, as snippetOffsetToCenter assumes it. */
 export const PLACE_NODE = { width: 200, height: 120 } // matches snippetOffsetToCenter's node size
@@ -36,6 +37,16 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'fitVi
     return picked.length > 0 ? picked : flowSnippets.slice(0, 6)
   })
 
+  // Show an example's steps; steps with a check get what they compare against.
+  function showSteps(snippet: (typeof flowSnippets)[number], inserted: { idMap: Record<string, string>; edgeIds: string[] }) {
+    const flow = flowsStore.activeFlow
+    const steps = snippet.steps ?? []
+    const tracking = flow && steps.some((s) => stepCheck(s))
+      ? trackSnippetSteps(steps, flow, inserted.idMap, inserted.edgeIds)
+      : undefined
+    uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet, tracking)
+  }
+
   // Colour a preview node by its category, for the starter-template thumbnails.
   const templateNodeColor = (nodeType: string) =>
     nodeTypeColor(nodeType, (t) => nodesStore.getDefinition(t)?.category)
@@ -55,11 +66,12 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'fitVi
     const rect = pane?.getBoundingClientRect()
     const center = project(rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 400, y: 300 })
     const before = startBatch()
-    const { nodeIds } = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center))
+    const inserted = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center))
+    const { nodeIds } = inserted
     if (nodeIds.length === 0) return
     endBatch(before, `Insert ${snippet.name}`)
     uiStore.selectNodes(nodeIds)
-    uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
+    showSteps(snippet, inserted)
     // The nodes are inserted at world coordinates that may fall outside the empty
     // canvas's viewport, so frame them — but only once Vue Flow has ingested the
     // v-model:nodes change and measured them (a bare nextTick fires too early, before
@@ -116,11 +128,12 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'fitVi
     const center = project({ x: clientX - left, y: clientY - top })
     const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
     const before = startBatch()
-    const { nodeIds } = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center, PLACE_NODE))
+    const inserted = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center, PLACE_NODE))
+    const { nodeIds } = inserted
     if (nodeIds.length === 0) return
     endBatch(before, `Insert ${snippet.name}`)
     uiStore.selectNodes(nodeIds)
-    uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
+    showSteps(snippet, inserted)
   }
 
   function onPlaceMove(e: PointerEvent) { placePointer.value = { x: e.clientX, y: e.clientY } }
@@ -167,9 +180,9 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'fitVi
       if (!snippet) return
       flowsStore.createFlow(snippet.name)
       const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
-      const { nodeIds } = flowsStore.insertSubgraph(nodes, snippet.edges, { x: 0, y: 0 })
-      if (nodeIds.length === 0) return
-      uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet)
+      const inserted = flowsStore.insertSubgraph(nodes, snippet.edges, { x: 0, y: 0 })
+      if (inserted.nodeIds.length === 0) return
+      showSteps(snippet, inserted)
       // Frame from the stored positions: with only-render-visible-elements, nodes outside the view
       // are never measured, so fitView would frame only what is already on screen.
       const xs = nodes.map((n) => n.position.x)

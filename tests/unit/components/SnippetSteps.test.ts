@@ -4,6 +4,8 @@ import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
+import { useRuntimeStore } from '@/stores/runtime'
+import { trackSnippetSteps, type SnippetStep } from '@/utils/snippetSteps'
 import SnippetSteps from '@/components/canvas/SnippetSteps.vue'
 
 beforeEach(() => {
@@ -38,5 +40,44 @@ describe('SnippetSteps', () => {
     ui.showSnippetSteps('f', { name: 'X', steps: ['Press Play.'] })
     ui.showSnippetSteps('f', { name: 'Y' })
     expect(ui.snippetSteps).toBeNull()
+  })
+  it('ticks checked steps off as the flow shows them done, and keeps them ticked', async () => {
+    const flows = useFlowsStore()
+    const ui = useUIStore()
+    const runtime = useRuntimeStore()
+    const flow = flows.createFlow('A')
+    const steps: SnippetStep[] = [
+      { text: 'Press Play.', check: { play: true } },
+      { text: 'Press the button.', check: { changed: ['sn-1.value'] } },
+      'Listen.',
+    ]
+    const { idMap, edgeIds } = flows.insertSubgraph([{ id: 'sn-1', nodeType: 'trigger', position: { x: 0, y: 0 }, data: {} }], [])
+    const w = mount(SnippetSteps)
+    ui.showSnippetSteps(flow.id, { name: 'T', steps }, trackSnippetSteps(steps, flow, idMap, edgeIds))
+    await w.vm.$nextTick()
+    expect(w.get('.steps-progress').text()).toBe('0 of 2 done')
+
+    runtime.status = 'running'
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    runtime.status = 'stopped' // a step stays ticked
+    flows.updateNodeData(idMap['sn-1'], { value: true })
+    await w.vm.$nextTick()
+    flows.updateNodeData(idMap['sn-1'], { value: false }) // Trigger's pulse falls back: still ticked
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(ui.snippetSteps!.done).toEqual([true, true, false])
+    expect(w.findAll('li.done')).toHaveLength(2)
+    expect(w.get('.steps-progress').text()).toBe('All done. Keep exploring!')
+  })
+
+  it('shows no progress line when no step is checked', async () => {
+    const ui = useUIStore()
+    const flows = useFlowsStore()
+    const a = flows.createFlow('A').id
+    const w = mount(SnippetSteps)
+    ui.showSnippetSteps(a, { name: 'Laps', steps: ['Press Play.', 'Watch it count.'] })
+    await w.vm.$nextTick()
+    expect(w.find('.steps-progress').exists()).toBe(false)
   })
 })

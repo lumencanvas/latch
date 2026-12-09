@@ -1,4 +1,5 @@
 import { gallerySnippets } from './flow-snippets-gallery'
+import type { SnippetStep } from '@/utils/snippetSteps'
 
 /**
  * Natori, one of Live2D's sample models (their Free Material License): a man in a suit, with
@@ -39,8 +40,9 @@ export interface FlowSnippet {
   /**
    * "Start here" examples: what to try once it's on the canvas (roadmap decision 14, the cheap form
    * of a tutorial), shown in a card beside the flow until closed. Name controls by their labels.
+   * A step with a check ticks itself off (`utils/snippetSteps.ts`).
    */
-  steps?: string[]
+  steps?: SnippetStep[]
   relatedNodes: string[]
   nodes: Array<{
     id: string
@@ -84,10 +86,10 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'timing',
     persona: 'Start here',
     steps: [
-      'Press Play at the top: the kaleidoscope turns.',
-      'On the LFO, raise Frequency (Hz): it turns faster.',
-      'Try another number of Segments on the Kaleidoscope FX, or another Preset on the Shader.',
-      'Drag from an output dot to an input dot to add a wire of your own.',
+      { text: 'Press Play at the top: the kaleidoscope turns.', check: { play: true } },
+      { text: 'On the LFO, raise Frequency (Hz): it turns faster.', check: { changed: ['sn-2.frequency'] } },
+      { text: 'Try another number of Segments on the Kaleidoscope FX, or another Preset on the Shader.', check: { changed: ['sn-4.u_segments', 'sn-1.preset'] } },
+      { text: 'Drag from an output dot to an input dot to add a wire of your own.', check: { wire: true } },
     ],
     relatedNodes: ['lfo', 'map-range', 'shader', 'image-fx-kaleidoscope', 'main-output', 'monitor'],
     nodes: [
@@ -113,8 +115,8 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'timing',
     persona: 'Start here',
     steps: [
-      "Press Play: the Oscilloscope draws the LFO's wave.",
-      "Change the LFO's Waveform and Frequency (Hz) and watch the shape change.",
+      { text: "Press Play: the Oscilloscope draws the LFO's wave.", check: { play: true } },
+      { text: "Change the LFO's Waveform and Frequency (Hz) and watch the shape change.", check: { changed: ['sn-1.waveform', 'sn-1.frequency'] } },
     ],
     relatedNodes: ['lfo', 'oscilloscope'],
     nodes: [
@@ -132,9 +134,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'logic',
     persona: 'Start here',
     steps: [
-      'Press Play: the Ramp climbs from 0 to 1, and Laps counts each time it passes 0.9.',
-      "Set the Ramp's Rate (Hz) to 2: the laps come four times as fast.",
-      "Change the Edge's Threshold and see when it fires.",
+      { text: 'Press Play: the Ramp climbs from 0 to 1, and Laps counts each time it passes 0.9.', check: { play: true } },
+      { text: "Set the Ramp's Rate (Hz) to 2: the laps come four times as fast.", check: { changed: ['sn-1.rate'] } },
+      { text: "Change the Edge's Threshold and see when it fires.", check: { changed: ['sn-2.threshold'] } },
     ],
     relatedNodes: ['ramp', 'edge', 'counter', 'monitor'],
     nodes: [
@@ -158,9 +160,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'logic',
     persona: 'Start here',
     steps: [
-      'Press Play, then drag the Slider above and below 0.5.',
+      { text: 'Press Play, then drag the Slider above and below 0.5.', check: { changed: ['sn-1.value'] } },
       "The monitor shows the value while it's 0.5 or more, and 0 below.",
-      "Change the Compare's Op or B to move the line.",
+      { text: "Change the Compare's Op or B to move the line.", check: { changed: ['sn-2.operator', 'sn-2.b'] } },
     ],
     relatedNodes: ['slider', 'compare', 'switch', 'constant', 'monitor'],
     nodes: [
@@ -1868,9 +1870,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play at the top.',
-      "Click the Trigger's button: the kalimba plays.",
-      'Pick another Preset on the Bellows Instrument and click again.',
+      { text: 'Press Play at the top.', check: { play: true } },
+      { text: "Click the Trigger's button: the kalimba plays.", check: { changed: ['sn-1.value'] } },
+      { text: 'Pick another Preset on the Bellows Instrument and click again.', check: { changed: ['sn-2.preset'] } },
     ],
     relatedNodes: ['trigger', 'bellows-instrument', 'audio-output'],
     nodes: [
@@ -1890,9 +1892,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play.',
-      'Click the on-screen keys, or play the letter keys of your computer keyboard.',
-      'Pick another Preset on the Bellows Instrument.',
+      { text: 'Press Play.', check: { play: true } },
+      { text: 'Click the on-screen keys, or play the letter keys of your computer keyboard.', check: { changed: ['sn-1.gate'] } },
+      { text: 'Pick another Preset on the Bellows Instrument.', check: { changed: ['sn-2.preset'] } },
     ],
     relatedNodes: ['keyboard', 'bellows-instrument', 'bellows-reverb', 'audio-output'],
     nodes: [
@@ -1916,9 +1918,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play.',
-      'Type a sentence into the Textbox.',
-      "Click the Trigger's button to hear it; try the Speed and Pitch on Bellows Speak.",
+      { text: 'Press Play.', check: { play: true } },
+      { text: 'Type a sentence into the Textbox.', check: { changed: ['sn-1.text'] } },
+      { text: "Click the Trigger's button to hear it; try the Speed and Pitch on Bellows Speak.", check: { changed: ['sn-2.value'] } },
     ],
     relatedNodes: ['textbox', 'trigger', 'bellows-speak', 'audio-output'],
     nodes: [
@@ -1940,7 +1942,7 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play, and allow the microphone when your browser asks.',
+      { text: 'Press Play, and allow the microphone when your browser asks.', check: { play: true } },
       'Talk, sing or clap: the Equalizer shows the spectrum, the Oscilloscope the wave.',
     ],
     requires: ['microphone'],
@@ -1962,9 +1964,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play: the melody starts by itself.',
-      "Change the Melody Walk's Scale or Root.",
-      "Speed it up or slow it down with the Metronome's BPM.",
+      { text: 'Press Play: the melody starts by itself.', check: { play: true } },
+      { text: "Change the Melody Walk's Scale or Root.", check: { changed: ['sn-2.scaleName', 'sn-2.root'] } },
+      { text: "Speed it up or slow it down with the Metronome's BPM.", check: { changed: ['sn-1.bpm'] } },
     ],
     relatedNodes: ['metronome', 'melody-walk', 'bellows-instrument', 'bellows-delay', 'audio-output'],
     nodes: [

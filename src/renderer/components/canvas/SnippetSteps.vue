@@ -3,18 +3,46 @@
  * What to try with a "Start here" example (roadmap decision 14: step notes instead of a guided
  * tour). Shown on the canvas of the flow the example went into, until closed or another example
  * replaces it. Not saved: it's a nudge for the first few minutes, not part of the flow.
+ * A step with a check (`utils/snippetSteps.ts`) ticks itself off when the flow shows it's done.
  */
-import { computed } from 'vue'
-import { X } from '@lucide/vue'
+import { computed, watch } from 'vue'
+import { X, Check } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
+import { useRuntimeStore } from '@/stores/runtime'
+import { stepCheck, stepCheckMet, stepText } from '@/utils/snippetSteps'
 
 const ui = useUIStore()
 const flows = useFlowsStore()
+const runtime = useRuntimeStore()
 const shown = computed(() => {
   const s = ui.snippetSteps
   return s && s.flowId === flows.activeFlowId ? s : null
 })
+
+// Which not-yet-ticked checks pass now. Read reactively, so a 100 ms Trigger pulse is caught.
+const passing = computed(() => {
+  const s = ui.snippetSteps
+  if (!s?.tracking) return []
+  const flow = flows.flows.find((f) => f.id === s.flowId)
+  if (!flow) return []
+  const ctx = { running: runtime.isRunning, flow, tracking: s.tracking }
+  return s.steps.map((step, i) => {
+    const check = stepCheck(step)
+    return !s.done[i] && !!check && stepCheckMet(check, ctx)
+  })
+})
+watch(passing, (now) => now.forEach((p, i) => { if (p) ui.markSnippetStepDone(i) }))
+
+const items = computed(() =>
+  (shown.value?.steps ?? []).map((step, i) => ({
+    text: stepText(step),
+    checked: !!stepCheck(step),
+    done: !!shown.value?.done[i],
+  })),
+)
+const doneCount = computed(() => items.value.filter((i) => i.done).length)
+const checkedCount = computed(() => items.value.filter((i) => i.checked).length)
 </script>
 
 <template>
@@ -38,12 +66,29 @@ const shown = computed(() => {
     </header>
     <ol>
       <li
-        v-for="(step, i) in shown.steps"
+        v-for="(item, i) in items"
         :key="i"
+        :class="{ done: item.done }"
       >
-        {{ step }}
+        <Check
+          v-if="item.done"
+          class="tick"
+          :size="12"
+          aria-hidden="true"
+        />
+        {{ item.text }}<span
+          v-if="item.done"
+          class="sr-only"
+        > (done)</span>
       </li>
     </ol>
+    <p
+      v-if="checkedCount > 0"
+      class="steps-progress"
+      role="status"
+    >
+      {{ doneCount === checkedCount ? 'All done. Keep exploring!' : `${doneCount} of ${checkedCount} done` }}
+    </p>
   </section>
 </template>
 
@@ -103,5 +148,26 @@ ol {
 
 li + li {
   margin-top: var(--space-1);
+}
+
+li {
+  position: relative;
+}
+
+li.done {
+  color: var(--color-neutral-500);
+  list-style: none; /* the tick takes the number's place */
+}
+
+.tick {
+  position: absolute;
+  left: -1.3em;
+  top: 0.25em;
+  color: var(--color-success-700);
+}
+
+.steps-progress {
+  margin: var(--space-2) 0 0;
+  color: var(--color-neutral-600);
 }
 </style>

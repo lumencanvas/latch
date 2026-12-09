@@ -10,6 +10,7 @@ import { areTypesCompatible, getPortType } from '@/utils/connections'
 import type { DataType, NodeDefinition } from '@/stores/nodes'
 import type { Edge, Node } from '@vue-flow/core'
 import { topologicalSort } from '@/engine/graphIndex'
+import { stepCheck, stepText } from '@/utils/snippetSteps'
 
 /**
  * Drift guard for every starter flow the app ships (the flow snippets + the bundled
@@ -199,9 +200,30 @@ describe('starter flows — structural drift guard', () => {
     for (const s of startHere) {
       expect(s.steps?.length, s.id).toBeGreaterThanOrEqual(2)
       expect(s.steps!.length, s.id).toBeLessThanOrEqual(4)
-      expect(s.steps![0], s.id).toMatch(/^Press Play/) // nothing happens until Play
-      for (const step of s.steps!) expect(step.length < 120 && /[.!]$/.test(step), `${s.id}: ${step}`).toBe(true)
+      expect(stepText(s.steps![0]), s.id).toMatch(/^Press Play/) // nothing happens until Play
+      for (const step of s.steps!.map(stepText)) expect(step.length < 120 && /[.!]$/.test(step), `${s.id}: ${step}`).toBe(true)
     }
+  })
+
+  it('every step check names a node of its example and a key that node really writes', () => {
+    let checks = 0
+    for (const s of flowSnippets) {
+      for (const step of s.steps ?? []) {
+        const check = stepCheck(step)
+        if (!check || !('changed' in check)) continue
+        for (const key of check.changed) {
+          checks++
+          const [nodeId, control] = key.split('.')
+          const node = s.nodes.find((n) => n.id === nodeId)
+          expect(node, `${s.id}: ${key} names no node`).toBeDefined()
+          const def = getDef(node!.type)!
+          // A control, or an output a node's own UI writes into its data (Trigger's value, Keyboard's gate).
+          const known = [...(def.controls ?? []).map((c) => c.id), ...def.outputs.map((o) => o.id)]
+          expect(known, `${s.id}: ${key} is not a control or output of ${node!.type}`).toContain(control)
+        }
+      }
+    }
+    expect(checks).toBeGreaterThan(10)
   })
 
   it('every curated empty-canvas starter id resolves to a snippet', () => {
