@@ -28,6 +28,7 @@ const definition: NodeDefinition = {
     { id: 'customPressed', type: 'trigger', label: 'Custom Key Pressed' },
     { id: 'lastKey', type: 'string', label: 'Last Key' },
     { id: 'anyPressed', type: 'trigger', label: 'Any Key Pressed' },
+    { id: 'number', type: 'number', label: 'Number Key', description: 'The digit (0–9) on the frame its key goes down, and nothing in between: into Counter’s Set Value, it jumps with the number keys' },
   ],
   controls: [
     {
@@ -43,15 +44,16 @@ const definition: NodeDefinition = {
   ],
   info: {
     overview:
-      'Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with → (or D); Y is +1 with ↑ (or W) and −1 with ↓ (or S). Space, Shift and one Custom Key come out as held booleans and press triggers, and Last Key names the most recent key. Keys typed into a text field are ignored, and everything releases when the window loses focus.',
+      'Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with → (or D); Y is +1 with ↑ (or W) and −1 with ↓ (or S). Space, Shift and one Custom Key come out as held booleans and press triggers, and Last Key names the most recent key. Number Key gives the digit of a number key on the frame it goes down. Keys typed into a text field are ignored, and everything releases when the window loses focus.',
     tips: [
       'Feed X through a Spring or Slew Limiter, then into a Transform 3D position, to steer an object.',
       'Space Pressed makes a good jump / fire / restart trigger.',
       'Raise Axis Smoothing for a softer, analog feel without extra nodes.',
+      'Number Key into a Counter’s Set Value picks a scene with 1, 2, 3…; Space Pressed into its Increment steps through them.',
     ],
     pairsWith: ['transform-3d', 'spring', 'slew-limiter', 'counter', 'collide-3d'],
   },
-  tags: ['keyboard', 'keys', 'arrows', 'wasd', 'game', 'controls', 'input', 'space'],
+  tags: ['keyboard', 'keys', 'arrows', 'wasd', 'game', 'controls', 'input', 'space', 'number keys', 'scenes'],
 }
 
 // ── shared window listener ─────────────────────────────────────────────────
@@ -134,6 +136,10 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   const custom = norm(ctx.str('customKey', 'e') || 'e')
   const pressed = pressedSince.get(ctx.nodeId)!
+  // The last digit pressed since the node last ran; none between presses, so a Counter's Set Value
+  // (which acts when its value changes) jumps again when the same key is pressed again.
+  let digit: number | undefined
+  for (const k of pressed) if (k.length === 1 && k >= '0' && k <= '9') digit = Number(k)
   const out = new Map<string, unknown>([
     ['x', ax.x], ['y', ax.y],
     ['space', h(' ')], ['spacePressed', pressed.has(' ') ? 1 : 0],
@@ -141,6 +147,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     ['custom', h(custom)], ['customPressed', pressed.has(custom) ? 1 : 0],
     ['lastKey', lastKey], ['anyPressed', pressed.size > 0 ? 1 : 0],
   ])
+  if (digit !== undefined) out.set('number', digit)
   pressed.clear()
   return out
 }
