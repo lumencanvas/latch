@@ -43,7 +43,8 @@ const definition: NodeDefinition = {
 // declared) from the globally-injected AI catalog resolver.
 export const sentimentAnalysisExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const outputs = new Map<string, unknown>()
-  const text = (ctx.inputs.get('text') as string) ?? ''
+  // ctx.str: a wired number is text too; anything else is none (it was used as text, and threw).
+  const text = ctx.str('text', '')
   const trigger = ctx.inputs.get('trigger')
 
   // Run on an explicit trigger or when the (non-empty) text changes.

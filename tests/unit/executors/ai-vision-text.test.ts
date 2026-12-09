@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { createExecutionContext } from '@/engine/context'
 
 // Drive the model singleton so we can exercise loaded/unloaded + success/throw without
 // a real worker. Image executors are tested on their model-gate and input-error paths
@@ -45,7 +46,8 @@ function ctx(
   inputs: Record<string, unknown>,
   controls: Record<string, unknown> = {},
 ): ExecutionContext {
-  return {
+  // The engine's own context, so ctx.num / ctx.str read as they do at run time.
+  return createExecutionContext({
     nodeId,
     inputs: new Map(Object.entries(inputs)),
     controls: new Map(Object.entries(controls)),
@@ -53,7 +55,7 @@ function ctx(
     deltaTime: 0,
     totalTime: 0,
     frameCount: 0,
-  }
+  })
 }
 
 const NOT_LOADED = 'Model not loaded. Open AI Model Manager to load.'

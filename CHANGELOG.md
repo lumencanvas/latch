@@ -12,6 +12,10 @@
   printer with none of the known services is tried on whatever other one takes data.
 - The printer chooser lists more printer names, and Pace changes without reconnecting.
 - Sliders show the decimals their step has: a whole-number slider reads 50, not 50.00.
+- **Six nodes no longer stop on an input of another type:** Feature Extraction, Sentiment
+  Analysis and Text Transformation take a number as text; Object Set, Get and Has take a number
+  path as an index; Color Ramp reads text or NaN as a number; Gamepad Visual ignores what isn't a
+  controller, and no longer marks the Gamepad node's own output as connected.
 
 ## 1.20.0: Thermal printers of every common kind, and a photo booth
 
