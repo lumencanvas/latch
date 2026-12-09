@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.20.0: Thermal printers of every common kind, and a photo booth
+
+- **Thermal Printer prints to the common Bluetooth thermal printers**, not only ESC/POS ones:
+  cat printers (GB01, GT01, MX, YT), Phomemo M02/T02, YHK / WalkPrint, LuckPrinter rebrands like
+  the ORGBRO X3 Print Pods, and ESC/POS BLE-serial printers. It finds whichever service the
+  printer has and speaks the language its name and service give away; a printer calling itself
+  "YHK D346" now prints. New **Printer**, **Darkness** and **Pace** controls override its guess,
+  set how dark it prints, and slow the sending down if the bottom of a print breaks into noise.
+  The node says which printer it found and how it's talking to it. A printer paired with an
+  earlier version may need pairing again, so the browser lets LATCH use its service.
+- **Thermal Photo Booth**, a new example: press Space (or Take a photo) and the screen counts
+  down 3, 2, 1, then a high-contrast photo with a caption, the date and its number prints while
+  the screen shows it. Pop Main Output out onto a monitor for an event.
+- **Delay no longer swallows a one-frame trigger** when a slow frame makes it come due together
+  with the 0 behind it: a countdown started through a Delay never started at 20 fps.
+
 ## 1.19.0: An agent inside your flow, your brain states from a Muse, and a depth-camera show
 
 - **Agent** is a small AI agent that lives in your flow and works toward a goal you write on it.
