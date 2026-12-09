@@ -63,7 +63,9 @@ they become parts of that work rather than separate projects.
   Resolume, MadMapper and OBS. They need the GPU texture handed to the main process, which is
   hard with three's context in the renderer. Spike it first (S); full support is M–L. NDI stays
   deferred.
-- **Recommendation:** the bridge with R4; a Syphon spike whenever a VJ user asks.
+- **Recommendation:** the bridge with R4. **Syphon spike done 2026-12-08:** `SYPHON_SPIKE_2026-12-08.md`
+  (N-API so no rebuild; its postinstall fetches an unpinned framework binary, so build that from
+  source; first slice is a desktop Syphon Out over IPC pixels).
 
 ## 4.6 Show control through CLASP
 
