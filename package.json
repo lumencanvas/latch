@@ -135,6 +135,7 @@
     "webmcp-types": "0.2.1"
   },
   "overrides": {
+    "dompurify": "3.5.1",
     "onnxruntime-node": "$onnxruntime-node",
     "sharp": "$sharp"
   }
