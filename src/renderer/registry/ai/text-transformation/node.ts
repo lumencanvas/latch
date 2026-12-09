@@ -52,11 +52,11 @@ export const textTransformationExecutor: NodeExecutorFn = (ctx: ExecutionContext
   const outputs = new Map<string, unknown>()
   const trigger = ctx.inputs.get('trigger')
 
-  // Get text from input or control
-  let text = (ctx.inputs.get('text') as string) ?? ''
-  if (!text) {
-    text = (ctx.controls.get('text') as string) ?? ''
-  }
+  // Text from the input, or the typed text when the input is empty. A wired number is text too;
+  // anything else is none (it was used as text as it came, and threw).
+  const asText = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '')
+  let text = asText(ctx.inputs.get('text'))
+  if (!text) text = asText(ctx.controls.get('text'))
 
   const taskName = (ctx.controls.get('task') as string) ?? 'summarize'
   const maxTokens = (ctx.controls.get('maxTokens') as number) ?? 100

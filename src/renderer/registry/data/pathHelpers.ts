@@ -7,6 +7,14 @@
 /** Path segments that must never be walked or written (prototype-pollution guard). */
 export const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype'])
 
+/** A path that came in on a wire: a number (a Counter picking an index) is its digits; anything
+ *  that isn't text or a number is no path. (It was used as text as it came, and threw.) */
+function asPath(path: unknown): string {
+  if (typeof path === 'string') return path
+  if (typeof path === 'number' && Number.isFinite(path)) return String(path)
+  return ''
+}
+
 function hasOwn(obj: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key)
 }
@@ -15,7 +23,8 @@ function hasOwn(obj: object, key: string): boolean {
  * Get nested property from object using dot notation path
  * Supports array indexing with brackets: "data.items[0].name"
  */
-export function getByPath(obj: unknown, path: string): { value: unknown; found: boolean } {
+export function getByPath(obj: unknown, pathIn: unknown): { value: unknown; found: boolean } {
+  const path = asPath(pathIn)
   if (!path || obj === null || obj === undefined) {
     return { value: undefined, found: false }
   }
@@ -48,7 +57,8 @@ export function getByPath(obj: unknown, path: string): { value: unknown; found: 
  * Set nested property on object using dot notation path
  * Returns a new object (immutable)
  */
-export function setByPath(obj: unknown, path: string, value: unknown): unknown {
+export function setByPath(obj: unknown, pathIn: unknown, value: unknown): unknown {
+  const path = asPath(pathIn)
   if (!path) return obj
 
   // Convert bracket notation to dot notation

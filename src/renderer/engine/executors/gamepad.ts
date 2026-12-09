@@ -83,14 +83,21 @@ function mergeStates(base: ControllerState, overlay: ControllerState | null): Co
   return out
 }
 
+/** A controller state, or null for anything else on the wire (a number on an Any wire threw). */
+function asControllerState(v: unknown): ControllerState | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+  const s = v as Partial<ControllerState>
+  return s.buttons && typeof s.buttons === 'object' && s.axes && typeof s.axes === 'object' ? (v as ControllerState) : null
+}
+
 export const gamepadVisualExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   // Incoming state to visualize (optional) merged with the node's interactive
   // (touch/click) state, which the component writes to node.data.interactive.
-  const input = (ctx.inputs.get('state') as ControllerState | undefined) ?? null
-  const interactive = (ctx.controls.get('interactive') as ControllerState | undefined) ?? null
+  const input = asControllerState(ctx.inputs.get('state'))
+  const interactive = asControllerState(ctx.controls.get('interactive'))
 
-  const base = input ?? emptyControllerState()
-  if (input) base.connected = true
+  // A copy: setting connected on the incoming object changed the Gamepad node's own output.
+  const base = input ? { ...input, connected: true } : emptyControllerState()
   const merged = mergeStates(base, interactive)
 
   const outputs = new Map<string, unknown>()

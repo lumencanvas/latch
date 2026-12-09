@@ -12,25 +12,31 @@
  *   resume on its notify characteristic (command 0xAE).
  * - `yhk`: YHK / WalkPrint: ESC/POS inside YHK's `1d 49 f0 19` start, picture rotated 180°, ended
  *   with bare line feeds (it ignores `ESC d`).
- * - `luck`: LuckPrinter / Lujiang (ORGBRO X3 "Print Pods", Crafts&Co, DP-L1S and rebrands): ESC/POS
- *   raster between vendor enable / wake / stop commands, with pauses; without them it prints nothing.
+ * - `luck`: LuckPrinter / Lujiang (Crafts&Co, DP-L1S and rebrands, on FF00): ESC/POS raster between
+ *   vendor enable / wake / stop commands, with pauses; without them it prints nothing.
+ * - `mxw`: the newer cat printer, MXW01 (service AE30): `22 21` framed control packets on AE01 (0xA9
+ *   print request with the row count, 0xAD end), the picture LSB-first on its own characteristic,
+ *   AE03. As in the `catprinter` Rust crate (MXW01 only); no darkness command is known for it.
  */
 import { monochrome, type DitherMode } from './escpos'
 
-export type PrinterProtocol = 'escpos' | 'phomemo' | 'cat' | 'yhk' | 'luck'
+export type PrinterProtocol = 'escpos' | 'phomemo' | 'cat' | 'mxw' | 'yhk' | 'luck'
 
 export const PRINTER_PROTOCOLS: { value: PrinterProtocol; label: string }[] = [
   { value: 'escpos', label: 'ESC/POS' },
   { value: 'phomemo', label: 'Phomemo (M02, T02)' },
-  { value: 'cat', label: 'Cat printer (GB, GT, MX, YT)' },
+  { value: 'cat', label: 'Cat printer (GB01, GT01, MX, YT)' },
+  { value: 'mxw', label: 'Cat printer, MXW01' },
   { value: 'yhk', label: 'YHK / WalkPrint' },
-  { value: 'luck', label: 'LuckPrinter (ORGBRO X3 Pods)' },
+  { value: 'luck', label: 'LuckPrinter (Lujiang rebrands)' },
 ]
 
 /** One write to the printer, then a pause before the next (LuckPrinter needs them). */
 export interface PrintStep {
   bytes: Uint8Array
   waitMs?: number
+  /** Write to the printer's data characteristic (the MXW01's AE03) rather than its command one. */
+  target?: 'data'
 }
 
 export interface JobOptions {
@@ -42,6 +48,8 @@ export interface JobOptions {
   feedLines?: number
   /** ESC/POS over Nordic UART or FFF0: send `DC2 n` density first (ORGBRO X3). */
   density?: boolean
+  /** Turn the print over (it comes out upside down); undoes YHK's own turn. */
+  flip?: boolean
 }
 
 const u8 = (a: number[]) => Uint8Array.from(a)
@@ -65,9 +73,18 @@ export function crc8(data: Uint8Array | number[]): number {
 
 /** A cat printer packet: `51 78 cmd 00 lenL lenH payload crc ff`. */
 export function catPacket(cmd: number, payload: Uint8Array | number[]): Uint8Array {
+  return framed(0x51, 0x78, cmd, payload)
+}
+
+/** An MXW01 control packet: the same frame, `22 21 cmd 00 lenL lenH payload crc ff`. */
+export function mxwPacket(cmd: number, payload: Uint8Array | number[]): Uint8Array {
+  return framed(0x22, 0x21, cmd, payload)
+}
+
+function framed(a: number, b: number, cmd: number, payload: Uint8Array | number[]): Uint8Array {
   const n = payload.length
   const out = new Uint8Array(8 + n)
-  out[0] = 0x51; out[1] = 0x78; out[2] = cmd; out[3] = 0
+  out[0] = a; out[1] = b; out[2] = cmd; out[3] = 0
   out[4] = n & 0xff; out[5] = (n >> 8) & 0xff
   out.set(payload, 6)
   out[6 + n] = crc8(payload)
@@ -115,9 +132,15 @@ export function buildJob(protocol: PrinterProtocol, rgba: Uint8ClampedArray | Ui
   const mono = monochrome(rgba, width, height, o.mode ?? 'floyd', o.threshold ?? 128)
   const feed = Math.max(0, Math.round(o.feedLines ?? 3))
   const d = pct(o.darkness)
+  // The picture turned over: YHK's firmware wants it so; Flip turns it (back) for any printer.
+  const rot180 = (protocol === 'yhk') !== !!o.flip
   switch (protocol) {
+    case 'mxw': {
+      const rows = packRows(mono, width, height, { lsbFirst: true, rot180 })
+      return mxwJob(rows, feed * 24)
+    }
     case 'cat': {
-      const rows = packRows(mono, width, height, { lsbFirst: true })
+      const rows = packRows(mono, width, height, { lsbFirst: true, rot180 })
       const energy = Math.max(256, Math.round(d * 0xffff))
       const dots = Math.min(0xffff, feed * 24)
       const parts = [
@@ -134,7 +157,7 @@ export function buildJob(protocol: PrinterProtocol, rgba: Uint8ClampedArray | Ui
       return [{ bytes: concat(parts) }]
     }
     case 'yhk': {
-      const rows = packRows(mono, width, height, { rot180: true })
+      const rows = packRows(mono, width, height, { rot180 })
       return [{ bytes: concat([
         u8([0x1b, 0x40]),
         u8([0x1b, 0x20, Math.round(d * 255)]), // density (ignored by some firmware)
@@ -144,7 +167,7 @@ export function buildJob(protocol: PrinterProtocol, rgba: Uint8ClampedArray | Ui
       ]) }]
     }
     case 'luck': {
-      const rows = packRows(mono, width, height)
+      const rows = packRows(mono, width, height, { rot180 })
       const level = d < 0.34 ? 0 : d < 0.67 ? 1 : 2
       return [
         { bytes: u8([0x10, 0xff, 0x10, 0x00, level]), waitMs: 300 }, // density
@@ -158,7 +181,7 @@ export function buildJob(protocol: PrinterProtocol, rgba: Uint8ClampedArray | Ui
     case 'phomemo':
     case 'escpos':
     default: {
-      const rows = packRows(mono, width, height)
+      const rows = packRows(mono, width, height, { rot180 })
       const head = [u8([0x1b, 0x40])]
       if (protocol === 'phomemo') head.push(u8([0x1f, 0x11, 0x02, 0x04]))
       else if (o.density) head.push(u8([0x12, Math.round(d * 255)])) // DC2 n
@@ -170,14 +193,31 @@ export function buildJob(protocol: PrinterProtocol, rgba: Uint8ClampedArray | Ui
   }
 }
 
+/**
+ * An MXW01 print: ask with the row count (0xA9: rows, 0x30, mode 0 = 1 bit), send the rows to the
+ * data characteristic, end with 0xAD. It has no feed command, so `blank` white rows follow.
+ */
+function mxwJob(rows: Uint8Array[], blank: number): PrintStep[] {
+  const w = rows[0]?.length ?? 48
+  const all = [...rows]
+  for (let i = 0; i < blank; i++) all.push(new Uint8Array(w))
+  const n = Math.min(0xffff, all.length)
+  return [
+    { bytes: mxwPacket(0xa9, [n & 0xff, (n >> 8) & 0xff, 0x30, 0x00]), waitMs: 300 },
+    { bytes: concat(all.slice(0, n)), target: 'data' },
+    { bytes: mxwPacket(0xad, [0x00]), waitMs: 500 },
+  ]
+}
+
 /** Feed paper by `lines` text lines, in the printer's own language. */
-export function feedBytes(protocol: PrinterProtocol, lines: number): Uint8Array {
+export function feedJob(protocol: PrinterProtocol, lines: number, width = 384): PrintStep[] {
   const n = Math.max(0, Math.min(40, Math.round(lines)))
   switch (protocol) {
-    case 'cat': return concat([catPacket(0xbd, [0x19]), catPacket(0xa1, [(n * 24) & 0xff, ((n * 24) >> 8) & 0xff])])
-    case 'yhk': return new Uint8Array(Math.max(1, n)).fill(0x0a)
-    case 'luck': return u8([0x1b, 0x4a, Math.min(255, Math.max(1, n * 24))])
-    default: return u8([0x1b, 0x64, n])
+    case 'cat': return [{ bytes: concat([catPacket(0xbd, [0x19]), catPacket(0xa1, [(n * 24) & 0xff, ((n * 24) >> 8) & 0xff])]) }]
+    case 'mxw': return mxwJob([new Uint8Array(Math.ceil(width / 8))], Math.max(0, n * 24 - 1))
+    case 'yhk': return [{ bytes: new Uint8Array(Math.max(1, n)).fill(0x0a) }]
+    case 'luck': return [{ bytes: u8([0x1b, 0x4a, Math.min(255, Math.max(1, n * 24))]) }]
+    default: return [{ bytes: u8([0x1b, 0x64, n]) }]
   }
 }
 
@@ -195,12 +235,13 @@ export function catFlowControl(v: Uint8Array): boolean | null {
 }
 
 /** Cat-family names: they speak `51 78` whatever service they come in on. */
-const CAT_NAME = /^(GB0|GB2|GT0|GT2|MX0|MX1|MXW|YT0|Cat|YUE)/i
+const CAT_NAME = /^(GB0|GB2|GT0|GT2|MX0|MX1|YT0|Cat|YUE)/i
 
-/** The protocol a printer's name gives away, if it does (YHK D346 → yhk, GB01 → cat). */
+/** The protocol a printer's name gives away, if it does (YHK D346 → yhk, GB01 → cat, MXW01 → mxw). */
 export function protocolFromName(name: string | undefined | null): PrinterProtocol | null {
   const n = (name ?? '').trim()
   if (/^YHK/i.test(n)) return 'yhk'
+  if (/^MXW/i.test(n)) return 'mxw'
   if (CAT_NAME.test(n)) return 'cat'
   return null
 }
@@ -217,9 +258,10 @@ export const PRINTER_SERVICES: (string | number)[] = [
   '6e400001-b5a3-f393-e0a9-e50e24dcca9e', // Nordic UART
 ]
 
-/** Names printers advertise (TACK's and Platen's lists): what the "Thermal printer" chooser shows. */
+/** Names printers advertise (TACK's and Platen's lists together): what the printer chooser shows.
+ *  Web Bluetooth's namePrefix is case-sensitive, hence 'Cat' and 'cat'. */
 export const PRINTER_NAME_PREFIXES = [
-  'GB0', 'GB2', 'GT0', 'GT2', 'YT0', 'MX0', 'MX1', 'MXW', 'MX', 'Cat', 'YUE', 'YHK',
-  'M01', 'M02', 'M03', 'M04', 'M110', 'M120', 'M200', 'M220', 'T02', 'Mr.in', 'Phomemo', 'Memo',
-  'X1', 'X3', 'Z3', 'D1', 'ORG', 'PeriPage', 'Peri', 'Paper', 'MTP', 'MPT', 'PT-', 'JX', 'Mini',
+  'GB', 'GT', 'YT', 'MX', 'Cat', 'cat', 'YUE', 'YHK',
+  'M0', 'M110', 'M120', 'M200', 'M220', 'T0', 'P0', 'Mr.in', 'Phomemo', 'Memo',
+  'X1', 'X3', 'Z3', 'D1', 'ORG', 'Peri', 'Paper', 'MTP', 'MPT', 'PT', 'ST', 'JX', 'Mini',
 ]

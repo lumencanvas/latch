@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.20.1: More printers, and a way to turn a print over
+
+- **The MXW01 cat printer prints.** It speaks its own language, not the GB01's, which Thermal
+  Printer now speaks when the name says MXW. (Darkness does nothing on it: no setting for it is
+  known.)
+- **The ORGBRO X3 prints over Nordic UART**, where it prints; it used to be sent its picture on
+  FF00, which on the X3 only reports status.
+- **Flip 180°** on Thermal Printer turns the print over, for a printer that prints upside down.
+- Choosing LuckPrinter by hand points Thermal Printer at that printer's own service, and a
+  printer with none of the known services is tried on whatever other one takes data.
+- The printer chooser lists more printer names, and Pace changes without reconnecting.
+- Sliders show the decimals their step has: a whole-number slider reads 50, not 50.00.
+- **Six nodes no longer stop on an input of another type:** Feature Extraction, Sentiment
+  Analysis and Text Transformation take a number as text; Object Set, Get and Has take a number
+  path as an index; Color Ramp reads text or NaN as a number; Gamepad Visual ignores what isn't a
+  controller, and no longer marks the Gamepad node's own output as connected.
+- A Shadertoy-style shader (`mainImage`) compiles with the Shader node's Shadertoy switch off, as
+  it was meant to; the text "void main" in `mainImage` made it look like a shader with its own main.
+
 ## 1.20.0: Thermal printers of every common kind, and a photo booth
 
 - **Thermal Printer prints to the common Bluetooth thermal printers**, not only ESC/POS ones:

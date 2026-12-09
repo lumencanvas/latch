@@ -106,6 +106,14 @@ const EFFECT_FRAGMENT_PREFIX = `
 varying vec2 vUv;
 `
 
+/**
+ * Whether a fragment shader brings its own `main()`. A `mainImage` shader doesn't: matched as the
+ * text "void main", it got the raw prefix and no main(), and failed to compile with Shadertoy off.
+ */
+export function hasOwnMain(source: string): boolean {
+  return /\bvoid\s+main\s*\(/.test(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))
+}
+
 export class ThreeShaderRenderer {
   private renderer: THREE.WebGLRenderer
   private canvas: HTMLCanvasElement
@@ -288,7 +296,7 @@ export class ThreeShaderRenderer {
         finalFragmentSource = SHADERTOY_WRAPPER_PREFIX + userUniformDeclarations + fragmentSource + SHADERTOY_WRAPPER_SUFFIX
       } else {
         // Check if user provided their own main(), if not add raw prefix
-        if (fragmentSource.includes('void main')) {
+        if (hasOwnMain(fragmentSource)) {
           finalFragmentSource = RAW_FRAGMENT_PREFIX + userUniformDeclarations + fragmentSource
         } else {
           // Assume it's Shadertoy-style even without explicit flag

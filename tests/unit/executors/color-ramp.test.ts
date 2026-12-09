@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { createExecutionContext } from '@/engine/context'
 import { colorRampExecutor, sampleStops, PALETTES } from '@/engine/executors/color-ramp'
 import colorRampSpec from '@/registry/visual/color-ramp/node'
 const colorRampNode = colorRampSpec.definition
@@ -9,15 +10,16 @@ function createContext(
   controls: Record<string, unknown> = {},
   nodeId = 'color-ramp-test'
 ): ExecutionContext {
-  return {
+  // The engine's own context, so ctx.num reads as it does at run time.
+  return createExecutionContext({
     nodeId,
     inputs: new Map(Object.entries(inputs)),
     controls: new Map(Object.entries(controls)),
-    getInputNode: () => null,
+    definition: colorRampNode,
     deltaTime: 0.016,
     totalTime: 0,
     frameCount: 0,
-  } as unknown as ExecutionContext
+  })
 }
 
 const run = (inputs: Record<string, unknown>, controls: Record<string, unknown> = {}) =>

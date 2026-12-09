@@ -243,9 +243,9 @@ describe('thermal-printer (Thermal Printer)', () => {
       { image: img, print: 1 }
     )
     expect(h.jobs).toEqual([
-      { protocol: 'cat', tag: 5, width: 576, height: 432, opts: { mode: 'atkinson', threshold: 100, darkness: 50, feedLines: 6, density: false } },
+      { protocol: 'cat', tag: 5, width: 576, height: 432, opts: { mode: 'atkinson', threshold: 100, darkness: 50, feedLines: 6, density: false, flip: false } },
     ])
-    expect(out.get('_printer')).toBe('GB01 · Cat printer (GB, GT, MX, YT) over Cat (AE30)')
+    expect(out.get('_printer')).toBe('GB01 · Cat printer (GB01, GT01, MX, YT) over Cat (AE30)')
     expect([out.get('connected'), out.get('ready')]).toEqual([true, true])
     expect(h.printers[0].prints).toHaveLength(1)
   })

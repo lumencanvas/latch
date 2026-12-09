@@ -168,6 +168,7 @@ const definition: NodeDefinition = {
       { label: 'Nordic UART', value: 'nus' },
       { label: 'BLE serial (HM-10)', value: 'hm10' },
     ] } },
+    { id: 'flip', type: 'toggle', label: 'Flip 180°', default: false, description: 'Turn the print over, if it comes out upside down' },
     { id: 'darkness', type: 'slider', label: 'Darkness', default: 50, description: 'Print heat or density: darker is slower', props: { min: 1, max: 100, step: 1 } },
     { id: 'pace', type: 'select', label: 'Pace', default: '28', description: 'Time between chunks sent: if the bottom of a print breaks into noise, go slower', props: { options: [
       { label: 'Fast', value: '12' },
@@ -196,7 +197,8 @@ const definition: NodeDefinition = {
       'Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.',
       'Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.',
       'The preview IS the print — what you see dithered is exactly what the printer lays down.',
-      'Status names the printer and how it is talking to it. If nothing prints, try another Printer; if it prints upside down or garbled, say which printer it is.',
+      'The line under the title names the printer and how LATCH talks to it. If nothing prints, try another Printer; if it prints upside down, turn on Flip 180°; if the bottom breaks into noise, set Pace slower.',
+      'Darkness sets the heat on cat printers, the density on ESC/POS, YHK and LuckPrinter ones; the MXW01 has no setting LATCH knows of.',
       'A printer paired before LATCH knew its service may need pairing again, so the browser lets LATCH use it.',
       'Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.',
     ],
@@ -204,12 +206,18 @@ const definition: NodeDefinition = {
   },
 }
 
+/** The service a hand-chosen protocol points Auto at first: LuckPrinter is on FF00, cat printers on AE30. */
+const PREFERRED_SERVICE: Partial<Record<string, Exclude<PrinterTransport, 'auto'>>> = { luck: 'phomemo', phomemo: 'phomemo', cat: 'cat', mxw: 'cat' }
+
 const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const deviceId = (ctx.controls.get('deviceId') as string) ?? ''
   const transport = ((ctx.controls.get('transport') as string) ?? 'auto') as PrinterTransport
   const protocolPick = (ctx.controls.get('protocol') as string) ?? 'auto'
   const darkness = Number(ctx.controls.get('darkness') ?? 50)
   const paceMs = Number(ctx.controls.get('pace') ?? 28) || 28
+  const flip = ctx.controls.get('flip') === true
+  // A protocol chosen by hand points Auto at its service first (LuckPrinter is FF00, cat AE30).
+  const prefer = PREFERRED_SERVICE[protocolPick]
   const width = parseInt((ctx.controls.get('width') as string) ?? '384', 10)
   const dither = ((ctx.controls.get('dither') as string) ?? 'floyd') as DitherMode
   const threshold = (ctx.controls.get('threshold') as number) ?? 128
@@ -238,7 +246,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
 
   let state = printerState.get(ctx.nodeId)
   if (!state) {
-    state = { adapter: null, deviceId: '', transport, paceMs, lastConnectAt: 0, lastComposeAt: 0, source: null, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: false, lastFeedHigh: false, status: 'idle', error: null }
+    state = { adapter: null, deviceId: '', transport, prefer, lastConnectAt: 0, lastComposeAt: 0, source: null, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: false, lastFeedHigh: false, status: 'idle', error: null }
     printerState.set(ctx.nodeId, state)
   }
   state.width = width
@@ -285,26 +293,27 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   }
 
   if (!deviceId) {
-    if (state.adapter) { disposePrinter(ctx.nodeId); state = { adapter: null, deviceId: '', transport, paceMs, lastConnectAt: 0, lastComposeAt: state.lastComposeAt, source: state.source, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: printHigh, lastFeedHigh: feedHigh, status: 'no device', error: 'No device — click "Pair device…" to connect a printer' }; printerState.set(ctx.nodeId, state) }
+    if (state.adapter) { disposePrinter(ctx.nodeId); state = { adapter: null, deviceId: '', transport, prefer, lastConnectAt: 0, lastComposeAt: state.lastComposeAt, source: state.source, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: printHigh, lastFeedHigh: feedHigh, status: 'no device', error: 'No device — click "Pair device…" to connect a printer' }; printerState.set(ctx.nodeId, state) }
     else { state.status = 'no device'; state.error = 'No device — click "Pair device…" to connect a printer' }
     return emit(state, false, false, false)
   }
 
-  if (!state.adapter || state.deviceId !== deviceId || state.transport !== transport || state.paceMs !== paceMs) {
+  if (!state.adapter || state.deviceId !== deviceId || state.transport !== transport || state.prefer !== prefer) {
     if (state.adapter) state.adapter.dispose()
     // autoReconnect:false — the executor's canConnect()-throttled loop below owns
     // reconnection; adapter autoReconnect would trap drops in 'reconnecting' and
     // starve the executor retry (see muse-eeg for the rationale).
-    state.adapter = new EscPosPrinterAdapter(ctx.nodeId, { id: ctx.nodeId, name: 'Thermal Printer', protocol: 'ble', deviceId, transport, paceMs, autoConnect: false, autoReconnect: false, reconnectDelay: 2000, maxReconnectAttempts: 0 })
+    state.adapter = new EscPosPrinterAdapter(ctx.nodeId, { id: ctx.nodeId, name: 'Thermal Printer', protocol: 'ble', deviceId, transport, paceMs, prefer, autoConnect: false, autoReconnect: false, reconnectDelay: 2000, maxReconnectAttempts: 0 })
     state.deviceId = deviceId
     state.transport = transport
-    state.paceMs = paceMs
+    state.prefer = prefer
     state.lastConnectAt = 0
     state.error = null
     // A print waiting for the printer before is not for this one.
     state.pending = null
   }
   const adapter = state.adapter
+  adapter.paceMs = paceMs // between prints, without reconnecting
 
   // Throttled, state-machine-guarded gesture-free connect (fires + retries, never storms).
   const now = Date.now()
@@ -338,11 +347,11 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     const src = state.pending
     state.pending = null
     const a = adapter
-    const job = buildJob(protocol, src.data, src.width, src.height, { mode: dither, threshold, darkness, feedLines, density: a.wantsDensity })
+    const job = buildJob(protocol, src.data, src.width, src.height, { mode: dither, threshold, darkness, feedLines, density: a.wantsDensity, flip })
     a.print(job).catch((e) => { const s = printerState.get(ctx.nodeId); if (s && s.adapter === a) s.error = e instanceof Error ? e.message : 'Print failed' })
   }
   // Feed on a rising edge only, and never mid-print (a queued feed corrupts the raster stream).
-  if (feedEdge && adapter.ready && !adapter.isPrinting) adapter.feed(feedLines, protocol).catch(() => {})
+  if (feedEdge && adapter.ready && !adapter.isPrinting) adapter.feed(feedLines, protocol, width).catch(() => {})
 
   return emit(state, connected, adapter.ready, adapter.isPrinting)
 }

@@ -23,7 +23,8 @@ export const PALETTES: Record<string, RGB[]> = {
   grayscale: [[0, 0, 0], [1, 1, 1]],
 }
 
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v)
+// NaN (and anything not a number) is 0: it went through as NaN and indexed no stop, which threw.
+const clamp01 = (v: number): number => (v > 0 ? (v < 1 ? v : 1) : 0)
 const lerp = (a: number, b: number, f: number): number => a + (b - a) * f
 
 /** Sample a list of evenly-spaced RGB stops at t (0..1, clamped). */
@@ -46,7 +47,7 @@ function toRGB(value: unknown, fallback: RGB): RGB {
 }
 
 export const colorRampExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const tIn = (ctx.inputs.get('t') as number) ?? 0
+  const tIn = ctx.num('t', 0)
   const preset = (ctx.controls.get('preset') as string) ?? 'viridis'
   const reverse = (ctx.controls.get('reverse') as boolean) ?? false
 
