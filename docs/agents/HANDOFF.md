@@ -6,6 +6,64 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-08 (evening): the deferred stand-alone items, and the Rust rework plan (local `deferred-standalone`)
+
+Worktree branch `deferred-standalone`, on top of local `post-1.18.0`; nothing pushed. Gates at the
+end: typecheck clean, eslint clean, 557 test files / 5,627 tests green, `vite build` clean.
+- **DOMPurify override** (`"dompurify": "3.5.1"`) and the **stale ROADMAP rows**.
+- **Tutorial checks (66021efc):** snippet steps can carry a check (`play`, `changed: [keys]`,
+  `wire`); `SnippetSteps.vue` ticks a step when its check passes. Nine "Start here" snippets have
+  checks; a new `muse-brain-states` snippet.
+- **EEG Classify, 7.10 (46efa60e):**
+  - Muse EEG gains an `eeg` output (an aligned `EegBlock`; `services/eeg/eegBlock.ts`).
+  - The new `ai/eeg-classify` node records labelled takes, trains a Riemannian classifier
+    (`@hackbuild/biosignal` 0.1.2, wasm), cross-validates, saves the model in node data and
+    predicts live.
+  - Verified in Chrome with a synthetic stream (100% held-out accuracy, survives a reload).
+  - **Needs a real Muse.**
+- **Agent node, 7.8 (0ef75886, d6504c04):** `ai/agent` runs `@hackbuild/agent` 0.1.6 toward a
+  written goal, on Chrome's built-in model or an AI Endpoint.
+  - Its tools (`services/agent/nodeAgentTools.ts`) wrap 12 LATCH agent tools through the same
+    registry: look, inspect, read, find, learn, check; add, wire, unwire, set, remove, undo.
+  - It works with the tab's agent access off. The registry takes the node's own mode and its
+    per-run grants (`transport: 'node'`, `owner`).
+  - It counts as a code node for trust (`CODE_NODE_TYPES.agent`, code key `goal`).
+  - The consent prompt's "for the rest" answer now covers only the same asker. Before, it
+    could answer another agent's queued request.
+  - Checked live on :5195 against a local scripted OpenAI-style stand-in: a look, then an add
+    that asked first, happened on Allow once, glowed and undid in one step.
+  - **The cold review** (one subagent, given only the code) found three issues, all fixed in
+    d6504c04:
+    - a wired goal now needs a yes, with its text shown, before every run;
+    - any agent edit switches an Agent node off;
+    - a wired Run waits 10 s after the last run.
+  - README count 408.
+- **Syphon spike (c32e072b, `plans/SYPHON_SPIKE_2026-12-08.md`):**
+  - `node-syphon` 1.6.0 is N-API and universal, so no rebuild is needed for Electron 43, which
+    has `sharedTexture`.
+  - Its postinstall `curl`s an unpinned "latest" framework zip. Build the framework from
+    pinned source instead.
+  - First slice: a desktop Syphon Out over IPC pixels.
+  - No live test (no unvetted binary was fetched).
+- **Rust rework plan (`plans/RUST_REWORK_PLAN_2026-12.md`):** grounded in three checks run
+  today.
+  - Five pure nodes were ported to Rust against vectors from the TypeScript executors: 1,909
+    outputs; all exact except 14 `sin` outputs within 2 ulp. The spike crate is in the session
+    scratchpad, not the repo.
+  - three.c has no runtime GLSL but takes embedder textures, so shader nodes need a raw pass
+    beside it. On a Mac it runs through Dawn, since there's no EGL.
+  - The executor contract is small enough to mirror.
+  - The plan covers: a crate layout; a vectors-first parity harness (N0); phases N0–N8 with
+    exit tests (N0–N3 about 9–12 weeks); risks; and six decisions that are his.
+
+**Open, for him:**
+- the plan's §8 decisions (start N0 now? audio route A or B? three.c as a dependency? where is
+  the Rust bellows?);
+- an EEG check with a real Muse;
+- an OK to fetch or build Syphon.framework for a live Syphon test.
+
+---
+
 ## 2026-12-08: runtime targets, the deferred work, and a native track (local `post-1.18.0`)
 
 Planning only; no app code changed. On his questions about running flows outside the editor
