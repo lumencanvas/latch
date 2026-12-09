@@ -3,7 +3,8 @@
  * What to try with a "Start here" example (roadmap decision 14: step notes instead of a guided
  * tour). Shown on the canvas of the flow the example went into, until closed or another example
  * replaces it. Not saved: it's a nudge for the first few minutes, not part of the flow.
- * A step with a check (`utils/snippetSteps.ts`) ticks itself off when the flow shows it's done.
+ * A step with a check (`utils/snippetSteps.ts`) ticks itself off when the flow shows it's done; one
+ * the flow can't show (closing your eyes, recording a take) has a Done button for the person.
  */
 import { computed, watch } from 'vue'
 import { X, Check } from '@lucide/vue'
@@ -42,7 +43,6 @@ const items = computed(() =>
   })),
 )
 const doneCount = computed(() => items.value.filter((i) => i.done).length)
-const checkedCount = computed(() => items.value.filter((i) => i.checked).length)
 </script>
 
 <template>
@@ -80,14 +80,22 @@ const checkedCount = computed(() => items.value.filter((i) => i.checked).length)
           v-if="item.done"
           class="sr-only"
         > (done)</span>
+        <button
+          v-if="!item.checked && !item.done"
+          class="mark"
+          :aria-label="`Mark step ${i + 1} done`"
+          @click="ui.markSnippetStepDone(i)"
+        >
+          Done
+        </button>
       </li>
     </ol>
     <p
-      v-if="checkedCount > 0"
+      v-if="items.length > 0"
       class="steps-progress"
       role="status"
     >
-      {{ doneCount === checkedCount ? 'All done. Keep exploring!' : `${doneCount} of ${checkedCount} done` }}
+      {{ doneCount === items.length ? 'All done. Keep exploring!' : `${doneCount} of ${items.length} done` }}
     </p>
   </section>
 </template>
@@ -164,6 +172,26 @@ li.done {
   left: -1.3em;
   top: 0.25em;
   color: var(--color-success-700);
+}
+
+.mark {
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  font: inherit;
+  color: var(--color-neutral-700);
+  background: var(--color-neutral-100);
+  border: 1px solid var(--color-neutral-400);
+  cursor: pointer;
+}
+
+.mark:hover {
+  color: var(--color-neutral-900);
+  border-color: var(--color-neutral-800);
+}
+
+.mark:focus-visible {
+  outline: 2px solid var(--color-primary-500);
+  outline-offset: 1px;
 }
 
 .steps-progress {

@@ -237,7 +237,8 @@ const executor = (ctx: ExecutionContext) => {
   let status: string
   if (st.message && ctx.totalTime - st.messageAt < MESSAGE_SEC) status = st.message
   else if (s.recordingLabel !== null) status = `Recording ${names[s.recordingLabel]}… ${Math.round(s.recordingProgress * 100)}%`
-  else if (!live) status = savedModel ? 'Waiting for EEG' : 'Wire Muse EEG into EEG, then record each state'
+  // A wired reader with no headset sends null (the input is there but empty): say what to do next.
+  else if (!live) status = ctx.inputs.has('eeg') ? 'Waiting for EEG: connect the headset' : savedModel ? 'Wire Muse EEG into EEG' : 'Wire Muse EEG into EEG, then record each state'
   else if (!s.classifier) status = `Takes: ${names[0]} ${s.takeCount(0)}, ${names[1]} ${s.takeCount(1)}`
   else if (!proba && savedModel && s.classifier.channels !== s.channels.length) status = `This model is for ${s.classifier.channels} channels; the reader has ${s.channels.length}`
   else status = proba ? `${names[proba[1] > proba[0] ? 1 : 0]} (${Math.round(Math.max(...proba) * 100)}%)` : 'Listening…'

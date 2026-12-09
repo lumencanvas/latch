@@ -64,6 +64,9 @@ describe('EEG Classify', () => {
     expect(out.get('index')).toBe(-1)
     expect(out.get('state')).toBe('')
     expect(out.get('accuracy')).toBe(-1)
+    // Wired to a Muse that isn't connected (it sends null): ask for the headset, not the wire.
+    const waiting = await r.step(1, { eeg: null }, false)
+    expect(waiting.get('status')).toBe('Waiting for EEG: connect the headset')
   })
 
   it('records takes, trains, saves the model in the node and names the live state', async () => {

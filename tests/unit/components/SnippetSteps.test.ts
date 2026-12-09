@@ -21,7 +21,8 @@ describe('SnippetSteps', () => {
     const w = mount(SnippetSteps)
     ui.showSnippetSteps(a, { name: 'Laps', steps: ['Press Play.', 'Watch it count.'] })
     await w.vm.$nextTick()
-    expect(w.findAll('li').map((l) => l.text())).toEqual(['Press Play.', 'Watch it count.'])
+    // Steps the flow can't check have a Done button for the person.
+    expect(w.findAll('li').map((l) => l.text())).toEqual(['Press Play. Done', 'Watch it count. Done'])
     expect(w.get('section').attributes('aria-label')).toBe('Try this: Laps')
 
     const b = flows.createFlow('B').id
@@ -55,7 +56,8 @@ describe('SnippetSteps', () => {
     const w = mount(SnippetSteps)
     ui.showSnippetSteps(flow.id, { name: 'T', steps }, trackSnippetSteps(steps, flow, idMap, edgeIds))
     await w.vm.$nextTick()
-    expect(w.get('.steps-progress').text()).toBe('0 of 2 done')
+    expect(w.get('.steps-progress').text()).toBe('0 of 3 done')
+    expect(w.findAll('button.mark')).toHaveLength(1) // only the step without a check
 
     runtime.status = 'running'
     await w.vm.$nextTick()
@@ -68,16 +70,23 @@ describe('SnippetSteps', () => {
     await w.vm.$nextTick()
     expect(ui.snippetSteps!.done).toEqual([true, true, false])
     expect(w.findAll('li.done')).toHaveLength(2)
+    expect(w.get('.steps-progress').text()).toBe('2 of 3 done')
+    await w.get('button.mark').trigger('click')
+    expect(ui.snippetSteps!.done).toEqual([true, true, true])
+    expect(w.find('button.mark').exists()).toBe(false)
     expect(w.get('.steps-progress').text()).toBe('All done. Keep exploring!')
   })
 
-  it('shows no progress line when no step is checked', async () => {
+  it('steps with no check are ticked with their Done button', async () => {
     const ui = useUIStore()
     const flows = useFlowsStore()
     const a = flows.createFlow('A').id
     const w = mount(SnippetSteps)
     ui.showSnippetSteps(a, { name: 'Laps', steps: ['Press Play.', 'Watch it count.'] })
     await w.vm.$nextTick()
-    expect(w.find('.steps-progress').exists()).toBe(false)
+    expect(w.get('.steps-progress').text()).toBe('0 of 2 done')
+    expect(w.get('button.mark').attributes('aria-label')).toBe('Mark step 1 done')
+    await w.get('button.mark').trigger('click')
+    expect(w.get('.steps-progress').text()).toBe('1 of 2 done')
   })
 })

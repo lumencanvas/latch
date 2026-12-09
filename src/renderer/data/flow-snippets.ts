@@ -1214,6 +1214,13 @@ export const flowSnippets: FlowSnippet[] = [
     persona: 'Hardware',
     requires: ['hardware'],
     setup: 'Pair a Muse 2 or Muse S with Add Bluetooth Device and press Pair device… on Muse EEG. Then Play, Record A with eyes closed, Record B with eyes open, twice each, and Train.',
+    steps: [
+      { text: 'Switch on your Muse, then press Pair device… on Muse EEG and choose it.', check: { changed: ['sn-1.deviceId'] } },
+      { text: 'Press Play. Once the headband streams, EEG Classify counts your takes.', check: { play: true } },
+      'Press Record A, then close your eyes and relax until it finishes (10 s). Press Record B and keep your eyes open, doing sums in your head.',
+      'Record two takes of each, alternating, then press Train. Accuracy says how well it tells them apart on takes it did not learn from.',
+      'Open and close your eyes: the caption names the state, and the kaleidoscope opens with your eyes.',
+    ],
     relatedNodes: ['muse-eeg', 'eeg-classify', 'smooth', 'map-range', 'shader', 'image-fx-kaleidoscope', 'text-overlay', 'main-output'],
     nodes: [
       { id: 'sn-1', type: 'muse-eeg', position: { x: 0, y: 0 }, data: {} },
