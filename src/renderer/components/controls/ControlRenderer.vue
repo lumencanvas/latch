@@ -236,12 +236,13 @@ onUnmounted(() => {
     @mousedown="onNumberMousedown($event, control)"
   >
 
-  <!-- Multi-line text (`props.multiline`), e.g. Cue List's cues: one entry per line; and code, which
-       commits when it loses focus: a shader or kernel rebuilt on every keystroke runs half-typed code -->
+  <!-- Multi-line text (`props.multiline`), e.g. Cue List's cues: one entry per line (prose such as a
+       prompt sets `props.wrap` so long lines wrap); and code, which commits when it loses focus: a
+       shader or kernel rebuilt on every keystroke runs half-typed code -->
   <textarea
     v-else-if="(control.type === 'text' && control.props?.multiline) || control.type === 'code'"
     class="control-text control-textarea nowheel"
-    :class="[ctxClass, { 'control-code-text': control.type === 'code' }]"
+    :class="[ctxClass, { 'control-code-text': control.type === 'code', 'control-textarea-wrap': !!control.props?.wrap }]"
     :aria-label="control.label"
     :rows="(control.props?.rows as number) ?? (control.type === 'code' ? 8 : 4)"
     spellcheck="false"
@@ -448,6 +449,10 @@ onUnmounted(() => {
   line-height: 1.4;
   white-space: pre;
   resize: vertical;
+}
+
+.control-textarea-wrap {
+  white-space: pre-wrap;
 }
 
 .control-code-text {

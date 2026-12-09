@@ -134,6 +134,18 @@ function readout(w: UIWidget): string {
   return typeof v === 'object' ? 'Object' : String(v)
 }
 
+/**
+ * What a readout shows on the node itself. Text there wraps and stops after a few lines (the
+ * Properties panel and the tooltip have all of it), so a long message can't stretch the node.
+ * `props.tail` (characters) shows the end instead of the start, for text that grows, such as an
+ * Agent's running commentary.
+ */
+function nodeReadout(w: UIWidget): string {
+  const text = readout(w)
+  const tail = typeof w.props?.tail === 'number' ? w.props.tail : 0
+  return props.surface === 'node' && tail > 0 && text.length > tail ? `…${text.slice(-tail).replace(/^\S*\s/, '')}` : text
+}
+
 function num(w: UIWidget, key: string, fallback: number): number {
   const fromWidget = w.props?.[key]
   if (typeof fromWidget === 'number') return fromWidget
@@ -141,8 +153,12 @@ function num(w: UIWidget, key: string, fallback: number): number {
   return typeof fromControl === 'number' ? fromControl : fallback
 }
 function str(w: UIWidget, key: string, fallback: string): string {
-  const v = w.props?.[key]
-  return typeof v === 'string' ? v : fallback
+  const fromWidget = w.props?.[key]
+  if (typeof fromWidget === 'string') return fromWidget
+  // As num(): the bound control's props (an Endpoint picker's protocol lives on its control; without
+  // this it listed WebSocket connections instead of AI Endpoints).
+  const fromControl = controlFor(w.bind)?.props?.[key]
+  return typeof fromControl === 'string' ? fromControl : fallback
 }
 
 // Typed value accessors — kept in <script> so the template avoids `|` union casts (which the
@@ -395,7 +411,8 @@ function onTracks(w: UIWidget, list: Track[]): void {
               :role="w.source === 'output' ? 'status' : undefined"
               :aria-live="w.source === 'output' ? 'polite' : undefined"
               :aria-label="w.source === 'output' && w.label ? `${w.label}: ${readout(w)}` : undefined"
-            >{{ readout(w) }}</span>
+              :title="surface === 'node' && readout(w).length > 40 ? readout(w) : undefined"
+            >{{ nodeReadout(w) }}</span>
 
             <!-- Envelope (Tier-B aggregate: ADSR ↔ 4 flat controls) -->
             <EnvelopeEditor
@@ -563,6 +580,18 @@ function onTracks(w: UIWidget, list: Track[]): void {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   color: var(--color-primary-500);
+  overflow-wrap: anywhere;
+}
+
+/* On the node, a long message wraps at a fixed width and stops after four lines, instead of
+   stretching the node across the canvas. */
+.nv-node .nv-readout {
+  display: -webkit-box;
+  max-width: 240px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
 }
 
 .nv-button {
