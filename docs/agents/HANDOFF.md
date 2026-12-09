@@ -29,7 +29,21 @@ has a YHK protocol written for "this YHK" (the maintainer's): Auto follows TACK;
 printer is the way out. Thermal Photo Booth's sibling, **Snap and Print** (4 nodes: Trigger,
 Webcam, Snapshot, Thermal Printer), shipped in 1.20.0 too.
 
-Still owed: hardware test (YHK D346 first), Rust rework deep dive.
+Then the Rust deep dive went on with two spikes (scripts in `docs/agents/spikes/rust-2026-12-09/`,
+findings in `RUST_REWORK_PLAN_2026-12.md` §1.4–1.5):
+
+- **Census:** all 408 executors run headless in Node over a generated input grid. 155 are pure
+  (N2's scope; 32 stateful, 1 async); the grid alone yields 12.5k frames / 33k output values in 5 s.
+  It found six executors that threw on an off-type input (AI text nodes, object path helpers, Color
+  Ramp, Gamepad Visual, which also mutated its upstream's output), fixed in 1.20.1 with tests;
+  three executor tests used fake contexts without `num`/`str` and now use `createExecutionContext`.
+- **naga:** all 48 built-in shader stages → Vulkan GLSL 450 (mechanical, ~60 lines: UBO, split
+  samplers, `texture(`, bool→int) → WGSL, validated. Found the `'void main'` ⊂ `mainImage` bug
+  (`hasOwnMain`, fixed). wgpu (pure Rust) can do the raw pass on a Mac with no binary download.
+
+Still owed: hardware test (YHK D346 first). Rust next spikes (§7): wgpu pixel diff (crates only),
+three.c on Mac (Dawn binary needs his yes, or wgpu-native from source), N0 for real, bellows FFI
+(his answer on the Rust bellows first).
 
 ---
 

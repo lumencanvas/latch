@@ -1,4 +1,4 @@
-# The Rust rework: a deep-dive plan (2026-12-08)
+# The Rust rework: a deep-dive plan (2026-12-08, evidence added 2026-12-09)
 
 Builds on `RUNTIME_NATIVE_RUST_2026-12.md` (the research and the hybrid recommendation) and
 `RUNTIME_TARGETS_2026-12.md` (the runtime design, phases R0–R8). That research was desk work;
@@ -99,6 +99,70 @@ Read from `monteslu/three.c` at 18231f6 (2026-12-08), shallow-cloned into the sc
   targets.
 - **Toolchain here:** cargo/rustc 1.95 (Homebrew), clang, cmake, macOS SDK 13.1, on macOS 12.7
   arm64.
+
+### 1.4 Every node, run headless: the census (2026-12-09)
+
+**Spike:** every one of the 408 executors ran in plain Node (no DOM), over a grid generated from
+its definition: each input through a value set for its port type (`'3abc'`, `''`, `NaN`, `-0`,
+`1e21`, `null`, `undefined`, objects, arrays), three frames a case with uneven `deltaTime`, twice,
+counting `Math.random` and clock reads. Joined with each node's import closure (which packages and
+browser APIs it reaches). Scripts: `docs/agents/spikes/rust-2026-12-09/`.
+
+| Bucket | Nodes | Stateful | With tests | `node.ts` lines |
+|---|---:|---:|---:|---:|
+| Pure (deterministic, no browser, no heavy package) | 141 | 23 | 64 | 8,529 |
+| Pure but reads the clock or `Math.random`, or throws on some inputs | 14 | 9 | 13 | 1,363 |
+| Network and devices | 31 | 7 | 28 | 4,368 |
+| Graphics (three.js, canvas, DOM) | 114 | 34 | 58 | 12,234 |
+| Audio (Tone.js, bellows, Web Audio) | 70 | 27 | 36 | 7,938 |
+| AI (Transformers.js, ONNX, MediaPipe) | 35 | 13 | 14 | 6,368 |
+| Code (Function, Expression) and Audio Code | 3 | 1 | 3 | 202 |
+
+**What it says:**
+- **N2 is 155 nodes**, as estimated. Only 32 keep state and one is async, so most are pure
+  functions of their inputs.
+- **The generated grid alone gives 12,522 recorded frames and 33,310 output values** for them,
+  in about 5 seconds, with no change to any test. The vector export's grid half is ~110 lines.
+  Recording the existing tests as well (`runNode`) adds hand-chosen cases on top.
+- **It finds bugs on the TypeScript side.** Six executors threw on an input of another type
+  (the AI text nodes, the object path helpers, Color Ramp, Gamepad Visual, which also wrote to
+  its upstream's output); fixed in 1.20.1. Three executor test files built fake contexts
+  without `num`/`str` and so could not have caught them. Every grid failure is either a TS bug
+  or a rule the value layer needs; both are worth knowing.
+- **Determinism needs R1's `ctx.now` and a seeded `ctx.random`:** Random, Chance and Splat 3D
+  draw `Math.random`; Clock, Cue List, Schedule, Live2D, MIDI File Recorder and Point Stream 3D
+  read the wall clock (Clock through `new Date()`, which the counters don't see). 53 otherwise
+  pure nodes read the clock at all.
+- **Two modules touch `window` at import** (Function, Audio Code), so they can't even load
+  headless. R1 makes those lazy.
+- **Caveat:** the closure is per file; an executor file shared by several nodes over-attributes
+  (Delay "reaches" `Math.random` through `engine/executors/timing.ts`). The run-time counters are
+  the precise signal and the closure only sorts the heavy buckets.
+
+### 1.5 LATCH's shaders through naga (2026-12-09)
+
+**Spike:** every built-in shader stage (21 presets, 23 effects, multipass stages: 48), wrapped
+exactly as `ThreeShaderRenderer.compileShader` wraps it (GLSL ES 1.0, Shadertoy mode), then
+rewritten mechanically to Vulkan GLSL 450 and translated by naga 31.0.1 to WGSL.
+
+- **48 of 48 translate and validate** (about 5,500 lines of WGSL).
+- **The rewrite is small:** loose uniforms into one uniform block; each `sampler2D` split into a
+  `texture2D` and a `sampler`, rejoined by a `#define name sampler2D(name_t, name_s)`;
+  `texture2D(`/`textureCube(` calls to `texture(`; `varying` to `in`; `gl_FragColor` to an `out`.
+  Nine shaders have `bool` uniforms, which WGSL doesn't allow in a uniform buffer: they go in as
+  `int` with a `#define name (name_i != 0)`. A palette array (`vec3[8]`) in the block is fine.
+- **Found on the way:** the renderer took any shader containing the text `void main` as one with
+  its own `main()`, and `mainImage` contains it; with Shadertoy off, a `mainImage` shader failed
+  to compile. Fixed in 1.20.1 (`hasOwnMain`).
+- **Not yet shown:** (a) user-written shaders, which may pass `sampler2D` to functions or use
+  GLSL ES 1.0 quirks the built-ins don't; needs a corpus (the shared-flows gallery, or Shadertoy
+  shaders under a licence that allows it); (b) pixels: translating isn't rendering the same image.
+
+**What it says:** the raw pass (§3.4) is a ~60-line source rewrite plus naga, not a research
+problem, for the shaders LATCH ships. On a Mac it can render through **wgpu** (pure Rust, Metal),
+which needs no prebuilt binary, unlike Dawn. And three.c targets `webgpu.h`, which
+`wgpu-native` (Rust, built from source) also implements; whether three.c runs on it, given the
+`webgpu.h` version drift between Dawn and wgpu-native, is unchecked.
 
 ---
 
@@ -242,7 +306,7 @@ estimates, not a schedule.
 |---|---|---|---|
 | **N0 Harness** | Vector export (§4), the `native/` workspace, `latch-value`, `latch-defs` generation and its drift test, CI job | the five spike nodes pass in CI from vectors the tests produced | 1–1.5 wk |
 | **N1 Core** | `latch-core`: v2 document → graph, subflow expansion (`expandGraph.ts` port), order, frame and event clocks, triggers, overrides, errors, control tree; `latch run` for a flow of pure nodes, headless | every example flow made only of pure nodes runs, and outputs match a browser run of the same flow over 600 frames | 2–3 wk |
-| **N2 Pure nodes** | the ~150 pure nodes, class by class (math, logic, string, data, timing, subflows); all vector files green | coverage report: 100% of pure nodes native, exact or within ulps | 3–4 wk |
+| **N2 Pure nodes** | the 155 pure nodes (§1.4: data 40, math 30, logic 23, inputs 14, timing 14, string 12, subflows 5, others 17), class by class; all vector files green | coverage report: 100% of pure nodes native, exact or within ulps | 3 wk |
 | **N3 Net and devices** | HTTP, WebSocket, MQTT, OSC, CLASP; serial, MIDI, HID, BLE; a CONDUYT board over serial; QuickJS code nodes | an IoT flow (sensor → logic → MQTT → CLASP) runs on a Pi as one binary | 3–4 wk |
 | **N4 Graphics I** | `three-sys`, the Mac (Dawn) and Linux (EGL) builds, a 3D scene node set, PNG/MJPEG out; raw shader pass; 2D canvas basics | three of LATCH's 3D examples render headless; pixel diff against Chrome within the parity tool's threshold | 4–6 wk |
 | **N5 Planner hookup** | R0 capabilities read the coverage report; R5 places nodes native or in the browser; CLASP between the parts | a mixed flow runs split: native core plus browser face, wired by CLASP | 2–3 wk |
@@ -281,12 +345,16 @@ certain, because of the raw-pass and Mac questions in §1.3.
 
 ## 7. Next spikes, in order (each S, outside the app)
 
-1. **three.c on this Mac with Dawn** (`WGPU=1 ./build.sh`, native-dawn darwin-arm64): render one
-   scene to PNG. This settles the Mac half of §1.3.
-2. **The raw pass:** LATCH's Shader node GLSL through naga into a wgpu texture, sampled by
-   three.c through the WebGPU embedder texture.
-3. **The N0 harness for real:** the `runNode` recording mode over every node test. Count the
-   vectors and the pure nodes it covers, to size N2 from data.
+Done 2026-12-09: the census and grid (§1.4, was spike 3) and naga over the shaders (§1.5, the
+first half of spike 2).
+
+1. **Raw-pass pixels, no binary needed:** render Plasma and CRT through wgpu (Metal) headless to
+   PNG and diff against Chrome's render of the same preset and uniforms. Crates only.
+2. **three.c on this Mac.** Either Dawn (`WGPU=1 ./build.sh`, the prebuilt native-dawn
+   darwin-arm64: a binary download, which needs his yes) or wgpu-native built from source (no
+   binary; `webgpu.h` compatibility unknown). Render one scene to PNG. Settles the Mac half of §1.3.
+3. **N0 for real:** the grid from §1.4 behind `LATCH_VECTORS`, plus `runNode` recording, writing
+   tagged vectors; a Rust replay for the five §1.1 nodes in CI.
 4. **bellows through FFI:** one patch, from `bellows-embedded` with cpal. First, his answer on
    the Rust bellows (§8).
 
