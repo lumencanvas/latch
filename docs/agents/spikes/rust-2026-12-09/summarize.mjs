@@ -19,7 +19,6 @@ const rows = grid.map((g) => {
   else cls = 'needs browser'
   return { id: g.id ?? g.file, cat: s.category, cls, heavy, dev, err: (g.errors ?? [])[0] ?? g.importError ?? '', outputs: g.outputs ?? 0, frames: g.frames ?? 0, state: s.state, async: s.async, tested: s.tested, lines: s.lines, clock: g.clock, random: g.random, ms: g.ms }
 })
-const count = (f) => rows.filter(f).length
 const by = (k) => rows.reduce((m, r) => (m[r[k]] = (m[r[k]] ?? 0) + 1, m), {})
 console.log('classes', by('cls'))
 const pure = rows.filter((r) => r.cls.startsWith('pure'))
