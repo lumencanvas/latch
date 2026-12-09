@@ -135,9 +135,22 @@ const nodesByCategory = computed(() => {
       groups.set(cat, categoryNodes)
     }
   }
-  for (const [cat, list] of groups) groups.set(cat, withEssentialsFirst(list, categoryMeta[cat]?.essentials))
+  // While searching, each section keeps the search's best-first order; browsing leads with essentials.
+  if (!searching) for (const [cat, list] of groups) groups.set(cat, withEssentialsFirst(list, categoryMeta[cat]?.essentials))
 
   return groups
+})
+
+/**
+ * While searching, the sections come in the order of their best match, so the node you typed the
+ * name of is at the top ("agent" used to list Inputs, Outputs and Timing above AI). Browsing keeps
+ * the category order.
+ */
+const searchRank = computed(() => {
+  if (!nodesStore.searchQuery.trim()) return null
+  const rank = new Map<string, number>()
+  nodesStore.filteredDefinitions.forEach((d, i) => { if (!rank.has(d.category)) rank.set(d.category, i) })
+  return rank
 })
 
 /** Is this node one of its section's essentials (listed first and marked)? */
@@ -147,10 +160,13 @@ function isEssential(categoryId: string, nodeId: string): boolean {
 
 // Categories that have nodes to show
 const visibleCategories = computed(() => {
-  return categories.value.filter(([id]) => {
+  const visible = categories.value.filter(([id]) => {
     const nodes = nodesByCategory.value.get(id)
     return (nodes && nodes.length > 0) || (id === 'subflows' && ownSubflows.value.length > 0)
   })
+  const rank = searchRank.value
+  if (!rank) return visible
+  return [...visible].sort(([a], [b]) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity))
 })
 
 // Note: Category filter dropdown is handled inline in template, keeping this for reference

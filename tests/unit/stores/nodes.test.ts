@@ -81,3 +81,17 @@ describe('nodes store filteredDefinitions — search spans all categories', () =
     expect(store.filteredDefinitions.map((d) => d.id)).toEqual(['audio-gain'])
   })
 })
+
+describe('nodes store filteredDefinitions — ranking', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('a match in the name ranks above one only in a tag or the description', () => {
+    const store = useNodesStore()
+    store.register({ ...def('eeg-classify'), name: 'EEG Classify', category: 'ai', tags: ['muse'], description: 'Learns from a Muse headband' })
+    store.register({ ...def('muse-eeg'), name: 'Muse EEG', category: 'connectivity', tags: ['eeg'] })
+    store.setSearchQuery('muse')
+    expect(store.filteredDefinitions.map((d) => d.id)).toEqual(['muse-eeg', 'eeg-classify'])
+  })
+})
