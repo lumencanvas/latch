@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync } from 'fs'
 import { loadBiosignal, type Biosignal } from '@hackbuild/biosignal'
-import { EegSession, BAND_SETS } from '@/services/eeg/eegSession'
+import { EegSession, BAND_SETS, MAX_WINDOWS } from '@/services/eeg/eegSession'
 import type { EegBlock } from '@/services/eeg/eegBlock'
 
 const FS = 256
@@ -167,5 +167,39 @@ describe('EegSession', () => {
     s.feed(two, FS)
     expect(s.takes).toHaveLength(0) // another reader: the old takes don't fit it
     expect(s.predict(FS, 1)).toBeNull()
+  })
+
+  it('cross-validates fairly with uneven takes: every fold trains on both states', () => {
+    const s = new EegSession()
+    const gen = makeSignal(7)
+    feed(s, gen, 0, 0.2, FS)
+    for (const label of [0, 1, 1, 1, 0, 1, 1, 1]) { s.startRecording(label, 3); feed(s, gen, label, 3, FS) }
+    expect([s.takeCount(0), s.takeCount(1)]).toEqual([2, 6])
+    const seen: Array<{ trial: number; label: number }[]> = []
+    const spy = Object.create(bs) as Biosignal
+    spy.crossValidate = (e, ...rest) => {
+      seen.push(e.map((x) => ({ trial: x.trial, label: x.label })))
+      return bs.crossValidate(e, ...rest)
+    }
+    const r = s.train(spy, settings)
+    // Two folds (the fewer state has two takes), each holding a take of both states.
+    const folds = new Set(seen[0].map((x) => x.trial))
+    expect([...folds].sort()).toEqual([0, 1])
+    for (const f of folds) expect(new Set(seen[0].filter((x) => x.trial === f).map((x) => x.label)).size).toBe(2)
+    expect(r.accuracy).toBeGreaterThan(0.9)
+  })
+
+  it('spreads windows out on long recordings, so Train stays quick', () => {
+    const s = new EegSession()
+    const gen = makeSignal(9)
+    feed(s, gen, 0, 0.2, FS)
+    for (const label of [0, 1, 0, 1, 0, 1]) { s.startRecording(label, 60); feed(s, gen, label, 60, FS) }
+    const e = s.epochs(FS / 2)
+    expect(e.length).toBeLessThanOrEqual(MAX_WINDOWS + 6) // one partial step per take at most
+    expect(e.length).toBeGreaterThan(MAX_WINDOWS / 2)
+    const t0 = performance.now()
+    const r = s.train(bs, { ...settings, windowSec: 0.5 })
+    expect(performance.now() - t0).toBeLessThan(1500)
+    expect(r.accuracy).toBeGreaterThan(0.9)
   })
 })

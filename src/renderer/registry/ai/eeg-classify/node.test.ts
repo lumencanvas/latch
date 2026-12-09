@@ -8,8 +8,6 @@ vi.mock('@hackbuild/biosignal', async (orig) => {
   const m = await orig<typeof import('@hackbuild/biosignal')>()
   return { ...m, loadBiosignal: () => m.loadBiosignal({ bytes: readFileSync('node_modules/@hackbuild/biosignal/wasm/biosignal.wasm') }) }
 })
-const updateNodeData = vi.fn()
-vi.mock('@/stores/flows', () => ({ useFlowsStore: () => ({ updateNodeData }) }))
 
 const { default: spec, biosignal } = await import('./node')
 const { runNode, resetNodeState } = await import('../../../../../tests/helpers/testNode')
@@ -18,7 +16,7 @@ const FS = 256
 const CH = ['TP9', 'AF7', 'AF8', 'TP10']
 
 beforeAll(async () => { await biosignal.load() })
-beforeEach(() => { resetNodeState(); updateNodeData.mockClear() })
+beforeEach(() => resetNodeState())
 
 /** State 0: strong 10 Hz alpha; state 1: strong 20 Hz beta; both over seeded noise. */
 function signal(seed: number) {
@@ -86,9 +84,8 @@ describe('EEG Classify', () => {
     const trained = await r.step(1)
     expect(trained.get('status')).toMatch(/^Trained: \d+% right/)
 
-    await vi.waitFor(() => expect(updateNodeData).toHaveBeenCalledTimes(1)) // saved after the frame
-    const [nodeId, data] = updateNodeData.mock.calls[0]
-    expect(nodeId).toBe('eeg1')
+    // Saved with the frame, through the engine (so a node inside a subflow keeps its model too).
+    const data = trained.get('_controlUpdates') as { model: { model: { kind: string }; accuracy: number; windowSec: number } }
     expect(data.model.model.kind).toBe('hackbuild-biosignal-riemann')
     expect(data.model.accuracy).toBeGreaterThan(0.85)
     expect(data.model.windowSec).toBe(1)
@@ -110,9 +107,9 @@ describe('EEG Classify', () => {
     await first.run(0, 0.2)
     await first.step(0, { recordA: true }); await first.run(0, 3.1)
     await first.step(1, { recordB: true }); await first.run(1, 3.1)
-    await first.step(1, { train: true }); await first.step(1)
-    await vi.waitFor(() => expect(updateNodeData).toHaveBeenCalled())
-    const saved = JSON.parse(JSON.stringify(updateNodeData.mock.calls[0][1].model))
+    await first.step(1, { train: true })
+    const trainedFrame = await first.step(1)
+    const saved = JSON.parse(JSON.stringify((trainedFrame.get('_controlUpdates') as { model: unknown }).model))
     expect(saved.accuracy).toBeNull() // one take each: nothing to hold out
     resetNodeState() // Stop, then open the flow again
 
@@ -128,8 +125,9 @@ describe('EEG Classify', () => {
     await r.run(0, 0.2)
     await r.step(0, { recordA: true }); await r.run(0, 3.1)
     await r.step(0, { train: true })
-    expect((await r.step(0)).get('status')).toBe('Record each state at least once first')
-    expect(updateNodeData).not.toHaveBeenCalled()
+    const refused = await r.step(0)
+    expect(refused.get('status')).toBe('Record each state at least once first')
+    expect(refused.has('_controlUpdates')).toBe(false)
 
     await r.step(1, { recordB: true })
     expect((await r.step(1, { train: true })).get('status')).toBe('Wait for the take to finish, then Train')

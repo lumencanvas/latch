@@ -28,7 +28,8 @@ export function isEegBlock(v: unknown): v is EegBlock {
  * electrode on its own characteristic, 12 samples a packet, one counter per instant). A packet
  * instant goes out once every channel has it; one that is still missing a channel when the stream
  * has moved `maxLag` packets past it was lost on some channel and is dropped whole, so channels
- * never slide against each other. Counters wrap at 65536.
+ * never slide against each other. Counters wrap at 65536; one that jumps far away resyncs the
+ * stream to it.
  */
 export class EegAligner {
   private readonly pending = new Map<number, Array<number[] | undefined>>()
@@ -46,6 +47,12 @@ export class EegAligner {
 
   push(channel: number, counter: number, samples: readonly number[]): void {
     if (channel < 0 || channel >= this.channels || samples.length === 0) return
+    // A counter far from the stream (it restarted, or one stray packet): follow it from here.
+    // Without this, everything older than the stray `newest` waited ~25 minutes to catch up.
+    if (this.newest >= 0 && Math.abs(wrapDiff(counter, this.newest)) > this.maxLag * 4) {
+      this.pending.clear()
+      this.newest = counter
+    }
     let slot = this.pending.get(counter)
     if (!slot) {
       // Filled, not sparse: every() skips holes, which would call an instant complete too soon.

@@ -39,6 +39,18 @@ describe('EegAligner', () => {
     expect(arr(a.take()[0])).toEqual([1, 2, 3])
   })
 
+  it('resyncs when the counter jumps (a restart, or one stray packet)', () => {
+    const a = new EegAligner(2)
+    const both = (n: number) => { a.push(0, n, [n]); a.push(1, n, [n]) }
+    for (let n = 30000; n < 30004; n++) both(n)
+    expect(a.take()[0]).toHaveLength(4)
+    for (let n = 0; n < 10; n++) both(n) // the counter restarted
+    expect(a.take()[0]).toHaveLength(10)
+    a.push(0, 20000, [9]) // one stray packet
+    for (let n = 10; n < 20; n++) both(n)
+    expect(a.take()[0].length).toBeGreaterThanOrEqual(9) // back within a packet, not ~25 minutes
+  })
+
   it('keeps at most maxReady samples between takes', () => {
     const a = new EegAligner(1, 16, 5)
     for (let c = 0; c < 4; c++) a.push(0, c, [c, c])

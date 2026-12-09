@@ -62,11 +62,6 @@ const MESSAGE_SEC = 5
 /** New samples between predictions: about 8 a second at 256 Hz. */
 const HOP_SEC = 0.125
 
-async function saveModel(nodeId: string, saved: SavedEegModel): Promise<void> {
-  const { useFlowsStore } = await import('@/stores/flows')
-  useFlowsStore().updateNodeData(nodeId, { model: saved })
-}
-
 const definition: NodeDefinition = {
   id: 'eeg-classify',
   name: 'EEG Classify',
@@ -217,7 +212,9 @@ const executor = (ctx: ExecutionContext) => {
       const r = s.train(bs, { windowSec, bands: BAND_SETS[bandSet], notch })
       const next: SavedEegModel = { model: s.classifier!.toJSON(), windowSec, bandSet, accuracy: r.accuracy, trainedAt: Date.now() }
       st.loaded = next.trainedAt // already in use: don't load it again when it comes back as data
-      void saveModel(ctx.nodeId, next)
+      // Saved through the engine, which finds the node inside a subflow too (the flows store's
+      // updateNodeData only looks in the open flow, so a model trained there was lost).
+      out.set('_controlUpdates', { model: next })
       say(r.accuracy === null
         ? `Trained on ${r.windows} windows. Record a second take of each state to see its accuracy`
         : `Trained: ${Math.round(r.accuracy * 100)}% right on takes it didn't learn from`)

@@ -35,6 +35,9 @@ export const BAND_SETS: Record<string, Band[]> = {
 
 export const MIN_TAKE_SEC = 2
 
+/** The most windows Train uses: past it they are spread out (overlapping windows add little). */
+export const MAX_WINDOWS = 400
+
 export class EegSession {
   takes: Take[] = []
   fs = 0
@@ -113,9 +116,13 @@ export class EegSession {
     this.recording = null
   }
 
-  /** Windows cut from every take, half a window apart; each take is one trial. */
+  /**
+   * Windows cut from every take, half a window apart (spread further apart past `MAX_WINDOWS`, so
+   * Train stays well under a second: it runs in one frame); each take is one trial.
+   */
   epochs(windowSamples: number): Epoch[] {
-    const step = Math.max(1, Math.floor(windowSamples / 2))
+    const total = this.takes.reduce((n, t) => n + Math.max(0, t.data[0].length - windowSamples), 0)
+    const step = Math.max(1, Math.floor(windowSamples / 2), Math.ceil(total / MAX_WINDOWS))
     const out: Epoch[] = []
     this.takes.forEach((take, trial) => {
       const len = take.data[0].length
@@ -141,8 +148,14 @@ export class EegSession {
     let accuracy: number | null = null
     const fewest = Math.min(...Array.from({ length: classes }, (_, k) => this.takeCount(k)))
     if (fewest >= 2) {
-      const folds = Math.min(5, this.takes.length)
-      const acc = bs.crossValidate(epochs, s.bands, this.fs, { classes, folds, seed: 1 }, undefined, s.notch)
+      // Folds hold whole takes, dealt round-robin within each class, so every fold has a take of
+      // each class and trains on the others. (Plain folds over takes could leave a class out of a
+      // fold's training set: two takes of A among six of B scored that fold 0.)
+      const folds = Math.min(5, fewest)
+      const seen = new Array<number>(classes).fill(0)
+      const foldOfTake = this.takes.map((t) => seen[t.label]++ % folds)
+      const byFold = epochs.map((e) => ({ ...e, trial: foldOfTake[e.trial] }))
+      const acc = bs.crossValidate(byFold, s.bands, this.fs, { classes, folds, seed: 1 }, undefined, s.notch)
       const real = acc.filter((a) => Number.isFinite(a))
       accuracy = real.length ? real.reduce((a, b) => a + b, 0) / real.length : null
     }
