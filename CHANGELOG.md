@@ -13,6 +13,8 @@
 - **Thermal Photo Booth**, a new example: press Space (or Take a photo) and the screen counts
   down 3, 2, 1, then a high-contrast photo with a caption, the date and its number prints while
   the screen shows it. Pop Main Output out onto a monitor for an event.
+- **Snap and Print**, the simplest version: a Take a photo trigger, the webcam, Snapshot and the
+  printer, four nodes.
 - **Delay no longer swallows a one-frame trigger** when a slow frame makes it come due together
   with the 0 behind it: a countdown started through a Delay never started at 20 fps.
 

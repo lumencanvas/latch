@@ -1250,7 +1250,7 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'outputs',
     persona: 'Hardware',
     requires: ['camera', 'hardware'],
-    setup: 'Switch on a Bluetooth thermal printer (Phomemo M02 or T02, or an ESC/POS printer), press Pair device… on Thermal Printer and choose it. Then Play and allow the camera. Main Output’s popout or fullscreen button puts the booth screen on a monitor.',
+    setup: 'Switch on a Bluetooth thermal printer (a cat printer, Phomemo, YHK, ORGBRO or ESC/POS one), press Pair device… on Thermal Printer and choose it. Then Play and allow the camera. Main Output’s popout or fullscreen button puts the booth screen on a monitor.',
     steps: [
       { text: 'Press Pair device… on Thermal Printer and choose your printer.', check: { changed: ['sn-8.deviceId'] } },
       { text: 'Press Play and allow the camera: the screen asks for a photo.', check: { play: true } },
@@ -1330,6 +1330,34 @@ export const flowSnippets: FlowSnippet[] = [
       { id: 'se-38', source: 'sn-17', sourceHandle: 'result', target: 'sn-15', targetHandle: 'value' },
       { id: 'se-39', source: 'sn-17', sourceHandle: 'result', target: 'sn-18', targetHandle: 'a' },
       { id: 'se-40', source: 'sn-17', sourceHandle: 'result', target: 'sn-19', targetHandle: 'a' },
+    ],
+  },
+  {
+    id: 'thermal-snap-print',
+    name: 'Snap and Print',
+    description: 'The simplest photo booth: press Take a photo and the webcam’s picture comes out of a Bluetooth thermal printer',
+    category: 'outputs',
+    persona: 'Hardware',
+    requires: ['camera', 'hardware'],
+    setup: 'Switch on a Bluetooth thermal printer (a cat printer, Phomemo, YHK, ORGBRO or ESC/POS one), press Pair device… on Thermal Printer and choose it. Then Play and allow the camera.',
+    steps: [
+      { text: 'Press Pair device… on Thermal Printer and choose your printer.', check: { changed: ['sn-4.deviceId'] } },
+      { text: 'Press Play and allow the camera.', check: { play: true } },
+      'Press Take a photo: Snapshot keeps that frame and the printer prints it.',
+      { text: 'Try another Dither on Thermal Printer (Atkinson suits faces), or Darkness if it comes out pale.', check: { changed: ['sn-4.dither', 'sn-4.darkness'] } },
+    ],
+    relatedNodes: ['trigger', 'webcam', 'snapshot', 'thermal-printer'],
+    nodes: [
+      { id: 'sn-1', type: 'trigger', position: { x: 0, y: 300 }, data: {'label': 'Take a photo'} },
+      { id: 'sn-2', type: 'webcam', position: { x: 0, y: 0 }, data: {} },
+      { id: 'sn-3', type: 'snapshot', position: { x: 320, y: 0 }, data: {} },
+      { id: 'sn-4', type: 'thermal-printer', position: { x: 640, y: 0 }, data: {'dither': 'atkinson'} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-2', sourceHandle: 'texture', target: 'sn-3', targetHandle: 'source' },
+      { id: 'se-2', source: 'sn-1', sourceHandle: 'trigger', target: 'sn-3', targetHandle: 'trigger' },
+      { id: 'se-3', source: 'sn-3', sourceHandle: 'texture', target: 'sn-4', targetHandle: 'image' },
+      { id: 'se-4', source: 'sn-3', sourceHandle: 'captured', target: 'sn-4', targetHandle: 'print' },
     ],
   },
   {
