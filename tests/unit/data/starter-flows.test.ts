@@ -263,7 +263,8 @@ describe('examples that read Audio Analyzer’s bands', () => {
         .filter((n) => s.edges.some((e) => e.source === n.id && ['bass', 'mid', 'high'].includes(String(e.sourceHandle))))
         .map((n) => [s.name, n.data?.bands])
     )
-    expect(readers.length).toBe(4)
-    expect(readers.filter(([, bands]) => bands !== 'wide')).toEqual([])
+    expect(readers.length).toBe(5)
+    // Depth Show was made after Musical bands came in, and tuned with them (Bass is the kick).
+    expect(readers.filter(([, bands]) => bands !== 'wide')).toEqual([['Depth Show', 'music']])
   })
 })

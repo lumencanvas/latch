@@ -1392,7 +1392,7 @@ Shows a live controller that lights up from a ControllerState wired into its inp
 
 ### `key-input` (Key Input)
 
-Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with → (or D); Y is +1 with ↑ (or W) and −1 with ↓ (or S). Space, Shift and one Custom Key come out as held booleans and press triggers, and Last Key names the most recent key. Keys typed into a text field are ignored, and everything releases when the window loses focus.
+Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with → (or D); Y is +1 with ↑ (or W) and −1 with ↓ (or S). Space, Shift and one Custom Key come out as held booleans and press triggers, and Last Key names the most recent key. Number Key gives the digit of a number key on the frame it goes down. Keys typed into a text field are ignored, and everything releases when the window loses focus.
 
 - Inputs: none
 - Outputs:
@@ -1405,6 +1405,7 @@ Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with →
   - `customPressed` trigger
   - `lastKey` string
   - `anyPressed` trigger
+  - `number` number: The digit (0–9) on the frame its key goes down, and nothing in between: into Counter’s Set Value, it jumps with the number keys
 - Controls:
   - `keys` (select; default `both`; one of `both` (Arrows and WASD), `arrows` (Arrows only), `wasd` (WASD only))
   - `customKey` (text; default `e`)
@@ -1413,6 +1414,7 @@ Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with →
   - Feed X through a Spring or Slew Limiter, then into a Transform 3D position, to steer an object.
   - Space Pressed makes a good jump / fire / restart trigger.
   - Raise Axis Smoothing for a softer, analog feel without extra nodes.
+  - Number Key into a Counter’s Set Value picks a scene with 1, 2, 3…; Space Pressed into its Increment steps through them.
 
 ### `keyboard` (Keyboard)
 
@@ -7695,9 +7697,9 @@ Runs a vision-language model (SmolVLM) on an image plus a natural-language instr
 Maintains a count that responds to increment, decrement, and reset triggers (rising edges), stepping by Step within Min…Max. Set Value jumps the count whenever the wired value changes (clamped to the range), so increments keep working afterwards. The normalized output gives a 0-1 value based on the min/max range. Wrap mode makes the counter loop back to the opposite bound when it exceeds a limit.
 
 - Inputs:
-  - `increment` trigger
-  - `decrement` trigger
-  - `reset` trigger
+  - `increment` trigger (takes several wires): Takes several wires: any of them steps it
+  - `decrement` trigger (takes several wires): Takes several wires: any of them steps it
+  - `reset` trigger (takes several wires): Takes several wires: any of them resets it
   - `set` number
   - `step` number: Overrides the Step control: wire a changing value to add it on each Increment (an accumulator)
 - Outputs:
@@ -7715,6 +7717,7 @@ Maintains a count that responds to increment, decrement, and reset triggers (ris
   - Enable wrap mode and use normalized output to drive cyclic animations.
   - Wire atMin and atMax to toggle or gate nodes to build conditional logic around boundaries.
   - Wire a value into Step and a trigger into Increment to add up amounts (an accumulator); widen Min and Max to fit.
+  - Increment, Decrement and Reset take several wires: a key, a button and a beat can all step the same count.
 
 ### `expression` (Expression)
 
@@ -7987,6 +7990,7 @@ Turns a depth map into 3D: wire Depth Estimation's Depth Data into Depth, and th
   - `depth` data: Depth Estimation's Depth Data (nearer is brighter)
   - `color` texture: The picture the depth came from: paints the points or the relief
   - `size` number: Overrides the Size control
+  - `scatter` number: Overrides the Scatter control: the bass or a beat bursts the cloud apart
 - Outputs:
   - `object` object3d
   - `count` number: Points, or the relief’s triangles
@@ -7999,6 +8003,7 @@ Turns a depth map into 3D: wire Depth Estimation's Depth Data into Depth, and th
   - `depth` (slider; default `1`; 0.05 to 5; used when mode = cloud): How deep the cloud is, for its distance from the camera
   - `fov` (slider; default `60`; 10 to 150; used when mode = cloud): The camera's, in degrees: wider spreads the far points out
   - `pointSize` (slider; default `0.02`; 0.001 to 0.3; used when mode = cloud)
+  - `scatter` (slider; default `0`; 0 to 2; used when mode = cloud): Breaks the cloud into particles drifting this far out (0 holds it together)
   - `printWidth` (number; default `60`; 1 to 1000; used when mode = relief)
   - `reliefHeight` (number; default `4`; 0.1 to 200; used when mode = relief): The nearest point, from the bed
   - `base` (number; default `0.6`; 0 to 50; used when mode = relief): The farthest kept point, from the bed
@@ -8011,6 +8016,7 @@ Turns a depth map into 3D: wire Depth Estimation's Depth Data into Depth, and th
   - Depth Estimation guesses relative depth, not distances: set Depth to taste.
   - For a print, a still photo through Image Loader gives a steadier relief than a live camera.
   - Relief Height is the nearest point and Base the farthest kept one, both from the bed.
+  - Wire the bass (Audio Analyzer, with some Release) into Scatter: the cloud bursts into particles on each kick and gathers again.
 
 ### `directional-light-3d` (Directional Light)
 

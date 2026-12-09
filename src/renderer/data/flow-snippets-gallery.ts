@@ -48,6 +48,29 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = vec4(mix(env, env * iri * 1.4, u_tint), 1.0);
 }`
 
+const DEPTH_CONTOUR_GLSL = `// Depth contours: topographic lines through the depth map (iChannel0, nearer is brighter),
+// flowing toward you in a neon palette (far violet, then pink, cyan, white nearest). The bass
+// (u_bass) thickens them; the far wall fades out.
+uniform float u_bass;
+
+vec3 neon(float t) {
+  vec3 a = vec3(0.17, 0.04, 0.47), b = vec3(1.0, 0.17, 0.84), c = vec3(0.0, 0.9, 1.0);
+  return t < 0.4 ? mix(a, b, t / 0.4) : t < 0.75 ? mix(b, c, (t - 0.4) / 0.35) : mix(c, vec3(1.0), (t - 0.75) / 0.25);
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  float d = texture(iChannel0, uv).r;
+  float v = d * 26.0 - iTime * 0.6;
+  float px = abs(fract(v + 0.5) - 0.5) / max(fwidth(v), 1e-4);
+  float thick = 0.7 + clamp(u_bass, 0.0, 1.0) * 2.5;
+  float line = 1.0 - smoothstep(thick, thick + 1.2, px);
+  float halo = exp(-px * 0.25) * 0.35;
+  float near = smoothstep(0.06, 0.3, d);
+  vec3 tint = neon(clamp(d, 0.0, 1.0));
+  fragColor = vec4((tint * (line + halo) * 1.4 + tint * 0.05) * near, 1.0);
+}`
+
 const AERO_SKY_GLSL = `// Frutiger Aero sky: azure gradient, drifting clouds, sun with rays and lens flare, aurora
 // ribbons that swell with the music (u_pulse), a glossy hill over a mirror lake, foreground bokeh.
 uniform float u_glow;
@@ -596,6 +619,110 @@ export const gallerySnippets: FlowSnippet[] = [
   },
 
   // ── Shaders & visuals (no camera, no mic) ───────────────────────────────────
+  {
+    id: 'depth-show',
+    name: 'Depth Show',
+    description: 'A webcam becomes a depth camera for a live show, in four looks: a point cloud of you, a neon wireframe, particles that burst on the kick, and flowing contour lines. Number keys switch looks, and every 32 beats it moves on by itself',
+    category: '3d',
+    persona: 'Showcase',
+    requires: ['camera', 'microphone', 'model'],
+    setup: 'Allow the camera and microphone when you press Play; the depth model (about 25 MB) loads once. Stand a few metres back, against a plain wall, with music playing near the mic.',
+    steps: [
+      { text: 'Press Play: once the depth model has loaded you appear as a point cloud.', check: { play: true } },
+      'Press 1, 2, 3 and 4 for Point cloud, Wireframe, Particles and Contours. Space, or Next look, steps through them.',
+      'Play music: the bass bursts the particles, lifts the wireframe and thickens the contours. Every 32 beats it moves to the next look; A turns that off and on.',
+      { text: 'Raise Cut Background on Depth to 3D until the room behind you is gone, or change the Wireframe colour.', check: { changed: ['sn-4.cut', 'sn-5.color'] } },
+      'For the show, press Fullscreen under Main Output (Esc to leave).',
+    ],
+    relatedNodes: ['webcam', 'depth-estimation', 'depth-mesh-3d', 'heightfield-3d', 'shader', 'select', 'render-3d', 'feedback', 'audio-analyzer', 'beat-detect', 'key-input', 'counter'],
+    nodes: [
+      // the depth camera
+      node('sn-1', 'webcam', 0, 0),
+      node('sn-2', 'depth-estimation', 340, 0, { interval: 3 }),
+      // 1 · point cloud and 3 · particles: one cloud; the look picks its colour and how far it bursts
+      node('sn-4', 'depth-mesh-3d', 1360, -900, { label: '1 · Point cloud, 3 · Particles', size: 3.2, cut: 0.25, detail: 2, depth: 1.2, pointSize: 0.02, colorHex: '#00e5ff' }),
+      node('sn-3', 'select', 1020, -900, { label: 'Camera colours (look 1)' }),
+      node('sn-24', 'expression', 1020, -620, { label: 'Burst (look 3) or shimmer', expression: 'b == 2 ? 0.1 + a * 2 : a * 0.1' }),
+      // 2 · wireframe: the depth map lifts a neon grid toward the camera
+      node('sn-5', 'heightfield-3d', 1360, -320, { label: '2 · Wireframe', width: 3.6, depth: 2.025, height: 0.9, resolution: 100, wireframe: true, color: '#ff2bd6' }),
+      node('sn-6', 'transform-3d', 1700, -320, { label: 'Stand it up', rotX: 90 }),
+      node('sn-25', 'remap', 1020, -320, { label: 'Bass → lift', inMin: 0, inMax: 0.7, outMin: 0.7, outMax: 1.6, clamp: true }),
+      // 4 · contours: topographic lines through the depth map
+      node('sn-11', 'shader', 1360, 200, { label: '4 · Contours', preset: 'custom', code: DEPTH_CONTOUR_GLSL, _dynamicInputs: floatPorts(['u_bass', 'Bass']) }),
+      // one scene, one camera: the Look picks what is in it
+      node('sn-12', 'select', 2040, -600, { label: 'Look (3D)' }),
+      node('sn-13', 'scene-3d', 2380, -600, { backgroundColor: '#000000' }),
+      node('sn-15', 'expression', 2040, -300, { label: 'Sway', expression: 'sin(t * 0.35) * 28' }),
+      node('sn-14', 'camera-3d', 2380, -340, { mode: 'orbit', pitch: 6, distance: 3.8, shakeAmount: 0.06 }),
+      node('sn-16', 'render-3d', 2720, -600, { width: 960, height: 540, effects: true, bloom: true, bloomStrength: 1.2, bloomRadius: 0.5, bloomThreshold: 0.1 }),
+      node('sn-17', 'select', 3060, 0, { label: 'Look (picture)' }),
+      node('sn-18', 'feedback', 3400, 0, { label: 'Trails', u_amount: 0.8, u_zoom: 1.004 }),
+      node('sn-20', 'main-output', 3740, 0),
+      // the music
+      node('sn-21', 'audio-input', 0, 600),
+      node('sn-22', 'audio-analyzer', 340, 600, { bands: 'music', smoothing: 0.5, release: 0.35 }),
+      node('sn-23', 'beat-detect', 340, 940),
+      // the controls: 1–4 pick a look, Space or Next look step on, every 32 beats it steps itself (A)
+      node('sn-28', 'key-input', 0, 1260, { label: 'Keys: 1–4 · Space · A', customKey: 'a' }),
+      node('sn-29', 'trigger', 0, 1620, { label: 'Next look' }),
+      node('sn-30', 'toggle', 340, 1620, { label: 'Auto-cycle', initial: true }),
+      node('sn-31', 'counter', 680, 940, { label: 'Beats', min: 0, max: 31, wrap: true }),
+      node('sn-32', 'and', 1020, 940, { label: 'Beat 32, if auto' }),
+      node('sn-33', 'edge', 1020, 1260, { label: 'Step on', direction: 'rising', threshold: 0.5 }),
+      node('sn-35', 'counter', 1360, 1260, { label: 'Look (1–4)', min: 1, max: 4, wrap: true }),
+      node('sn-36', 'expression', 1700, 1260, { label: 'Look index', expression: 'a - 1' }),
+    ],
+    edges: wires(
+      'sn-1.texture > sn-2.source',
+      // 1 · point cloud and 3 · particles
+      'sn-2.depth > sn-4.depth',
+      'sn-1.texture > sn-3.a',
+      'sn-3.result > sn-4.color',
+      'sn-22.bass > sn-24.a',
+      'sn-24.result > sn-4.scatter',
+      // 2 · wireframe
+      'sn-2.texture > sn-5.heightMap',
+      'sn-22.bass > sn-25.value',
+      'sn-25.result > sn-5.height',
+      'sn-5.object > sn-6.object',
+      // 4 · contours
+      'sn-2.texture > sn-11.iChannel0',
+      'sn-22.bass > sn-11.u_bass',
+      // the scene and the picture
+      'sn-4.object > sn-12.a',
+      'sn-6.object > sn-12.b',
+      'sn-4.object > sn-12.c',
+      'sn-12.result > sn-13.objects',
+      'sn-15.result > sn-14.yaw',
+      'sn-23.beat > sn-14.shake',
+      'sn-13.scene > sn-16.scene',
+      'sn-14.camera > sn-16.camera',
+      'sn-16.texture > sn-17.a',
+      'sn-16.texture > sn-17.b',
+      'sn-16.texture > sn-17.c',
+      'sn-11.texture > sn-17.d',
+      'sn-17.result > sn-18.source',
+      'sn-18.texture > sn-20.texture',
+      // the music
+      'sn-21.audio > sn-22.audio',
+      'sn-21.audio > sn-23.audio',
+      // the controls
+      'sn-23.beat > sn-31.increment',
+      'sn-31.atMax > sn-32.a',
+      'sn-30.value > sn-32.b',
+      'sn-28.customPressed > sn-30.trigger',
+      'sn-32.result > sn-33.value',
+      'sn-33.rising > sn-35.increment',
+      'sn-28.spacePressed > sn-35.increment',
+      'sn-29.trigger > sn-35.increment',
+      'sn-28.number > sn-35.set',
+      'sn-35.count > sn-36.a',
+      'sn-36.result > sn-12.index',
+      'sn-36.result > sn-17.index',
+      'sn-36.result > sn-3.index',
+      'sn-36.result > sn-24.b',
+    ),
+  },
   {
     id: 'liquid-chrome',
     name: 'Liquid Chrome',
