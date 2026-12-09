@@ -27,7 +27,8 @@ const passing = computed(() => {
   if (!s?.tracking) return []
   const flow = flows.flows.find((f) => f.id === s.flowId)
   if (!flow) return []
-  const ctx = { running: runtime.isRunning, flow, tracking: s.tracking }
+  // Play counts only in the card's own flow: the runtime plays whichever flow is open.
+  const ctx = { running: runtime.isRunning && flows.activeFlowId === s.flowId, flow, tracking: s.tracking }
   return s.steps.map((step, i) => {
     const check = stepCheck(step)
     return !s.done[i] && !!check && stepCheckMet(check, ctx)

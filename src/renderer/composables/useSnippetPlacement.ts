@@ -41,8 +41,10 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'fitVi
   function showSteps(snippet: (typeof flowSnippets)[number], inserted: { idMap: Record<string, string>; edgeIds: string[] }) {
     const flow = flowsStore.activeFlow
     const steps = snippet.steps ?? []
+    // Every wire in the flow now counts as already there, not just the example's: "add a wire of
+    // your own" ticked at once when the example went into a flow that had wires before.
     const tracking = flow && steps.some((s) => stepCheck(s))
-      ? trackSnippetSteps(steps, flow, inserted.idMap, inserted.edgeIds)
+      ? trackSnippetSteps(steps, flow, inserted.idMap, [...inserted.edgeIds, ...flow.edges.map((e) => e.id)])
       : undefined
     uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet, tracking)
   }

@@ -89,4 +89,19 @@ describe('SnippetSteps', () => {
     await w.get('button.mark').trigger('click')
     expect(w.get('.steps-progress').text()).toBe('1 of 2 done')
   })
+
+  it('Play in another flow does not tick this flow\'s Play step', async () => {
+    const flows = useFlowsStore()
+    const ui = useUIStore()
+    const runtime = useRuntimeStore()
+    const a = flows.createFlow('A')
+    const steps: SnippetStep[] = [{ text: 'Press Play.', check: { play: true } }]
+    const w = mount(SnippetSteps)
+    ui.showSnippetSteps(a.id, { name: 'T', steps }, trackSnippetSteps(steps, a, {}, []))
+    flows.createFlow('B') // now the open flow
+    runtime.status = 'running'
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(ui.snippetSteps!.done).toEqual([false])
+  })
 })

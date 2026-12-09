@@ -132,6 +132,19 @@ describe('example flows', () => {
     expect(flows.activeFlow!.nodes).toEqual([])
   })
 
+  it('a "wire" step does not tick itself when the example lands in a flow that had wires', () => {
+    const p = run(() => useSnippetPlacement(vf() as never))
+    const t = flows.insertSubgraph(
+      [{ id: 'x1', nodeType: 'trigger', position: { x: 0, y: 0 }, data: {} }, { id: 'x2', nodeType: 'counter', position: { x: 300, y: 0 }, data: {} }],
+      [{ id: 'xe', source: 'x1', sourceHandle: 'trigger', target: 'x2', targetHandle: 'increment' }],
+    )
+    expect(t.edgeIds).toHaveLength(1)
+    const withWireStep = flowSnippets.find((s) => s.steps?.some((st) => typeof st === 'object' && 'wire' in st.check))!
+    expect(withWireStep).toBeTruthy()
+    p.insertStarterTemplate(withWireStep.id)
+    expect(ui.snippetSteps!.tracking!.edgeIds).toContain(t.edgeIds[0])
+  })
+
   it('placement: the outline follows the example; a click on the canvas drops it there; Esc cancels', async () => {
     const p = run(() => useSnippetPlacement(vf() as never))
     const snip = flowSnippets[0]

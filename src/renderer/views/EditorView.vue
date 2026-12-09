@@ -44,6 +44,9 @@ import { getCustomNodeLoader } from '@/services/customNodes'
 import { initializeNodeRegistry, nodeTypes } from '@/registry'
 import { hostsSubflow } from '@/engine/expandGraph'
 
+/** The farthest out the canvas zooms, by hand or to show an agent's change. */
+const MIN_ZOOM = 0.1
+
 // History for undo/redo
 const { startBatch, endBatch } = useFlowHistory()
 
@@ -331,7 +334,8 @@ onMounted(async () => {
       setTimeout(() => {
         const nodes = flowsStore.activeFlow?.nodes.filter((n) => !ids?.length || ids.includes(n.id)) ?? []
         const pane = (document.querySelector('.vue-flow__pane') as HTMLElement | null)?.getBoundingClientRect()
-        if (nodes.length === 0 || !pane) return
+        // A collapsed pane (a phone's keyboard, a docked panel) has no room to fit anything in.
+        if (nodes.length === 0 || !pane || pane.width < 120 || pane.height < 120) return
         const size = (id: string) => vueFlow.findNode(id)?.dimensions ?? PLACE_NODE
         const x0 = Math.min(...nodes.map((n) => n.position.x))
         const y0 = Math.min(...nodes.map((n) => n.position.y))
@@ -343,7 +347,8 @@ onMounted(async () => {
           x1 * zoom + x <= pane.width - margin && y1 * zoom + y <= pane.height - margin
         if (onScreen) return
         const fit = Math.min((pane.width - 2 * margin) / (x1 - x0), (pane.height - 2 * margin) / (y1 - y0))
-        void vueFlow.setCenter((x0 + x1) / 2, (y0 + y1) / 2, { zoom: Math.min(zoom, fit), duration: 200 })
+        // No further out than the canvas lets you zoom by hand: past that, centre on them.
+        void vueFlow.setCenter((x0 + x1) / 2, (y0 + y1) / 2, { zoom: Math.max(MIN_ZOOM, Math.min(zoom, fit)), duration: 200 })
       }, 80)
     },
   })
@@ -417,7 +422,7 @@ onUnmounted(() => {
       :edges-updatable="true"
       :selectable-edges="true"
       :only-render-visible-elements="true"
-      :min-zoom="0.1"
+      :min-zoom="MIN_ZOOM"
       :max-zoom="4"
       fit-view-on-init
       class="flow-canvas"

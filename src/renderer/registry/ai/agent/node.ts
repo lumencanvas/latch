@@ -124,7 +124,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'connection', bind: 'endpoint', label: 'Endpoint' }], when: { engine: 'endpoint' } },
       { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'calls', label: 'Most Model Calls' }] },
       { inline: true, widgets: [{ type: 'button', bind: 'run', label: 'Run' }, { type: 'button', bind: 'stop', label: 'Stop' }] },
-      { widgets: [{ type: 'readout', bind: 'say', source: 'output', label: 'Says', props: { tail: 160 } }] },
+      { widgets: [{ type: 'readout', bind: 'say', source: 'output', label: 'Says', props: { tail: 110 } }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],
   },
