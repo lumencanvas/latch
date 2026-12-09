@@ -33,6 +33,7 @@ const WHAT: Record<ToolTier, string> = {
 const VIA: Record<ConsentRequest['transport'], string> = {
   webmcp: 'An AI agent',
   relay: 'A desktop AI agent',
+  node: 'The Agent node in this flow',
   test: 'A test',
 }
 
@@ -42,7 +43,9 @@ function decide(d: ConsentDecision) {
   p.resolve(d)
   // "For this session" also answers the same kind of request already waiting behind it.
   if (d === 'session') {
-    const covered = queue.value.filter((q) => q.req.scope === 'session' && q.req.tier === p.req.tier)
+    // Only the same asker's: an Agent node's "for this run" must not answer an outside agent, or the reverse.
+    const covered = queue.value.filter((q) => q.req.scope === 'session' && q.req.tier === p.req.tier
+      && q.req.transport === p.req.transport && q.req.owner === p.req.owner)
     queue.value = queue.value.filter((q) => !covered.includes(q))
     for (const q of covered) q.resolve('session')
   }
@@ -107,7 +110,12 @@ onUnmounted(() => {
             v-if="current.scope === 'session'"
             class="hint"
           >
-            “For this session” covers this kind of action until you turn agent access off or close the tab.
+            <template v-if="current.transport === 'node'">
+              “For this run” covers this kind of action until the agent's goal is done or the flow stops.
+            </template>
+            <template v-else>
+              “For this session” covers this kind of action until you turn agent access off or close the tab.
+            </template>
           </p>
           <p
             v-if="queue.length > 1"
@@ -137,7 +145,7 @@ onUnmounted(() => {
             class="btn btn-primary"
             @click="decide('session')"
           >
-            Allow for this session
+            {{ current.transport === 'node' ? 'Allow for this run' : 'Allow for this session' }}
           </button>
         </div>
       </div>

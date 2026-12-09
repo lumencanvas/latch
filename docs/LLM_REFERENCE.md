@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 407 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 408 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1156,7 +1156,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-lut`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
-- **AI (Local)** (`ai`): `depth-estimation`, `eeg-classify`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
+- **AI (Local)** (`ai`): `agent`, `depth-estimation`, `eeg-classify`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `physics-body`, `physics-world`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
@@ -6933,6 +6933,31 @@ Turns YAML into data and back. YAML is the indented, human-friendly format used 
   - Anything JSON can say, YAML can too, more readably.
 
 ## AI (Local) nodes (`ai`)
+
+### `agent` (Agent)
+
+Give it a goal in plain words and press Run: it looks at the flow it is in and works toward the goal with LATCH's own agent tools. With Allowed To set to Only look, it reads the flow and answers (what does this flow do, why is nothing coming out). With Change the flow, it can add, wire, set and remove nodes, and asks you before each change; every change is its own undo step and glows on the canvas. It never plays or stops the flow, imports files, switches flows or reads your screen or saved connections. Runs on Chrome's built-in model or your own endpoint; small models manage small, concrete goals.
+
+- Inputs:
+  - `goal` string: What to do, instead of the Goal written on the node.
+  - `run` trigger: Starts working on the goal (ignored while it is already working).
+  - `stop` trigger: Stops it; a question waiting for you is withdrawn.
+- Outputs:
+  - `say` string: What it said about its work.
+  - `done` trigger: Pulses when a run ends, however it ended.
+  - `busy` boolean
+  - `steps` data: Each tool it used this run: tool, args, ok, and what it got back.
+  - `status` string
+- Controls:
+  - `goal` (text; default *(long text)*; multi-line)
+  - `may` (select; default `read`; one of `read` (Only look), `ask` (Change the flow, asking me first)): Only look: it reads the flow and answers. Change the flow: it can add, wire, set and remove nodes, and asks you before each change (or once for the rest of the run).
+  - `engine` (select; default `chrome`; one of `chrome` (Chrome's built-in), `endpoint` (Your endpoint)): Chrome's built-in model needs no download from LATCH. Your endpoint is a server you choose (Ollama, llama-server, LM Studio or a hosted API); bigger models plan much better.
+  - `endpoint` (connection; default `""`; used when engine = endpoint)
+  - `calls` (number; default `6`; 1 to 20): It stops after this many replies from the model in one run.
+- Tips:
+  - Be concrete: "add an LFO and wire it into the Gain of the Oscillator" works better than "make it nicer".
+  - Wire a Textbox into Goal and a button into Run to give it new goals while the flow plays.
+  - A flow opened from a file keeps its Agent switched off until you enable it, like a code node.
 
 ### `depth-estimation` (Depth Estimation)
 

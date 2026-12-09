@@ -39,6 +39,7 @@
     "@ffmpeg/util": "^0.12.2",
     "@fontsource/jetbrains-mono": "5.3.0",
     "@hackbuild/act": "0.1.4",
+    "@hackbuild/agent": "0.1.6",
     "@hackbuild/ai-env": "0.1.2",
     "@hackbuild/audio-dsp": "0.1.2",
     "@hackbuild/avatar": "0.1.9",

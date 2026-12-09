@@ -30,6 +30,8 @@ export const CODE_NODE_TYPES: Readonly<Record<string, { codeKey: string; what: s
   function: { codeKey: 'code', what: 'runs custom JavaScript' },
   expression: { codeKey: 'expression', what: 'evaluates a JavaScript expression' },
   'audio-code': { codeKey: 'code', what: 'runs custom JavaScript on the audio' },
+  // Not JavaScript, but its goal steers an AI that changes the flow: held back the same way.
+  agent: { codeKey: 'goal', what: 'runs an AI agent toward the goal written on it, which can change this flow' },
 })
 
 /** Node data flag that blocks a code node's executor from compiling/running its source. */

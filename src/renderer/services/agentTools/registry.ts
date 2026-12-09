@@ -125,6 +125,17 @@ function nodeFingerprints(nodes: ReadonlyArray<{ id: string; data?: Record<strin
   }))
 }
 
+export interface InvokeOptions {
+  transport: AgentTransport
+  signal?: AbortSignal
+  /** Transport `node` only: the Agent node's own mode, instead of the tab's agent access. */
+  mode?: AgentMode
+  /** Transport `node` only: tiers allowed for the rest of the node's run (filled by its answers). */
+  grants?: Set<ToolTier>
+  /** Who asks within the transport (the Agent node's id), so one answer never covers another's. */
+  owner?: string
+}
+
 export class AgentToolRegistry {
   private tools = new Map<string, AgentTool>()
   private queue: Promise<unknown> = Promise.resolve()
@@ -163,9 +174,16 @@ export class AgentToolRegistry {
     this.captureBucket = new Bucket(2, 2)
   }
 
-  /** Run a tool call. Never throws: every failure is an `isError` result the agent can read. */
-  async invoke(name: string, rawInput: unknown, opts: { transport: AgentTransport; signal?: AbortSignal }): Promise<ToolResult> {
+  /**
+   * Run a tool call. Never throws: every failure is an `isError` result the agent can read.
+   * An Agent node (transport `node`) passes its own `mode` and `grants` (per run), so it neither
+   * needs nor uses the tab's agent access, which is for agents outside the page; Pause still stops it.
+   */
+  async invoke(name: string, rawInput: unknown, opts: InvokeOptions): Promise<ToolResult> {
     const agent = useAgentStore()
+    const own = opts.transport === 'node' && opts.mode !== undefined && opts.grants !== undefined
+    const mode: AgentMode = own ? opts.mode! : agent.mode
+    const granted = (tier: ToolTier) => (own ? opts.grants!.has(tier) : agent.grants.includes(tier))
     const started = performance.now()
     const tool = this.tools.get(name)
     const input = rawInput === undefined || rawInput === null ? {} : rawInput
@@ -190,8 +208,9 @@ export class AgentToolRegistry {
     const fail = (msg: string) => finish(textResult(msg, true), msg)
 
     if (!tool) return fail(`Unknown tool "${name}". Call latch_get_guide for the tool list.`)
-    if (!MODE_TIERS[agent.mode].has(tool.tier)) {
-      return fail(agent.mode === 'off'
+    if (!MODE_TIERS[mode].has(tool.tier)) {
+      if (own) return fail(`This Agent node may only look, so ${name} is not allowed.`)
+      return fail(mode === 'off'
         ? 'Agent access is off in this LATCH tab. Ask the person to turn it on (the robot button in the header).'
         : `Agent access is read-only in this tab, so ${name} is not allowed. Ask the person to allow changes.`)
     }
@@ -204,21 +223,24 @@ export class AgentToolRegistry {
     const wait = bucket.take()
     if (wait > 0) return fail(`Rate limited: retry after ${wait} ms.`)
 
-    const scope = consentScope(agent.mode, tool.tier)
-    if (scope && !(scope === 'session' && agent.grants.includes(tool.tier))) {
+    const scope = consentScope(mode, tool.tier)
+    if (scope && !(scope === 'session' && granted(tool.tier))) {
       let decision: ConsentDecision
       try {
-        decision = await consentResolver({ tool: name, title: tool.title, tier: tool.tier, args, transport: opts.transport, scope, signal: opts.signal })
+        decision = await consentResolver({ tool: name, title: tool.title, tier: tool.tier, args, transport: opts.transport, ...(opts.owner ? { owner: opts.owner } : {}), scope, signal: opts.signal })
       } catch {
         decision = 'deny'
       }
       if (decision === 'deny') return fail(opts.signal?.aborted ? 'Cancelled by the agent.' : 'The person declined this action.')
-      if (decision === 'session' && scope === 'session') agent.grant(tool.tier)
+      if (decision === 'session' && scope === 'session') {
+        if (own) opts.grants!.add(tool.tier)
+        else agent.grant(tool.tier)
+      }
     }
 
     // Serialise: two agent calls never interleave inside one history entry. The queue waits for
     // the tool itself to settle, not just for a timeout, so a timed-out call can't overlap the next.
-    const run = this.queue.then(() => this.execute(tool, input as Record<string, unknown>, opts))
+    const run = this.queue.then(() => this.execute(tool, input as Record<string, unknown>, { ...opts, mode }))
     this.queue = run.catch(() => undefined).then(() => this.settling)
     try {
       const result = await run
@@ -230,12 +252,14 @@ export class AgentToolRegistry {
     }
   }
 
-  private async execute(tool: AgentTool, input: Record<string, unknown>, opts: { transport: AgentTransport; signal?: AbortSignal }): Promise<ToolResult> {
+  private async execute(tool: AgentTool, input: Record<string, unknown>, opts: InvokeOptions & { mode: AgentMode }): Promise<ToolResult> {
     const flows = useFlowsStore()
     const agent = useAgentStore()
     // Re-check at run time: the person may have paused agents, lowered the mode, or the agent
-    // may have given up on this call while it waited for consent or in the queue.
-    if (!MODE_TIERS[agent.mode].has(tool.tier)) throw new ToolError('Agent access changed while this call waited; it was not run.')
+    // may have given up on this call while it waited for consent or in the queue. (An Agent
+    // node's mode is its own, fixed for the call; its Stop aborts the signal.)
+    const mode = opts.transport === 'node' ? opts.mode : agent.mode
+    if (!MODE_TIERS[mode].has(tool.tier)) throw new ToolError('Agent access changed while this call waited; it was not run.')
     if (agent.paused) throw new ToolError('Paused by the person at the computer. Wait, or ask them to resume agent access.')
     if (opts.signal?.aborted) throw new ToolError('Cancelled by the agent.')
 

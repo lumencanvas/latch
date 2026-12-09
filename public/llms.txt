@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 407 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 408 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -315,6 +315,7 @@ the full reference.
 
 ### AI (Local)
 
+- `agent`: A small AI agent that works on this flow toward a goal you write: it looks at the nodes, and if you let it, adds, wires and sets them, asking you before each change
 - `depth-estimation`: Estimate a per-pixel depth map from any image/video feed (Depth-Anything).
 - `eeg-classify`: Learns two of your own brain states from a few labelled minutes of EEG (focus and rest, imagined left and right hand), then says live which one you are in
 - `feature-extraction`: Convert text to embedding vectors

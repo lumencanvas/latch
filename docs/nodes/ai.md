@@ -18,6 +18,59 @@ Catalog models are listed in AI Models, where you can pick which one "Default" m
 
 <!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
+## Agent
+
+A small AI agent that works on this flow toward a goal you write: it looks at the nodes, and if you let it, adds, wires and sets them, asking you before each change
+
+### Info
+
+Give it a goal in plain words and press Run: it looks at the flow it is in and works toward the goal with LATCH's own agent tools. With Allowed To set to Only look, it reads the flow and answers (what does this flow do, why is nothing coming out). With Change the flow, it can add, wire, set and remove nodes, and asks you before each change; every change is its own undo step and glows on the canvas. It never plays or stops the flow, imports files, switches flows or reads your screen or saved connections. Runs on Chrome's built-in model or your own endpoint; small models manage small, concrete goals.
+
+**Tips:**
+- Be concrete: "add an LFO and wire it into the Gain of the Oscillator" works better than "make it nicer".
+- Wire a Textbox into Goal and a button into Run to give it new goals while the flow plays.
+- A flow opened from a file keeps its Agent switched off until you enable it, like a code node.
+
+**Works well with:** [Textbox](./inputs.md#textbox), [Trigger](./inputs.md#trigger), [Monitor](./debug.md#monitor), [LLM (Streaming)](#llm-streaming)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `agent` |
+| **Icon** | `bot` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | agent, ai, llm, assistant, automate, build, tools, self-modifying |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `goal` | `string` | Goal: What to do, instead of the Goal written on the node. |
+| `run` | `trigger` | Run: Starts working on the goal (ignored while it is already working). |
+| `stop` | `trigger` | Stop: Stops it; a question waiting for you is withdrawn. |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `say` | `string` | Says: What it said about its work. |
+| `done` | `trigger` | Done: Pulses when a run ends, however it ended. |
+| `busy` | `boolean` | Working |
+| `steps` | `data` | Steps: Each tool it used this run: tool, args, ok, and what it got back. |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `goal` | `text` | *(long text)* |  | Goal |
+| `may` | `select` | `read` | `read`, `ask` | Allowed To: Only look: it reads the flow and answers. Change the flow: it can add, wire, set and remove nodes, and asks you before each change (or once for the rest of the run). |
+| `engine` | `select` | `chrome` | `chrome`, `endpoint` | Engine: Chrome's built-in model needs no download from LATCH. Your endpoint is a server you choose (Ollama, llama-server, LM Studio or a hosted API); bigger models plan much better. |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
+| `calls` | `number` | `6` | 1 – 20, step 1 | Most Model Calls: It stops after this many replies from the model in one run. |
+
+---
+
 ## Audio Classifier
 
 Classify audio using MediaPipe YamNet model
