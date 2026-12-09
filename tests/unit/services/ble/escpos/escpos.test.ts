@@ -88,4 +88,25 @@ describe('buildPrintJob', () => {
     const job = buildPrintJob(rgbaFrom(8, 8, () => 0), 8, 8, { band: 0, feed: 0 })
     expect(job.length).toBeGreaterThan(8) // init + at least one raster block
   })
+
+  it('splits tall images into bands of at most 255 rows (the Phomemo T02 drivers’ limit)', () => {
+    const job = buildPrintJob(rgbaFrom(8, 600, () => 0), 8, 600, { feed: 0 })
+    const heights: number[] = []
+    for (let i = 0; i + 8 <= job.length; i++) {
+      if (job[i] === 0x1d && job[i + 1] === 0x76 && job[i + 2] === 0x30 && job[i + 3] === 0) {
+        const rows = job[i + 6] | (job[i + 7] << 8)
+        heights.push(rows)
+        i += 7 + rows * 1
+      }
+    }
+    expect(heights).toEqual([255, 255, 90])
+    expect(buildPrintJob(rgbaFrom(8, 600, () => 0), 8, 600, { band: 1000, feed: 0 })).toEqual(job) // clamped to 255
+  })
+
+  it('adds Phomemo\'s header after ESC @ only for a Phomemo printer', () => {
+    const plain = buildPrintJob(rgbaFrom(8, 2, () => 0), 8, 2)
+    const pho = buildPrintJob(rgbaFrom(8, 2, () => 0), 8, 2, { phomemo: true })
+    expect([...pho.subarray(0, 6)]).toEqual([0x1b, 0x40, 0x1f, 0x11, 0x02, 0x04])
+    expect([...plain.subarray(0, 3)]).toEqual([0x1b, 0x40, 0x1d])
+  })
 })

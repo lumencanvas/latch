@@ -24,7 +24,8 @@ export default defineDeviceProfile({
     // FF00 is Phomemo-specific; name prefixes catch the common models. NUS is
     // deliberately excluded from match (too generic) but included in request below.
     services: [PHOMEMO_SERVICE],
-    namePrefix: ['M02', 'T02', 'Phomemo', 'MX', 'X3', 'ORGBRO'],
+    // Some T02s advertise as "Mr.in…" (the T02 drivers match it), and not FF00.
+    namePrefix: ['M02', 'T02', 'Mr.in', 'Phomemo', 'MX', 'X3', 'ORGBRO'],
   },
   request: {
     filters: [
@@ -32,6 +33,7 @@ export default defineDeviceProfile({
       { services: [NUS_SERVICE] },
       { namePrefix: 'M02' },
       { namePrefix: 'T02' },
+      { namePrefix: 'Mr.in' },
       { namePrefix: 'Phomemo' },
     ],
     optionalServices: [PHOMEMO_SERVICE, PHOMEMO_WRITE, NUS_SERVICE, NUS_WRITE],

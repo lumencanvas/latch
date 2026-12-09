@@ -17,6 +17,7 @@ export type PrinterTransport = 'auto' | 'nus' | 'phomemo'
 
 const NUS_WRITE = normalizeUuid('6e400002-b5a3-f393-e0a9-e50e24dcca9e')
 const PHOMEMO_WRITE = normalizeUuid(0xff02)
+const PHOMEMO_NOTIFY = [normalizeUuid(0xff03), normalizeUuid(0xff01)]
 
 const CHUNK = 100 // BLE write chunk (bytes)
 const PACE_MS = 28 // delay between chunks
@@ -48,6 +49,11 @@ export class EscPosPrinterAdapter extends BleAdapter {
   }
 
   /** True while a print job is streaming (chunked writes in flight). */
+  /** Connected over Phomemo's own service (FF02), so the job gets Phomemo's header. */
+  get isPhomemo(): boolean {
+    return this.writeCharUuid !== null && normalizeUuid(this.writeCharUuid) === PHOMEMO_WRITE
+  }
+
   get isPrinting(): boolean {
     return this.printing
   }
@@ -65,6 +71,16 @@ export class EscPosPrinterAdapter extends BleAdapter {
     this.writeCharUuid = this.resolveWriteChar(services)
     if (!this.writeCharUuid) {
       throw new Error('No ESC/POS write characteristic found (need Phomemo FF02 or Nordic-UART)')
+    }
+    // Phomemo printers answer on FF03 (or FF01); the T02 drivers that work listen there before
+    // printing, so do the same. Best effort: a printer without it still prints.
+    if (this.isPhomemo) {
+      for (const svc of services) {
+        const ch = svc.characteristics.find((c) => PHOMEMO_NOTIFY.includes(normalizeUuid(c.uuid)) && (c.properties.notify || c.properties.indicate))
+        if (!ch) continue
+        try { await this.subscribeToNotifications(ch.uuid, () => {}) } catch { /* not needed to print */ }
+        break
+      }
     }
   }
 

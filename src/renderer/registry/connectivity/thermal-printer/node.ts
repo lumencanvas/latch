@@ -65,6 +65,19 @@ function sourceDims(input: unknown): { w: number; h: number } | null {
   return null
 }
 
+/**
+ * Whether a source changes without saying so: a video, a shader's render target (no sized
+ * `.image`), a bare canvas. These are re-read ~10 times a second; anything else (a Webcam
+ * Snapshot, an image) only when it changes: a new object, or a texture whose version moved.
+ */
+function isLiveSource(input: unknown): boolean {
+  if (input instanceof THREE.Texture) {
+    const img = input.image as { width?: number } | undefined
+    return img instanceof HTMLVideoElement || !img?.width
+  }
+  return input instanceof HTMLVideoElement || input instanceof HTMLCanvasElement
+}
+
 function composeSource(image: unknown, text: string, width: number, fontPx: number): ImageData | null {
   const canvas = workCanvas()
   const dims = sourceDims(image)
@@ -231,7 +244,15 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     s.source = composeSource(image, text, width, fontSize)
     composedNow = true
   }
-  if (nowC - state.lastComposeAt >= 100) compose(state)
+  // Re-read only when the source changed (or is live): a Webcam Snapshot's picture used to be
+  // read back from the GPU and re-dithered ten times a second while it stood still.
+  const from = [image, image instanceof THREE.Texture ? image.version : 0, text, width, fontSize]
+  const before = state.composedFrom
+  const changed = !before || from.some((v, i) => !Object.is(v, before[i]))
+  if ((changed || isLiveSource(image)) && nowC - state.lastComposeAt >= 100) {
+    compose(state)
+    state.composedFrom = from
+  }
 
   // Web Bluetooth is Chromium-only — feature-detect so the node reports "unsupported"
   // with guidance instead of a confusing adapter connect error on Safari/Firefox.
@@ -288,7 +309,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     const src = state.pending
     state.pending = null
     const a = adapter
-    const job = buildPrintJob(src.data, src.width, src.height, { mode: dither, threshold, feed: feedLines })
+    const job = buildPrintJob(src.data, src.width, src.height, { mode: dither, threshold, feed: feedLines, phomemo: a.isPhomemo })
     a.print(job).catch((e) => { const s = printerState.get(ctx.nodeId); if (s && s.adapter === a) s.error = e instanceof Error ? e.message : 'Print failed' })
   }
   // Feed on a rising edge only, and never mid-print (a queued feed corrupts the raster stream).
