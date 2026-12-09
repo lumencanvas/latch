@@ -640,11 +640,11 @@ export const gallerySnippets: FlowSnippet[] = [
       node('sn-1', 'webcam', 0, 0),
       node('sn-2', 'depth-estimation', 340, 0, { interval: 3 }),
       // 1 · point cloud and 3 · particles: one cloud; the look picks its colour and how far it bursts
-      node('sn-4', 'depth-mesh-3d', 1360, -900, { label: '1 · Point cloud, 3 · Particles', size: 3.2, cut: 0.25, detail: 2, depth: 1.2, pointSize: 0.02, colorHex: '#00e5ff' }),
+      node('sn-4', 'depth-mesh-3d', 1360, -900, { label: '1 · Point cloud, 3 · Particles', size: 3.2, cut: 0.25, detail: 2, depth: 1.2, pointSize: 0.02, colorHex: '#19c3e6' }),
       node('sn-3', 'select', 1020, -900, { label: 'Camera colours (look 1)' }),
-      node('sn-24', 'expression', 1020, -620, { label: 'Burst (look 3) or shimmer', expression: 'b == 2 ? 0.1 + a * 2 : a * 0.1' }),
+      node('sn-24', 'expression', 1020, -620, { label: 'Burst (look 3) or shimmer', expression: 'b == 2 ? 0.08 + a * 0.9 : a * 0.08' }),
       // 2 · wireframe: the depth map lifts a neon grid toward the camera
-      node('sn-5', 'heightfield-3d', 1360, -320, { label: '2 · Wireframe', width: 3.6, depth: 2.025, height: 0.9, resolution: 100, wireframe: true, color: '#ff2bd6' }),
+      node('sn-5', 'heightfield-3d', 1360, -320, { label: '2 · Wireframe', width: 3.6, depth: 2.025, height: 0.9, resolution: 64, wireframe: true, color: '#ff2bd6' }),
       node('sn-6', 'transform-3d', 1700, -320, { label: 'Stand it up', rotX: 90 }),
       node('sn-25', 'remap', 1020, -320, { label: 'Bass → lift', inMin: 0, inMax: 0.7, outMin: 0.7, outMax: 1.6, clamp: true }),
       // 4 · contours: topographic lines through the depth map
@@ -654,7 +654,7 @@ export const gallerySnippets: FlowSnippet[] = [
       node('sn-13', 'scene-3d', 2380, -600, { backgroundColor: '#000000' }),
       node('sn-15', 'expression', 2040, -300, { label: 'Sway', expression: 'sin(t * 0.35) * 28' }),
       node('sn-14', 'camera-3d', 2380, -340, { mode: 'orbit', pitch: 6, distance: 3.8, shakeAmount: 0.06 }),
-      node('sn-16', 'render-3d', 2720, -600, { width: 960, height: 540, effects: true, bloom: true, bloomStrength: 1.2, bloomRadius: 0.5, bloomThreshold: 0.1 }),
+      node('sn-16', 'render-3d', 2720, -600, { width: 960, height: 540, effects: true, bloom: true, bloomStrength: 0.9, bloomRadius: 0.5, bloomThreshold: 0.3 }),
       node('sn-17', 'select', 3060, 0, { label: 'Look (picture)' }),
       node('sn-18', 'feedback', 3400, 0, { label: 'Trails', u_amount: 0.8, u_zoom: 1.004 }),
       node('sn-20', 'main-output', 3740, 0),
