@@ -607,8 +607,8 @@ export const useFlowsStore = defineStore('flows', {
       nodes: Array<{ id: string; nodeType: string; position: XYPosition; data?: Record<string, unknown> }>,
       edges: Array<{ source: string; sourceHandle?: string | null; target: string; targetHandle?: string | null }>,
       offset: XYPosition = { x: 0, y: 0 }
-    ): { nodeIds: string[]; edgeIds: string[] } {
-      if (!this.activeFlow) return { nodeIds: [], edgeIds: [] }
+    ): { nodeIds: string[]; edgeIds: string[]; idMap: Record<string, string> } {
+      if (!this.activeFlow) return { nodeIds: [], edgeIds: [], idMap: {} }
 
       const idMap = new Map<string, string>() // original id -> freshly created id
       const nodeIds: string[] = []
@@ -639,7 +639,7 @@ export const useFlowsStore = defineStore('flows', {
         if (created) edgeIds.push(created.id)
       }
 
-      return { nodeIds, edgeIds }
+      return { nodeIds, edgeIds, idMap: Object.fromEntries(idMap) }
     },
 
     /**

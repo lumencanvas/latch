@@ -96,6 +96,14 @@ describe('fuzzySearch utility', () => {
       }
     })
 
+    it('weights each text: a weaker field can lose to the same match in a stronger one', () => {
+      const things = [{ name: 'Gain', note: 'reverb' }, { name: 'Reverb', note: '' }]
+      const plain = fuzzySearch(things, 'reverb', (t) => [t.note, t.name])
+      expect(plain.map((r) => r.item.name)).toEqual(['Gain', 'Reverb']) // the note matches case too
+      const weighted = fuzzySearch(things, 'reverb', (t) => [t.note, t.name], (i) => (i === 1 ? 1.5 : 1))
+      expect(weighted.map((r) => r.item.name)).toEqual(['Reverb', 'Gain'])
+    })
+
     it('handles fuzzy matching across strings', () => {
       const results = fuzzySearch(items, 'mrg', item => item.name)
       expect(results.some(r => r.item.name === 'Map Range')).toBe(true)

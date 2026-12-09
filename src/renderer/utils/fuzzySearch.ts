@@ -80,7 +80,9 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
 export function fuzzySearch<T>(
   items: T[],
   query: string,
-  getSearchText: (item: T) => string | string[]
+  getSearchText: (item: T) => string | string[],
+  /** How much a match in the i-th text counts (default 1), e.g. a node's name over its description. */
+  weight?: (textIndex: number) => number,
 ): Array<{ item: T; score: number; matches: number[] }> {
   if (!query.trim()) {
     return items.map(item => ({ item, score: 1, matches: [] }))
@@ -94,11 +96,11 @@ export function fuzzySearch<T>(
 
     let bestMatch: FuzzyMatch | null = null
 
-    for (const text of texts) {
-      const match = fuzzyMatch(query, text)
-      if (match && (!bestMatch || match.score > bestMatch.score)) {
-        bestMatch = match
-      }
+    for (let i = 0; i < texts.length; i++) {
+      const match = fuzzyMatch(query, texts[i])
+      if (!match) continue
+      const scored = weight ? { ...match, score: match.score * weight(i) } : match
+      if (!bestMatch || scored.score > bestMatch.score) bestMatch = scored
     }
 
     if (bestMatch) {

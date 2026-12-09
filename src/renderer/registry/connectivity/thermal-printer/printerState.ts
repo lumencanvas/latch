@@ -19,6 +19,8 @@ export interface PrinterState {
   lastComposeAt: number
   /** The composed source at print width (pre-dither); the preview reads + dithers it. */
   source: ImageData | null
+  /** What `source` was composed from (object, texture version, text, sizes): unchanged → no readback. */
+  composedFrom?: readonly unknown[]
   width: number
   dither: DitherMode
   threshold: number

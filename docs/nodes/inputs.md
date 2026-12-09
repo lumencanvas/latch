@@ -218,12 +218,13 @@ Arrow keys / WASD as X and Y axes, plus Space, Shift and a custom key: game cont
 
 ### Info
 
-Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with → (or D); Y is +1 with ↑ (or W) and −1 with ↓ (or S). Space, Shift and one Custom Key come out as held booleans and press triggers, and Last Key names the most recent key. Keys typed into a text field are ignored, and everything releases when the window loses focus.
+Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with → (or D); Y is +1 with ↑ (or W) and −1 with ↓ (or S). Space, Shift and one Custom Key come out as held booleans and press triggers, and Last Key names the most recent key. Number Key gives the digit of a number key on the frame it goes down. Keys typed into a text field are ignored, and everything releases when the window loses focus.
 
 **Tips:**
 - Feed X through a Spring or Slew Limiter, then into a Transform 3D position, to steer an object.
 - Space Pressed makes a good jump / fire / restart trigger.
 - Raise Axis Smoothing for a softer, analog feel without extra nodes.
+- Number Key into a Counter’s Set Value picks a scene with 1, 2, 3…; Space Pressed into its Increment steps through them.
 
 **Works well with:** [Transform 3D](./3d.md#transform-3d), [Spring](./math.md#spring), [Slew Limiter](./math.md#slew-limiter), [Counter](./code.md#counter), [Collide 3D](./3d.md#collide-3d)
 
@@ -233,7 +234,7 @@ Use the keyboard as a game controller. X is −1 with ← (or A) and +1 with →
 | **Icon** | `keyboard` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | keyboard, keys, arrows, wasd, game, controls, input, space |
+| **Tags** | keyboard, keys, arrows, wasd, game, controls, input, space, number keys, scenes |
 
 ### Inputs
 
@@ -252,6 +253,7 @@ None.
 | `customPressed` | `trigger` | Custom Key Pressed |
 | `lastKey` | `string` | Last Key |
 | `anyPressed` | `trigger` | Any Key Pressed |
+| `number` | `number` | Number Key: The digit (0–9) on the frame its key goes down, and nothing in between: into Counter’s Set Value, it jumps with the number keys |
 
 ### Controls
 

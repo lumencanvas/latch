@@ -11,7 +11,8 @@ export type ToolTier = 'read' | 'sensitive-read' | 'edit' | 'run' | 'consequenti
 /** Agent access, chosen by the person. Off by default and per tab. */
 export type AgentMode = 'off' | 'read' | 'ask' | 'edit'
 
-export type AgentTransport = 'webmcp' | 'relay' | 'test'
+/** `node`: an Agent node in the open flow, which brings its own mode and per-run grants. */
+export type AgentTransport = 'webmcp' | 'relay' | 'node' | 'test'
 
 /** The subset of JSON Schema the in-house validator understands. */
 export interface JSONSchema {
@@ -93,7 +94,9 @@ export interface ConsentRequest {
   /** Truncated JSON of the arguments. */
   args: string
   transport: AgentTransport
-  /** 'session': the answer may cover the rest of the session for this tier. */
+  /** Who asks, within the transport (an Agent node's id): a 'session' answer covers only its own requests. */
+  owner?: string
+  /** 'session': the answer may cover the rest of the session (an Agent node: the rest of its run) for this tier. */
   scope: 'once' | 'session'
   /** Aborts when the agent gives up on the call: the prompt should close as denied. */
   signal?: AbortSignal

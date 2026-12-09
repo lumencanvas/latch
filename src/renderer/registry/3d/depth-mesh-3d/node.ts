@@ -27,17 +27,32 @@ import {
  * as PLY).
  *
  * Heightfield 3D already lifts a grid by a texture on the GPU; this node is for the perspective
- * cloud and for something to print.
+ * cloud and for something to print. Scatter breaks the cloud into drifting particles on the GPU (no
+ * rebuild), so a beat or the bass wired into it bursts the shape apart and lets it fall back.
  */
 
 const POINT_VERTEX = /* glsl */ `
 uniform float uSize;
 uniform float uScale;
+uniform float uScatter;
+uniform float uTime;
 attribute vec2 aUv;
 varying vec2 vUv;
+vec3 hash3(vec2 p) {
+  vec3 q = vec3(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)), dot(p, vec2(419.2, 371.9)));
+  return fract(sin(q) * 43758.5453) * 2.0 - 1.0;
+}
 void main() {
   vUv = aUv;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec3 p = position;
+  if (uScatter > 0.0) {
+    // Each point its own way out (from its pixel), swaying on its own clock, drifting up a little.
+    vec3 r = hash3(aUv * 911.0);
+    float ph = uTime * (0.7 + 0.5 * r.x) + r.y * 6.2832;
+    vec3 sway = vec3(sin(ph + p.y * 3.0), cos(ph * 0.8 + p.x * 3.0), sin(ph * 1.3 + r.z * 6.2832));
+    p += (r * 0.6 + sway * 0.3 + vec3(0.0, 0.3, 0.0)) * uScatter;
+  }
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_PointSize = uSize * (uScale / -mv.z);
   gl_Position = projectionMatrix * mv;
 }`
@@ -110,6 +125,8 @@ function create(): DepthMeshState {
     uniforms: {
       uSize: { value: 0.02 },
       uScale: { value: 300 },
+      uScatter: { value: 0 },
+      uTime: { value: 0 },
       uMap: { value: null },
       uHasMap: { value: false },
       uDecode: { value: false },
@@ -279,6 +296,12 @@ const definition: NodeDefinition = {
       description: 'The picture the depth came from: paints the points or the relief',
     },
     { id: 'size', type: 'number', label: 'Size', description: 'Overrides the Size control' },
+    {
+      id: 'scatter',
+      type: 'number',
+      label: 'Scatter',
+      description: 'Overrides the Scatter control: the bass or a beat bursts the cloud apart',
+    },
   ],
   outputs: [
     { id: 'object', type: 'object3d', label: 'Object' },
@@ -352,6 +375,15 @@ const definition: NodeDefinition = {
       label: 'Point Size',
       default: 0.02,
       props: { min: 0.001, max: 0.3, step: 0.001 },
+      when: { mode: 'cloud' },
+    },
+    {
+      id: 'scatter',
+      type: 'slider',
+      label: 'Scatter',
+      default: 0,
+      description: 'Breaks the cloud into particles drifting this far out (0 holds it together)',
+      props: { min: 0, max: 2, step: 0.01 },
       when: { mode: 'cloud' },
     },
     {
@@ -437,6 +469,7 @@ const definition: NodeDefinition = {
           { type: 'slider', bind: 'fov', label: 'Field of View' },
         ],
       },
+      { when: { mode: 'cloud' }, widgets: [{ type: 'slider', bind: 'scatter', label: 'Scatter' }] },
       {
         when: { mode: 'relief' },
         widgets: [
@@ -475,6 +508,8 @@ const definition: NodeDefinition = {
     'depth anything',
     'photo to 3d',
     'scan',
+    'particles',
+    'vj',
     '3d',
   ],
   info: {
@@ -485,6 +520,7 @@ const definition: NodeDefinition = {
       'Depth Estimation guesses relative depth, not distances: set Depth to taste.',
       'For a print, a still photo through Image Loader gives a steadier relief than a live camera.',
       'Relief Height is the nearest point and Base the farthest kept one, both from the bed.',
+      'Wire the bass (Audio Analyzer, with some Release) into Scatter: the cloud bursts into particles on each kick and gathers again.',
     ],
     pairsWith: ['depth-estimation', 'webcam', 'image-loader', 'scene-3d', 'transform-3d'],
   },
@@ -516,6 +552,11 @@ const executor = (ctx: ExecutionContext) => {
   u.uDecode.value = !!tex && tex.colorSpace !== THREE.SRGBColorSpace
   u.uColor.value.set(hex)
   u.uSize.value = Math.max(0.0001, ctx.num('pointSize', 0.02))
+  const wiredScatter = ctx.inputs.get('scatter')
+  const scatter =
+    typeof wiredScatter === 'number' && Number.isFinite(wiredScatter) ? wiredScatter : ctx.num('scatter', 0)
+  u.uScatter.value = Math.min(10, Math.max(0, scatter))
+  u.uTime.value = ctx.totalTime % 3600
   const rm = st.relief.material
   if (rm.map !== (tex ?? null)) {
     rm.map = tex ?? null

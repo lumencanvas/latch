@@ -148,6 +148,7 @@ const WIDGET_PROPS: Partial<Record<WidgetType, string[]>> = {
   knob: ['min', 'max', 'step', 'accentColor', 'size', 'default'],
   asset: ['assetType'],
   connection: ['protocol', 'placeholder'],
+  readout: ['tail'],
 }
 
 const WHEN_OPERATORS = ['in', 'ne', 'gt', 'lt']

@@ -138,23 +138,30 @@ export function rasterCommand(data: Uint8Array, widthBytes: number, height: numb
   return out
 }
 
+/** The most rows one `GS v 0` block may carry: the Phomemo T02/M02 drivers split at 255. */
+export const MAX_BAND = 255
+
+/**
+ * Phomemo's own setup after `ESC @` (sent by the T02 drivers that work; generic ESC/POS
+ * printers don't get it).
+ */
+export const PHOMEMO_HEADER = Uint8Array.of(0x1f, 0x11, 0x02, 0x04)
+
 /**
  * Full print payload for one RGBA image already scaled to the printer width: init → raster →
- * feed. Some controllers choke on very tall images, so rows are emitted in horizontal bands.
+ * feed. Rows go out in bands of at most 255, the limit the working Phomemo T02 drivers keep to.
  */
 export function buildPrintJob(
   rgba: Uint8ClampedArray | Uint8Array,
   width: number,
   height: number,
-  opts: { mode?: DitherMode; threshold?: number; feed?: number; band?: number } = {},
+  opts: { mode?: DitherMode; threshold?: number; feed?: number; band?: number; phomemo?: boolean } = {},
 ): Uint8Array {
   const mono = monochrome(rgba, width, height, opts.mode ?? 'floyd', opts.threshold ?? 128)
   const { data, widthBytes } = packRaster(mono, width, height)
-  // One GS v 0 block by default (16-bit height covers any receipt); band only to placate
-  // controllers with small raster buffers when a caller asks. Clamp ≥1 so a 0/negative band
-  // can't spin the loop forever.
-  const band = Math.max(1, opts.band ?? height)
-  const chunks: Uint8Array[] = [ESC_INIT]
+  // Clamp to 1..255 so a 0/negative band can't spin the loop forever.
+  const band = Math.min(MAX_BAND, Math.max(1, opts.band ?? MAX_BAND))
+  const chunks: Uint8Array[] = opts.phomemo ? [ESC_INIT, PHOMEMO_HEADER] : [ESC_INIT]
   for (let y = 0; y < height; y += band) {
     const rows = Math.min(band, height - y)
     chunks.push(rasterCommand(data.subarray(y * widthBytes, (y + rows) * widthBytes), widthBytes, rows))

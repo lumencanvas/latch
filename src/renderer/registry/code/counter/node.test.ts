@@ -26,3 +26,22 @@ describe('counter (Counter) wired step', () => {
     expect(out[0].get('count')).toBe(5)
   })
 })
+
+describe('counter (Counter) with several wires into a trigger', () => {
+  it('steps when any wire fires, once per rising edge', async () => {
+    const c = { min: 1, max: 4, wrap: true }
+    const out = await runFrames(spec, [
+      { inputs: { increment: [0, 0, 1] }, controls: c }, // a beat
+      { inputs: { increment: [0, 0, 0] }, controls: c },
+      { inputs: { increment: [1, 0, 0] }, controls: c }, // a key
+      { inputs: { increment: [1, 1, 0] }, controls: c }, // still high: no step
+      { inputs: { increment: [0, 0, 0], reset: [0, 1] }, controls: c },
+    ], 'c5')
+    expect(out.map((o) => o.get('count'))).toEqual([2, 2, 3, 3, 1])
+  })
+
+  it('says its trigger inputs take several wires', () => {
+    for (const id of ['increment', 'decrement', 'reset'])
+      expect(spec.definition.inputs.find((p) => p.id === id)?.multiple).toBe(true)
+  })
+})

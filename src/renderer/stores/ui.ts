@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import type { SnippetStep, SnippetStepsTracking } from '@/utils/snippetSteps'
 // The Control Panel's types, from their old home.
 export type { ExposedControl, ControlPanelGroup } from './controlPanel'
 export type { ControlLayout } from '@/utils/controlPanelLayout'
@@ -76,7 +77,15 @@ interface UIState {
   /** Example flow to open in a new tab (nonce re-fires the same id). */
   openSnippetRequest: { id: string; nonce: number } | null
   /** A "Start here" example's steps, shown beside the flow it went into until closed (decision 14). */
-  snippetSteps: { flowId: string; name: string; steps: string[] } | null
+  snippetSteps: {
+    flowId: string
+    name: string
+    steps: SnippetStep[]
+    /** For steps with a check: what placing the example made (absent = no step is checked). */
+    tracking?: SnippetStepsTracking
+    /** Steps whose check has passed (they stay ticked). */
+    done: boolean[]
+  } | null
   /** Ask the editor to select a node and pan to it (nonce re-fires the same id). */
   focusNodeRequest: { id: string; nonce: number } | null
 
@@ -257,8 +266,15 @@ export const useUIStore = defineStore('ui', {
       this.focusNodeRequest = { id, nonce: (this.focusNodeRequest?.nonce ?? 0) + 1 }
     },
     /** Show an example's steps beside flow `flowId` (nothing when it has none). */
-    showSnippetSteps(flowId: string | null, snippet: { name: string; steps?: string[] }) {
-      this.snippetSteps = flowId && snippet.steps?.length ? { flowId, name: snippet.name, steps: [...snippet.steps] } : null
+    showSnippetSteps(flowId: string | null, snippet: { name: string; steps?: SnippetStep[] }, tracking?: SnippetStepsTracking) {
+      this.snippetSteps = flowId && snippet.steps?.length
+        ? { flowId, name: snippet.name, steps: [...snippet.steps], tracking, done: snippet.steps.map(() => false) }
+        : null
+    },
+    /** Tick a checked step off (it stays ticked). */
+    markSnippetStepDone(index: number) {
+      const s = this.snippetSteps
+      if (s && index >= 0 && index < s.done.length && !s.done[index]) s.done[index] = true
     },
     dismissSnippetSteps() {
       this.snippetSteps = null

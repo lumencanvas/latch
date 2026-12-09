@@ -228,10 +228,18 @@ export function nodeBrief(node: Node): Record<string, unknown> {
   }
 }
 
-/** Place new nodes to the right of what's already in the flow (or at the view centre). */
-export function freeSpotRightOf(nodes: Array<{ position: { x: number; y: number } }>, fallback: { x: number; y: number }): { x: number; y: number } {
+/**
+ * Place new nodes to the right of what's already in the flow (or at the view centre): 60 px past the
+ * right edge of the rightmost node, using its measured width when the editor knows it (a node with a
+ * long readout is wider than the 260 px assumed otherwise).
+ */
+export function freeSpotRightOf(
+  nodes: Array<{ id?: string; position: { x: number; y: number } }>,
+  fallback: { x: number; y: number },
+  dimensions?: (nodeId: string) => { width: number; height: number } | undefined,
+): { x: number; y: number } {
   if (nodes.length === 0) return fallback
-  const maxX = Math.max(...nodes.map((n) => n.position.x))
+  const right = Math.max(...nodes.map((n) => n.position.x + ((n.id && dimensions?.(n.id)?.width) || 260)))
   const minY = Math.min(...nodes.map((n) => n.position.y))
-  return { x: Math.round(maxX + 320), y: Math.round(minY) }
+  return { x: Math.round(right + 60), y: Math.round(minY) }
 }

@@ -58,7 +58,7 @@ const definition: NodeDefinition = {
     { id: 'error', type: 'string', label: 'Error' },
   ],
   controls: [
-    { id: 'prompt', type: 'text', label: 'Prompt', default: 'a lighthouse on a cliff at dusk, oil painting', props: { multiline: true } },
+    { id: 'prompt', type: 'text', label: 'Prompt', default: 'a lighthouse on a cliff at dusk, oil painting', props: { multiline: true, wrap: true } },
   ],
   ui: {
     rows: [

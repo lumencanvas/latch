@@ -83,6 +83,7 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
   }),
 }))
 
+import * as THREE from 'three'
 import spec from './node'
 import { requestPrint } from './printerState'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
@@ -174,6 +175,19 @@ describe('thermal-printer (Thermal Printer)', () => {
       now += 16
     }
     expect(h.reads).toBe(2) // at 0 and 112 ms
+  })
+
+  it('reads a still picture again only when it changes (a Webcam Snapshot between captures)', async () => {
+    const snap = new THREE.Texture(picture(8))
+    for (let i = 0; i < 30; i++) { await frame({ deviceId: '' }, { image: snap }); now += 16 }
+    expect(h.renders).toBe(1) // half a second of frames, one readback
+    snap.needsUpdate = true // a new capture
+    await frame({ deviceId: '' }, { image: snap })
+    expect(h.renders).toBe(2)
+    now += 100
+    const live = new THREE.Texture() // a shader's output: no sized image, it changes unannounced
+    for (let i = 0; i < 12; i++) { await frame({ deviceId: '' }, { image: live }); now += 16 }
+    expect(h.renders).toBe(4) // ten times a second
   })
 
   it('says so without Web Bluetooth, and with no printer paired', async () => {

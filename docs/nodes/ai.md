@@ -18,6 +18,59 @@ Catalog models are listed in AI Models, where you can pick which one "Default" m
 
 <!-- BEGIN GENERATED NODES (npm run docs:nodes). Edit the node definitions, not this section. Hand-written notes for a node go in a "notes: <node id>" block, which is kept. -->
 
+## Agent
+
+A small AI agent that works on this flow toward a goal you write: it looks at the nodes, and if you let it, adds, wires and sets them, asking you before each change
+
+### Info
+
+Give it a goal in plain words and press Run: it looks at the flow it is in and works toward the goal with LATCH's own agent tools. With Allowed To set to Only look, it reads the flow and answers (what does this flow do, why is nothing coming out). With Change the flow, it can add, wire, set and remove nodes, and asks you before each change; every change is its own undo step and glows on the canvas. It never plays or stops the flow, imports files, switches flows or reads your screen or saved connections. Runs on Chrome's built-in model or your own endpoint; small models manage small, concrete goals.
+
+**Tips:**
+- Be concrete: "add an LFO and wire it into the Gain of the Oscillator" works better than "make it nicer".
+- Wire a Textbox into Goal to give it new goals while the flow plays: it shows you each goal that comes in on a wire and asks before working on it. A wired Run starts at most 10 s after the last run ended; the Run button always works.
+- A flow opened from a file keeps its Agent switched off until you enable it, like a code node.
+
+**Works well with:** [Textbox](./inputs.md#textbox), [Trigger](./inputs.md#trigger), [Monitor](./debug.md#monitor), [LLM (Streaming)](#llm-streaming)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `agent` |
+| **Icon** | `bot` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | agent, ai, llm, assistant, automate, build, tools, self-modifying |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `goal` | `string` | Goal: What to do, instead of the Goal written on the node. You are asked to allow each one before it runs. |
+| `run` | `trigger` | Run: Starts working on the goal (ignored while it is already working). |
+| `stop` | `trigger` | Stop: Stops it; a question waiting for you is withdrawn. |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `say` | `string` | Says: What it said about its work. |
+| `done` | `trigger` | Done: Pulses when a run ends, however it ended. |
+| `busy` | `boolean` | Working |
+| `steps` | `data` | Steps: Each tool it used this run: tool, args, ok, and what it got back. |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `goal` | `text` | *(long text)* |  | Goal |
+| `may` | `select` | `read` | `read`, `ask` | Allowed To: Only look: it reads the flow and answers. Change the flow: it can add, wire, set and remove nodes, and asks you before each change (or once for the rest of the run). |
+| `engine` | `select` | `chrome` | `chrome`, `endpoint` | Engine: Chrome's built-in model needs no download from LATCH. Your endpoint is a server you choose (Ollama, llama-server, LM Studio or a hosted API); bigger models plan much better. |
+| `endpoint` | `connection` | `""` |  | Endpoint Shown when `engine` is `endpoint`. |
+| `calls` | `number` | `6` | 1 – 20, step 1 | Most Model Calls: It stops after this many replies from the model in one run. |
+
+---
+
 ## Audio Classifier
 
 Classify audio using MediaPipe YamNet model
@@ -406,6 +459,65 @@ Runs a raw YOLO ONNX detector on a live feed via onnxruntime-web, drawing COCO b
 | `colorMode` | `select` | `class` | `class`, `uniform` | Box Colors |
 | `boxColor` | `color` | `#00ff00` |  | Box Color |
 | `lineWidth` | `slider` | `0` | 0 – 8, step 1 | Line Width (0 = auto) |
+
+---
+
+## EEG Classify
+
+Learns two of your own brain states from a few labelled minutes of EEG (focus and rest, imagined left and right hand), then says live which one you are in
+
+### Info
+
+Teach it two of your own brain states, then use them live. Wire Muse EEG's EEG (all samples) into EEG, press Play, then Record A while you're in the first state (eyes closed and relaxed, say) and Record B in the second (eyes open, doing mental arithmetic). Record two or three takes of each, alternating, then Train: it learns which pattern of rhythms across the electrodes goes with which state, reports how well that holds on takes it didn't learn from, and from then on says which state you are in, several times a second. The model is saved in the flow.
+
+**Tips:**
+- Start with an easy pair: eyes closed against eyes open. Alpha rhythm makes it obvious, and you can see it working before trying subtler states.
+- Sit still and relax your jaw while recording: blinks and clenches are bigger than brain signals.
+- Accuracy near 0.5 means it found nothing to tell the states apart: record cleaner takes, or pick other Rhythms.
+- Wire B Probability through a Smooth node to drive a light, a sound or a shader.
+
+**Works well with:** [Muse EEG](./devices.md#muse-eeg), [Smooth](./math.md#smooth), [Map Range](./math.md#map-range), [Monitor](./debug.md#monitor)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `eeg-classify` |
+| **Icon** | `brain` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | eeg, brain, bci, muse, classify, train, focus, meditation, motor imagery, neurofeedback, riemannian |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `eeg` | `data` | EEG: A reader's EEG output, every sample: Muse EEG's EEG (all samples). |
+| `recordA` | `trigger` | Record A: Records one take of state A, Take Length long. |
+| `recordB` | `trigger` | Record B: Records one take of state B. |
+| `train` | `trigger` | Train: Learns from every take so far, and saves the model in the flow. |
+| `clear` | `trigger` | Clear Takes: Forgets the takes (the saved model stays until the next Train). |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `state` | `string` | State: The name of the state it thinks you are in. |
+| `index` | `number` | Index: 0 for A, 1 for B; -1 with no model yet. |
+| `confidence` | `number` | Confidence: How sure, 0.5 (a guess) to 1. |
+| `probB` | `number` | B Probability: How likely state B is, 0–1: a smooth value to map. |
+| `accuracy` | `number` | Accuracy: Cross-validated accuracy of the model, 0–1 (-1 until each state has two takes). |
+| `recording` | `number` | Recording: Progress through the take being recorded, 0–1 (0 when not recording). |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `nameA` | `text` | `Rest` |  | State A |
+| `nameB` | `text` | `Focus` |  | State B |
+| `takeSec` | `number` | `10` | 3 – 60, step 1 | Take Length (s): How long each Record takes. Several short takes of each state train better than one long one. |
+| `windowSec` | `select` | `1` | `0.5`, `1`, `2` | Window: How much EEG each answer looks at. Takes effect at the next Train. |
+| `bandSet` | `select` | `alpha-beta` | `alpha-beta`, `theta-alpha-beta`, `motor` | Rhythms: Which brain rhythms it compares. Takes effect at the next Train. |
+| `notch` | `select` | `0` | `0`, `50`, `60` | Mains Filter: Removes hum from the mains supply. The rhythms used are all below 30 Hz, so it seldom matters. |
 
 ---
 

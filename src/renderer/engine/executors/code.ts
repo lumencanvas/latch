@@ -302,10 +302,13 @@ export const templateExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
 // Counter Node
 // ============================================================================
 
+/** A trigger input that takes several wires arrives as a list: it fires when any of them does. */
+const anyFired = (v: unknown): boolean => (Array.isArray(v) ? v.some((x) => !!x) : !!v)
+
 export const counterExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const increment = ctx.inputs.get('increment') as boolean | undefined
-  const decrement = ctx.inputs.get('decrement') as boolean | undefined
-  const reset = ctx.inputs.get('reset') as boolean | undefined
+  const increment = anyFired(ctx.inputs.get('increment'))
+  const decrement = anyFired(ctx.inputs.get('decrement'))
+  const reset = anyFired(ctx.inputs.get('reset'))
   const setRaw = ctx.inputs.get('set')
 
   const a = (ctx.controls.get('min') as number) ?? 0
@@ -359,9 +362,9 @@ export const counterExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
 
   // Store state
   setCached(`${ctx.nodeId}:count`, count)
-  setCached(`${ctx.nodeId}:lastInc`, !!increment)
-  setCached(`${ctx.nodeId}:lastDec`, !!decrement)
-  setCached(`${ctx.nodeId}:lastReset`, !!reset)
+  setCached(`${ctx.nodeId}:lastInc`, increment)
+  setCached(`${ctx.nodeId}:lastDec`, decrement)
+  setCached(`${ctx.nodeId}:lastReset`, reset)
 
   outputs.set('count', count)
   outputs.set('normalized', max > min ? (count - min) / (max - min) : 0)

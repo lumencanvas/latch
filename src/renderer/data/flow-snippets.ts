@@ -1,4 +1,5 @@
 import { gallerySnippets } from './flow-snippets-gallery'
+import type { SnippetStep } from '@/utils/snippetSteps'
 
 /**
  * Natori, one of Live2D's sample models (their Free Material License): a man in a suit, with
@@ -39,8 +40,9 @@ export interface FlowSnippet {
   /**
    * "Start here" examples: what to try once it's on the canvas (roadmap decision 14, the cheap form
    * of a tutorial), shown in a card beside the flow until closed. Name controls by their labels.
+   * A step with a check ticks itself off (`utils/snippetSteps.ts`).
    */
-  steps?: string[]
+  steps?: SnippetStep[]
   relatedNodes: string[]
   nodes: Array<{
     id: string
@@ -84,10 +86,10 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'timing',
     persona: 'Start here',
     steps: [
-      'Press Play at the top: the kaleidoscope turns.',
-      'On the LFO, raise Frequency (Hz): it turns faster.',
-      'Try another number of Segments on the Kaleidoscope FX, or another Preset on the Shader.',
-      'Drag from an output dot to an input dot to add a wire of your own.',
+      { text: 'Press Play at the top: the kaleidoscope turns.', check: { play: true } },
+      { text: 'On the LFO, raise Frequency (Hz): it turns faster.', check: { changed: ['sn-2.frequency'] } },
+      { text: 'Try another number of Segments on the Kaleidoscope FX, or another Preset on the Shader.', check: { changed: ['sn-4.u_segments', 'sn-1.preset'] } },
+      { text: 'Drag from an output dot to an input dot to add a wire of your own.', check: { wire: true } },
     ],
     relatedNodes: ['lfo', 'map-range', 'shader', 'image-fx-kaleidoscope', 'main-output', 'monitor'],
     nodes: [
@@ -113,8 +115,8 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'timing',
     persona: 'Start here',
     steps: [
-      "Press Play: the Oscilloscope draws the LFO's wave.",
-      "Change the LFO's Waveform and Frequency (Hz) and watch the shape change.",
+      { text: "Press Play: the Oscilloscope draws the LFO's wave.", check: { play: true } },
+      { text: "Change the LFO's Waveform and Frequency (Hz) and watch the shape change.", check: { changed: ['sn-1.waveform', 'sn-1.frequency'] } },
     ],
     relatedNodes: ['lfo', 'oscilloscope'],
     nodes: [
@@ -132,9 +134,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'logic',
     persona: 'Start here',
     steps: [
-      'Press Play: the Ramp climbs from 0 to 1, and Laps counts each time it passes 0.9.',
-      "Set the Ramp's Rate (Hz) to 2: the laps come four times as fast.",
-      "Change the Edge's Threshold and see when it fires.",
+      { text: 'Press Play: the Ramp climbs from 0 to 1, and Laps counts each time it passes 0.9.', check: { play: true } },
+      { text: "Set the Ramp's Rate (Hz) to 2: the laps come four times as fast.", check: { changed: ['sn-1.rate'] } },
+      { text: "Change the Edge's Threshold and see when it fires.", check: { changed: ['sn-2.threshold'] } },
     ],
     relatedNodes: ['ramp', 'edge', 'counter', 'monitor'],
     nodes: [
@@ -158,9 +160,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'logic',
     persona: 'Start here',
     steps: [
-      'Press Play, then drag the Slider above and below 0.5.',
+      { text: 'Press Play, then drag the Slider above and below 0.5.', check: { changed: ['sn-1.value'] } },
       "The monitor shows the value while it's 0.5 or more, and 0 below.",
-      "Change the Compare's Op or B to move the line.",
+      { text: "Change the Compare's Op or B to move the line.", check: { changed: ['sn-2.operator', 'sn-2.b'] } },
     ],
     relatedNodes: ['slider', 'compare', 'switch', 'constant', 'monitor'],
     nodes: [
@@ -1205,6 +1207,43 @@ export const flowSnippets: FlowSnippet[] = [
 
   // ── Hardware ─────────────────────────────────────────────────────────────────
   {
+    id: 'muse-brain-states',
+    name: 'Teach It Your Brain States',
+    description: 'A Muse headband and EEG Classify learn two of your own states (eyes closed and eyes open to start), then the picture follows the one you are in: the kaleidoscope opens as you open your eyes',
+    category: 'ai',
+    persona: 'Hardware',
+    requires: ['hardware'],
+    setup: 'Pair a Muse 2 or Muse S with Add Bluetooth Device and press Pair device… on Muse EEG. Then Play, Record A with eyes closed, Record B with eyes open, twice each, and Train.',
+    steps: [
+      { text: 'Switch on your Muse, then press Pair device… on Muse EEG and choose it.', check: { changed: ['sn-1.deviceId'] } },
+      { text: 'Press Play. Once the headband streams, EEG Classify counts your takes.', check: { play: true } },
+      'Press Record A, then close your eyes and relax until it finishes (10 s). Press Record B and keep your eyes open, doing sums in your head.',
+      'Record two takes of each, alternating, then press Train. Accuracy says how well it tells them apart on takes it did not learn from.',
+      'Open and close your eyes: the caption names the state, and the kaleidoscope opens with your eyes.',
+    ],
+    relatedNodes: ['muse-eeg', 'eeg-classify', 'smooth', 'map-range', 'shader', 'image-fx-kaleidoscope', 'text-overlay', 'main-output'],
+    nodes: [
+      { id: 'sn-1', type: 'muse-eeg', position: { x: 0, y: 0 }, data: {} },
+      { id: 'sn-2', type: 'eeg-classify', position: { x: 320, y: 0 }, data: { nameA: 'Eyes closed', nameB: 'Eyes open', takeSec: 10 } },
+      { id: 'sn-3', type: 'smooth', position: { x: 640, y: 260 }, data: { factor: 0.05 } },
+      { id: 'sn-4', type: 'map-range', position: { x: 940, y: 260 }, data: { inMin: 0, inMax: 1, outMin: 2, outMax: 12 } },
+      { id: 'sn-5', type: 'shader', position: { x: 640, y: -260 }, data: { preset: 'plasma' } },
+      { id: 'sn-6', type: 'image-fx-kaleidoscope', position: { x: 1240, y: -260 }, data: { u_segments: 2 } },
+      { id: 'sn-7', type: 'text-overlay', position: { x: 1540, y: -260 }, data: { position: 'bottom', size: 32, box: true } },
+      { id: 'sn-8', type: 'main-output', position: { x: 1840, y: -260 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'eeg', target: 'sn-2', targetHandle: 'eeg' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'probB', target: 'sn-3', targetHandle: 'value' },
+      { id: 'se-3', source: 'sn-3', sourceHandle: 'result', target: 'sn-4', targetHandle: 'value' },
+      { id: 'se-4', source: 'sn-4', sourceHandle: 'result', target: 'sn-6', targetHandle: 'u_segments' },
+      { id: 'se-5', source: 'sn-5', sourceHandle: 'texture', target: 'sn-6', targetHandle: 'source' },
+      { id: 'se-6', source: 'sn-6', sourceHandle: 'texture', target: 'sn-7', targetHandle: 'source' },
+      { id: 'se-7', source: 'sn-2', sourceHandle: 'state', target: 'sn-7', targetHandle: 'text' },
+      { id: 'se-8', source: 'sn-7', sourceHandle: 'texture', target: 'sn-8', targetHandle: 'texture' },
+    ],
+  },
+  {
     id: 'dmx-breathing-light',
     name: 'Breathing light (DMX)',
     description: 'A DMX light that breathes in warm orange: an LFO moves the dimmer of a fixture, and DMX Out sends it through a USB DMX interface',
@@ -1868,9 +1907,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play at the top.',
-      "Click the Trigger's button: the kalimba plays.",
-      'Pick another Preset on the Bellows Instrument and click again.',
+      { text: 'Press Play at the top.', check: { play: true } },
+      { text: "Click the Trigger's button: the kalimba plays.", check: { changed: ['sn-1.value'] } },
+      { text: 'Pick another Preset on the Bellows Instrument and click again.', check: { changed: ['sn-2.preset'] } },
     ],
     relatedNodes: ['trigger', 'bellows-instrument', 'audio-output'],
     nodes: [
@@ -1890,9 +1929,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play.',
-      'Click the on-screen keys, or play the letter keys of your computer keyboard.',
-      'Pick another Preset on the Bellows Instrument.',
+      { text: 'Press Play.', check: { play: true } },
+      { text: 'Click the on-screen keys, or play the letter keys of your computer keyboard.', check: { changed: ['sn-1.gate'] } },
+      { text: 'Pick another Preset on the Bellows Instrument.', check: { changed: ['sn-2.preset'] } },
     ],
     relatedNodes: ['keyboard', 'bellows-instrument', 'bellows-reverb', 'audio-output'],
     nodes: [
@@ -1916,9 +1955,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play.',
-      'Type a sentence into the Textbox.',
-      "Click the Trigger's button to hear it; try the Speed and Pitch on Bellows Speak.",
+      { text: 'Press Play.', check: { play: true } },
+      { text: 'Type a sentence into the Textbox.', check: { changed: ['sn-1.text'] } },
+      { text: "Click the Trigger's button to hear it; try the Speed and Pitch on Bellows Speak.", check: { changed: ['sn-2.value'] } },
     ],
     relatedNodes: ['textbox', 'trigger', 'bellows-speak', 'audio-output'],
     nodes: [
@@ -1940,7 +1979,7 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play, and allow the microphone when your browser asks.',
+      { text: 'Press Play, and allow the microphone when your browser asks.', check: { play: true } },
       'Talk, sing or clap: the Equalizer shows the spectrum, the Oscilloscope the wave.',
     ],
     requires: ['microphone'],
@@ -1962,9 +2001,9 @@ export const flowSnippets: FlowSnippet[] = [
     category: 'audio',
     persona: 'Start here',
     steps: [
-      'Press Play: the melody starts by itself.',
-      "Change the Melody Walk's Scale or Root.",
-      "Speed it up or slow it down with the Metronome's BPM.",
+      { text: 'Press Play: the melody starts by itself.', check: { play: true } },
+      { text: "Change the Melody Walk's Scale or Root.", check: { changed: ['sn-2.scaleName', 'sn-2.root'] } },
+      { text: "Speed it up or slow it down with the Metronome's BPM.", check: { changed: ['sn-1.bpm'] } },
     ],
     relatedNodes: ['metronome', 'melody-walk', 'bellows-instrument', 'bellows-delay', 'audio-output'],
     nodes: [

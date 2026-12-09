@@ -249,6 +249,22 @@ describe('Depth to 3D', () => {
     for (const s of spies) expect(s).toHaveBeenCalledTimes(1)
   })
 
+  it('Scatter moves the points on the GPU without rebuilding them; a wire overrides it', async () => {
+    const d = disc()
+    await frame({ depth: d })
+    const g = state().points.geometry
+    const u = state().points.material.uniforms
+    expect(u.uScatter.value).toBe(0)
+    await frame({ depth: d }, { scatter: 0.5 })
+    expect(u.uScatter.value).toBe(0.5)
+    await frame({ depth: d, scatter: 1.4 }, { scatter: 0.5 }) // the bass, wired
+    expect(u.uScatter.value).toBe(1.4)
+    await frame({ depth: d, scatter: -3 })
+    expect(u.uScatter.value).toBe(0)
+    expect(state().points.geometry).toBe(g)
+    expect(state().points.material.vertexShader).toContain('uScatter')
+  })
+
   it('paints with the Color picture when there is one', async () => {
     const canvas = document.createElement('canvas')
     await frame({ depth: disc(), color: canvas })

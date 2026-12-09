@@ -53,6 +53,15 @@ describe('NodeView (Tier A interpreter)', () => {
     expect(w.emitted('update')?.at(-1)).toEqual(['amount', 4])
   })
 
+  it("a connection widget lists its control's protocol (an AI Endpoint, not WebSocket)", () => {
+    const d = def({ rows: [{ widgets: [{ type: 'connection', bind: 'endpoint', label: 'Endpoint' }] }] })
+    d.controls.push({ id: 'endpoint', type: 'connection', label: 'Endpoint', default: '', props: { protocol: 'ai-endpoint' } })
+    const w = mount(NodeView, { props: { nodeId: 'n1', definition: d, values: { endpoint: 'c1' }, surface: 'node' }, global: { stubs: { ConnectionSelect: true } } })
+    const sel = w.findComponent({ name: 'ConnectionSelect' })
+    expect(sel.props('protocol')).toBe('ai-endpoint')
+    expect(sel.props('modelValue')).toBe('c1')
+  })
+
   it('edits a code control in a monospace text box, committing when it loses focus', async () => {
     const d = def({ rows: [{ widgets: [{ type: 'code', bind: 'src' }] }] })
     d.controls.push({ id: 'src', type: 'code', label: 'Kernel', default: '' })

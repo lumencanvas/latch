@@ -2,7 +2,7 @@
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { Circle, Maximize, Presentation, RotateCcw, Square, Sun } from '@lucide/vue'
+import { Circle, ExternalLink, Maximize, Presentation, RotateCcw, Square, Sun } from '@lucide/vue'
 import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
@@ -11,6 +11,7 @@ import { drawOutputSurface, peekOutputSurface, subscribeOutputSurface } from '@/
 import { getScreenAwakeState, onScreenAwakeChange, type ScreenAwakeState } from '@/services/output/wakeLock'
 import { getPlatformCapabilities } from '@/utils/platform'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
+import { closeOutputWindow, isOutputWindowOpen, onOutputWindowsChange, openOutputWindow } from '@/services/output/windows'
 import { useUIStore } from '@/stores/ui'
 import { useRouter } from 'vue-router'
 import { isRecordingOutput, onOutputRecordingChange, outputRecordingStartedAt, startOutputRecording, stopOutputRecording } from '@/services/capture/outputRecording'
@@ -71,6 +72,17 @@ const uiStore = useUIStore()
 const router = useRouter()
 function goFullscreen(): void {
   showOutputFullscreen(props.id)
+}
+// Pop out: the output in its own window, to drag onto a projector or a second screen. It keeps
+// drawing while the editor is covered, and closes with the node.
+const poppedOut = ref(isOutputWindowOpen(props.id))
+const popoutBlocked = ref(false)
+const stopWindowWatch = onOutputWindowsChange(() => { poppedOut.value = isOutputWindowOpen(props.id) })
+onUnmounted(stopWindowWatch)
+function togglePopout(): void {
+  if (isOutputWindowOpen(props.id)) closeOutputWindow(props.id)
+  else popoutBlocked.value = openOutputWindow(props.id) === 'blocked'
+  poppedOut.value = isOutputWindowOpen(props.id)
 }
 function startPerform(): void {
   uiStore.startPerform(props.id)
@@ -338,6 +350,17 @@ function getTypeColor(type: string): string {
       <button
         type="button"
         class="footer-btn nodrag"
+        :class="{ active: poppedOut }"
+        :aria-pressed="poppedOut"
+        aria-label="Pop the output out into its own window"
+        :title="popoutBlocked ? 'The browser blocked the window: allow pop-ups for this site, then try again' : poppedOut ? 'Close the output window' : 'Pop out: the output in its own window, for a projector or a second screen'"
+        @click.stop="togglePopout"
+      >
+        <ExternalLink :size="12" />
+      </button>
+      <button
+        type="button"
+        class="footer-btn nodrag"
         aria-label="Perform: the output beside the Control Panel, fullscreen"
         title="Perform: the output beside the Control Panel, fullscreen (Esc to return)"
         @click.stop="startPerform"
@@ -512,6 +535,11 @@ function getTypeColor(type: string): string {
 
 .footer-btn:hover {
   color: var(--color-neutral-300);
+}
+
+.footer-btn.active {
+  color: var(--color-primary-300);
+  border-color: var(--color-neutral-600);
 }
 
 .footer-btn:focus-visible {

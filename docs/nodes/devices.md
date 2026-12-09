@@ -236,6 +236,7 @@ None.
 | `clench` | `trigger` | Jaw Clench |
 | `contact` | `data` | Contact |
 | `battery` | `number` | Battery |
+| `eeg` | `data` | EEG (all samples): Every sample since the last frame from all four electrodes, 256 a second: wire it into EEG Classify. |
 
 ### Controls
 

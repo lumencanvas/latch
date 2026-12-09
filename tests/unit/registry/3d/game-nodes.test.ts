@@ -4,6 +4,7 @@ import { layoutPositions, readPositions, blendHue } from '@/registry/3d/instance
 import pointStream from '@/registry/3d/point-stream-3d/node'
 import { nearestContact } from '@/registry/3d/collide-3d/node'
 import keyInput, { __keys } from '@/registry/inputs/key-input/node'
+import counterNode from '@/registry/code/counter/node'
 import { fillText } from '@/registry/visual/text-overlay/node'
 import { spectrumBands } from '@/registry/audio/audio-analyzer/node'
 import { THREE } from '@/services/visual/ThreeRenderer'
@@ -92,6 +93,25 @@ describe('key-input', () => {
     expect(o.get('space')).toBe(false)
     __keys.blur()
     expect(run(keyInput, {}, {}, 'k1').get('y')).toBe(0)
+  })
+
+  it('Number Key gives a digit on the frame it is pressed, so a Counter jumps on every press', () => {
+    run(keyInput, {}, {}, 'k2')
+    __keys.down('3'); __keys.up('3')
+    expect(run(keyInput, {}, {}, 'k2').get('number')).toBe(3)
+    expect(run(keyInput, {}, {}, 'k2').has('number')).toBe(false) // nothing between presses
+    __keys.down('x'); __keys.up('x')
+    expect(run(keyInput, {}, {}, 'k2').has('number')).toBe(false)
+    __keys.down('3'); __keys.down('1'); __keys.up('3'); __keys.up('1')
+    expect(run(keyInput, {}, {}, 'k2').get('number')).toBe(1) // the last one pressed
+
+    // Into a Counter's Set Value: the same key pressed again still jumps after Increment moved on.
+    const counter = (set: unknown, increment = false) =>
+      run(counterNode, { set, increment }, { min: 1, max: 4, wrap: true }, 'c1').get('count')
+    expect(counter(3)).toBe(3)
+    expect(counter(undefined, true)).toBe(4)
+    expect(counter(undefined)).toBe(4)
+    expect(counter(3)).toBe(3)
   })
 })
 

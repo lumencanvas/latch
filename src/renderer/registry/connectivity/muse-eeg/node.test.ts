@@ -11,6 +11,8 @@ interface FakeMuse {
   snapshot: MuseSnapshot
   blinks: number
   clenches: number
+  samples: Float32Array[]
+  takes: number
   disposed: boolean
 }
 const h = vi.hoisted(() => ({ muses: [] as FakeMuse[] }))
@@ -22,6 +24,8 @@ vi.mock('@/services/connections/adapters/MuseAdapter', () => ({
     snapshot = null as unknown as MuseSnapshot
     blinks = 0
     clenches = 0
+    samples: Float32Array[] = [new Float32Array(0), new Float32Array(0), new Float32Array(0), new Float32Array(0)]
+    takes = 0
     disposed = false
     thresholds: [number, number]
     constructor(
@@ -56,6 +60,12 @@ vi.mock('@/services/connections/adapters/MuseAdapter', () => ({
     }
     takeClench() {
       return this.clenches > 0 && this.clenches-- > 0
+    }
+    takeSamples() {
+      this.takes++
+      const out = this.samples
+      this.samples = out.map(() => new Float32Array(0))
+      return out
     }
     dispose() {
       this.disposed = true
@@ -168,6 +178,24 @@ describe('muse-eeg (Muse EEG)', () => {
       false,
     ])
     expect((await frame()).get('blink')).toBe(false)
+  })
+
+  it('EEG carries every sample since the last frame, as a block a classifier can read', async () => {
+    const m = await connected()
+    m.samples = [0, 1, 2, 3].map((c) => Float32Array.from([c, c + 10, c + 20]))
+    const block = (await frame()).get('eeg') as { kind: string; fs: number; channels: string[]; data: Float32Array[] }
+    expect([block.kind, block.fs, block.channels]).toEqual(['eeg', 256, ['TP9', 'AF7', 'AF8', 'TP10']])
+    expect(block.data.map((d) => Array.from(d))).toEqual([[0, 10, 20], [1, 11, 21], [2, 12, 22], [3, 13, 23]])
+    expect(((await frame()).get('eeg') as { data: Float32Array[] }).data[0].length).toBe(0) // taken
+  })
+
+  it('not connected, EEG is null and samples from a dropped link are thrown away', async () => {
+    const m = await connected()
+    m.status = 'disconnected'
+    m.samples = [Float32Array.from([1]), Float32Array.from([1]), Float32Array.from([1]), Float32Array.from([1])]
+    const out = await frame()
+    expect(out.get('eeg')).toBeNull()
+    expect(m.samples[0].length).toBe(0)
   })
 
   it('Relative bands are shares of the total, per electrode too', async () => {

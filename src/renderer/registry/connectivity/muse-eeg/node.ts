@@ -4,7 +4,8 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { defineLifecycle } from '@/engine/nodeState'
 import { MuseAdapter, type MuseSnapshot } from '@/services/connections/adapters/MuseAdapter'
-import { MUSE_CHANNELS, MUSE_BANDS, relativeBandPowers, type MuseBand } from '@/services/ble/muse/museSignal'
+import { MUSE_CHANNELS, MUSE_BANDS, MUSE_FS, relativeBandPowers, type MuseBand } from '@/services/ble/muse/museSignal'
+import type { EegBlock } from '@/services/eeg/eegBlock'
 import MuseHeadMap from './MuseHeadMap.vue'
 
 // ── Co-located per-node state + lifecycle (leak-prone: owns a live GATT adapter) ──
@@ -61,6 +62,7 @@ const definition: NodeDefinition = {
     { id: 'clench', type: 'trigger', label: 'Jaw Clench' },
     { id: 'contact', type: 'data', label: 'Contact' },
     { id: 'battery', type: 'number', label: 'Battery' },
+    { id: 'eeg', type: 'data', label: 'EEG (all samples)', description: 'Every sample since the last frame from all four electrodes, 256 a second: wire it into EEG Classify.' },
   ],
   controls: [
     {
@@ -128,7 +130,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const bandMode = (ctx.controls.get('bandMode') as string) ?? 'absolute'
 
   const outputs = new Map<string, unknown>()
-  const emit = (snapshot: MuseSnapshot, status: string, error: string | null, blink = false, clench = false) => {
+  const emit = (snapshot: MuseSnapshot, status: string, error: string | null, blink = false, clench = false, eeg: EegBlock | null = null) => {
     const rel = bandMode === 'relative'
     const bands = rel ? relativeBandPowers(snapshot.bands) : snapshot.bands
     // Keep per-channel bands consistent with the aggregate under the selected mode.
@@ -143,6 +145,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     outputs.set('clench', clench)
     outputs.set('contact', snapshot.contact)
     outputs.set('battery', snapshot.battery)
+    outputs.set('eeg', eeg)
     // Internal: the head-map NodeView reads the full snapshot + status each frame.
     outputs.set('_snapshot', { ...snapshot, bands, perChannel })
     outputs.set('_status', status)
@@ -207,13 +210,15 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     // Drain any pulse set on the final connected frame so it isn't replayed after a reconnect.
     adapter.takeBlink()
     adapter.takeClench()
+    adapter.takeSamples()
     return emit(IDLE_SNAPSHOT, adapter.status, state.error)
   }
 
   // Connected: an earlier failure is over. It used to stay, and show again after a later drop.
   state.error = null
   const snapshot = adapter.getSnapshot()
-  return emit(snapshot, 'connected', null, adapter.takeBlink(), adapter.takeClench())
+  const eeg: EegBlock = { kind: 'eeg', fs: MUSE_FS, channels: [...MUSE_CHANNELS], data: adapter.takeSamples() }
+  return emit(snapshot, 'connected', null, adapter.takeBlink(), adapter.takeClench(), eeg)
 }
 
 export default defineNode({ definition, executor })

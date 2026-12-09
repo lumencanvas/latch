@@ -6,6 +6,153 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-08 (late): 1.19.0 (experience pass, Depth Show, review fixes)
+
+Branch `release-1.19.0` (from `deferred-standalone`). The machine crashed mid-session; the old
+worktree under /private/tmp was lost with its uncommitted work, which was redone from the session
+record. Worktrees now live in `../latch-worktrees/` (outside temp). Gates: typecheck and eslint
+clean, 557 files / 5,644 tests green, `vite build` clean.
+- **Experience pass:** palette search order (be3e0399), Endpoint picker and readout wrap/tail
+  (af9dff4d), agent framing without zooming in (b4bc72b5), Done buttons on steps without a check
+  and Muse snippet steps (37a3e388).
+- **Cold review fixes:** EEG model saved via `_controlUpdates` (subflows), class-balanced CV folds,
+  `MAX_WINDOWS` 400 so Train stays fast, `EegAligner` resyncs on a counter jump (9ec581b9); step
+  checks: existing wires join the baseline, Play counts only in the card's flow; frame() clamped to
+  `MIN_ZOOM` and skips a collapsed pane; Agent Says tail 110 (102c8cc8).
+- **Depth Show** example (48bf165c, f3b278f4) with Key Input `number`, Counter `multiple` trigger
+  inputs and Depth to 3D `scatter` (08dff621). One cloud serves looks 1 and 3 (camera colour vs
+  neon, scatter by look). Performance: the first draft (two clouds, GPU Particles, 1280×720, bloom
+  threshold 0.1) ran 6–7 fps in a production build; this one runs 27–36 fps on the M1 with the
+  editor showing. GPU Particles on top of it cost ~16 ms a frame, so it is not in the example.
+  Checked each look in Chrome with a drawn scene and a fake bass (no camera/mic prompts answered).
+- **Late asks (cc5f959b, acd515d1):** Thermal Printer and the Phomemo T02: 255-row `GS v 0` bands
+  (both T02 drivers), `1f 11 02 04` after `ESC @` on FF02 only, subscribe FF03/FF01, `Mr.in`
+  name prefix (mzramna/phomemo-t02-linux matches it). **Needs the maintainer's T02 to confirm.**
+  virgilvox/sigil-pi's Platen also speaks the "cat printer" protocol (0x51 0x78 on AE30/AF30,
+  GB01/MX/YHK names) and declares more transport services (18F0/2AF1, ISSC, FFE0, FFF0, FEE7):
+  LATCH speaks neither yet, a good next step if the T02 turns out to be a cat-family clone. The
+  printer no longer reads a still texture back every 100 ms (key: object, `texture.version`,
+  text, sizes; video/render-target/canvas stay live). Main Output got a popout button
+  (`openOutputWindow` with its node id; it already fed an output surface).
+- **Open:** EEG Classify still needs a real Muse; Heightfield has no background cut, so the
+  Wireframe look keeps the back wall as a flat sheet; the Rust rework deep dive is next.
+
+---
+
+## 2026-12-08 (evening): the deferred stand-alone items, and the Rust rework plan (local `deferred-standalone`)
+
+Worktree branch `deferred-standalone`, on top of local `post-1.18.0`; nothing pushed. Gates at the
+end: typecheck clean, eslint clean, 557 test files / 5,627 tests green, `vite build` clean.
+- **DOMPurify override** (`"dompurify": "3.5.1"`) and the **stale ROADMAP rows**.
+- **Tutorial checks (66021efc):** snippet steps can carry a check (`play`, `changed: [keys]`,
+  `wire`); `SnippetSteps.vue` ticks a step when its check passes. Nine "Start here" snippets have
+  checks; a new `muse-brain-states` snippet.
+- **EEG Classify, 7.10 (46efa60e):**
+  - Muse EEG gains an `eeg` output (an aligned `EegBlock`; `services/eeg/eegBlock.ts`).
+  - The new `ai/eeg-classify` node records labelled takes, trains a Riemannian classifier
+    (`@hackbuild/biosignal` 0.1.2, wasm), cross-validates, saves the model in node data and
+    predicts live.
+  - Verified in Chrome with a synthetic stream (100% held-out accuracy, survives a reload).
+  - **Needs a real Muse.**
+- **Agent node, 7.8 (0ef75886, d6504c04):** `ai/agent` runs `@hackbuild/agent` 0.1.6 toward a
+  written goal, on Chrome's built-in model or an AI Endpoint.
+  - Its tools (`services/agent/nodeAgentTools.ts`) wrap 12 LATCH agent tools through the same
+    registry: look, inspect, read, find, learn, check; add, wire, unwire, set, remove, undo.
+  - It works with the tab's agent access off. The registry takes the node's own mode and its
+    per-run grants (`transport: 'node'`, `owner`).
+  - It counts as a code node for trust (`CODE_NODE_TYPES.agent`, code key `goal`).
+  - The consent prompt's "for the rest" answer now covers only the same asker. Before, it
+    could answer another agent's queued request.
+  - Checked live on :5195 against a local scripted OpenAI-style stand-in: a look, then an add
+    that asked first, happened on Allow once, glowed and undid in one step.
+  - **The cold review** (one subagent, given only the code) found three issues, all fixed in
+    d6504c04:
+    - a wired goal now needs a yes, with its text shown, before every run;
+    - any agent edit switches an Agent node off;
+    - a wired Run waits 10 s after the last run.
+  - README count 408.
+- **Syphon spike (c32e072b, `plans/SYPHON_SPIKE_2026-12-08.md`):**
+  - `node-syphon` 1.6.0 is N-API and universal, so no rebuild is needed for Electron 43, which
+    has `sharedTexture`.
+  - Its postinstall `curl`s an unpinned "latest" framework zip. Build the framework from
+    pinned source instead.
+  - First slice: a desktop Syphon Out over IPC pixels.
+  - No live test (no unvetted binary was fetched).
+- **Rust rework plan (`plans/RUST_REWORK_PLAN_2026-12.md`):** grounded in three checks run
+  today.
+  - Five pure nodes were ported to Rust against vectors from the TypeScript executors: 1,909
+    outputs; all exact except 14 `sin` outputs within 2 ulp. The spike crate is in the session
+    scratchpad, not the repo.
+  - three.c has no runtime GLSL but takes embedder textures, so shader nodes need a raw pass
+    beside it. On a Mac it runs through Dawn, since there's no EGL.
+  - The executor contract is small enough to mirror.
+  - The plan covers: a crate layout; a vectors-first parity harness (N0); phases N0–N8 with
+    exit tests (N0–N3 about 9–12 weeks); risks; and six decisions that are his.
+
+**Open, for him:**
+- the plan's §8 decisions (start N0 now? audio route A or B? three.c as a dependency? where is
+  the Rust bellows?);
+- an EEG check with a real Muse;
+- an OK to fetch or build Syphon.framework for a live Syphon test.
+
+---
+
+## 2026-12-08: runtime targets, the deferred work, and a native track (local `post-1.18.0`)
+
+Planning only; no app code changed. On his questions about running flows outside the editor
+(Node-RED-style services, APIs, serverless, a generated front end, hardware adapters,
+user- and platform-defined targets, server-side canvas), and then about a native version.
+- **947f1348 `plans/RUNTIME_TARGETS_2026-12.md`.** Covers:
+  - capabilities per node;
+  - the engine extracted from Pinia;
+  - host services and adapters, including remote devices;
+  - YAML target manifests;
+  - the planner and a front end generated from the Control Panel;
+  - the CLASP control tree;
+  - frame and event clocks;
+  - server canvas through headless Chrome;
+  - security.
+
+  Phases R0–R8. It ends with four decisions for him in §12.
+- **947f1348 `plans/DEFERRED_WORK_2026-12.md`:** one plan per deferred item.
+  - 8.5, several flows at once, shared-runtime multiplayer, 8.6, the `pure` flags and the npm
+    editor fold into the runtime phases.
+  - EEG Classify: Muse 2/S today; OpenBCI and LSL possible; uses `@hackbuild/biosignal`.
+  - The Agent node, tutorial checks and a Syphon spike stand alone.
+- **`plans/RUNTIME_NATIVE_RUST_2026-12.md`:** his "what if three.c, a Rust bellows and Rust for
+  the rest" question.
+  - Verified facts on three.c: r187 API in C99, native and wasm, pixel parity, no run-time TSL.
+  - **No Rust bellows found:** only the C++ core and its wasm build.
+  - LATCH's dependency counts: Tone.js 47 files, bellows 36, 2D canvas 51.
+  - A layout; costs (a full rewrite is ~9–15 months).
+  - The recommended hybrid: Rust as a target, nodes ported one by one with parity tests.
+  - Five small spikes.
+- **Kickoff for a fresh session to explore it:** `handoff/KICKOFF_RUNTIME_2026-12-08.md`.
+
+**His to answer:**
+- the §12 decisions in the targets plan;
+- where the Rust bellows is;
+- whether moving off Tone.js is on the table;
+- whether R1 stays a TypeScript extraction.
+
+**Still open from before:**
+- the hardware checks;
+- the DOMPurify override (high-severity advisory through monaco; 3.5.1 fixes it) and the stale
+  ROADMAP rows, both offered and unanswered.
+
+---
+
+## 2026-12-07, night: 1.18.0 released
+
+- PR #28 squash-merged as **672b994b**, tag **v1.18.0**: 9 release assets, latch.design lists
+  406 nodes.
+- GitHub Actions had a major outage: CI didn't start until about an hour after the PR opened
+  (closing and reopening the PR queued a second run, which cancelled the first). Nothing failed.
+- **Left:** the hardware checks (headset, Stream Deck, CONDUYT/BLE); everything else on the
+  roadmap is done or decided.
+
+---
+
 ## 2026-12-07, evening: the open decisions, made (local `post-1.17.0`)
 
 On "whatever you think is best. make the decisions". Decisions 53–55 in `ROADMAP_2026-12.md` §6.

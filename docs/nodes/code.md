@@ -22,6 +22,7 @@ Maintains a count that responds to increment, decrement, and reset triggers (ris
 - Enable wrap mode and use normalized output to drive cyclic animations.
 - Wire atMin and atMax to toggle or gate nodes to build conditional logic around boundaries.
 - Wire a value into Step and a trigger into Increment to add up amounts (an accumulator); widen Min and Max to fit.
+- Increment, Decrement and Reset take several wires: a key, a button and a beat can all step the same count.
 
 **Works well with:** [Trigger](./inputs.md#trigger), [Gate](./logic.md#gate), [Switch](./logic.md#switch), [Interval](./timing.md#interval)
 
@@ -37,9 +38,9 @@ Maintains a count that responds to increment, decrement, and reset triggers (ris
 
 | Port | Type | Description |
 |------|------|-------------|
-| `increment` | `trigger` | Increment |
-| `decrement` | `trigger` | Decrement |
-| `reset` | `trigger` | Reset |
+| `increment` | `trigger` | Increment: Takes several wires: any of them steps it (accepts several wires) |
+| `decrement` | `trigger` | Decrement: Takes several wires: any of them steps it (accepts several wires) |
+| `reset` | `trigger` | Reset: Takes several wires: any of them resets it (accepts several wires) |
 | `set` | `number` | Set Value |
 | `step` | `number` | Step: Overrides the Step control: wire a changing value to add it on each Increment (an accumulator) |
 

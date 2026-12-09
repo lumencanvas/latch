@@ -41,6 +41,7 @@ describe('recognizeByName', () => {
   it('recognizes an ESC/POS printer by a known name prefix', () => {
     expect(recognizeByName('M02 Pro')?.id).toBe('escpos-printer')
     expect(recognizeByName('Phomemo T02')?.id).toBe('escpos-printer')
+    expect(recognizeByName('Mr.in_T02')?.id).toBe('escpos-printer') // a T02's own name
   })
 
   it('returns null for an unknown or missing name (never throws)', () => {

@@ -295,10 +295,13 @@ export const useNodesStore = defineStore('nodes', {
 
       // Filter by search with fuzzy matching
       if (this.searchQuery.trim()) {
+        // A match in the name counts most, then a tag, then the description: searching "muse" puts
+        // Muse EEG above a node that only mentions the Muse.
         const searchResults = fuzzySearch(
           results,
           this.searchQuery,
-          (d) => [d.name, d.description, ...(d.tags ?? [])]
+          (d) => [d.name, d.description, ...(d.tags ?? [])],
+          (i) => (i === 0 ? 1.5 : i === 1 ? 1 : 1.2),
         )
         results = searchResults.map(r => r.item)
       }
