@@ -324,13 +324,27 @@ onMounted(async () => {
       const rect = pane?.getBoundingClientRect()
       return project(rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 400, y: 300 })
     },
+    // Keep an agent's change in view without zooming in on it: nothing moves when it is already on
+    // screen; otherwise the view pans to it, zooming out only as far as it takes to fit. (Fitting the
+    // bounds of one small new node used to zoom to 400%, out of sight of the rest of the flow.)
     frame: (ids) => {
-      const nodes = flowsStore.activeFlow?.nodes.filter((n) => !ids?.length || ids.includes(n.id)) ?? []
-      if (nodes.length === 0) return
-      const xs = nodes.map((n) => n.position.x)
-      const ys = nodes.map((n) => n.position.y)
-      const rect = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs) + PLACE_NODE.width, height: Math.max(...ys) - Math.min(...ys) + PLACE_NODE.height }
-      setTimeout(() => { vueFlow.fitBounds(rect, { padding: 0.15, duration: 200 }) }, 80)
+      setTimeout(() => {
+        const nodes = flowsStore.activeFlow?.nodes.filter((n) => !ids?.length || ids.includes(n.id)) ?? []
+        const pane = (document.querySelector('.vue-flow__pane') as HTMLElement | null)?.getBoundingClientRect()
+        if (nodes.length === 0 || !pane) return
+        const size = (id: string) => vueFlow.findNode(id)?.dimensions ?? PLACE_NODE
+        const x0 = Math.min(...nodes.map((n) => n.position.x))
+        const y0 = Math.min(...nodes.map((n) => n.position.y))
+        const x1 = Math.max(...nodes.map((n) => n.position.x + size(n.id).width))
+        const y1 = Math.max(...nodes.map((n) => n.position.y + size(n.id).height))
+        const { x, y, zoom } = vueFlow.viewport.value
+        const margin = 24
+        const onScreen = x0 * zoom + x >= margin && y0 * zoom + y >= margin &&
+          x1 * zoom + x <= pane.width - margin && y1 * zoom + y <= pane.height - margin
+        if (onScreen) return
+        const fit = Math.min((pane.width - 2 * margin) / (x1 - x0), (pane.height - 2 * margin) / (y1 - y0))
+        void vueFlow.setCenter((x0 + x1) / 2, (y0 + y1) / 2, { zoom: Math.min(zoom, fit), duration: 200 })
+      }, 80)
     },
   })
 

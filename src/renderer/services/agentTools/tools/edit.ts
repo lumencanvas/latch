@@ -107,7 +107,7 @@ export const editTools: AgentTool<never>[] = [
       const def = getDefOrThrow(input.type)
       requireAvailable(def)
       const report = strictControls(def, {}, input.controls, input.type)
-      const position = input.position ?? freeSpotRightOf(flow.nodes, center(ctx))
+      const position = input.position ?? freeSpotRightOf(flow.nodes, center(ctx), ctx.env.dimensions)
       const node = useFlowHistory().withHistory(`Agent: Add ${def.name}`, () =>
         useFlowsStore().addNode(def.id, position, createNodeData(def, { ...(input.label ? { label: input.label } : {}), ...report.applied })))
       if (!node) throw new ToolError('Could not add the node.')
@@ -184,7 +184,7 @@ export const editTools: AgentTool<never>[] = [
         seen.add(key)
       }
       // 3. Apply as one undo step.
-      const base = freeSpotRightOf(flow.nodes, center(ctx))
+      const base = freeSpotRightOf(flow.nodes, center(ctx), ctx.env.dimensions)
       const idMap = new Map<string, string>()
       const created = useFlowHistory().withHistory(`Agent: Build ${input.nodes.length} node${input.nodes.length === 1 ? '' : 's'}`, () => {
         const { nodeIds } = flows.insertSubgraph(

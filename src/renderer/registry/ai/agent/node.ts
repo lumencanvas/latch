@@ -102,7 +102,7 @@ const definition: NodeDefinition = {
     { id: 'status', type: 'string', label: 'Status' },
   ],
   controls: [
-    { id: 'goal', type: 'text', label: 'Goal', default: 'Look at this flow and tell me what it does.', props: { multiline: true, rows: 3 } },
+    { id: 'goal', type: 'text', label: 'Goal', default: 'Look at this flow and tell me what it does.', props: { multiline: true, wrap: true, rows: 3 } },
     {
       id: 'may', type: 'select', label: 'Allowed To', default: 'read',
       props: { options: [{ label: 'Only look', value: 'read' }, { label: 'Change the flow, asking me first', value: 'ask' }] },
@@ -124,7 +124,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'connection', bind: 'endpoint', label: 'Endpoint' }], when: { engine: 'endpoint' } },
       { surfaces: ['panel'], widgets: [{ type: 'number', bind: 'calls', label: 'Most Model Calls' }] },
       { inline: true, widgets: [{ type: 'button', bind: 'run', label: 'Run' }, { type: 'button', bind: 'stop', label: 'Stop' }] },
-      { widgets: [{ type: 'readout', bind: 'say', source: 'output', label: 'Says' }] },
+      { widgets: [{ type: 'readout', bind: 'say', source: 'output', label: 'Says', props: { tail: 160 } }] },
       { widgets: [{ type: 'readout', bind: 'status', source: 'output', label: 'Status' }] },
     ],
   },
