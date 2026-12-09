@@ -14,7 +14,8 @@ export interface PrinterState {
   adapter: EscPosPrinterAdapter | null
   deviceId: string
   transport: PrinterTransport
-  paceMs?: number
+  /** The service Auto tries first, from the protocol chosen by hand. */
+  prefer?: Exclude<PrinterTransport, 'auto'>
   lastConnectAt: number
   /** Last source recompose (ms) — GPU readback is throttled off the 60 fps hot path. */
   lastComposeAt: number

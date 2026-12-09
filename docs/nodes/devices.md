@@ -321,7 +321,8 @@ Prints an image, a live texture (shader/webcam/render), or text to a Bluetooth t
 - Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.
 - Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.
 - The preview IS the print — what you see dithered is exactly what the printer lays down.
-- Status names the printer and how it is talking to it. If nothing prints, try another Printer; if it prints upside down or garbled, say which printer it is.
+- The line under the title names the printer and how LATCH talks to it. If nothing prints, try another Printer; if it prints upside down, turn on Flip 180°; if the bottom breaks into noise, set Pace slower.
+- Darkness sets the heat on cat printers, the density on ESC/POS, YHK and LuckPrinter ones; the MXW01 has no setting LATCH knows of.
 - A printer paired before LATCH knew its service may need pairing again, so the browser lets LATCH use it.
 - Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.
 
@@ -361,8 +362,9 @@ Prints an image, a live texture (shader/webcam/render), or text to a Bluetooth t
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `deviceId` | `ble-pair` | `""` |  | Device ID |
-| `protocol` | `select` | `auto` | `auto`, `escpos`, `phomemo`, `cat`, `yhk`, `luck` | Printer: The language it speaks. Auto goes by its name and service: YHK… is YHK, GB01 and MX are cat printers, FF00 is Phomemo |
+| `protocol` | `select` | `auto` | `auto`, `escpos`, `phomemo`, `cat`, `mxw`, `yhk`, `luck` | Printer: The language it speaks. Auto goes by its name and service: YHK… is YHK, GB01 and MX are cat printers, FF00 is Phomemo |
 | `transport` | `select` | `auto` | `auto`, `cat`, `phomemo`, `fff0`, `x18f0`, `issc`, `nus`, `hm10` | Transport: The Bluetooth service it prints over. Auto takes the first it has |
+| `flip` | `toggle` | `false` |  | Flip 180°: Turn the print over, if it comes out upside down |
 | `darkness` | `slider` | `50` | 1 – 100, step 1 | Darkness: Print heat or density: darker is slower |
 | `pace` | `select` | `28` | `12`, `18`, `28`, `44` | Pace: Time between chunks sent: if the bottom of a print breaks into noise, go slower |
 | `width` | `select` | `384` | `384`, `576` | Width |

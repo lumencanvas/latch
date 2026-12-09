@@ -9182,8 +9182,9 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge). Also l
   - `error` string
 - Controls:
   - `deviceId` (ble-pair; default `""`)
-  - `protocol` (select; default `auto`; one of `auto` (Auto), `escpos` (ESC/POS), `phomemo` (Phomemo (M02, T02)), `cat` (Cat printer (GB, GT, MX, YT)), `yhk` (YHK / WalkPrint), `luck` (LuckPrinter (ORGBRO X3 Pods))): The language it speaks. Auto goes by its name and service: YHK… is YHK, GB01 and MX are cat printers, FF00 is Phomemo
+  - `protocol` (select; default `auto`; one of `auto` (Auto), `escpos` (ESC/POS), `phomemo` (Phomemo (M02, T02)), `cat` (Cat printer (GB01, GT01, MX, YT)), `mxw` (Cat printer, MXW01), `yhk` (YHK / WalkPrint), `luck` (LuckPrinter (Lujiang rebrands))): The language it speaks. Auto goes by its name and service: YHK… is YHK, GB01 and MX are cat printers, FF00 is Phomemo
   - `transport` (select; default `auto`; one of `auto` (Auto), `cat` (Cat (AE30)), `phomemo` (Phomemo (FF00)), `fff0` (ESC/POS (FFF0)), `x18f0` (ESC/POS (18F0)), `issc` (BLE serial (ISSC)), `nus` (Nordic UART), `hm10` (BLE serial (HM-10))): The Bluetooth service it prints over. Auto takes the first it has
+  - `flip` (toggle; default `false`): Turn the print over, if it comes out upside down
   - `darkness` (slider; default `50`; 1 to 100): Print heat or density: darker is slower
   - `pace` (select; default `28`; one of `12` (Fast), `18` (Normal), `28` (Reliable), `44` (Slowest)): Time between chunks sent: if the bottom of a print breaks into noise, go slower
   - `width` (select; default `384`; one of `384` (384 px (58 mm)), `576` (576 px (80 mm)))
@@ -9195,7 +9196,8 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge). Also l
   - Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.
   - Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.
   - The preview IS the print — what you see dithered is exactly what the printer lays down.
-  - Status names the printer and how it is talking to it. If nothing prints, try another Printer; if it prints upside down or garbled, say which printer it is.
+  - The line under the title names the printer and how LATCH talks to it. If nothing prints, try another Printer; if it prints upside down, turn on Flip 180°; if the bottom breaks into noise, set Pace slower.
+  - Darkness sets the heat on cat printers, the density on ESC/POS, YHK and LuckPrinter ones; the MXW01 has no setting LATCH knows of.
   - A printer paired before LATCH knew its service may need pairing again, so the browser lets LATCH use it.
   - Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.
 

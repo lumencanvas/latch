@@ -96,3 +96,15 @@ export function coerceControlValue(c: ControlDefinition, raw: unknown): CoerceRe
       return typeof raw === 'string' && raw.length <= MAX_TEXT ? { ok: true, value: raw } : { ok: false, error: `expected a string of at most ${MAX_TEXT} characters` }
   }
 }
+
+/**
+ * A slider's value with as many decimals as its step needs: a step of 1 shows "50", 0.1 "0.5",
+ * the default 0.01 "0.50". (Every slider used to show two, so Darkness read "50.00".)
+ */
+export function formatSlider(value: number | null | undefined, step?: number): string {
+  const v = typeof value === 'number' && Number.isFinite(value) ? value : 0
+  const s = typeof step === 'number' && step > 0 ? step : 0.01
+  // The step's own decimals: 0.25 → 2, 0.1 → 1, 1 → 0 (toFixed(10) then trim, so 1e-7 counts too).
+  const frac = s.toFixed(10).replace(/0+$/, '').split('.')[1] ?? ''
+  return v.toFixed(Math.min(6, frac.length))
+}

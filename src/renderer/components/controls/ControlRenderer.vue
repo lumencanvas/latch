@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { guardedStep, snapClamp } from '@/utils/controlValue'
+import { formatSlider, guardedStep, snapClamp } from '@/utils/controlValue'
 import { computed, ref, onUnmounted, nextTick } from 'vue'
 import type { ControlDefinition } from '@/stores/nodes'
 import GradientEditor from '@/components/controls/GradientEditor.vue'
@@ -164,7 +164,7 @@ onUnmounted(() => {
       @input="emit('update', parseFloat(($event.target as HTMLInputElement).value))"
       @mousedown="onControlMousedown"
     >
-    <span class="slider-value">{{ ((modelValue as number) ?? 0).toFixed(2) }}</span>
+    <span class="slider-value">{{ formatSlider(modelValue as number, control.props?.step as number | undefined) }}</span>
   </div>
 
   <!-- Toggle -->

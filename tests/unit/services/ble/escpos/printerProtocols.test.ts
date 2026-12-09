@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildJob, catFlowControl, catPacket, crc8, feedBytes, packRows, protocolFromName } from '@/services/ble/escpos/printerProtocols'
+import { buildJob, catFlowControl, catPacket, crc8, feedJob, mxwPacket, packRows, protocolFromName } from '@/services/ble/escpos/printerProtocols'
 
 /** An RGBA picture: `black(x, y)` paints a pixel black, everything else white. */
 function rgba(w: number, h: number, black: (x: number, y: number) => boolean): Uint8ClampedArray {
@@ -83,10 +83,39 @@ describe('ESC/POS families', () => {
   })
 
   it('feeds paper in each printer’s language', () => {
-    expect(hex(feedBytes('escpos', 4))).toBe('1b 64 04')
-    expect(hex(feedBytes('yhk', 3))).toBe('0a 0a 0a')
-    expect(hex(feedBytes('luck', 2))).toBe('1b 4a 30')
-    expect(hex(feedBytes('cat', 1))).toBe(hex(new Uint8Array([...catPacket(0xbd, [0x19]), ...catPacket(0xa1, [24, 0])])))
+    const one = (p: Parameters<typeof feedJob>[0], n: number) => hex(feedJob(p, n)[0].bytes)
+    expect(one('escpos', 4)).toBe('1b 64 04')
+    expect(one('yhk', 3)).toBe('0a 0a 0a')
+    expect(one('luck', 2)).toBe('1b 4a 30')
+    expect(one('cat', 1)).toBe(hex(new Uint8Array([...catPacket(0xbd, [0x19]), ...catPacket(0xa1, [24, 0])])))
+    // The MXW01 has no feed command: it prints blank rows.
+    const mxw = feedJob('mxw', 1)
+    expect(hex(mxw[0].bytes)).toBe(hex(mxwPacket(0xa9, [24, 0, 0x30, 0])))
+    expect([mxw[1].target, mxw[1].bytes.length, mxw[1].bytes.every((b) => b === 0)]).toEqual(['data', 24 * 48, true])
+  })
+
+  it('Flip turns any printer’s picture over, and undoes YHK’s own turn', () => {
+    const pic = rgba(8, 2, (x, y) => x === 0 && y === 0)
+    const firstRow = (p: 'escpos' | 'yhk', flip: boolean) => {
+      const b = buildJob(p, pic, 8, 2, { mode: 'threshold', flip })[0].bytes
+      const g = indexOf(b, [0x1d, 0x76, 0x30, 0x00])
+      return [b[g + 8], b[g + 9]]
+    }
+    expect(firstRow('escpos', false)).toEqual([0x80, 0x00])
+    expect(firstRow('escpos', true)).toEqual([0x00, 0x01])
+    expect(firstRow('yhk', false)).toEqual([0x00, 0x01])
+    expect(firstRow('yhk', true)).toEqual([0x80, 0x00])
+  })
+})
+
+describe('MXW01 (22 21)', () => {
+  it('asks to print with the row count, sends the rows LSB-first to the data characteristic, then ends', () => {
+    const steps = buildJob('mxw', rgba(16, 3, (x) => x === 0), 16, 3, { mode: 'threshold', feedLines: 0 })
+    expect(hex(steps[0].bytes)).toBe('22 21 a9 00 04 00 03 00 30 00 ' + crc8([3, 0, 0x30, 0]).toString(16).padStart(2, '0') + ' ff')
+    expect(steps[1].target).toBe('data')
+    expect([...steps[1].bytes]).toEqual([1, 0, 1, 0, 1, 0]) // 3 rows of 2 bytes, bit 0 = leftmost
+    expect(hex(steps[2].bytes)).toBe('22 21 ad 00 01 00 00 00 ff')
+    expect(steps[0].waitMs).toBeGreaterThan(0) // the printer answers the request before the data
   })
 })
 
@@ -94,7 +123,8 @@ describe('telling printers apart', () => {
   it('goes by name where the name gives it away', () => {
     expect(protocolFromName('YHK D346')).toBe('yhk')
     expect(protocolFromName('GB01')).toBe('cat')
-    expect(protocolFromName('MXW01')).toBe('cat')
+    expect(protocolFromName('MXW01')).toBe('mxw')
+    expect(protocolFromName('MX10')).toBe('cat')
     expect(protocolFromName('T02')).toBeNull() // its service says (FF00: Phomemo)
     expect(protocolFromName(undefined)).toBeNull()
   })
