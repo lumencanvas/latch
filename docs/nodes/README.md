@@ -469,7 +469,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [BLE Scanner](./devices.md#ble-scanner) | Scan for Bluetooth LE devices and select one to connect |
 | [Muse EEG](./devices.md#muse-eeg) | Muse 2 EEG headband: raw channels, δ/θ/α/β/γ band powers, blink & jaw-clench, focus/calm, contact & battery |
 | [Neosensory Buzz](./devices.md#neosensory-buzz) | Drive a Neosensory Buzz haptic wristband — 4 vibration motors, battery, buttons, LED |
-| [Thermal Printer](./devices.md#thermal-printer) | Print images, textures, or text to a BLE ESC/POS thermal printer, with a live dithered preview |
+| [Thermal Printer](./devices.md#thermal-printer) | Print images, textures, or text to a Bluetooth thermal printer (cat printers, Phomemo, YHK, ORGBRO and ESC/POS), with a live dithered preview |
 
 ### [CLASP](./clasp.md)
 

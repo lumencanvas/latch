@@ -17,7 +17,7 @@ interface FakePrinter {
 }
 const h = vi.hoisted(() => ({
   printers: [] as FakePrinter[],
-  jobs: [] as Array<{ tag: number; width: number; height: number; opts: unknown }>,
+  jobs: [] as Array<{ protocol: string; tag: number; width: number; height: number; opts: unknown }>,
   texts: [] as string[],
   /** Connections held open until released (a printer still connecting). */
   slow: [] as Array<() => void>,
@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   reads: 0,
   /** Textures drawn for printing, and whether drawing one fails (a render target it can't read). */
   renders: 0,
+  feedProtocols: [] as string[],
   renderFails: false,
 }))
 vi.mock('@/services/connections/adapters/EscPosPrinterAdapter', () => ({
@@ -33,6 +34,10 @@ vi.mock('@/services/connections/adapters/EscPosPrinterAdapter', () => ({
     status = 'disconnected'
     ready = false
     isPrinting = false
+    printerProtocol = 'cat'
+    name = 'GB01'
+    transportLabel = 'Cat (AE30)'
+    wantsDensity = false
     connects = 0
     connectError: Error | null = null
     prints: Uint8Array[] = []
@@ -60,18 +65,20 @@ vi.mock('@/services/connections/adapters/EscPosPrinterAdapter', () => ({
     async print(job: Uint8Array) {
       this.prints.push(job)
     }
-    async feed(lines: number) {
+    async feed(lines: number, protocol?: string) {
       this.feeds.push(lines)
+      h.feedProtocols.push(protocol ?? '')
     }
     dispose() {
       this.disposed = true
     }
   },
 }))
-vi.mock('@/services/ble/escpos/escpos', () => ({
-  buildPrintJob: (data: Uint8ClampedArray, width: number, height: number, opts: unknown) => {
-    h.jobs.push({ tag: data[0], width, height, opts })
-    return new Uint8Array([data[0]])
+vi.mock('@/services/ble/escpos/printerProtocols', async (orig) => ({
+  ...(await orig<typeof import('@/services/ble/escpos/printerProtocols')>()),
+  buildJob: (protocol: string, data: Uint8ClampedArray, width: number, height: number, opts: unknown) => {
+    h.jobs.push({ protocol, tag: data[0], width, height, opts })
+    return [{ bytes: new Uint8Array([data[0]]) }]
   },
 }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
@@ -236,8 +243,9 @@ describe('thermal-printer (Thermal Printer)', () => {
       { image: img, print: 1 }
     )
     expect(h.jobs).toEqual([
-      { tag: 5, width: 576, height: 432, opts: { mode: 'atkinson', threshold: 100, feed: 6 } },
+      { protocol: 'cat', tag: 5, width: 576, height: 432, opts: { mode: 'atkinson', threshold: 100, darkness: 50, feedLines: 6, density: false } },
     ])
+    expect(out.get('_printer')).toBe('GB01 · Cat printer (GB, GT, MX, YT) over Cat (AE30)')
     expect([out.get('connected'), out.get('ready')]).toEqual([true, true])
     expect(h.printers[0].prints).toHaveLength(1)
   })

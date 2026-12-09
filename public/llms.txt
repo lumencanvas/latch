@@ -409,7 +409,7 @@ the full reference.
 - `ble-scanner`: Scan for Bluetooth LE devices and select one to connect
 - `muse-eeg`: Muse 2 EEG headband: raw channels, δ/θ/α/β/γ band powers, blink & jaw-clench, focus/calm, contact & battery
 - `neosensory-buzz`: Drive a Neosensory Buzz haptic wristband — 4 vibration motors, battery, buttons, LED
-- `thermal-printer`: Print images, textures, or text to a BLE ESC/POS thermal printer, with a live dithered preview
+- `thermal-printer`: Print images, textures, or text to a Bluetooth thermal printer (cat printers, Phomemo, YHK, ORGBRO and ESC/POS), with a live dithered preview
 
 ### CLASP
 

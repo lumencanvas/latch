@@ -1,42 +1,37 @@
 import { defineDeviceProfile } from '../../defineDeviceProfile'
+import { PRINTER_NAME_PREFIXES, PRINTER_SERVICES } from '../../escpos/printerProtocols'
 
-// ESC/POS BLE thermal printers (Phomemo M02/T02, ORGBRO X3, and BLE-serial
-// printers). Transports vary: Phomemo's own FF00 service (write FF02), or a
-// generic BLE-serial bridge — Nordic UART (NUS 6e400001, write 6e400002), ISSC,
-// HM-10. Printing is ESC/POS `GS v 0` raster, 384 px = 48 bytes/row, MSB-first.
+// BLE thermal printers: cat printers (GB01/GT01/MX/YT, service AE30/AF30, `51 78` protocol),
+// Phomemo M02/T02 (FF00), YHK / WalkPrint, LuckPrinter rebrands (ORGBRO X3 Pods) and ESC/POS
+// BLE-serial printers (FFF0, ISSC, Nordic UART, HM-10, 18F0). The adapter finds the service and
+// the node picks the protocol (see services/ble/escpos/printerProtocols.ts).
 //
-// Recognition note (review correction): NUS is a GENERIC serial service used by
-// many non-printer devices, so we do NOT recognize a printer by NUS alone — that
-// would false-positive. We recognize by the Phomemo-specific FF00 service or a
-// printer name prefix; NUS/ISSC printers are reached via the explicit "thermal
-// printer" scan card (which requests NUS), and NUS is only an optionalService.
+// Recognition note (review correction): NUS, ISSC and FFE0 are GENERIC serial services used by
+// many non-printer devices, so a printer is recognized only by a printer-specific service (FF00,
+// AE30, AF30) or a printer name; the chooser still offers every printer name, and every service is
+// requested so Web Bluetooth lets the adapter reach it.
 const PHOMEMO_SERVICE = 0xff00
-const PHOMEMO_WRITE = 0xff02
-const NUS_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
-const NUS_WRITE = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'
+const CAT_SERVICE = 0xae30
+const CAT2_SERVICE = 0xaf30
 
 export default defineDeviceProfile({
   id: 'escpos-printer',
-  label: 'Thermal printer (ESC/POS)',
+  label: 'Thermal printer',
   icon: 'printer',
-  description: 'BLE thermal receipt/label printer (Phomemo M02/T02, ORGBRO X3, and ESC/POS BLE-serial printers).',
+  description: 'BLE thermal printer: cat printers (GB01, MX, YT), Phomemo M02/T02, YHK, ORGBRO X3 and ESC/POS BLE-serial printers.',
   match: {
-    // FF00 is Phomemo-specific; name prefixes catch the common models. NUS is
-    // deliberately excluded from match (too generic) but included in request below.
-    services: [PHOMEMO_SERVICE],
+    services: [PHOMEMO_SERVICE, CAT_SERVICE, CAT2_SERVICE],
     // Some T02s advertise as "Mr.in…" (the T02 drivers match it), and not FF00.
-    namePrefix: ['M02', 'T02', 'Mr.in', 'Phomemo', 'MX', 'X3', 'ORGBRO'],
+    namePrefix: ['GB0', 'GB2', 'GT0', 'GT2', 'YT0', 'MX0', 'MX1', 'MXW', 'YHK', 'M02', 'M03', 'M04', 'M110', 'M120', 'M200', 'M220', 'T02', 'Mr.in', 'Phomemo', 'X3', 'ORGBRO', 'PeriPage'],
   },
   request: {
     filters: [
+      ...PRINTER_NAME_PREFIXES.map((namePrefix) => ({ namePrefix })),
       { services: [PHOMEMO_SERVICE] },
-      { services: [NUS_SERVICE] },
-      { namePrefix: 'M02' },
-      { namePrefix: 'T02' },
-      { namePrefix: 'Mr.in' },
-      { namePrefix: 'Phomemo' },
+      { services: [CAT_SERVICE] },
+      { services: [CAT2_SERVICE] },
     ],
-    optionalServices: [PHOMEMO_SERVICE, PHOMEMO_WRITE, NUS_SERVICE, NUS_WRITE],
+    optionalServices: PRINTER_SERVICES,
   },
   suggests: [{ nodeType: 'thermal-printer', label: 'Thermal Printer', primary: true }],
 })
