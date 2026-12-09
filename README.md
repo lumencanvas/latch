@@ -175,6 +175,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 - Image captioning
 - Feature extraction/embeddings
 - Models run locally - no server required
+- **Agent** node: a small AI agent inside your flow that adds, wires and sets nodes toward a goal you write, asking before each change
 
 ### Connectivity
 - **CLASP protocol** - Full integration with [clasp.to](https://clasp.to) for real-time creative networking
@@ -187,6 +188,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 ### Devices (Web Bluetooth)
 - Pair physical devices from a node or the header's "Add Bluetooth Device" panel — gesture-free reconnect, no re-chooser
 - **Muse 2 EEG** headband: raw channels, δ/θ/α/β/γ band powers, blink & jaw-clench, focus/calm, contact & battery, with a live head-map view
+- **EEG Classify**: teach it two of your own brain states from a few labelled takes, then read which one you are in, live
 - **Thermal printer** (ESC/POS — Phomemo/Nordic-UART): print live textures or text with a real-time dithered preview
 - **Neosensory Buzz** haptic wristband: drive the 4 motors live, plus battery, buttons, and an experimental LED
 - Generic **BLE Characteristic** node: pick a service & characteristic from named dropdowns (no blind UUIDs), read/write/subscribe

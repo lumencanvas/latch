@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.19.0: An agent inside your flow, your brain states from a Muse, and a depth-camera show
+
+- **Agent** is a small AI agent that lives in your flow and works toward a goal you write on it.
+  It looks at the nodes for free; every change it wants to make (adding, wiring, setting) asks you
+  first, once or for the rest of the run, and each one is a step you can undo. It runs on Chrome's
+  built-in model or on an endpoint you choose (Ollama, llama-server, LM Studio or a hosted API).
+  An imported Agent stays off until you edit its goal, and a goal that comes in on a wire asks
+  before every run.
+- **EEG Classify** learns two of your own brain states (focus and rest, or imagined left and right
+  hand) from a few labelled takes with a Muse, then says live which one you're in, with how sure
+  it is. Train reports how often it was right on takes it didn't learn from; the model saves with
+  the flow. Muse EEG now gives every sample on an EEG output for it. The **Teach It Your Brain States**
+  example walks through it.
+- **Depth Show**, a new example: your webcam as a depth camera for a live set, in four looks (a
+  point cloud of you, a neon wireframe, particles that burst on the kick, and flowing contour
+  lines). The number keys pick a look, Space steps on, and every 32 beats it moves on by itself.
+- **Depth to 3D's Scatter** breaks the point cloud into drifting particles on the GPU; wire the
+  bass into it and the shape bursts on each kick.
+- **Key Input's Number Key** gives the digit of a number key the moment it's pressed: into a
+  Counter's Set Value, the number keys pick a scene.
+- **Counter's Increment, Decrement and Reset take several wires**, so a key, a button and the beat
+  can all step the same count.
+- **An example's steps tick themselves** as you do them (Play, change a setting, add a wire), and
+  steps it can't see have a Done button.
+- **Searching the node palette puts the node you named first**, ahead of nodes that only mention
+  the word.
+- Fixed: the Endpoint picker on LLM, LLM to JSON and Character Chat listed WebSocket connections
+  and showed a chosen AI Endpoint as blank. Long text no longer stretches a node across the
+  canvas: it wraps and stops after four lines. An agent's changes stay in view without the
+  canvas zooming in on them.
+
 ## 1.18.0: Frames in and out of video, a warning before risky files, and subflow presets
 
 - **Agents can work with subflows** (WebMCP): list them, pack nodes into one, step inside to edit

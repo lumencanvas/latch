@@ -6,6 +6,30 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-08 (late): 1.19.0 (experience pass, Depth Show, review fixes)
+
+Branch `release-1.19.0` (from `deferred-standalone`). The machine crashed mid-session; the old
+worktree under /private/tmp was lost with its uncommitted work, which was redone from the session
+record. Worktrees now live in `../latch-worktrees/` (outside temp). Gates: typecheck and eslint
+clean, 557 files / 5,644 tests green, `vite build` clean.
+- **Experience pass:** palette search order (be3e0399), Endpoint picker and readout wrap/tail
+  (af9dff4d), agent framing without zooming in (b4bc72b5), Done buttons on steps without a check
+  and Muse snippet steps (37a3e388).
+- **Cold review fixes:** EEG model saved via `_controlUpdates` (subflows), class-balanced CV folds,
+  `MAX_WINDOWS` 400 so Train stays fast, `EegAligner` resyncs on a counter jump (9ec581b9); step
+  checks: existing wires join the baseline, Play counts only in the card's flow; frame() clamped to
+  `MIN_ZOOM` and skips a collapsed pane; Agent Says tail 110 (102c8cc8).
+- **Depth Show** example (48bf165c, f3b278f4) with Key Input `number`, Counter `multiple` trigger
+  inputs and Depth to 3D `scatter` (08dff621). One cloud serves looks 1 and 3 (camera colour vs
+  neon, scatter by look). Performance: the first draft (two clouds, GPU Particles, 1280×720, bloom
+  threshold 0.1) ran 6–7 fps in a production build; this one runs 27–36 fps on the M1 with the
+  editor showing. GPU Particles on top of it cost ~16 ms a frame, so it is not in the example.
+  Checked each look in Chrome with a drawn scene and a fake bass (no camera/mic prompts answered).
+- **Open:** EEG Classify still needs a real Muse; Heightfield has no background cut, so the
+  Wireframe look keeps the back wall as a flat sheet; the Rust rework deep dive is next.
+
+---
+
 ## 2026-12-08 (evening): the deferred stand-alone items, and the Rust rework plan (local `deferred-standalone`)
 
 Worktree branch `deferred-standalone`, on top of local `post-1.18.0`; nothing pushed. Gates at the

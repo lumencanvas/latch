@@ -344,7 +344,7 @@ Convert/Trim/Probe/GIF, 5.1, 5.2, the CONDUYT category. Open:
 | 5.3 camera modes, 5.4 clips, 5.5 formats, 5.6 geometry, 5.7 picking | S–M each | ✅ built (`camera-3d`, `clip-player`, `pick-3d`, …; per-node migrate wired since 1.8.0) |
 | 5.8 particles, 5.9 depth to 3D, 5.10 splats, 5.11 physics, 5.12 WebXR | M–L | done (5.11: c5270c6b; 5.12: ff5fa517, needs a headset check) |
 | Phase 6 characters (6.1–6.8) | ~2–3 wk | ✅ built (`registry/characters/`, 1.11+) |
-| Phase 7 AI (7.1–7.10) | ~3 wk | ✅ built in 1.12; 7.8 Agent node and 7.10 EEG Classify built 2026-12-08 on local `deferred-standalone` (0ef75886, d6504c04; 46efa60e) |
+| Phase 7 AI (7.1–7.10) | ~3 wk | ✅ built in 1.12; 7.8 Agent node and 7.10 EEG Classify built 2026-12-08, shipped in 1.19.0 (0ef75886, d6504c04; 46efa60e; review fixes 9ec581b9) |
 | Phase 8 platform: subflows + replicator, timeline, record motion, projection mapping, CLASP control, desktop bridge, Syphon | L each | ✅ subflows, replicator, timeline, projection (`registry/projection/`); 8.5/8.6 fold into the runtime track (`DEFERRED_WORK_2026-12.md`) |
 
 ### 2.4 The other plan docs (checked against the code 2026-12-01)
@@ -564,7 +564,7 @@ param diffing, later FFmpeg nodes, timeline (8.2) and record motion (8.3) after 
 | Tutorial system (Phase 10) | **defer, small version later** | The examples and starters already teach; a guided tour is high upkeep. A cheaper form: "Start here" examples with step notes (decision 14). |
 | Multiplayer (June Phase 9) | defer | Large; nothing else depends on it. |
 | 5.10 splats, 5.11 physics, 5.12 WebXR | defer past 1.12 | Big, niche for the audience compared with MIDI, subflows, player, mapping. |
-| 7.8 Agent node, 7.10 EEG | ✅ built 2026-12-08 | Agent: cold security review done and its three findings fixed (d6504c04). EEG: verified with a synthetic stream; needs a real Muse. |
+| 7.8 Agent node, 7.10 EEG | ✅ shipped in 1.19.0 | Agent: cold security review done and its three findings fixed (d6504c04). EEG: verified with a synthetic stream; needs a real Muse. |
 | 8.5 CLASP control, 8.6 desktop native bridge / Syphon | defer | Need security review and other-repo work. |
 | 4.6 | stays skipped | maintainer's earlier call |
 | Jul-23 D1 `pure` flags | hold | perf gain, but a semantics change across 45 nodes (decision 11) |
