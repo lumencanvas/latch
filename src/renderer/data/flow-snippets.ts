@@ -1343,7 +1343,7 @@ export const flowSnippets: FlowSnippet[] = [
     steps: [
       { text: 'Press Pair device… on Thermal Printer and choose your printer.', check: { changed: ['sn-4.deviceId'] } },
       { text: 'Press Play and allow the camera.', check: { play: true } },
-      'Press Take a photo: Snapshot keeps that frame and the printer prints it.',
+      'Press the TRIGGER button on Take a photo: Snapshot keeps that frame and the printer prints it.',
       { text: 'Try another Dither on Thermal Printer (Atkinson suits faces), or Darkness if it comes out pale.', check: { changed: ['sn-4.dither', 'sn-4.darkness'] } },
     ],
     relatedNodes: ['trigger', 'webcam', 'snapshot', 'thermal-printer'],
