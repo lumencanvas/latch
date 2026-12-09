@@ -6,6 +6,51 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-08: runtime targets, the deferred work, and a native track (local `post-1.18.0`)
+
+Planning only; no app code changed. On his questions about running flows outside the editor
+(Node-RED-style services, APIs, serverless, a generated front end, hardware adapters,
+user- and platform-defined targets, server-side canvas), and then about a native version.
+- **947f1348 `plans/RUNTIME_TARGETS_2026-12.md`.** Covers:
+  - capabilities per node;
+  - the engine extracted from Pinia;
+  - host services and adapters, including remote devices;
+  - YAML target manifests;
+  - the planner and a front end generated from the Control Panel;
+  - the CLASP control tree;
+  - frame and event clocks;
+  - server canvas through headless Chrome;
+  - security.
+
+  Phases R0–R8. It ends with four decisions for him in §12.
+- **947f1348 `plans/DEFERRED_WORK_2026-12.md`:** one plan per deferred item.
+  - 8.5, several flows at once, shared-runtime multiplayer, 8.6, the `pure` flags and the npm
+    editor fold into the runtime phases.
+  - EEG Classify: Muse 2/S today; OpenBCI and LSL possible; uses `@hackbuild/biosignal`.
+  - The Agent node, tutorial checks and a Syphon spike stand alone.
+- **`plans/RUNTIME_NATIVE_RUST_2026-12.md`:** his "what if three.c, a Rust bellows and Rust for
+  the rest" question.
+  - Verified facts on three.c: r187 API in C99, native and wasm, pixel parity, no run-time TSL.
+  - **No Rust bellows found:** only the C++ core and its wasm build.
+  - LATCH's dependency counts: Tone.js 47 files, bellows 36, 2D canvas 51.
+  - A layout; costs (a full rewrite is ~9–15 months).
+  - The recommended hybrid: Rust as a target, nodes ported one by one with parity tests.
+  - Five small spikes.
+- **Kickoff for a fresh session to explore it:** `handoff/KICKOFF_RUNTIME_2026-12-08.md`.
+
+**His to answer:**
+- the §12 decisions in the targets plan;
+- where the Rust bellows is;
+- whether moving off Tone.js is on the table;
+- whether R1 stays a TypeScript extraction.
+
+**Still open from before:**
+- the hardware checks;
+- the DOMPurify override (high-severity advisory through monaco; 3.5.1 fixes it) and the stale
+  ROADMAP rows, both offered and unanswered.
+
+---
+
 ## 2026-12-07, night: 1.18.0 released
 
 - PR #28 squash-merged as **672b994b**, tag **v1.18.0**: 9 release assets, latch.design lists

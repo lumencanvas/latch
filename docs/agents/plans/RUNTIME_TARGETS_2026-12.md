@@ -12,6 +12,8 @@ Sources:
 - Codebase map (2026-12-08): the classifier is in the session scratchpad; the numbers below come
   from it.
 - External research with URLs, summarised in §9.
+- A native alternative track (three.c, native bellows, Rust core), researched the same day:
+  `RUNTIME_NATIVE_RUST_2026-12.md`.
 
 ---
 
