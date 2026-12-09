@@ -22,6 +22,11 @@
   Counter's Set Value, the number keys pick a scene.
 - **Counter's Increment, Decrement and Reset take several wires**, so a key, a button and the beat
   can all step the same count.
+- **Main Output pops out** into its own window, for a projector or a second screen.
+- **Thermal Printer prints on a Phomemo T02**: images go out in blocks of 255 rows with
+  Phomemo's own setup, and a T02 that calls itself "Mr.in…" is recognized. (Untested on a T02
+  yet: tell us if yours still doesn't print.) A still picture, like a Webcam Snapshot, is no
+  longer re-read ten times a second, so its preview holds still until the next capture.
 - **An example's steps tick themselves** as you do them (Play, change a setting, add a wire), and
   steps it can't see have a Done button.
 - **Searching the node palette puts the node you named first**, ahead of nodes that only mention

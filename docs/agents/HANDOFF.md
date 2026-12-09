@@ -25,6 +25,15 @@ clean, 557 files / 5,644 tests green, `vite build` clean.
   threshold 0.1) ran 6–7 fps in a production build; this one runs 27–36 fps on the M1 with the
   editor showing. GPU Particles on top of it cost ~16 ms a frame, so it is not in the example.
   Checked each look in Chrome with a drawn scene and a fake bass (no camera/mic prompts answered).
+- **Late asks (cc5f959b, acd515d1):** Thermal Printer and the Phomemo T02: 255-row `GS v 0` bands
+  (both T02 drivers), `1f 11 02 04` after `ESC @` on FF02 only, subscribe FF03/FF01, `Mr.in`
+  name prefix (mzramna/phomemo-t02-linux matches it). **Needs the maintainer's T02 to confirm.**
+  virgilvox/sigil-pi's Platen also speaks the "cat printer" protocol (0x51 0x78 on AE30/AF30,
+  GB01/MX/YHK names) and declares more transport services (18F0/2AF1, ISSC, FFE0, FFF0, FEE7):
+  LATCH speaks neither yet, a good next step if the T02 turns out to be a cat-family clone. The
+  printer no longer reads a still texture back every 100 ms (key: object, `texture.version`,
+  text, sizes; video/render-target/canvas stay live). Main Output got a popout button
+  (`openOutputWindow` with its node id; it already fed an output surface).
 - **Open:** EEG Classify still needs a real Muse; Heightfield has no background cut, so the
   Wireframe look keeps the back wall as a flat sheet; the Rust rework deep dive is next.
 
