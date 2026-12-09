@@ -311,16 +311,18 @@ Drives a Neosensory Buzz haptic wristband over Bluetooth. Four motor inputs (0�
 
 ## Thermal Printer
 
-Print images, textures, or text to a BLE ESC/POS thermal printer, with a live dithered preview
+Print images, textures, or text to a Bluetooth thermal printer (cat printers, Phomemo, YHK, ORGBRO and ESC/POS), with a live dithered preview
 
 ### Info
 
-Prints an image, a live texture (shader/webcam/render), or text to a BLE ESC/POS thermal printer (Phomemo M02/T02, ORGBRO X3, and Nordic-UART printers). The preview shows the exact 1-bit dithered output; trigger Print to send it.
+Prints an image, a live texture (shader/webcam/render), or text to a Bluetooth thermal printer: cat printers (GB01, GT01, MX, YT), Phomemo M02/T02, YHK / WalkPrint, LuckPrinter rebrands (ORGBRO X3 Pods) and ESC/POS BLE-serial printers. The preview shows the exact 1-bit dithered output; trigger Print to send it.
 
 **Tips:**
 - Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.
 - Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.
 - The preview IS the print — what you see dithered is exactly what the printer lays down.
+- Status names the printer and how it is talking to it. If nothing prints, try another Printer; if it prints upside down or garbled, say which printer it is.
+- A printer paired before LATCH knew its service may need pairing again, so the browser lets LATCH use it.
 - Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.
 
 **Works well with:** [Webcam](./inputs.md#webcam), [Shader](./visual.md#shader), `text`, [Trigger](./inputs.md#trigger), [Image Loader](./visual.md#image-loader)
@@ -333,7 +335,7 @@ Prints an image, a live texture (shader/webcam/render), or text to a BLE ESC/POS
 | **Platforms** | web, electron |
 | **Also listed in** | [outputs](./outputs.md) |
 | **Requires** | `bluetooth` |
-| **Tags** | printer, thermal, escpos, receipt, bluetooth, ble, phomemo, print |
+| **Tags** | printer, thermal, escpos, receipt, bluetooth, ble, phomemo, cat printer, yhk, gb01, orgbro, print, photo booth |
 
 ### Inputs
 
@@ -359,7 +361,10 @@ Prints an image, a live texture (shader/webcam/render), or text to a BLE ESC/POS
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `deviceId` | `ble-pair` | `""` |  | Device ID |
-| `transport` | `select` | `auto` | `auto`, `phomemo`, `nus` | Transport |
+| `protocol` | `select` | `auto` | `auto`, `escpos`, `phomemo`, `cat`, `yhk`, `luck` | Printer: The language it speaks. Auto goes by its name and service: YHK… is YHK, GB01 and MX are cat printers, FF00 is Phomemo |
+| `transport` | `select` | `auto` | `auto`, `cat`, `phomemo`, `fff0`, `x18f0`, `issc`, `nus`, `hm10` | Transport: The Bluetooth service it prints over. Auto takes the first it has |
+| `darkness` | `slider` | `50` | 1 – 100, step 1 | Darkness: Print heat or density: darker is slower |
+| `pace` | `select` | `28` | `12`, `18`, `28`, `44` | Pace: Time between chunks sent: if the bottom of a print breaks into noise, go slower |
 | `width` | `select` | `384` | `384`, `576` | Width |
 | `dither` | `select` | `floyd` | `floyd`, `atkinson`, `ordered`, `threshold` | Dither |
 | `threshold` | `number` | `128` | 1 – 254, step 1 | Threshold |

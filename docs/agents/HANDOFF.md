@@ -6,6 +6,35 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-09: 1.20.0 (every common thermal printer, Thermal Photo Booth, Delay fix)
+
+Branch `post-1.19.0` (from 4e27f241). The maintainer's printer advertises as "YHK D346" and has no
+Phomemo or NUS service, so the ESC/POS-only adapter couldn't print. Protocols were ported from
+his working benches (TACK `tack (16).html`, sigil-pi's Platen `platen (2).html`, in ~/Downloads):
+
+- `services/ble/escpos/printerProtocols.ts` (pure): `buildJob(protocol, …) → PrintStep[]` for
+  escpos (DC2 density over NUS/FFF0), phomemo (`1f 11 02 04`, 255-row blocks), cat (`51 78`
+  packets, CRC-8 0x07, LSB rows, energy, lattice), yhk (`1d 49 f0 19`, 180° turn, bare LFs),
+  luck (enable/wake/stop with waits); `feedBytes`, `catFlowControl` (0xAE pause),
+  `protocolFromName` (YHK → yhk, GB0/GT0/MX0/MXW/YT0… → cat), `PRINTER_SERVICES`, name prefixes.
+- Adapter: transport table (cat AE30/AF30, Phomemo FF00, FFF0, 18F0, ISSC, NUS, HM-10), any
+  writable characteristic on the matched service as fallback, waits while a cat printer pauses,
+  multi-step jobs with per-step waits, `paceMs`. Error names the services it saw.
+- Node: Printer (protocol), Darkness, Pace controls (defaults keep old flows; no version bump);
+  `_printer` line in the preview names the printer, protocol and transport.
+- Profile: chooser lists every printer name prefix + asks for every printer service; recognition
+  only by distinctive names/services (bare `MX` dropped: Logitech MX mice).
+- Thermal Photo Booth example (`thermal-photo-booth`), engine-tested with uneven frames
+  (`tests/unit/data/photo-booth.test.ts`); countdown is Time + Sample & Hold, not Timer + Delay.
+- Delay: stops releasing at a pulse when a 0 follows in the same frame (was swallowing triggers
+  after slow frames).
+
+Open: **hardware test** on the YHK D346 (if it prints upside down, YHK may not need the 180° turn
+on that model; if blank, try Printer = ESC/POS or cat). Not yet seen in a browser with a live
+camera: the booth's countdown on screen. Rust planning still pending.
+
+---
+
 ## 2026-12-08 (late): 1.19.0 (experience pass, Depth Show, review fixes)
 
 Branch `release-1.19.0` (from `deferred-standalone`). The machine crashed mid-session; the old

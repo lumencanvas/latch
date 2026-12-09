@@ -4,7 +4,8 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { EscPosPrinterAdapter, type PrinterTransport } from '@/services/connections/adapters/EscPosPrinterAdapter'
-import { buildPrintJob, type DitherMode } from '@/services/ble/escpos/escpos'
+import { type DitherMode } from '@/services/ble/escpos/escpos'
+import { buildJob, PRINTER_PROTOCOLS, type PrinterProtocol } from '@/services/ble/escpos/printerProtocols'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { printerState, disposePrinter, type PrinterState } from './printerState'
 import PrintPreview from './PrintPreview.vue'
@@ -133,7 +134,7 @@ const definition: NodeDefinition = {
   version: '1.0.0',
   category: 'devices',
   alsoIn: ['outputs'],
-  description: 'Print images, textures, or text to a BLE ESC/POS thermal printer, with a live dithered preview',
+  description: 'Print images, textures, or text to a Bluetooth thermal printer (cat printers, Phomemo, YHK, ORGBRO and ESC/POS), with a live dithered preview',
   icon: 'printer',
   platforms: ['web', 'electron'],
   requires: ['bluetooth'],
@@ -153,10 +154,26 @@ const definition: NodeDefinition = {
   ],
   controls: [
     { id: 'deviceId', type: 'ble-pair', label: 'Device ID', default: '', props: { placeholder: 'Set by "Add Bluetooth Device"' } },
-    { id: 'transport', type: 'select', label: 'Transport', default: 'auto', props: { options: [
-      { label: 'Auto (Phomemo / Nordic UART)', value: 'auto' },
+    { id: 'protocol', type: 'select', label: 'Printer', default: 'auto', description: 'The language it speaks. Auto goes by its name and service: YHK… is YHK, GB01 and MX are cat printers, FF00 is Phomemo', props: { options: [
+      { label: 'Auto', value: 'auto' },
+      ...PRINTER_PROTOCOLS,
+    ] } },
+    { id: 'transport', type: 'select', label: 'Transport', default: 'auto', description: 'The Bluetooth service it prints over. Auto takes the first it has', props: { options: [
+      { label: 'Auto', value: 'auto' },
+      { label: 'Cat (AE30)', value: 'cat' },
       { label: 'Phomemo (FF00)', value: 'phomemo' },
+      { label: 'ESC/POS (FFF0)', value: 'fff0' },
+      { label: 'ESC/POS (18F0)', value: 'x18f0' },
+      { label: 'BLE serial (ISSC)', value: 'issc' },
       { label: 'Nordic UART', value: 'nus' },
+      { label: 'BLE serial (HM-10)', value: 'hm10' },
+    ] } },
+    { id: 'darkness', type: 'slider', label: 'Darkness', default: 50, description: 'Print heat or density: darker is slower', props: { min: 1, max: 100, step: 1 } },
+    { id: 'pace', type: 'select', label: 'Pace', default: '28', description: 'Time between chunks sent: if the bottom of a print breaks into noise, go slower', props: { options: [
+      { label: 'Fast', value: '12' },
+      { label: 'Normal', value: '18' },
+      { label: 'Reliable', value: '28' },
+      { label: 'Slowest', value: '44' },
     ] } },
     { id: 'width', type: 'select', label: 'Width', default: '384', props: { options: [
       { label: '384 px (58 mm)', value: '384' },
@@ -172,13 +189,15 @@ const definition: NodeDefinition = {
     { id: 'fontSize', type: 'number', label: 'Text Size', default: 24, props: { min: 10, max: 64, step: 2 } },
     { id: 'feedLines', type: 'number', label: 'Feed Lines', default: 3, props: { min: 0, max: 40, step: 1 } },
   ],
-  tags: ['printer', 'thermal', 'escpos', 'receipt', 'bluetooth', 'ble', 'phomemo', 'print'],
+  tags: ['printer', 'thermal', 'escpos', 'receipt', 'bluetooth', 'ble', 'phomemo', 'cat printer', 'yhk', 'gb01', 'orgbro', 'print', 'photo booth'],
   info: {
-    overview: 'Prints an image, a live texture (shader/webcam/render), or text to a BLE ESC/POS thermal printer (Phomemo M02/T02, ORGBRO X3, and Nordic-UART printers). The preview shows the exact 1-bit dithered output; trigger Print to send it.',
+    overview: 'Prints an image, a live texture (shader/webcam/render), or text to a Bluetooth thermal printer: cat printers (GB01, GT01, MX, YT), Phomemo M02/T02, YHK / WalkPrint, LuckPrinter rebrands (ORGBRO X3 Pods) and ESC/POS BLE-serial printers. The preview shows the exact 1-bit dithered output; trigger Print to send it.',
     tips: [
       'Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.',
       'Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.',
       'The preview IS the print — what you see dithered is exactly what the printer lays down.',
+      'Status names the printer and how it is talking to it. If nothing prints, try another Printer; if it prints upside down or garbled, say which printer it is.',
+      'A printer paired before LATCH knew its service may need pairing again, so the browser lets LATCH use it.',
       'Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.',
     ],
     pairsWith: ['webcam', 'shader', 'text', 'trigger', 'image-loader'],
@@ -188,6 +207,9 @@ const definition: NodeDefinition = {
 const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const deviceId = (ctx.controls.get('deviceId') as string) ?? ''
   const transport = ((ctx.controls.get('transport') as string) ?? 'auto') as PrinterTransport
+  const protocolPick = (ctx.controls.get('protocol') as string) ?? 'auto'
+  const darkness = Number(ctx.controls.get('darkness') ?? 50)
+  const paceMs = Number(ctx.controls.get('pace') ?? 28) || 28
   const width = parseInt((ctx.controls.get('width') as string) ?? '384', 10)
   const dither = ((ctx.controls.get('dither') as string) ?? 'floyd') as DitherMode
   const threshold = (ctx.controls.get('threshold') as number) ?? 128
@@ -216,7 +238,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
 
   let state = printerState.get(ctx.nodeId)
   if (!state) {
-    state = { adapter: null, deviceId: '', transport, lastConnectAt: 0, lastComposeAt: 0, source: null, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: false, lastFeedHigh: false, status: 'idle', error: null }
+    state = { adapter: null, deviceId: '', transport, paceMs, lastConnectAt: 0, lastComposeAt: 0, source: null, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: false, lastFeedHigh: false, status: 'idle', error: null }
     printerState.set(ctx.nodeId, state)
   }
   state.width = width
@@ -263,19 +285,20 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   }
 
   if (!deviceId) {
-    if (state.adapter) { disposePrinter(ctx.nodeId); state = { adapter: null, deviceId: '', transport, lastConnectAt: 0, lastComposeAt: state.lastComposeAt, source: state.source, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: printHigh, lastFeedHigh: feedHigh, status: 'no device', error: 'No device — click "Pair device…" to connect a printer' }; printerState.set(ctx.nodeId, state) }
+    if (state.adapter) { disposePrinter(ctx.nodeId); state = { adapter: null, deviceId: '', transport, paceMs, lastConnectAt: 0, lastComposeAt: state.lastComposeAt, source: state.source, width, dither, threshold, printRequested: false, pending: null, lastPrintHigh: printHigh, lastFeedHigh: feedHigh, status: 'no device', error: 'No device — click "Pair device…" to connect a printer' }; printerState.set(ctx.nodeId, state) }
     else { state.status = 'no device'; state.error = 'No device — click "Pair device…" to connect a printer' }
     return emit(state, false, false, false)
   }
 
-  if (!state.adapter || state.deviceId !== deviceId || state.transport !== transport) {
+  if (!state.adapter || state.deviceId !== deviceId || state.transport !== transport || state.paceMs !== paceMs) {
     if (state.adapter) state.adapter.dispose()
     // autoReconnect:false — the executor's canConnect()-throttled loop below owns
     // reconnection; adapter autoReconnect would trap drops in 'reconnecting' and
     // starve the executor retry (see muse-eeg for the rationale).
-    state.adapter = new EscPosPrinterAdapter(ctx.nodeId, { id: ctx.nodeId, name: 'Thermal Printer', protocol: 'ble', deviceId, transport, autoConnect: false, autoReconnect: false, reconnectDelay: 2000, maxReconnectAttempts: 0 })
+    state.adapter = new EscPosPrinterAdapter(ctx.nodeId, { id: ctx.nodeId, name: 'Thermal Printer', protocol: 'ble', deviceId, transport, paceMs, autoConnect: false, autoReconnect: false, reconnectDelay: 2000, maxReconnectAttempts: 0 })
     state.deviceId = deviceId
     state.transport = transport
+    state.paceMs = paceMs
     state.lastConnectAt = 0
     state.error = null
     // A print waiting for the printer before is not for this one.
@@ -292,7 +315,13 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   }
 
   const connected = adapter.status === 'connected'
+  const protocol: PrinterProtocol = PRINTER_PROTOCOLS.some((p) => p.value === protocolPick) ? (protocolPick as PrinterProtocol) : adapter.printerProtocol
+  // "connected: YHK D346 · YHK / WalkPrint over Cat (AE30)": what it found, to tell why if it doesn't print.
   state.status = adapter.status
+  // "YHK D346 · YHK / WalkPrint over Cat (AE30)": what it found, to tell why if it doesn't print.
+  outputs.set('_printer', adapter.ready
+    ? `${adapter.name || 'Printer'} · ${PRINTER_PROTOCOLS.find((p) => p.value === protocol)?.label ?? protocol} over ${adapter.transportLabel}`
+    : '')
 
   // A press: a RISING EDGE of the trigger (a held-high trigger must NOT re-print every frame) or
   // the preview's Print button (printRequested). It takes the picture there now: the preview's
@@ -309,11 +338,11 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     const src = state.pending
     state.pending = null
     const a = adapter
-    const job = buildPrintJob(src.data, src.width, src.height, { mode: dither, threshold, feed: feedLines, phomemo: a.isPhomemo })
+    const job = buildJob(protocol, src.data, src.width, src.height, { mode: dither, threshold, darkness, feedLines, density: a.wantsDensity })
     a.print(job).catch((e) => { const s = printerState.get(ctx.nodeId); if (s && s.adapter === a) s.error = e instanceof Error ? e.message : 'Print failed' })
   }
   // Feed on a rising edge only, and never mid-print (a queued feed corrupts the raster stream).
-  if (feedEdge && adapter.ready && !adapter.isPrinting) adapter.feed(feedLines).catch(() => {})
+  if (feedEdge && adapter.ready && !adapter.isPrinting) adapter.feed(feedLines, protocol).catch(() => {})
 
   return emit(state, connected, adapter.ready, adapter.isPrinting)
 }

@@ -115,6 +115,11 @@ describe('recognizeDevice', () => {
   it('recognizes an ESC/POS printer by the Phomemo FF00 service and by name', () => {
     expect(recognizeBest({ services: [0xff00] })?.profile.id).toBe('escpos-printer')
     expect(recognizeBest({ name: 'M02_09AB' })?.profile.id).toBe('escpos-printer')
+    // YHK, cat printers by name and by their AE30 service
+    for (const name of ['YHK D346', 'GB01', 'GT01', 'MXW01', 'YT01', 'T02'])
+      expect(recognizeBest({ name })?.profile.id, name).toBe('escpos-printer')
+    expect(recognizeBest({ services: [0xae30] })?.profile.id).toBe('escpos-printer')
+    expect(recognizeBest({ name: 'MX Master 3' })?.profile.id).not.toBe('escpos-printer') // a mouse
   })
 
   it('does NOT recognize a printer from the generic Nordic UART service alone (no false positive)', () => {

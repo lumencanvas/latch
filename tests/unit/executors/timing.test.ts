@@ -133,6 +133,16 @@ describe('Timing Executors', () => {
   // Delay Executor
   // ============================================================================
   describe('delayExecutor', () => {
+    it('passes a one-frame pulse on even when a slow frame makes it and its fall due together', () => {
+      const id = 'delay-slow-frame'
+      const run = (value: unknown, t: number) => delayExecutor(createContext(id, { value }, { delay: 60 }, { totalTime: t })).get('value')
+      run(0, 0)
+      run(1, 0.048) // the pulse
+      run(0, 0.096) // and its fall, one frame later
+      expect(run(0, 0.25)).toBe(1) // a slow frame: both are due now; the pulse comes out first
+      expect(run(0, 0.3)).toBe(0) // then the fall
+    })
+
     describe('basic delay', () => {
       it('delays output by specified time', () => {
         const nodeId = 'delay-basic'

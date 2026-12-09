@@ -9165,7 +9165,7 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge).
 
 ### `thermal-printer` (Thermal Printer)
 
-Prints an image, a live texture (shader/webcam/render), or text to a BLE ESC/POS thermal printer (Phomemo M02/T02, ORGBRO X3, and Nordic-UART printers). The preview shows the exact 1-bit dithered output; trigger Print to send it.
+Prints an image, a live texture (shader/webcam/render), or text to a Bluetooth thermal printer: cat printers (GB01, GT01, MX, YT), Phomemo M02/T02, YHK / WalkPrint, LuckPrinter rebrands (ORGBRO X3 Pods) and ESC/POS BLE-serial printers. The preview shows the exact 1-bit dithered output; trigger Print to send it.
 
 Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge). Also listed under `outputs` in the palette.
 
@@ -9182,7 +9182,10 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge). Also l
   - `error` string
 - Controls:
   - `deviceId` (ble-pair; default `""`)
-  - `transport` (select; default `auto`; one of `auto` (Auto (Phomemo / Nordic UART)), `phomemo` (Phomemo (FF00)), `nus` (Nordic UART))
+  - `protocol` (select; default `auto`; one of `auto` (Auto), `escpos` (ESC/POS), `phomemo` (Phomemo (M02, T02)), `cat` (Cat printer (GB, GT, MX, YT)), `yhk` (YHK / WalkPrint), `luck` (LuckPrinter (ORGBRO X3 Pods))): The language it speaks. Auto goes by its name and service: YHK… is YHK, GB01 and MX are cat printers, FF00 is Phomemo
+  - `transport` (select; default `auto`; one of `auto` (Auto), `cat` (Cat (AE30)), `phomemo` (Phomemo (FF00)), `fff0` (ESC/POS (FFF0)), `x18f0` (ESC/POS (18F0)), `issc` (BLE serial (ISSC)), `nus` (Nordic UART), `hm10` (BLE serial (HM-10))): The Bluetooth service it prints over. Auto takes the first it has
+  - `darkness` (slider; default `50`; 1 to 100): Print heat or density: darker is slower
+  - `pace` (select; default `28`; one of `12` (Fast), `18` (Normal), `28` (Reliable), `44` (Slowest)): Time between chunks sent: if the bottom of a print breaks into noise, go slower
   - `width` (select; default `384`; one of `384` (384 px (58 mm)), `576` (576 px (80 mm)))
   - `dither` (select; default `floyd`; one of `floyd` (Floyd–Steinberg), `atkinson` (Atkinson), `ordered` (Ordered), `threshold` (Threshold))
   - `threshold` (number; default `128`; 1 to 254)
@@ -9192,6 +9195,8 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge). Also l
   - Click "Pair device…" on this node to bind a printer, or use the "Add Bluetooth Device" panel to drop a pre-bound node.
   - Wire a shader or webcam texture into Image to print live visuals; try the Atkinson dither for photos.
   - The preview IS the print — what you see dithered is exactly what the printer lays down.
+  - Status names the printer and how it is talking to it. If nothing prints, try another Printer; if it prints upside down or garbled, say which printer it is.
+  - A printer paired before LATCH knew its service may need pairing again, so the browser lets LATCH use it.
   - Print takes the picture there at the press. Pressed while the printer is connecting or busy, it prints next; pressed again before then, the latest press is the one it prints.
 
 ## CLASP nodes (`clasp`)

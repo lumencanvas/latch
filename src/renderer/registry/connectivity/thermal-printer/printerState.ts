@@ -14,6 +14,7 @@ export interface PrinterState {
   adapter: EscPosPrinterAdapter | null
   deviceId: string
   transport: PrinterTransport
+  paceMs?: number
   lastConnectAt: number
   /** Last source recompose (ms) — GPU readback is throttled off the 60 fps hot path. */
   lastComposeAt: number

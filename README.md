@@ -189,6 +189,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 - Pair physical devices from a node or the header's "Add Bluetooth Device" panel — gesture-free reconnect, no re-chooser
 - **Muse 2 EEG** headband: raw channels, δ/θ/α/β/γ band powers, blink & jaw-clench, focus/calm, contact & battery, with a live head-map view
 - **EEG Classify**: teach it two of your own brain states from a few labelled takes, then read which one you are in, live
+- **Thermal printers**: cat printers, Phomemo, YHK, ORGBRO and ESC/POS over Bluetooth, with a ready-made photo booth
 - **Thermal printer** (ESC/POS — Phomemo/Nordic-UART): print live textures or text with a real-time dithered preview
 - **Neosensory Buzz** haptic wristband: drive the 4 motors live, plus battery, buttons, and an experimental LED
 - Generic **BLE Characteristic** node: pick a service & characteristic from named dropdowns (no blind UUIDs), read/write/subscribe

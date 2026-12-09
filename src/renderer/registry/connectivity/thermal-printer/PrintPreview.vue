@@ -24,6 +24,8 @@ const printing = computed(() => metrics()?.printing === true)
 // The executor's guidance (e.g. "Pair a printer via Add Bluetooth Device") — shown when not
 // connected so the bare status word isn't the only cue (mirrors the Muse head-map).
 const errorText = computed(() => (metrics()?.error as string | null) ?? null)
+// Which printer it found and how it talks to it ("YHK D346 · YHK / WalkPrint over Cat (AE30)").
+const printerText = computed(() => (metrics()?._printer as string | undefined) ?? '')
 const bound = computed(() => !!(props.data as Record<string, unknown> | undefined)?.deviceId)
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -116,6 +118,12 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
       >
         {{ errorText }}
       </p>
+      <p
+        v-if="printerText"
+        class="node-hint printer-line"
+      >
+        {{ printerText }}
+      </p>
       <div class="preview-wrap">
         <canvas
           ref="canvas"
@@ -184,6 +192,7 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
   line-height: 1.3;
   color: var(--color-warning);
 }
+.node-hint.printer-line { color: var(--color-neutral-400); }
 .node-hint[data-status='error'],
 .node-hint[data-status='unsupported'] { color: var(--color-error); }
 
