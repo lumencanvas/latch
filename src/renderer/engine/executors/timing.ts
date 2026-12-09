@@ -4,6 +4,7 @@
  * Extracted from index.ts (Phase 1 de-monolith).
  */
 import type { ExecutionContext, NodeExecutorFn } from '../ExecutionEngine'
+import { isHigh } from '../trigger'
 import { defineNodeState } from '../nodeState'
 
 // Track if start has fired for each node
@@ -81,10 +82,16 @@ export const delayExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   if (state.queue.length > DELAY_MAX_QUEUE) state.queue.shift()
 
   // Release everything that is due. If several entries are due in one frame, emit the last
-  // DEFINED one so a pulse followed by silence in the same frame isn't swallowed.
+  // DEFINED one so a pulse followed by silence in the same frame isn't swallowed; and stop at a
+  // pulse (true, or above 0) that a 0/false would follow, leaving the rest for the next frame:
+  // after a slow frame the pulse and its fall used to come due together and the pulse was lost.
   let released = false
   let out: unknown
   while (state.queue.length > 0 && state.queue[0].fireAt <= currentTime) {
+    if (released && isHigh(out)) {
+      const next = state.queue[0].value
+      if (next !== undefined && !isHigh(next)) break
+    }
     const v = state.queue.shift()!.value
     released = true
     if (v !== undefined) out = v
