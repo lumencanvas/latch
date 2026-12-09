@@ -16,6 +16,8 @@
   Analysis and Text Transformation take a number as text; Object Set, Get and Has take a number
   path as an index; Color Ramp reads text or NaN as a number; Gamepad Visual ignores what isn't a
   controller, and no longer marks the Gamepad node's own output as connected.
+- A Shadertoy-style shader (`mainImage`) compiles with the Shader node's Shadertoy switch off, as
+  it was meant to; the text "void main" in `mainImage` made it look like a shader with its own main.
 
 ## 1.20.0: Thermal printers of every common kind, and a photo booth
 
