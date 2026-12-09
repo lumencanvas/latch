@@ -19,6 +19,10 @@ Sizes: **XS** under half a day, **S** about a day, **M** 2–4 days, **L** 1–2
 > maintainer: Cubism Core's licence), `act` (speech-timed gestures), `audio-dsp`, `motion-match` +
 > `mover`; `motion-net` skipped (CC BY-NC weights).
 >
+> **Status (2026-12-08):** stale rows in §2–§4 brought up to date against the code. The deferred
+> items (§5) each have a plan in `DEFERRED_WORK_2026-12.md`; the runtime track is
+> `RUNTIME_TARGETS_2026-12.md` and `RUNTIME_NATIVE_RUST_2026-12.md`.
+>
 > **Status (2026-12-07, night):** 1.18.0 shipped (672b994b, tag v1.18.0): FFmpeg frames, the
 > import prompt for files that reach devices or the network, subflow presets and agent tools.
 > Left: hardware checks.
@@ -306,9 +310,9 @@ file access tokens, Catch Errors, recorders, output surfaces. 1.7.0's own diff w
 | 4 Canvas, onboarding, a11y | mostly done | keyboard wiring, wire-drop suggestions (`canvas/WireSuggestionPopover.vue`), shift-drag selection (`EditorView.vue:1138`), example starters. **Left:** on-wire value preview / freeze-frame debugging (only the Monitor node shows values) |
 | 5 Modulation gap | mostly done | image-fx ports, `atan2`/`min`/`max`, feedback + frame delay (1.6), LFO `phase`/`reset` (`lfo/node.ts:18,25`), `blur.passes` (wired earlier), Ramp + Edge (`release-1.9`, 51bdbcd), audio mix/feedback/Q/ratio inputs (1.9.0), sidechain as the Duck node (`release-1.10`). **Left:** gain unit unification (changes saved values: needs a migrate per node and a choice of unit) |
 | 6 Per-node co-location | done | 100% co-located, `npm run new-node` scaffold |
-| 7 Subflow rebuild | **not started** | `engine/executors/subflow.ts:139,152` still read `_getSubflow`/`_executeNode` that nothing injects; `registry/subflows/` has only `subflow-input`/`-output` (no instance definition); `stores/flows.ts:1043` still creates instances |
-| 8 Live/VJ + installation | **partial** | done: perform/fullscreen, output windows, keep awake, run-when-hidden, presets/scenes/morph, Cue List. **Left:** global transport/BPM, MIDI/OSC learn + mappings, MIDI clock, kiosk mode (autostart / restart on crash / schedule), atomic crash-safe autosave, headless replay, soak tests |
-| 9 Multiplayer | not started | deferred (§4) |
+| 7 Subflow rebuild | ✅ done (checked 2026-12-08) | runtime in 1.9 (569a2cd), palette reuse (cb2b1a7), instance parameters (0e887fd), presets/scenes and agent tools (1.18.0); see §2.4 |
+| 8 Live/VJ + installation | **mostly done** (checked 2026-12-08) | also done since: control binding / learn (`stores/bindings.ts`, `ControlBindMenu.vue`), MIDI clock (`services/midi/clock.ts`, `midi-clock`), kiosk mode (`services/kiosk`), Schedule (`timing/schedule`), Timeline (`timing/timeline`). **Left:** a global transport/BPM (no store for it), headless replay and soak tests (runtime track, `RUNTIME_TARGETS_2026-12.md`) |
+| 9 Multiplayer | not started | deferred; planned in `DEFERRED_WORK_2026-12.md` (shared runtime with runtime R5) |
 
 Jul-23 / Nov-23 audit leftovers, re-checked:
 
@@ -316,15 +320,15 @@ Jul-23 / Nov-23 audit leftovers, re-checked:
 |---|---|
 | Nov-23 §2 security (trust prompt, Electron bridge, sandbox, MediaPipe pin) | **closed** in 1.3.0 |
 | Nov-23 §4 focus rings, envelope sustain, material-3d per frame, held-trigger storms | **closed** in 1.3.0 |
-| Nov-23 §7 CI: Node 24, gh-pages jobs, `lint:check` | closed (`ci.yml:19`, `package.json:24`); **Dependabot/Renovate still missing** |
-| Nov-23 §6 toolchain | ESLint 10 flat config, Vite 8 + vitest 5 + happy-dom 21 + electron-vite 6 (shipped in 1.10.0); Pinia 4, `@lucide/vue`, Monaco 0.58 (`post-1.10.0`). **Open**: vue-router 4 → 5, TypeScript 5.9 → 6/7 with vue-tsc 2 → 3 (one per release) |
-| Jul-23 D1 ~45 stateless nodes not `pure` | **open** (0 of 54 `data`/`string` nodes marked `pure`); needs sign-off, semantics change |
+| Nov-23 §7 CI: Node 24, gh-pages jobs, `lint:check` | closed (`ci.yml:19`, `package.json:24`); Dependabot added since (`.github/dependabot.yml`) |
+| Nov-23 §6 toolchain | ESLint 10 flat config, Vite 8 + vitest 5 + happy-dom 21 + electron-vite 6 (shipped in 1.10.0); Pinia 4, `@lucide/vue`, Monaco 0.58 (`post-1.10.0`); vue-router 5, TypeScript 6, vue-tsc 3 (`package.json`, checked 2026-12-08). TS 7 waits on vue-tsc |
+| Jul-23 D1 ~45 stateless nodes not `pure` | held (decision 11); revisit with runtime R0, which can prove purity (`DEFERRED_WORK_2026-12.md`) |
 | Jul-23 D2 image-fx texture per frame | closed (cached, `registry/visual/shared.ts:71,444`) |
 | Jul-23 D5 audio params pushed every frame | ✅ 45dc2f7 (the last three writes; a test guards it) |
 | Jul-23 D6–D8 BLE dispose order, refcount, masked drops | D7 closed (`BleAdapter.ts:354`); D6/D8 unverified, need hardware |
 | Jul-23 D9 CLASP subscribers | closed (`executors/clasp.ts:136-141`) |
-| Jul-23 D12 label rename bypasses undo | **open** (`PropertiesPanel.vue:254`) |
-| Jul-23 D-test-4 no end-to-end subflow test | open (lands with subflows) |
+| Jul-23 D12 label rename bypasses undo | ✅ found fixed 2026-12-02 (`withHistory`; §3 #11) |
+| Jul-23 D-test-4 no end-to-end subflow test | closed with the subflow runtime (1.9) |
 | HANDOFF.md archive | ✅ June–July (e5a7946), November (`post-1.10.0`): `archive/HANDOFF_2026-*.md` |
 
 ### 2.3 NODE_PARITY_PLAN_2026-11 (§11)
@@ -334,14 +338,14 @@ Convert/Trim/Probe/GIF, 5.1, 5.2, the CONDUYT category. Open:
 
 | Item | Size | Note |
 |---|---|---|
-| 2.4 MIDI (messages, output, clock, file player/recorder, learn + key mapping) | M–L | passed over with no reason recorded; `midi-input` today has note/velocity/CC only |
-| 2.5 Scheduler (`schedule`) | S | passed over; `croner` + `suncalc` (already a dep) |
-| 4.8 later FFmpeg nodes (extract audio/frames, frames-to-video, raw command) | S each | |
-| 5.3 camera modes, 5.4 clips, 5.5 formats, 5.6 geometry, 5.7 picking | S–M each | 5.3/5.5 change existing nodes' data: need per-node migration first |
+| 2.4 MIDI (messages, output, clock, file player/recorder, learn + key mapping) | M–L | ✅ built (`midi-output`, `midi-clock`, `midi-file-player`, `midi-file-recorder`, control binding) |
+| 2.5 Scheduler (`schedule`) | S | ✅ built (`timing/schedule`) |
+| 4.8 later FFmpeg nodes (extract audio/frames, frames-to-video, raw command) | S each | ✅ Extract Frames and Frames to Video (1.18.0); no raw command node, left out on purpose (HANDOFF 2026-12-07, evening) |
+| 5.3 camera modes, 5.4 clips, 5.5 formats, 5.6 geometry, 5.7 picking | S–M each | ✅ built (`camera-3d`, `clip-player`, `pick-3d`, …; per-node migrate wired since 1.8.0) |
 | 5.8 particles, 5.9 depth to 3D, 5.10 splats, 5.11 physics, 5.12 WebXR | M–L | done (5.11: c5270c6b; 5.12: ff5fa517, needs a headset check) |
-| Phase 6 characters (6.1–6.8) | ~2–3 wk | needs decision 6 (category) and pose-solver spike |
-| Phase 7 AI (7.1–7.10) | ~3 wk | |
-| Phase 8 platform: subflows + replicator, timeline, record motion, projection mapping, CLASP control, desktop bridge, Syphon | L each | |
+| Phase 6 characters (6.1–6.8) | ~2–3 wk | ✅ built (`registry/characters/`, 1.11+) |
+| Phase 7 AI (7.1–7.10) | ~3 wk | ✅ built in 1.12 except 7.8 Agent node and 7.10 EEG (deferred, §5) |
+| Phase 8 platform: subflows + replicator, timeline, record motion, projection mapping, CLASP control, desktop bridge, Syphon | L each | ✅ subflows, replicator, timeline, projection (`registry/projection/`); 8.5/8.6 fold into the runtime track (`DEFERRED_WORK_2026-12.md`) |
 
 ### 2.4 The other plan docs (checked against the code 2026-12-01)
 
@@ -355,7 +359,7 @@ Several headers are stale ("awaiting sign-off", "not started") for work that shi
 | BLE_DEVICE_MANAGER | done (header stale) | hardware checks |
 | CONNECTION_HANDLE_IMPL, MODEL_REGISTRY_IMPL, DECLARATIVE_UI_NODEVIEW, EXTENSIBILITY_ARCHITECTURE, FILE_FORMAT_SPEC | done | `fileFormat.ts` header still says "wiring is a later step" |
 | EDITOR_COMPONENTIZATION | superseded by per-node co-location | — |
-| MODERNIZATION_PLAN_2026 | partly | dirty execution mode built but opt-in (`ExecutionEngine.ts:239` defaults to `'full'`); WebGPU/TSL renderer not in production |
+| MODERNIZATION_PLAN_2026 | partly | dirty mode deleted in W6 (1.14); WebGPU used for compute (G1) but no WebGPU/TSL renderer in production |
 | NODE_CONSOLIDATION_PLAN | obsolete | parity work keeps explicit nodes |
 | PHASE_0_FOUNDATION, POLISH_IMPROVEMENT_PLAN, UI_REDESIGN_PLAN, UX_ANALYSIS | done / historical | — |
 | POLICIES | partly | no a11y lint gate; no published durability/governance statement (§3) |
@@ -383,7 +387,7 @@ work; then what the audience uses most; then breadth.
 | 7 | ✅ `release-1.9` (569a2cd). **Subflows are creatable but never run**, and instances have no ports. | broken shipped | L | `SUBFLOW_RUNTIME_2026-11.md` |
 | 8 | ✅ 1.7.1 (97628d0; Datastream now also keeps the values the firmware pushes). CONDUYT NeoPixel brightness wipes colours; Datastream Read fails on firmware 1.0.0 with Read on by default (`conduyt-datastream/node.ts:27`); legacy poll survives Built-in pins off. | broken shipped (minor) | XS each | audit items 6–8 |
 | 9 | ✅ 1.7.1 (6352c82). Render 3D rebuilds its effect chain on camera near/far drags (`services/visual/postfx.ts:114`). | perf | XS | audit item 9 |
-| 10 | Desktop app stuck at 1.5.0. Tags are regular again (v1.7.1 … v1.10.0), but Create Release needs all four builds and macOS notarization fails (Apple's agreement), so no release is published. Fix: the maintainer accepts the agreement and re-runs the failed jobs (AUDIT_2026-12-02_1.10.0 #1). | distribution | XS (maintainer) | `release.yml` |
+| 10 | ✅ (v1.11.0 notarized and published; every release since ships desktop assets, 1.18.0 has 9). Desktop app stuck at 1.5.0. Tags are regular again (v1.7.1 … v1.10.0), but Create Release needs all four builds and macOS notarization fails (Apple's agreement), so no release is published. Fix: the maintainer accepts the agreement and re-runs the failed jobs (AUDIT_2026-12-02_1.10.0 #1). | distribution | XS (maintainer) | `release.yml` |
 | 11 | ✅ (found fixed 2026-12-02: `withHistory`). Label rename bypasses undo. | UX | XS | `PropertiesPanel.vue:254` |
 | 12 | ✅ mostly (ESLint 10, Vite 8, Pinia 4, `@lucide/vue`; vue-router 5 on local `toolchain-router5`). TypeScript 6.0 + vue-tsc 3.4 done 2026-12-05 (TS 7 can't host vue-tsc yet). | maintenance | M each | `package.json` |
 | 13 | ✅ 1.7.1 (91b3387; pins checked against the live download in Chrome). FFmpeg: leak on Stop during first download (R2), no hash pin on the core (R3). | leak, supply chain | S | `services/media/ffmpeg.ts` |
@@ -394,7 +398,7 @@ work; then what the audience uses most; then breadth.
 
 ## 4. The plan: releases
 
-### 1.7.1: hotfix and safety (~3 days) — **built, waiting for the go to ship**
+### 1.7.1: hotfix and safety (~3 days) — shipped
 
 Built on `post-1.7`: 515578f (scenes/presets), 0624396 (Save writes only changed flows), 91b3387
 (FFmpeg), 6352c82 (Render 3D key), 97628d0 (CONDUYT), plus the earlier Board legacy pins and palette
