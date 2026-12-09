@@ -28,7 +28,7 @@ Give it a goal in plain words and press Run: it looks at the flow it is in and w
 
 **Tips:**
 - Be concrete: "add an LFO and wire it into the Gain of the Oscillator" works better than "make it nicer".
-- Wire a Textbox into Goal and a button into Run to give it new goals while the flow plays.
+- Wire a Textbox into Goal to give it new goals while the flow plays: it shows you each goal that comes in on a wire and asks before working on it. A wired Run starts at most 10 s after the last run ended; the Run button always works.
 - A flow opened from a file keeps its Agent switched off until you enable it, like a code node.
 
 **Works well with:** [Textbox](./inputs.md#textbox), [Trigger](./inputs.md#trigger), [Monitor](./debug.md#monitor), [LLM (Streaming)](#llm-streaming)
@@ -45,7 +45,7 @@ Give it a goal in plain words and press Run: it looks at the flow it is in and w
 
 | Port | Type | Description |
 |------|------|-------------|
-| `goal` | `string` | Goal: What to do, instead of the Goal written on the node. |
+| `goal` | `string` | Goal: What to do, instead of the Goal written on the node. You are asked to allow each one before it runs. |
 | `run` | `trigger` | Run: Starts working on the goal (ignored while it is already working). |
 | `stop` | `trigger` | Stop: Stops it; a question waiting for you is withdrawn. |
 

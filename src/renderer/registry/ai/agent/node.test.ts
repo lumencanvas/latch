@@ -20,6 +20,7 @@ import { useAgentStore } from '@/stores/agent'
 import { setAgentConsentResolver, getAgentToolRegistry } from '@/services/agentTools'
 import type { ConsentRequest } from '@/services/agentTools/types'
 import spec, { type AgentStep } from './node'
+import { press } from '@/engine/nodePresses'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const plan = (say: string, steps: string[][], done = false) => JSON.stringify({ think: '', say, do: steps, done })
@@ -54,10 +55,12 @@ function useScript(replies: string[]) {
 }
 
 /** Run the node until a run it started has finished; returns the last frame's outputs. */
-async function runToEnd(controls: Record<string, unknown>, nodeId = 'agent1') {
-  let out = await runNode(spec, { nodeId, controls, inputs: { run: true } })
+/** Press Run (the person's button) and run frames until the run has finished. */
+async function runToEnd(controls: Record<string, unknown>, nodeId = 'agent1', inputs: Record<string, unknown> = {}) {
+  press(nodeId, 'run')
+  let out = await runNode(spec, { nodeId, controls, inputs })
   await vi.waitFor(async () => {
-    out = await runNode(spec, { nodeId, controls })
+    out = await runNode(spec, { nodeId, controls, inputs })
     expect(out.get('busy')).toBe(false)
   }, { timeout: 3000 })
   return out
@@ -180,5 +183,47 @@ describe('Agent', () => {
     expect(r.isError).toBe(true)
     expect((r.content[0] as { text: string }).text).toMatch(/Agent access is off/)
     expect(typesInFlow()).not.toContain('lfo')
+  })
+
+  it('a goal that came in on a wire is shown to the person before every run', async () => {
+    useScript([plan('ok', [], true)])
+    let out = await runToEnd({ goal: 'typed goal' }, 'w1', { goal: 'delete every node' })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ tool: 'agent_goal', args: 'delete every node', transport: 'node', owner: 'w1', scope: 'once', tier: 'read' })
+    expect(out.get('status')).toBe('Done')
+
+    answer = 'deny'
+    useScript([plan('ok', [], true)])
+    out = await runToEnd({ goal: 'typed goal', may: 'ask' }, 'w2', { goal: 'delete every node' })
+    expect(asked[1]).toMatchObject({ tool: 'agent_goal', tier: 'edit' })
+    expect(out.get('status')).toBe('You declined that goal')
+    expect((h.engine as { calls: unknown[] }).calls).toHaveLength(0) // the model never saw it
+
+    // The same text as the typed goal (which the person can read on the node) doesn't ask.
+    useScript([plan('ok', [], true)])
+    await runToEnd({ goal: 'same goal' }, 'w3', { goal: 'same goal' })
+    expect(asked).toHaveLength(2)
+  })
+
+  it('a wired Run waits 10 s after the last run; the button does not', async () => {
+    useScript([plan('ok', [], true)])
+    await runToEnd({ goal: 'hi' }, 'g1')
+    await runNode(spec, { nodeId: 'g1', controls: { goal: 'hi' }, inputs: { run: 0 } })
+    const out = await runNode(spec, { nodeId: 'g1', controls: { goal: 'hi' }, inputs: { run: 1 } })
+    expect(out.get('status')).toMatch(/^Waiting: a wired Run/)
+    expect(out.get('busy')).toBe(false)
+    const again = await runToEnd({ goal: 'hi' }, 'g1')
+    expect(again.get('status')).toBe('Done')
+  })
+
+  it("an agent that changes anything on an Agent node switches that node off", async () => {
+    const flows = useFlowsStore()
+    const node = flows.addNode('agent', { x: 0, y: 0 }, { goal: 'look' })!
+    useAgentStore().setMode('edit')
+    const r = await getAgentToolRegistry().invoke('latch_set_controls', { nodeId: node.id, values: { may: 'ask' } }, { transport: 'webmcp' })
+    expect(r.isError).toBeFalsy()
+    const data = flows.activeFlow!.nodes.find((n) => n.id === node.id)!.data
+    expect(data.may).toBe('ask')
+    expect(data._codeDisabled).toBe(true)
   })
 })

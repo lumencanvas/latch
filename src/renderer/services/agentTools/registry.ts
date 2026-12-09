@@ -63,6 +63,10 @@ let consentResolver: ConsentResolver = denyAll
 export function setAgentConsentResolver(fn: ConsentResolver | null) {
   consentResolver = fn ?? denyAll
 }
+/** Ask the person something outside a tool call (an Agent node's goal that came in on a wire). */
+export function askAgentConsent(req: ConsentRequest): Promise<ConsentDecision> {
+  return consentResolver(req)
+}
 
 // ── rate limiting: token buckets per class ──────────────────────────────────────────────────
 class Bucket {

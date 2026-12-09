@@ -16,8 +16,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
-import { press } from '@/engine/nodePresses'
-import { wiredOrTyped } from '@/engine/wiredOrTyped'
+import { press, takePress } from '@/engine/nodePresses'
 import { CODE_DISABLED_KEY } from '@/services/security/flowTrust'
 import { ENDPOINT_CONTROL } from '@/registry/ai/llm/node'
 import type { AiEndpointHandle } from '@/services/connections/ConnectionHandle'
@@ -26,8 +25,15 @@ import type { ToolTier } from '@/services/agentTools/types'
 
 export interface AgentStep { tool: string; args: string[]; ok: boolean; text: string }
 
+/** A run started by a wire (not the Run button) waits this long after the last run ended. */
+export const WIRED_RUN_GAP_MS = 10_000
+
 interface AgentRun {
   controller: { cancel: () => void } | null
+  /** Withdraws a question about the goal that is still waiting for the person. */
+  abort: AbortController | null
+  /** When the last run ended (performance.now()), for WIRED_RUN_GAP_MS. */
+  endedAt: number
   busy: boolean
   said: string
   steps: AgentStep[]
@@ -42,6 +48,8 @@ function stop(st: AgentRun): void {
   st.runId++
   st.controller?.cancel()
   st.controller = null
+  st.abort?.abort()
+  st.abort = null
   if (st.busy) {
     st.busy = false
     st.status = 'Stopped'
@@ -82,7 +90,7 @@ const definition: NodeDefinition = {
   icon: 'bot',
   platforms: ['web', 'electron'],
   inputs: [
-    { id: 'goal', type: 'string', label: 'Goal', description: 'What to do, instead of the Goal written on the node.' },
+    { id: 'goal', type: 'string', label: 'Goal', description: 'What to do, instead of the Goal written on the node. You are asked to allow each one before it runs.' },
     { id: 'run', type: 'trigger', label: 'Run', description: 'Starts working on the goal (ignored while it is already working).' },
     { id: 'stop', type: 'trigger', label: 'Stop', description: 'Stops it; a question waiting for you is withdrawn.' },
   ],
@@ -126,7 +134,7 @@ const definition: NodeDefinition = {
       "Give it a goal in plain words and press Run: it looks at the flow it is in and works toward the goal with LATCH's own agent tools. With Allowed To set to Only look, it reads the flow and answers (what does this flow do, why is nothing coming out). With Change the flow, it can add, wire, set and remove nodes, and asks you before each change; every change is its own undo step and glows on the canvas. It never plays or stops the flow, imports files, switches flows or reads your screen or saved connections. Runs on Chrome's built-in model or your own endpoint; small models manage small, concrete goals.",
     tips: [
       'Be concrete: "add an LFO and wire it into the Gain of the Oscillator" works better than "make it nicer".',
-      'Wire a Textbox into Goal and a button into Run to give it new goals while the flow plays.',
+      'Wire a Textbox into Goal to give it new goals while the flow plays: it shows you each goal that comes in on a wire and asks before working on it. A wired Run starts at most 10 s after the last run ended; the Run button always works.',
       'A flow opened from a file keeps its Agent switched off until you enable it, like a code node.',
     ],
     pairsWith: ['textbox', 'trigger', 'monitor', 'llm'],
@@ -144,16 +152,34 @@ async function brainFor(ctx: ExecutionContext): Promise<ChatEngine> {
   return builtInModel()
 }
 
-async function startRun(ctx: ExecutionContext, st: AgentRun, goal: string): Promise<void> {
+async function startRun(ctx: ExecutionContext, st: AgentRun, goal: string, fromWire: boolean): Promise<void> {
   const runId = ++st.runId
   const live = () => st.runId === runId
   st.busy = true
   st.said = ''
   st.steps = []
-  st.status = 'Thinking…'
   const mode = ctx.controls.get('may') === 'ask' ? 'ask' as const : 'read' as const
   const grants = new Set<ToolTier>()
+  const abort = new AbortController()
+  st.abort = abort
   try {
+    if (fromWire) {
+      // A goal from a wire is not one the person read on the node (or enabled it for): it may come
+      // from a file, a network input or another agent's edit. Show it and ask before every run.
+      st.status = 'Waiting for you to allow this goal'
+      const { askAgentConsent } = await import('@/services/agentTools')
+      if (!live()) return
+      const decision = await askAgentConsent({
+        tool: 'agent_goal', title: 'Work on a goal that came in on a wire', tier: mode === 'ask' ? 'edit' : 'read',
+        args: goal.length > 400 ? `${goal.slice(0, 400)}…` : goal, transport: 'node', owner: ctx.nodeId, scope: 'once', signal: abort.signal,
+      })
+      if (!live()) return
+      if (decision === 'deny') {
+        st.status = 'You declined that goal'
+        return
+      }
+    }
+    st.status = 'Thinking…'
     const [{ createAgent }, { nodeAgentTools }, { getAgentToolRegistry }, brain] = await Promise.all([
       import('@hackbuild/agent'),
       import('@/services/agent/nodeAgentTools'),
@@ -200,13 +226,15 @@ async function startRun(ctx: ExecutionContext, st: AgentRun, goal: string): Prom
       st.busy = false
       st.finished = true
       st.controller = null
+      st.abort = null
+      st.endedAt = performance.now()
     }
   }
 }
 
 const executor = (ctx: ExecutionContext) => {
   const out = new Map<string, unknown>()
-  const st = runs.getOrCreate(ctx.nodeId, () => ({ controller: null, busy: false, said: '', steps: [], status: 'Press Run', finished: false, runId: 0 }))
+  const st = runs.getOrCreate(ctx.nodeId, () => ({ controller: null, abort: null, endedAt: -Infinity, busy: false, said: '', steps: [], status: 'Press Run', finished: false, runId: 0 }))
 
   if (ctx.controls.has(CODE_DISABLED_KEY)) {
     // Imported from a file (or given a goal by another agent): never run until a person enables it.
@@ -220,11 +248,18 @@ const executor = (ctx: ExecutionContext) => {
   }
 
   if (ctx.trig('stop')) stop(st)
-  if (ctx.trig('run')) {
-    const goal = wiredOrTyped(ctx, 'goal', '').trim()
+  // The button is the person's own act; a wire into Run (a loop from Done, a metronome) is not.
+  const pressed = takePress(ctx.nodeId, 'run')
+  const wired = ctx.trig('run')
+  if (pressed || wired) {
+    const input = ctx.inputs.get('goal')
+    const wiredGoal = typeof input === 'string' ? input.trim() : ''
+    const typed = String(ctx.controls.get('goal') ?? '').trim()
+    const goal = wiredGoal || typed
     if (st.busy) st.status = 'Already working: Stop it first'
     else if (!goal) st.status = 'Write a Goal first'
-    else void startRun(ctx, st, goal)
+    else if (!pressed && performance.now() - st.endedAt < WIRED_RUN_GAP_MS) st.status = 'Waiting: a wired Run starts at most 10 s after the last run ended'
+    else void startRun(ctx, st, goal, !!wiredGoal && wiredGoal !== typed)
   }
 
   out.set('say', st.said.trim())

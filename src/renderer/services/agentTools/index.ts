@@ -9,7 +9,7 @@ import { registerWebMCP } from './adapters/webmcp'
 import { nudgeRelayWidget, startRelayWidget, stopRelayWidget } from './adapters/relay'
 import type { ToolEnv } from './types'
 
-export { setAgentConsentResolver, annotationsFor } from './registry'
+export { setAgentConsentResolver, askAgentConsent, annotationsFor } from './registry'
 export { revertAgentChanges } from './tools/edit'
 export { relayCommand } from './adapters/relay'
 

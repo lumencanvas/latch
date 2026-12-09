@@ -6939,7 +6939,7 @@ Turns YAML into data and back. YAML is the indented, human-friendly format used 
 Give it a goal in plain words and press Run: it looks at the flow it is in and works toward the goal with LATCH's own agent tools. With Allowed To set to Only look, it reads the flow and answers (what does this flow do, why is nothing coming out). With Change the flow, it can add, wire, set and remove nodes, and asks you before each change; every change is its own undo step and glows on the canvas. It never plays or stops the flow, imports files, switches flows or reads your screen or saved connections. Runs on Chrome's built-in model or your own endpoint; small models manage small, concrete goals.
 
 - Inputs:
-  - `goal` string: What to do, instead of the Goal written on the node.
+  - `goal` string: What to do, instead of the Goal written on the node. You are asked to allow each one before it runs.
   - `run` trigger: Starts working on the goal (ignored while it is already working).
   - `stop` trigger: Stops it; a question waiting for you is withdrawn.
 - Outputs:
@@ -6956,7 +6956,7 @@ Give it a goal in plain words and press Run: it looks at the flow it is in and w
   - `calls` (number; default `6`; 1 to 20): It stops after this many replies from the model in one run.
 - Tips:
   - Be concrete: "add an LFO and wire it into the Gain of the Oscillator" works better than "make it nicer".
-  - Wire a Textbox into Goal and a button into Run to give it new goals while the flow plays.
+  - Wire a Textbox into Goal to give it new goals while the flow plays: it shows you each goal that comes in on a wire and asks before working on it. A wired Run starts at most 10 s after the last run ended; the Run button always works.
   - A flow opened from a file keeps its Agent switched off until you enable it, like a code node.
 
 ### `depth-estimation` (Depth Estimation)

@@ -364,7 +364,9 @@ export const editTools: AgentTool<never>[] = [
       for (const id of Object.keys(input.values)) assertSecretStaysHome(def, data, id, node.id)
       const report = strictControls(def, data, input.values, def.name)
       const codeKey = codeKeyFor(def.id)
-      const touchesCode = !!codeKey && codeKey in report.applied
+      // An Agent node is held back whatever an agent changes on it (its goal, what it may do, its
+      // engine): one agent must not be able to retarget another.
+      const touchesCode = !!codeKey && (codeKey in report.applied || def.id === 'agent')
       useFlowHistory().withHistory(`Agent: Set ${def.name} controls`, () => {
         // Writing a code node's source would otherwise re-enable it (flows.updateNodeData treats a
         // source edit as the person having read it). An agent edit must leave it disabled.
