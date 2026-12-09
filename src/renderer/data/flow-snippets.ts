@@ -1207,6 +1207,36 @@ export const flowSnippets: FlowSnippet[] = [
 
   // ── Hardware ─────────────────────────────────────────────────────────────────
   {
+    id: 'muse-brain-states',
+    name: 'Teach It Your Brain States',
+    description: 'A Muse headband and EEG Classify learn two of your own states (eyes closed and eyes open to start), then the picture follows the one you are in: the kaleidoscope opens as you open your eyes',
+    category: 'ai',
+    persona: 'Hardware',
+    requires: ['hardware'],
+    setup: 'Pair a Muse 2 or Muse S with Add Bluetooth Device and press Pair device… on Muse EEG. Then Play, Record A with eyes closed, Record B with eyes open, twice each, and Train.',
+    relatedNodes: ['muse-eeg', 'eeg-classify', 'smooth', 'map-range', 'shader', 'image-fx-kaleidoscope', 'text-overlay', 'main-output'],
+    nodes: [
+      { id: 'sn-1', type: 'muse-eeg', position: { x: 0, y: 0 }, data: {} },
+      { id: 'sn-2', type: 'eeg-classify', position: { x: 320, y: 0 }, data: { nameA: 'Eyes closed', nameB: 'Eyes open', takeSec: 10 } },
+      { id: 'sn-3', type: 'smooth', position: { x: 640, y: 260 }, data: { factor: 0.05 } },
+      { id: 'sn-4', type: 'map-range', position: { x: 940, y: 260 }, data: { inMin: 0, inMax: 1, outMin: 2, outMax: 12 } },
+      { id: 'sn-5', type: 'shader', position: { x: 640, y: -260 }, data: { preset: 'plasma' } },
+      { id: 'sn-6', type: 'image-fx-kaleidoscope', position: { x: 1240, y: -260 }, data: { u_segments: 2 } },
+      { id: 'sn-7', type: 'text-overlay', position: { x: 1540, y: -260 }, data: { position: 'bottom', size: 32, box: true } },
+      { id: 'sn-8', type: 'main-output', position: { x: 1840, y: -260 }, data: {} },
+    ],
+    edges: [
+      { id: 'se-1', source: 'sn-1', sourceHandle: 'eeg', target: 'sn-2', targetHandle: 'eeg' },
+      { id: 'se-2', source: 'sn-2', sourceHandle: 'probB', target: 'sn-3', targetHandle: 'value' },
+      { id: 'se-3', source: 'sn-3', sourceHandle: 'result', target: 'sn-4', targetHandle: 'value' },
+      { id: 'se-4', source: 'sn-4', sourceHandle: 'result', target: 'sn-6', targetHandle: 'u_segments' },
+      { id: 'se-5', source: 'sn-5', sourceHandle: 'texture', target: 'sn-6', targetHandle: 'source' },
+      { id: 'se-6', source: 'sn-6', sourceHandle: 'texture', target: 'sn-7', targetHandle: 'source' },
+      { id: 'se-7', source: 'sn-2', sourceHandle: 'state', target: 'sn-7', targetHandle: 'text' },
+      { id: 'se-8', source: 'sn-7', sourceHandle: 'texture', target: 'sn-8', targetHandle: 'texture' },
+    ],
+  },
+  {
     id: 'dmx-breathing-light',
     name: 'Breathing light (DMX)',
     description: 'A DMX light that breathes in warm orange: an LFO moves the dimmer of a fixture, and DMX Out sends it through a USB DMX interface',

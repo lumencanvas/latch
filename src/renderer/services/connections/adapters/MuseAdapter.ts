@@ -26,6 +26,7 @@ import {
   BlinkDetector,
   ClenchDetector,
 } from '@/services/ble/muse/museSignal'
+import { EegAligner } from '@/services/eeg/eegBlock'
 
 // ── Muse GATT (from the reference app) ──────────────────────────────────────
 const MUSE_SERVICE = '0000fe8d-0000-1000-8000-00805f9b34fb'
@@ -118,6 +119,8 @@ export class MuseAdapter extends BleAdapter {
   private battery: number | null = null
   private lastBandsAt = 0
   private cachedBands: Record<MuseChannel, BandRecord>
+  /** Every sample, channels lined up by packet counter, for the node's EEG output. */
+  private readonly aligner = new EegAligner(MUSE_CHANNELS.length)
 
   constructor(connectionId: string, config: MuseConnectionConfig, blinkUv = 110, clenchFactor = 3) {
     // Force the Muse service so BleAdapter.discoverServices enumerates its characteristics.
@@ -174,6 +177,7 @@ export class MuseAdapter extends BleAdapter {
   private resetStreamState(): void {
     this.blinkFlag = false
     this.clenchFlag = false
+    this.aligner.reset()
     for (const ch of MUSE_CHANNELS) {
       this.rings[ch].length = 0
       this.blink[ch] = new BlinkDetector(this.blinkThresholdUv)
@@ -197,8 +201,9 @@ export class MuseAdapter extends BleAdapter {
   }
 
   private onEeg(ch: MuseChannel, raw: DataView): void {
-    const { samples } = parseEegNotification(raw)
+    const { counter, samples } = parseEegNotification(raw)
     if (samples.length === 0) return
+    this.aligner.push(MUSE_CHANNELS.indexOf(ch), counter, samples)
     const ring = this.rings[ch]
     const now = performance.now()
     const isFrontal = FRONTAL.includes(ch)
@@ -241,6 +246,9 @@ export class MuseAdapter extends BleAdapter {
   /** True (and clears) if a blink fired since the last call — edge-consume for a trigger port. */
   takeBlink(): boolean { const b = this.blinkFlag; this.blinkFlag = false; return b }
   takeClench(): boolean { const c = this.clenchFlag; this.clenchFlag = false; return c }
+
+  /** Every aligned sample since the last call, one array per channel in MUSE_CHANNELS order. */
+  takeSamples(): Float32Array[] { return this.aligner.take() }
 
   /** The current live snapshot the node/head-map render. Band powers are recomputed throttled. */
   getSnapshot(): MuseSnapshot {

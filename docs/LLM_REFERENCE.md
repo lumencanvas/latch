@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 406 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 407 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1156,7 +1156,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-lut`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
-- **AI (Local)** (`ai`): `depth-estimation`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
+- **AI (Local)** (`ai`): `depth-estimation`, `eeg-classify`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `physics-body`, `physics-world`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
@@ -6956,6 +6956,37 @@ Runs monocular depth estimation in the browser and outputs the depth map as a te
   - Feed the depth texture into a Displacement or Shader node for 2D→3D parallax.
   - Use a higher Frame Interval (or the Trigger input) for heavier models on a live feed.
 
+### `eeg-classify` (EEG Classify)
+
+Teach it two of your own brain states, then use them live. Wire Muse EEG's EEG (all samples) into EEG, press Play, then Record A while you're in the first state (eyes closed and relaxed, say) and Record B in the second (eyes open, doing mental arithmetic). Record two or three takes of each, alternating, then Train: it learns which pattern of rhythms across the electrodes goes with which state, reports how well that holds on takes it didn't learn from, and from then on says which state you are in, several times a second. The model is saved in the flow.
+
+- Inputs:
+  - `eeg` data: A reader's EEG output, every sample: Muse EEG's EEG (all samples).
+  - `recordA` trigger: Records one take of state A, Take Length long.
+  - `recordB` trigger: Records one take of state B.
+  - `train` trigger: Learns from every take so far, and saves the model in the flow.
+  - `clear` trigger: Forgets the takes (the saved model stays until the next Train).
+- Outputs:
+  - `state` string: The name of the state it thinks you are in.
+  - `index` number: 0 for A, 1 for B; -1 with no model yet.
+  - `confidence` number: How sure, 0.5 (a guess) to 1.
+  - `probB` number: How likely state B is, 0–1: a smooth value to map.
+  - `accuracy` number: Cross-validated accuracy of the model, 0–1 (-1 until each state has two takes).
+  - `recording` number: Progress through the take being recorded, 0–1 (0 when not recording).
+  - `status` string
+- Controls:
+  - `nameA` (text; default `Rest`)
+  - `nameB` (text; default `Focus`)
+  - `takeSec` (number; default `10`; 3 to 60): How long each Record takes. Several short takes of each state train better than one long one.
+  - `windowSec` (select; default `1`; one of `0.5` (0.5 s (faster, noisier)), `1` (1 s), `2` (2 s (steadier, slower))): How much EEG each answer looks at. Takes effect at the next Train.
+  - `bandSet` (select; default `alpha-beta`; one of `alpha-beta` (Alpha + beta (focus, rest, eyes closed)), `theta-alpha-beta` (Theta + alpha + beta (drowsy, meditation)), `motor` (Four bands, 8–30 Hz (imagined movement))): Which brain rhythms it compares. Takes effect at the next Train.
+  - `notch` (select; default `0`; one of `0` (Off), `50` (50 Hz), `60` (60 Hz)): Removes hum from the mains supply. The rhythms used are all below 30 Hz, so it seldom matters.
+- Tips:
+  - Start with an easy pair: eyes closed against eyes open. Alpha rhythm makes it obvious, and you can see it working before trying subtler states.
+  - Sit still and relax your jaw while recording: blinks and clenches are bigger than brain signals.
+  - Accuracy near 0.5 means it found nothing to tell the states apart: record cleaner takes, or pick other Rhythms.
+  - Wire B Probability through a Smooth node to drive a light, a sound or a shader.
+
 ### `feature-extraction` (Text Embed)
 
 Converts text into a numeric embedding vector using a transformer model. The resulting high-dimensional vector captures semantic meaning, making it useful for similarity comparisons and clustering. Runs entirely in the browser.
@@ -9057,6 +9088,7 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge).
   - `clench` trigger
   - `contact` data
   - `battery` number
+  - `eeg` data: Every sample since the last frame from all four electrodes, 256 a second: wire it into EEG Classify.
 - Controls:
   - `deviceId` (ble-pair; default `""`)
   - `preset` (select; default `p50`; one of `p50` (p50 — EEG + PPG), `p21` (p21 — EEG only), `p20` (p20 — EEG (low power)))

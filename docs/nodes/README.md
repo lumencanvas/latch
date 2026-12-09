@@ -30,7 +30,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
-| [AI (Local)](./ai.md) | 27 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
+| [AI (Local)](./ai.md) | 28 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 33 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
@@ -44,7 +44,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [FFmpeg](./ffmpeg.md) | 5 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 | [Projection Mapping](./projection.md) | 3 | Projection Mapping nodes in LATCH. |
 
-**Total: 406 nodes in 23 categories.**
+**Total: 407 nodes in 23 categories.**
 
 ## Node Categories
 
@@ -374,6 +374,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Detect Objects](./ai.md#detect-objects) | Detect and locate objects in images |
 | [Detect Objects (Live)](./ai.md#detect-objects-live) | Continuously detect objects on a live feed with an annotated texture output |
 | [Detect Objects (YOLO)](./ai.md#detect-objects-yolo) | Live object detection with a raw YOLOv8/v9/v10 ONNX model via onnxruntime-web |
+| [EEG Classify](./ai.md#eeg-classify) | Learns two of your own brain states from a few labelled minutes of EEG (focus and rest, imagined left and right hand), then says live which one you are in |
 | [Face Mesh](./ai.md#face-mesh) | Detect face landmarks and blendshapes using MediaPipe |
 | [Gesture Recognition](./ai.md#gesture-recognition) | Recognize hand gestures using MediaPipe |
 | [Hand Tracking](./ai.md#hand-tracking) | Detect and track hand landmarks using MediaPipe |

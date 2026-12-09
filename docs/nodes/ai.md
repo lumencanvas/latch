@@ -409,6 +409,65 @@ Runs a raw YOLO ONNX detector on a live feed via onnxruntime-web, drawing COCO b
 
 ---
 
+## EEG Classify
+
+Learns two of your own brain states from a few labelled minutes of EEG (focus and rest, imagined left and right hand), then says live which one you are in
+
+### Info
+
+Teach it two of your own brain states, then use them live. Wire Muse EEG's EEG (all samples) into EEG, press Play, then Record A while you're in the first state (eyes closed and relaxed, say) and Record B in the second (eyes open, doing mental arithmetic). Record two or three takes of each, alternating, then Train: it learns which pattern of rhythms across the electrodes goes with which state, reports how well that holds on takes it didn't learn from, and from then on says which state you are in, several times a second. The model is saved in the flow.
+
+**Tips:**
+- Start with an easy pair: eyes closed against eyes open. Alpha rhythm makes it obvious, and you can see it working before trying subtler states.
+- Sit still and relax your jaw while recording: blinks and clenches are bigger than brain signals.
+- Accuracy near 0.5 means it found nothing to tell the states apart: record cleaner takes, or pick other Rhythms.
+- Wire B Probability through a Smooth node to drive a light, a sound or a shader.
+
+**Works well with:** [Muse EEG](./devices.md#muse-eeg), [Smooth](./math.md#smooth), [Map Range](./math.md#map-range), [Monitor](./debug.md#monitor)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `eeg-classify` |
+| **Icon** | `brain` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Tags** | eeg, brain, bci, muse, classify, train, focus, meditation, motor imagery, neurofeedback, riemannian |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `eeg` | `data` | EEG: A reader's EEG output, every sample: Muse EEG's EEG (all samples). |
+| `recordA` | `trigger` | Record A: Records one take of state A, Take Length long. |
+| `recordB` | `trigger` | Record B: Records one take of state B. |
+| `train` | `trigger` | Train: Learns from every take so far, and saves the model in the flow. |
+| `clear` | `trigger` | Clear Takes: Forgets the takes (the saved model stays until the next Train). |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `state` | `string` | State: The name of the state it thinks you are in. |
+| `index` | `number` | Index: 0 for A, 1 for B; -1 with no model yet. |
+| `confidence` | `number` | Confidence: How sure, 0.5 (a guess) to 1. |
+| `probB` | `number` | B Probability: How likely state B is, 0–1: a smooth value to map. |
+| `accuracy` | `number` | Accuracy: Cross-validated accuracy of the model, 0–1 (-1 until each state has two takes). |
+| `recording` | `number` | Recording: Progress through the take being recorded, 0–1 (0 when not recording). |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `nameA` | `text` | `Rest` |  | State A |
+| `nameB` | `text` | `Focus` |  | State B |
+| `takeSec` | `number` | `10` | 3 – 60, step 1 | Take Length (s): How long each Record takes. Several short takes of each state train better than one long one. |
+| `windowSec` | `select` | `1` | `0.5`, `1`, `2` | Window: How much EEG each answer looks at. Takes effect at the next Train. |
+| `bandSet` | `select` | `alpha-beta` | `alpha-beta`, `theta-alpha-beta`, `motor` | Rhythms: Which brain rhythms it compares. Takes effect at the next Train. |
+| `notch` | `select` | `0` | `0`, `50`, `60` | Mains Filter: Removes hum from the mains supply. The rhythms used are all below 30 Hz, so it seldom matters. |
+
+---
+
 ## Face Mesh
 
 Detect face landmarks and blendshapes using MediaPipe
