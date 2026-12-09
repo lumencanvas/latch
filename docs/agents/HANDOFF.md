@@ -6,6 +6,33 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-09 (later): 1.20.1 (printer audit against TACK / Platen)
+
+Audit of 1.20.0's printer work against the two benches in ~/Downloads and, for the MXW01, the
+`catprinter` Rust crate (docs.rs, MXW01 only). Fixed:
+
+- **MXW01** is not 51 78: `22 21` control packets on AE01 (0xA9 [rows LE, 0x30, 0x00] → 0xAD
+  [0x00]), picture LSB-first on AE03 (`PrintStep.target: 'data'`, adapter resolves `data` char).
+  No feed command (blank rows) and no known darkness command (left out rather than guessed; a
+  0xA2 intensity is folklore, unconfirmed). Both benches treat MXW as 51 78; if an MXW01 prints
+  with that, set Printer = Cat printer.
+- **ORGBRO X3**: name X3/ORGBRO → Nordic UART first (TACK `forceTransport:'nus'`: its FF00 is only
+  status). Hand-picked protocol → `prefer` service (luck/phomemo → FF00, cat/mxw → AE30); the
+  node reconnects when that changes.
+- Flip 180° (XOR with YHK's own turn, as TACK's `effRot`); Pace live (`adapter.paceMs`).
+- Last-resort transport: any non-generic service with a writable char, as ESC/POS (Platen).
+- Chooser prefixes = TACK ∪ Platen. Removed the dead ESC/POS-only encoder in `escpos.ts`.
+- `formatSlider` (utils/controlValue): slider decimals follow the step (every slider showed 2).
+
+Reference disagreement kept open: Platen picks the protocol by service (a YHK on AE30 → cat), TACK
+has a YHK protocol written for "this YHK" (the maintainer's): Auto follows TACK; Printer = Cat
+printer is the way out. Thermal Photo Booth's sibling, **Snap and Print** (4 nodes: Trigger,
+Webcam, Snapshot, Thermal Printer), shipped in 1.20.0 too.
+
+Still owed: hardware test (YHK D346 first), Rust rework deep dive.
+
+---
+
 ## 2026-12-09: 1.20.0 (every common thermal printer, Thermal Photo Booth, Delay fix)
 
 Branch `post-1.19.0` (from 4e27f241). The maintainer's printer advertises as "YHK D346" and has no
