@@ -156,10 +156,25 @@ rewritten mechanically to Vulkan GLSL 450 and translated by naga 31.0.1 to WGSL.
   to compile. Fixed in 1.20.1 (`hasOwnMain`).
 - **Not yet shown:** (a) user-written shaders, which may pass `sampler2D` to functions or use
   GLSL ES 1.0 quirks the built-ins don't; needs a corpus (the shared-flows gallery, or Shadertoy
-  shaders under a licence that allows it); (b) pixels: translating isn't rendering the same image.
+  shaders under a licence that allows it).
+- **Pixels (same day, `spikes/rust-2026-12-09/parity/`):** every stage rendered twice at 256²,
+  t = 1.25 s, from one input picture. Once by the app's own `ThreeShaderRenderer` in Chrome
+  (WebGL 2 through ANGLE on Metal), once by a ~200-line Rust program: naga's WGSL on **wgpu 31**
+  (Metal), with the uniform block laid out from naga's own reflection and filled with the
+  values Chrome used.
+  - **40 of 48 are bit-identical, and 6 more differ by at most 1/255** in a few pixels
+    (Circles, CRT, Halftone, Kaleidoscope, Scanlines, Waves: rounding).
+  - **Watercolor and Film Grain differ** (Watercolor up to 152/255 on 1.9% of channels, Film
+    Grain up to 30 on 1.1%). Both use the `fract(sin(x) * 43758.5)` hash, which magnifies the
+    last bits of `sin` of a large argument, and ANGLE and naga's MSL don't agree on those. It isn't
+    a translation bug. A sin-free integer hash (PCG or similar) would make their grain identical in
+    both, and on every GPU in the browser too. Noise and Voronoi, which hash differently, match.
+  - **naga renames** a name that ends in a digit (`u_color1` → `u_color1_`); a native uniform
+    setter has to look names up through that mapping (or through naga's reflection, as the spike does).
 
 **What it says:** the raw pass (§3.4) is a ~60-line source rewrite plus naga, not a research
-problem, for the shaders LATCH ships. On a Mac it can render through **wgpu** (pure Rust, Metal),
+problem, for the shaders LATCH ships, and on a Mac it renders the same pixels as the browser
+(46 of 48 exactly or within one step; the other two are a known hash, fixable on both sides). On a Mac it can render through **wgpu** (pure Rust, Metal),
 which needs no prebuilt binary, unlike Dawn. And three.c targets `webgpu.h`, which
 `wgpu-native` (Rust, built from source) also implements; whether three.c runs on it, given the
 `webgpu.h` version drift between Dawn and wgpu-native, is unchecked.
@@ -345,17 +360,15 @@ certain, because of the raw-pass and Mac questions in §1.3.
 
 ## 7. Next spikes, in order (each S, outside the app)
 
-Done 2026-12-09: the census and grid (§1.4, was spike 3) and naga over the shaders (§1.5, the
-first half of spike 2).
+Done 2026-12-09: the census and grid (§1.4, was spike 3), naga over the shaders and the wgpu pixel
+diff (§1.5, was spike 2 without three.c).
 
-1. **Raw-pass pixels, no binary needed:** render Plasma and CRT through wgpu (Metal) headless to
-   PNG and diff against Chrome's render of the same preset and uniforms. Crates only.
-2. **three.c on this Mac.** Either Dawn (`WGPU=1 ./build.sh`, the prebuilt native-dawn
+1. **three.c on this Mac.** Either Dawn (`WGPU=1 ./build.sh`, the prebuilt native-dawn
    darwin-arm64: a binary download, which needs his yes) or wgpu-native built from source (no
    binary; `webgpu.h` compatibility unknown). Render one scene to PNG. Settles the Mac half of §1.3.
-3. **N0 for real:** the grid from §1.4 behind `LATCH_VECTORS`, plus `runNode` recording, writing
+2. **N0 for real:** the grid from §1.4 behind `LATCH_VECTORS`, plus `runNode` recording, writing
    tagged vectors; a Rust replay for the five §1.1 nodes in CI.
-4. **bellows through FFI:** one patch, from `bellows-embedded` with cpal. First, his answer on
+3. **bellows through FFI:** one patch, from `bellows-embedded` with cpal. First, his answer on
    the Rust bellows (§8).
 
 ## 8. Decisions that are his

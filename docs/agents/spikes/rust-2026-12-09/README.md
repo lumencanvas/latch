@@ -15,3 +15,8 @@ type-checked, linted or run by the app's scripts. Findings: `docs/agents/plans/R
 - `shaders.test.ts`: same way, with `SPIKE_OUT=<dir>`. Writes every built-in shader stage as the
   renderer wraps it (GLSL ES 1.0) and converted to Vulkan GLSL 450; then
   `naga --input-kind glsl --shader-stage frag x.frag x.wgsl` (naga-cli 31.0.1, `cargo install naga-cli`).
+- `parity/`: the pixel diff. `src/main.rs` + `Cargo.toml` is the wgpu renderer (`cargo build
+  --release`; `wgpu-render x.wgsl x.json input.rgba 256 out.rgba`). `shaderParity.ts` goes into
+  `src/renderer/dev/__shaderParity.ts` on a dev server; `receiver.mjs` (port 5298) stores what it
+  posts; then in the page console `(await import('/src/renderer/dev/__shaderParity.ts')).run()`.
+  `diff.mjs` compares `chrome/` with `wgpu/`; `diff.json` is the 2026-12-09 result.

@@ -1,0 +1,386 @@
+[
+ {
+  "n": "watercolor",
+  "max": 152,
+  "mean": 1.154,
+  "pctOver2": 4.54,
+  "pctOver16": 1.87,
+  "missing": ""
+ },
+ {
+  "n": "film-grain",
+  "max": 30,
+  "mean": 0.663,
+  "pctOver2": 5.93,
+  "pctOver16": 1.11,
+  "missing": ""
+ },
+ {
+  "n": "circles",
+  "max": 1,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "crt",
+  "max": 1,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "halftone",
+  "max": 1,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "kaleidoscope",
+  "max": 1,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "scanlines",
+  "max": 1,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "waves",
+  "max": 1,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "chroma-key",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "chromatic-aberration",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "color-map",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "crop",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "dither",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "edge-blend",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "edge-detect",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "emboss",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "feedback",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "glitch",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "glow",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "glow.pass0",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "glow.pass1",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "glow.pass2",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "gradient",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "lens",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "levels",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "luma-key",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "lut",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "mirror",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "noise",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "normal-map",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "painterly",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "painterly.pass0",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "passthrough",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "pixel-sort",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "pixelate",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "plasma",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "posterize",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "shape-texture",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "solid-color",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "test-pattern",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "threshold",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "tile",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "tile.pass0",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "tilt-shift",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "uv-debug",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "vignette",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "voronoi",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ },
+ {
+  "n": "zoom-blur",
+  "max": 0,
+  "mean": 0,
+  "pctOver2": 0,
+  "pctOver16": 0,
+  "missing": ""
+ }
+]

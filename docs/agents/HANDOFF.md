@@ -6,6 +6,20 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-09 (late): shader pixels, Chrome vs wgpu
+
+He confirmed the YHK D346 prints with 1.20.1. Then the next Rust spike, which needed no download:
+every built-in shader stage rendered by the app's `ThreeShaderRenderer` in Chrome and by naga's
+WGSL on wgpu 31 (Metal), same uniforms, same input. 40 of 48 bit-identical, 6 within 1/255; the
+two others (Watercolor, Film Grain) use the `fract(sin(x)*43758.5)` hash, which ANGLE and naga's
+Metal output compute differently. Details in `RUST_REWORK_PLAN_2026-12.md` §1.5; harness in
+`docs/agents/spikes/rust-2026-12-09/parity/`.
+
+Open: his yes on the Dawn binary (three.c on Mac) and where the Rust bellows is. Possible small
+fix: a sin-free hash in Watercolor and Film Grain.
+
+---
+
 ## 2026-12-09 (later): 1.20.1 (printer audit against TACK / Platen)
 
 Audit of 1.20.0's printer work against the two benches in ~/Downloads and, for the MXW01, the
