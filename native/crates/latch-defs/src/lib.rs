@@ -13,6 +13,10 @@ pub struct Port {
     pub id: String,
     /// The port's data type: `number`, `string`, `trigger`, `texture`, `any`, ...
     pub ty: String,
+    /// An input that collects every wire into an array, instead of the last wire winning.
+    pub multiple: bool,
+    /// An input read from the previous frame, so a wire into it may close a loop.
+    pub feedback: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -43,6 +47,10 @@ pub struct NodeDef {
 }
 
 impl NodeDef {
+    pub fn input(&self, id: &str) -> Option<&Port> {
+        self.inputs.iter().find(|p| p.id == id)
+    }
+
     pub fn control(&self, id: &str) -> Option<&Control> {
         self.controls.iter().find(|c| c.id == id)
     }
@@ -79,7 +87,14 @@ fn ports(j: &J) -> Result<Vec<Port>, String> {
     j.as_array()
         .ok_or("ports must be an array")?
         .iter()
-        .map(|p| Ok(Port { id: string(p, "id")?, ty: string(p, "type")? }))
+        .map(|p| {
+            Ok(Port {
+                id: string(p, "id")?,
+                ty: string(p, "type")?,
+                multiple: p["multiple"] == J::Bool(true),
+                feedback: p["feedback"] == J::Bool(true),
+            })
+        })
         .collect()
 }
 

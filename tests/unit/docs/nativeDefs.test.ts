@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 // Components before '@/registry' (circular-init hazard, see nodeRegistry.test.ts).
 import '@/registry/components'
 import { allNodes } from '@/registry'
 import { nodeSpecs } from '@/registry/nodeRegistry'
-import type { ControlDefinition } from '@/stores/nodes'
+import type { ControlDefinition, PortDefinition } from '@/stores/nodes'
 import { encodeValue } from '../../helpers/vectorRecorder'
 
 /**
@@ -23,6 +24,11 @@ function tagged(v: unknown): unknown {
   } catch (e) {
     return { $opaque: (e as Error).message }
   }
+}
+
+/** A port's id and type, plus `multiple` (collects every wire) and `feedback` (read a frame late). */
+function port(p: PortDefinition): Record<string, unknown> {
+  return { id: p.id, type: p.type, ...(p.multiple ? { multiple: true } : {}), ...(p.feedback ? { feedback: true } : {}) }
 }
 
 function control(c: ControlDefinition): Record<string, unknown> {
@@ -46,15 +52,36 @@ const nodes = [...allNodes]
       category: d.category,
       dataVersion: spec?.version ?? 1,
       ...(spec?.requires?.length ? { requires: spec.requires } : {}),
-      inputs: d.inputs.map((p) => ({ id: p.id, type: p.type })),
-      outputs: d.outputs.map((p) => ({ id: p.id, type: p.type })),
+      inputs: d.inputs.map(port),
+      outputs: d.outputs.map(port),
       controls: d.controls.map(control),
     }
   })
 
+/**
+ * Keep the committed number wherever a fresh one differs only in its last bits. Wavetable's default
+ * is a table of `Math.sin` values, and V8's `sin` changed between Node 22 and Node 24 in the last
+ * bit, so the file would otherwise depend on which Node wrote it. Real changes still differ.
+ */
+function settle(fresh: unknown, committed: unknown): unknown {
+  if (typeof fresh === 'number' && typeof committed === 'number') {
+    return Math.abs(fresh - committed) <= 1e-12 * Math.max(1, Math.abs(fresh)) ? committed : fresh
+  }
+  if (Array.isArray(fresh)) return Array.isArray(committed) ? fresh.map((v, i) => settle(v, committed[i])) : fresh
+  if (fresh !== null && typeof fresh === 'object' && committed !== null && typeof committed === 'object' && !Array.isArray(committed)) {
+    const c = committed as Record<string, unknown>
+    return Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, settle(v, c[k])]))
+  }
+  return fresh
+}
+
 describe('native node definitions (npm run docs:native)', () => {
   it('native/defs/nodes.json', async () => {
-    const text = `[\n${nodes.map((n) => JSON.stringify(n)).join(',\n')}\n]\n`
-    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/nodes.json'))
+    const file = resolve(ROOT, 'native/defs/nodes.json')
+    const committed = new Map<string, unknown>(
+      existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Array<{ id: string }>).map((n) => [n.id, n]) : [],
+    )
+    const text = `[\n${nodes.map((n) => JSON.stringify(settle(n, committed.get(n.id)))).join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(file)
   })
 })
