@@ -6,6 +6,33 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-10 (later): N1 started: whole flows run natively; `latch run`
+
+All on `rust-rework` (draft PR #33).
+
+- **CI was red** on the N0 push. The defs drift check failed because wavetable's default is a table of `Math.sin` values,
+  and CI's Node 24 computes `sin` one bit differently from Node 22. The check now keeps the committed
+  number when the fresh one is within 1e-12 (`eb19a638`).
+- **Graph core** (`native/crates/latch-core/src/{flow,engine}.rs`): reads a v2 document and runs it
+  frame by frame the way `ExecutionEngine` does: order, wires, coercion, defaults and blank
+  controls, delta clamp, errors keeping outputs, loops. `RUST_REWORK_PLAN_2026-12.md` (N1 so far)
+  lists the rules.
+- **Flow parity:** `tests/unit/vectors/flows.test.ts` records `native/flows/*.latch` through the
+  real engine on a mocked clock, and the Rust replay compares every node every frame. Both flows
+  match (one exactly, the other within 1e-12 where `sin`'s last bit spreads).
+- **`latch` binary** (`native/crates/latch-cli`): `latch check <flow>` and `latch run <flow>`,
+  which prints JSON lines on a simulated clock.
+- **Math from the `libm` crate:** `f64::sin` calls the platform libm, so results differed by OS.
+  `libm` is the same everywhere. It beat Apple's libm at matching V8 in 21 of 22 functions, and
+  glibc in 15 of 22 (glibc ahead in `tanh`, `log10` and `pow`). CI's replay passed on Linux
+  against Node 24's vectors. All N0 frames are
+  now bit-exact against Node 22.
+
+**Next:** the rest of N1 (subflows, event-clock and async nodes, overrides, migrations), and N2 a
+class at a time, moving each class's executor tests onto `runNode` so they record.
+
+---
+
 ## 2026-12-10: everything before Rust is live; the rework starts on `rust-rework` (N0 built)
 
 He asked for all prior work to be committed and live before the rewrite, and for the rewrite to

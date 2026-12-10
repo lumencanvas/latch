@@ -1,0 +1,19 @@
+[package]
+name = "latch-cli"
+description = "Run LATCH flows without a browser (docs/agents/plans/RUST_REWORK_PLAN_2026-12.md, N1)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "latch"
+path = "src/main.rs"
+
+[dependencies]
+latch-core.workspace = true
+latch-value.workspace = true
+latch-defs.workspace = true
+latch-nodes-pure = { path = "../latch-nodes-pure" }
+serde_json.workspace = true

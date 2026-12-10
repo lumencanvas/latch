@@ -393,7 +393,7 @@ estimates, not a schedule.
 | Phase | What | Exit test | Size |
 |---|---|---|---|
 | **N0 Harness** ✅ 2026-12-10 | Vector export (§4), the `native/` workspace, `latch-value`, `latch-defs` generation and its drift test, CI job | the five spike nodes pass in CI from vectors the tests produced | 1–1.5 wk |
-| **N1 Core** | `latch-core`: v2 document → graph, subflow expansion (`expandGraph.ts` port), order, frame and event clocks, triggers, overrides, errors, control tree; `latch run` for a flow of pure nodes, headless | every example flow made only of pure nodes runs, and outputs match a browser run of the same flow over 600 frames | 2–3 wk |
+| **N1 Core** 🟡 started 2026-12-10 | `latch-core`: v2 document → graph, subflow expansion (`expandGraph.ts` port), order, frame and event clocks, triggers, overrides, errors, control tree; `latch run` for a flow of pure nodes, headless | every example flow made only of pure nodes runs, and outputs match a browser run of the same flow over 600 frames | 2–3 wk |
 | **N2 Pure nodes** | the 155 pure nodes (§1.4: data 40, math 30, logic 23, inputs 14, timing 14, string 12, subflows 5, others 17), class by class; all vector files green | coverage report: 100% of pure nodes native, exact or within ulps | 3 wk |
 | **N3 Net and devices** | HTTP, WebSocket, MQTT, OSC, CLASP; serial, MIDI, HID, BLE; a CONDUYT board over serial; QuickJS code nodes | an IoT flow (sensor → logic → MQTT → CLASP) runs on a Pi as one binary | 3–4 wk |
 | **N4 Graphics I** | `three-sys`, the Mac (Dawn) and Linux (EGL) builds, a 3D scene node set, PNG/MJPEG out; raw shader pass; 2D canvas basics | three of LATCH's 3D examples render headless; pixel diff against Chrome within the parity tool's threshold | 4–6 wk |
@@ -421,6 +421,38 @@ estimates, not a schedule.
 - **Not covered yet:** the executor tests in `tests/unit/executors/*.test.ts` (most pure-node
   tests). They build contexts with `definition: {}` and call executors directly, so a hook can't
   tell which node ran. Moving them to `runNode` is mechanical and comes with each class in N2.
+
+**N1 so far (2026-12-10):**
+- **Loading:** `latch_core::flow` reads a v2 document: format and version checks, unique ids,
+  wires to missing nodes dropped (`validateDocument`), endpoints split at the last `:`, reserved
+  keys stripped, `savedVersion`'s rules.
+- **Running:** `latch_core::engine` follows `ExecutionEngine`:
+  - the run order is Kahn's sort in node order, and wires into `feedback` inputs don't order;
+  - inputs are read wire by wire, with `coerceToPortType` and `multiple` collection;
+  - controls are definition defaults, then saved values, with blank numbers left on the default;
+  - delta is clamped to 0.25 s, and the first frame is 1/60;
+  - a node that throws keeps its outputs, and nodes on a loop never run.
+  A node saved at an older data version is refused until migrations are native.
+- **Checking:** `tests/unit/vectors/flows.test.ts` records two hand-written flows through the real
+  engine on a mocked clock (120 frames, uneven steps including 0 and 300 ms). The Rust replay
+  matches every node every frame: one flow exactly, the oscillator flow exactly except where
+  `sin`'s last bit spreads downstream (14 of 840 outputs, all within 1e-12).
+- **`latch` CLI:** `latch check` and `latch run` (JSON lines, simulated clock, `--only`,
+  `--allow-missing`).
+- **Math:** nodes use the `libm` crate, not `f64::sin` (platform libm, so platform-dependent).
+  Across ~2,000 inputs per function, it beat the platform libm at matching V8 in most functions.
+  Against Apple's libm (Node 22) it won 21 of 22, with `sqrt` tied. Against glibc (Node 24, CI)
+  it won 15, tied 4 and lost 3 (`tanh`, `log10`, `pow`; glibc's `pow` matches V8's on every
+  input). An exact match would mean porting V8's own routines. Some of those come from glibc
+  (LGPL), so that's a licensing question first, for later. With it all 1,311 N0 frames are bit-exact against Node 22. CI runs Node 24, whose
+  `sin` differs from 22's in the last bit, so the ulp allowances stay.
+- **Left in N1:**
+  - subflow expansion (`expandGraph.ts`);
+  - event-clock nodes and deferred async results;
+  - overrides and the special outputs (`_controlUpdates` and the like);
+  - native migrations;
+  - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
+    grows with N2.
 
 **Totals:**
 - **N0–N3:** about 9–12 weeks. This gives a useful native `latch run` for compute, network,

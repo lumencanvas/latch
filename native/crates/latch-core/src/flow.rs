@@ -48,8 +48,16 @@ pub fn parse_endpoint(ep: &str) -> (&str, &str) {
     }
 }
 
+/// `savedVersion`: an integer of 1 or more (`2.0` counts), anything else reads as 1.
+fn saved_version(v: &J) -> u32 {
+    match v.as_f64() {
+        Some(f) if f >= 1.0 && f.fract() == 0.0 && f <= f64::from(u32::MAX) => f as u32,
+        _ => 1,
+    }
+}
+
 /// Keys a file's controls never set (`RESERVED_DATA_KEYS` in flowDoc.ts).
-const RESERVED: [&str; 4] = ["nodeType", "label", "definition", "_unknownType"];
+const RESERVED: [&str; 5] = ["nodeType", "label", "definition", "_unknownType", "_savedVersion"];
 
 impl Flow {
     /// Read a v2 document. Structural problems (wrong format, a newer format version, missing or
@@ -83,7 +91,7 @@ impl Flow {
             }
             let mut controls = decode_map(&n["controls"])?;
             controls.retain(|k, _| !RESERVED.contains(&k.as_str()));
-            let version = n["version"].as_u64().and_then(|v| u32::try_from(v).ok()).unwrap_or(1);
+            let version = saved_version(&n["version"]);
             nodes.push(FlowNode { id: id.to_owned(), ty: ty.to_owned(), version, controls });
         }
         let mut edges = Vec::new();
@@ -124,5 +132,57 @@ impl FlowNode {
     /// A control as saved, or `undefined`.
     pub fn control(&self, id: &str) -> &Value {
         self.controls.get(id).unwrap_or(&latch_value::UNDEFINED)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn doc(nodes: J, edges: J) -> J {
+        json!({"format": "latch-flow", "formatVersion": 2, "flow": {"id": "f", "name": "n", "nodes": nodes, "edges": edges}})
+    }
+
+    #[test]
+    fn endpoints_split_at_the_last_colon() {
+        assert_eq!(parse_endpoint("a:b:out"), ("a:b", "out"));
+        assert_eq!(parse_endpoint("a:"), ("a", ""));
+        assert_eq!(parse_endpoint("a"), ("a", ""));
+    }
+
+    #[test]
+    fn structural_problems_are_errors() {
+        let mut d = doc(json!([]), json!([]));
+        d["format"] = json!("other");
+        assert!(Flow::from_doc(&d).is_err());
+        let mut d = doc(json!([]), json!([]));
+        d["formatVersion"] = json!(3);
+        assert!(Flow::from_doc(&d).unwrap_err().contains("newer"));
+        let n = json!({"id": "a", "type": "lfo", "controls": {}});
+        assert!(Flow::from_doc(&doc(json!([n, n]), json!([]))).unwrap_err().contains("duplicate"));
+        let bad = json!({"id": "a", "type": "lfo", "controls": []});
+        assert!(Flow::from_doc(&doc(json!([bad]), json!([]))).is_err());
+    }
+
+    #[test]
+    fn dangling_wires_drop_and_reserved_keys_go() {
+        let nodes = json!([
+            {"id": "a", "type": "lfo", "controls": {"frequency": 2, "label": "x", "nodeType": "lfo"}},
+            {"id": "b", "type": "smooth", "version": 3, "controls": {}}
+        ]);
+        let edges = json!([
+            {"id": "e1", "from": "a:value", "to": "b:value"},
+            {"id": "e2", "from": "ghost:value", "to": "b:value"}
+        ]);
+        let f = Flow::from_doc(&doc(nodes, edges)).unwrap();
+        assert_eq!(f.edges.len(), 1);
+        assert_eq!(f.dropped_edges, ["e2"]);
+        assert_eq!(f.nodes[0].controls.keys().collect::<Vec<_>>(), ["frequency"]);
+        assert_eq!(f.nodes[0].version, 1, "a missing version reads as 1");
+        assert_eq!(f.nodes[1].version, 3);
+        for (v, want) in [(json!(0), 1), (json!(2.0), 2), (json!(2.5), 1), (json!(-3), 1), (json!("4"), 1)] {
+            assert_eq!(saved_version(&v), want, "{v}");
+        }
     }
 }

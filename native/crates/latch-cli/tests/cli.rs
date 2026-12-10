@@ -1,0 +1,70 @@
+//! The `latch` binary end to end, on the flows in native/flows.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+fn latch(args: &[&str]) -> (i32, String, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_latch")).args(args).output().expect("runs");
+    (out.status.code().unwrap_or(-1), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+}
+
+fn flow(name: &str) -> String {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../flows").join(name).to_string_lossy().into_owned()
+}
+
+/// A flow using one ported and one unported node, written to a temp file.
+fn mixed_flow() -> String {
+    let doc = r#"{"format":"latch-flow","formatVersion":2,"flow":{"id":"m","name":"mixed","nodes":[
+        {"id":"cam","type":"webcam","version":1,"controls":{}},
+        {"id":"osc","type":"lfo","version":1,"controls":{"frequency":2}}],"edges":[]}}"#;
+    let path = std::env::temp_dir().join(format!("latch-cli-mixed-{}.latch", std::process::id()));
+    std::fs::write(&path, doc).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn check_reports_loops_and_dropped_wires() {
+    let (code, out, _) = latch(&["check", &flow("loops-and-oddities.latch")]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("never run (on a wiring loop, or after one): m1, s1, after"), "{out}");
+    let (code, out, _) = latch(&["check", &flow("oscillators.latch")]);
+    assert_eq!(code, 0);
+    assert!(out.contains("dropped wires (an end names no node): e10"), "{out}");
+}
+
+#[test]
+fn run_prints_one_json_line_per_frame() {
+    let (code, out, err) = latch(&["run", &flow("loops-and-oddities.latch"), "--frames", "5", "--fps", "30"]);
+    assert_eq!(code, 0, "{err}");
+    let lines: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(lines.len(), 5);
+    assert_eq!(lines[4]["frame"], 5);
+    assert_eq!(lines[1]["t"].as_f64(), Some(2.0 / 30.0));
+    assert_eq!(lines[0]["errors"]["throws"], "template.replace is not a function");
+    assert!(lines[0]["outputs"].get("m1").is_none(), "a node on a loop has no outputs");
+}
+
+#[test]
+fn unported_nodes_need_allow_missing() {
+    let path = mixed_flow();
+    let (code, out, _) = latch(&["check", &path]);
+    assert_eq!(code, 1);
+    assert!(out.contains("not ported yet: webcam"), "{out}");
+    let (code, _, err) = latch(&["run", &path, "--frames", "1"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("aren't ported yet: webcam"), "{err}");
+    let (code, out, _) = latch(&["run", &path, "--frames", "1", "--allow-missing"]);
+    assert_eq!(code, 0);
+    let line: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    assert!(line["outputs"].get("cam").is_none());
+    assert!(line["outputs"]["osc"]["value"].is_number());
+    std::fs::remove_file(path).ok();
+}
+
+#[test]
+fn bad_arguments_exit_2() {
+    assert_eq!(latch(&[]).0, 2);
+    assert_eq!(latch(&["run", &flow("oscillators.latch"), "--fps", "0"]).0, 2);
+    assert_eq!(latch(&["run", &flow("oscillators.latch"), "--only", "ghost"]).0, 2);
+    assert_eq!(latch(&["run", "/no/such/file.latch"]).0, 2);
+}

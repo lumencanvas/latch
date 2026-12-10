@@ -1,7 +1,8 @@
 # native/: LATCH's Rust core
 
-The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`). This is phase N0:
-the parity harness, the value layer and the first five nodes. Nothing in the app uses it yet.
+The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
+(N0), the start of the graph core and a headless runner (N1), and the first five nodes. Nothing in
+the app uses it yet.
 
 ## How the two sides stay one behaviour
 
@@ -12,10 +13,15 @@ the parity harness, the value layer and the first five nodes. Nothing in the app
    and off-type values, and 12-frame sequences with uneven `deltaTime` and toggling triggers.
    `tests/unit/vectors/semantics.test.ts` writes a table of JavaScript conversions (`Number(v)`,
    `parseFloat`, `String(v)`, `JSON.stringify`, `+`, `ctx.num/bool/str`).
-2. **Rust replays.** `cargo test` runs every recorded frame through the native executor. Numbers
-   must match bit for bit, except where a node passes through `sin`, `pow` and the like: V8 has its
-   own fdlibm port, so those nodes allow a few ulps (set per node in `REGISTRY`). Strings and
-   structures must be equal.
+   `tests/unit/vectors/flows.test.ts` runs whole flows (`native/flows/*.latch`, and any gallery
+   snippet made only of ported nodes) through the real `ExecutionEngine` on a mocked clock and
+   records every node's outputs each frame.
+2. **Rust replays.** `cargo test` runs every recorded frame through the native executor, and every
+   recorded flow through `latch_core::engine::Engine` on the same clock readings. Numbers must
+   match bit for bit, except where a node passes through `sin`, `pow` and the like: V8 isn't
+   correctly rounded and changes between versions, so those nodes allow a few ulps (set per node
+   in `REGISTRY`), and a flow containing one compares within 1e-12, since a last-bit difference
+   spreads downstream. Strings and structures must be equal.
 3. **CI does both.** The Unit Tests job records, and the Native Replay job replays. Changing a
    ported node's TypeScript behaviour fails the replay until the Rust side matches.
 
@@ -34,6 +40,30 @@ different, and the cases it skipped. A case is skipped when it read the clock or
 (`impure`), when another node type used the same node id first (`dirty`), or when a value can't be
 written as JSON (`opaque`). `LATCH_VECTORS_NODES=all` records every node, ported or not.
 
+## Run a flow
+
+```bash
+cd native && cargo build --release
+./target/release/latch check flows/oscillators.latch     # what runs, what's on a loop, what isn't ported
+./target/release/latch run flows/oscillators.latch --frames 120 --fps 60 --only st,mr
+```
+
+`run` prints one JSON line per frame (`{"frame":1,"t":…,"outputs":{node:{port:value}}}`, plus
+`errors` for nodes that threw). The clock is simulated, so runs are reproducible. A flow using a
+node that isn't ported is refused unless `--allow-missing`, which runs it with those nodes silent.
+
+## Math
+
+Node math comes from `latch_value::math` (the `libm` crate), never `f64::sin` and friends: those
+call the platform's libm, so results would differ between macOS, Linux and Windows. `libm` gives
+the same bits everywhere. Against V8 it does better than the platform's libm almost everywhere:
+- on macOS (Node 22) it beat Apple's libm in 21 of 22 functions, with `sqrt` tied;
+- on Linux (Node 24, in CI) it beat glibc in 15, tied in 4, and trailed in 3: `tanh`, `log10` and
+  `pow`, where glibc matches V8 on every input.
+
+V8's own results also change between versions. So nodes that use these functions keep a small ulp
+allowance. `tests/math_survey.rs` prints the counts from `_semantics/math.json`.
+
 ## Port a node
 
 1. Write `crates/latch-nodes-pure/src/<category>/<id_with_underscores>.rs` from the node's
@@ -49,8 +79,12 @@ written as JSON (`opaque`). `LATCH_VECTORS_NODES=all` records every node, ported
 | Crate | Holds |
 |---|---|
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's conversions, `JSON.stringify`, the vectors' tagged JSON |
-| `latch-core` | The executor contract: `Ctx` (`engine/context.ts`), the `Node` trait, rising-edge state |
+| `latch-core` | The executor contract (`Ctx`, the `Node` trait, rising-edge state); `flow` reads a `.latch` v2 document; `engine` runs it frame by frame as `ExecutionEngine` does |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
-| `latch-nodes-pure` | The ported nodes and the replay tests |
+| `latch-nodes-pure` | The ported nodes and the replay tests (nodes, flows, math survey) |
+| `latch-cli` | The `latch` binary: `check` and `run` |
+
+`flows/` holds hand-written flows that exercise the engine's rules (wire order, coercion, blank
+controls, loops, a node that throws, a wire to a missing node).
 
 The toolchain is pinned in `rust-toolchain.toml`.
