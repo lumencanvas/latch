@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-09 (late): shader pixels, Chrome vs wgpu
+## 2026-12-09 (late): Rust spikes — shader pixels, bellows FFI, three.c on wgpu-native
 
 He confirmed the YHK D346 prints with 1.20.1. Then the next Rust spike, which needed no download:
 every built-in shader stage rendered by the app's `ThreeShaderRenderer` in Chrome and by naga's
@@ -15,8 +15,17 @@ two others (Watercolor, Film Grain) use the `fract(sin(x)*43758.5)` hash, which 
 Metal output compute differently. Details in `RUST_REWORK_PLAN_2026-12.md` §1.5; harness in
 `docs/agents/spikes/rust-2026-12-09/parity/`.
 
-Open: his yes on the Dawn binary (three.c on Mac) and where the Rust bellows is. Possible small
-fix: a sin-free hash in Watercolor and Film Grain.
+Then, told to look for himself rather than wait on those two questions:
+- **bellows (§1.6):** there is no Rust bellows. The C++ (`bellows-embedded`, behind
+  `bellows-wasm`'s C ABI) compiled natively and called from Rust matches the browser's
+  `bellows.wasm` bit for bit on all 43 units, given `-ffp-contract=off`, musl libm, and the
+  2048-point wavetable header first. The default build is within −82 dB.
+- **three.c (§1.7):** built against wgpu-native compiled from source (no Dawn binary). It needed
+  two shimmed Dawn calls; 78 of 81 bench scenes render cleanly, and the other three are GL-only
+  or empty by design.
+
+Open: pixel diff of three.c vs three.js; then one LATCH shader through naga on the same device,
+sampled by three.c. Possible small fix: a sin-free hash in Watercolor and Film Grain.
 
 ---
 
