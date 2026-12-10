@@ -15,6 +15,7 @@
 //!   from vectors arrive in that order already; nodes that build objects must keep it.
 
 pub mod json;
+pub mod math;
 pub mod number;
 pub mod tagged;
 

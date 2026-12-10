@@ -37,3 +37,8 @@ pub static REGISTRY: &[Ported] = &[
 pub fn find(id: &str) -> Option<&'static Ported> {
     REGISTRY.iter().find(|p| p.id == id)
 }
+
+/// A new instance of a node type's native executor (`latch_core::engine::Factory`).
+pub fn create(id: &str) -> Option<Box<dyn Node>> {
+    find(id).map(|p| (p.create)())
+}

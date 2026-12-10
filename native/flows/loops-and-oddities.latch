@@ -1,0 +1,30 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "native-loops",
+    "name": "Native: loops and oddities",
+    "kind": "main",
+    "description": "A wiring loop (Map Range and Smooth feed each other), so neither runs, nor the String Template after them. A String Template whose template is a number throws every frame. An LFO with blank number controls runs on their defaults. A Map Range whose Out Min is the string \"5\" concatenates, as JavaScript's + does.",
+    "nodes": [
+      { "id": "m1", "type": "map-range", "version": 1, "controls": {} },
+      { "id": "s1", "type": "smooth", "version": 1, "controls": {} },
+      { "id": "after", "type": "string-template", "version": 1, "controls": { "template": "{a}" } },
+      { "id": "blank", "type": "lfo", "version": 1, "controls": { "frequency": "", "amplitude": "  ", "waveform": "sawtooth" } },
+      { "id": "throws", "type": "string-template", "version": 1, "controls": { "template": 5 } },
+      { "id": "concat", "type": "map-range", "version": 1, "controls": { "outMin": "5" } },
+      { "id": "words", "type": "string-template", "version": 1, "controls": { "template": "{a} / {b} / {d}" } }
+    ],
+    "edges": [
+      { "id": "l1", "from": "m1:result", "to": "s1:value" },
+      { "id": "l2", "from": "s1:result", "to": "m1:value" },
+      { "id": "l3", "from": "s1:result", "to": "after:a" },
+      { "id": "w1", "from": "blank:value", "to": "throws:a" },
+      { "id": "w2", "from": "blank:value", "to": "concat:value" },
+      { "id": "w3", "from": "concat:result", "to": "words:a" },
+      { "id": "w4", "from": "blank:phase", "to": "words:b" },
+      { "id": "w5", "from": "throws:result", "to": "words:d" }
+    ]
+  },
+  "layout": { "nodes": {} }
+}

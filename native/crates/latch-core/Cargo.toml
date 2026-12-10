@@ -9,3 +9,5 @@ publish.workspace = true
 
 [dependencies]
 latch-value.workspace = true
+latch-defs.workspace = true
+serde_json.workspace = true

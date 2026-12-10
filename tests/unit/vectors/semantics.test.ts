@@ -50,6 +50,39 @@ function row(v: unknown): Record<string, unknown> {
   }
 }
 
+/**
+ * `Math.*` over ~2,000 inputs per function, to choose the native implementations: V8's results
+ * differ from the platform libm (and between V8 versions), and a last-bit difference in `sin`
+ * spreads through every node downstream of an LFO.
+ */
+function mathInputs(): number[] {
+  const out = [0, -0, 0.5, 1, -1, 2, Math.PI, Math.PI / 2, Math.PI / 4, -Math.PI, 2 * Math.PI, 1e-300, 1e300, 5e-324, 1e22, 2 ** 52, NaN, Infinity, -Infinity]
+  let u = 0.5
+  for (const scale of [1e-8, 1e-3, 0.1, 1, 3, 10, 100, 1e4, 1e6, 1e10, 1e15, 1e20]) {
+    for (let i = 0; i < 160; i++) {
+      u = (u + 0.6180339887498949) % 1
+      out.push((u - 0.5) * 2 * scale)
+    }
+  }
+  return out
+}
+
+const UNARY = ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'cbrt', 'sqrt'] as const
+
+describe.skipIf(!dir)('Math functions', () => {
+  it('writes the table', () => {
+    const xs = mathInputs()
+    const fns: Record<string, unknown> = {}
+    for (const f of UNARY) fns[f] = xs.map((x) => tag(Math[f](x)))
+    const ys = xs.map((_, i) => xs[(i * 7 + 3) % xs.length])
+    fns.pow = xs.map((x, i) => tag(Math.pow(x, ys[i])))
+    fns.atan2 = xs.map((x, i) => tag(Math.atan2(x, ys[i])))
+    const out = path.join(dir!, '_semantics')
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(path.join(out, 'math.json'), JSON.stringify({ format: VECTOR_FORMAT, node: process.versions.node, v8: process.versions.v8, x: xs.map(tag), y: ys.map(tag), fns }))
+  })
+})
+
 describe.skipIf(!dir)('value semantics', () => {
   it('writes the table', () => {
     const rows = [...NUMBERS, ...STRINGS, ...OTHERS].map(row)

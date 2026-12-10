@@ -20,6 +20,11 @@ pub fn is_js_space(c: char) -> bool {
     )
 }
 
+/// `String.prototype.trim`.
+pub fn js_trim(s: &str) -> &str {
+    s.trim_matches(is_js_space)
+}
+
 /// `Number#toString()` / `String(n)`: shortest round-trip digits, `1e+21`, `1e-7`, `-0` → `0`.
 pub fn number_to_string(n: f64) -> String {
     ryu_js::Buffer::new().format(n).to_owned()
@@ -225,7 +230,7 @@ pub fn js_pow(base: f64, exp: f64) -> f64 {
     if (base == 1.0 || base == -1.0) && exp.is_infinite() {
         return f64::NAN;
     }
-    base.powf(exp)
+    crate::math::pow(base, exp)
 }
 
 #[cfg(test)]

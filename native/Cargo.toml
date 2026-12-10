@@ -16,6 +16,7 @@ latch-core = { path = "crates/latch-core" }
 latch-defs = { path = "crates/latch-defs" }
 indexmap = "2.14"
 ryu-js = "1.0"
+libm = "0.2"
 # float_roundtrip: without it serde_json parses floats lossily (up to 3 ulp), which looks like a
 # math difference and isn't (§1.1). preserve_order: JSON objects keep JavaScript's key order.
 serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order"] }

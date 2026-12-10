@@ -1,8 +1,8 @@
 //! `lfo`: src/renderer/registry/timing/lfo/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
-use latch_value::Value;
 use latch_value::number::js_max;
+use latch_value::{Value, math};
 use std::f64::consts::PI;
 
 #[derive(Default)]
@@ -55,7 +55,7 @@ impl Node for Lfo {
                 }
             }
             Value::Str(s) if s == "sawtooth" => p * 2.0 - 1.0,
-            _ => (p * PI * 2.0).sin(),
+            _ => math::sin(p * PI * 2.0),
         };
 
         Ok(outputs([("value", Value::Num(value * amplitude + offset)), ("phase", Value::Num(p))]))

@@ -1,0 +1,103 @@
+//! Replay whole flows (tests/unit/vectors/flows.test.ts) through `latch_core::engine::Engine`:
+//! the same document, the same clock readings, every node's outputs compared every frame. This is
+//! N1's check that the core runs a graph as `ExecutionEngine` does (order, wires, coercion,
+//! defaults, blank controls, loops, nodes that throw).
+
+mod common;
+
+use common::{Cmp, compare, compare_drifting, merge, vectors_dir};
+use latch_core::engine::Engine;
+use latch_core::flow::Flow;
+use latch_nodes_pure::{create, find};
+use latch_value::tagged::decode_map;
+use serde_json::Value as J;
+use std::fs;
+
+#[test]
+fn replay_flows() {
+    let Some(dir) = vectors_dir() else { return };
+    let flows = dir.join("_flows");
+    let mut files: Vec<_> = fs::read_dir(&flows)
+        .unwrap_or_else(|e| panic!("{}: {e}", flows.display()))
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    files.sort();
+    assert!(!files.is_empty(), "no flow vectors in {}", flows.display());
+
+    let mut failures = Vec::new();
+    println!();
+    for file in &files {
+        let rec: J = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+        let name = rec["name"].as_str().unwrap_or("?");
+        let flow = Flow::from_doc(&rec["doc"]).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let mut engine = Engine::new(&flow, create).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let missing = engine.missing_executors();
+        assert!(missing.is_empty(), "{name} uses types with no native executor: {missing:?}");
+        let ulps_of = |id: &str| {
+            let ty = flow.nodes.iter().find(|n| n.id == id).map(|n| n.ty.as_str()).unwrap_or("");
+            find(ty).map_or(0, |p| p.ulps)
+        };
+        // Downstream of a node with an ulp allowance, compare within common::DRIFT.
+        let drifting = flow.nodes.iter().any(|n| find(&n.ty).is_some_and(|p| p.ulps > 0));
+        let cmp = |e: &latch_value::Value, g: &latch_value::Value, id: &str| {
+            if drifting { compare_drifting(e, g) } else { compare(e, g, ulps_of(id)) }
+        };
+        let (mut values, mut exact, mut within, mut differ) = (0usize, 0usize, 0usize, 0usize);
+        let frames = rec["frames"].as_array().unwrap();
+        for (fi, frame) in frames.iter().enumerate() {
+            engine.frame(frame["now"].as_f64().unwrap());
+            for (id, expected) in frame["outputs"].as_object().unwrap() {
+                let got = engine.outputs(id);
+                let outcome = match (expected, got) {
+                    (J::Null, None) => Cmp::Exact,
+                    (J::Null, Some(g)) => {
+                        failures.push(format!("{name} frame {fi} {id}: expected no outputs, got {g:?}"));
+                        Cmp::Diff
+                    }
+                    (e, None) => {
+                        failures.push(format!("{name} frame {fi} {id}: expected {e}, got no outputs"));
+                        Cmp::Diff
+                    }
+                    (e, Some(g)) => {
+                        let e = decode_map(e).unwrap();
+                        let mut keys_e: Vec<_> = e.keys().collect();
+                        let mut keys_g: Vec<_> = g.keys().collect();
+                        keys_e.sort();
+                        keys_g.sort();
+                        if keys_e != keys_g {
+                            failures.push(format!("{name} frame {fi} {id}: ports {keys_e:?} vs {keys_g:?}"));
+                            Cmp::Diff
+                        } else {
+                            let c = merge(e.iter().map(|(k, v)| cmp(v, &g[k], id)));
+                            if matches!(c, Cmp::Diff) {
+                                failures.push(format!("{name} frame {fi} {id}: expected {e:?}, got {g:?}"));
+                            }
+                            c
+                        }
+                    }
+                };
+                values += 1;
+                match outcome {
+                    Cmp::Exact => exact += 1,
+                    Cmp::Ulps(_) => within += 1,
+                    Cmp::Diff => differ += 1,
+                }
+            }
+        }
+        println!(
+            "flow {name:<20} {} frames, {values} node outputs: {exact} exact, {within} within {}, {differ} differ; on a loop: {:?}",
+            frames.len(),
+            if drifting { "1e-12 (drift)" } else { "ulps" },
+            engine.on_a_loop()
+        );
+    }
+    if !failures.is_empty() {
+        panic!(
+            "{} node outputs differ:\n{}",
+            failures.len(),
+            failures.iter().take(30).cloned().collect::<Vec<_>>().join("\n")
+        );
+    }
+}

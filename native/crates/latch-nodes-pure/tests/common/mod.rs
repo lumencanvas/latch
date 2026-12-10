@@ -1,4 +1,5 @@
-//! Shared by the replay tests.
+//! Shared by the replay tests (each test crate uses part of it).
+#![allow(dead_code)]
 
 use latch_value::Value;
 use std::path::PathBuf;
@@ -82,4 +83,100 @@ pub fn merge(results: impl Iterator<Item = Cmp>) -> Cmp {
         };
     }
     out
+}
+
+/// Relative tolerance for flows downstream of a node with an ulp allowance: a last-bit difference
+/// in `sin` spreads through every node after it, so exact comparison stops meaning anything there.
+pub const DRIFT: f64 = 1e-12;
+
+fn close(a: f64, b: f64) -> bool {
+    a.to_bits() == b.to_bits()
+        || (a.is_nan() && b.is_nan())
+        || (a.is_finite() && b.is_finite() && (a - b).abs() <= DRIFT * a.abs().max(b.abs()).max(1.0))
+}
+
+/// Split a string into number literals and the text between them.
+fn tokens(s: &str) -> Vec<(bool, &str)> {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let (mut i, mut last) = (0, 0);
+    while i < b.len() {
+        let start = i;
+        let mut j = i;
+        if b[j] == b'-' {
+            j += 1;
+        }
+        let digits = j;
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b'.') {
+            j += 1;
+        }
+        if j > digits && b[digits].is_ascii_digit() {
+            if j < b.len() && (b[j] == b'e' || b[j] == b'E') {
+                let mut k = j + 1;
+                if k < b.len() && (b[k] == b'+' || b[k] == b'-') {
+                    k += 1;
+                }
+                let exp = k;
+                while k < b.len() && b[k].is_ascii_digit() {
+                    k += 1;
+                }
+                if k > exp {
+                    j = k;
+                }
+            }
+            if start > last {
+                out.push((false, &s[last..start]));
+            }
+            out.push((true, &s[start..j]));
+            last = j;
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    if last < s.len() {
+        out.push((false, &s[last..]));
+    }
+    out
+}
+
+/// Like [`compare`], but numbers (and numbers inside strings) only need to be within [`DRIFT`].
+/// Anything that isn't exact but passes counts as `Ulps(1)`.
+pub fn compare_drifting(expected: &Value, got: &Value) -> Cmp {
+    match (expected, got) {
+        (Value::Num(x), Value::Num(y)) => {
+            if x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan()) {
+                Cmp::Exact
+            } else if close(*x, *y) {
+                Cmp::Ulps(1)
+            } else {
+                Cmp::Diff
+            }
+        }
+        (Value::Str(x), Value::Str(y)) => {
+            if x == y {
+                return Cmp::Exact;
+            }
+            let (tx, ty) = (tokens(x), tokens(y));
+            let ok = tx.len() == ty.len()
+                && tx.iter().zip(&ty).all(|((nx, a), (ny, b))| {
+                    nx == ny
+                        && if *nx {
+                            close(a.parse().unwrap_or(f64::NAN), b.parse().unwrap_or(f64::NAN))
+                        } else {
+                            a == b
+                        }
+                });
+            if ok { Cmp::Ulps(1) } else { Cmp::Diff }
+        }
+        (Value::Array(xs), Value::Array(ys)) if xs.len() == ys.len() => {
+            merge(xs.iter().zip(ys).map(|(x, y)| compare_drifting(x, y)))
+        }
+        (Value::Object(xs), Value::Object(ys))
+            if xs.len() == ys.len() && xs.keys().zip(ys.keys()).all(|(a, b)| a == b) =>
+        {
+            merge(xs.values().zip(ys.values()).map(|(x, y)| compare_drifting(x, y)))
+        }
+        (a, b) => compare(a, b, 0),
+    }
 }
