@@ -50,6 +50,7 @@ written as JSON (`opaque`). `LATCH_VECTORS_NODES=all` records every node, ported
 |---|---|
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's conversions, `JSON.stringify`, the vectors' tagged JSON |
 | `latch-core` | The executor contract: `Ctx` (`engine/context.ts`), the `Node` trait, rising-edge state |
+| `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The ported nodes and the replay tests |
 
 The toolchain is pinned in `rust-toolchain.toml`.

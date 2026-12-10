@@ -213,3 +213,11 @@ fn replay() {
         );
     }
 }
+
+#[test]
+fn every_ported_node_has_a_definition() {
+    for p in REGISTRY {
+        let def = latch_defs::get(p.id).unwrap_or_else(|| panic!("{} is not in native/defs/nodes.json", p.id));
+        assert!(!def.outputs.is_empty(), "{} has no outputs", p.id);
+    }
+}

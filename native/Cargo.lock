@@ -44,10 +44,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "latch-defs"
+version = "0.0.0"
+dependencies = [
+ "latch-value",
+ "serde_json",
+]
+
+[[package]]
 name = "latch-nodes-pure"
 version = "0.0.0"
 dependencies = [
  "latch-core",
+ "latch-defs",
  "latch-value",
  "serde_json",
 ]

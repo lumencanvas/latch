@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 latch-value = { path = "crates/latch-value" }
 latch-core = { path = "crates/latch-core" }
+latch-defs = { path = "crates/latch-defs" }
 indexmap = "2.14"
 ryu-js = "1.0"
 # float_roundtrip: without it serde_json parses floats lossily (up to 3 ulp), which looks like a

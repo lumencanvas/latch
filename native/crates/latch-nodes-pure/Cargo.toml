@@ -12,4 +12,5 @@ latch-value.workspace = true
 latch-core.workspace = true
 
 [dev-dependencies]
+latch-defs.workspace = true
 serde_json.workspace = true
