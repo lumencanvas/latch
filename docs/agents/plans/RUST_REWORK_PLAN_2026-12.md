@@ -156,13 +156,94 @@ rewritten mechanically to Vulkan GLSL 450 and translated by naga 31.0.1 to WGSL.
   to compile. Fixed in 1.20.1 (`hasOwnMain`).
 - **Not yet shown:** (a) user-written shaders, which may pass `sampler2D` to functions or use
   GLSL ES 1.0 quirks the built-ins don't; needs a corpus (the shared-flows gallery, or Shadertoy
-  shaders under a licence that allows it); (b) pixels: translating isn't rendering the same image.
+  shaders under a licence that allows it).
+- **Pixels (same day, `spikes/rust-2026-12-09/parity/`):** every stage rendered twice at 256²,
+  t = 1.25 s, from one input picture. Once by the app's own `ThreeShaderRenderer` in Chrome
+  (WebGL 2 through ANGLE on Metal), once by a ~200-line Rust program: naga's WGSL on **wgpu 31**
+  (Metal), with the uniform block laid out from naga's own reflection and filled with the
+  values Chrome used.
+  - **40 of 48 are bit-identical, and 6 more differ by at most 1/255** in a few pixels
+    (Circles, CRT, Halftone, Kaleidoscope, Scanlines, Waves: rounding).
+  - **Watercolor and Film Grain differ** (Watercolor up to 152/255 on 1.9% of channels, Film
+    Grain up to 30 on 1.1%). Both use the `fract(sin(x) * 43758.5)` hash, which magnifies the
+    last bits of `sin` of a large argument, and ANGLE and naga's MSL don't agree on those. It isn't
+    a translation bug. A sin-free integer hash (PCG or similar) would make their grain identical in
+    both, and on every GPU in the browser too. Noise and Voronoi, which hash differently, match.
+  - **naga renames** a name that ends in a digit (`u_color1` → `u_color1_`); a native uniform
+    setter has to look names up through that mapping (or through naga's reflection, as the spike does).
 
 **What it says:** the raw pass (§3.4) is a ~60-line source rewrite plus naga, not a research
-problem, for the shaders LATCH ships. On a Mac it can render through **wgpu** (pure Rust, Metal),
+problem, for the shaders LATCH ships, and on a Mac it renders the same pixels as the browser
+(46 of 48 exactly or within one step; the other two are a known hash, fixable on both sides). On a Mac it can render through **wgpu** (pure Rust, Metal),
 which needs no prebuilt binary, unlike Dawn. And three.c targets `webgpu.h`, which
 `wgpu-native` (Rust, built from source) also implements; whether three.c runs on it, given the
 `webgpu.h` version drift between Dawn and wgpu-native, is unchecked.
+
+### 1.6 bellows from Rust plays what the browser plays, bit for bit (2026-12-09)
+
+**There is no Rust bellows.** bellowsjs's `docs/ENGINEERING.md` planned the wasm core in Rust;
+what was built is the C++ of `bellows-embedded`, compiled to wasm by clang (+ rust-lld, musl
+libm) behind a small C ABI (`bellows-wasm/src/abi.cpp`: `bw_voice_*`, `bw_fx_*`; `kernel.cpp`:
+`bw_k_*`). That ABI is exactly what a native host needs.
+
+**Spike** (`spikes/rust-2026-12-09/bellows-ffi/`): the same `abi.cpp`, `voices.cpp`,
+`effects.cpp` and `banks.cpp` compiled natively by the `cc` crate and called from Rust; every
+one of the 43 units (17 engines, note on at 220 Hz then off; 26 effects, over a fixed saw +
+noise + click input), default params, 48 kHz, 300 blocks of 128, compared with the built
+`bellows.wasm` in Node doing the same calls.
+
+| Native build | Bit-identical to wasm | Worst unit |
+|---|---:|---|
+| clang defaults (FMA fusion on, Apple libm) | 3 of 43 | −82 dB (inaudible) |
+| `-ffp-contract=off` | 15 of 43 | |
+| `-ffp-contract=off` + musl libm (Rust's `libm` crate) | **43 of 43** | identical |
+
+**What it says:**
+- **N6 is a link step, not a port.** The C++ already runs everywhere bellows-embedded runs.
+- **Native and browser can be held to the same samples,** like the shaders (§1.5): a CI row can
+  render a score both ways and require equality. The three conditions:
+  - no FMA fusion;
+  - musl math (on a Mac, Apple clang also rewrites `sinf`+`cosf` to `__sincosf_stret` and
+    `powf(10, x)` to `__exp10f`, which need routing back);
+  - the 2048-point wavetable header ahead of the embedded 512 one, as `bellows-wasm/tools/build.mjs` arranges.
+- **Left for the real N6:** the kernel layer (`bw_k_*`: channels, events, buses; it calls back
+  to JavaScript for foreign units, `host_ch_*`, which a native host supplies or stubs), output
+  through `cpal`, and whether to give up exactness for FMA speed on the Pi (−82 dB says it's
+  safe to).
+
+### 1.7 three.c runs on wgpu-native, built from source: no Dawn binary (2026-12-09)
+
+**Spike** (`spikes/rust-2026-12-09/threec-wgpu-native/`): three.c at 77c795f compiled with
+`T3_WGPU` against the `webgpu.h` of **wgpu-native** at 418b61e (gfx-rs, Rust, `cargo build
+--release` from source), linked into a ~100-line C host that makes the instance, adapter and
+device, then runs three.c's own bench scenes (`bench/scenes.c`) headless and reads the frame back.
+
+- **Header compatibility is near total.** Every three.c source compiles unchanged against
+  wgpu-native's header (with Dawn's `webgpu/webgpu.h` include layout, via a symlink). Only two
+  Dawn functions are missing: `wgpuDeviceGetAdapter` and `wgpuAdapterGetInstance`. three.c uses
+  them only to reach the instance while it waits for a readback, so the host defines them.
+- **78 of 81 bench scenes render with no WebGPU error and no missing program:** lit, instanced,
+  batched, textured, fog, directional/spot/point shadows, glTF (Cesium Man skinned, morph cube,
+  water bottle), render targets, tone mapping, env maps, PMREM, physical lights, transmission,
+  toon, IES, reversed depth, array camera, extensions. The three others are expected:
+  `x1-texture-from-gl` and `q1-gpu-timer` call GL directly from the bench, and `00-empty` draws
+  nothing to read back. (Physics scenes skipped: they need Box2D/Box3D checkouts.) The GLES
+  backend is still compiled in; its GL entry points are stubbed to abort, and no WebGPU scene
+  reached one.
+- **Looked at, not yet diffed:** shadows, the PMREM roughness ladder, transmission and the
+  skinned character render as they should (`four-scenes.png`). A pixel diff against three.js in
+  Chrome (the `test/scenes/*.js` references) is the obvious next check.
+
+**What it says:**
+- **The Mac half of §1.3 is settled without a binary download:** three.c on wgpu-native on Metal.
+  Dawn stays an option, not a requirement.
+- **One device for everything:** wgpu-native is wgpu underneath, so the raw shader pass (§1.5)
+  and three.c can share one device. The catch: three.c needs a `webgpu.h` device, and the Rust
+  `wgpu` crate's objects aren't `webgpu.h` handles. So the native runtime drives the GPU through
+  wgpu-native's C API (from Rust, via bindings), and runs the naga raw pass on that same device,
+  handing its output to three.c with `t3_texture_from_wgpu`. That makes it one GPU stack, all of it Rust.
+- **Upstream asks (three.c, his call):** a WebGPU-only build without GLES, and not depending on
+  `wgpuDeviceGetAdapter`/`wgpuAdapterGetInstance` (e.g. take the instance in `t3_renderer_use_wgpu`).
 
 ---
 
@@ -345,18 +426,16 @@ certain, because of the raw-pass and Mac questions in §1.3.
 
 ## 7. Next spikes, in order (each S, outside the app)
 
-Done 2026-12-09: the census and grid (§1.4, was spike 3) and naga over the shaders (§1.5, the
-first half of spike 2).
+Done 2026-12-09: the census and grid (§1.4, was spike 3), naga over the shaders and the wgpu pixel
+diff (§1.5), bellows units through FFI (§1.6), three.c on wgpu-native from source (§1.7).
 
-1. **Raw-pass pixels, no binary needed:** render Plasma and CRT through wgpu (Metal) headless to
-   PNG and diff against Chrome's render of the same preset and uniforms. Crates only.
-2. **three.c on this Mac.** Either Dawn (`WGPU=1 ./build.sh`, the prebuilt native-dawn
-   darwin-arm64: a binary download, which needs his yes) or wgpu-native built from source (no
-   binary; `webgpu.h` compatibility unknown). Render one scene to PNG. Settles the Mac half of §1.3.
-3. **N0 for real:** the grid from §1.4 behind `LATCH_VECTORS`, plus `runNode` recording, writing
+1. **three.c vs three.js, pixels:** the bench scenes on wgpu-native (§1.7) against
+   `test/scenes/*.js` in Chrome, as §1.5 did for the shaders. Then one LATCH shader rendered by
+   the naga pass on the same wgpu-native device and sampled by a three.c material.
+2. **N0 for real:** the grid from §1.4 behind `LATCH_VECTORS`, plus `runNode` recording, writing
    tagged vectors; a Rust replay for the five §1.1 nodes in CI.
-4. **bellows through FFI:** one patch, from `bellows-embedded` with cpal. First, his answer on
-   the Rust bellows (§8).
+3. **bellows' kernel through FFI with cpal:** one patch out of the speakers, from the `bw_k_*`
+   layer (§1.6 did the units).
 
 ## 8. Decisions that are his
 
@@ -365,7 +444,8 @@ first half of spike 2).
    engine.
 2. **Audio route A (bellows only) or B (Tone stays in the browser)?** I recommend B first.
 3. **Is three.c a dependency?** It would be pinned and vendored under `native/third_party`.
-4. **Where is the Rust bellows,** if it exists? If it doesn't, we use FFI to the C++ core.
+4. ~~**Where is the Rust bellows?**~~ Answered by reading bellowsjs (§1.6): there is none, and
+   FFI to the C++ is bit-exact. Settled unless he has one elsewhere.
 5. **Does the `native/` workspace live in this repo or its own?** I recommend this repo, so
    one CI and one definition source.
 6. **Licence for the native packages and any hosted runtime** (targets plan §12.1).

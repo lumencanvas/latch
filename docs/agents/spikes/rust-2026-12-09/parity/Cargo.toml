@@ -1,0 +1,10 @@
+[package]
+name = "wgpu-render"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+wgpu = "31.0.1"
+naga = { version = "31.0.1", features = ["wgsl-in"] }
+pollster = "1"
+serde_json = "1"

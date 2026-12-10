@@ -15,3 +15,22 @@ type-checked, linted or run by the app's scripts. Findings: `docs/agents/plans/R
 - `shaders.test.ts`: same way, with `SPIKE_OUT=<dir>`. Writes every built-in shader stage as the
   renderer wraps it (GLSL ES 1.0) and converted to Vulkan GLSL 450; then
   `naga --input-kind glsl --shader-stage frag x.frag x.wgsl` (naga-cli 31.0.1, `cargo install naga-cli`).
+- `parity/`: the pixel diff. `src/main.rs` + `Cargo.toml` is the wgpu renderer (`cargo build
+  --release`; `wgpu-render x.wgsl x.json input.rgba 256 out.rgba`). `shaderParity.ts` goes into
+  `src/renderer/dev/__shaderParity.ts` on a dev server; `receiver.mjs` (port 5298) stores what it
+  posts; then in the page console `(await import('/src/renderer/dev/__shaderParity.ts')).run()`.
+  `diff.mjs` compares `chrome/` with `wgpu/`; `diff.json` is the 2026-12-09 result.
+- `bellows-ffi/`: bellows' units natively from Rust vs the wasm build. `node ref.mjs
+  <bellowsjs>/packages/bellows-wasm out/wasm`; `BELLOWS=<bellowsjs>/packages
+  BELLOWS_FP_CONTRACT=off cargo build --release --features musl`; `target/release/bellows-ffi
+  <manifest.gen.json> out/native`; `node diff.mjs out/wasm out/native`. Reads bellowsjs, writes
+  nothing there; needs its `build/` (bellows.wasm and the generated wavetable header).
+- `threec-wgpu-native/`: three.c's bench scenes on wgpu-native. Needs, side by side: a three.c
+  checkout (`threec/`), wgpu-native built from source (`git clone --recurse-submodules
+  https://github.com/gfx-rs/wgpu-native && cargo build --release`), `wninc/webgpu/{webgpu,wgpu}.h`
+  symlinks to wgpu-native's `ffi/` headers (Dawn's include layout), and the Khronos GLES 3 + KHR
+  headers in `glinc/` (the GLES backend still compiles in). `compile.sh <threec> <out>` builds
+  libthree.a; compile `bench/scenes.c` and `host.c` with `-DT3_WGPU`; link with
+  `-lwgpu_native -lz -lm` plus a stubs file defining every unresolved `gl*`/`physics*` symbol as an
+  abort (generate it from the link errors). `host <scene> out.rgba [frames]`; `topng.mjs` to look.
+  `results.txt` is the 2026-12-09 run over every scene.
