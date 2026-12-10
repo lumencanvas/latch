@@ -10,6 +10,12 @@ the TypeScript executors by generated vectors. It ships first as a `latch run` t
 audio, AI and devices follow class by class. The editor keeps running TypeScript until native
 coverage makes a switch worth it.
 
+**Where it stands (2026-12-10):** the work happens on the long-lived branch `rust-rework` (draft
+PR #33), started from `main` once everything before it was merged and live (1.20.1 on
+latch.design, the spikes in #32). `main` stays the shipping TypeScript app and gets merged into the
+branch as it moves. N0 is built (§5): `native/` replays vectors recorded from the TypeScript tests,
+in CI.
+
 ---
 
 ## 1. Evidence gathered today
@@ -17,7 +23,8 @@ coverage makes a switch worth it.
 ### 1.1 Porting pure nodes is mechanical; JS semantics are the real work
 
 **Spike:** `map-range`, `smooth`, `lfo`, `sample-hold` and `string-template` were ported to Rust
-(scratchpad `latch-core-spike/`, not in the repo).
+(scratchpad `latch-core-spike/`, never committed and since lost with that scratchpad; N0 rebuilt
+the same five properly in `native/`, §5).
 - A temporary vitest file ran the real TypeScript executors over case grids. Inputs covered
   `'3abc'`, `' 4 '`, `''`, `NaN`, `±Infinity`, `-0`, `1e21`, `5e-324`, `null`, `undefined`,
   objects, arrays and `"$&"`; the stateful nodes ran over 9–40 frames with uneven `deltaTime`
@@ -385,7 +392,7 @@ estimates, not a schedule.
 
 | Phase | What | Exit test | Size |
 |---|---|---|---|
-| **N0 Harness** | Vector export (§4), the `native/` workspace, `latch-value`, `latch-defs` generation and its drift test, CI job | the five spike nodes pass in CI from vectors the tests produced | 1–1.5 wk |
+| **N0 Harness** ✅ 2026-12-10 | Vector export (§4), the `native/` workspace, `latch-value`, `latch-defs` generation and its drift test, CI job | the five spike nodes pass in CI from vectors the tests produced | 1–1.5 wk |
 | **N1 Core** | `latch-core`: v2 document → graph, subflow expansion (`expandGraph.ts` port), order, frame and event clocks, triggers, overrides, errors, control tree; `latch run` for a flow of pure nodes, headless | every example flow made only of pure nodes runs, and outputs match a browser run of the same flow over 600 frames | 2–3 wk |
 | **N2 Pure nodes** | the 155 pure nodes (§1.4: data 40, math 30, logic 23, inputs 14, timing 14, string 12, subflows 5, others 17), class by class; all vector files green | coverage report: 100% of pure nodes native, exact or within ulps | 3 wk |
 | **N3 Net and devices** | HTTP, WebSocket, MQTT, OSC, CLASP; serial, MIDI, HID, BLE; a CONDUYT board over serial; QuickJS code nodes | an IoT flow (sensor → logic → MQTT → CLASP) runs on a Pi as one binary | 3–4 wk |
@@ -395,6 +402,25 @@ estimates, not a schedule.
 | **N7 AI** | `ort` plus ONNX exports for the most-used models; endpoint LLMs | object detection and an endpoint LLM in a headless flow | 3–4 wk |
 | **N8 WASM** | `latch-wasm` for serverless (event clock) | an HTTP-in flow as a Worker under 128 MB | 1–2 wk |
 | later | Graphics II (the rest of 3D, more 2D), audio route A if chosen, the editor running the WASM core | — | — |
+
+**N0 as built (2026-12-10, branch `rust-rework`):**
+- **Recording:** `tests/helpers/vectorRecorder.ts`, installed by `tests/setup.ts` when
+  `LATCH_VECTORS` is set; `runNode`/`runFrames` record. A case is one node id's frames between
+  resets; cases that read the clock (`impure`), share a node id with another node type (`dirty`)
+  or hold values JSON can't (`opaque`) are recorded but skipped.
+- **The grid:** `tests/unit/vectors/grid.test.ts`, and a table of JavaScript conversions:
+  `tests/unit/vectors/semantics.test.ts`.
+- **Native side:** `native/` (crates `latch-value`, `latch-core`, `latch-defs`,
+  `latch-nodes-pure`). `cargo test` replays everything and writes `coverage.json`.
+- **Definitions:** `npm run docs:native` writes `native/defs/nodes.json`; a snapshot test fails
+  while it's stale.
+- **CI:** Unit Tests uploads the vectors; Native Replay runs fmt, clippy and the replay, on a
+  toolchain pinned to 1.95.0.
+- **Result:** 1,311 frames over the five nodes. All are bit-exact except one LFO frame, 1 ulp off
+  through `sin`. 1,532 conversion checks are exact. Two bugs injected on purpose were both caught.
+- **Not covered yet:** the executor tests in `tests/unit/executors/*.test.ts` (most pure-node
+  tests). They build contexts with `definition: {}` and call executors directly, so a hook can't
+  tell which node ran. Moving them to `runNode` is mechanical and comes with each class in N2.
 
 **Totals:**
 - **N0–N3:** about 9–12 weeks. This gives a useful native `latch run` for compute, network,
@@ -424,7 +450,12 @@ certain, because of the raw-pass and Mac questions in §1.3.
 | MediaPipe | N7 | ONNX equivalents; otherwise browser only |
 | Native packaging (code signing, notarizing, Pi builds) | N1+ | `cargo-dist` or plain cross builds; the desktop app already signs and notarizes |
 
-## 7. Next spikes, in order (each S, outside the app)
+## 7. Next steps
+
+On `rust-rework`, in this order: **N1** (the graph core and `latch run` for pure-node flows, §5),
+growing **N2** a class at a time as N1 needs nodes. The spikes below can run alongside.
+
+### Spikes left (each S, outside the app)
 
 Done 2026-12-09: the census and grid (§1.4, was spike 3), naga over the shaders and the wgpu pixel
 diff (§1.5), bellows units through FFI (§1.6), three.c on wgpu-native from source (§1.7).
@@ -432,20 +463,18 @@ diff (§1.5), bellows units through FFI (§1.6), three.c on wgpu-native from sou
 1. **three.c vs three.js, pixels:** the bench scenes on wgpu-native (§1.7) against
    `test/scenes/*.js` in Chrome, as §1.5 did for the shaders. Then one LATCH shader rendered by
    the naga pass on the same wgpu-native device and sampled by a three.c material.
-2. **N0 for real:** the grid from §1.4 behind `LATCH_VECTORS`, plus `runNode` recording, writing
-   tagged vectors; a Rust replay for the five §1.1 nodes in CI.
+2. ~~**N0 for real**~~: built 2026-12-10 (§5).
 3. **bellows' kernel through FFI with cpal:** one patch out of the speakers, from the `bw_k_*`
    layer (§1.6 did the units).
 
 ## 8. Decisions that are his
 
-1. **Start the Rust core now (N0–N1), or after R1's TypeScript extraction?** I recommend now, in
-   parallel: N0 is small and makes R1 safer, because it records vectors from the TypeScript
-   engine.
+1. ~~**Start the Rust core now (N0–N1), or after R1's TypeScript extraction?**~~ Now: he
+   committed to the rewrite path on 2026-12-10, with all of it on its own branch.
 2. **Audio route A (bellows only) or B (Tone stays in the browser)?** I recommend B first.
 3. **Is three.c a dependency?** It would be pinned and vendored under `native/third_party`.
 4. ~~**Where is the Rust bellows?**~~ Answered by reading bellowsjs (§1.6): there is none, and
    FFI to the C++ is bit-exact. Settled unless he has one elsewhere.
-5. **Does the `native/` workspace live in this repo or its own?** I recommend this repo, so
-   one CI and one definition source.
+5. ~~**Does the `native/` workspace live in this repo or its own?**~~ This repo, on the
+   `rust-rework` branch (2026-12-10).
 6. **Licence for the native packages and any hosted runtime** (targets plan §12.1).

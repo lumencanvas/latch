@@ -6,6 +6,49 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-10: everything before Rust is live; the rework starts on `rust-rework` (N0 built)
+
+He asked for all prior work to be committed and live before the rewrite, and for the rewrite to
+happen on its own branch.
+
+**Audit (all checked, not assumed):**
+- **The app is live:** latch.design serves 1.20.1 (its `version` chunk). `main` equals tag
+  v1.20.1, the GitHub release has all 9 assets, and CI on `main` is green.
+- **Branches:** every local and remote branch's commits are in `main`, through a squash-merged PR
+  or an identical commit subject. The two exceptions hold nothing that isn't shipped:
+  - `spike-g1` has the G1 prototype, superseded by the shipped GPU Particles / Points 3D;
+  - `hotfix-1.7.2` has a version bump that was never released (its fix is in `main`).
+- **No stashes.** The main checkout is clean, but parked on the old `release-1.12` branch
+  (1.10-era code; all of it is in `main`). Its dev server shows old code until it moves to `main`.
+  Left alone: it's his checkout.
+- **Lost:** the 2026-12-08 five-node Rust spike lived only in a scratchpad and is gone. N0 rebuilt
+  it properly. The 2026-12-09 spike sources match their copies in `docs/agents/spikes/`.
+- **Stale tag:** the local tag `v0.2.0` points at a different January commit from the remote
+  one. Both commits are in `main`. Harmless, left as is.
+
+**Done:**
+- PR #32 (the spike docs) squash-merged as `5eb37a58`.
+- `rust-rework` branched from that commit and pushed. Draft PR #33 makes CI run on it; it isn't
+  for merging.
+- **N0, the parity harness** (`RUST_REWORK_PLAN_2026-12.md` §5, `native/README.md`):
+  - with `LATCH_VECTORS=<dir>` the unit tests record vectors, and a grid adds awkward values,
+    control ranges and uneven-frame sequences;
+  - `native/` holds `latch-value`, `latch-core`, `latch-defs`, and `latch-nodes-pure` with the
+    five nodes;
+  - 1,311 frames replay: all bit-exact except one LFO frame, 1 ulp off through `sin`. 1,532
+    conversion checks are exact;
+  - `native/defs/nodes.json` comes from `npm run docs:native`, with a drift test;
+  - CI: Unit Tests uploads the vectors, and a Native Replay job runs fmt, clippy and the replay.
+
+**Next on the branch:**
+- N1: the graph core and `latch run` for pure-node flows, compared with a browser run over 600
+  frames.
+- With it, N2 a class at a time, moving each class's `tests/unit/executors` tests onto `runNode`
+  so they record too.
+- Merge `main` into `rust-rework` whenever `main` moves.
+
+---
+
 ## 2026-12-09 (late): Rust spikes — shader pixels, bellows FFI, three.c on wgpu-native
 
 He confirmed the YHK D346 prints with 1.20.1. Then the next Rust spike, which needed no download:
