@@ -3,6 +3,12 @@
  * Mocks browser APIs that don't exist in happy-dom
  */
 
+import { installVectorRecorder } from './helpers/vectorRecorder'
+
+// N0 of the Rust rework: with LATCH_VECTORS=<dir>, runNode/runFrames record replay vectors for
+// the nodes in native/ported.json (tests/helpers/vectorRecorder.ts). Off otherwise.
+if (process.env.LATCH_VECTORS) installVectorRecorder(process.env.LATCH_VECTORS)
+
 // Mock Web Worker
 class MockWorker {
   onmessage: ((event: MessageEvent) => void) | null = null

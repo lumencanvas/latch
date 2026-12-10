@@ -49,3 +49,7 @@ coverage/
 # Custom nodes (user data)
 custom-nodes/*
 !custom-nodes/.gitkeep
+
+# Native (Rust) workspace: build output and the replay vectors the tests write
+native/target/
+native/vectors/

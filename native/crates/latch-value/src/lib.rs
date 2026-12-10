@@ -1,0 +1,125 @@
+//! Values as LATCH's TypeScript executors see them, and the JavaScript conversions they rely on.
+//!
+//! Executors pass JavaScript values between nodes: numbers that may be NaN or -0, strings where
+//! numbers were expected, `undefined` and `null`, arrays, objects with ordered keys. A native
+//! executor only behaves like its TypeScript original if every conversion is JavaScript's, so they
+//! all live here, written once (RUST_REWORK_PLAN_2026-12.md §1.1). The replay vectors check this
+//! crate directly (`tests/semantics.rs`) as well as through every node.
+//!
+//! Known gaps, each a deliberate choice for now:
+//! - Strings are UTF-8 (`String`), JavaScript's are UTF-16. Lone surrogates can't be held, and
+//!   string nodes that index or measure must convert. Nothing ported so far does.
+//! - Arrays and objects compare by value here; JavaScript's `===` compares references. Two
+//!   distinct objects are never `===` in JavaScript, and `strict_eq` treats them so.
+//! - Integer-like object keys: JavaScript enumerates them first, in ascending order. Values decoded
+//!   from vectors arrive in that order already; nodes that build objects must keep it.
+
+pub mod json;
+pub mod number;
+pub mod tagged;
+
+use indexmap::IndexMap;
+
+/// An ordered string-keyed map, as a JavaScript object or a `Map<string, unknown>` iterates.
+pub type Map = IndexMap<String, Value>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Undefined,
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(String),
+    Array(Vec<Value>),
+    Object(Map),
+    /// Something the native side can't represent (a texture, a function, a Map). Carries the
+    /// constructor name.
+    Opaque(String),
+}
+
+/// `undefined`, for returning by reference.
+pub static UNDEFINED: Value = Value::Undefined;
+
+impl Value {
+    /// `undefined` or `null`: what `??` replaces.
+    pub fn is_nullish(&self) -> bool {
+        matches!(self, Value::Undefined | Value::Null)
+    }
+
+    /// JavaScript's `typeof`.
+    pub fn type_of(&self) -> &'static str {
+        match self {
+            Value::Undefined => "undefined",
+            Value::Null | Value::Array(_) | Value::Object(_) | Value::Opaque(_) => "object",
+            Value::Bool(_) => "boolean",
+            Value::Num(_) => "number",
+            Value::Str(_) => "string",
+        }
+    }
+
+    /// JavaScript truthiness (`Boolean(v)`).
+    pub fn truthy(&self) -> bool {
+        match self {
+            Value::Undefined | Value::Null => false,
+            Value::Bool(b) => *b,
+            Value::Num(n) => *n != 0.0 && !n.is_nan(),
+            Value::Str(s) => !s.is_empty(),
+            Value::Array(_) | Value::Object(_) | Value::Opaque(_) => true,
+        }
+    }
+}
+
+impl From<f64> for Value {
+    fn from(n: f64) -> Self {
+        Value::Num(n)
+    }
+}
+impl From<bool> for Value {
+    fn from(b: bool) -> Self {
+        Value::Bool(b)
+    }
+}
+impl From<&str> for Value {
+    fn from(s: &str) -> Self {
+        Value::Str(s.to_owned())
+    }
+}
+impl From<String> for Value {
+    fn from(s: String) -> Self {
+        Value::Str(s)
+    }
+}
+
+/// JavaScript's `===`. Arrays and objects are never equal: in JavaScript they would have to be
+/// the same reference, and vectors can't say whether two were.
+pub fn strict_eq(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Undefined, Value::Undefined) | (Value::Null, Value::Null) => true,
+        (Value::Bool(x), Value::Bool(y)) => x == y,
+        (Value::Num(x), Value::Num(y)) => x == y,
+        (Value::Str(x), Value::Str(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// `engine/trigger.ts` `isHigh`: `true` or a positive number.
+pub fn is_high(v: &Value) -> bool {
+    match v {
+        Value::Bool(b) => *b,
+        Value::Num(n) => *n > 0.0,
+        _ => false,
+    }
+}
+
+/// JavaScript's `+`: string concatenation if either side becomes a string, else addition.
+pub fn js_add(a: &Value, b: &Value) -> Value {
+    let pa = number::to_primitive(a);
+    let pb = number::to_primitive(b);
+    if matches!(pa, Value::Str(_)) || matches!(pb, Value::Str(_)) {
+        let mut s = number::to_js_string(&pa);
+        s.push_str(&number::to_js_string(&pb));
+        Value::Str(s)
+    } else {
+        Value::Num(number::to_number(&pa) + number::to_number(&pb))
+    }
+}

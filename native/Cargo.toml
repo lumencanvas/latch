@@ -1,0 +1,20 @@
+# LATCH's native core: docs/agents/plans/RUST_REWORK_PLAN_2026-12.md §3.1.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+latch-value = { path = "crates/latch-value" }
+latch-core = { path = "crates/latch-core" }
+indexmap = "2.14"
+ryu-js = "1.0"
+# float_roundtrip: without it serde_json parses floats lossily (up to 3 ulp), which looks like a
+# math difference and isn't (§1.1). preserve_order: JSON objects keep JavaScript's key order.
+serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order"] }

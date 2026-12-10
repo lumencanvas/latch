@@ -24,18 +24,54 @@ export interface RunNodeOptions {
   frameCount?: number
 }
 
+/**
+ * The vector recorder (tests/helpers/vectorRecorder.ts), present only when tests run with
+ * `LATCH_VECTORS=<dir>`. Typed here so this file needs no Node imports (it's type-checked with src).
+ */
+interface VectorRecorderHook {
+  wants(nodeType: string): boolean
+  watch<T>(fn: () => T | Promise<T>): Promise<{ value: T; impure: boolean } | { error: unknown; impure: boolean }>
+  record(nodeType: string, nodeId: string, run: {
+    inputs?: Record<string, unknown>
+    controls?: Record<string, unknown>
+    deltaTime: number
+    totalTime: number
+    frameCount: number
+    outputs?: Map<string, unknown>
+    error?: unknown
+    impure: boolean
+  }): void
+  reset(): void
+}
+const vectors = (): VectorRecorderHook | undefined =>
+  (globalThis as { __latchVectors?: VectorRecorderHook }).__latchVectors
+
 /** Run `spec.executor` once and return its output Map. Handles sync and async executors. */
 export async function runNode(spec: NodeSpec, opts: RunNodeOptions = {}): Promise<Map<string, unknown>> {
+  const nodeId = opts.nodeId ?? 'test-node'
+  const deltaTime = opts.deltaTime ?? 1 / 60
+  const totalTime = opts.totalTime ?? 0
+  const frameCount = opts.frameCount ?? 0
   const ctx: ExecutionContext = createExecutionContext({
-    nodeId: opts.nodeId ?? 'test-node',
+    nodeId,
     inputs: new Map(Object.entries(opts.inputs ?? {})),
     controls: new Map(Object.entries(opts.controls ?? {})),
     definition: spec.definition,
-    deltaTime: opts.deltaTime ?? 1 / 60,
-    totalTime: opts.totalTime ?? 0,
-    frameCount: opts.frameCount ?? 0,
+    deltaTime,
+    totalTime,
+    frameCount,
   })
-  return (await spec.executor(ctx)) as Map<string, unknown>
+  const rec = vectors()
+  if (!rec?.wants(spec.definition.id)) return (await spec.executor(ctx)) as Map<string, unknown>
+  // Recording: the same call, watched for clock and Math.random reads, then written as a frame.
+  const r = await rec.watch(() => spec.executor(ctx))
+  const base = { inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, impure: r.impure }
+  if ('error' in r) {
+    rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
+    throw r.error
+  }
+  rec.record(spec.definition.id, nodeId, { ...base, outputs: r.value as Map<string, unknown> })
+  return r.value as Map<string, unknown>
 }
 
 /**
@@ -58,4 +94,5 @@ export async function runFrames(
  */
 export function resetNodeState(): void {
   for (const l of collectedLifecycles()) l.disposeAll()
+  vectors()?.reset()
 }

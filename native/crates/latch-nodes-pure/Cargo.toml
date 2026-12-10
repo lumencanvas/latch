@@ -1,0 +1,15 @@
+[package]
+name = "latch-nodes-pure"
+description = "Native executors for LATCH's pure nodes (math, logic, string, data, timing)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+latch-core.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
