@@ -1,0 +1,143 @@
+# Review of the Rust rework, 2026-12-10
+
+What `rust-rework` holds after its first day and a half, whether it is going the right way, and
+what to change. Three passes:
+- an independent reviewer, given the code but not my conclusions, reading `native/` and the
+  TypeScript harness against the originals;
+- `cargo-mutants` over `latch-core`'s `engine.rs` and `expand.rs`;
+- my own pass over direction, organisation and docs.
+
+Branch state when reviewed: 24 commits on `origin/main` (`5eb37a58`, which hasn't moved), about
+18,000 lines, no change to the app's `src/`. 130 nodes and 12 whole flows replay; CI's native job
+takes 38 s on 14 MB of vectors.
+
+## Verdict
+
+**The direction holds.** Building the parity harness first was right:
+- every claim the port makes is checked against a browser run;
+- the core now runs subflows, overrides, error badges and three gallery flows over 600 frames.
+
+**The core was sound where the reviewer checked it line by line against the TypeScript:**
+- expansion, run order, coercion, soft-error precedence, override ranking, error events, number
+  parsing.
+
+**The weak point was the harness itself.** Three of its rules could let a real difference pass.
+They are fixed below. Two design choices would have got dearer with every node; both are done.
+
+## Fixed today
+
+| # | Finding | Evidence | Fix (commit) |
+|---|---|---|---|
+| 1 | One node with an ulp allowance loosened the whole flow's comparison, strings included: `"0.30000000000000004"` matched `"0.3"`, `"-0"` matched `"0"`, `"192.168.0.1"` matched `"10.0.0.1"` | reviewer compiled the harness's own `tokens`/`close` and ran them; 4 of 12 flows were in that mode | the allowance spreads only along wires from the node that has it; text that only looks numeric must match exactly; a zero keeps its sign (`ecc16ab3`) |
+| 2 | Missing vectors passed silently unless `LATCH_VECTORS_REQUIRED` was set | the first two `cargo-mutants` runs "missed" 174 of 196 mutants, emptying the frame loop included | missing vectors fail unless `LATCH_VECTORS_SKIP` is set (`ecc16ab3`) |
+| 3 | Native `stop()` dropped error badges the runtime store keeps | a new `restart` script step (Stop, then Play) showed 180 badge mismatches | `stop()` keeps badges; the step stays in three flows (`ecc16ab3`) |
+| 4 | Saved flows went through the vectors' tagged decoder: a control `{"$num": "5"}` failed the load; `formatVersion: 2.0` was refused | read | controls are plain JSON in `JSON.parse` order; any number is a version (`ecc16ab3`) |
+| 5 | Lookups by id scanned every node: quadratic in the CLI and replay | 8,000 nodes, 60 frames: 20.7 s | an index: 3.6 s, with no hot spot left in a profile (`ecc16ab3`) |
+| 6 | `Node`, `Clock` and `RandomSource` weren't `Send`, though plan §3.2 says they are | compiled | bound added while nothing broke it; a test keeps `Engine: Send` (`ecc16ab3`) |
+| 7 | Every wire deep-copied its value, and `===` identity was lost (`changed` fired every frame on a list too large for the deep comparison) | 10,000-item array through 200 Monitors: ~220 ms a frame | arrays and objects are `Arc`-shared: the same run takes 0.18 s for 60 frames; `strict_eq`, `sameValue` and `sameList` regain their identity paths (`c7371103`) |
+
+### Mutation testing
+
+Once the setup was valid, `cargo-mutants` (the whole workspace's tests, vectors present) over
+`engine.rs` and `expand.rs` gave:
+
+| Mutants | Caught | Missed | Unviable | Timed out (20 s limit) |
+|---:|---:|---:|---:|---:|
+| 196 | 133 | **0** | 8 | 55 |
+
+The timeouts are being rerun with a longer limit (results in HANDOFF).
+
+**How to run it:** `native/README.md` notes the two setup traps.
+- Point `LATCH_VECTORS` at the real vectors, since the copied tree has none.
+- Pass `--test-workspace=true`, since the replay lives in another crate.
+
+## Open, ranked
+
+### Harness
+
+1. **Mixed-type pairs are never generated.**
+   - The grid varies one input while the others are unset.
+   - Its 12-frame stories give all of a type's inputs the same value.
+   - So `add('3abc', 0.37)` or `compare(NaN, '3')` is tested only when written by hand.
+   - Generating pairs over the value sets is cheap, and the likeliest source of real misses.
+2. **Error messages aren't compared per node in the grid.** Only "it threw" is checked; the flow
+   replay compares messages, the grid should too.
+3. **Skips have no limit.** Opaque values (15 frames) and `dirty` cases (3) are skipped, and
+   nothing stops that number growing quietly. Fail above a set fraction.
+4. **`EXTRA`/`SEQUENCES` are plain string-keyed tables** (`grid.test.ts`, 534 lines at 130
+   nodes):
+   - a misspelled node or control id runs nothing;
+   - fix now: check every id against its definition;
+   - at 400 nodes: give each node's stories a file beside its `node.ts`, as LATCH co-locates
+     everything else.
+
+### Engine
+
+5. **The engine is fixed once built.** It has no:
+   - graph update that keeps surviving nodes' state (`updateGraph`);
+   - control edit (only overrides);
+   - button press (`Ctx::trig` ignores `takePress`);
+   - begin/end-frame hooks (Send/Receive need them);
+   - `connectedOutputs` (audio needs it).
+
+   The editor, the WASM build, a server runtime and the control tree all need these. **This is the
+   real remaining N1 work.** It matters more than the event clock.
+6. **The WASM default clock would panic.** `SystemClock` uses `SystemTime::now()`, which panics on
+   `wasm32-unknown-unknown`. Give N7 a host-supplied clock; a `cargo check` alone won't catch it.
+7. **Errors are strings.**
+   - `NodeError(String)` and `Result<_, String>` everywhere: a host can't tell "needs a migration"
+     from "malformed" from "not ported".
+   - Soft errors travel as magic `error`/`_error` output keys.
+
+   Type the load errors before the CLI grows users.
+8. **Port types are matched as strings for every wire, every frame,** with a linear search of the
+   definition's inputs. Resolve them when the engine is built. This is the main remaining per-frame
+   cost.
+
+### Organisation
+
+9. **Registration won't compose across crates.**
+   - `Factory` is a plain `fn` pointer, so `latch-net` and others can't add nodes or hand them host
+     services.
+   - `REGISTRY` is written by hand, and `ported.json` mirrors it (a test checks they agree; an
+     ad-hoc script regenerates it).
+   - Test-only data (`ulps`, `TOLERANCE`) lives in the production crate.
+
+   Before N3:
+   - a registry type that crates add to;
+   - the table generated from the `<category>/<id>.rs` files, as `import.meta.glob` does on the TS
+     side;
+   - tolerances moved to the tests.
+10. **The module layout is mixed.** `inputs/mod.rs`, `subflows/mod.rs`, `debug/mod.rs` and
+    `math/signal.rs` hold several nodes each; elsewhere it's one file per node. The TypeScript side
+    is one `node.ts` per node since Phase 6, so split these when next touched.
+11. **The docs are bloated.**
+    - The plan (598 lines) mixes plan with status log ("N1 so far", "N2 so far").
+    - `native/README.md` repeats the status.
+    - `HANDOFF.md` is 2,436 lines.
+
+    Proposed:
+    - the plan keeps decisions and phases;
+    - status lives in one table in `native/README.md`;
+    - HANDOFF entries before 2026-12 move to `archive/`.
+
+    That last move is his call.
+
+## Direction
+
+- **N1 isn't finished until the engine is live** (open item 5). That's next: record graph
+  edits, control edits and presses in a flow's `testScript`, as Stop/Play now is, and make the
+  replay apply them.
+- **Then N3 (net and devices) rather than more pure nodes.** 130 of the 155 pure nodes are done. The
+  other 25 wait on decisions (§8: ICU4X, the JS parser libraries) or on the live engine (presses,
+  send/receive).
+  - N3 needs a host-services trait and an inbox for results that arrive between frames.
+  - Its parity can use recorded request/response pairs, the way draws and clock readings are
+    recorded now.
+- **Audio (N6) may come sooner than planned.**
+  - The plan links the C++ `bellows-embedded` through its C ABI.
+  - He is bringing bellows' C version to full parity, which would make a plain C library
+    the thing to link: simpler to build for a Pi or an ESP32, the same `cc` crate route.
+  - Which one N6 links is his call; nothing native depends on it yet.
+- **Keep the branch as it is.** It touches no app code, and `main` hasn't moved, so a later merge
+  is cheap. If `main` moves, rebase rather than merge, to keep the history readable.

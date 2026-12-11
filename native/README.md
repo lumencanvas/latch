@@ -47,6 +47,18 @@ The replay writes `vectors/coverage.json`: per node, the frames that were exact,
 different, and the cases it skipped. A case is skipped when another node type used the same node id
 first (`dirty`), or when a value can't be written as JSON (`opaque`). `LATCH_VECTORS_NODES=all` records every node, ported or not.
 
+With no vectors the replay fails rather than pass on nothing; `LATCH_VECTORS_SKIP=1` lets it skip.
+
+Mutation testing (does the replay notice a broken engine?), with `cargo install cargo-mutants`:
+
+```bash
+cd native && LATCH_VECTORS=$PWD/vectors cargo mutants --test-workspace=true --timeout 150 \
+  -f crates/latch-core/src/engine.rs -o /tmp/mutants
+```
+
+Both settings matter: cargo-mutants builds a copy of the tree, which has no (gitignored) vectors,
+and by default runs only the mutated crate's tests, while the replay lives in `latch-nodes-pure`.
+
 ## Run a flow
 
 ```bash
