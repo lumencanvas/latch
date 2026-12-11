@@ -39,11 +39,16 @@ struct Stats {
 #[test]
 fn ported_json_matches_the_registry() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ported.json");
-    let listed: Vec<String> = serde_json::from_str(&fs::read_to_string(&path).expect("native/ported.json")).unwrap();
     let registered: Vec<&str> = REGISTRY.iter().map(|p| p.id).collect();
+    if std::env::var_os("LATCH_WRITE_PORTED").is_some() {
+        let lines: Vec<String> = registered.iter().map(|id| format!("  \"{id}\"")).collect();
+        fs::write(&path, format!("[\n{}\n]\n", lines.join(",\n"))).unwrap();
+        return;
+    }
+    let listed: Vec<String> = serde_json::from_str(&fs::read_to_string(&path).expect("native/ported.json")).unwrap();
     assert_eq!(
         listed, registered,
-        "native/ported.json (what TypeScript records) must list exactly the registry, sorted"
+        "native/ported.json (what TypeScript records) must list exactly the registry, sorted: LATCH_WRITE_PORTED=1 writes it"
     );
 }
 

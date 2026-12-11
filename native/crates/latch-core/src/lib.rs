@@ -10,6 +10,7 @@ pub mod engine;
 pub mod errors;
 pub mod expand;
 pub mod flow;
+pub mod registry;
 
 use latch_value::number::{number_to_string, parse_float};
 use latch_value::{Map, UNDEFINED, Value, is_high};

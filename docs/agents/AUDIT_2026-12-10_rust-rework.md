@@ -116,6 +116,11 @@ Moving the stories beside each `node.ts` is still to do.
      ad-hoc script regenerates it).
    - Test-only data (`ulps`, `TOLERANCE`) lives in the production crate.
 
+   *Update, same day:* `latch_core::registry::Registry` exists. Crates add their node types to it
+   with closures, which can carry host services; the engine takes any `Executors`. `ported.json`
+   is written by `LATCH_WRITE_PORTED=1`. Still to do: the table generated from the files, and
+   tolerances moved to the tests.
+
    Before N3:
    - a registry type that crates add to;
    - the table generated from the `<category>/<id>.rs` files, as `import.meta.glob` does on the TS

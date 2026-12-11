@@ -6,18 +6,17 @@
 
 use crate::errors::ErrorEvents;
 use crate::flow::Flow;
+use crate::registry::Executors;
 use crate::{Clock, Ctx, EdgeState, Node, Outputs, RandomSource, Rng, SystemClock};
 use latch_defs::NodeDef;
 use latch_value::number::{js_trim, number_to_string};
 use latch_value::{Map, Value};
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 /// Largest delta (seconds) one frame may report (`MAX_FRAME_DELTA`): a stall doesn't jump time-
 /// based nodes forward by seconds.
 pub const MAX_FRAME_DELTA: f64 = 0.25;
-
-/// Makes the native executor for a node type, or `None` if it has none.
-pub type Factory = fn(&str) -> Option<Box<dyn Node>>;
 
 struct Slot {
     id: String,
@@ -58,7 +57,8 @@ pub struct Engine {
     /// Each node's error badge (the runtime store's `lastError`): what it threw, else the soft
     /// error it returned (`error`, then `_error`), else none; the loop message for a node on one.
     errors: Vec<Option<String>>,
-    make: Factory,
+    /// Makes each node's executor; shared, so an edit or a Stop can make fresh ones.
+    make: Arc<dyn Executors>,
     start_ms: f64,
     last_frame_ms: f64,
     frame_count: f64,
@@ -124,14 +124,18 @@ fn assemble_controls(def: Option<&NodeDef>, saved: &Map) -> Map {
 
 impl Engine {
     /// Build the engine for a flow that runs no subflows (see [`Engine::with_subflows`]).
-    pub fn new(flow: &Flow, make: Factory) -> Result<Engine, String> {
+    pub fn new(flow: &Flow, make: impl Executors + 'static) -> Result<Engine, String> {
         Engine::with_subflows(flow, &[], make)
     }
 
     /// Build the engine for a flow, its Subflow and Replicator nodes running `subflows` (only those
     /// marked as subflows). Fails for a node saved at an older data version than its definition's:
     /// the TypeScript side migrates it on load, and migrations aren't native yet.
-    pub fn with_subflows(flow: &Flow, subflows: &[Flow], make: Factory) -> Result<Engine, String> {
+    pub fn with_subflows(flow: &Flow, subflows: &[Flow], make: impl Executors + 'static) -> Result<Engine, String> {
+        Engine::build(flow, subflows, Arc::new(make))
+    }
+
+    fn build(flow: &Flow, subflows: &[Flow], make: Arc<dyn Executors>) -> Result<Engine, String> {
         let resolve = |id: &str| subflows.iter().find(|f| f.is_subflow && f.id == id);
         let mut budget = crate::expand::MAX_EXPANDED_NODES;
         let expanded = crate::expand::expand(&flow.nodes, &flow.edges, &resolve, &[], &mut budget);
@@ -161,7 +165,7 @@ impl Engine {
                 def,
                 controls: assemble_controls(def, &saved),
                 overrides: None,
-                node: make(&n.ty),
+                node: make.create(&n.ty),
                 edges: EdgeState::default(),
             });
         }
@@ -301,7 +305,7 @@ impl Engine {
     ///
     /// On an error (a node saved at an older version) nothing changes.
     pub fn update_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), String> {
-        let mut next = Engine::with_subflows(flow, subflows, self.make)?;
+        let mut next = Engine::build(flow, subflows, Arc::clone(&self.make))?;
         let mut old_slots: Vec<Option<Slot>> = std::mem::take(&mut self.slots).into_iter().map(Some).collect();
         let mut old_outputs = std::mem::take(&mut self.outputs);
         let mut old_errors = std::mem::take(&mut self.errors);
@@ -375,7 +379,7 @@ impl Engine {
             if let Some(n) = slot.node.as_mut() {
                 n.dispose();
             }
-            slot.node = (self.make)(&slot.ty);
+            slot.node = self.make.create(&slot.ty);
             slot.edges = EdgeState::default();
         }
         self.outputs.iter_mut().for_each(|o| *o = None);

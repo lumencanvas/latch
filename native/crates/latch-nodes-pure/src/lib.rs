@@ -2,10 +2,14 @@
 //! `src/renderer/registry/<category>/<id>/` line for line; the replay vectors recorded from the
 //! TypeScript tests (`tests/vectors.rs`) are what keep the two the same behaviour.
 //!
-//! Adding a node: write `<category>/<id_with_underscores>.rs`, add it to [`REGISTRY`], add the id
-//! to `native/ported.json` (so the TypeScript side records vectors for it), and run the replay.
+//! Adding a node: write `<category>/<id_with_underscores>.rs`, add it to [`REGISTRY`], run
+//! `LATCH_WRITE_PORTED=1 cargo test --test vectors ported_json` to list it in `native/ported.json`
+//! (so the TypeScript side records vectors for it), then record and replay.
+//!
+//! A host adds these nodes to its [`latch_core::registry::Registry`] with [`register`].
 
 use latch_core::Node;
+use latch_core::registry::Registry;
 
 pub mod code;
 pub mod curve;
@@ -184,7 +188,21 @@ pub fn find(id: &str) -> Option<&'static Ported> {
     REGISTRY.iter().find(|p| p.id == id)
 }
 
-/// A new instance of a node type's native executor (`latch_core::engine::Factory`).
+/// Add every node of this crate to a host's registry.
+pub fn register(r: &mut Registry) {
+    for p in REGISTRY {
+        r.add(p.id, p.create);
+    }
+}
+
+/// A registry of this crate's nodes alone.
+pub fn registry() -> Registry {
+    let mut r = Registry::new();
+    register(&mut r);
+    r
+}
+
+/// A new instance of a node type's native executor (an [`latch_core::registry::Executors`]).
 pub fn create(id: &str) -> Option<Box<dyn Node>> {
     find(id).map(|p| (p.create)())
 }

@@ -150,7 +150,8 @@ Known differences, all documented where they live:
    `node.ts`, line for line. Use `ctx.num/bool/str/trig` where the TypeScript does, and
    `ctx.control_or` / `latch_value` for raw `(ctx.controls.get(x) as number) ?? d` reads, so a
    string control takes part in JavaScript's `-` and `+` as it does in the browser.
-2. Add it to `REGISTRY` in `src/lib.rs` and its id to `ported.json` (both sorted).
+2. Add it to `REGISTRY` in `src/lib.rs` (sorted), and run
+   `LATCH_WRITE_PORTED=1 cargo test --test vectors ported_json` to list it in `ported.json`.
 3. Record and replay. Fix differences on the Rust side; a difference that looks like a TypeScript
    bug gets fixed there first, with a test, and recorded again.
 
@@ -159,7 +160,7 @@ Known differences, all documented where they live:
 | Crate | Holds |
 |---|---|
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
-| `latch-core` | The executor contract (`Ctx`, the `Node` trait, rising-edge state); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `engine` runs it frame by frame as `ExecutionEngine` does |
+| `latch-core` | The executor contract (`Ctx`, the `Node` trait, rising-edge state); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `engine` runs it frame by frame as `ExecutionEngine` does, and keeps it running through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The ported nodes and the replay tests (nodes, flows, math survey) |
 | `latch-cli` | The `latch` binary: `check` and `run` |
