@@ -56,6 +56,15 @@ const FLOW: &str = r#"{
   }
 }"#;
 
+/// A temp directory, removed when dropped (a failed assertion included).
+struct TempDir(std::path::PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 struct Running(Child);
 
 impl Drop for Running {
@@ -69,6 +78,7 @@ impl Drop for Running {
 fn run_against(transport: &str, port: u16, test_client: MqttOptions) {
     let dir = std::env::temp_dir().join(format!("latch-live-{}-{transport}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
+    let _cleanup = TempDir(dir.clone());
     let flow = dir.join("flow.latch");
     let conns = dir.join("connections.json");
     std::fs::write(&flow, FLOW).unwrap();
@@ -134,7 +144,6 @@ fn run_against(transport: &str, port: u16, test_client: MqttOptions) {
     assert!(connected, "{transport}: never connected");
     assert_eq!(heard, Some((json!({ "open": true }), json!("sensors/door"))), "{transport}: the binary heard");
     assert_eq!(sent.as_deref(), Some("hello"), "{transport}: the other side heard");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]

@@ -8,6 +8,9 @@
  * `Date.now()` reads 10 s apart from one case to the next: engine/connection.ts remembers its last
  * dial per connection for the life of the module, and a case must not inherit a dial from the one
  * before (a native replay starts each case with none).
+ *
+ * `fetch` is the fake's, and timers are fake, moved on to each frame's time before it: a node's
+ * request timeout fires on the frame the story's clock says, every run.
  */
 import { describe, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
@@ -30,6 +33,7 @@ const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/
 describe.skipIf(!recorder)('network stories', () => {
   const fake = installFakeNet()
   net.store = fake.store
+  vi.stubGlobal('fetch', fake.fetch)
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => VECTORS[id]?.net?.length && recorder?.wants(id))
@@ -42,9 +46,13 @@ describe.skipIf(!recorder)('network stories', () => {
       resetNodeState()
       fake.reset()
       epoch += 10_000_000
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      let timersAt: number | undefined
       try {
         for (const [f, step] of stories[i].entries()) {
           const t = step.t ?? 1 + f * 0.1
+          if (timersAt !== undefined) vi.advanceTimersByTime(t * 1000 - timersAt)
+          timersAt = t * 1000
           const clock = vi.spyOn(Date, 'now').mockReturnValue(epoch + t * 1000)
           try {
             await fake.apply(step.net ?? [])
@@ -55,9 +63,12 @@ describe.skipIf(!recorder)('network stories', () => {
         }
       } catch {
         // Recorded as an error frame; the native side must fail the same frame.
+      } finally {
+        resetNodeState()
+        vi.useRealTimers()
       }
     }
-    resetNodeState()
     fake.reset()
+    vi.unstubAllGlobals()
   })
 })

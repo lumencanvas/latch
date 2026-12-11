@@ -12,14 +12,23 @@ fn flow(name: &str) -> String {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../flows").join(name).to_string_lossy().into_owned()
 }
 
+/// A temp file, removed when dropped (a failed assertion included).
+struct TempFile(PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// A flow using one ported and one unported node, written to a temp file.
-fn mixed_flow() -> String {
+fn mixed_flow() -> TempFile {
     let doc = r#"{"format":"latch-flow","formatVersion":2,"flow":{"id":"m","name":"mixed","nodes":[
         {"id":"cam","type":"webcam","version":1,"controls":{}},
         {"id":"osc","type":"lfo","version":1,"controls":{"frequency":2}}],"edges":[]}}"#;
     let path = std::env::temp_dir().join(format!("latch-cli-mixed-{}.latch", std::process::id()));
     std::fs::write(&path, doc).unwrap();
-    path.to_string_lossy().into_owned()
+    TempFile(path)
 }
 
 #[test]
@@ -46,7 +55,8 @@ fn run_prints_one_json_line_per_frame() {
 
 #[test]
 fn unported_nodes_need_allow_missing() {
-    let path = mixed_flow();
+    let file = mixed_flow();
+    let path = file.0.to_string_lossy().into_owned();
     let (code, out, _) = latch(&["check", &path]);
     assert_eq!(code, 1);
     assert!(out.contains("not ported yet: webcam"), "{out}");
@@ -58,7 +68,6 @@ fn unported_nodes_need_allow_missing() {
     let line: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
     assert!(line["outputs"].get("cam").is_none());
     assert!(line["outputs"]["osc"]["value"].is_number());
-    std::fs::remove_file(path).ok();
 }
 
 #[test]

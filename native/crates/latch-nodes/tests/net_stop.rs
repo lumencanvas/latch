@@ -48,3 +48,43 @@ fn mqtt_lets_go_of_its_listener_and_topic_when_disposed() {
     node.dispose(&mut net);
     assert_eq!(net.mismatch(&json!({})), None, "a second dispose has nothing left to let go of");
 }
+
+/// One frame of `node` on `net`, with these inputs and controls.
+fn frame(
+    node: &mut dyn latch_core::Node,
+    net: &mut RecordedNet,
+    inputs: serde_json::Value,
+    controls: serde_json::Value,
+) -> latch_core::Outputs {
+    let (inputs, controls) = (decode_map(&inputs).unwrap(), decode_map(&controls).unwrap());
+    let (mut draws, mut clock, mut shared, mut edges) =
+        (RecordedDraws::new(&json!(null)), RecordedClock::new(&json!({})), SharedState::new(), EdgeState::default());
+    let errors = ErrorEvents::new();
+    let env = Env {
+        delta_time: 1.0 / 60.0,
+        total_time: 0.0,
+        frame_count: 1.0,
+        random: &mut draws,
+        clock: &mut clock,
+        errors: &errors,
+        shared: &mut shared,
+        net,
+    };
+    node.run(&mut Ctx::running("h", &inputs, &controls, None, &mut edges, env)).unwrap()
+}
+
+#[test]
+fn http_request_cancels_its_request_and_forgets_its_result_when_disposed() {
+    let mut net = RecordedNet::default();
+    let mut node = create("http-request").unwrap();
+    let controls = json!({ "url": "https://api.test/x" });
+    let out = frame(node.as_mut(), &mut net, json!({ "trigger": 1 }), controls.clone());
+    assert_eq!(out["loading"], latch_value::Value::Bool(true));
+    node.dispose(&mut net);
+    assert_eq!(net.cancelled, vec![0], "Stop aborts the request in flight");
+    // A fresh start: not loading, so the next press fires at once.
+    let out = frame(node.as_mut(), &mut net, json!({ "trigger": 0 }), controls.clone());
+    assert_eq!(out["loading"], latch_value::Value::Bool(false));
+    frame(node.as_mut(), &mut net, json!({ "trigger": 1 }), controls);
+    assert!(net.mismatch(&json!({})).is_some(), "it fired again");
+}

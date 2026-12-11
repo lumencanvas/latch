@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use latch_core::net::{Connection, Listener, Message, Mqtt, Net, Settled, Status, Ticket};
-use latch_value::number::to_number;
+use latch_core::net::{Connection, Fetched, Listener, Message, Mqtt, Net, Request, Settled, Status, Ticket};
+use latch_value::number::{to_js_string, to_number};
 use latch_value::{Value, json};
 use rumqttc::{Client, Event, MqttOptions, Outgoing, Packet, QoS, Transport};
 use serde_json::Value as J;
@@ -140,6 +140,8 @@ pub struct LiveNet {
     /// Each publish's connection.
     tickets: Vec<usize>,
     seq: Arc<AtomicU64>,
+    /// Each fetch's end, filed by its thread; taken once.
+    fetches: Vec<Arc<Mutex<Option<Fetched>>>>,
     selected: usize,
 }
 
@@ -151,6 +153,7 @@ impl LiveNet {
             listeners: Vec::new(),
             tickets: Vec::new(),
             seq: Arc::default(),
+            fetches: Vec::new(),
             selected: 0,
         };
         for config in configs {
@@ -278,6 +281,53 @@ fn run(
     lock(&filed).status = Some(Status::Disconnected);
 }
 
+/// `fetch`'s method normalization: these six, in any case, are sent upper-cased.
+fn method_name(method: &Value) -> String {
+    let m = to_js_string(method);
+    let upper = m.to_ascii_uppercase();
+    if ["DELETE", "GET", "HEAD", "OPTIONS", "POST", "PUT"].contains(&upper.as_str()) { upper } else { m }
+}
+
+/// The node's timeout as `setTimeout` reads it: a number of ms, anything not a positive number 0.
+fn timeout_ms(timeout: &Value) -> u64 {
+    let ms = to_number(timeout);
+    if ms > 0.0 { ms.min(u32::MAX as f64) as u64 } else { 0 }
+}
+
+/// Send one request, as `fetch` would, and say how it ended.
+fn send(r: &Request) -> Fetched {
+    // What the browser says for a request that never got a response.
+    let failed = || Fetched::Failed("Failed to fetch".into());
+    let mut builder = ureq::http::Request::builder().method(method_name(&r.method).as_str()).uri(&r.url);
+    if let Value::Object(headers) = &r.headers {
+        for (k, v) in headers.iter() {
+            builder = builder.header(k.as_str(), to_js_string(v));
+        }
+    }
+    let Ok(request) = builder.body(r.body.clone().unwrap_or_default()) else { return failed() };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_millis(timeout_ms(&r.timeout).max(1))))
+        .build()
+        .into();
+    match agent.run(request) {
+        Ok(mut response) => {
+            let status = f64::from(response.status().as_u16());
+            let content_type =
+                response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+            match response.body_mut().read_to_vec() {
+                Ok(bytes) => {
+                    Fetched::Response { status, content_type, text: String::from_utf8_lossy(&bytes).into_owned() }
+                }
+                Err(ureq::Error::Timeout(_)) => Fetched::TimedOut,
+                Err(_) => failed(),
+            }
+        }
+        Err(ureq::Error::Timeout(_)) => Fetched::TimedOut,
+        Err(_) => failed(),
+    }
+}
+
 impl Net for LiveNet {
     fn connection(&mut self, id: &str) -> Option<&mut dyn Connection> {
         self.selected = *self.current.get(id)?;
@@ -303,6 +353,28 @@ impl Net for LiveNet {
     fn settled(&mut self, ticket: Ticket) -> Option<Settled> {
         let c = *self.tickets.get(ticket as usize)?;
         lock(&self.conns[c].filed).settled.remove(&ticket)
+    }
+
+    fn fetch(&mut self, request: Request) -> Ticket {
+        let slot = Arc::new(Mutex::new(None));
+        self.fetches.push(slot.clone());
+        std::thread::spawn(move || {
+            let fetched = send(&request);
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(fetched);
+        });
+        (self.fetches.len() - 1) as Ticket
+    }
+
+    fn fetched(&mut self, ticket: Ticket) -> Option<Fetched> {
+        self.fetches.get(ticket as usize)?.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    /// The request runs on to its end on its thread; its result is never asked for.
+    fn cancel(&mut self, _ticket: Ticket) {}
+
+    /// No HTTP connections natively yet: nothing is asked of one.
+    fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+        None
     }
 }
 

@@ -3,7 +3,7 @@
 //! settling); during the frame it logs what the node did, as the fake logged it, for the replay
 //! to compare with the recorded calls.
 
-use latch_core::net::{Connection, Listener, Message, Mqtt, Net, Settled, Status, Ticket};
+use latch_core::net::{Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Status, Ticket};
 use latch_value::Value;
 use latch_value::tagged::decode;
 use serde_json::Value as J;
@@ -37,6 +37,12 @@ pub struct RecordedNet {
     listeners: Vec<Listening>,
     publishes: Vec<Option<Settled>>,
     settled: u64,
+    /// Each fetch's end, once recorded.
+    fetches: Vec<Option<Fetched>>,
+    /// Each handle request's end, once recorded.
+    answers: Vec<Option<Result<Value, String>>>,
+    /// The fetches a node cancelled (dispose), which no recording shows.
+    pub cancelled: Vec<Ticket>,
     selected: usize,
     calls: Vec<Value>,
 }
@@ -51,6 +57,10 @@ fn status(s: &str) -> Status {
         "error" => Status::Error,
         _ => panic!("status {s}"),
     }
+}
+
+fn index(j: &J) -> usize {
+    j.as_u64().unwrap_or_else(|| panic!("expected an index, got {j}")) as usize
 }
 
 fn text(j: &J) -> String {
@@ -103,6 +113,20 @@ impl RecordedNet {
                 };
                 self.publishes[n] = Some(Settled { seq: self.settled, result });
                 self.settled += 1;
+            } else if let Some(n) = e.get("respond") {
+                self.fetches[index(n)] = Some(Fetched::Response {
+                    status: e["status"].as_f64().unwrap(),
+                    content_type: e.get("contentType").map(text).unwrap_or_default(),
+                    text: text(&e["body"]),
+                });
+            } else if let Some(n) = e.get("fail") {
+                self.fetches[index(n)] = Some(Fetched::Failed(text(&e["error"])));
+            } else if let Some(n) = e.get("abort") {
+                self.fetches[index(n)] = Some(Fetched::TimedOut);
+            } else if let Some(n) = e.get("answer") {
+                self.answers[index(n)] = Some(Ok(decode(&e["data"]).unwrap()));
+            } else if let Some(n) = e.get("refuse") {
+                self.answers[index(n)] = Some(Err(text(&e["error"])));
             } else {
                 panic!("unknown net event {e}");
             }
@@ -153,6 +177,43 @@ impl Net for RecordedNet {
     fn settled(&mut self, ticket: Ticket) -> Option<Settled> {
         self.publishes.get_mut(ticket as usize).and_then(Option::take)
     }
+
+    fn fetch(&mut self, r: Request) -> Ticket {
+        let n = self.fetches.len();
+        self.fetches.push(None);
+        let body = r.body.map_or(Value::Undefined, Value::Str);
+        let items =
+            vec![Value::Str("fetch".into()), Value::Str(r.url), r.method, r.headers, body, Value::Num(n as f64)];
+        self.calls.push(Value::array(items));
+        n as Ticket
+    }
+
+    fn fetched(&mut self, ticket: Ticket) -> Option<Fetched> {
+        self.fetches.get_mut(ticket as usize).and_then(Option::take)
+    }
+
+    fn cancel(&mut self, ticket: Ticket) {
+        self.cancelled.push(ticket);
+    }
+
+    fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        self.answers.get_mut(ticket as usize).and_then(Option::take)
+    }
+}
+
+impl Http for RecordedNet {
+    fn request(&mut self, method: &Value, path: &Value, headers: &Value, body: &Value) -> Ticket {
+        let n = self.answers.len();
+        self.answers.push(None);
+        self.log("request", [method.clone(), path.clone(), headers.clone(), body.clone(), Value::Num(n as f64)]);
+        n as Ticket
+    }
+    fn execute_template(&mut self, template: &Value, params: &Value, opts: &Value) -> Ticket {
+        let n = self.answers.len();
+        self.answers.push(None);
+        self.log("template", [template.clone(), params.clone(), opts.clone(), Value::Num(n as f64)]);
+        n as Ticket
+    }
 }
 
 impl Connection for RecordedNet {
@@ -169,6 +230,9 @@ impl Connection for RecordedNet {
         self.log("dial", []);
     }
     fn mqtt(&mut self) -> Option<&mut dyn Mqtt> {
+        Some(self)
+    }
+    fn http(&mut self) -> Option<&mut dyn Http> {
         Some(self)
     }
 }

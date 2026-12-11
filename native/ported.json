@@ -37,6 +37,7 @@
   "euclidean",
   "gate",
   "histogram",
+  "http-request",
   "in-range",
   "integral",
   "interval",

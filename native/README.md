@@ -7,7 +7,7 @@ value-delay, the inputs that read only their own controls (constant, slider, kno
 trigger, xy-pad, keyboard), timing's clocks and sequencers (start, interval, delay, timer,
 metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), the
 five subflow nodes, monitor and oscilloscope (what they give their views), send and receive
-(the message bus), and the first network node, MQTT (N3). Three gallery
+(the message bus), and the first network nodes, MQTT and HTTP Request (N3). Three gallery
 snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match the browser over
 600 frames. Nothing in the app uses it yet.
 
@@ -38,9 +38,11 @@ snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match
 
 A network node is recorded against a scripted network. Its `node.vectors.ts` tells stories
 (`net`): each frame says what happened before it (a connection's state, messages arriving,
-publishes settling), and `tests/unit/vectors/net.test.ts` plays them on a fake connections store
-(`tests/helpers/fakeNet.ts`) that logs what the node did in return (dials, subscribes, listeners,
-publishes). The replay plays the same events into a recorded host (`latch-nodes`'
+publishes settling, fetches answering or failing), and `tests/unit/vectors/net.test.ts` plays
+them on a fake connections store and a fake `fetch` (`tests/helpers/fakeNet.ts`) that log what the
+node did in return (dials, subscribes, listeners, publishes, fetches, requests through an HTTP
+connection). Timers are fake too, moved to each frame's time, so a request's timeout fires on the
+frame the story's clock says. The replay plays the same events into a recorded host (`latch-nodes`'
 `tests/common/net.rs`) and checks the node made the same calls. Natively a node pulls from the
 host at the start of its frame (`latch_core::net`); in the browser the adapter pushes as things
 arrive, and the recording places each arrival before the frame that sees it.
@@ -84,6 +86,15 @@ cd native && cargo build --release
 `errors` for nodes that threw). The clock is simulated and random nodes draw from a generator
 seeded by `--seed` (0 by default), so runs are reproducible. A flow using a node that isn't ported
 is refused unless `--allow-missing`, which runs it with those nodes silent.
+
+### On the real network
+
+`--realtime` runs frames on the wall clock, on the real network: HTTP Request fetches its direct
+URLs (`http://`, `https://`), with the node's timeout, and reads the reply as the app does (JSON
+when the content type says so, text otherwise; a status outside 2xx is an error).
+`crates/latch-cli/tests/live_http.rs` runs the binary against a small server in the test process.
+A run that isn't `--realtime` stays offline, so it is the same every time. HTTP connections
+(templates, a base URL) don't run natively yet; only direct URLs.
 
 ### With real connections
 
@@ -222,7 +233,7 @@ Known differences, all documented where they live:
 | `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus |
-| `latch-net` | The network nodes (MQTT so far), on the host's connections (`latch_core::net`) |
+| `latch-net` | The network nodes (MQTT, HTTP Request), on the host's connections and fetch (`latch_core::net`) |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |
 

@@ -13,8 +13,8 @@
 //! natively ported nodes run; `--allow-missing` runs a flow anyway, with the
 //! other nodes producing nothing (as a node with no executor does in the app).
 //!
-//! `--realtime` runs frames at `--fps` on the wall clock instead (`--frames 0`: until stopped).
-//! `--connections` gives the flow its connections, as the app's connections panel does: a JSON
+//! `--realtime` runs frames at `--fps` on the wall clock instead (`--frames 0`: until stopped),
+//! on the real network: HTTP Request's direct URLs are fetched. `--connections` gives the flow its connections, as the app's connections panel does: a JSON
 //! list of connection configs in the app's shape (`MqttConnectionConfig`: `id`, `protocol`,
 //! `transport`, `host`, `port`, ...). It implies `--realtime`. MQTT only so far.
 
@@ -145,11 +145,17 @@ fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
 fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
     let mut engine = Engine::with_subflows(flow, subflows, latch_nodes::registry())?;
     engine.set_random(Box::new(Rng::new(args.seed)));
-    if let Some(path) = &args.connections {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-        let (configs, skipped) = live::read_connections(&text).map_err(|e| format!("{path}: {e}"))?;
-        if !skipped.is_empty() {
-            eprintln!("latch: only MQTT connections run natively so far; skipped {}", skipped.join(", "));
+    // On the wall clock the flow talks to the real network (direct URLs need no connections file);
+    // frame by frame it stays offline, so a run is the same every time.
+    if args.realtime {
+        let mut configs = Vec::new();
+        if let Some(path) = &args.connections {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            let skipped;
+            (configs, skipped) = live::read_connections(&text).map_err(|e| format!("{path}: {e}"))?;
+            if !skipped.is_empty() {
+                eprintln!("latch: only MQTT connections run natively so far; skipped {}", skipped.join(", "));
+            }
         }
         engine.set_net(Box::new(live::LiveNet::new(configs)));
     }

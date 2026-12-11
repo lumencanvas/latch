@@ -56,6 +56,15 @@ export type NetEvent =
   | { drop: string }
   | { arrive: string; topic?: string; data: unknown }
   | { settle: number; error?: string }
+  /** Fetch n answers: a status, a content type (none when unset) and a body. */
+  | { respond: number; status: number; contentType?: string; body: string }
+  /** Fetch n rejects, with this message. */
+  | { fail: number; error: string }
+  /** Fetch n was aborted: its node's timeout fired. Logged by the fake, never scripted. */
+  | { abort: number }
+  /** A request through an HTTP connection's handle answers with data, or refuses. */
+  | { answer: number; data: unknown }
+  | { refuse: number; error: string }
 
 /**
  * Something a node did with a connection during a frame. Listeners and publishes are numbered from
@@ -68,6 +77,12 @@ export type NetCall =
   | ['listen', string, number]
   | ['unlisten', string, number]
   | ['publish', string, unknown, unknown, unknown, number]
+  /** `fetch(url, init)`: url, method, headers and body as fetch got them; fetches number apart. */
+  | ['fetch', unknown, unknown, unknown, unknown, number]
+  /** An HTTP handle's `request(method, path, headers, body)`; handle requests number apart. */
+  | ['request', string, unknown, unknown, unknown, unknown, number]
+  /** An HTTP handle's `executeTemplate(templateId, params, opts)`. */
+  | ['template', string, unknown, unknown, unknown, number]
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */
 export interface NetRecord {

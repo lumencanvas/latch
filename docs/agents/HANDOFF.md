@@ -6,6 +6,37 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (night): HTTP Request runs natively (branch `rust-rework`)
+
+- **Merged PR #34's fix into the rework** (fire-and-latch `http.ts`), so the port follows the
+  behaviour main will ship. PR #34 itself stays unmerged.
+- **Host (`latch_core::net`):** `fetch`/`fetched`/`cancel` for direct URLs (the node builds the
+  request, the host only carries it) and an `Http` handle (`request`, `execute_template`,
+  `answered`) for connections. **`latch-net/src/http.rs`**: line for line from `http.ts`, and
+  `dispose` aborts a request in flight.
+- **Recording:** the fake gains `fetch` (respond / fail; aborts it logs itself) and HTTP handles
+  (answer / refuse); `net.test.ts` fakes timers and moves them to each frame's time, so timeouts
+  land on a known frame. 6 HTTP stories: edges and the in-flight lock, JSON/text/non-2xx,
+  failures and bad JSON, timeouts (number and string), what is sent (header order, bodies by
+  method), the connection modes and their errors, a non-string URL throwing.
+- **Live:** any `--realtime` run gets the live host (direct URLs need no connections file);
+  ureq, one thread per request, 4xx/5xx as responses. `tests/live_http.rs` runs the binary
+  against an in-process server (JSON, a 404 page, a POST echo, a timeout); checked by breaking
+  the method and the timeout.
+- **Checked:** 134 nodes, 70,873 frames: 70,864 exact, 9 within tolerance, none differ; full TS
+  suite re-recorded (569 files, 5,855 tests). cargo-mutants on `http.rs`: 40 caught, 2 timeouts
+  (mutants that loop for ever), 5 unviable, 1 missed: `dispose`, against a tree copied before
+  its test existed (`net_stop.rs` now fails when `dispose` does nothing).
+- **bellows:** he says it now has a full C++ wasm build. Read its latest before N6 (audio); the
+  FFI notes in plan §1.6 predate it.
+- **Housekeeping:** the CLI tests leaked a temp file or folder on every failed run (about 60
+  had piled up); they clean up on drop now. Old spike builds and review copies cleared from
+  the scratchpad, and `native/target` cleaned (it had grown to 4.4 GB).
+- **Open:** HTTP connections natively (templates, base URL, auth: `HttpAdapter`), then
+  WebSocket, OSC, CLASP.
+
+---
+
 ## 2026-12-11 (evening): N3 starts: MQTT runs natively, on a host's connections (branch `rust-rework`)
 
 - **Host side (`latch_core`):** `inbox` is `engine/inbox.ts`; `net` is the connections a host

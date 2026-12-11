@@ -26,6 +26,8 @@ interface Conn {
 export class FakeNet {
   private conns = new Map<string, Conn>()
   private publishes: Array<{ resolve: () => void; reject: (e: Error) => void }> = []
+  private fetches: Array<{ resolve: (r: unknown) => void; reject: (e: unknown) => void }> = []
+  private answers: Array<{ resolve: (data: unknown) => void; reject: (e: Error) => void }> = []
   private nextListener = 0
   private before: NetEvent[] = []
   private calls: NetCall[] = []
@@ -50,6 +52,23 @@ export class FakeNet {
         if (!c) throw new Error(`story: no connection ${e.arrive}`)
         const message = 'topic' in e ? { topic: e.topic, data: e.data } : { data: e.data }
         for (const listener of [...c.listeners.values()]) listener(message)
+      } else if ('respond' in e) {
+        const { status, contentType, body } = e
+        this.pendingFetch(e.respond).resolve({
+          ok: status >= 200 && status <= 299,
+          status,
+          headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? (contentType ?? null) : null) },
+          json: async () => JSON.parse(body),
+          text: async () => body,
+        })
+      } else if ('fail' in e) {
+        this.pendingFetch(e.fail).reject(new TypeError(e.error))
+      } else if ('abort' in e) {
+        throw new Error('story: aborts are logged by the fake, not scripted')
+      } else if ('answer' in e) {
+        this.pendingAnswer(e.answer).resolve(e.data)
+      } else if ('refuse' in e) {
+        this.pendingAnswer(e.refuse).reject(new Error(e.error))
       } else {
         const p = this.publishes[e.settle]
         if (!p) throw new Error(`story: no publish ${e.settle}`)
@@ -57,7 +76,36 @@ export class FakeNet {
         else p.reject(new Error(e.error))
       }
     }
-    for (let i = 0; i < 10; i++) await Promise.resolve()
+    for (let i = 0; i < 50; i++) await Promise.resolve()
+  }
+
+  private pendingFetch(n: number) {
+    const f = this.fetches[n]
+    if (!f) throw new Error(`story: no fetch ${n}`)
+    return f
+  }
+
+  private pendingAnswer(n: number) {
+    const a = this.answers[n]
+    if (!a) throw new Error(`story: no request ${n}`)
+    return a
+  }
+
+  /**
+   * What `fetch` is while the fake is installed: logs the call and waits for the story. An abort
+   * (the node's timeout, on the story's fake timers) is logged as happening before the frame that
+   * sees it, and rejects as fetch does.
+   */
+  readonly fetch = (url: unknown, init?: { method?: unknown; headers?: unknown; body?: unknown; signal?: AbortSignal }): Promise<unknown> => {
+    const n = this.fetches.length
+    this.calls.push(['fetch', url, init?.method, init?.headers, init?.body, n])
+    return new Promise((resolve, reject) => {
+      this.fetches.push({ resolve, reject })
+      init?.signal?.addEventListener('abort', () => {
+        this.before.push({ abort: n })
+        reject(new DOMException('This operation was aborted', 'AbortError'))
+      })
+    })
   }
 
   /** The traffic since the last take: the recorder's, once a frame. */
@@ -72,6 +120,8 @@ export class FakeNet {
   reset(): void {
     this.conns.clear()
     this.publishes = []
+    this.fetches = []
+    this.answers = []
     this.nextListener = 0
     this.before = []
     this.calls = []
@@ -115,6 +165,16 @@ export class FakeNet {
           calls().push(['unlisten', c.id, n])
           c.listeners.delete(n)
         }
+      },
+      request: (opts: { method?: unknown; path?: unknown; headers?: unknown; body?: unknown }) => {
+        const n = this.answers.length
+        calls().push(['request', c.id, opts.method, opts.path, opts.headers, opts.body, n])
+        return new Promise((resolve, reject) => this.answers.push({ resolve, reject }))
+      },
+      executeTemplate: (templateId: unknown, params: unknown, opts?: unknown) => {
+        const n = this.answers.length
+        calls().push(['template', c.id, templateId, params, opts, n])
+        return new Promise((resolve, reject) => this.answers.push({ resolve, reject }))
       },
       publish: (topic: unknown, data: unknown, opts?: { qos?: unknown }) => {
         const n = this.publishes.length

@@ -47,6 +47,17 @@ pub trait Net: Send {
     /// Whether publish `ticket` has settled. It says so once; then the host may forget the
     /// ticket.
     fn settled(&mut self, ticket: Ticket) -> Option<Settled>;
+
+    /// `fetch(url, init)`, sent in the background; [`Net::fetched`] says later how it ended.
+    /// Fetches are numbered apart from publishes.
+    fn fetch(&mut self, request: Request) -> Ticket;
+    /// How fetch `ticket` ended, once (then the host may forget it).
+    fn fetched(&mut self, ticket: Ticket) -> Option<Fetched>;
+    /// Abort fetch `ticket` (Stop, the node deleted): it ends unreported.
+    fn cancel(&mut self, ticket: Ticket);
+    /// How a request through an [`Http`] handle ended, once: the response's data, or the error's
+    /// message. Numbered apart from fetches and publishes.
+    fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>>;
 }
 
 /// A host with no connections: every lookup finds none, as in a flow without any.
@@ -67,6 +78,16 @@ impl Net for NoNet {
     fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
         None
     }
+    fn fetch(&mut self, _request: Request) -> Ticket {
+        0
+    }
+    fn fetched(&mut self, _ticket: Ticket) -> Option<Fetched> {
+        None
+    }
+    fn cancel(&mut self, _ticket: Ticket) {}
+    fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+        None
+    }
 }
 
 /// One connection: an adapter, as its handle shows it.
@@ -80,6 +101,10 @@ pub trait Connection {
     fn dial(&mut self);
     /// Its MQTT handle, if it is an MQTT connection.
     fn mqtt(&mut self) -> Option<&mut dyn Mqtt> {
+        None
+    }
+    /// Its HTTP handle, if it is an HTTP connection.
+    fn http(&mut self) -> Option<&mut dyn Http> {
         None
     }
 }
@@ -113,6 +138,41 @@ pub trait Mqtt {
     fn listen(&mut self) -> Listener;
     /// `publish(topic, data, { qos })`; [`Net::settled`] says later how it went.
     fn publish(&mut self, topic: &Value, data: &Value, qos: &Value) -> Ticket;
+}
+
+/// A request a node hands the host to send: `fetch(url, init)` as the node built it. The node
+/// keeps the decisions (headers, body, reading the reply); the host only carries it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Request {
+    pub url: String,
+    /// `init.method`, as the node read it.
+    pub method: Value,
+    /// `init.headers`: an object, its values as given (fetch makes them strings).
+    pub headers: Value,
+    /// `init.body`, when it has one.
+    pub body: Option<String>,
+    /// The node's timeout in ms, as it read it (`setTimeout` coerces it).
+    pub timeout: Value,
+}
+
+/// How a fetch ended.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fetched {
+    /// A response: its status, its `content-type` header (`""` when none) and its body as text.
+    Response { status: f64, content_type: String, text: String },
+    /// `fetch` rejected, with this message.
+    Failed(String),
+    /// The node's timeout came first.
+    TimedOut,
+}
+
+/// `HttpHandle`: requests through a connection, which holds the base URL and credentials.
+/// Arguments travel as the node read them.
+pub trait Http {
+    /// `request({ method, path, headers, body })`; [`Net::answered`] says later how it went.
+    fn request(&mut self, method: &Value, path: &Value, headers: &Value, body: &Value) -> Ticket;
+    /// `executeTemplate(templateId, params, opts)`.
+    fn execute_template(&mut self, template: &Value, params: &Value, opts: &Value) -> Ticket;
 }
 
 /// A dial at most this often per connection (`RECONNECT_THROTTLE_MS`).
@@ -207,6 +267,16 @@ mod tests {
         }
         fn unlisten(&mut self, _listener: Listener) {}
         fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
+            None
+        }
+        fn fetch(&mut self, _request: Request) -> Ticket {
+            0
+        }
+        fn fetched(&mut self, _ticket: Ticket) -> Option<Fetched> {
+            None
+        }
+        fn cancel(&mut self, _ticket: Ticket) {}
+        fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
             None
         }
     }
