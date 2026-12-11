@@ -166,6 +166,16 @@ const EXTRA: Record<string, Array<{ inputs: Record<string, unknown>; controls: R
     { inputs: { input: { a: [5, 6] } }, controls: { path: 'a[1]' } },
     { inputs: { input: 'NaN' }, controls: { path: '' } },
   ],
+  template: [
+    { inputs: { a: 1.5, b: 7, c: 'hi', d: [1, { x: 2 }] }, controls: { template: '{{a}}|{{b}}|{{c}}|{{d}}|{{e}}|{{time}}|{{frame}}' } },
+    { inputs: { a: null, b: undefined, c: true, d: -0 }, controls: { template: '[{{a}}][{{b}}][{{c}}][{{d}}][{{ a }}][{{a}][{{{c}}}]' } },
+    { inputs: { a: NaN, b: Infinity, c: 1e21, d: -2.345 }, controls: { template: '{{a}} {{b}} {{c}} {{d}} {{A}} {{a_1}} {{é}}' } },
+    { inputs: {}, controls: { template: '{{constructor}} {{toString}} {{__proto__}} {{hasOwnProperty}}' } },
+    { inputs: { a: 'x' }, controls: { template: 42 } },
+    { inputs: { a: 'x' }, controls: { template: 0 } },
+    { inputs: { a: 'x' }, controls: { template: ['{{a}}'] } },
+    { inputs: { a: '😀', time: 'mine', frame: 3 }, controls: { template: '😀{{a}}{{time}}{{frame}}' } },
+  ],
   'to-array': [
     { inputs: { value: ' a , b ,c' }, controls: { mode: 'split', separator: ',', trim: true } },
     { inputs: { value: 'l1\nl2' }, controls: { mode: 'split', separator: '\\n' } },
@@ -208,6 +218,67 @@ const EXTRA: Record<string, Array<{ inputs: Record<string, unknown>; controls: R
     { inputs: { a: '1', b: 1 }, controls: { strict: false } },
     { inputs: { a: NaN, b: NaN }, controls: { strict: true } },
   ],
+}
+
+/**
+ * Stateful scenarios that need more than two frames: each frame's inputs and controls, 0.1 s
+ * apart. (A key present with `undefined` is a wired input with nothing on it.)
+ */
+type Step = { inputs: Record<string, unknown>; controls: Record<string, unknown> }
+const steps = (controls: Record<string, unknown>, inputs: Array<Record<string, unknown>>): Step[] =>
+  inputs.map((i) => ({ inputs: i, controls }))
+const SEQUENCES: Record<string, Step[][]> = {
+  batch: [
+    // Unwired Add: each change of Item, with a sliding window.
+    steps({ size: 3, interval: 0, overlap: 1 }, ['a', 'b', 'b', 'a', 'c', 'd', null, 'e', 'f', 'g'].map((item) => ({ item }))),
+    // Wired Add counts repeats; an Add with no Item adds nothing.
+    steps({ size: 2, interval: 0, overlap: 0 }, [1, 0, 1, 0, 1, 1, 0, 1].map((add, f) => ({ item: f === 4 ? undefined : 'x', add }))),
+    // The time limit: 0.2 s after 1.0 is 199.99999999999997 ms, not yet due.
+    steps({ size: 0, interval: 200, overlap: 0 }, [1, 2, 3, 4, 5, 6, 7].map((item) => ({ item }))),
+    steps({ size: 0, interval: 250, overlap: 2 }, [1, 2, 3, 4, 5, 6, 7, 8].map((item) => ({ item }))),
+    // Send Now high while full: its edge isn't read until the next frame.
+    steps({ size: 3, interval: 0, overlap: 0 }, [{ item: 1 }, { item: 2 }, { item: 3, flush: 1 }, { item: 4, flush: 1 }, { item: 5, flush: 0 }, { item: 6, flush: 1 }]),
+    steps({ size: 2, interval: 0, overlap: 5 }, [{ item: 1 }, { item: 2, flush: 1 }, { item: 3, flush: 1 }, { item: 4, flush: 0 }, { item: 4, flush: 1 }, { flush: 1 }]),
+    steps({ size: 0, interval: 0, overlap: 1 }, [{ flush: 1 }, { item: 'q', flush: 0 }, { item: 'r', flush: 1 }, { item: 'r', flush: 0 }, { item: 's', flush: 1 }]),
+  ],
+  join: [
+    steps({ count: 3 }, ['a', 'a', 'b', null, 'c', 'd', 'e', 'f', 'g'].map((item) => ({ item }))),
+    steps({ count: 0 }, [{ item: 1, add: 1 }, { item: 1, add: 0 }, { item: 1, add: 1 }, { item: 2, add: 1, flush: 1 }, { item: 3, add: 0, reset: 1 }, { item: 3, add: 1 }, { item: 3, add: 0, flush: 0 }, { item: 3, add: 0, flush: 1 }]),
+    // Finish high as the count is reached: read the frame after.
+    steps({ count: 2 }, [{ item: 'a' }, { item: 'b', flush: 1 }, { item: 'c', flush: 1 }, { item: 'd', flush: 0 }, { item: 'd', flush: 1 }]),
+    steps({ count: 2 }, [{ item: undefined, add: 1 }, { item: 'z', add: 0 }, { item: 'z', add: 1 }, { item: 'z', add: 0, reset: 1 }, { item: 'z', add: 1 }]),
+  ],
+  counter: [
+    steps({ min: 0, max: 5, step: 2, wrap: false }, [1, 0, 1, 0, 1, 0, 1, 0].map((increment) => ({ increment }))),
+    steps({ min: 0, max: 5, step: 2, wrap: true }, [1, 0, 1, 0, 1, 0, 1, 0].map((increment) => ({ increment, decrement: 0 }))),
+    steps({ min: 10, max: -10, step: '2', wrap: 'yes' }, [{ decrement: 1 }, { decrement: 0 }, { decrement: [0, 1] }, { decrement: [0, 0], set: 3 }, { set: 3 }, { set: '3', increment: 1 }, { set: 'x', increment: 0, reset: 1 }, { set: 99, reset: 0 }]),
+    steps({ min: 0, max: 100, step: 1, wrap: false }, [{ step: 5, increment: 1 }, { step: '2.5', increment: 0 }, { step: '2.5', increment: 1 }, { step: null, increment: 0 }, { step: true, increment: 1 }, { step: NaN, increment: 0 }, { step: -7, decrement: 1 }]),
+    steps({ min: NaN, max: '50', step: 1, wrap: false }, [{ increment: 1 }, { increment: 0, set: -5 }, { set: 75 }, { set: [3] }]),
+  ],
+  toggle: [
+    steps({ initial: 'yes' }, [{}, { trigger: 1 }, { trigger: 1 }, { trigger: 0 }, { trigger: 1, set: 1 }, { reset: 1 }, { set: 1, reset: 0 }]),
+    steps({ initial: 0 }, [{ trigger: 'go' }, { trigger: '' }, { trigger: [] }, { trigger: 0, set: true, reset: true }, {}]),
+  ],
+  'value-delay': [
+    steps({ frames: 2 }, ['a', 'b', 'c', undefined, 'e', 'f'].map((input) => ({ input }))),
+    steps({ frames: 0 }, [1, 2, 3].map((input) => ({ input }))),
+    steps({ frames: '3' }, [1, 2, 3, 4].map((input) => ({ input }))),
+    steps({ frames: 2.9 }, [{ input: 1 }, { input: 2 }, {}, { input: 4 }]),
+    steps({ frames: -4 }, [1, 2].map((input) => ({ input }))),
+  ],
+  split: [
+    steps({ loop: false }, Array.from({ length: 6 }, () => ({ array: [10, 20, 30] }))),
+    steps({ loop: true }, Array.from({ length: 7 }, () => ({ array: ['a', NaN, { k: [1] }] }))),
+    steps({ loop: false }, [{ array: [1, 2, 3], next: 1 }, { array: [1, 2, 3], next: 0 }, { array: [1, 2, 3], next: 1 }, { array: [1, 2, 3], next: 1, reset: 1 }, { array: [1, 2, 3], next: 0, reset: 0 }, { array: [1, 2, 3], next: 1, reset: 1 }, { array: [1, 2, 4], next: 0 }, { array: [1, 2, 4], next: 1 }]),
+    steps({ loop: true }, [{ array: 'solo' }, { array: 'solo' }, { array: null }, { array: { a: 1 } }, { array: { a: 1 } }, { array: [] }, { array: [7] }]),
+    steps({ loop: false }, [{ array: [1, 2], next: undefined }, { array: [1, 2], next: 1 }, { array: [1, 2], next: 0 }, { array: [1, 2], next: 1 }, { array: [1, 2], next: 0 }, { array: [1, 2], next: 1 }]),
+  ],
+}
+
+function sequenceCases(id: string): Frame[][] {
+  return (SEQUENCES[id] ?? []).map((frames) =>
+    frames.map(({ inputs, controls }, f) => ({ inputs, controls, deltaTime: 0.1, totalTime: 1 + f * 0.1, frameCount: f })),
+  )
 }
 
 function extraCases(id: string): Frame[][] {
@@ -264,7 +335,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   it.each(ids)('$id', async ({ file, id }) => {
     const spec = (await mods[file]()).default
     if (spec.definition.id !== id) throw new Error(`${file} defines ${spec.definition.id}, not ${id}`)
-    const cases = [...gridCases(spec.definition), ...extraCases(id)]
+    const cases = [...gridCases(spec.definition), ...extraCases(id), ...sequenceCases(id)]
     for (let i = 0; i < cases.length; i++) {
       resetNodeState()
       try {

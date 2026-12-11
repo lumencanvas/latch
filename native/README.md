@@ -1,8 +1,8 @@
 # native/: LATCH's Rust core
 
 The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the start of the graph core and a headless runner (N1), and 66 nodes so far (N2): all of
-math, logic and string. Nothing in the app uses it yet.
+(N0), the start of the graph core and a headless runner (N1), and 101 nodes so far (N2): all of
+math, logic and string, 31 of data's 42, and code's counter, template, toggle and value-delay. Nothing in the app uses it yet.
 
 ## How the two sides stay one behaviour
 
@@ -93,19 +93,27 @@ against tables recorded from V8 (`tests/unit/vectors/semantics.test.ts`, replaye
 
 | Module | What |
 |---|---|
-| `number` | ToNumber, `parseFloat`, `Number#toString`, `toFixed`, `toExponential`, `Math.round`, ToInt32/ToUint32 |
+| `number` | ToNumber, `parseFloat`, `parseInt` (V8's per-radix rounding), `Number#toString`, `toFixed`, `toExponential`, `Math.round`, ToInt32/ToUint32 |
 | `lib` | `==` and `<` `<=` `>` `>=` over any values, truthiness, `typeof` |
-| `json` | `JSON.stringify`, and `JSON.parse` with -0, overflow to Infinity and V8's key order |
+| `json` | `JSON.stringify` (with `space`), and `JSON.parse` with -0, overflow to Infinity, V8's key order and V8's error messages |
 | `object` | V8's key order (array-index keys first, ascending) and property reads on objects, arrays and strings |
 | `jsstr` | String operations by UTF-16 code unit: `slice`, `split`, `indexOf`, `padStart`/`padEnd`, trims, case |
 | `regexp` | `new RegExp`, `exec`, `replace` with `$` substitutions, `split`, on the `regress` crate |
+
+`parseInt` in radixes other than 2, 4, 8, 10, 16 and 32 depends on the CPU above 2^53. V8 folds
+digits in with `result * multiplier + part`, and its arm64 builds compile that to one fused
+multiply-add while its x86-64 builds don't, so the native side does the same on each. The tables
+pass both ways: arm64 against Node 22, x86-64 in CI against Node 24.
 
 Known differences, all documented where they live:
 - A lone surrogate (half of an emoji, from a slice) is U+FFFD natively. The recorder writes it the
   same way, as does every UTF-8 exit of a browser.
 - Two references to the same array or object are `===` in JavaScript; native values are copied,
   so only `same_value`'s deep comparison applies.
-- Inherited properties (`toString`, `constructor`) read as undefined.
+- Inherited properties (`toString`, `constructor`) read as undefined, except where a node walks
+  a path (`setByPath`), which knows the members every object inherits.
+- Arrays have no holes and no named properties. The recorder marks such arrays opaque rather than
+  record what native arrays can't be.
 - Duplicate named groups (`(?<n>a)|(?<n>b)`) construct natively, as in V8 12.5+ (Node 24, current
   Chrome), but not in Node 22.
 

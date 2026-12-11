@@ -7,6 +7,7 @@
 
 use latch_core::Node;
 
+pub mod code;
 pub mod data;
 pub mod logic;
 pub mod math;
@@ -58,12 +59,14 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "array-slice", create: make::<data::array_slice::ArraySlice>, ulps: 0 },
     Ported { id: "array-unique", create: make::<data::array_unique::ArrayUnique>, ulps: 0 },
     Ported { id: "atan2", create: make::<math::atan2::Atan2>, ulps: 4 },
+    Ported { id: "batch", create: make::<data::batch::Batch>, ulps: 0 },
     Ported { id: "catch-errors", create: make::<logic::catch_errors::CatchErrors>, ulps: 0 },
     Ported { id: "chance", create: make::<logic::chance::Chance>, ulps: 0 },
     Ported { id: "changed", create: make::<logic::changed::Changed>, ulps: 0 },
     Ported { id: "clamp", create: make::<math::clamp::Clamp>, ulps: 0 },
     Ported { id: "coalesce", create: make::<logic::coalesce::Coalesce>, ulps: 0 },
     Ported { id: "compare", create: make::<logic::compare::Compare>, ulps: 0 },
+    Ported { id: "counter", create: make::<code::counter::Counter>, ulps: 0 },
     Ported { id: "default-value", create: make::<logic::default_value::DefaultValue>, ulps: 0 },
     Ported { id: "derivative", create: make::<math::signal::Derivative>, ulps: 0 },
     Ported { id: "dispatch", create: make::<logic::dispatch::Dispatch>, ulps: 0 },
@@ -77,6 +80,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "integral", create: make::<math::signal::Integral>, ulps: 0 },
     Ported { id: "is-empty", create: make::<logic::is_empty::IsEmpty>, ulps: 0 },
     Ported { id: "is-null", create: make::<logic::is_null::IsNull>, ulps: 0 },
+    Ported { id: "join", create: make::<data::join::Join>, ulps: 0 },
     Ported { id: "json-parse", create: make::<data::json_parse::JsonParse>, ulps: 0 },
     Ported { id: "json-stringify", create: make::<data::json_stringify::JsonStringify>, ulps: 0 },
     Ported { id: "latch", create: make::<logic::latch::Latch>, ulps: 0 },
@@ -112,6 +116,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "slew-limiter", create: make::<math::signal::SlewLimiter>, ulps: 0 },
     Ported { id: "smooth", create: make::<math::smooth::Smooth>, ulps: 4 },
     Ported { id: "smoothstep", create: make::<math::smoothstep::Smoothstep>, ulps: 0 },
+    Ported { id: "split", create: make::<data::split::Split>, ulps: 0 },
     Ported { id: "spring", create: make::<math::signal::Spring>, ulps: 0 },
     Ported { id: "step", create: make::<math::step::Step>, ulps: 0 },
     Ported { id: "string-case", create: make::<string::string_case::StringCase>, ulps: 0 },
@@ -128,13 +133,16 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "string-trim", create: make::<string::string_trim::StringTrim>, ulps: 0 },
     Ported { id: "subtract", create: make::<math::subtract::Subtract>, ulps: 0 },
     Ported { id: "switch", create: make::<logic::switch::Switch>, ulps: 0 },
+    Ported { id: "template", create: make::<code::template::Template>, ulps: 0 },
     Ported { id: "to-array", create: make::<data::to_array::ToArray>, ulps: 0 },
     Ported { id: "to-boolean", create: make::<data::to_boolean::ToBoolean>, ulps: 0 },
     Ported { id: "to-number", create: make::<data::to_number::ToNumber>, ulps: 0 },
     Ported { id: "to-string", create: make::<data::to_string::ToString>, ulps: 0 },
+    Ported { id: "toggle", create: make::<code::toggle::Toggle>, ulps: 0 },
     Ported { id: "trig", create: make::<math::trig::Trig>, ulps: 4 },
     Ported { id: "tween-to-target", create: make::<math::signal::TweenToTarget>, ulps: 4 },
     Ported { id: "type-of", create: make::<logic::type_of::TypeOf>, ulps: 0 },
+    Ported { id: "value-delay", create: make::<code::value_delay::ValueDelay>, ulps: 0 },
     Ported { id: "vector-math", create: make::<math::vector_math::VectorMath>, ulps: 0 },
     Ported { id: "wrap", create: make::<math::wrap::Wrap>, ulps: 0 },
 ];

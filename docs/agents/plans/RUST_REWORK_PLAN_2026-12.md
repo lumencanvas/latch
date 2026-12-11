@@ -457,8 +457,10 @@ estimates, not a schedule.
   - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
     grows with N2.
 
-**N2 so far (2026-12-10):** 66 of the 155.
-- **Ported:** math (all 30), logic (all 23) and string (all 12). Each mirrors its `node.ts` or shared executor line by line, including raw control
+**N2 so far (2026-12-10):** 101 of the 155.
+- **Ported:** math (all 30), logic (all 23), string (all 12) and data (31 of 42: arrays but sort,
+  objects, conversions, JSON, router, to-array, and batch/join/split), and code's four plain nodes (counter, template,
+  toggle, value-delay). Each mirrors its `node.ts` or shared executor line by line, including raw control
   reads that take part in JavaScript's coercions, and the places it throws.
 - **Value layer:** `latch-value` gained `==` and relational comparison, `JSON.parse` with V8's
   key order, `toFixed`/`toExponential`, ToInt32, UTF-16 string operations and ECMAScript regular
@@ -476,11 +478,24 @@ estimates, not a schedule.
 - **Catch Errors:** reads the engine's error events. A recorded frame keeps the error state
   whenever there is any, and `loops-and-oddities.latch` now has an error that appears and
   clears, a renamed node and three Catch Errors.
-- **Replay:** 24,028 frames over the 66 nodes, 24,019 bit-exact and 9 within tolerance (`power`
+- **More V8 tables:** `parseInt` (37 texts × 22 radixes) and `JSON.parse`'s error messages (78
+  bad texts: which failure, position, line and column, context). V8's own `parseInt` differs by
+  CPU above 2^53: arm64 builds fuse a multiply-add that x86-64 builds don't, so the native side
+  follows its CPU, and both pass.
+- **Replay:** 30,959 frames over the 101 nodes, 30,950 bit-exact and 9 within tolerance (`power`
   and `trig` by one ulp, `random`'s seeded hash); none differ. Three flows match.
 - **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; two
   references to one object aren't `===` natively; inherited properties read as undefined.
-- **Next:** data (40), then inputs and timing. No gallery snippet runs fully
+- **Data left (11):** `array-sort` and
+  `format-number` use `Intl.Collator` and `Intl.NumberFormat`, which need an ICU decision (ICU4X
+  is the likely answer); `csv`, `xml`, `yaml` and `html-select` need parsers matching
+  `services/data/formats`; `debounce` and `throttle` read the clock; `store`, `scene-morph` and
+  `texture-to-data` need services or textures.
+- **Stateful scenarios:** the grid's `SEQUENCES` table drives nodes like batch through
+  explicit multi-frame stories. A deliberately broken port is run against each story to check
+  it catches what it is for (JavaScript's `||` skipping a trigger's edge, a float time boundary,
+  `Number.isFinite` not coercing, a raw control kept as state, inherited names in a template).
+- **Next:** inputs and timing. No gallery snippet runs fully
   native yet. The nearest need `monitor`, `main-output`, `oscilloscope` or `trigger`, which are
   output and UI nodes. The N1 exit test needs a "headless" reading of those.
 
