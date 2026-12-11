@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
 import { collectedLifecycles } from '@/engine/nodeState'
 import type { NodeSpec } from '@/engine/defineNode'
@@ -22,6 +23,8 @@ export interface RunNodeOptions {
   deltaTime?: number
   totalTime?: number
   frameCount?: number
+  /** What `performance.now()` reads during the call; unset, the real clock. */
+  perfNow?: number
 }
 
 /**
@@ -48,8 +51,21 @@ interface VectorRecorderHook {
 const vectors = (): VectorRecorderHook | undefined =>
   (globalThis as { __latchVectors?: VectorRecorderHook }).__latchVectors
 
-/** Run `spec.executor` once and return its output Map. Handles sync and async executors. */
+/**
+ * Run `spec.executor` once and return its output Map. Handles sync and async executors. With
+ * `perfNow`, `performance.now()` reads that during the call.
+ */
 export async function runNode(spec: NodeSpec, opts: RunNodeOptions = {}): Promise<Map<string, unknown>> {
+  if (opts.perfNow === undefined) return runOnce(spec, opts)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(opts.perfNow)
+  try {
+    return await runOnce(spec, opts)
+  } finally {
+    clock.mockRestore()
+  }
+}
+
+async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string, unknown>> {
   const nodeId = opts.nodeId ?? 'test-node'
   const deltaTime = opts.deltaTime ?? 1 / 60
   const totalTime = opts.totalTime ?? 0
