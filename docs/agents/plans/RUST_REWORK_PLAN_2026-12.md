@@ -441,9 +441,9 @@ run` can't play most of LATCH's own flows until N4 and N6, four to six months ou
 
 Two orders:
 
-- **Native first (the plan above).** N3, N4, N6 grow `latch run` until it plays real flows. The
+- **Native first (the plan above; his choice, 2026-12-11).** N3, N4, N6 grow `latch run` until it plays real flows. The
   whole thing is testable only headless, and only once graphics and audio are ported.
-- **Editor on the core first (recommended).** Build N8's `latch-wasm` now and run the editor's
+- **Editor on the core first** (recommended, not chosen: §8.7). Build N8's `latch-wasm` now and run the editor's
   frames on it: the Rust core does the graph, order, coercion, subflows, overrides and the
   ported nodes, and calls back into TypeScript for every node it doesn't have yet (graphics,
   audio, AI, devices stay as they are). Every flow keeps working from the first day, so the whole
@@ -537,5 +537,5 @@ diff (§1.5), bellows units through FFI (§1.6), three.c on wgpu-native from sou
 5. ~~**Does the `native/` workspace live in this repo or its own?**~~ This repo, on the
    `rust-rework` branch (2026-12-10).
 6. **Licence for the native packages and any hosted runtime** (targets plan §12.1).
-7. **Which order (§5.1): native first, or the editor on the core first?** I recommend the editor
-   first: it is the shortest way to test the whole app on the Rust core with every flow working.
+7. ~~**Which order (§5.1): native first, or the editor on the core first?**~~ Native first, the
+   order above (his answer, 2026-12-11). I had recommended the editor first.
