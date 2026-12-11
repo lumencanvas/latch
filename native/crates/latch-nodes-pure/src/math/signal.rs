@@ -1,9 +1,10 @@
 //! The stateful signal executors: src/renderer/engine/executors/signal.ts (slew limiter,
 //! derivative, integral, tween to target). Spring is `spring.rs`.
 
+use latch_core::is_high;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::{js_max, js_min, js_trim, string_to_number};
-use latch_value::{Value, is_high, math};
+use latch_value::{Value, math};
 
 /// Cap dt so a long frame can't blow up a rate (`MAX_DT` in signal.ts).
 const MAX_DT: f64 = 1.0 / 15.0;

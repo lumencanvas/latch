@@ -7,23 +7,6 @@ use latch_value::{Value, json};
 /// Disconnected, these print as nothing; any other unknown name stays as written.
 const TEMPLATE_PORTS: &[&str] = &["a", "b", "c", "d", "time", "frame"];
 
-/// What a plain object inherits, as `String()` prints it: `{{toString}}` finds these.
-const INHERITED: &[(&str, &str)] = &[
-    ("constructor", "function Object() { [native code] }"),
-    ("__defineGetter__", "function __defineGetter__() { [native code] }"),
-    ("__defineSetter__", "function __defineSetter__() { [native code] }"),
-    ("hasOwnProperty", "function hasOwnProperty() { [native code] }"),
-    ("__lookupGetter__", "function __lookupGetter__() { [native code] }"),
-    ("__lookupSetter__", "function __lookupSetter__() { [native code] }"),
-    ("isPrototypeOf", "function isPrototypeOf() { [native code] }"),
-    ("propertyIsEnumerable", "function propertyIsEnumerable() { [native code] }"),
-    ("toString", "function toString() { [native code] }"),
-    ("valueOf", "function valueOf() { [native code] }"),
-    // `Object.prototype` itself, through JSON.stringify.
-    ("__proto__", "{}"),
-    ("toLocaleString", "function toLocaleString() { [native code] }"),
-];
-
 #[derive(Default)]
 pub struct Template;
 
@@ -39,10 +22,8 @@ fn render(ctx: &Ctx<'_>, time: &str, key: &str) -> Option<String> {
         _ => match ctx.inputs.get(key) {
             Some(v) => v.clone(),
             None => {
-                return INHERITED
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .map(|(_, s)| (*s).to_owned())
+                return latch_value::object::inherited(key)
+                    .map(str::to_owned)
                     .or_else(|| TEMPLATE_PORTS.contains(&key).then(String::new));
             }
         },

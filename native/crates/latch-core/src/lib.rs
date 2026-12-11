@@ -12,10 +12,12 @@ pub mod expand;
 pub mod flow;
 pub mod registry;
 pub mod shared;
+pub mod trigger;
+
+pub use trigger::{EdgeState, is_high};
 
 use latch_value::number::{number_to_string, parse_float};
-use latch_value::{Map, UNDEFINED, Value, is_high};
-use std::collections::HashMap;
+use latch_value::{Map, UNDEFINED, Value};
 
 /// A node's outputs, by port id, in insertion order (the executor's `Map`).
 pub type Outputs = Map;
@@ -36,12 +38,6 @@ pub trait Node: Send {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError>;
     /// `defineNodeState`'s dispose: runs on Stop and on delete.
     fn dispose(&mut self) {}
-}
-
-/// "Was high last time", per input key (`engine/trigger.ts` `risingEdge`).
-#[derive(Debug, Default, Clone)]
-pub struct EdgeState {
-    high: HashMap<String, bool>,
 }
 
 /// Where an executor's `Math.random()` comes from: the engine's generator when running, a
@@ -306,9 +302,7 @@ impl<'a> Ctx<'a> {
 
     /// `risingEdge(nodeId, key, value)`: true only on a low → high change for `key`.
     pub fn rising_edge(&mut self, key: &str, value: &Value) -> bool {
-        let high = is_high(value);
-        let was = self.edges.high.insert(key.to_owned(), high).unwrap_or(false);
-        high && !was
+        self.edges.rising(key, value)
     }
 }
 

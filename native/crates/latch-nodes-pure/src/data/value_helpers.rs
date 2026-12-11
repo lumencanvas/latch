@@ -1,6 +1,6 @@
 //! src/renderer/registry/data/valueHelpers.ts: shared by the data and logic nodes.
 
-use latch_value::{Value, json, strict_eq};
+use latch_value::{Value, json, same_value_zero};
 
 const MAX_DEPTH: usize = 32;
 const MAX_NODES: i64 = 20_000;
@@ -8,10 +8,6 @@ const MAX_NODES: i64 = 20_000;
 /// `isPlainData`: arrays and plain objects.
 pub fn is_plain_data(v: &Value) -> bool {
     matches!(v, Value::Array(_) | Value::Object(_))
-}
-
-fn both_nan(a: &Value, b: &Value) -> bool {
-    matches!((a, b), (Value::Num(x), Value::Num(y)) if x.is_nan() && y.is_nan())
 }
 
 /// `sameValue`: SameValueZero for primitives (NaN equals NaN, `1 !== '1'`), deep comparison for
@@ -24,7 +20,7 @@ pub fn same_value(a: &Value, b: &Value) -> bool {
 }
 
 fn eq(x: &Value, y: &Value, depth: usize, budget: &mut i64) -> bool {
-    if strict_eq(x, y) || both_nan(x, y) {
+    if same_value_zero(x, y) {
         return true;
     }
     if !is_plain_data(x) || !is_plain_data(y) {

@@ -6,9 +6,10 @@
 
 pub mod bus;
 
-use bus::{MessageBus, same_value_zero};
+use bus::MessageBus;
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_value::same_value_zero;
 use latch_value::{Value, strict_eq};
 
 /// The flow-wide part of messaging.ts, with its lifecycle (`messaging-bus`): change flags and

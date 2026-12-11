@@ -3,15 +3,7 @@
 //! (SameValueZero: `5` and `'5'` are two channels). Its listeners have no users, so they aren't
 //! here.
 
-use latch_value::{Value, strict_eq};
-
-/// SameValueZero, a `Map`'s key equality: `===`, except that NaN is NaN.
-pub fn same_value_zero(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Num(x), Value::Num(y)) if x.is_nan() && y.is_nan() => true,
-        _ => strict_eq(a, b),
-    }
-}
+use latch_value::{Value, same_value_zero, strict_eq};
 
 struct Channel {
     key: Value,

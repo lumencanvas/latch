@@ -145,12 +145,12 @@ pub fn strict_eq(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// `engine/trigger.ts` `isHigh`: `true` or a positive number.
-pub fn is_high(v: &Value) -> bool {
-    match v {
-        Value::Bool(b) => *b,
-        Value::Num(n) => *n > 0.0,
-        _ => false,
+/// SameValueZero, the equality of `Map` keys, `Set`s and `includes`: `===`, except that NaN equals
+/// NaN.
+pub fn same_value_zero(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Num(x), Value::Num(y)) if x.is_nan() && y.is_nan() => true,
+        _ => strict_eq(a, b),
     }
 }
 

@@ -1,8 +1,9 @@
 //! `delay`: `delayExecutor` in src/renderer/engine/executors/timing.ts
 
+use latch_core::is_high;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_value::Value;
 use latch_value::number::{js_max, js_min};
-use latch_value::{Value, is_high};
 use std::collections::VecDeque;
 
 /// A backstop, not a design limit (~5.5 min at 60 fps).

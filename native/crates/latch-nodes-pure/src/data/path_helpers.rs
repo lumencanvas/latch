@@ -10,19 +10,11 @@ use std::sync::LazyLock;
 /// Path segments that are never walked or written (prototype-pollution guard).
 pub const FORBIDDEN_KEYS: [&str; 3] = ["__proto__", "constructor", "prototype"];
 
-/// Members every plain object inherits from `Object.prototype` (besides the forbidden ones):
+/// A member every plain object inherits (`Object.prototype`), other than the forbidden ones:
 /// reading one gives a function, not `undefined`.
-const INHERITED: [&str; 9] = [
-    "toString",
-    "toLocaleString",
-    "valueOf",
-    "hasOwnProperty",
-    "isPrototypeOf",
-    "propertyIsEnumerable",
-    "__defineGetter__",
-    "__defineSetter__",
-    "__lookupGetter__",
-];
+fn inherited(key: &str) -> bool {
+    !FORBIDDEN_KEYS.contains(&key) && object::inherited(key).is_some()
+}
 
 /// The longest an array may grow by one write. JavaScript makes a sparse array; here every slot
 /// is real, so a write far past the end is refused instead of allocating gigabytes.
@@ -91,13 +83,13 @@ fn read(container: &Value, key: &str) -> Option<Value> {
     match container {
         Value::Object(m) => match m.get(key) {
             Some(v) => Some(v.clone()),
-            None if INHERITED.contains(&key) => Some(Value::Null), // a function: spreads to {}
+            None if inherited(key) => Some(Value::Null), // a function: spreads to {}
             None => None,
         },
         Value::Array(a) if key == "length" => Some(Value::Num(a.len() as f64)),
         Value::Array(a) if is_array_index(key) => key.parse::<usize>().ok().and_then(|i| a.get(i).cloned()),
         // A named property on an array: the methods every array inherits are functions.
-        Value::Array(_) => (INHERITED.contains(&key) || ARRAY_METHODS.contains(&key)).then_some(Value::Null),
+        Value::Array(_) => (inherited(key) || ARRAY_METHODS.contains(&key)).then_some(Value::Null),
         _ => None,
     }
 }

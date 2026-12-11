@@ -61,3 +61,26 @@ pub fn get<'a>(v: &'a Value, key: &str) -> std::borrow::Cow<'a, Value> {
         _ => Cow::Borrowed(&UNDEFINED),
     }
 }
+
+/// What every plain object inherits from `Object.prototype`, with each one as `String()` prints it
+/// (a function's source, or `{}` for the prototype itself through `__proto__`): reading one of
+/// these on an object gives that member, not `undefined`.
+pub const OBJECT_PROTOTYPE: &[(&str, &str)] = &[
+    ("constructor", "function Object() { [native code] }"),
+    ("__defineGetter__", "function __defineGetter__() { [native code] }"),
+    ("__defineSetter__", "function __defineSetter__() { [native code] }"),
+    ("hasOwnProperty", "function hasOwnProperty() { [native code] }"),
+    ("__lookupGetter__", "function __lookupGetter__() { [native code] }"),
+    ("__lookupSetter__", "function __lookupSetter__() { [native code] }"),
+    ("isPrototypeOf", "function isPrototypeOf() { [native code] }"),
+    ("propertyIsEnumerable", "function propertyIsEnumerable() { [native code] }"),
+    ("toString", "function toString() { [native code] }"),
+    ("valueOf", "function valueOf() { [native code] }"),
+    ("__proto__", "{}"),
+    ("toLocaleString", "function toLocaleString() { [native code] }"),
+];
+
+/// The inherited member `key` names, as `String()` prints it (see [`OBJECT_PROTOTYPE`]).
+pub fn inherited(key: &str) -> Option<&'static str> {
+    OBJECT_PROTOTYPE.iter().find(|(k, _)| *k == key).map(|(_, s)| *s)
+}

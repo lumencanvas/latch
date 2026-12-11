@@ -5,12 +5,13 @@
 mod common;
 
 use common::{Cmp, compare, vectors_dir};
+use latch_core::is_high;
 use latch_core::{Ctx, EdgeState};
 use latch_nodes_pure::string::to_str;
 use latch_value::json::stringify;
 use latch_value::number::{parse_float, to_js_string, to_number};
 use latch_value::tagged::decode;
-use latch_value::{Map, Value, is_high, js_add, js_le, js_lt, loose_eq};
+use latch_value::{Map, Value, js_add, js_le, js_lt, loose_eq};
 use serde_json::Value as J;
 use std::fs;
 

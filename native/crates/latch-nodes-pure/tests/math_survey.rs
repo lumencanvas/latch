@@ -3,6 +3,9 @@
 //! against the table tests/unit/vectors/semantics.test.ts records. Prints match counts; the
 //! choice it informs lives in `latch_value::math`.
 
+// This survey compares the platform libm with libm on purpose.
+#![allow(clippy::disallowed_methods)]
+
 mod common;
 
 use common::vectors_dir;

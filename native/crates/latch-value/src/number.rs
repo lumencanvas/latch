@@ -425,7 +425,7 @@ fn power_of_two(digits: &[u8], radix: u32) -> f64 {
         }
         i += 1;
     }
-    (number as f64) * 2f64.powi(exponent)
+    libm::ldexp(number as f64, exponent)
 }
 
 /// V8's `HandleGenericCase`: digits gathered into 32-bit parts while the multiplier stays below
