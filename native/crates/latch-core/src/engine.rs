@@ -1,60 +1,36 @@
-//! Runs a flow frame by frame. Mirrors `engine/ExecutionEngine.ts` (`executeFrame`,
-//! `executeNode`), `engine/graphIndex.ts` (the run order and how inputs are read from wires) and
-//! `engine/context.ts` `coerceToPortType`. Subflows are expanded first (`expand.rs`), and each
-//! visible instance shows its Subflow Outputs' values. Deferred async nodes, overrides and the
-//! `_controlUpdates`-style special outputs come later in N1; no ported node uses them yet.
+//! Runs a flow frame by frame. Mirrors `engine/ExecutionEngine.ts` (`start`, `stop`,
+//! `executeFrame`, `executeNode`, `updateGraph`).
+//!
+//! Two kinds of state, kept apart:
+//! - the [`Graph`]: the flow as it runs (nodes after subflow expansion, run order, wires,
+//!   instances), each node with what it carries from frame to frame ([`NodeState`]). Rebuilt on
+//!   every edit, the old graph's node states carried over whole by id;
+//! - everything engine-wide, never rebuilt: the clocks and frame count, the random source, the
+//!   error events, the shared state, the overrides, dormant node states and stale outputs.
+//!
+//! Deferred async nodes and the `_controlUpdates`-style special outputs aren't native yet; no
+//! ported node uses them.
 
 use crate::errors::ErrorEvents;
 use crate::flow::{Flow, LoadError};
+use crate::graph::{Graph, NodeState, Slot, is_blank_number};
+#[cfg(test)]
+use crate::graph::{assemble_controls, coerce_to_port_type};
 use crate::registry::Executors;
 use crate::shared::SharedState;
-use crate::{Clock, Ctx, EdgeState, Node, Outputs, RandomSource, Rng, SystemClock};
-use latch_defs::NodeDef;
-use latch_value::number::{js_trim, number_to_string};
+use crate::{Clock, Ctx, Node, Outputs, RandomSource, Rng, SystemClock};
 use latch_value::{Map, Value};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+pub use crate::graph::ON_A_LOOP;
 
 /// Largest delta (seconds) one frame may report (`MAX_FRAME_DELTA`): a stall doesn't jump time-
 /// based nodes forward by seconds.
 pub const MAX_FRAME_DELTA: f64 = 0.25;
 
-struct Slot {
-    id: String,
-    ty: String,
-    /// What the node is called on the canvas: a label given in the layout, else its name.
-    label: String,
-    def: Option<&'static NodeDef>,
-    /// Definition defaults overlaid with the saved controls: what `ctx.controls` holds.
-    controls: Map,
-    node: Option<Box<dyn Node>>,
-    edges: EdgeState,
-}
-
-struct Wire {
-    source: usize,
-    source_port: String,
-    target_port: String,
-    /// The target's definition of the port it goes into (its type, whether it collects), found
-    /// once here rather than on every frame.
-    port: Option<&'static latch_defs::Port>,
-}
-
 pub struct Engine {
-    slots: Vec<Slot>,
-    /// Node id → its slot.
-    index: HashMap<String, usize>,
-    /// Whether each slot is in the run order (false: on a wiring loop, or after one).
-    runs: Vec<bool>,
-    /// Indices into `slots`, in run order. Nodes on a wiring loop, and after one, are left out.
-    order: Vec<usize>,
-    /// For each node, the wires into it, in the flow's edge order (the last wire wins).
-    wires_into: Vec<Vec<Wire>>,
-    /// Each node's last outputs. A node that throws keeps its previous ones.
-    outputs: Vec<Option<Outputs>>,
-    /// Each node's error badge (the runtime store's `lastError`): what it threw, else the soft
-    /// error it returned (`error`, then `_error`), else none; the loop message for a node on one.
-    errors: Vec<Option<String>>,
+    graph: Graph,
     /// Makes each node's executor; shared, so an edit or a Stop can make fresh ones.
     make: Arc<dyn Executors>,
     start_ms: f64,
@@ -77,58 +53,9 @@ pub struct Engine {
     /// type and keyed by id, so changing a node back finds its old state. Dropped when the id goes
     /// and on Stop.
     dormant: HashMap<(String, String), Box<dyn Node>>,
-    /// Each visible subflow instance, folded at the end of every frame (`foldSubflowInstances`).
-    instances: Vec<Instance>,
-    /// Each visible Replicator that made copies (it runs as itself) and the nodes in its copies.
-    replicators: Vec<(usize, Vec<usize>)>,
     /// Outputs of nodes since removed: `nodeOutputs` keeps them until Stop or Play, and a node
     /// added back under the same id shows them until it runs.
     stale: HashMap<String, Outputs>,
-}
-
-/// A visible subflow instance: it never runs; it shows what ran inside it.
-struct Instance {
-    id: String,
-    /// Its output ports, and the Subflow Output node behind each.
-    ports: Vec<(String, usize)>,
-    /// The nodes that run inside it, in expansion order.
-    members: Vec<usize>,
-    /// Its outputs: the defined `value` of each port's Subflow Output.
-    outputs: Option<Outputs>,
-    /// The first error inside it, as `<node>: <error>`.
-    error: Option<String>,
-}
-
-/// What a node on a wiring loop reports (ExecutionEngine's `ON_A_LOOP`).
-pub const ON_A_LOOP: &str = "Not running: it's on a wiring loop, or after one. Take out a wire of the loop, or carry the value with Send and Receive.";
-
-/// `coerceToPortType`: only primitive number/boolean/string ports, only on a type mismatch.
-pub fn coerce_to_port_type(value: &Value, port_type: Option<&str>) -> Value {
-    match (port_type, value) {
-        (Some("number"), Value::Bool(b)) => Value::Num(f64::from(u8::from(*b))),
-        (Some("boolean"), Value::Num(n)) => Value::Bool(*n != 0.0),
-        (Some("string"), Value::Num(n)) => Value::Str(number_to_string(*n)),
-        (Some("string"), Value::Bool(b)) => Value::Str(b.to_string()),
-        _ => value.clone(),
-    }
-}
-
-/// `isBlankNumber`: a number or slider control given blank text, which runs on what's below it.
-fn is_blank_number(def: Option<&NodeDef>, key: &str, value: &Value) -> bool {
-    matches!(value, Value::Str(s) if js_trim(s).is_empty())
-        && def.and_then(|d| d.control(key)).is_some_and(|c| c.ty == "number" || c.ty == "slider")
-}
-
-/// The controls `executeNode` builds: every definition default, then the saved values, except
-/// unset ones and blank numbers, which run on the default.
-fn assemble_controls(def: Option<&NodeDef>, saved: &Map) -> Map {
-    let mut controls = def.map(NodeDef::default_controls).unwrap_or_default();
-    for (key, value) in saved {
-        if *value != Value::Undefined && !is_blank_number(def, key, value) {
-            controls.insert(key.clone(), value.clone());
-        }
-    }
-    controls
 }
 
 impl Engine {
@@ -138,128 +65,14 @@ impl Engine {
     }
 
     /// Build the engine for a flow, its Subflow and Replicator nodes running `subflows` (only those
-    /// marked as subflows). Fails for a node saved at an older data version than its definition's:
-    /// the TypeScript side migrates it on load, and migrations aren't native yet.
+    /// marked as subflows). Fails for a node saved at an older data version than its definition's
+    /// (the TypeScript side migrates it on load, and migrations aren't native yet), and for two
+    /// nodes with one id once subflows expand.
     pub fn with_subflows(flow: &Flow, subflows: &[Flow], make: impl Executors + 'static) -> Result<Engine, LoadError> {
-        Engine::build(flow, subflows, Arc::new(make))
-    }
-
-    fn build(flow: &Flow, subflows: &[Flow], make: Arc<dyn Executors>) -> Result<Engine, LoadError> {
-        let resolve = |id: &str| subflows.iter().find(|f| f.is_subflow && f.id == id);
-        let mut budget = crate::expand::MAX_EXPANDED_NODES;
-        let expanded = crate::expand::expand(&flow.nodes, &flow.edges, &resolve, &[], &mut budget);
-        let mut slots = Vec::with_capacity(expanded.nodes.len());
-        for n in &expanded.nodes {
-            let def = latch_defs::get(&n.ty);
-            let mut saved = n.controls.clone();
-            if let Some(d) = def {
-                if n.version < d.data_version {
-                    return Err(LoadError::NeedsMigration {
-                        node: n.id.clone(),
-                        ty: n.ty.clone(),
-                        saved: n.version,
-                        current: d.data_version,
-                    });
-                }
-                // Data from a newer LATCH keeps its version for the next save (docToFlowState).
-                if n.version > d.data_version {
-                    saved.insert("_savedVersion".into(), Value::Num(f64::from(n.version)));
-                }
-            }
-            // `docToFlowState`: `layout.label ?? def.name ?? 'Unknown: <type>'`
-            let label =
-                n.label.clone().or_else(|| def.map(|d| d.name.clone())).unwrap_or_else(|| format!("Unknown: {}", n.ty));
-            slots.push(Slot {
-                id: n.id.clone(),
-                ty: n.ty.clone(),
-                label,
-                def,
-                controls: assemble_controls(def, &saved),
-                node: make.create(&n.ty),
-                edges: EdgeState::default(),
-            });
-        }
-        let mut ids: HashMap<&str, usize> = HashMap::with_capacity(expanded.nodes.len());
-        for (i, n) in expanded.nodes.iter().enumerate() {
-            // A node whose own id is an expanded one (`i1/mul` beside instance `i1`): the browser's
-            // id maps let the last win and send the instance's wires astray. Refused here, as a file
-            // the editor can't make; everything after relies on one node per id.
-            if ids.insert(n.id.as_str(), i).is_some() {
-                return Err(LoadError::Malformed(format!("two nodes have the id {} once subflows are expanded", n.id)));
-            }
-        }
-
-        let mut wires_into: Vec<Vec<Wire>> = (0..slots.len()).map(|_| Vec::new()).collect();
-        // Kahn's algorithm, as graphIndex.ts runs it: in-degrees, then a queue seeded in node order.
-        let mut in_degree = vec![0usize; slots.len()];
-        let mut adjacency: Vec<Vec<usize>> = (0..slots.len()).map(|_| Vec::new()).collect();
-        for e in &expanded.edges {
-            let (Some(&s), Some(&t)) = (ids.get(e.source.as_str()), ids.get(e.target.as_str())) else { continue };
-            let port = slots[t].def.and_then(|d| d.input(&e.target_port));
-            wires_into[t].push(Wire {
-                source: s,
-                source_port: e.source_port.clone(),
-                target_port: e.target_port.clone(),
-                port,
-            });
-            // A wire into a feedback input is read from the previous frame: no ordering constraint.
-            let feedback = port.is_some_and(|p| p.feedback);
-            if !feedback {
-                adjacency[s].push(t);
-                in_degree[t] += 1;
-            }
-        }
-        let mut queue: VecDeque<usize> = (0..slots.len()).filter(|&i| in_degree[i] == 0).collect();
-        let mut order = Vec::with_capacity(slots.len());
-        while let Some(i) = queue.pop_front() {
-            order.push(i);
-            for &n in &adjacency[i] {
-                in_degree[n] -= 1;
-                if in_degree[n] == 0 {
-                    queue.push_back(n);
-                }
-            }
-        }
-
-        // `instanceMembers`: the expanded nodes of each visible instance or Replicator, by owner
-        // in first-seen order.
-        let mut members: Vec<(&str, Vec<usize>)> = Vec::new();
-        for (id, owner) in &expanded.owner {
-            let Some(&n) = ids.get(id.as_str()) else { continue };
-            match members.iter_mut().find(|(o, _)| o == owner) {
-                Some((_, list)) => list.push(n),
-                None => members.push((owner.as_str(), vec![n])),
-            }
-        }
-        let members_of =
-            |owner: &str| members.iter().find(|(o, _)| *o == owner).map(|(_, m)| m.clone()).unwrap_or_default();
-        let instances = expanded
-            .instance_outputs
-            .iter()
-            .map(|(id, ports)| Instance {
-                id: id.clone(),
-                ports: ports.iter().filter_map(|(p, n)| Some((p.clone(), *ids.get(n.as_str())?))).collect(),
-                members: members_of(id),
-                outputs: None,
-                error: None,
-            })
-            .collect::<Vec<_>>();
-        let replicators = members
-            .iter()
-            .filter(|(owner, _)| !expanded.instance_outputs.iter().any(|(i, _)| i == owner))
-            .filter_map(|(owner, list)| Some((*ids.get(owner)?, list.clone())))
-            .collect::<Vec<_>>();
-        let count = slots.len();
-        let mut runs = vec![false; slots.len()];
-        order.iter().for_each(|&i| runs[i] = true);
+        let make: Arc<dyn Executors> = Arc::new(make);
+        let graph = Graph::build(flow, subflows, &*make)?;
         let mut engine = Engine {
-            slots,
-            order,
-            wires_into,
-            runs,
-            index: ids.iter().map(|(k, &v)| ((*k).to_owned(), v)).collect(),
-            outputs: vec![None; count],
-            errors: vec![None; count],
+            graph,
             make,
             start_ms: 0.0,
             last_frame_ms: 0.0,
@@ -270,23 +83,24 @@ impl Engine {
             shared: SharedState::new(),
             overrides: HashMap::new(),
             dormant: HashMap::new(),
-            instances,
-            replicators,
             stale: HashMap::new(),
         };
-        // A node on a wiring loop, or after one, never runs: say so as its error.
-        for i in 0..engine.slots.len() {
-            if !engine.runs[i] {
-                engine.report_error(i, Some(ON_A_LOOP));
-                engine.errors[i] = Some(ON_A_LOOP.into());
+        engine.report_loops();
+        Ok(engine)
+    }
+
+    /// A node on a wiring loop, or after one, never runs: its error event says so.
+    fn report_loops(&mut self) {
+        for i in 0..self.graph.slots.len() {
+            if !self.graph.slots[i].runs {
+                self.report_error(i, Some(ON_A_LOOP));
             }
         }
-        Ok(engine)
     }
 
     /// `reportNodeError` with `errorInfo(node)`: the label, or the type when the label is empty.
     fn report_error(&mut self, i: usize, message: Option<&str>) {
-        let Slot { id, ty, label, .. } = &self.slots[i];
+        let Slot { id, ty, label, .. } = &self.graph.slots[i];
         self.events.report(id, message, label, ty);
     }
 
@@ -311,113 +125,93 @@ impl Engine {
         self.start_ms = now_ms;
         self.last_frame_ms = 0.0;
         self.frame_count = 0.0;
-        self.outputs.iter_mut().for_each(|o| *o = None);
-        self.instances.iter_mut().for_each(|s| s.outputs = None);
+        self.graph.slots.iter_mut().for_each(|s| s.state.outputs = None);
+        self.graph.instances.iter_mut().for_each(|s| s.outputs = None);
         self.stale.clear();
         self.shared.on_start();
     }
 
     /// `updateGraph`: the flow was edited while it runs (a node or wire added or removed, a control
-    /// changed). The order and wires are rebuilt; everything kept per node id survives for the ids
-    /// still there, and goes, with the node's state disposed, for the ids that aren't:
-    /// - a node's state. A node whose type changed starts fresh, and its old state waits
-    ///   (`dormant`): `defineNodeState` stores are per type and keyed by id, so changing it back
-    ///   finds the state where it was;
-    /// - its trigger edges and error badge (a node now on a loop gets the loop's);
-    /// - control values that didn't change keep their references, as the editor keeps an untouched
-    ///   node's data (a Constant's list stays `===` itself);
-    /// - its outputs, which `nodeOutputs` keeps even for removed ids (see `stale`), a subflow
-    ///   instance's included, whichever way an id turns between a node and an instance;
-    /// - the error events' current errors (`gc`, no event), the clocks and the frame count;
-    /// - overrides, and the shared state, whose `gc` runs when an id went (as
-    ///   `defineLifecycle`'s does).
+    /// changed). The graph is rebuilt, and each node whose id is still there takes its old
+    /// [`NodeState`] whole (its executor's state, trigger edges, outputs and error badge), with two
+    /// exceptions:
+    /// - a node whose type changed gets the state it had when it last had the new type (`dormant`),
+    ///   else a fresh one; its old state waits, as `defineNodeState` stores are per type and keyed
+    ///   by id;
+    /// - a node now on a loop shows the loop's error.
     ///
-    /// On an error (a node saved at an older version) nothing changes.
+    /// Control values that didn't change keep their references, as the editor keeps an untouched
+    /// node's data (a Constant's list stays `===` itself). Outputs of a node or instance that goes
+    /// wait in `stale` for an id that comes back, whichever way it turns between a node and an
+    /// instance. Engine-wide state carries on: the error events drop removed nodes' current errors
+    /// (`gc`, no event); the shared state's and overrides' gc runs, and removed ids' dormant states
+    /// go, only when an id went (as `updateGraph` runs the lifecycles').
+    ///
+    /// On an error (a node saved at an older version, an id taken twice) nothing changes.
     pub fn update_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), LoadError> {
-        let mut next = Engine::build(flow, subflows, Arc::clone(&self.make))?;
-        let mut old_slots: Vec<Option<Slot>> = std::mem::take(&mut self.slots).into_iter().map(Some).collect();
-        let mut old_outputs = std::mem::take(&mut self.outputs);
-        let mut old_errors = std::mem::take(&mut self.errors);
-        let mut stale = std::mem::take(&mut self.stale);
-        let mut dormant = std::mem::take(&mut self.dormant);
-        // What leaves an instance or a slot first, so an id that turns from one into the other
-        // finds its outputs in `stale`.
-        let next_slot_ids: std::collections::HashSet<&str> = next.slots.iter().map(|s| s.id.as_str()).collect();
-        let next_inst_ids: std::collections::HashSet<&str> = next.instances.iter().map(|s| s.id.as_str()).collect();
-        for o in &mut self.instances {
-            if !next_inst_ids.contains(o.id.as_str())
-                && let Some(out) = o.outputs.take()
+        let mut next = Graph::build(flow, subflows, &*self.make)?;
+        let mut old = std::mem::take(&mut self.graph);
+        // What leaves first, so an id that turns between a node and an instance finds its outputs.
+        for inst in &mut old.instances {
+            if next.instance(&inst.id).is_none()
+                && let Some(out) = inst.outputs.take()
             {
-                stale.insert(o.id.clone(), out);
+                self.stale.insert(inst.id.clone(), out);
             }
         }
-        for (j, old) in old_slots.iter().enumerate() {
-            let old = old.as_ref().expect("not taken yet");
-            if !next_slot_ids.contains(old.id.as_str())
-                && let Some(out) = old_outputs[j].take()
+        for s in &mut old.slots {
+            if next.slot(&s.id).is_none()
+                && let Some(out) = s.state.outputs.take()
             {
-                stale.insert(old.id.clone(), out);
+                self.stale.insert(s.id.clone(), out);
             }
         }
-        drop((next_slot_ids, next_inst_ids));
-        for (i, slot) in next.slots.iter_mut().enumerate() {
-            let Some(&j) = self.index.get(&slot.id) else {
-                next.outputs[i] = stale.remove(&slot.id);
+        for s in &mut next.slots {
+            let Some(j) = old.slot(&s.id) else {
+                s.state.outputs = self.stale.remove(&s.id);
                 continue;
             };
-            let mut old = old_slots[j].take().expect("one slot per id");
-            if old.ty == slot.ty {
-                slot.node = old.node.take();
-            } else {
-                if let Some(n) = old.node.take() {
-                    dormant.insert((old.id.clone(), old.ty.clone()), n);
+            let was = &mut old.slots[j];
+            let mut carried = std::mem::take(&mut was.state);
+            if was.ty != s.ty {
+                if let Some(n) = carried.node.take() {
+                    self.dormant.insert((was.id.clone(), was.ty.clone()), n);
                 }
-                if let Some(n) = dormant.remove(&(slot.id.clone(), slot.ty.clone())) {
-                    slot.node = Some(n);
-                }
+                carried.node = self.dormant.remove(&(s.id.clone(), s.ty.clone())).or_else(|| s.state.node.take());
             }
-            for (key, value) in slot.controls.iter_mut() {
-                if let Some(was) = old.controls.get(key)
-                    && was == value
+            if !s.runs {
+                carried.error = s.state.error.take();
+            }
+            for (key, value) in s.controls.iter_mut() {
+                if let Some(v) = was.controls.get(key)
+                    && v == value
                 {
-                    *value = was.clone();
+                    *value = v.clone();
                 }
             }
-            slot.edges = old.edges;
-            next.outputs[i] = old_outputs[j].take();
-            if next.runs[i] {
-                next.errors[i] = old_errors[j].take();
-            }
+            s.state = carried;
         }
-        for old in old_slots.into_iter().flatten() {
-            if let Some(mut n) = old.node {
+        for s in &mut old.slots {
+            if let Some(n) = s.state.node.as_mut() {
                 n.dispose();
             }
         }
         for inst in &mut next.instances {
-            match self.instances.iter_mut().find(|o| o.id == inst.id) {
+            match old.instances.iter_mut().find(|o| o.id == inst.id) {
                 Some(o) => {
                     inst.outputs = o.outputs.take();
                     inst.error = o.error.take();
                 }
-                None => inst.outputs = stale.remove(&inst.id),
+                None => inst.outputs = self.stale.remove(&inst.id),
             }
         }
-        next.stale = stale;
-        // The error events, overrides and shared state carry on. Removed nodes' current errors go;
-        // the overrides' and shared state's gc runs only when an id went, as `updateGraph` runs the
-        // lifecycles'. All keep the ids that run and the visible instances. A removed id's dormant
-        // states go with it. Then nodes on a loop report.
-        next.events = std::mem::take(&mut self.events);
-        next.shared = std::mem::take(&mut self.shared);
-        next.overrides = std::mem::take(&mut self.overrides);
-        let valid: std::collections::HashSet<&str> =
+        let valid: HashSet<&str> =
             next.slots.iter().map(|s| s.id.as_str()).chain(next.instances.iter().map(|s| s.id.as_str())).collect();
-        next.events.gc(|id| valid.contains(id));
-        if self.index.keys().any(|id| !valid.contains(id.as_str())) {
-            next.shared.gc(&|id| valid.contains(id));
-            next.overrides.retain(|id, _| valid.contains(id.as_str()));
-            dormant.retain(|(id, _), n| {
+        self.events.gc(|id| valid.contains(id));
+        if old.index.keys().any(|id| !valid.contains(id.as_str())) {
+            self.shared.gc(&|id| valid.contains(id));
+            self.overrides.retain(|id, _| valid.contains(id.as_str()));
+            self.dormant.retain(|(id, _), n| {
                 let keep = valid.contains(id.as_str());
                 if !keep {
                     n.dispose();
@@ -426,34 +220,22 @@ impl Engine {
             });
         }
         drop(valid);
-        next.dormant = dormant;
-        for i in 0..next.slots.len() {
-            if !next.runs[i] {
-                next.report_error(i, Some(ON_A_LOOP));
-            }
-        }
-        std::mem::swap(&mut next.random, &mut self.random);
-        std::mem::swap(&mut next.clock, &mut self.clock);
-        next.start_ms = self.start_ms;
-        next.last_frame_ms = self.last_frame_ms;
-        next.frame_count = self.frame_count;
-        *self = next;
+        self.graph = next;
+        self.report_loops();
         Ok(())
     }
 
-    /// `stop()`: every node's state is disposed (fresh instances for the next run). Error badges
+    /// `stop()`: every node's state is disposed (fresh executors for the next run). Error badges
     /// stay: the runtime store's `stop()` keeps its node metrics, so a badge lasts until the node
     /// next runs (and a node on a loop, which never runs, keeps its badge).
     pub fn stop(&mut self) {
-        for slot in &mut self.slots {
-            if let Some(n) = slot.node.as_mut() {
+        for s in &mut self.graph.slots {
+            if let Some(n) = s.state.node.as_mut() {
                 n.dispose();
             }
-            slot.node = self.make.create(&slot.ty);
-            slot.edges = EdgeState::default();
+            s.state = NodeState { node: self.make.create(&s.ty), error: s.state.error.take(), ..NodeState::default() };
         }
-        self.outputs.iter_mut().for_each(|o| *o = None);
-        self.instances.iter_mut().for_each(|s| s.outputs = None);
+        self.graph.instances.iter_mut().for_each(|s| s.outputs = None);
         self.stale.clear();
         self.frame_count = 0.0;
         self.events.dispose_all();
@@ -472,8 +254,8 @@ impl Engine {
         self.clock.frame(now_ms);
         let total = (now_ms - self.start_ms) / 1000.0;
         self.shared.begin_frame();
-        for k in 0..self.order.len() {
-            self.run_node(self.order[k], delta, total);
+        for k in 0..self.graph.order.len() {
+            self.run_node(self.graph.order[k], delta, total);
         }
         self.shared.end_frame();
         self.fold_subflow_instances();
@@ -483,42 +265,34 @@ impl Engine {
     /// of the Subflow Output behind each, unset ones left out) and the first error inside it; a
     /// Replicator, which shows its own outputs, takes only the first error inside its copies.
     fn fold_subflow_instances(&mut self) {
-        let mut instances = std::mem::take(&mut self.instances);
+        let mut instances = std::mem::take(&mut self.graph.instances);
         for s in &mut instances {
             let mut out = Outputs::new();
             for (port, n) in &s.ports {
-                if let Some(v) = self.outputs[*n].as_ref().and_then(|o| o.get("value"))
+                if let Some(v) = self.graph.slots[*n].state.outputs.as_ref().and_then(|o| o.get("value"))
                     && *v != Value::Undefined
                 {
                     out.insert(port.clone(), v.clone());
                 }
             }
             s.outputs = Some(out);
-            s.error = self.first_inner_error(&s.members);
+            s.error = self.graph.first_inner_error(&s.members);
         }
-        self.instances = instances;
-        for k in 0..self.replicators.len() {
-            let (slot, ref members) = self.replicators[k];
-            self.errors[slot] = self.first_inner_error(members);
+        self.graph.instances = instances;
+        for k in 0..self.graph.replicators.len() {
+            let (slot, ref members) = self.graph.replicators[k];
+            let error = self.graph.first_inner_error(members);
+            self.graph.slots[slot].state.error = error;
         }
-    }
-
-    /// `firstInnerError`: the first of `members` with an error, as `<node>: <error>`.
-    fn first_inner_error(&self, members: &[usize]) -> Option<String> {
-        members.iter().find_map(|&n| {
-            let err = self.errors[n].as_deref().filter(|e| !e.is_empty())?;
-            let Slot { label, ty, .. } = &self.slots[n];
-            Some(format!("{}: {err}", if label.is_empty() { ty } else { label }))
-        })
     }
 
     fn run_node(&mut self, i: usize, delta: f64, total: f64) {
-        if self.slots[i].node.is_none() {
+        if self.graph.slots[i].state.node.is_none() {
             return; // no executor: no outputs, as for a type the engine has none for
         }
-        let inputs = self.read_inputs(i);
+        let inputs = self.graph.read_inputs(i);
         let frame_count = self.frame_count;
-        let Slot { node, controls, edges, id, def, .. } = &mut self.slots[i];
+        let Slot { state, controls, id, def, .. } = &mut self.graph.slots[i];
         let overrides = self.overrides.get(id.as_str());
         // Overrides on top, but not a blank number, and an unset one does set (unlike a saved
         // value); the readers get them all.
@@ -536,6 +310,7 @@ impl Engine {
             }
             None => &*controls,
         };
+        let NodeState { node, edges, .. } = state;
         let mut ctx = Ctx::new(&inputs, controls, edges)
             .with_random(self.random.as_mut())
             .with_clock(self.clock.as_mut())
@@ -547,7 +322,7 @@ impl Engine {
         ctx.total_time = total;
         ctx.frame_count = frame_count;
         let result = node.as_mut().expect("checked above").run(&mut ctx);
-        match result {
+        let error = match result {
             Ok(out) => {
                 // A soft error: a non-empty string `error` output, else a non-empty `_error`.
                 let soft = match (out.get("error"), out.get("_error")) {
@@ -555,52 +330,16 @@ impl Engine {
                     (_, Some(Value::Str(e))) if !e.is_empty() => Some(e.clone()),
                     _ => None,
                 };
-                self.outputs[i] = Some(out);
-                self.report_error(i, soft.as_deref());
-                self.errors[i] = soft;
+                state.outputs = Some(out);
+                soft
             }
-            Err(e) => {
-                // `err.message || 'error'` for the event; the node's last error keeps the message.
-                self.report_error(i, Some(if e.0.is_empty() { "error" } else { &e.0 }));
-                self.errors[i] = Some(e.0);
-            }
-        }
-    }
-
-    /// `readNodeInputs`: each wire's source output, coerced to the input's type; a `multiple`
-    /// input collects every wire, flattening arrays.
-    fn read_inputs(&self, i: usize) -> Map {
-        let mut inputs = Map::new();
-        for w in &self.wires_into[i] {
-            if w.source_port.is_empty() || w.target_port.is_empty() {
-                continue;
-            }
-            let Some(v) = self.outputs[w.source].as_ref().and_then(|o| o.get(&w.source_port)) else { continue };
-            if *v == Value::Undefined {
-                continue;
-            }
-            let port = w.port;
-            let coerced = coerce_to_port_type(v, port.map(|p| p.ty.as_str()));
-            if port.is_some_and(|p| p.multiple) {
-                let items = match coerced {
-                    Value::Array(a) => a,
-                    other => vec![other].into(),
-                };
-                match inputs.get_mut(&w.target_port) {
-                    Some(Value::Array(prev)) => std::sync::Arc::make_mut(prev).extend(items.iter().cloned()),
-                    _ => {
-                        inputs.insert(w.target_port.clone(), Value::Array(items));
-                    }
-                }
-            } else {
-                inputs.insert(w.target_port.clone(), coerced);
-            }
-        }
-        inputs
-    }
-
-    fn slot(&self, id: &str) -> Option<usize> {
-        self.index.get(id).copied()
+            // `err.message || 'error'` for the event; the node's last error keeps the message.
+            Err(e) => Some(e.0),
+        };
+        let event = error.as_deref().map(|e| if e.is_empty() { "error" } else { e });
+        let event = event.map(str::to_owned);
+        self.graph.slots[i].state.error = error;
+        self.report_error(i, event.as_deref());
     }
 
     /// `setOverride`: held by id whether or not a node by that id runs now; it applies when one
@@ -633,36 +372,36 @@ impl Engine {
 
     /// A node's last outputs (`getNodeOutputs`); for a visible subflow instance, what it shows.
     pub fn outputs(&self, id: &str) -> Option<&Outputs> {
-        match self.slot(id) {
-            Some(i) => self.outputs[i].as_ref(),
-            None => self.instances.iter().find(|s| s.id == id).and_then(|s| s.outputs.as_ref()),
+        match self.graph.slot(id) {
+            Some(i) => self.graph.slots[i].state.outputs.as_ref(),
+            None => self.graph.instance(id).and_then(|s| s.outputs.as_ref()),
         }
     }
 
     /// A node's error badge (the runtime store's `lastError`); for a visible subflow instance, the
     /// first error inside it.
     pub fn last_error(&self, id: &str) -> Option<&str> {
-        match self.slot(id) {
-            Some(i) => self.errors[i].as_deref(),
-            None => self.instances.iter().find(|s| s.id == id).and_then(|s| s.error.as_deref()),
+        match self.graph.slot(id) {
+            Some(i) => self.graph.slots[i].state.error.as_deref(),
+            None => self.graph.instance(id).and_then(|s| s.error.as_deref()),
         }
     }
 
     /// Node ids in run order.
     pub fn run_order(&self) -> Vec<&str> {
-        self.order.iter().map(|&i| self.slots[i].id.as_str()).collect()
+        self.graph.order.iter().map(|&i| self.graph.slots[i].id.as_str()).collect()
     }
 
     /// Nodes that never run: on a wiring loop, or after one.
     pub fn on_a_loop(&self) -> Vec<&str> {
-        self.slots.iter().zip(&self.runs).filter(|(_, r)| !**r).map(|(s, _)| s.id.as_str()).collect()
+        self.graph.slots.iter().filter(|s| !s.runs).map(|s| s.id.as_str()).collect()
     }
 
     /// Node types in the flow with no native executor, in first-use order.
     pub fn missing_executors(&self) -> Vec<&str> {
         let mut out: Vec<&str> = Vec::new();
-        for s in &self.slots {
-            if s.node.is_none() && !out.contains(&s.ty.as_str()) {
+        for s in &self.graph.slots {
+            if s.state.node.is_none() && !out.contains(&s.ty.as_str()) {
                 out.push(&s.ty);
             }
         }
@@ -671,26 +410,29 @@ impl Engine {
 
     /// Every node id with its type, in flow order.
     pub fn nodes(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.slots.iter().map(|s| (s.id.as_str(), s.ty.as_str()))
+        self.graph.slots.iter().map(|s| (s.id.as_str(), s.ty.as_str()))
     }
 
     /// What the canvas shows: every node id that runs, then each visible subflow instance (which
     /// never runs itself, but has outputs and a badge through [`Engine::outputs`] and
     /// [`Engine::last_error`]).
     pub fn visible(&self) -> impl Iterator<Item = &str> {
-        self.slots.iter().map(|s| s.id.as_str()).chain(self.instances.iter().map(|s| s.id.as_str()))
+        let g = &self.graph;
+        g.slots.iter().map(|s| s.id.as_str()).chain(g.instances.iter().map(|s| s.id.as_str()))
     }
 
     /// Every wire as (source node, target node), subflows expanded; and each visible subflow
     /// instance as fed by its Subflow Output nodes, since it shows their values.
     pub fn wires(&self) -> impl Iterator<Item = (&str, &str)> {
-        let wires = self.wires_into.iter().enumerate().flat_map(move |(t, ws)| {
-            ws.iter().map(move |w| (self.slots[w.source].id.as_str(), self.slots[t].id.as_str()))
-        });
-        let instances = self
+        let g = &self.graph;
+        let wires =
+            g.wires_into.iter().enumerate().flat_map(move |(t, ws)| {
+                ws.iter().map(move |w| (g.slots[w.source].id.as_str(), g.slots[t].id.as_str()))
+            });
+        let instances = g
             .instances
             .iter()
-            .flat_map(move |s| s.ports.iter().map(move |&(_, n)| (self.slots[n].id.as_str(), s.id.as_str())));
+            .flat_map(move |s| s.ports.iter().map(move |&(_, n)| (g.slots[n].id.as_str(), s.id.as_str())));
         wires.chain(instances)
     }
 
