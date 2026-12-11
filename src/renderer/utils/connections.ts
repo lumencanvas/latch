@@ -16,14 +16,15 @@ const compatibilityMatrix: Record<DataType, DataType[]> = {
   // Trigger is event-based, only connects to trigger or any
   trigger: ['trigger', 'any'],
 
-  // Number can coerce to string, boolean
-  number: ['number', 'string', 'boolean', 'any'],
+  // Number can coerce to string, boolean. Number, string and boolean are data too (any JSON
+  // value is; a data port takes them as they are): OSC's Send, MQTT's and WebSocket's take them.
+  number: ['number', 'string', 'boolean', 'data', 'any'],
 
   // String is fairly universal
-  string: ['string', 'any'],
+  string: ['string', 'data', 'any'],
 
   // Boolean can coerce to number (0/1), string
-  boolean: ['boolean', 'number', 'string', 'any'],
+  boolean: ['boolean', 'number', 'string', 'data', 'any'],
 
   // Media types are strict
   audio: ['audio', 'any'],

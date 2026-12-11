@@ -34,6 +34,12 @@ describe('connections utility', () => {
       expect(areTypesCompatible('boolean', 'string')).toBe(true)
     })
 
+    it('lets numbers, strings and booleans into data ports (a data port takes any JSON value)', () => {
+      for (const t of ['number', 'string', 'boolean'] as DataType[]) expect(areTypesCompatible(t, 'data')).toBe(true)
+      expect(areTypesCompatible('trigger', 'data')).toBe(false)
+      expect(areTypesCompatible('audio', 'data')).toBe(false)
+    })
+
     it('prevents audio to number connection', () => {
       expect(areTypesCompatible('audio', 'number')).toBe(false)
     })
