@@ -7,7 +7,7 @@ use latch_value::Value;
 const TRIGGER: f64 = 1.0;
 
 pub struct Split {
-    list: Option<Vec<Value>>,
+    list: Option<std::sync::Arc<Vec<Value>>>,
     /// The next index to hand out.
     next: usize,
     item: Value,
@@ -24,10 +24,10 @@ impl Node for Split {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let list = match ctx.input("array") {
             Value::Array(a) => a.clone(),
-            v if v.is_nullish() => Vec::new(),
-            v => vec![v.clone()],
+            v if v.is_nullish() => Vec::new().into(),
+            v => vec![v.clone()].into(),
         };
-        let new_list = !same_list(Some(&list), self.list.as_deref());
+        let new_list = !same_list(Some(list.as_slice()), self.list.as_ref().map(|l| l.as_slice()));
         if new_list {
             self.next = 0; // a new list starts over
         }

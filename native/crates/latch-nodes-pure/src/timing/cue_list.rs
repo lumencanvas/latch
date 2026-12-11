@@ -167,7 +167,7 @@ impl Node for CueList {
         }
         let goto = ctx.input("goto");
         let mut jumped = false;
-        // `!==`: a list or object is a new one each time (vectors can't say it was the same).
+        // `!==`: a list or object counts as the same only when it is the same shared value.
         if !goto.is_nullish() && !strict_eq(goto, &s.last_goto) {
             let i = match goto {
                 Value::Num(n) => js_round(*n),

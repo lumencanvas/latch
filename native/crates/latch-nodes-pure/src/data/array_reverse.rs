@@ -13,6 +13,6 @@ impl Node for ArrayReverse {
         } else {
             Vec::new()
         };
-        Ok(outputs([("result", Value::Array(result))]))
+        Ok(outputs([("result", Value::array(result))]))
     }
 }

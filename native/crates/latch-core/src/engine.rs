@@ -417,10 +417,10 @@ impl Engine {
             if port.is_some_and(|p| p.multiple) {
                 let items = match coerced {
                     Value::Array(a) => a,
-                    other => vec![other],
+                    other => vec![other].into(),
                 };
                 match inputs.get_mut(&w.target_port) {
-                    Some(Value::Array(prev)) => prev.extend(items),
+                    Some(Value::Array(prev)) => std::sync::Arc::make_mut(prev).extend(items.iter().cloned()),
                     _ => {
                         inputs.insert(w.target_port.clone(), Value::Array(items));
                     }

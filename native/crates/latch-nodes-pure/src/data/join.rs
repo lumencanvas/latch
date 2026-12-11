@@ -29,7 +29,7 @@ impl Node for Join {
             self.result = std::mem::take(&mut self.items);
         }
         Ok(outputs([
-            ("array", Value::Array(self.result.clone())),
+            ("array", Value::array(self.result.clone())),
             ("done", Value::Num(if done { TRIGGER } else { 0.0 })),
             ("collected", Value::Num(self.items.len() as f64)),
         ]))

@@ -74,7 +74,7 @@ pub fn get_by_path(obj: &Value, path: &Value) -> (Value, bool) {
 /// primitives (and for an opaque value, whose properties aren't known here).
 fn spread(v: &Value) -> Map {
     match v {
-        Value::Object(m) => m.clone(),
+        Value::Object(m) => (**m).clone(),
         Value::Array(a) => a.iter().enumerate().map(|(i, x)| (i.to_string(), x.clone())).collect(),
         Value::Str(s) => jsstr::units(s)
             .iter()
@@ -110,18 +110,20 @@ const ARRAY_METHODS: [&str; 12] =
 /// isn't kept: JSON and every recording drop it too.
 fn put(container: &mut Value, key: &str, value: Value) -> Result<(), NodeError> {
     match container {
-        Value::Object(m) => object::set(m, key.to_owned(), value),
+        Value::Object(m) => object::set(std::sync::Arc::make_mut(m), key.to_owned(), value),
         Value::Array(a) if key == "length" => {
             let n = to_number(&value);
             let len = to_uint32(n);
             if f64::from(len) != n {
                 return Err(NodeError::new("Invalid array length"));
             }
+            let a = std::sync::Arc::make_mut(a);
             grow(a, len as usize)?;
             a.truncate(len as usize);
         }
         Value::Array(a) if is_array_index(key) => {
             let i: usize = key.parse().map_err(|_| NodeError::new("Invalid array index"))?;
+            let a = std::sync::Arc::make_mut(a);
             grow(a, i + 1)?;
             a[i] = value;
         }
@@ -153,7 +155,7 @@ pub fn set_by_path(obj: &Value, path: &Value, value: Value) -> Result<Value, Nod
     }
     let mut result = match obj {
         Value::Array(a) => Value::Array(a.clone()),
-        other => Value::Object(spread(other)),
+        other => Value::object(spread(other)),
     };
     assign(&mut result, &parts, value)?;
     Ok(result)
@@ -167,13 +169,13 @@ fn assign(container: &mut Value, parts: &[String], value: Value) -> Result<(), N
     let mut child = match read(container, part) {
         None | Some(Value::Undefined) => {
             if DIGITS.test(&rest[0]) {
-                Value::Array(Vec::new())
+                Value::array(Vec::new())
             } else {
-                Value::Object(Map::new())
+                Value::object(Map::new())
             }
         }
         Some(Value::Array(a)) => Value::Array(a),
-        Some(other) => Value::Object(spread(&other)),
+        Some(other) => Value::object(spread(&other)),
     };
     assign(&mut child, rest, value)?;
     put(container, part, child)

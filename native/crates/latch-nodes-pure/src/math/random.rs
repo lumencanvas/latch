@@ -95,7 +95,7 @@ static WEIGHT_SEPARATORS: LazyLock<RegExp> = LazyLock::new(|| RegExp::new(r"[\s,
 /// `parseWeights`: an array, or a "1, 2, 1" string; negatives and junk count as 0.
 fn parse_weights(v: &Value) -> Vec<f64> {
     let raw: Vec<Value> = match v {
-        Value::Array(a) => a.clone(),
+        Value::Array(a) => a.to_vec(),
         Value::Str(s) => {
             WEIGHT_SEPARATORS.split(s, None).into_iter().flatten().filter(|p| !p.is_empty()).map(Value::Str).collect()
         }

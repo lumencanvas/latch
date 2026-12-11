@@ -73,7 +73,7 @@ impl Node for Euclidean {
         Ok(outputs([
             ("gate", Value::Bool(active)),
             ("value", Value::Num(if active { 1.0 } else { 0.0 })),
-            ("pattern", Value::Array(pattern.iter().map(|&p| Value::Num(f64::from(p))).collect())),
+            ("pattern", Value::array(pattern.iter().map(|&p| Value::Num(f64::from(p))).collect())),
             ("pulses", Value::Num(pulses)),
             ("trigger", Value::Num(if fired { 1.0 } else { 0.0 })),
         ]))

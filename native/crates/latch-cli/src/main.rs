@@ -144,7 +144,7 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
         let mut errors = Map::new();
         for id in &ids {
             if let Some(o) = engine.outputs(id) {
-                outputs.insert(id.clone(), Value::Object(o.clone()));
+                outputs.insert(id.clone(), Value::object(o.clone()));
             }
             if let Some(e) = engine.last_error(id) {
                 errors.insert(id.clone(), Value::from(e));
@@ -153,11 +153,11 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
         let mut line = Map::new();
         line.insert("frame".into(), Value::Num(k as f64));
         line.insert("t".into(), Value::Num(now_ms / 1000.0));
-        line.insert("outputs".into(), Value::Object(outputs));
+        line.insert("outputs".into(), Value::object(outputs));
         if !errors.is_empty() {
-            line.insert("errors".into(), Value::Object(errors));
+            line.insert("errors".into(), Value::object(errors));
         }
-        let text = json::stringify(&Value::Object(line)).expect("an object always stringifies");
+        let text = json::stringify(&Value::object(line)).expect("an object always stringifies");
         use std::io::Write;
         if writeln!(stdout, "{text}").is_err() {
             break; // the reader went away (`| head`)

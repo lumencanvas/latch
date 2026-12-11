@@ -109,7 +109,7 @@ impl Flow {
             // Plain JSON, as JSON.parse reads a saved file (its key order too), not the test
             // vectors' tagged encoding: a saved `{"$num": "5"}` is an object.
             let mut controls = match latch_value::json::parse(&n["controls"].to_string())? {
-                latch_value::Value::Object(m) => m,
+                latch_value::Value::Object(m) => std::sync::Arc::unwrap_or_clone(m),
                 _ => return Err(format!("node {id} controls is not a plain object")),
             };
             controls.retain(|k, _| !RESERVED.contains(&k.as_str()));

@@ -24,7 +24,7 @@ impl Node for Trigger {
             Value::Str(t) if t == "string" => ctx.control_or("stringValue", Value::from("")),
             // `JSON.parse` (of `String(v)` when it isn't text); a failure gives `{}`.
             Value::Str(t) if t == "json" => json::parse_value(&ctx.control_or("jsonValue", Value::from("{}")))
-                .unwrap_or_else(|_| Value::Object(Map::new())),
+                .unwrap_or_else(|_| Value::object(Map::new())),
             Value::Str(t) if t == "timestamp" => Value::Num(ctx.date_now()),
             _ => Value::Bool(true),
         };

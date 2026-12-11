@@ -62,7 +62,7 @@ pub fn compare(expected: &Value, got: &Value, ulps: u64) -> Cmp {
             if xs.len() != ys.len() {
                 return Cmp::Diff;
             }
-            merge(xs.iter().zip(ys).map(|(x, y)| compare(x, y, ulps)))
+            merge(xs.iter().zip(ys.iter()).map(|(x, y)| compare(x, y, ulps)))
         }
         (Value::Object(xs), Value::Object(ys)) => {
             // Ordered: key order shows in JSON.stringify and in iteration.
@@ -186,7 +186,7 @@ pub fn compare_within(expected: &Value, got: &Value, tolerance: f64) -> Cmp {
             if ok { Cmp::Ulps(1) } else { Cmp::Diff }
         }
         (Value::Array(xs), Value::Array(ys)) if xs.len() == ys.len() => {
-            merge(xs.iter().zip(ys).map(|(x, y)| compare_within(x, y, tolerance)))
+            merge(xs.iter().zip(ys.iter()).map(|(x, y)| compare_within(x, y, tolerance)))
         }
         (Value::Object(xs), Value::Object(ys))
             if xs.len() == ys.len() && xs.keys().zip(ys.keys()).all(|(a, b)| a == b) =>

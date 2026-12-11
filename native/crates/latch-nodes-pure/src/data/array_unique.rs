@@ -34,7 +34,7 @@ pub struct ArrayUnique;
 impl Node for ArrayUnique {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let Value::Array(items) = ctx.input("array") else {
-            return Ok(outputs([("result", Value::Array(Vec::new()))]));
+            return Ok(outputs([("result", Value::array(Vec::new()))]));
         };
         // Primitives by SameValueZero; plain arrays and objects by their JSON, in a key space of
         // their own. Opaque values are only ever equal to themselves, which can't be told here.
@@ -49,6 +49,6 @@ impl Node for ArrayUnique {
             })
             .cloned()
             .collect();
-        Ok(outputs([("result", Value::Array(result))]))
+        Ok(outputs([("result", Value::array(result))]))
     }
 }

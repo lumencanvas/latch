@@ -35,7 +35,7 @@ impl Node for ArrayRange {
         if let Some((k, v)) = &self.cache
             && *k == key
         {
-            return Ok(outputs([("result", Value::Array(v.clone()))]));
+            return Ok(outputs([("result", Value::array(v.clone()))]));
         }
         // Index-based (start + k·step), so steps of 0.1 don't drift.
         let dir = if end >= start { 1.0 } else { -1.0 };
@@ -51,6 +51,6 @@ impl Node for ArrayRange {
             })
             .collect();
         self.cache = Some((key, result.clone()));
-        Ok(outputs([("result", Value::Array(result))]))
+        Ok(outputs([("result", Value::array(result))]))
     }
 }

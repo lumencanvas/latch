@@ -20,7 +20,7 @@ impl Node for StringMatch {
         let failed = || {
             outputs([
                 ("match", Value::Num(0.0)),
-                ("groups", Value::Array(Vec::new())),
+                ("groups", Value::array(Vec::new())),
                 ("fullMatch", Value::from("")),
                 ("_error", Value::from("Invalid regex pattern")),
             ])
@@ -36,11 +36,11 @@ impl Node for StringMatch {
                 let groups =
                     (1..=m.captures.len()).map(|i| m.group(&su, i).map_or(Value::Undefined, Value::Str)).collect();
                 let full = m.group(&su, 0).unwrap_or_default();
-                outputs([("match", Value::Num(1.0)), ("groups", Value::Array(groups)), ("fullMatch", Value::Str(full))])
+                outputs([("match", Value::Num(1.0)), ("groups", Value::array(groups)), ("fullMatch", Value::Str(full))])
             }
             None => outputs([
                 ("match", Value::Num(0.0)),
-                ("groups", Value::Array(Vec::new())),
+                ("groups", Value::array(Vec::new())),
                 ("fullMatch", Value::from("")),
             ]),
         })

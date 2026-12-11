@@ -11,7 +11,7 @@ impl Node for ArrayFilterNulls {
         let remove_empty = ctx.control_or("removeEmpty", Value::Bool(true)).truthy();
         let remove_nan = ctx.control_or("removeNaN", Value::Bool(false)).truthy();
         let Value::Array(items) = ctx.input("array") else {
-            return Ok(outputs([("result", Value::Array(Vec::new())), ("removed", Value::Num(0.0))]));
+            return Ok(outputs([("result", Value::array(Vec::new())), ("removed", Value::Num(0.0))]));
         };
         let kept: Vec<Value> = items
             .iter()
@@ -24,6 +24,6 @@ impl Node for ArrayFilterNulls {
             .cloned()
             .collect();
         let removed = (items.len() - kept.len()) as f64;
-        Ok(outputs([("result", Value::Array(kept)), ("removed", Value::Num(removed))]))
+        Ok(outputs([("result", Value::array(kept)), ("removed", Value::Num(removed))]))
     }
 }

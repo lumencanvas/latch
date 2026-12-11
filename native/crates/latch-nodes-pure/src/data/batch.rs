@@ -42,7 +42,7 @@ impl Node for Batch {
             self.since = now;
         }
         Ok(outputs([
-            ("batch", Value::Array(self.batch.clone())),
+            ("batch", Value::array(self.batch.clone())),
             ("done", Value::Num(if sent { TRIGGER } else { 0.0 })),
             ("pending", Value::Num(self.items.len() as f64)),
         ]))

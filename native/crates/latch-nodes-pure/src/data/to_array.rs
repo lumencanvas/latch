@@ -36,7 +36,7 @@ impl Node for ToArray {
         let trim = ctx.control_or("trim", Value::Bool(false)).truthy();
         // Nothing to convert: an empty array.
         if value.is_nullish() {
-            return Ok(outputs([("result", Value::Array(Vec::new()))]));
+            return Ok(outputs([("result", Value::array(Vec::new()))]));
         }
         let result = if mode.is_str("split") {
             match value {
@@ -49,17 +49,17 @@ impl Node for ToArray {
             }
         } else if mode.is_str("from") {
             match value {
-                Value::Array(a) => a.clone(),
+                Value::Array(a) => a.to_vec(),
                 // A plain object has no iterator; one with a `length` is array-like.
                 Value::Object(m) if m.contains_key("length") => from_array_like(value)?,
                 other => vec![other.clone()],
             }
         } else {
             match value {
-                Value::Array(a) => a.clone(),
+                Value::Array(a) => a.to_vec(),
                 other => vec![other.clone()],
             }
         };
-        Ok(outputs([("result", Value::Array(result))]))
+        Ok(outputs([("result", Value::array(result))]))
     }
 }

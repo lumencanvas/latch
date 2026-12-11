@@ -13,11 +13,11 @@ impl Node for ObjectMerge {
         for id in ["a", "b"] {
             // `{ ...objA, ...objB }` over plain objects; anything else counts as `{}`.
             if let Value::Object(m) = ctx.input(id) {
-                for (k, v) in m {
+                for (k, v) in m.iter() {
                     object::set(&mut result, k.clone(), v.clone());
                 }
             }
         }
-        Ok(outputs([("result", Value::Object(result))]))
+        Ok(outputs([("result", Value::object(result))]))
     }
 }

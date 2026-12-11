@@ -21,6 +21,6 @@ impl Node for ObjectCreate {
             }
             object::set(&mut result, key, value.clone());
         }
-        Ok(outputs([("result", Value::Object(result))]))
+        Ok(outputs([("result", Value::object(result))]))
     }
 }

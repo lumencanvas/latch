@@ -78,7 +78,7 @@ impl Node for Dispatch {
         let conditions_json = ctx.control_or("conditions", Value::from("[]"));
         let property = ctx.control_or("property", Value::from(""));
         let check_all = ctx.control_or("checkAll", Value::Bool(false)).truthy();
-        let conditions = json::parse_value(&conditions_json).unwrap_or(Value::Array(Vec::new()));
+        let conditions = json::parse_value(&conditions_json).unwrap_or(Value::array(Vec::new()));
         let test_value = if property.truthy() {
             match &property {
                 Value::Str(p) => get_nested(&value, p),

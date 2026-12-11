@@ -15,7 +15,7 @@ fn default_curve(track: usize) -> Value {
         3 => &[(0.0, 1.0), (1.0, 0.0)],
         _ => &[(0.0, 0.0), (0.25, 1.0), (0.75, 1.0), (1.0, 0.0)],
     };
-    Value::Array(pts.iter().map(|&(x, y)| Value::Array(vec![Value::Num(x), Value::Num(y)])).collect())
+    Value::array(pts.iter().map(|&(x, y)| Value::array(vec![Value::Num(x), Value::Num(y)])).collect())
 }
 
 #[derive(Default)]

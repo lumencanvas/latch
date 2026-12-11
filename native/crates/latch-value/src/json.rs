@@ -91,7 +91,7 @@ fn write(v: &Value, out: &mut String) -> bool {
         Value::Object(map) => {
             out.push('{');
             let mut first = true;
-            for (k, item) in map {
+            for (k, item) in map.iter() {
                 if matches!(item, Value::Undefined | Value::Opaque(_)) {
                     continue;
                 }
@@ -373,7 +373,7 @@ impl Parser<'_> {
         self.ws();
         if self.b.get(self.i) == Some(&b']') {
             self.i += 1;
-            return Ok(Value::Array(items));
+            return Ok(Value::array(items));
         }
         loop {
             self.ws();
@@ -383,7 +383,7 @@ impl Parser<'_> {
                 Some(b',') => self.i += 1,
                 Some(b']') => {
                     self.i += 1;
-                    return Ok(Value::Array(items));
+                    return Ok(Value::array(items));
                 }
                 _ => return self.specific("Expected ',' or ']' after array element"),
             }
@@ -397,7 +397,7 @@ impl Parser<'_> {
         match self.b.get(self.i) {
             Some(b'}') => {
                 self.i += 1;
-                return Ok(Value::Object(map));
+                return Ok(Value::object(map));
             }
             Some(b'"') => {}
             _ => return self.specific("Expected property name or '}'"),
@@ -423,7 +423,7 @@ impl Parser<'_> {
                 }
                 Some(b'}') => {
                     self.i += 1;
-                    return Ok(Value::Object(map));
+                    return Ok(Value::object(map));
                 }
                 _ => return self.specific("Expected ',' or '}' after property value"),
             }

@@ -11,7 +11,7 @@ pub struct ObjectSet;
 impl Node for ObjectSet {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let obj = match ctx.input("object") {
-            v if v.is_nullish() => Value::Object(Map::new()),
+            v if v.is_nullish() => Value::object(Map::new()),
             v => v.clone(),
         };
         let path = match ctx.input("path") {

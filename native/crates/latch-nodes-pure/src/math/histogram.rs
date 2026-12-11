@@ -102,7 +102,7 @@ impl Node for Histogram {
             }
         }
         Ok(outputs([
-            ("counts", Value::Array(s.counts.iter().map(|c| Value::Num(*c)).collect())),
+            ("counts", Value::array(s.counts.iter().map(|c| Value::Num(*c)).collect())),
             ("mostCommon", Value::Num(if total > 0.0 { bin_value(best as f64, &mode, min, max, n) } else { 0.0 })),
             ("total", Value::Num(total)),
         ]))

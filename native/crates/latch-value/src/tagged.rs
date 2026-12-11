@@ -11,7 +11,7 @@ pub fn decode(j: &J) -> Result<Value, String> {
         J::Bool(b) => Value::Bool(*b),
         J::Number(n) => Value::Num(n.as_f64().ok_or_else(|| format!("number {n}"))?),
         J::String(s) => Value::Str(s.clone()),
-        J::Array(items) => Value::Array(items.iter().map(decode).collect::<Result<_, _>>()?),
+        J::Array(items) => Value::array(items.iter().map(decode).collect::<Result<_, _>>()?),
         J::Object(m) => {
             if m.len() == 1 {
                 let (k, v) = m.iter().next().expect("one entry");
@@ -34,7 +34,7 @@ pub fn decode(j: &J) -> Result<Value, String> {
                             };
                             map.insert(k.clone(), decode(v)?);
                         }
-                        return Ok(Value::Object(map));
+                        return Ok(Value::object(map));
                     }
                     ("$opaque", J::String(s)) => return Ok(Value::Opaque(s.clone())),
                     _ => {}
@@ -44,7 +44,7 @@ pub fn decode(j: &J) -> Result<Value, String> {
             for (k, v) in m {
                 map.insert(k.clone(), decode(v)?);
             }
-            Value::Object(map)
+            Value::object(map)
         }
     })
 }
@@ -52,7 +52,7 @@ pub fn decode(j: &J) -> Result<Value, String> {
 /// Decode an object of tagged values (a frame's inputs, controls or outputs).
 pub fn decode_map(j: &J) -> Result<Map, String> {
     match decode(j)? {
-        Value::Object(m) => Ok(m),
+        Value::Object(m) => Ok(std::sync::Arc::unwrap_or_clone(m)),
         other => Err(format!("expected an object, got {other:?}")),
     }
 }

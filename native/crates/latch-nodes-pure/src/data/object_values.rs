@@ -11,7 +11,7 @@ impl Node for ObjectValues {
         // Plain objects only (arrays and primitives give none). An opaque value's own properties
         // aren't known here.
         let Value::Object(m) = ctx.input("object") else {
-            return Ok(outputs([("values", Value::Array(Vec::new())), ("count", Value::Num(0.0))]));
+            return Ok(outputs([("values", Value::array(Vec::new())), ("count", Value::Num(0.0))]));
         };
         let list: Vec<Value> = m
             .iter()
@@ -21,6 +21,6 @@ impl Node for ObjectValues {
             })
             .collect();
         let count = list.len() as f64;
-        Ok(outputs([("values", Value::Array(list)), ("count", Value::Num(count))]))
+        Ok(outputs([("values", Value::array(list)), ("count", Value::Num(count))]))
     }
 }

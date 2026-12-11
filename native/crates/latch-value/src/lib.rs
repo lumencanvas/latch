@@ -23,6 +23,7 @@ pub mod regexp;
 pub mod tagged;
 
 use indexmap::IndexMap;
+use std::sync::Arc;
 
 /// An ordered string-keyed map, as a JavaScript object or a `Map<string, unknown>` iterates.
 pub type Map = IndexMap<String, Value>;
@@ -34,8 +35,12 @@ pub enum Value {
     Bool(bool),
     Num(f64),
     Str(String),
-    Array(Vec<Value>),
-    Object(Map),
+    /// Shared, as a JavaScript array is: cloning a value (passing it down a wire) is O(1), and two
+    /// values holding the same `Arc` are the same array (`===`, [`Value::same_ref`]). Mutate with
+    /// `Arc::make_mut`, which copies only when the array is shared.
+    Array(Arc<Vec<Value>>),
+    /// Shared like [`Value::Array`].
+    Object(Arc<Map>),
     /// Something the native side can't represent (a texture, a function, a Map). Carries the
     /// constructor name.
     Opaque(String),
@@ -45,6 +50,26 @@ pub enum Value {
 pub static UNDEFINED: Value = Value::Undefined;
 
 impl Value {
+    /// An array value.
+    pub fn array(items: Vec<Value>) -> Value {
+        Value::Array(Arc::new(items))
+    }
+
+    /// An object value.
+    pub fn object(map: Map) -> Value {
+        Value::Object(Arc::new(map))
+    }
+
+    /// The same array or object (JavaScript's `===` on two objects): both hold one allocation.
+    /// False for everything else, primitives included; compare those by value.
+    pub fn same_ref(&self, other: &Value) -> bool {
+        match (self, other) {
+            (Value::Array(a), Value::Array(b)) => Arc::ptr_eq(a, b),
+            (Value::Object(a), Value::Object(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
     /// `undefined` or `null`: what `??` replaces.
     pub fn is_nullish(&self) -> bool {
         matches!(self, Value::Undefined | Value::Null)
@@ -107,15 +132,16 @@ impl From<String> for Value {
     }
 }
 
-/// JavaScript's `===`. Arrays and objects are never equal: in JavaScript they would have to be
-/// the same reference, and vectors can't say whether two were.
+/// JavaScript's `===`. Two arrays or objects are equal only when they are one shared value
+/// ([`Value::same_ref`]), as two JavaScript objects are only when they are one reference.
 pub fn strict_eq(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Undefined, Value::Undefined) | (Value::Null, Value::Null) => true,
         (Value::Bool(x), Value::Bool(y)) => x == y,
         (Value::Num(x), Value::Num(y)) => x == y,
         (Value::Str(x), Value::Str(y)) => x == y,
-        _ => false,
+        // Two arrays or objects: the same one.
+        _ => a.same_ref(b),
     }
 }
 

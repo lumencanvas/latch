@@ -121,8 +121,10 @@ pass both ways: arm64 against Node 22, x86-64 in CI against Node 24.
 Known differences, all documented where they live:
 - A lone surrogate (half of an emoji, from a slice) is U+FFFD natively. The recorder writes it the
   same way, as does every UTF-8 exit of a browser.
-- Two references to the same array or object are `===` in JavaScript; native values are copied,
-  so only `same_value`'s deep comparison applies.
+- Arrays and objects are shared (`Arc`), so passing one down a wire copies nothing and one shared
+  value is `===` itself, as a JavaScript reference is. A node that copies where the browser keeps
+  one reference (or the reverse) would differ only for a value too large or deep for
+  `same_value`'s deep comparison; mutation copies on write (`Arc::make_mut`).
 - Inherited properties (`toString`, `constructor`) read as undefined, except where a node walks
   a path (`setByPath`), which knows the members every object inherits.
 - Arrays have no holes and no named properties. The recorder marks such arrays opaque rather than

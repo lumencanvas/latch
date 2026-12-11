@@ -12,12 +12,12 @@ impl Node for ArraySlice {
         let start = ctx.num("start", 0.0).trunc();
         let end = ctx.num("end", -1.0).trunc();
         let Value::Array(items) = ctx.input("array") else {
-            return Ok(outputs([("result", Value::Array(Vec::new()))]));
+            return Ok(outputs([("result", Value::array(Vec::new()))]));
         };
         // End -1 means "through the last element"; other negatives follow JS slice.
         let from = relative_index(start, items.len());
         let to = if end == -1.0 { items.len() } else { relative_index(end, items.len()) };
         let result = if from < to { items[from..to].to_vec() } else { Vec::new() };
-        Ok(outputs([("result", Value::Array(result))]))
+        Ok(outputs([("result", Value::array(result))]))
     }
 }

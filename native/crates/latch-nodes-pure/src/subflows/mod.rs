@@ -107,7 +107,7 @@ impl Node for Replicator {
         let count = if count.is_nan() { 0.0 } else { count };
         let mut out = Outputs::new();
         if let Value::Array(ports) = ctx.control("_dynamicOutputs") {
-            for port in ports {
+            for port in ports.iter() {
                 let Value::Object(p) = port else { continue };
                 let id = p.get("id").map_or_else(|| "undefined".to_owned(), to_js_string);
                 let mut list = Vec::new();
@@ -116,7 +116,7 @@ impl Node for Replicator {
                     list.push(ctx.input(&format!("{id}#{}", latch_value::number::number_to_string(k))).clone());
                     k += 1.0;
                 }
-                out.insert(id, Value::Array(list));
+                out.insert(id, Value::array(list));
             }
         }
         Ok(out)

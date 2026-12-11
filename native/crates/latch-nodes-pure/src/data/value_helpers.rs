@@ -16,8 +16,8 @@ fn both_nan(a: &Value, b: &Value) -> bool {
 
 /// `sameValue`: SameValueZero for primitives (NaN equals NaN, `1 !== '1'`), deep comparison for
 /// plain arrays and objects (key order ignored, at most 32 levels and 20,000 containers), and
-/// never equal for anything else. JavaScript also calls one array or object equal to itself at
-/// any depth; vectors can't show that two were the same reference.
+/// never equal for anything else. One array or object is equal to itself at any size or depth
+/// (`strict_eq` sees the shared `Arc`), as `a === b` makes it in JavaScript.
 pub fn same_value(a: &Value, b: &Value) -> bool {
     let mut budget = MAX_NODES;
     eq(a, b, 0, &mut budget)
@@ -42,7 +42,7 @@ fn eq(x: &Value, y: &Value, depth: usize, budget: &mut i64) -> bool {
     }
     match (x, y) {
         (Value::Array(xa), Value::Array(ya)) => {
-            xa.len() == ya.len() && xa.iter().zip(ya).all(|(a, b)| eq(a, b, depth + 1, budget))
+            xa.len() == ya.len() && xa.iter().zip(ya.iter()).all(|(a, b)| eq(a, b, depth + 1, budget))
         }
         (Value::Object(xo), Value::Object(yo)) => {
             xo.len() == yo.len() && xo.iter().all(|(k, v)| yo.get(k).is_some_and(|w| eq(v, w, depth + 1, budget)))

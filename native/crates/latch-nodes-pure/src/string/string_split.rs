@@ -23,7 +23,7 @@ impl Node for StringSplit {
         let trim = ctx.control_or("trim", Value::Bool(false)).truthy();
         if input.is_empty() {
             return Ok(outputs([
-                ("parts", Value::Array(Vec::new())),
+                ("parts", Value::array(Vec::new())),
                 ("first", Value::from("")),
                 ("count", Value::Num(0.0)),
             ]));
@@ -31,7 +31,7 @@ impl Node for StringSplit {
         // An empty separator gives the whole string, not its characters.
         if separator.is_empty() {
             return Ok(outputs([
-                ("parts", Value::Array(vec![Value::from(input.as_str())])),
+                ("parts", Value::array(vec![Value::from(input.as_str())])),
                 ("first", Value::from(input.as_str())),
                 ("count", Value::Num(1.0)),
             ]));
@@ -41,7 +41,7 @@ impl Node for StringSplit {
         let first = parts.first().cloned().unwrap_or_default();
         let count = parts.len() as f64;
         Ok(outputs([
-            ("parts", Value::Array(parts.into_iter().map(Value::Str).collect())),
+            ("parts", Value::array(parts.into_iter().map(Value::Str).collect())),
             ("first", Value::Str(first)),
             ("count", Value::Num(count)),
         ]))

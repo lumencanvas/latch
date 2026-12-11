@@ -27,11 +27,11 @@ pub fn item_arrived(ctx: &mut Ctx<'_>, seen: &mut Seen) -> bool {
     true
 }
 
-/// `sameList`: equal item by item. (JavaScript also calls a list the same as itself; vectors
-/// can't show that two were one reference.)
+/// `sameList`: the same list (`a === b`: one shared array's items), or equal item by item.
 pub fn same_list(a: Option<&[Value]>, b: Option<&[Value]>) -> bool {
     match (a, b) {
         (None, None) => true,
+        (Some(a), Some(b)) if std::ptr::eq(a, b) => true,
         (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_value(x, y)),
         _ => false,
     }
