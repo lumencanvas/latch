@@ -10,7 +10,7 @@ mod common;
 use common::{Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, vectors_dir};
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
 use latch_core::shared::SharedState;
-use latch_core::{Ctx, EdgeState, Outputs};
+use latch_core::{Ctx, EdgeState, Env, Outputs};
 use latch_nodes_pure::{REGISTRY, find, tolerance};
 use latch_value::Value;
 use latch_value::tagged::{decode, decode_map};
@@ -195,15 +195,16 @@ fn replay() {
                     let mut clock = RecordedClock::new(frame);
                     let errors = recorded_errors(&frame["errors"]);
                     let node_id = case["nodeId"].as_str().unwrap_or("");
-                    let mut ctx = Ctx::new(&inputs, &controls, &mut edges)
-                        .with_random(&mut draws)
-                        .with_clock(&mut clock)
-                        .with_node_id(node_id)
-                        .with_errors(&errors)
-                        .with_shared(&mut shared);
-                    ctx.delta_time = num(&frame["dt"]);
-                    ctx.total_time = num(&frame["t"]);
-                    ctx.frame_count = num(&frame["frame"]);
+                    let env = Env {
+                        delta_time: num(&frame["dt"]),
+                        total_time: num(&frame["t"]),
+                        frame_count: num(&frame["frame"]),
+                        random: &mut draws,
+                        clock: &mut clock,
+                        errors: &errors,
+                        shared: &mut shared,
+                    };
+                    let mut ctx = Ctx::running(node_id, &inputs, &controls, None, &mut edges, env);
                     let got = node.run(&mut ctx);
                     let place = || {
                         format!(

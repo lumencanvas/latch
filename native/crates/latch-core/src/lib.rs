@@ -8,7 +8,7 @@
 
 pub mod engine;
 pub mod errors;
-pub mod expand;
+mod expand;
 pub mod flow;
 mod graph;
 pub mod registry;
@@ -112,6 +112,26 @@ impl RandomSource for Rng {
     }
 }
 
+/// What a runner gives every node it runs, besides the node's own inputs, controls and state:
+/// the frame's timing and the sources of everything outside the node. The engine and the
+/// recorded-case replay both build each context from one (see [`Ctx::running`]), so a field added
+/// here must be given by both.
+pub struct Env<'a> {
+    /// Seconds since the last frame, clamped (`deltaTime`).
+    pub delta_time: f64,
+    /// Seconds since Play (`totalTime`).
+    pub total_time: f64,
+    pub frame_count: f64,
+    /// `Math.random()`.
+    pub random: &'a mut dyn RandomSource,
+    /// `Date.now()` and `performance.now()`.
+    pub clock: &'a mut dyn Clock,
+    /// `errorEvents.ts`, for nodes that read it (Catch Errors).
+    pub errors: &'a errors::ErrorEvents,
+    /// What nodes share (the message bus).
+    pub shared: &'a mut shared::SharedState,
+}
+
 /// What an executor gets: `ExecutionContext` in `engine/context.ts`.
 pub struct Ctx<'a> {
     pub inputs: &'a Map,
@@ -135,6 +155,37 @@ pub struct Ctx<'a> {
 static NO_ERRORS: errors::ErrorEvents = errors::ErrorEvents::new();
 
 impl<'a> Ctx<'a> {
+    /// The context a runner gives node `node_id` this frame: its inputs, its controls (overrides
+    /// already laid on top) and the overrides themselves, its trigger edges, and the runner's
+    /// [`Env`].
+    pub fn running(
+        node_id: &'a str,
+        inputs: &'a Map,
+        controls: &'a Map,
+        overrides: Option<&'a Map>,
+        edges: &'a mut EdgeState,
+        env: Env<'a>,
+    ) -> Self {
+        let Env { delta_time, total_time, frame_count, random, clock, errors, shared } = env;
+        Ctx {
+            inputs,
+            controls,
+            overrides,
+            delta_time,
+            total_time,
+            frame_count,
+            edges,
+            random: Some(random),
+            clock: Some(clock),
+            node_id,
+            errors: Some(errors),
+            shared: Some(shared),
+            own_shared: shared::SharedState::new(),
+        }
+    }
+
+    /// A context outside any runner, for a test: no clock (reading one panics), no random source,
+    /// no error events, its own shared state, the first frame's timing.
     pub fn new(inputs: &'a Map, controls: &'a Map, edges: &'a mut EdgeState) -> Self {
         Ctx {
             inputs,
@@ -153,27 +204,9 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// The node's id.
-    pub fn with_node_id(mut self, id: &'a str) -> Self {
-        self.node_id = id;
-        self
-    }
-
-    /// The engine's error events, for nodes that read them (Catch Errors).
-    pub fn with_errors(mut self, errors: &'a errors::ErrorEvents) -> Self {
-        self.errors = Some(errors);
-        self
-    }
-
     /// `errorEvents.ts` as this node sees it: none, unless the runner gave them.
     pub fn errors(&self) -> &errors::ErrorEvents {
         self.errors.unwrap_or(&NO_ERRORS)
-    }
-
-    /// The state nodes share (the engine's, or a replay case's).
-    pub fn with_shared(mut self, shared: &'a mut shared::SharedState) -> Self {
-        self.shared = Some(shared);
-        self
     }
 
     /// The shared `T` (a module-level singleton in TypeScript), made on first use.
@@ -182,18 +215,6 @@ impl<'a> Ctx<'a> {
             Some(s) => s.get::<T>(),
             None => self.own_shared.get::<T>(),
         }
-    }
-
-    /// Give the executor a source for `random()`.
-    pub fn with_random(mut self, source: &'a mut dyn RandomSource) -> Self {
-        self.random = Some(source);
-        self
-    }
-
-    /// Give the executor a clock for `date_now()` and `performance_now()`.
-    pub fn with_clock(mut self, clock: &'a mut dyn Clock) -> Self {
-        self.clock = Some(clock);
-        self
     }
 
     fn clock(&mut self) -> &mut dyn Clock {

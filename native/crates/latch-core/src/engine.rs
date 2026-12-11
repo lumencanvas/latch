@@ -18,7 +18,7 @@ use crate::graph::{Graph, NodeState, Slot, is_blank_number};
 use crate::graph::{assemble_controls, coerce_to_port_type};
 use crate::registry::Executors;
 use crate::shared::SharedState;
-use crate::{Clock, Ctx, Node, Outputs, RandomSource, Rng, SystemClock};
+use crate::{Clock, Ctx, Env, Node, Outputs, RandomSource, Rng, SystemClock};
 use latch_value::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -311,16 +311,16 @@ impl Engine {
             None => &*controls,
         };
         let NodeState { node, edges, .. } = state;
-        let mut ctx = Ctx::new(&inputs, controls, edges)
-            .with_random(self.random.as_mut())
-            .with_clock(self.clock.as_mut())
-            .with_node_id(id)
-            .with_errors(&self.events)
-            .with_shared(&mut self.shared);
-        ctx.overrides = overrides;
-        ctx.delta_time = delta;
-        ctx.total_time = total;
-        ctx.frame_count = frame_count;
+        let env = Env {
+            delta_time: delta,
+            total_time: total,
+            frame_count,
+            random: self.random.as_mut(),
+            clock: self.clock.as_mut(),
+            errors: &self.events,
+            shared: &mut self.shared,
+        };
+        let mut ctx = Ctx::running(id, &inputs, controls, overrides, edges, env);
         let result = node.as_mut().expect("checked above").run(&mut ctx);
         let error = match result {
             Ok(out) => {
