@@ -470,8 +470,9 @@ estimates, not a schedule.
   - the event clock: the graph run once per event (`RUNTIME_TARGETS_2026-12.md` §7). Nothing in
     the TypeScript engine does this yet, so there's no behaviour to match; it's a design for the
     server runtime (N8), and his call;
-  - deferred async results (`engine/inbox.ts`). The only async executor among the pure nodes is
-    schedule, which also needs local time zones, `croner` and `suncalc` ported;
+  - deferred async results (`engine/inbox.ts`). No pure node uses them: the census's one async
+    pure node, schedule, is async only in its Fire now action, not its executor. They come with
+    the service nodes (HTTP, inference);
   - migrations: no ported node is past data version 1, and the five nodes with a `migrate()`
     (audio-analyzer, bellows-workstation, conduyt-board, emulator, shader) aren't pure, so
     migrations come with them;
