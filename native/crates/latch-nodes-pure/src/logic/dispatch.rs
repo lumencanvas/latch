@@ -28,7 +28,9 @@ fn get_nested(obj: &Value, path: &str) -> Value {
 /// `condValue.trim()` on a value that numbers but isn't a string.
 fn evaluate(test_value: &Value, condition: &Value) -> Result<bool, NodeError> {
     if condition.is_nullish() {
-        return Err(NodeError::new("Cannot destructure condition"));
+        // V8's message for `const { operator, value } = condition`, which the badge shows.
+        let what = if *condition == Value::Null { "null" } else { "undefined" };
+        return Err(NodeError::new(format!("Cannot destructure property 'operator' of 'condition' as it is {what}.")));
     }
     let prop = |k: &str| object::get(condition, k).into_owned();
     let (operator, cond_value, cond_type) = (prop("operator"), prop("value"), prop("type"));

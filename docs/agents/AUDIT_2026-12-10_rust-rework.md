@@ -55,6 +55,15 @@ The timeouts are being rerun with a longer limit (results in HANDOFF).
 
 ### Harness
 
+*Update, same day:* items 1–3 are done, and so is item 4's id check:
+- the grid crosses each pair of inputs (66,151 frames, all matching);
+- error messages are compared, which needed one native message made exact (dispatch's destructure
+  error);
+- a node may skip at most 50 per thousand of its cases;
+- the tables' ids are checked against the definitions.
+
+Moving the stories beside each `node.ts` is still to do.
+
 1. **Mixed-type pairs are never generated.**
    - The grid varies one input while the others are unset.
    - Its 12-frame stories give all of a type's inputs the same value.

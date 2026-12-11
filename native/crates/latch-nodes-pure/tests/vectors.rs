@@ -18,6 +18,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+/// The most cases one node may skip (dirty or opaque), per thousand.
+const MAX_SKIPPED_PER_MILLE: usize = 50;
+
 #[derive(Default)]
 struct Stats {
     files: usize,
@@ -170,7 +173,10 @@ fn replay() {
                         )
                     };
                     let outcome = match (frame.get("error"), &got) {
-                        (Some(_), Err(_)) => Ok(Cmp::Exact),
+                        // The same message: it is what the node's error badge shows. A recorded
+                        // `opaque:` frame is a value the recorder couldn't write, not a throw.
+                        (Some(J::String(e)), Err(g)) if e.starts_with("opaque:") || *e == g.0 => Ok(Cmp::Exact),
+                        (Some(e), Err(g)) => Err(format!("expected the error {e}, got {:?}", g.0)),
                         (Some(e), Ok(out)) => Err(format!("expected an error ({e}), got {out:?}")),
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
                         (None, Ok(out)) => compare_outputs(&frame["out"], out, p.ulps, tolerance(p.id)),
@@ -243,6 +249,18 @@ fn replay() {
     for p in REGISTRY {
         let replayed = stats.get(p.id).map_or(0, |s| s.frames);
         assert!(replayed > 0, "no vectors replayed for {}: is it in native/ported.json?", p.id);
+        // A skipped case checks nothing: past a few, a node is mostly unchecked while it passes.
+        if let Some(s) = stats.get(p.id) {
+            let skipped = s.skipped_dirty + s.skipped_opaque;
+            assert!(
+                skipped * 1000 <= s.cases * MAX_SKIPPED_PER_MILLE,
+                "{}: {skipped} of {} cases skipped (dirty {}, opaque {}), over {MAX_SKIPPED_PER_MILLE}‰",
+                p.id,
+                s.cases,
+                s.skipped_dirty,
+                s.skipped_opaque
+            );
+        }
     }
     if !failures.is_empty() {
         let shown: Vec<&String> = failures.iter().take(30).collect();
