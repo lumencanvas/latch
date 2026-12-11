@@ -8,14 +8,16 @@
 use latch_core::registry::{Ported, Registry};
 
 pub mod http;
+pub mod http_conn;
 pub mod mqtt;
+pub mod websocket;
 
 /// Real connections for a host (the `live` feature).
 #[cfg(feature = "live")]
 pub mod live;
 
 /// This crate's nodes, file by file.
-pub const NODES: &[&[Ported]] = &[http::NODES, mqtt::NODES];
+pub const NODES: &[&[Ported]] = &[http::NODES, mqtt::NODES, websocket::NODES];
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {

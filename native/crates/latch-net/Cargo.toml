@@ -10,11 +10,15 @@ publish.workspace = true
 [dependencies]
 latch-value.workspace = true
 latch-core.workspace = true
+# HTTP connections: whether a URL is the connection's own origin (WHATWG URL parsing).
+url = "2"
 serde_json = { workspace = true, optional = true }
 rumqttc = { version = "0.25", default-features = false, features = ["websocket"], optional = true }
 # HTTP Request's direct URLs.
 ureq = { version = "3", optional = true }
+# WebSocket connections (ws://).
+tungstenite = { version = "0.26", default-features = false, features = ["handshake"], optional = true }
 
 [features]
 # Real connections for a host (latch-cli): MQTT over TCP and WebSocket. Off for wasm32.
-live = ["dep:rumqttc", "dep:serde_json", "dep:ureq"]
+live = ["dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite"]

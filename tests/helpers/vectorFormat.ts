@@ -77,6 +77,8 @@ export type NetCall =
   | ['listen', string, number]
   | ['unlisten', string, number]
   | ['publish', string, unknown, unknown, unknown, number]
+  /** A WebSocket handle's `send(data)`. */
+  | ['send', string, unknown]
   /** `fetch(url, init)`: url, method, headers and body as fetch got them; fetches number apart. */
   | ['fetch', unknown, unknown, unknown, unknown, number]
   /** An HTTP handle's `request(method, path, headers, body)`; handle requests number apart. */
@@ -142,3 +144,39 @@ export type RecordedStep =
   | { clearAll: true }
   | { restart: true }
   | { graph: unknown }
+
+/** How a scripted `fetch` answers in an adapter case. */
+export type AdapterReply =
+  | { status: number; contentType?: string; body: string }
+  | { fail: string }
+  | { timeout: true }
+
+/** One call into a connection adapter, as `<Adapter>.vectors.ts` gives it. */
+export interface AdapterCase {
+  /** The connection's saved config. */
+  config: Record<string, unknown>
+  /** Whether it is connected when called (default true). */
+  connected?: boolean
+  /** `request(options)`, or `executeTemplate(templateId, params, overrides)`. */
+  call: { request: Record<string, unknown> } | { template: [unknown, unknown?, unknown?] }
+  /** How fetch answers, if the call gets that far (default: 200, empty text). */
+  reply?: AdapterReply
+}
+
+/**
+ * `<LATCH_VECTORS>/_adapters/<protocol>.json`: each case with what the adapter did, values tagged.
+ * `fetch` is null when the adapter threw before fetching; `timeout` is what it gave
+ * `AbortSignal.timeout`.
+ */
+export interface AdapterVectorFile {
+  format: number
+  protocol: string
+  cases: Array<{
+    config: unknown
+    connected: boolean
+    call: ['request', unknown] | ['template', unknown, unknown, unknown]
+    reply?: AdapterReply
+    fetch: { url: unknown; method: unknown; headers: unknown; body: unknown; timeout: unknown } | null
+    result: { ok: unknown } | { err: string }
+  }>
+}

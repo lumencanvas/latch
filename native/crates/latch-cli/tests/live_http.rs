@@ -1,6 +1,7 @@
 //! `latch run --realtime` fetching from a real HTTP server (a small one in this process), as the
-//! app's HTTP Request does with a direct URL: JSON parsed, text kept, a status outside 2xx an
-//! error, a body sent with POST, and the node's timeout.
+//! app's HTTP Request does: with a direct URL (JSON parsed, text kept, a status outside 2xx an
+//! error, a body sent with POST, the node's timeout), and through an HTTP connection from a
+//! connections file (base URL, its auth header, a template).
 
 use serde_json::{Value as J, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -9,7 +10,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Answer one request: `/items` JSON, `/page` a 404 page, `/echo` the method and body it got,
-/// `/slow` after two seconds.
+/// `/v1/...` the path, method, auth and body it got, HEAD an empty 200, `/slow` after two seconds.
 fn answer(stream: TcpStream) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut head = String::new();
@@ -31,7 +32,16 @@ fn answer(stream: TcpStream) {
     reader.read_exact(&mut body).unwrap();
     let mut parts = first.split(' ');
     let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let auth = head
+        .lines()
+        .find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("authorization")))
+        .map(|(_, v)| v.trim().to_owned());
     let (status, kind, text) = match path {
+        _ if method == "HEAD" => ("200 OK", "text/plain", String::new()),
+        p if p.starts_with("/v1/") => {
+            let got = json!({ "path": p, "method": method, "auth": auth, "body": String::from_utf8_lossy(&body) });
+            ("200 OK", "application/json", got.to_string())
+        }
         "/items" => ("200 OK", "application/json", r#"{"items":[1,2,3]}"#.to_owned()),
         "/page" => ("404 Not Found", "text/html", "<h1>gone</h1>".to_owned()),
         "/echo" => {
@@ -148,4 +158,60 @@ fn latch_run_fetches_from_a_real_server() {
         last["slow"],
         json!({ "response": null, "status": 0, "error": "Request timeout after 300ms", "loading": false })
     );
+}
+
+#[test]
+fn latch_run_requests_through_an_http_connection() {
+    let base = format!("http://127.0.0.1:{}", serve());
+    let flow = json!({ "format": "latch-flow", "formatVersion": 2, "flow": {
+        "id": "live-http-conn", "name": "live http connection", "kind": "main",
+        "nodes": [
+            { "id": "tick", "type": "interval", "version": 1, "controls": { "interval": 200 } },
+            { "id": "inline", "type": "http-request", "version": 1, "controls": { "connectionId": "api", "url": "/inline" } },
+            { "id": "tpl", "type": "http-request", "version": 1, "controls": { "connectionId": "api", "templateId": "make" } }
+        ],
+        "edges": [
+            { "id": "a", "from": "tick:trigger", "to": "inline:trigger" },
+            { "id": "b", "from": "tick:trigger", "to": "tpl:trigger" }
+        ]
+    } });
+    let connections = json!([{
+        "id": "api", "name": "Test API", "protocol": "http", "baseUrl": format!("{base}/v1/"),
+        "headers": { "Authorization": "Bearer t" },
+        "templates": [{ "id": "make", "name": "Make", "method": "POST", "path": "/things", "bodyTemplate": "{\"n\": 4}" }]
+    }]);
+    let dir = std::env::temp_dir().join(format!("latch-live-http-conn-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let _cleanup = TempDir(dir.clone());
+    let (path, conns) = (dir.join("flow.latch"), dir.join("connections.json"));
+    std::fs::write(&path, flow.to_string()).unwrap();
+    std::fs::write(&conns, connections.to_string()).unwrap();
+
+    let mut child = Running(
+        Command::new(env!("CARGO_BIN_EXE_latch"))
+            .args(["run", path.to_str().unwrap(), "--connections", conns.to_str().unwrap()])
+            .args(["--frames", "0", "--fps", "30", "--only", "inline,tpl"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let (mut refused, mut inline, mut tpl) = (false, J::Null, J::Null);
+    for line in BufReader::new(child.0.stdout.take().unwrap()).lines() {
+        let frame: J = serde_json::from_str(&line.unwrap()).unwrap();
+        let o = &frame["outputs"];
+        refused |= o["inline"]["error"] == json!("Not connected");
+        if o["inline"]["status"] == json!(200) {
+            inline = o["inline"]["response"].clone();
+        }
+        if o["tpl"]["status"] == json!(200) {
+            tpl = o["tpl"]["response"].clone();
+        }
+        if (!inline.is_null() && !tpl.is_null()) || Instant::now() > deadline {
+            break;
+        }
+    }
+    assert!(refused, "a press before the connection is up is refused, as in the app");
+    assert_eq!(inline, json!({ "path": "/v1/inline", "method": "GET", "auth": "Bearer t", "body": "" }));
+    assert_eq!(tpl, json!({ "path": "/v1/things", "method": "POST", "auth": "Bearer t", "body": "{\"n\":4}" }));
 }

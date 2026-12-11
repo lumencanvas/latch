@@ -131,6 +131,7 @@
   "type-of",
   "value-delay",
   "vector-math",
+  "websocket",
   "wrap",
   "xy-pad"
 ]

@@ -5,6 +5,7 @@
 //! into the node's state when it settles. Here the host carries the request and the node asks at
 //! the start of each frame whether it ended, which is when the TypeScript node would first show it.
 
+use crate::http_conn::own_entries;
 use latch_core::net::{Fetched, Net, Request, Ticket};
 use latch_core::registry::Ported;
 use latch_core::trigger::is_high;
@@ -74,21 +75,6 @@ impl State {
 /// `(ctx.inputs.get(id) as T) ?? (ctx.controls.get(id) as T) ?? fallback`, raw.
 fn input_or_control(ctx: &Ctx<'_>, id: &str, fallback: Value) -> Value {
     [ctx.input(id), ctx.control(id)].into_iter().find(|v| !v.is_nullish()).cloned().unwrap_or(fallback)
-}
-
-/// The own enumerable keys and values a spread (`{ ...v }`) or `Object.keys(v)` sees: an
-/// object's entries, an array's or a string's indices; nothing for anything else.
-fn own_entries(v: &Value) -> Vec<(String, Value)> {
-    match v {
-        Value::Object(m) => m.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-        Value::Array(items) => items.iter().enumerate().map(|(i, v)| (i.to_string(), v.clone())).collect(),
-        Value::Str(s) => latch_value::jsstr::units(s)
-            .into_iter()
-            .enumerate()
-            .map(|(i, u)| (i.to_string(), Value::Str(String::from_utf16_lossy(&[u]))))
-            .collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// The status in an error's message (`/HTTP (\d+)/`), else 0.

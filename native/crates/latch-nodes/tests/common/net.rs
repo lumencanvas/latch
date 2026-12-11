@@ -3,7 +3,9 @@
 //! settling); during the frame it logs what the node did, as the fake logged it, for the replay
 //! to compare with the recorded calls.
 
-use latch_core::net::{Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Status, Ticket};
+use latch_core::net::{
+    Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket, Status, Ticket,
+};
 use latch_value::Value;
 use latch_value::tagged::decode;
 use serde_json::Value as J;
@@ -234,6 +236,18 @@ impl Connection for RecordedNet {
     }
     fn http(&mut self) -> Option<&mut dyn Http> {
         Some(self)
+    }
+    fn socket(&mut self) -> Option<&mut dyn Socket> {
+        Some(self)
+    }
+}
+
+impl Socket for RecordedNet {
+    fn listen(&mut self) -> Listener {
+        Mqtt::listen(self)
+    }
+    fn send(&mut self, data: &Value) {
+        self.log("send", [data.clone()]);
     }
 }
 

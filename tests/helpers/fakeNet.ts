@@ -166,6 +166,10 @@ export class FakeNet {
           c.listeners.delete(n)
         }
       },
+      send: (data: unknown) => {
+        calls().push(['send', c.id, data])
+        return Promise.resolve()
+      },
       request: (opts: { method?: unknown; path?: unknown; headers?: unknown; body?: unknown }) => {
         const n = this.answers.length
         calls().push(['request', c.id, opts.method, opts.path, opts.headers, opts.body, n])

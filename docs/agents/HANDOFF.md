@@ -6,6 +6,37 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (late night): HTTP connections and WebSocket run natively (branch `rust-rework`)
+
+- **HTTP connections:** `latch-net/src/http_conn.rs` is `HttpAdapter` (`request`,
+  `executeTemplate`) as functions: base URL joining, the connection's headers only to its own
+  origin, `{{placeholders}}` (inherited `Object.prototype` members included), template bodies,
+  Content-Type, and every early error with the adapter's message. Recorded from the real adapter
+  on a scripted `fetch` (`tests/unit/vectors/adapters.test.ts`; cases in `HttpAdapter.vectors.ts`
+  beside it) into `_adapters/http.json`; `latch-nodes`' `tests/adapters.rs` replays it: 71 cases,
+  none differ. Breaking the origin check fails 46 of them and the live test.
+- **WebSocket:** `latch-net/src/websocket.rs` from `executors/websocket.ts` (a `Socket` handle in
+  `latch_core::net`: listen, send), 6 stories (lookups, dial throttle, messages and the pulse,
+  Every and overflow, sends on the rising edge only, changing and dropped connections): 599
+  frames, none differ. `tests/net_stop.rs` checks its dispose.
+- **Live:** the connections file takes `http` and `websocket` connections as the app exports them.
+  HTTP dials with the adapter's HEAD check and is connected however it ends (a press before that
+  is refused "Not connected", as in the app). WebSocket (`tungstenite`, `ws://` only; binary
+  frames skipped, they're a `Blob` in the browser) reconnects as `scheduleReconnect` does.
+  `live_http.rs` (now with a connection: base URL, auth, a template) and `live_websocket.rs` run
+  the binary against servers in the test process; each fails when its send is broken.
+- **Checked:** 135 nodes, 71,472 frames: 71,463 exact, 9 within tolerance, none differ; TS suite
+  re-recorded (570 files, 5,858 tests). cargo-mutants on `http_conn.rs` found 10 gaps (single
+  braces in placeholders, `AbortSignal.timeout`'s range, a config with no templates); each now has
+  a test or a recorded case. A second run over `http_conn.rs` and `websocket.rs`: 74 caught, 1
+  timeout (a mutant that loops for ever), 1 missed (a template ending in `{`; now tested). The range check's message is Chrome's and has no vector (the recorder
+  runs in Node, which words it differently).
+- **CI:** the run for eef7bfae passed everything; its mac-arm64 Electron build was cancelled
+  waiting for a runner, not failed.
+- **Open:** TLS (`mqtts`, `wss`; ureq already does `https`), OSC, CLASP; devices; QuickJS.
+
+---
+
 ## 2026-12-11 (night): HTTP Request runs natively (branch `rust-rework`)
 
 - **Merged PR #34's fix into the rework** (fire-and-latch `http.ts`), so the port follows the

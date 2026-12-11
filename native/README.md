@@ -7,7 +7,7 @@ value-delay, the inputs that read only their own controls (constant, slider, kno
 trigger, xy-pad, keyboard), timing's clocks and sequencers (start, interval, delay, timer,
 metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), the
 five subflow nodes, monitor and oscilloscope (what they give their views), send and receive
-(the message bus), and the first network nodes, MQTT and HTTP Request (N3). Three gallery
+(the message bus), and the first network nodes, MQTT, HTTP Request and WebSocket (N3). Three gallery
 snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match the browser over
 600 frames. Nothing in the app uses it yet.
 
@@ -93,17 +93,22 @@ is refused unless `--allow-missing`, which runs it with those nodes silent.
 URLs (`http://`, `https://`), with the node's timeout, and reads the reply as the app does (JSON
 when the content type says so, text otherwise; a status outside 2xx is an error).
 `crates/latch-cli/tests/live_http.rs` runs the binary against a small server in the test process.
-A run that isn't `--realtime` stays offline, so it is the same every time. HTTP connections
-(templates, a base URL) don't run natively yet; only direct URLs.
+A run that isn't `--realtime` stays offline, so it is the same every time.
 
 ### With real connections
 
 A flow file doesn't carry its connections (the app keeps them in its connections panel), so give
-them in a file: a JSON list of connection configs in the app's shape, `MqttConnectionConfig`
-(`services/connections/types.ts`), with the app's defaults for what's left out.
+them in a file: a JSON list of connection configs in the app's shape (`services/connections/types.ts`:
+`MqttConnectionConfig`, `HttpConnectionConfig`, `WebSocketConnectionConfig`), with the app's
+defaults for what's left out. The app's own export (`exportConnections()`) works as it is.
 
 ```json
-[{ "id": "broker", "protocol": "mqtt", "transport": "ws", "host": "localhost", "port": 8083, "path": "/mqtt" }]
+[
+  { "id": "broker", "protocol": "mqtt", "transport": "ws", "host": "localhost", "port": 8083, "path": "/mqtt" },
+  { "id": "api", "protocol": "http", "baseUrl": "https://api.example.com", "headers": { "Authorization": "Bearer …" },
+    "templates": [{ "id": "getUser", "method": "GET", "path": "/users/{{id}}" }] },
+  { "id": "feed", "protocol": "websocket", "url": "ws://localhost:8080" }
+]
 ```
 
 ```bash
@@ -116,6 +121,14 @@ the app's adapter does (text, parsed as JSON when it is JSON; non-strings sent a
 `crates/latch-cli/tests/live_mqtt.rs` runs the binary against a broker in its own process
 (rumqttd) over both transports. To try a flow against the app, `cargo run -p latch-cli --example
 broker` serves MQTT on 1883 and MQTT over WebSocket on 8083 (the app's default MQTT connection).
+
+An HTTP connection is `HttpAdapter` ported as functions (`latch-net/src/http_conn.rs`): the base
+URL, the connection's headers (sent only to its own origin), templates with `{{placeholders}}`.
+`tests/unit/vectors/adapters.test.ts` records the real adapter on a scripted `fetch` (cases in
+`HttpAdapter.vectors.ts`, beside it) into `_adapters/http.json`, and `latch-nodes`'
+`tests/adapters.rs` replays it. A WebSocket connection is `ws://` only so far; text messages are
+read as the adapter reads them, and binary ones (a `Blob` in the browser) are skipped. The live
+tests `live_http.rs` and `live_websocket.rs` run the binary against servers in the test process.
 
 ## Math
 
@@ -233,7 +246,7 @@ Known differences, all documented where they live:
 | `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus |
-| `latch-net` | The network nodes (MQTT, HTTP Request), on the host's connections and fetch (`latch_core::net`) |
+| `latch-net` | The network nodes (MQTT, HTTP Request, WebSocket), on the host's connections and fetch (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |
 

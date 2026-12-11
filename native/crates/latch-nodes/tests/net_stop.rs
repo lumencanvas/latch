@@ -88,3 +88,26 @@ fn http_request_cancels_its_request_and_forgets_its_result_when_disposed() {
     frame(node.as_mut(), &mut net, json!({ "trigger": 1 }), controls);
     assert!(net.mismatch(&json!({})).is_some(), "it fired again");
 }
+
+#[test]
+fn websocket_lets_go_of_its_listener_when_disposed() {
+    let mut net = RecordedNet::default();
+    let mut node = create("websocket").unwrap();
+    let first = json!({
+        "net": {
+            "before": [{ "conn": "sock", "protocol": "websocket", "status": "connected" }],
+            "calls": [["listen", "sock", 0]],
+        },
+    });
+    net.apply(&first);
+    frame(node.as_mut(), &mut net, json!({}), json!({ "connectionId": "sock" }));
+    assert_eq!(net.mismatch(&first), None);
+
+    node.dispose(&mut net);
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["unlisten", "sock", 0]] } })), None);
+    node.dispose(&mut net);
+    assert_eq!(net.mismatch(&json!({})), None, "a second dispose has nothing left to let go of");
+    // A fresh start: it listens again.
+    frame(node.as_mut(), &mut net, json!({}), json!({ "connectionId": "sock" }));
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["listen", "sock", 1]] } })), None);
+}

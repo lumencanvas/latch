@@ -16,7 +16,8 @@
 //! `--realtime` runs frames at `--fps` on the wall clock instead (`--frames 0`: until stopped),
 //! on the real network: HTTP Request's direct URLs are fetched. `--connections` gives the flow its connections, as the app's connections panel does: a JSON
 //! list of connection configs in the app's shape (`MqttConnectionConfig`: `id`, `protocol`,
-//! `transport`, `host`, `port`, ...). It implies `--realtime`. MQTT only so far.
+//! `transport`, `host`, `port`, ...; `HttpConnectionConfig`: `baseUrl`, `headers`, `templates`). It
+//! implies `--realtime`. MQTT and HTTP so far.
 
 use latch_core::Rng;
 use latch_core::engine::Engine;
@@ -154,7 +155,7 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
             let skipped;
             (configs, skipped) = live::read_connections(&text).map_err(|e| format!("{path}: {e}"))?;
             if !skipped.is_empty() {
-                eprintln!("latch: only MQTT connections run natively so far; skipped {}", skipped.join(", "));
+                eprintln!("latch: only MQTT and HTTP connections run natively so far; skipped {}", skipped.join(", "));
             }
         }
         engine.set_net(Box::new(live::LiveNet::new(configs)));

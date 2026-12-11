@@ -107,6 +107,10 @@ pub trait Connection {
     fn http(&mut self) -> Option<&mut dyn Http> {
         None
     }
+    /// Its WebSocket handle, if it is a WebSocket connection.
+    fn socket(&mut self) -> Option<&mut dyn Socket> {
+        None
+    }
 }
 
 /// A listener a node registered (`onMessage`), numbered by the host.
@@ -138,6 +142,14 @@ pub trait Mqtt {
     fn listen(&mut self) -> Listener;
     /// `publish(topic, data, { qos })`; [`Net::settled`] says later how it went.
     fn publish(&mut self, topic: &Value, data: &Value, qos: &Value) -> Ticket;
+}
+
+/// `WebSocketHandle`: one duplex channel, no topics. Messages come with no topic.
+pub trait Socket {
+    /// `onMessage(cb)`: from now on, each message that arrives is kept for the listener.
+    fn listen(&mut self) -> Listener;
+    /// `send(data)`: a string as it is, anything else as JSON. The node never learns how it went.
+    fn send(&mut self, data: &Value);
 }
 
 /// A request a node hands the host to send: `fetch(url, init)` as the node built it. The node

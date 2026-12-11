@@ -1086,6 +1086,7 @@ dependencies = [
  "rumqttc",
  "rumqttd",
  "serde_json",
+ "tungstenite 0.26.2",
 ]
 
 [[package]]
@@ -1113,7 +1114,9 @@ dependencies = [
  "latch-value",
  "rumqttc",
  "serde_json",
+ "tungstenite 0.26.2",
  "ureq",
+ "url",
 ]
 
 [[package]]
