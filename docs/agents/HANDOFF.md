@@ -6,6 +6,87 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-10 (late night): a review of the rework, its fixes, and a live engine
+
+On `rust-rework` (draft PR #33). He asked for a whole review of the direction, the organisation
+and the code, then to carry on. The review is in `AUDIT_2026-12-10_rust-rework.md`: an
+independent reviewer read `native/` against the TypeScript, `cargo-mutants` ran over the core,
+and I went over direction and layout.
+
+**Verdict:** the direction holds, and the core matched the TypeScript where it was read line by
+line. The weak spot was the harness, where three rules could let a real difference pass.
+
+**Fixed** (`ecc16ab3`, `c7371103`, `cf302036`, `f19676f2`):
+- **Comparison:**
+  - one node with an ulp allowance used to loosen its whole flow, strings included; now it
+    loosens only what its wires reach;
+  - text that only looks numeric must match exactly, and a zero keeps its sign.
+- **Missing vectors** fail the replay (`LATCH_VECTORS_SKIP=1` skips). Before, they passed, which
+  made cargo-mutants' first runs meaningless.
+- **Restart:** a `testScript` step can Stop and Play, which showed native `stop()` dropping badges
+  the runtime store keeps.
+- **Loading:** saved controls are read as plain JSON, not the vectors' tagged form, and any
+  numeric `formatVersion` loads.
+- **Lookups:** an id index ends quadratic lookups (8,000 nodes: 20.7 s to 3.6 s).
+- **`Send`:** `Node`, `Clock` and `RandomSource` are `Send`.
+- **Shared values:** arrays and objects are `Arc`-shared, so a wire no longer deep-copies and
+  `===` identity is back. A 10,000-item array through 200 Monitors took ~220 ms a frame; 60 frames
+  now take 0.18 s.
+- **Grid:**
+  - every pair of inputs is crossed (66,151 frames, all matching);
+  - error messages are compared (dispatch's one inexact message fixed);
+  - skips are capped at 50‰ a node;
+  - the hand-written tables' ids are checked against the definitions.
+
+**Live engine** (`3e75d384`): `Engine::update_graph` is `updateGraph`.
+- Everything kept per node id survives an edit for the ids still there: state (same type only),
+  overrides, trigger edges, badges and outputs.
+- Removed ids are disposed. An id added back shows its old outputs until it runs, as
+  `nodeOutputs` keeps them.
+- A `testScript` `graph` step edits the running flow; `live-edits.latch` covers it.
+- Of 9 breaks, 8 fail the replay. The ninth can't be seen: a running node resets its badge in
+  the frame it runs.
+- New engine unit tests cover what no flow reaches: multiple inputs, portless wires, empty soft
+  errors, saved versions, and a host's clock.
+
+**Mutation testing:**
+- **Setup:** `native/README.md` says how. Point `LATCH_VECTORS` at the vectors and pass
+  `--test-workspace=true`; otherwise every mutant "survives".
+- **First valid run** over `engine.rs`/`expand.rs`: 133 caught, 0 missed, 55 timed out at 20 s.
+- **Rerun with a 150 s limit:** 16 missed. A run over the live engine found more. Each now
+  fails a unit test (`326754f8`, `cbcd7c22`), except four that are equivalent:
+  - the 0.25 s delta clamp at exactly 0.25;
+  - instance outputs carried across an edit, which the next fold rewrites;
+  - `expand`'s two flat-graph shortcuts.
+
+**Also done:**
+- **Registry** (`aa8c36da`): crates add node types to `latch_core::registry::Registry`, with
+  closures that can carry host services. `LATCH_WRITE_PORTED=1` writes `ported.json`.
+- **Load errors** (`e76ed7f4`): typed as `flow::LoadError`.
+- **Ports** (`0242a21f`): a wire's port definition is found once.
+- **CI:** the skip cap failed on `cf302036` (subflow: 1 dirty case of 8). Up to two skips are now
+  allowed outright (`c4e05fef`).
+  - Lesson: re-record the whole suite before pushing harness changes; the grid alone
+    missed it.
+
+**Open** (ranked in the audit):
+- the rest of a live engine: presses, frame hooks and `connectedOutputs`, which come with
+  their nodes;
+- per-frame map allocation, the main cost now (~3.3 µs per node per frame);
+- a registry table generated from the files, and tolerances moved to the tests;
+- one file per node;
+- per-node vector stories;
+- slimming the docs: the plan's status log, and HANDOFF before 2026-12, which would move to
+  `archive/` if he agrees.
+
+**His calls:**
+- the event clock and control tree;
+- ICU4X;
+- the JS parser libraries;
+- which bellows (C or C++) N6 links, now that he is bringing the C version to parity.
+
+---
+
 ## 2026-12-10 (night): subflows, overrides, and the first gallery flows run natively (130 nodes)
 
 On `rust-rework` (draft PR #33). Nothing touches bellows or bellowsjs; he's doing bellows' C parity.
