@@ -82,6 +82,10 @@ The timeouts are being rerun with a longer limit (results in HANDOFF).
 
    The editor, the WASM build, a server runtime and the control tree all need these. **This is the
    real remaining N1 work.** It matters more than the event clock.
+
+   *Update, same day:* graph updates are done (`Engine::update_graph`, checked by
+   `live-edits.latch`). Control edits are graph edits there. Presses, the frame hooks and
+   `connectedOutputs` come with the nodes that use them.
 6. **The WASM default clock would panic.** `SystemClock` uses `SystemTime::now()`, which panics on
    `wasm32-unknown-unknown`. Give N7 a host-supplied clock; a `cargo check` alone won't catch it.
 7. **Errors are strings.**

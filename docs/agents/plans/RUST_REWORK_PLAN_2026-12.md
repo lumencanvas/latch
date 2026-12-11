@@ -463,10 +463,26 @@ estimates, not a schedule.
   `engine/overrides.ts` and `executeNode`: laid over the controls each run except blank numbers
   (an unset one does set, unlike a saved value), and ranked above a wired input by the readers.
   `overrides.latch` drives them from a `testScript`. 6 deliberate breaks, all caught.
+- **A live engine:** `Engine::update_graph` is `updateGraph`. An edit (a control changed, nodes
+  or wires added or removed) rebuilds the order and wires and keeps everything held per node id
+  for the ids still there:
+  - its state, while its type is the same;
+  - its overrides, trigger edges and badge;
+  - its outputs, which `nodeOutputs` keeps even for removed ids, so an id added back shows its
+    old outputs until it runs.
+
+  Removed ids are disposed, and their current errors go with no event. Stop keeps badges, as the
+  runtime store does. A `testScript` can now Stop and Play (`restart`) and edit the graph
+  (`graph`); `live-edits.latch` does both. 9 deliberate breaks: 8 caught, and the ninth
+  (keeping a running node's badge) can't be seen, since it runs and sets its badge in the same
+  frame.
 - **Exit test, first part:** every gallery snippet made only of ported nodes is recorded for 600
   frames. Three are (lfo-scope, ramp-laps, value-threshold, once monitor and oscilloscope were
   ported), and all three match: 7,200 node outputs, 20 within 1e-12 downstream of `sin`.
 - **Left in N1:**
+  - button presses (`takePress`), control writes from the editor between frames, and the
+    begin/end-frame hooks and `connectedOutputs` that Send/Receive and audio need. They come with
+    the first nodes that use them;
   - the event clock: the graph run once per event (`RUNTIME_TARGETS_2026-12.md` §7). Nothing in
     the TypeScript engine does this yet, so there's no behaviour to match; it's a design for the
     server runtime (N8), and his call;

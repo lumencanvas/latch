@@ -15,7 +15,9 @@
  * A file's top-level `testScript` sets and clears runtime overrides (`engine/overrides.ts`, as a
  * MIDI binding or a scene morph would) before given frames; each frame's record lists what was
  * applied, so the native replay applies the same. `{ "$undef": true }` stands for undefined. A
- * `restart` step stops the engine and starts it again (Stop then Play) before its frame.
+ * `restart` step stops the engine and starts it again (Stop then Play) before its frame; a `graph`
+ * step replaces the running flow's nodes and edges (an edit in the editor: `updateGraph`), and the
+ * record holds the edited document.
  */
 import { describe, it, vi } from 'vitest'
 import fs from 'node:fs'
@@ -50,12 +52,22 @@ const STEPS = [16, 16, 17, 33, 16, 300, 0, 16, 8, 50]
 /** Up to this many expanded nodes, every one is recorded. */
 const EXPANDED_IN_FULL = 1000
 
-/** Before frame `frame`: set an override, clear one or a node's, clear them all, or Stop and Play. */
+/**
+ * Before frame `frame`: set an override, clear one or a node's, clear them all, Stop and Play, or
+ * edit the running flow (its nodes and edges replaced, as the editor's updateGraph does).
+ */
 type ScriptStep =
   | { frame: number; set: [string, string, unknown] }
   | { frame: number; clear: [string] | [string, string] }
   | { frame: number; clearAll: true }
   | { frame: number; restart: true }
+  | { frame: number; graph: { nodes: unknown[]; edges: unknown[] } }
+
+interface ScriptHost {
+  restart(): void
+  /** Run the edited graph; returns the edited document as a load normalizes it. */
+  regraph(graph: { nodes: unknown[]; edges: unknown[] }): unknown
+}
 
 /** A single document, or several in one file with the one to run named. */
 type FlowFile = (LatchFlowDoc | { activeFlowId?: string; exportedFlows: LatchFlowDoc[] }) & { testScript?: ScriptStep[] }
@@ -63,7 +75,7 @@ type FlowFile = (LatchFlowDoc | { activeFlowId?: string; exportedFlows: LatchFlo
 const UNDEF = (v: unknown) => (v && typeof v === 'object' && (v as { $undef?: unknown }).$undef === true ? undefined : v)
 
 /** Apply a frame's script steps; returns them as the record lists them. */
-function applyScript(script: ScriptStep[] | undefined, frame: number, restart: () => void): unknown[] {
+function applyScript(script: ScriptStep[] | undefined, frame: number, host: ScriptHost): unknown[] {
   const applied: unknown[] = []
   for (const step of script ?? []) {
     if (step.frame !== frame) continue
@@ -75,8 +87,10 @@ function applyScript(script: ScriptStep[] | undefined, frame: number, restart: (
       clearOverride(step.clear[0], step.clear[1])
       applied.push(['clear', ...step.clear])
     } else if ('restart' in step) {
-      restart()
+      host.restart()
       applied.push(['restart'])
+    } else if ('graph' in step) {
+      applied.push(['graph', host.regraph(step.graph)])
     } else {
       clearAllOverrides()
       applied.push(['clearAll'])
@@ -111,18 +125,22 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       if (errors.length) throw new Error(`${source}: ${errors.join('; ')}`)
       return f
     })
-    const flow = flows.find((f) => f.id === file.activeFlowId) ?? flows[0]
+    let flow = flows.find((f) => f.id === file.activeFlowId) ?? flows[0]
     // Only subflows, as the app's resolver allows.
     const resolve = (id: string) => {
       const f = flows.find((x) => x.id === id)
       return f?.isSubflow ? f : undefined
     }
-    const visible = new Set(flow.nodes.map((n) => n.id))
-    const expanded = expandGraph(flow.nodes, flow.edges, resolve).nodes.filter((n) => !visible.has(n.id))
-    const recorded = [
-      ...visible,
-      ...(expanded.length <= EXPANDED_IN_FULL ? expanded : expanded.filter((n) => n.data?.nodeType === 'subflow' || n.data?.nodeType === 'replicator')).map((n) => n.id),
-    ]
+    const recordedIds = (f: FlowState): string[] => {
+      const visible = new Set(f.nodes.map((n) => n.id))
+      const expanded = expandGraph(f.nodes, f.edges, resolve).nodes.filter((n) => !visible.has(n.id))
+      return [
+        ...visible,
+        ...(expanded.length <= EXPANDED_IN_FULL ? expanded : expanded.filter((n) => n.data?.nodeType === 'subflow' || n.data?.nodeType === 'replicator')).map((n) => n.id),
+      ]
+    }
+    let recorded = recordedIds(flow)
+    const activeDoc = file.exportedFlows.find((d) => d.flow.id === flow.id) ?? file.exportedFlows[0]
 
     let clock = 1000
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock)
@@ -149,9 +167,20 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       for (let f = 0; f < frameCount; f++) {
         clock += STEPS[f % STEPS.length]
         draws = []
-        const overrides = applyScript(doc.testScript, f, () => {
-          engine.stop()
-          engine.start() // its frame loop is stubbed out: the test drives the frames
+        const script = applyScript(doc.testScript, f, {
+          restart: () => {
+            engine.stop()
+            engine.start() // its frame loop is stubbed out: the test drives the frames
+          },
+          regraph: (graph) => {
+            const edited = migrateToExport({ ...activeDoc, flow: { ...activeDoc.flow, ...graph } }).exportedFlows[0]
+            const { flow: next, errors } = docToFlowState(edited, (t) => store.getDefinition(t))
+            if (errors.length) throw new Error(`${source} frame ${f}: ${errors.join('; ')}`)
+            flow = next
+            recorded = recordedIds(flow)
+            engine.updateGraph(flow.nodes, flow.edges)
+            return edited
+          },
         })
         await engine.executeFrame()
         const outputs: Record<string, unknown> = {}
@@ -167,7 +196,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
           outputs,
           ...(Object.keys(errors).length ? { errors } : {}),
           ...(draws.length ? { random: draws } : {}),
-          ...(overrides.length ? { overrides } : {}),
+          ...(script.length ? { script } : {}),
         })
       }
       const out = path.join(dir!, '_flows')

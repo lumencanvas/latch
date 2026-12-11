@@ -97,6 +97,12 @@ impl ErrorEvents {
         self.current.iter().map(|(id, e)| (id.as_str(), e))
     }
 
+    /// The lifecycle's `gc`: a deleted node's error is gone, with no event (nothing is there to
+    /// clear).
+    pub fn gc(&mut self, valid: impl Fn(&str) -> bool) {
+        self.current.retain(|(id, _)| valid(id));
+    }
+
     /// The lifecycle's `disposeAll` (Stop): current errors and recent events go, and the next run
     /// starts after the last event.
     pub fn dispose_all(&mut self) {

@@ -38,20 +38,7 @@ fn replay_flows() {
         let mut engine = Engine::with_subflows(&flow, &subflows, create).unwrap_or_else(|e| panic!("{name}: {e}"));
         let missing = engine.missing_executors();
         assert!(missing.is_empty(), "{name} uses types with no native executor: {missing:?}");
-        let types: HashMap<String, String> = engine.nodes().map(|(i, t)| (i.to_owned(), t.to_owned())).collect();
-        let ulps_of = |id: &str| types.get(id).and_then(|t| find(t)).map_or(0, |p| p.ulps);
-        // A node with an ulp allowance (or a tolerance) loosens the comparison only for itself and
-        // what its outputs reach: a last-bit difference in `sin` spreads downstream, nowhere else.
-        let seed = |ty: &str| match (tolerance(ty), find(ty).is_some_and(|p| p.ulps > 0)) {
-            (Some(t), _) => Some(t.max(DRIFT)),
-            (None, true) => Some(DRIFT),
-            _ => None,
-        };
-        let loose = downstream_tolerance(&engine, seed);
-        let cmp = |e: &latch_value::Value, g: &latch_value::Value, id: &str| match loose.get(id) {
-            Some(&t) => compare_within(e, g, t),
-            None => compare(e, g, ulps_of(id)),
-        };
+        let mut tol = Tolerances::of(&engine, None);
         let (mut values, mut exact, mut within, mut differ) = (0usize, 0usize, 0usize, 0usize);
         let (mut badges, mut badges_differ) = (0usize, 0usize);
         let frames = rec["frames"].as_array().unwrap();
@@ -61,12 +48,17 @@ fn replay_flows() {
         for (fi, frame) in frames.iter().enumerate() {
             *draws.lock().unwrap() = RecordedDraws::new(&frame["random"]);
             // Overrides the browser run set or cleared, and Stop/Play, before this frame.
-            for op in frame["overrides"].as_array().map(Vec::as_slice).unwrap_or_default() {
+            for op in frame["script"].as_array().map(Vec::as_slice).unwrap_or_default() {
                 let s = |k: usize| op[k].as_str().unwrap_or_default();
                 match s(0) {
                     "set" => engine.set_override(s(1), s(2), latch_value::tagged::decode(&op[3]).unwrap()),
                     "clear" => engine.clear_override(s(1), op.get(2).and_then(J::as_str)),
                     "clearAll" => engine.clear_all_overrides(),
+                    "graph" => {
+                        let (next, _) = Flow::from_file(&op[1]).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
+                        engine.update_graph(&next, &subflows).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
+                        tol = Tolerances::of(&engine, Some(&tol));
+                    }
                     "restart" => {
                         engine.stop();
                         engine.start(frame["now"].as_f64().unwrap());
@@ -110,7 +102,7 @@ fn replay_flows() {
                             failures.push(format!("{name} frame {fi} {id}: ports {keys_e:?} vs {keys_g:?}"));
                             Cmp::Diff
                         } else {
-                            let c = merge(e.iter().map(|(k, v)| cmp(v, &g[k], id)));
+                            let c = merge(e.iter().map(|(k, v)| tol.cmp(v, &g[k], id)));
                             if matches!(c, Cmp::Diff) {
                                 failures.push(format!("{name} frame {fi} {id}: expected {e:?}, got {g:?}"));
                             }
@@ -129,7 +121,7 @@ fn replay_flows() {
         println!(
             "flow {name:<20} {} frames, {values} node outputs: {exact} exact, {within} within tolerance ({} nodes downstream of one), {differ} differ; {badges} error badges, {badges_differ} differ; on a loop: {:?}",
             frames.len(),
-            loose.len(),
+            tol.loose.len(),
             engine.on_a_loop()
         );
     }
@@ -139,6 +131,41 @@ fn replay_flows() {
             failures.len(),
             failures.iter().take(30).cloned().collect::<Vec<_>>().join("\n")
         );
+    }
+}
+
+/// How each node's outputs are compared: exactly, within its ulp allowance, or within a tolerance
+/// downstream of a node with one.
+struct Tolerances {
+    types: HashMap<String, String>,
+    loose: HashMap<String, f64>,
+}
+
+impl Tolerances {
+    /// For the engine's graph. After an edit, `before` keeps its loosened nodes loose: a drifted
+    /// value lives on in a node's state after the wire that brought it is gone.
+    fn of(engine: &Engine, before: Option<&Tolerances>) -> Tolerances {
+        let types = engine.nodes().map(|(i, t)| (i.to_owned(), t.to_owned())).collect();
+        // A node with an ulp allowance (or a tolerance) loosens the comparison only for itself and
+        // what its outputs reach: a last-bit difference in `sin` spreads downstream, nowhere else.
+        let seed = |ty: &str| match (tolerance(ty), find(ty).is_some_and(|p| p.ulps > 0)) {
+            (Some(t), _) => Some(t.max(DRIFT)),
+            (None, true) => Some(DRIFT),
+            _ => None,
+        };
+        let mut loose = downstream_tolerance(engine, seed);
+        for (id, &t) in before.map(|b| &b.loose).into_iter().flatten() {
+            let e = loose.entry(id.clone()).or_insert(t);
+            *e = e.max(t);
+        }
+        Tolerances { types, loose }
+    }
+
+    fn cmp(&self, e: &latch_value::Value, g: &latch_value::Value, id: &str) -> Cmp {
+        match self.loose.get(id) {
+            Some(&t) => compare_within(e, g, t),
+            None => compare(e, g, self.types.get(id).and_then(|t| find(t)).map_or(0, |p| p.ulps)),
+        }
     }
 }
 

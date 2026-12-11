@@ -69,6 +69,9 @@ pub struct Engine {
     instances: Vec<Instance>,
     /// Each visible Replicator that made copies (it runs as itself) and the nodes in its copies.
     replicators: Vec<(usize, Vec<usize>)>,
+    /// Outputs of nodes since removed: `nodeOutputs` keeps them until Stop or Play, and a node
+    /// added back under the same id shows them until it runs.
+    stale: HashMap<String, Outputs>,
 }
 
 /// A visible subflow instance: it never runs; it shows what ran inside it.
@@ -239,6 +242,7 @@ impl Engine {
             events: ErrorEvents::new(),
             instances,
             replicators,
+            stale: HashMap::new(),
         };
         // A node on a wiring loop, or after one, never runs: say so as its error.
         for i in 0..engine.slots.len() {
@@ -279,6 +283,83 @@ impl Engine {
         self.frame_count = 0.0;
         self.outputs.iter_mut().for_each(|o| *o = None);
         self.instances.iter_mut().for_each(|s| s.outputs = None);
+        self.stale.clear();
+    }
+
+    /// `updateGraph`: the flow was edited while it runs (a node or wire added or removed, a control
+    /// changed). The order and wires are rebuilt; everything kept per node id survives for the ids
+    /// still there, and goes, with the node's state disposed, for the ids that aren't:
+    /// - a node's state, while its type is the same (a `defineNodeState` store is per type);
+    /// - its overrides, trigger edges and error badge (a node now on a loop gets the loop's);
+    /// - its outputs, which `nodeOutputs` keeps even for removed ids (see `stale`);
+    /// - the error events' current errors (`gc`, no event), the clocks and the frame count.
+    ///
+    /// On an error (a node saved at an older version) nothing changes.
+    pub fn update_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), String> {
+        let mut next = Engine::with_subflows(flow, subflows, self.make)?;
+        let mut old_slots: Vec<Option<Slot>> = std::mem::take(&mut self.slots).into_iter().map(Some).collect();
+        let mut old_outputs = std::mem::take(&mut self.outputs);
+        let mut old_errors = std::mem::take(&mut self.errors);
+        let mut stale = std::mem::take(&mut self.stale);
+        for (i, slot) in next.slots.iter_mut().enumerate() {
+            let Some(&j) = self.index.get(&slot.id) else {
+                next.outputs[i] = stale.remove(&slot.id);
+                continue;
+            };
+            let mut old = old_slots[j].take().expect("one slot per id");
+            if old.ty == slot.ty {
+                slot.node = old.node.take();
+            } else if let Some(n) = old.node.as_mut() {
+                n.dispose();
+            }
+            slot.overrides = old.overrides;
+            slot.edges = old.edges;
+            next.outputs[i] = old_outputs[j].take();
+            if next.runs[i] {
+                next.errors[i] = old_errors[j].take();
+            }
+        }
+        for (old, outputs) in old_slots.into_iter().zip(old_outputs) {
+            let Some(mut old) = old else { continue };
+            if let Some(n) = old.node.as_mut() {
+                n.dispose();
+            }
+            if let Some(o) = outputs {
+                stale.insert(old.id, o);
+            }
+        }
+        for inst in &mut next.instances {
+            if let Some(o) = self.instances.iter_mut().find(|o| o.id == inst.id) {
+                inst.outputs = o.outputs.take();
+                inst.error = o.error.take();
+            } else {
+                inst.outputs = stale.remove(&inst.id);
+            }
+        }
+        for o in std::mem::take(&mut self.instances) {
+            if let Some(out) = o.outputs {
+                stale.insert(o.id, out);
+            }
+        }
+        next.stale = stale;
+        // The error events carry on: removed nodes' current errors go, then nodes on a loop report.
+        next.events = std::mem::take(&mut self.events);
+        let valid: std::collections::HashSet<&str> =
+            next.slots.iter().map(|s| s.id.as_str()).chain(next.instances.iter().map(|s| s.id.as_str())).collect();
+        next.events.gc(|id| valid.contains(id));
+        drop(valid);
+        for i in 0..next.slots.len() {
+            if !next.runs[i] {
+                next.report_error(i, Some(ON_A_LOOP));
+            }
+        }
+        std::mem::swap(&mut next.random, &mut self.random);
+        std::mem::swap(&mut next.clock, &mut self.clock);
+        next.start_ms = self.start_ms;
+        next.last_frame_ms = self.last_frame_ms;
+        next.frame_count = self.frame_count;
+        *self = next;
+        Ok(())
     }
 
     /// `stop()`: every node's state is disposed (fresh instances for the next run). Error badges
@@ -294,6 +375,7 @@ impl Engine {
         }
         self.outputs.iter_mut().for_each(|o| *o = None);
         self.instances.iter_mut().for_each(|s| s.outputs = None);
+        self.stale.clear();
         self.frame_count = 0.0;
         self.events.dispose_all();
     }
@@ -539,6 +621,7 @@ mod tests {
         assert_eq!(coerce_to_port_type(&Value::Num(1e21), Some("string")), Value::from("1e+21"));
         assert_eq!(coerce_to_port_type(&Value::from("3"), Some("number")), Value::from("3"));
         assert_eq!(coerce_to_port_type(&Value::Bool(false), Some("any")), Value::Bool(false));
+        assert_eq!(coerce_to_port_type(&Value::Bool(false), Some("string")), Value::from("false"));
     }
 
     #[test]
@@ -550,6 +633,121 @@ mod tests {
         let c = assemble_controls(Some(def), &saved);
         assert_eq!(c.get("frequency"), Some(&Value::Num(1.0)), "a blank number keeps the default");
         assert_eq!(c.get("waveform"), Some(&Value::from("")), "a blank select is a value");
+    }
+
+    /// A test node: its controls and inputs (as `in:<port>`) come back as outputs, with the frame
+    /// count and the clock's `Date.now()`; a `throw` control makes it throw that message.
+    struct Echo;
+
+    impl Node for Echo {
+        fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, crate::NodeError> {
+            if let Some(Value::Str(m)) = ctx.controls.get("throw") {
+                return Err(crate::NodeError::new(m.clone()));
+            }
+            let mut out = ctx.controls.clone();
+            for (k, v) in ctx.inputs {
+                out.insert(format!("in:{k}"), v.clone());
+            }
+            out.insert("frame".into(), Value::Num(ctx.frame_count));
+            out.insert("now".into(), Value::Num(ctx.date_now()));
+            Ok(out)
+        }
+    }
+
+    fn echo(_: &str) -> Option<Box<dyn Node>> {
+        Some(Box::new(Echo))
+    }
+
+    fn engine(nodes: serde_json::Value, edges: serde_json::Value) -> Result<Engine, String> {
+        let doc = serde_json::json!({"format": "latch-flow", "formatVersion": 2,
+            "flow": {"id": "f", "name": "f", "nodes": nodes, "edges": edges}});
+        Engine::new(&Flow::from_doc(&doc)?, echo)
+    }
+
+    fn out<'a>(e: &'a Engine, id: &str, key: &str) -> Option<&'a Value> {
+        e.outputs(id).and_then(|o| o.get(key))
+    }
+
+    #[test]
+    fn wires_into_a_multiple_input_gather_and_a_portless_wire_reads_nothing() {
+        use serde_json::json;
+        let mut e = engine(
+            json!([
+                {"id": "a", "type": "constant", "controls": {"value": 1}},
+                {"id": "b", "type": "constant", "controls": {"value": 2}},
+                {"id": "t", "type": "constant", "controls": {"value": true}},
+                {"id": "c", "type": "counter", "controls": {}},
+                {"id": "d", "type": "string-length", "controls": {}},
+            ]),
+            json!([
+                {"id": "e0", "from": "a:value", "to": "c:increment"},
+                {"id": "e1", "from": "b:value", "to": "c:increment"},
+                {"id": "e2", "from": "a", "to": "c:set"},
+                {"id": "e3", "from": "t:value", "to": "d:input"},
+            ]),
+        )
+        .unwrap();
+        e.frame(16.0);
+        e.frame(32.0);
+        assert_eq!(out(&e, "c", "in:increment"), Some(&Value::array(vec![Value::Num(1.0), Value::Num(2.0)])));
+        assert_eq!(out(&e, "c", "in:set"), None, "a wire with no port carries nothing");
+        assert_eq!(out(&e, "d", "in:input"), Some(&Value::from("true")), "a boolean into a string port");
+        assert_eq!(out(&e, "a", "frame"), Some(&Value::Num(2.0)));
+    }
+
+    #[test]
+    fn soft_errors_skip_empty_text() {
+        use serde_json::json;
+        let mut e = engine(
+            json!([
+                {"id": "a", "type": "constant", "controls": {"error": ""}},
+                {"id": "b", "type": "constant", "controls": {"error": "", "_error": "second"}},
+                {"id": "c", "type": "constant", "controls": {"error": "first", "_error": "second"}},
+                {"id": "d", "type": "constant", "controls": {"throw": "thrown"}},
+            ]),
+            json!([]),
+        )
+        .unwrap();
+        e.frame(16.0);
+        assert_eq!(e.last_error("a"), None);
+        assert_eq!(e.last_error("b"), Some("second"));
+        assert_eq!(e.last_error("c"), Some("first"));
+        assert_eq!(e.last_error("d"), Some("thrown"));
+        let current: Vec<&str> = e.error_events().current().map(|(id, _)| id).collect();
+        assert_eq!(current, ["b", "c", "d"]);
+    }
+
+    #[test]
+    fn saved_versions_older_fail_and_newer_are_kept() {
+        use serde_json::json;
+        let def = latch_defs::get("shader").unwrap();
+        assert!(def.data_version > 1, "shader is versioned");
+        let at = |v: u32| json!([{"id": "s", "type": "shader", "version": v, "controls": {}}]);
+        assert!(engine(at(def.data_version - 1), json!([])).is_err(), "needs a migration");
+        let mut same = engine(at(def.data_version), json!([])).unwrap();
+        same.frame(16.0);
+        assert_eq!(out(&same, "s", "_savedVersion"), None);
+        let mut newer = engine(at(def.data_version + 1), json!([])).unwrap();
+        newer.frame(16.0);
+        assert_eq!(out(&newer, "s", "_savedVersion"), Some(&Value::Num(f64::from(def.data_version + 1))));
+    }
+
+    #[test]
+    fn nodes_read_the_clock_they_are_given() {
+        struct Fixed;
+        impl Clock for Fixed {
+            fn date_now(&mut self) -> f64 {
+                42.0
+            }
+            fn performance_now(&mut self) -> f64 {
+                7.0
+            }
+        }
+        let mut e = engine(serde_json::json!([{"id": "a", "type": "constant", "controls": {}}]), serde_json::json!([]))
+            .unwrap();
+        e.set_clock(Box::new(Fixed));
+        e.frame(16.0);
+        assert_eq!(out(&e, "a", "now"), Some(&Value::Num(42.0)));
     }
 
     #[test]
