@@ -102,7 +102,9 @@ Moving the stories beside each `node.ts` is still to do.
      from "malformed" from "not ported".
    - Soft errors travel as magic `error`/`_error` output keys.
 
-   Type the load errors before the CLI grows users.
+   Type the load errors before the CLI grows users. *Done the same day:* `flow::LoadError`
+   (`NotLatch`, `NoFormatVersion`, `NewerFormat`, `Malformed`, `NeedsMigration`), with the
+   old messages as its `Display`. Node errors are still strings.
 8. **Port types are matched as strings for every wire, every frame,** with a linear search of the
    definition's inputs. Resolve them when the engine is built. This is the main remaining per-frame
    cost.

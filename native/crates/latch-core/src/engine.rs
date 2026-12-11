@@ -5,7 +5,7 @@
 //! `_controlUpdates`-style special outputs come later in N1; no ported node uses them yet.
 
 use crate::errors::ErrorEvents;
-use crate::flow::Flow;
+use crate::flow::{Flow, LoadError};
 use crate::registry::Executors;
 use crate::{Clock, Ctx, EdgeState, Node, Outputs, RandomSource, Rng, SystemClock};
 use latch_defs::NodeDef;
@@ -124,18 +124,18 @@ fn assemble_controls(def: Option<&NodeDef>, saved: &Map) -> Map {
 
 impl Engine {
     /// Build the engine for a flow that runs no subflows (see [`Engine::with_subflows`]).
-    pub fn new(flow: &Flow, make: impl Executors + 'static) -> Result<Engine, String> {
+    pub fn new(flow: &Flow, make: impl Executors + 'static) -> Result<Engine, LoadError> {
         Engine::with_subflows(flow, &[], make)
     }
 
     /// Build the engine for a flow, its Subflow and Replicator nodes running `subflows` (only those
     /// marked as subflows). Fails for a node saved at an older data version than its definition's:
     /// the TypeScript side migrates it on load, and migrations aren't native yet.
-    pub fn with_subflows(flow: &Flow, subflows: &[Flow], make: impl Executors + 'static) -> Result<Engine, String> {
+    pub fn with_subflows(flow: &Flow, subflows: &[Flow], make: impl Executors + 'static) -> Result<Engine, LoadError> {
         Engine::build(flow, subflows, Arc::new(make))
     }
 
-    fn build(flow: &Flow, subflows: &[Flow], make: Arc<dyn Executors>) -> Result<Engine, String> {
+    fn build(flow: &Flow, subflows: &[Flow], make: Arc<dyn Executors>) -> Result<Engine, LoadError> {
         let resolve = |id: &str| subflows.iter().find(|f| f.is_subflow && f.id == id);
         let mut budget = crate::expand::MAX_EXPANDED_NODES;
         let expanded = crate::expand::expand(&flow.nodes, &flow.edges, &resolve, &[], &mut budget);
@@ -145,10 +145,12 @@ impl Engine {
             let mut saved = n.controls.clone();
             if let Some(d) = def {
                 if n.version < d.data_version {
-                    return Err(format!(
-                        "node {} ({}) was saved at data version {}, current is {}: it needs a migration the native core doesn't have yet",
-                        n.id, n.ty, n.version, d.data_version
-                    ));
+                    return Err(LoadError::NeedsMigration {
+                        node: n.id.clone(),
+                        ty: n.ty.clone(),
+                        saved: n.version,
+                        current: d.data_version,
+                    });
                 }
                 // Data from a newer LATCH keeps its version for the next save (docToFlowState).
                 if n.version > d.data_version {
@@ -304,7 +306,7 @@ impl Engine {
     /// - the error events' current errors (`gc`, no event), the clocks and the frame count.
     ///
     /// On an error (a node saved at an older version) nothing changes.
-    pub fn update_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), String> {
+    pub fn update_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), LoadError> {
         let mut next = Engine::build(flow, subflows, Arc::clone(&self.make))?;
         let mut old_slots: Vec<Option<Slot>> = std::mem::take(&mut self.slots).into_iter().map(Some).collect();
         let mut old_outputs = std::mem::take(&mut self.outputs);
@@ -666,7 +668,7 @@ mod tests {
         Some(Box::new(Echo))
     }
 
-    fn engine(nodes: serde_json::Value, edges: serde_json::Value) -> Result<Engine, String> {
+    fn engine(nodes: serde_json::Value, edges: serde_json::Value) -> Result<Engine, LoadError> {
         let doc = serde_json::json!({"format": "latch-flow", "formatVersion": 2,
             "flow": {"id": "f", "name": "f", "nodes": nodes, "edges": edges}});
         Engine::new(&Flow::from_doc(&doc)?, echo)
@@ -702,6 +704,7 @@ mod tests {
         assert_eq!(e.run_order(), ["a", "b", "t", "c", "d"]);
         assert_eq!(out(&e, "d", "in:input"), Some(&Value::from("true")), "a boolean into a string port");
         assert_eq!(out(&e, "a", "frame"), Some(&Value::Num(2.0)));
+        assert_eq!(e.frame_count(), 2.0);
     }
 
     #[test]
@@ -734,7 +737,10 @@ mod tests {
         let def = latch_defs::get("shader").unwrap();
         assert!(def.data_version > 1, "shader is versioned");
         let at = |v: u32| json!([{"id": "s", "type": "shader", "version": v, "controls": {}}]);
-        assert!(engine(at(def.data_version - 1), json!([])).is_err(), "needs a migration");
+        assert!(
+            matches!(engine(at(def.data_version - 1), json!([])), Err(LoadError::NeedsMigration { ref node, saved, .. }) if node == "s" && saved == def.data_version - 1),
+            "needs a migration"
+        );
         let mut same = engine(at(def.data_version), json!([])).unwrap();
         same.frame(16.0);
         assert_eq!(out(&same, "s", "_savedVersion"), None);

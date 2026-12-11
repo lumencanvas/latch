@@ -72,46 +72,90 @@ fn saved_version(v: &J) -> u32 {
     }
 }
 
+/// Why a file or flow couldn't be loaded. The text of each (`Display`) is what the CLI prints.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LoadError {
+    /// Not a `latch-flow` document.
+    NotLatch,
+    /// No numeric `formatVersion`.
+    NoFormatVersion,
+    /// Saved by a newer LATCH than this core reads.
+    NewerFormat { version: f64, supported: u32 },
+    /// Broken structure: a node without an id or type, a repeated id, controls that aren't an
+    /// object, no flow section, an empty `exportedFlows`.
+    Malformed(String),
+    /// A node saved at an older data version than its definition's: the TypeScript side migrates
+    /// it on load, and the native core doesn't have that node's migration yet.
+    NeedsMigration { node: String, ty: String, saved: u32, current: u32 },
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LoadError::NotLatch => write!(f, "not a latch-flow document"),
+            LoadError::NoFormatVersion => write!(f, "missing numeric formatVersion"),
+            LoadError::NewerFormat { version, supported } => {
+                write!(f, "formatVersion {version} is newer than supported ({supported})")
+            }
+            LoadError::Malformed(why) => f.write_str(why),
+            LoadError::NeedsMigration { node, ty, saved, current } => write!(
+                f,
+                "node {node} ({ty}) was saved at data version {saved}, current is {current}: it needs a migration the native core doesn't have yet"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+impl From<LoadError> for String {
+    fn from(e: LoadError) -> String {
+        e.to_string()
+    }
+}
+
 /// Keys a file's controls never set (`RESERVED_DATA_KEYS` in flowDoc.ts).
 const RESERVED: [&str; 5] = ["nodeType", "label", "definition", "_unknownType", "_savedVersion"];
 
 impl Flow {
     /// Read a v2 document. Structural problems (wrong format, a newer format version, missing or
     /// duplicate node ids, controls that aren't an object) are errors, as `unimportable` makes them.
-    pub fn from_doc(doc: &J) -> Result<Flow, String> {
+    pub fn from_doc(doc: &J) -> Result<Flow, LoadError> {
+        let bad = |why: String| Err(LoadError::Malformed(why));
         if doc["format"] != "latch-flow" {
-            return Err("not a latch-flow document".into());
+            return Err(LoadError::NotLatch);
         }
         // Any number, as `validateFlowDoc` takes it (`2.0` is 2).
-        let fv = doc["formatVersion"].as_f64().ok_or("missing numeric formatVersion")?;
+        let fv = doc["formatVersion"].as_f64().ok_or(LoadError::NoFormatVersion)?;
         if fv > FORMAT_VERSION as f64 {
-            return Err(format!("formatVersion {fv} is newer than supported ({FORMAT_VERSION})"));
+            return Err(LoadError::NewerFormat { version: fv, supported: FORMAT_VERSION as u32 });
         }
         let flow = &doc["flow"];
         if !flow.is_object() {
-            return Err("missing flow section".into());
+            return bad("missing flow section".into());
         }
         let mut seen = HashSet::new();
         let mut nodes = Vec::new();
         for n in flow["nodes"].as_array().map(Vec::as_slice).unwrap_or_default() {
             let (Some(id), Some(ty)) = (n["id"].as_str(), n["type"].as_str()) else {
-                return Err(format!("node missing id/type: {n}"));
+                return bad(format!("node missing id/type: {n}"));
             };
             if id.is_empty() || ty.is_empty() {
-                return Err(format!("node missing id/type: {n}"));
+                return bad(format!("node missing id/type: {n}"));
             }
             if !seen.insert(id.to_owned()) {
-                return Err(format!("duplicate node id: {id}"));
+                return bad(format!("duplicate node id: {id}"));
             }
             if !n["controls"].is_object() {
-                return Err(format!("node {id} controls is not a plain object"));
+                return bad(format!("node {id} controls is not a plain object"));
             }
             // Plain JSON, as JSON.parse reads a saved file (its key order too), not the test
             // vectors' tagged encoding: a saved `{"$num": "5"}` is an object.
-            let mut controls = match latch_value::json::parse(&n["controls"].to_string())? {
-                latch_value::Value::Object(m) => std::sync::Arc::unwrap_or_clone(m),
-                _ => return Err(format!("node {id} controls is not a plain object")),
-            };
+            let mut controls =
+                match latch_value::json::parse(&n["controls"].to_string()).map_err(LoadError::Malformed)? {
+                    latch_value::Value::Object(m) => std::sync::Arc::unwrap_or_clone(m),
+                    _ => return bad(format!("node {id} controls is not a plain object")),
+                };
             controls.retain(|k, _| !RESERVED.contains(&k.as_str()));
             let version = saved_version(&n["version"]);
             let label = doc["layout"]["nodes"][id]["label"].as_str().map(str::to_owned);
@@ -163,11 +207,11 @@ impl Flow {
 
     /// A `.latch` file: one document, or several (`exportedFlows`, as a flow that runs subflows is
     /// saved). Gives the flow to run (`activeFlowId`, else the first) and the file's subflows.
-    pub fn from_file(doc: &J) -> Result<(Flow, Vec<Flow>), String> {
+    pub fn from_file(doc: &J) -> Result<(Flow, Vec<Flow>), LoadError> {
         let Some(docs) = doc["exportedFlows"].as_array() else { return Ok((Flow::from_doc(doc)?, Vec::new())) };
         let mut flows = docs.iter().map(Flow::from_doc).collect::<Result<Vec<_>, _>>()?;
         if flows.is_empty() {
-            return Err("exportedFlows is empty".into());
+            return Err(LoadError::Malformed("exportedFlows is empty".into()));
         }
         let active = doc["activeFlowId"].as_str();
         let main = flows.iter().position(|f| Some(f.id.as_str()) == active).unwrap_or(0);
@@ -223,9 +267,12 @@ mod tests {
         assert!(Flow::from_doc(&d).is_err());
         let mut d = doc(json!([]), json!([]));
         d["formatVersion"] = json!(3);
-        assert!(Flow::from_doc(&d).unwrap_err().contains("newer"));
+        assert_eq!(Flow::from_doc(&d).unwrap_err(), LoadError::NewerFormat { version: 3.0, supported: 2 });
+        assert_eq!(Flow::from_doc(&d).unwrap_err().to_string(), "formatVersion 3 is newer than supported (2)");
         let n = json!({"id": "a", "type": "lfo", "controls": {}});
-        assert!(Flow::from_doc(&doc(json!([n, n]), json!([]))).unwrap_err().contains("duplicate"));
+        assert!(
+            matches!(Flow::from_doc(&doc(json!([n, n]), json!([]))), Err(LoadError::Malformed(m)) if m.contains("duplicate"))
+        );
         let bad = json!({"id": "a", "type": "lfo", "controls": []});
         assert!(Flow::from_doc(&doc(json!([bad]), json!([]))).is_err());
     }
