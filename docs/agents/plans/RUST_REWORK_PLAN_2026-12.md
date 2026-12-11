@@ -394,7 +394,7 @@ estimates, not a schedule.
 |---|---|---|---|
 | **N0 Harness** ✅ 2026-12-10 | Vector export (§4), the `native/` workspace, `latch-value`, `latch-defs` generation and its drift test, CI job | the five spike nodes pass in CI from vectors the tests produced | 1–1.5 wk |
 | **N1 Core** 🟡 started 2026-12-10 | `latch-core`: v2 document → graph, subflow expansion (`expandGraph.ts` port), order, frame and event clocks, triggers, overrides, errors, control tree; `latch run` for a flow of pure nodes, headless | every example flow made only of pure nodes runs, and outputs match a browser run of the same flow over 600 frames | 2–3 wk |
-| **N2 Pure nodes** | the 155 pure nodes (§1.4: data 40, math 30, logic 23, inputs 14, timing 14, string 12, subflows 5, others 17), class by class; all vector files green | coverage report: 100% of pure nodes native, exact or within ulps | 3 wk |
+| **N2 Pure nodes** 🟡 started 2026-12-10 | the 155 pure nodes (§1.4: data 40, math 30, logic 23, inputs 14, timing 14, string 12, subflows 5, others 17), class by class; all vector files green | coverage report: 100% of pure nodes native, exact or within ulps | 3 wk |
 | **N3 Net and devices** | HTTP, WebSocket, MQTT, OSC, CLASP; serial, MIDI, HID, BLE; a CONDUYT board over serial; QuickJS code nodes | an IoT flow (sensor → logic → MQTT → CLASP) runs on a Pi as one binary | 3–4 wk |
 | **N4 Graphics I** | `three-sys`, the Mac (Dawn) and Linux (EGL) builds, a 3D scene node set, PNG/MJPEG out; raw shader pass; 2D canvas basics | three of LATCH's 3D examples render headless; pixel diff against Chrome within the parity tool's threshold | 4–6 wk |
 | **N5 Planner hookup** | R0 capabilities read the coverage report; R5 places nodes native or in the browser; CLASP between the parts | a mixed flow runs split: native core plus browser face, wired by CLASP | 2–3 wk |
@@ -453,6 +453,27 @@ estimates, not a schedule.
   - native migrations;
   - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
     grows with N2.
+
+**N2 so far (2026-12-10):** 63 of the 155.
+- **Ported:** math (all but `random`), logic (all but `chance` and `catch-errors`) and string
+  (all 12). Each mirrors its `node.ts` or shared executor line by line, including raw control
+  reads that take part in JavaScript's coercions, and the places it throws.
+- **Value layer:** `latch-value` gained `==` and relational comparison, `JSON.parse` with V8's
+  key order, `toFixed`/`toExponential`, ToInt32, UTF-16 string operations and ECMAScript regular
+  expressions (the `regress` crate; code units without `u`, as V8). Tables recorded from V8 check
+  it: 1,369 comparison pairs, 45 JSON texts and 5,718 regex rows (construction, `exec`, eleven
+  kinds of replacement, two splits), none differing.
+- **Grid:** text and data controls also get patterns, separators and JSON, and a per-node table
+  adds control combinations the one-at-a-time cases miss (regex with Use Regex on, Check All with
+  several conditions, deep equality).
+- **Replay:** 15,131 frames over the 63 nodes, 15,127 bit-exact and 4 within one ulp (`power`
+  through `log`, `trig` through `sin`); none differ.
+- **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; two
+  references to one object aren't `===` natively; inherited properties read as undefined.
+- **Next:** `random` and `chance` need a seeded generator both sides share; `catch-errors` needs
+  the engine's error bus (N1). Then data (40), inputs, timing. No gallery snippet runs fully
+  native yet. The nearest need `monitor`, `main-output`, `oscilloscope` or `trigger`, which are
+  output and UI nodes. The N1 exit test needs a "headless" reading of those.
 
 **Totals:**
 - **N0–N3:** about 9–12 weeks. This gives a useful native `latch run` for compute, network,

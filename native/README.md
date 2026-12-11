@@ -1,8 +1,9 @@
 # native/: LATCH's Rust core
 
 The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the start of the graph core and a headless runner (N1), and the first five nodes. Nothing in
-the app uses it yet.
+(N0), the start of the graph core and a headless runner (N1), and 63 nodes so far (N2): all of
+math but `random`, all of logic but `chance` and `catch-errors`, and all of string. Nothing in the
+app uses it yet.
 
 ## How the two sides stay one behaviour
 
@@ -64,6 +65,30 @@ the same bits everywhere. Against V8 it does better than the platform's libm alm
 V8's own results also change between versions. So nodes that use these functions keep a small ulp
 allowance. `tests/math_survey.rs` prints the counts from `_semantics/math.json`.
 
+## JavaScript semantics
+
+Nodes read raw values and lean on JavaScript's rules, so `latch-value` carries them, each checked
+against tables recorded from V8 (`tests/unit/vectors/semantics.test.ts`, replayed by
+`tests/semantics.rs`):
+
+| Module | What |
+|---|---|
+| `number` | ToNumber, `parseFloat`, `Number#toString`, `toFixed`, `toExponential`, `Math.round`, ToInt32/ToUint32 |
+| `lib` | `==` and `<` `<=` `>` `>=` over any values, truthiness, `typeof` |
+| `json` | `JSON.stringify`, and `JSON.parse` with -0, overflow to Infinity and V8's key order |
+| `object` | V8's key order (array-index keys first, ascending) and property reads on objects, arrays and strings |
+| `jsstr` | String operations by UTF-16 code unit: `slice`, `split`, `indexOf`, `padStart`/`padEnd`, trims, case |
+| `regexp` | `new RegExp`, `exec`, `replace` with `$` substitutions, `split`, on the `regress` crate |
+
+Known differences, all documented where they live:
+- A lone surrogate (half of an emoji, from a slice) is U+FFFD natively. The recorder writes it the
+  same way, as does every UTF-8 exit of a browser.
+- Two references to the same array or object are `===` in JavaScript; native values are copied,
+  so only `same_value`'s deep comparison applies.
+- Inherited properties (`toString`, `constructor`) read as undefined.
+- Duplicate named groups (`(?<n>a)|(?<n>b)`) construct natively, as in V8 12.5+ (Node 24, current
+  Chrome), but not in Node 22.
+
 ## Port a node
 
 1. Write `crates/latch-nodes-pure/src/<category>/<id_with_underscores>.rs` from the node's
@@ -78,7 +103,7 @@ allowance. `tests/math_survey.rs` prints the counts from `_semantics/math.json`.
 
 | Crate | Holds |
 |---|---|
-| `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's conversions, `JSON.stringify`, the vectors' tagged JSON |
+| `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
 | `latch-core` | The executor contract (`Ctx`, the `Node` trait, rising-edge state); `flow` reads a `.latch` v2 document; `engine` runs it frame by frame as `ExecutionEngine` does |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The ported nodes and the replay tests (nodes, flows, math survey) |

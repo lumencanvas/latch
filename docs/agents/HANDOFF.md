@@ -6,6 +6,32 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-10 (evening): N2 begins: math, logic and string run natively (63 nodes)
+
+All on `rust-rework` (draft PR #33). He's working on bellows' C parity separately, so nothing here
+touches bellows or bellowsjs.
+
+- **58 more nodes** (`554f095b`, `fd8f78a3`): all of math but `random`, all of logic but `chance`
+  and `catch-errors`, all of string. Each mirrors the TypeScript line by line, raw control reads
+  and throws included.
+- **JavaScript in Rust** (`native/crates/latch-value`): comparisons and `==`, `JSON.parse` with
+  V8's key order, `toFixed`, UTF-16 string operations, regular expressions on the `regress` crate.
+  Each is checked against tables recorded from V8; none differ. The README lists the modules and
+  the known differences.
+- **Recorder fixes:** a `__proto__` key set the copy's prototype instead of being written, and a
+  lone surrogate made a vector file unreadable. It's now written as U+FFFD, which is what the
+  native side and any UTF-8 exit of a browser hold.
+- **Grid:** wider text/data values and a per-node table of control combinations (`EXTRA` in
+  `grid.test.ts`).
+- **Replay:** 63 nodes, 15,131 frames: 15,127 bit-exact, 4 within one ulp, none differ.
+
+**Next:** `random`/`chance` (a seeded generator shared by both sides), `catch-errors` (needs the
+engine's error bus), then data, inputs, timing. No gallery snippet runs fully native yet. The
+nearest need output and UI nodes (`monitor`, `main-output`, `trigger`), so the N1 exit test needs a
+decision on what those mean headless.
+
+---
+
 ## 2026-12-10 (later): N1 started: whole flows run natively; `latch run`
 
 All on `rust-rework` (draft PR #33).
