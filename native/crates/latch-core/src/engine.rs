@@ -38,6 +38,9 @@ struct Wire {
     source: usize,
     source_port: String,
     target_port: String,
+    /// The target's definition of the port it goes into (its type, whether it collects), found
+    /// once here rather than on every frame.
+    port: Option<&'static latch_defs::Port>,
 }
 
 pub struct Engine {
@@ -170,13 +173,15 @@ impl Engine {
         let mut adjacency: Vec<Vec<usize>> = (0..slots.len()).map(|_| Vec::new()).collect();
         for e in &expanded.edges {
             let (Some(&s), Some(&t)) = (ids.get(e.source.as_str()), ids.get(e.target.as_str())) else { continue };
+            let port = slots[t].def.and_then(|d| d.input(&e.target_port));
             wires_into[t].push(Wire {
                 source: s,
                 source_port: e.source_port.clone(),
                 target_port: e.target_port.clone(),
+                port,
             });
             // A wire into a feedback input is read from the previous frame: no ordering constraint.
-            let feedback = slots[t].def.and_then(|d| d.input(&e.target_port)).is_some_and(|p| p.feedback);
+            let feedback = port.is_some_and(|p| p.feedback);
             if !feedback {
                 adjacency[s].push(t);
                 in_degree[t] += 1;
@@ -485,7 +490,6 @@ impl Engine {
     /// input collects every wire, flattening arrays.
     fn read_inputs(&self, i: usize) -> Map {
         let mut inputs = Map::new();
-        let def = self.slots[i].def;
         for w in &self.wires_into[i] {
             if w.source_port.is_empty() || w.target_port.is_empty() {
                 continue;
@@ -494,7 +498,7 @@ impl Engine {
             if *v == Value::Undefined {
                 continue;
             }
-            let port = def.and_then(|d| d.input(&w.target_port));
+            let port = w.port;
             let coerced = coerce_to_port_type(v, port.map(|p| p.ty.as_str()));
             if port.is_some_and(|p| p.multiple) {
                 let items = match coerced {
