@@ -457,10 +457,14 @@ estimates, not a schedule.
   - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
     grows with N2.
 
-**N2 so far (2026-12-10):** 101 of the 155.
+**N2 so far (2026-12-10):** 109 of the 155.
 - **Ported:** math (all 30), logic (all 23), string (all 12) and data (31 of 42: arrays but sort,
-  objects, conversions, JSON, router, to-array, and batch/join/split), and code's four plain nodes (counter, template,
-  toggle, value-delay). Each mirrors its `node.ts` or shared executor line by line, including raw control
+  objects, conversions, JSON, router, to-array, and batch/join/split), code's four plain nodes (counter, template,
+  toggle, value-delay), the control-only inputs (constant, slider, knob, textbox, trigger,
+  xy-pad, keyboard) and time.
+- **Clock readings** are recorded and replayed like random draws (`dateNow`, `perfNow` per
+  frame; `Ctx::date_now`/`performance_now`; the engine's `SystemClock`). Cases are no longer
+  skipped for reading the clock, which opens cue-list, repeat and schedule. Each mirrors its `node.ts` or shared executor line by line, including raw control
   reads that take part in JavaScript's coercions, and the places it throws.
 - **Value layer:** `latch-value` gained `==` and relational comparison, `JSON.parse` with V8's
   key order, `toFixed`/`toExponential`, ToInt32, UTF-16 string operations and ECMAScript regular
@@ -482,7 +486,7 @@ estimates, not a schedule.
   bad texts: which failure, position, line and column, context). V8's own `parseInt` differs by
   CPU above 2^53: arm64 builds fuse a multiply-add that x86-64 builds don't, so the native side
   follows its CPU, and both pass.
-- **Replay:** 30,959 frames over the 101 nodes, 30,950 bit-exact and 9 within tolerance (`power`
+- **Replay:** 32,241 frames over the 109 nodes, 32,232 bit-exact and 9 within tolerance (`power`
   and `trig` by one ulp, `random`'s seeded hash); none differ. Three flows match.
 - **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; two
   references to one object aren't `===` natively; inherited properties read as undefined.

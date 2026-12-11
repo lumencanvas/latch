@@ -7,7 +7,7 @@
 
 mod common;
 
-use common::{Cmp, RecordedDraws, compare, compare_within, merge, vectors_dir};
+use common::{Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, vectors_dir};
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
 use latch_core::{Ctx, EdgeState, Outputs};
 use latch_nodes_pure::{REGISTRY, find, tolerance};
@@ -28,7 +28,6 @@ struct Stats {
     max_ulps: u64,
     mismatched: usize,
     skipped_dirty: usize,
-    skipped_impure: usize,
     skipped_opaque: usize,
     /// Frames recorded for a node with no native executor.
     unported_frames: usize,
@@ -140,10 +139,6 @@ fn replay() {
                     st.skipped_dirty += 1;
                     continue;
                 }
-                if case["impure"] == json!(true) {
-                    st.skipped_impure += 1;
-                    continue;
-                }
                 if case["opaque"] == json!(true) {
                     st.skipped_opaque += 1;
                     continue;
@@ -155,10 +150,12 @@ fn replay() {
                     let inputs = decode_map(&frame["inputs"]).unwrap();
                     let controls = decode_map(&frame["controls"]).unwrap();
                     let mut draws = RecordedDraws::new(&frame["random"]);
+                    let mut clock = RecordedClock::new(frame);
                     let errors = recorded_errors(&frame["errors"]);
                     let node_id = case["nodeId"].as_str().unwrap_or("");
                     let mut ctx = Ctx::new(&inputs, &controls, &mut edges)
                         .with_random(&mut draws)
+                        .with_clock(&mut clock)
                         .with_node_id(node_id)
                         .with_errors(&errors);
                     ctx.delta_time = num(&frame["dt"]);
@@ -178,7 +175,7 @@ fn replay() {
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
                         (None, Ok(out)) => compare_outputs(&frame["out"], out, p.ulps, tolerance(p.id)),
                     };
-                    let outcome = match draws.mismatch() {
+                    let outcome = match draws.mismatch().or_else(|| clock.mismatch()) {
                         Some(m) => Err(m),
                         None => outcome,
                     };
@@ -215,7 +212,7 @@ fn replay() {
                     "ported": ulps.is_some(), "ulpAllowance": ulps, "files": s.files, "cases": s.cases,
                     "frames": s.frames, "exact": s.exact, "withinUlps": s.within_ulps, "maxUlps": s.max_ulps,
                     "mismatched": s.mismatched, "unportedFrames": s.unported_frames,
-                    "skipped": { "dirty": s.skipped_dirty, "impure": s.skipped_impure, "opaque": s.skipped_opaque },
+                    "skipped": { "dirty": s.skipped_dirty, "opaque": s.skipped_opaque },
                 }),
             )
         })
@@ -232,12 +229,9 @@ fn replay() {
                 "{id:<18} {:>5} {:>6} {:>7} {:>6} {:>8} {:>8} {:>7}",
                 s.files, s.cases, s.frames, s.exact, s.within_ulps, s.max_ulps, s.mismatched
             );
-            let skipped = s.skipped_dirty + s.skipped_impure + s.skipped_opaque;
+            let skipped = s.skipped_dirty + s.skipped_opaque;
             if skipped > 0 {
-                println!(
-                    "{:<18} skipped {skipped} cases (dirty {}, impure {}, opaque {})",
-                    "", s.skipped_dirty, s.skipped_impure, s.skipped_opaque
-                );
+                println!("{:<18} skipped {skipped} cases (dirty {}, opaque {})", "", s.skipped_dirty, s.skipped_opaque);
             }
         }
     }

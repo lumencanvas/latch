@@ -9,6 +9,7 @@ use latch_core::Node;
 
 pub mod code;
 pub mod data;
+pub mod inputs;
 pub mod logic;
 pub mod math;
 pub mod string;
@@ -66,6 +67,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "clamp", create: make::<math::clamp::Clamp>, ulps: 0 },
     Ported { id: "coalesce", create: make::<logic::coalesce::Coalesce>, ulps: 0 },
     Ported { id: "compare", create: make::<logic::compare::Compare>, ulps: 0 },
+    Ported { id: "constant", create: make::<inputs::Constant>, ulps: 0 },
     Ported { id: "counter", create: make::<code::counter::Counter>, ulps: 0 },
     Ported { id: "default-value", create: make::<logic::default_value::DefaultValue>, ulps: 0 },
     Ported { id: "derivative", create: make::<math::signal::Derivative>, ulps: 0 },
@@ -83,6 +85,8 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "join", create: make::<data::join::Join>, ulps: 0 },
     Ported { id: "json-parse", create: make::<data::json_parse::JsonParse>, ulps: 0 },
     Ported { id: "json-stringify", create: make::<data::json_stringify::JsonStringify>, ulps: 0 },
+    Ported { id: "keyboard", create: make::<inputs::Keyboard>, ulps: 0 },
+    Ported { id: "knob", create: make::<inputs::Knob>, ulps: 0 },
     Ported { id: "latch", create: make::<logic::latch::Latch>, ulps: 0 },
     Ported { id: "lerp", create: make::<math::lerp::Lerp>, ulps: 0 },
     Ported { id: "lfo", create: make::<timing::lfo::Lfo>, ulps: 4 },
@@ -114,6 +118,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "sample-hold", create: make::<logic::sample_hold::SampleHold>, ulps: 0 },
     Ported { id: "select", create: make::<logic::select::Select>, ulps: 0 },
     Ported { id: "slew-limiter", create: make::<math::signal::SlewLimiter>, ulps: 0 },
+    Ported { id: "slider", create: make::<inputs::Slider>, ulps: 0 },
     Ported { id: "smooth", create: make::<math::smooth::Smooth>, ulps: 4 },
     Ported { id: "smoothstep", create: make::<math::smoothstep::Smoothstep>, ulps: 0 },
     Ported { id: "split", create: make::<data::split::Split>, ulps: 0 },
@@ -134,17 +139,21 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "subtract", create: make::<math::subtract::Subtract>, ulps: 0 },
     Ported { id: "switch", create: make::<logic::switch::Switch>, ulps: 0 },
     Ported { id: "template", create: make::<code::template::Template>, ulps: 0 },
+    Ported { id: "textbox", create: make::<inputs::Textbox>, ulps: 0 },
+    Ported { id: "time", create: make::<timing::time::Time>, ulps: 0 },
     Ported { id: "to-array", create: make::<data::to_array::ToArray>, ulps: 0 },
     Ported { id: "to-boolean", create: make::<data::to_boolean::ToBoolean>, ulps: 0 },
     Ported { id: "to-number", create: make::<data::to_number::ToNumber>, ulps: 0 },
     Ported { id: "to-string", create: make::<data::to_string::ToString>, ulps: 0 },
     Ported { id: "toggle", create: make::<code::toggle::Toggle>, ulps: 0 },
     Ported { id: "trig", create: make::<math::trig::Trig>, ulps: 4 },
+    Ported { id: "trigger", create: make::<inputs::trigger::Trigger>, ulps: 0 },
     Ported { id: "tween-to-target", create: make::<math::signal::TweenToTarget>, ulps: 4 },
     Ported { id: "type-of", create: make::<logic::type_of::TypeOf>, ulps: 0 },
     Ported { id: "value-delay", create: make::<code::value_delay::ValueDelay>, ulps: 0 },
     Ported { id: "vector-math", create: make::<math::vector_math::VectorMath>, ulps: 0 },
     Ported { id: "wrap", create: make::<math::wrap::Wrap>, ulps: 0 },
+    Ported { id: "xy-pad", create: make::<inputs::XyPad>, ulps: 0 },
 ];
 
 pub fn find(id: &str) -> Option<&'static Ported> {

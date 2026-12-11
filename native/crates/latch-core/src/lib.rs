@@ -48,6 +48,36 @@ pub trait RandomSource {
     fn next_f64(&mut self) -> f64;
 }
 
+/// Where an executor's clock readings come from: the engine's clock when running, a vector's
+/// recorded readings when replaying.
+pub trait Clock {
+    /// The engine is about to run the frame at `now_ms` (its `performance.now()` reading).
+    fn frame(&mut self, _now_ms: f64) {}
+    /// `Date.now()`: whole milliseconds since 1970.
+    fn date_now(&mut self) -> f64;
+    /// `performance.now()`: milliseconds on the engine's frame clock.
+    fn performance_now(&mut self) -> f64;
+}
+
+/// The engine's clock. `Date.now()` is the wall clock. `performance.now()` is the reading the
+/// frame was run at, so a simulated run (the CLI's) reads the same time its frames carry.
+#[derive(Default)]
+pub struct SystemClock {
+    frame_ms: f64,
+}
+
+impl Clock for SystemClock {
+    fn frame(&mut self, now_ms: f64) {
+        self.frame_ms = now_ms;
+    }
+    fn date_now(&mut self) -> f64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
+    }
+    fn performance_now(&mut self) -> f64 {
+        self.frame_ms
+    }
+}
+
 /// The engine's generator: xoshiro256** seeded through SplitMix64, 53 bits per draw (V8's
 /// `Math.random` takes its 53 bits the same way, from xorshift128+).
 #[derive(Debug, Clone)]
@@ -93,6 +123,7 @@ pub struct Ctx<'a> {
     pub frame_count: f64,
     edges: &'a mut EdgeState,
     random: Option<&'a mut dyn RandomSource>,
+    clock: Option<&'a mut dyn Clock>,
     /// The running node's id (`ctx.nodeId`).
     pub node_id: &'a str,
     errors: Option<&'a errors::ErrorEvents>,
@@ -111,6 +142,7 @@ impl<'a> Ctx<'a> {
             frame_count: 0.0,
             edges,
             random: None,
+            clock: None,
             node_id: "",
             errors: None,
         }
@@ -137,6 +169,33 @@ impl<'a> Ctx<'a> {
     pub fn with_random(mut self, source: &'a mut dyn RandomSource) -> Self {
         self.random = Some(source);
         self
+    }
+
+    /// Give the executor a clock for `date_now()` and `performance_now()`.
+    pub fn with_clock(mut self, clock: &'a mut dyn Clock) -> Self {
+        self.clock = Some(clock);
+        self
+    }
+
+    fn clock(&mut self) -> &mut dyn Clock {
+        self.clock.as_deref_mut().expect("Ctx has no clock (Ctx::with_clock)")
+    }
+
+    /// `Date.now()`.
+    ///
+    /// # Panics
+    /// When the context was built without a clock: whoever runs a node that reads one must give
+    /// it one (the engine always does).
+    pub fn date_now(&mut self) -> f64 {
+        self.clock().date_now()
+    }
+
+    /// `performance.now()`.
+    ///
+    /// # Panics
+    /// As [`Ctx::date_now`].
+    pub fn performance_now(&mut self) -> f64 {
+        self.clock().performance_now()
     }
 
     /// `Math.random()`.

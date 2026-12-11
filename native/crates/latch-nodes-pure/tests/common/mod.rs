@@ -230,3 +230,73 @@ impl latch_core::RandomSource for RecordedDraws {
         }
     }
 }
+
+/// One clock's recorded readings, handed out in order.
+struct Readings {
+    what: &'static str,
+    values: Vec<f64>,
+    next: usize,
+    overrun: bool,
+}
+
+impl Readings {
+    fn new(what: &'static str, recorded: &serde_json::Value) -> Self {
+        let values = recorded
+            .as_array()
+            .map_or_else(Vec::new, |a| a.iter().map(|d| d.as_f64().expect("a reading is a number")).collect());
+        Readings { what, values, next: 0, overrun: false }
+    }
+
+    fn take(&mut self) -> f64 {
+        match self.values.get(self.next) {
+            Some(&v) => {
+                self.next += 1;
+                v
+            }
+            None => {
+                self.overrun = true;
+                0.0
+            }
+        }
+    }
+
+    fn mismatch(&self) -> Option<String> {
+        let (what, n) = (self.what, self.values.len());
+        if self.overrun {
+            Some(format!("read {what} more than the {n} recorded times"))
+        } else if self.next < n {
+            Some(format!("read {what} {} of the {n} recorded times", self.next))
+        } else {
+            None
+        }
+    }
+}
+
+/// A frame's recorded `Date.now()` and `performance.now()` readings, for a node that reads them.
+pub struct RecordedClock {
+    date: Readings,
+    perf: Readings,
+}
+
+impl RecordedClock {
+    pub fn new(frame: &serde_json::Value) -> Self {
+        RecordedClock {
+            date: Readings::new("Date.now()", &frame["dateNow"]),
+            perf: Readings::new("performance.now()", &frame["perfNow"]),
+        }
+    }
+
+    /// `None` when every reading was used exactly once; otherwise what went wrong.
+    pub fn mismatch(&self) -> Option<String> {
+        self.date.mismatch().or_else(|| self.perf.mismatch())
+    }
+}
+
+impl latch_core::Clock for RecordedClock {
+    fn date_now(&mut self) -> f64 {
+        self.date.take()
+    }
+    fn performance_now(&mut self) -> f64 {
+        self.perf.take()
+    }
+}

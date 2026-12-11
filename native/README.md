@@ -1,8 +1,10 @@
 # native/: LATCH's Rust core
 
 The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the start of the graph core and a headless runner (N1), and 101 nodes so far (N2): all of
-math, logic and string, 31 of data's 42, and code's counter, template, toggle and value-delay. Nothing in the app uses it yet.
+(N0), the start of the graph core and a headless runner (N1), and 109 nodes so far (N2): all of
+math, logic and string, 31 of data's 42, code's counter, template, toggle and value-delay, the
+inputs that read only their own controls (constant, slider, knob, textbox, trigger, xy-pad,
+keyboard), and time. Nothing in the app uses it yet.
 
 ## How the two sides stay one behaviour
 
@@ -36,9 +38,8 @@ cd native && cargo test -- --nocapture                     # prints the coverage
 ```
 
 The replay writes `vectors/coverage.json`: per node, the frames that were exact, within ulps, or
-different, and the cases it skipped. A case is skipped when it read the clock or `Math.random`
-(`impure`), when another node type used the same node id first (`dirty`), or when a value can't be
-written as JSON (`opaque`). `LATCH_VECTORS_NODES=all` records every node, ported or not.
+different, and the cases it skipped. A case is skipped when another node type used the same node id
+first (`dirty`), or when a value can't be written as JSON (`opaque`). `LATCH_VECTORS_NODES=all` records every node, ported or not.
 
 ## Run a flow
 
@@ -71,6 +72,12 @@ A node's `Math.random()` is `ctx.random()`. When recording, each frame keeps the
 executor drew (`random` in the vector file; for a flow, every node's in run order), and the replay
 hands the native node the same ones, failing if it draws more or fewer. When running, the engine
 draws from `latch_core::Rng` (xoshiro256**), seeded by `latch run --seed`.
+
+Clock readings work the same way. `Date.now()` is `ctx.date_now()` and `performance.now()` is
+`ctx.performance_now()`; each frame keeps what its executor read (`dateNow`, `perfNow`), and the
+replay hands them back, failing if a node reads more or fewer. When running, the engine's
+`SystemClock` gives the wall clock for `Date.now()` and the frame's own reading for
+`performance.now()`, so a simulated run (the CLI's) reads the time its frames carry.
 
 `random`'s seeded Uniform hashes with `sin`, which magnifies `sin`'s last bit, so that node is
 compared within a relative 1e-9 (`TOLERANCE` in `src/lib.rs` explains the figure) instead of in

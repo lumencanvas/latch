@@ -13,12 +13,12 @@
  * state is keyed by node id and lives until a reset. A case is marked:
  * - `dirty` when another node type used the same node id first in that span (they share the
  *   rising-edge store, so state can leak between them);
- * - `impure` when the executor read `Date.now` or `performance.now`;
  * - `opaque` when a value can't be written as JSON (a Map, a texture, a function).
  * The Rust side skips marked cases and counts them.
  *
  * A frame whose executor called `Math.random()` keeps the numbers it got, in order (`random`), and
- * the replay hands the native node the same ones. While the engine's error events
+ * the replay hands the native node the same ones. Clock readings are kept the same way:
+ * `Date.now()` in `dateNow`, `performance.now()` in `perfNow`. While the engine's error events
  * (`engine/errorEvents.ts`) hold anything, a frame also keeps them (`errors`), for Catch Errors.
  */
 import fs from 'node:fs'
@@ -93,9 +93,11 @@ export interface RecordedRun {
   frameCount: number
   outputs?: Map<string, unknown>
   error?: unknown
-  impure: boolean
   /** What `Math.random()` returned during the call, in order. */
   draws?: number[]
+  /** What `Date.now()` and `performance.now()` returned during the call, in order. */
+  dateNow?: number[]
+  perfNow?: number[]
 }
 
 interface Frame {
@@ -107,6 +109,8 @@ interface Frame {
   out?: Record<string, unknown>
   error?: string
   random?: number[]
+  dateNow?: number[]
+  perfNow?: number[]
   errors?: ErrorSnapshot
 }
 
@@ -128,16 +132,22 @@ interface Case {
   test: string
   nodeId: string
   dirty: boolean
-  impure: boolean
   opaque: boolean
   frames: Frame[]
 }
 
 /** What testNode.ts calls. Kept on globalThis so testNode.ts needs no Node imports. */
+/** What an executor read from Math.random and the clocks during one call, in order. */
+export interface Readings {
+  draws: number[]
+  dateNow: number[]
+  perfNow: number[]
+}
+
 export interface VectorRecorder {
   wants(nodeType: string): boolean
-  /** Run `fn`, noting whether it read the clock, and what Math.random gave it. */
-  watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & { impure: boolean; draws: number[] }>
+  /** Run `fn`, noting what Math.random and the clocks gave it. */
+  watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & Readings>
   record(nodeType: string, nodeId: string, run: RecordedRun): void
   reset(): void
 }
@@ -163,24 +173,33 @@ export function installVectorRecorder(dir: string): void {
   const recorder: VectorRecorder = {
     wants,
     async watch(fn) {
-      let impure = false
-      const draws: number[] = []
+      const readings: Readings = { draws: [], dateNow: [], perfNow: [] }
       const random = Math.random
       const dateNow = Date.now
       const perf = globalThis.performance
       const perfNow = perf?.now
       Math.random = () => {
         const d = random()
-        draws.push(d)
+        readings.draws.push(d)
         return d
       }
-      Date.now = () => { impure = true; return dateNow() }
-      if (perf && perfNow) perf.now = () => { impure = true; return perfNow.call(perf) }
+      Date.now = () => {
+        const t = dateNow()
+        readings.dateNow.push(t)
+        return t
+      }
+      if (perf && perfNow) {
+        perf.now = () => {
+          const t = perfNow.call(perf)
+          readings.perfNow.push(t)
+          return t
+        }
+      }
       try {
         const value = await fn()
-        return { value, impure, draws }
+        return { value, ...readings }
       } catch (error) {
-        return { error, impure, draws }
+        return { error, ...readings }
       } finally {
         Math.random = random
         Date.now = dateNow
@@ -197,7 +216,6 @@ export function installVectorRecorder(dir: string): void {
           test: state.currentTestName ?? '',
           nodeId,
           dirty: entry !== undefined,
-          impure: false,
           opaque: false,
           frames: [],
         }
@@ -208,7 +226,6 @@ export function installVectorRecorder(dir: string): void {
         byType.set(type, list)
       }
       const c = entry.c
-      c.impure ||= run.impure
       let frame: Frame
       try {
         frame = {
@@ -219,6 +236,8 @@ export function installVectorRecorder(dir: string): void {
           frame: encodeValue(run.frameCount),
         }
         if (run.draws?.length) frame.random = run.draws
+        if (run.dateNow?.length) frame.dateNow = run.dateNow
+        if (run.perfNow?.length) frame.perfNow = run.perfNow
         const errors = errorSnapshot()
         if (errors) frame.errors = errors
         if ('error' in run) {

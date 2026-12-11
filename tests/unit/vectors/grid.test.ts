@@ -176,6 +176,16 @@ const EXTRA: Record<string, Array<{ inputs: Record<string, unknown>; controls: R
     { inputs: { a: 'x' }, controls: { template: ['{{a}}'] } },
     { inputs: { a: '😀', time: 'mine', frame: 3 }, controls: { template: '😀{{a}}{{time}}{{frame}}' } },
   ],
+  knob: [
+    { inputs: {}, controls: { value: 0.25, min: '2', max: 4 } },
+    { inputs: {}, controls: { value: '0.5', min: -1, max: '3' } },
+    { inputs: {}, controls: { value: [0.5], min: null, max: true } },
+    { inputs: {}, controls: { value: 'x', min: 1, max: 2 } },
+  ],
+  'xy-pad': [
+    { inputs: {}, controls: { normalizedX: 0.1, normalizedY: '0.9', minX: 'a', maxX: 3, minY: -5, maxY: 5 } },
+    { inputs: {}, controls: { normalizedX: null, normalizedY: false, minX: 10, maxX: 0, minY: undefined, maxY: '7' } },
+  ],
   'to-array': [
     { inputs: { value: ' a , b ,c' }, controls: { mode: 'split', separator: ',', trim: true } },
     { inputs: { value: 'l1\nl2' }, controls: { mode: 'split', separator: '\\n' } },
@@ -265,6 +275,17 @@ const SEQUENCES: Record<string, Step[][]> = {
     steps({ frames: '3' }, [1, 2, 3, 4].map((input) => ({ input }))),
     steps({ frames: 2.9 }, [{ input: 1 }, { input: 2 }, {}, { input: 4 }]),
     steps({ frames: -4 }, [1, 2].map((input) => ({ input }))),
+  ],
+  trigger: [
+    [false, true, true, false, 1, 'yes', 0, true].map((value) => ({ inputs: {}, controls: { outputType: 'boolean', value } })),
+    ['number', 'string', 'json', 'json', 'json', 'timestamp', 'other', 7].flatMap((outputType) => [
+      { inputs: {}, controls: { outputType, value: true, stringValue: 'hello', jsonValue: outputType === 7 ? 5 : '{"a":[1,2]}' } },
+      { inputs: {}, controls: { outputType, value: false, stringValue: 'hello', jsonValue: '{bad' } },
+    ]),
+    [{ jsonValue: '{bad' }, { jsonValue: 42 }, { jsonValue: ['1'] }, { jsonValue: null }, { stringValue: 5 }].flatMap((c) => [
+      { inputs: {}, controls: { outputType: 'stringValue' in c ? 'string' : 'json', value: true, ...c } },
+      { inputs: {}, controls: { outputType: 'json', value: false } },
+    ]),
   ],
   split: [
     steps({ loop: false }, Array.from({ length: 6 }, () => ({ array: [10, 20, 30] }))),

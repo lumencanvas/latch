@@ -5,7 +5,7 @@
 
 use crate::errors::ErrorEvents;
 use crate::flow::Flow;
-use crate::{Ctx, EdgeState, Node, Outputs, RandomSource, Rng};
+use crate::{Clock, Ctx, EdgeState, Node, Outputs, RandomSource, Rng, SystemClock};
 use latch_defs::NodeDef;
 use latch_value::number::{js_trim, number_to_string};
 use latch_value::{Map, Value};
@@ -51,6 +51,8 @@ pub struct Engine {
     frame_count: f64,
     /// Every node's `Math.random()`, drawn in run order.
     random: Box<dyn RandomSource>,
+    /// Every node's `Date.now()` and `performance.now()`.
+    clock: Box<dyn Clock>,
     /// `errorEvents.ts`.
     events: ErrorEvents,
 }
@@ -160,6 +162,7 @@ impl Engine {
             last_frame_ms: 0.0,
             frame_count: 0.0,
             random: Box::new(Rng::new(0)),
+            clock: Box::new(SystemClock::default()),
             events: ErrorEvents::new(),
         };
         // A node on a wiring loop, or after one, never runs: say so as its error.
@@ -186,6 +189,11 @@ impl Engine {
     /// draws when replaying a browser run. A new engine draws from `Rng::new(0)`.
     pub fn set_random(&mut self, source: Box<dyn RandomSource>) {
         self.random = source;
+    }
+
+    /// Where nodes' clock readings come from: [`SystemClock`] unless set.
+    pub fn set_clock(&mut self, clock: Box<dyn Clock>) {
+        self.clock = clock;
     }
 
     /// `start()`: time counts from `now_ms`, the frame count restarts and old outputs go.
@@ -218,6 +226,7 @@ impl Engine {
         let delta = if raw > MAX_FRAME_DELTA { MAX_FRAME_DELTA } else { raw };
         self.last_frame_ms = now_ms;
         self.frame_count += 1.0;
+        self.clock.frame(now_ms);
         let total = (now_ms - self.start_ms) / 1000.0;
         for k in 0..self.order.len() {
             self.run_node(self.order[k], delta, total);
@@ -233,6 +242,7 @@ impl Engine {
         let Slot { node, controls, edges, id, .. } = &mut self.slots[i];
         let mut ctx = Ctx::new(&inputs, controls, edges)
             .with_random(self.random.as_mut())
+            .with_clock(self.clock.as_mut())
             .with_node_id(id)
             .with_errors(&self.events);
         ctx.delta_time = delta;
