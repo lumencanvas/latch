@@ -362,6 +362,31 @@ const SEQUENCES: Record<string, Step[][]> = {
     timed(4, 0.1, { steps: 2, pulses: Infinity }, (f) => ({ inputs: { step: f } })),
     timed(6, 0.1, { steps: 100, pulses: -2, rotation: -0 }, (f) => ({ inputs: { step: f * 7 } })),
   ],
+  // dt 1/16 s: a 125 ms Delay or Interval is exactly two frames, so `>=` boundaries land.
+  debounce: [
+    // Settles on the boundary; a change back to the settled value while one is pending restarts
+    // the wait for it; an equal new array, NaN again, and the same keys in another order are no
+    // change.
+    timed(24, 0.0625, { delay: 125 }, (f) => ({
+      inputs: { value: [1, 1, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, [1, 2], [1, 2], [1, 2], 4, NaN, NaN, NaN, NaN, { a: 1, b: 2 }, { b: 2, a: 1 }, { b: 2, a: 1 }, { b: 2, a: 1 }][f] },
+    })),
+    // A wired Delay: '62.5' parsed, text falls back to 300 (not the control), below 0 is 0.
+    timed(12, 0.0625, { delay: 125 }, (f) => ({
+      inputs: { value: [1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5][f], delay: [undefined, undefined, '62.5', '62.5', '62.5', 'x', 'x', 'x', 'x', -5, -5, -5][f] },
+    })),
+  ],
+  throttle: [
+    // Leading edge; a falling edge through at once; the trailing edge passing the last pending
+    // value on the boundary; a falling value while one is pending waits; -0 is 0; null and
+    // false are low; an equal new array is no change.
+    timed(18, 0.0625, { interval: 250 }, (f) => ({
+      inputs: { value: [1, 0, 1, 2, 2, 2, 3, 0, 0, -0, null, false, false, false, [5], [5], 6, 6][f] },
+    })),
+    // A wired Interval: text falls back to 100, below 0 is 0 (every change passes).
+    timed(10, 0.0625, { interval: 250 }, (f) => ({
+      inputs: { value: [1, 2, 3, 3, 4, 5, 6, 7, 8, 9][f], interval: ['x', 'x', 'x', 'x', -1, -1, -1, 125, 125, 125][f] },
+    })),
+  ],
   'tap-tempo': [
     [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4].flatMap((t, i) => [
       { inputs: { tap: 1 }, controls: {}, dt: 0.05, t: 1 + t, frame: 2 * i },

@@ -466,9 +466,9 @@ estimates, not a schedule.
   - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
     grows with N2.
 
-**N2 so far (2026-12-10):** 126 of the 155.
-- **Ported:** math (all 30), logic (all 23), string (all 12) and data (31 of 42: arrays but sort,
-  objects, conversions, JSON, router, to-array, and batch/join/split), code's four plain nodes (counter, template,
+**N2 so far (2026-12-10):** 128 of the 155.
+- **Ported:** math (all 30), logic (all 23), string (all 12) and data (33 of 42: arrays but sort,
+  objects, conversions, JSON, router, to-array, batch/join/split, debounce and throttle), code's four plain nodes (counter, template,
   toggle, value-delay), the control-only inputs (constant, slider, knob, textbox, trigger,
   xy-pad, keyboard), and timing's clocks and sequencers (start, interval, delay, timer,
   metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat; the
@@ -500,23 +500,23 @@ estimates, not a schedule.
   bad texts: which failure, position, line and column, context). V8's own `parseInt` differs by
   CPU above 2^53: arm64 builds fuse a multiply-add that x86-64 builds don't, so the native side
   follows its CPU, and both pass.
-- **Replay:** 39,226 frames over the 126 nodes, 39,217 bit-exact and 9 within tolerance (`power`
+- **Replay:** 39,668 frames over the 128 nodes, 39,659 bit-exact and 9 within tolerance (`power`
   and `trig` by one ulp, `random`'s seeded hash); none differ. Eight flows match, outputs and
   error badges.
 - **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; two
   references to one object aren't `===` natively; inherited properties read as undefined.
-- **Data left (11):** `array-sort` and
+- **Data left (9):** `array-sort` and
   `format-number` use `Intl.Collator` and `Intl.NumberFormat`, which need an ICU decision (ICU4X
   is the likely answer); `csv`, `xml`, `yaml` and `html-select` need parsers matching
-  `services/data/formats`; `debounce` and `throttle` read the clock; `store`, `scene-morph` and
+  `services/data/formats`; `store`, `scene-morph` and
   `texture-to-data` need services or textures.
 - **Stateful scenarios:** the grid's `SEQUENCES` table drives nodes like batch through
   explicit multi-frame stories. A deliberately broken port is run against each story to check
   it catches what it is for (JavaScript's `||` skipping a trigger's edge, a float time boundary,
   `Number.isFinite` not coercing, a raw control kept as state, inherited names in a template).
-- **Left of the census (29):** timing's schedule (needs local time zones); the music-theory timing nodes the census put
+- **Left of the census (27):** timing's schedule (needs local time zones); the music-theory timing nodes the census put
   elsewhere; browser-backed inputs (key input, pointer, gamepad,
-  location, device motion); data's 11; and the census's mis-bucketed service nodes (llm, mqtt,
+  location, device motion); data's 9; and the census's mis-bucketed service nodes (llm, mqtt,
   websocket, ffmpeg-convert, gpu-particles), which aren't pure at all.
 - **Next:** N1's event-clock and async nodes, overrides and special outputs. No gallery snippet runs fully
   native yet. The nearest need `monitor`, `main-output`, `oscilloscope` or `trigger`, which are

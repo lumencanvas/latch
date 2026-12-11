@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-10 (night): subflows run natively; error badges are compared (126 nodes)
+## 2026-12-10 (night): subflows run natively; error badges are compared (128 nodes)
 
 On `rust-rework` (draft PR #33). Nothing touches bellows or bellowsjs; he's doing bellows' C parity.
 
@@ -37,7 +37,13 @@ On `rust-rework` (draft PR #33). Nothing touches bellows or bellowsjs; he's doin
 
   25 deliberate breaks, all caught after two rounds. The first round missed every budget
   off-by-one, because no flow sat on the boundary.
-- **Numbers:** 39,226 grid frames over 126 nodes, 39,217 bit-exact, 9 within ulps. Eight flows
+- **Debounce and throttle:** both read `ctx.totalTime`, not the clock as the plan said, so they
+  were ready once stories could set time per frame. Stories put the 125 ms boundaries exactly on
+  frames (dt 1/16 s). 15 breaks: 11 caught. Of the other four, three can't be told apart from
+  the original (a negative delay or interval acts as 0; a throttle's pending value is always its
+  last input). The fourth, plain `!=` in place of `sameValue`, was caught once the story held a
+  repeated NaN.
+- **Numbers:** 39,668 grid frames over 128 nodes, 39,659 bit-exact, 9 within ulps. Eight flows
   match, outputs and badges.
 - **Still open in N1:** event-clock and async nodes, overrides and special outputs, migrations.
   Also open: the ICU decision (array-sort, format-number) and schedule's time zones.
