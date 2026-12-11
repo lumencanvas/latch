@@ -677,7 +677,7 @@ mod tests {
         use serde_json::json;
         let mut e = engine(
             json!([
-                {"id": "a", "type": "constant", "controls": {"value": 1}},
+                {"id": "a", "type": "constant", "controls": {"value": 1, "": 9}},
                 {"id": "b", "type": "constant", "controls": {"value": 2}},
                 {"id": "t", "type": "constant", "controls": {"value": true}},
                 {"id": "c", "type": "counter", "controls": {}},
@@ -694,7 +694,8 @@ mod tests {
         e.frame(16.0);
         e.frame(32.0);
         assert_eq!(out(&e, "c", "in:increment"), Some(&Value::array(vec![Value::Num(1.0), Value::Num(2.0)])));
-        assert_eq!(out(&e, "c", "in:set"), None, "a wire with no port carries nothing");
+        assert_eq!(out(&e, "c", "in:set"), None, "a wire with no port carries nothing, even from a `\"\"` output");
+        assert_eq!(e.run_order(), ["a", "b", "t", "c", "d"]);
         assert_eq!(out(&e, "d", "in:input"), Some(&Value::from("true")), "a boolean into a string port");
         assert_eq!(out(&e, "a", "frame"), Some(&Value::Num(2.0)));
     }
@@ -708,12 +709,14 @@ mod tests {
                 {"id": "b", "type": "constant", "controls": {"error": "", "_error": "second"}},
                 {"id": "c", "type": "constant", "controls": {"error": "first", "_error": "second"}},
                 {"id": "d", "type": "constant", "controls": {"throw": "thrown"}},
+                {"id": "u", "type": "constant", "controls": {"_error": ""}},
             ]),
             json!([]),
         )
         .unwrap();
         e.frame(16.0);
         assert_eq!(e.last_error("a"), None);
+        assert_eq!(e.last_error("u"), None);
         assert_eq!(e.last_error("b"), Some("second"));
         assert_eq!(e.last_error("c"), Some("first"));
         assert_eq!(e.last_error("d"), Some("thrown"));
@@ -734,6 +737,43 @@ mod tests {
         let mut newer = engine(at(def.data_version + 1), json!([])).unwrap();
         newer.frame(16.0);
         assert_eq!(out(&newer, "s", "_savedVersion"), Some(&Value::Num(f64::from(def.data_version + 1))));
+    }
+
+    #[test]
+    fn an_edit_drops_removed_nodes_errors_and_reports_new_loops() {
+        use serde_json::json;
+        let flow = |nodes: serde_json::Value, edges: serde_json::Value| {
+            Flow::from_doc(&json!({"format": "latch-flow", "formatVersion": 2,
+                "flow": {"id": "f", "name": "f", "nodes": nodes, "edges": edges}}))
+            .unwrap()
+        };
+        let mut e = engine(
+            json!([{"id": "t", "type": "constant", "controls": {"throw": "x"}}, {"id": "k", "type": "constant", "controls": {}}]),
+            json!([]),
+        )
+        .unwrap();
+        e.frame(16.0);
+        let current = |e: &Engine| {
+            e.error_events().current().map(|(id, e)| (id.to_owned(), e.message.clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(current(&e), [("t".to_owned(), "x".to_owned())]);
+        // t goes (its error with it, no event); k and a new p wire into a loop.
+        let before = e.error_events().since(0).count();
+        e.update_graph(
+            &flow(
+                json!([{"id": "k", "type": "add", "controls": {}}, {"id": "p", "type": "add", "controls": {}}]),
+                json!([{"id": "e0", "from": "k:result", "to": "p:a"}, {"id": "e1", "from": "p:result", "to": "k:a"}]),
+            ),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(current(&e), [("k".to_owned(), ON_A_LOOP.to_owned()), ("p".to_owned(), ON_A_LOOP.to_owned())]);
+        assert_eq!(e.error_events().since(0).count(), before + 2, "two loop events, none for t");
+        // Out of the loop: running nodes report nothing new until they run.
+        e.update_graph(&flow(json!([{"id": "k", "type": "add", "controls": {}}]), json!([])), &[]).unwrap();
+        assert_eq!(current(&e), [("k".to_owned(), ON_A_LOOP.to_owned())], "its badge stays until it runs");
+        e.frame(32.0);
+        assert_eq!(current(&e), []);
     }
 
     #[test]
