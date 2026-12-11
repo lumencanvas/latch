@@ -4,8 +4,15 @@
 use latch_value::Value;
 use std::path::PathBuf;
 
-/// The vectors directory: `$LATCH_VECTORS`, else `native/vectors`. `None` (the replay is skipped)
-/// when it doesn't exist, unless `LATCH_VECTORS_REQUIRED` is set, as CI does.
+/// Whether missing vectors may skip the replay: only when `LATCH_VECTORS_SKIP` is set. A replay
+/// that passes by finding nothing to compare is the worst kind of green (cargo-mutants copies the
+/// tree without the gitignored vectors, and every mutant then "passed").
+pub fn skip_allowed() -> bool {
+    std::env::var_os("LATCH_VECTORS_SKIP").is_some()
+}
+
+/// The vectors directory: `$LATCH_VECTORS`, else `native/vectors`. Missing, it fails the test,
+/// unless [`skip_allowed`].
 pub fn vectors_dir() -> Option<PathBuf> {
     let dir = std::env::var_os("LATCH_VECTORS")
         .map(PathBuf::from)
@@ -13,10 +20,12 @@ pub fn vectors_dir() -> Option<PathBuf> {
     if dir.is_dir() {
         return Some(dir);
     }
-    if std::env::var_os("LATCH_VECTORS_REQUIRED").is_some() {
-        panic!("no vectors at {}: run `LATCH_VECTORS={0} npm run test:unit` first", dir.display());
-    }
-    eprintln!("skipped: no vectors at {} (LATCH_VECTORS=<dir> npm run test:unit writes them)", dir.display());
+    assert!(
+        skip_allowed(),
+        "no vectors at {0}: run `LATCH_VECTORS={0} npm run test:unit` first (or set LATCH_VECTORS_SKIP=1)",
+        dir.display()
+    );
+    eprintln!("skipped: no vectors at {} (LATCH_VECTORS_SKIP is set)", dir.display());
     None
 }
 
@@ -89,10 +98,16 @@ pub fn merge(results: impl Iterator<Item = Cmp>) -> Cmp {
 /// in `sin` spreads through every node after it, so exact comparison stops meaning anything there.
 pub const DRIFT: f64 = 1e-12;
 
+/// Within a relative tolerance. NaN matches NaN, but a zero keeps its sign (`Object.is(-0, 0)` is
+/// false, and `1 / x` tells them apart).
 fn close(a: f64, b: f64, tolerance: f64) -> bool {
-    a.to_bits() == b.to_bits()
-        || (a.is_nan() && b.is_nan())
-        || (a.is_finite() && b.is_finite() && (a - b).abs() <= tolerance * a.abs().max(b.abs()).max(1.0))
+    if a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan()) {
+        return true;
+    }
+    if a == 0.0 && b == 0.0 {
+        return false;
+    }
+    a.is_finite() && b.is_finite() && (a - b).abs() <= tolerance * a.abs().max(b.abs()).max(1.0)
 }
 
 /// Split a string into number literals and the text between them.
@@ -140,13 +155,7 @@ fn tokens(s: &str) -> Vec<(bool, &str)> {
     out
 }
 
-/// Like [`compare`], but numbers (and numbers inside strings) only need to be within [`DRIFT`].
-/// Anything that isn't exact but passes counts as `Ulps(1)`.
-pub fn compare_drifting(expected: &Value, got: &Value) -> Cmp {
-    compare_within(expected, got, DRIFT)
-}
-
-/// [`compare_drifting`] with a given relative tolerance.
+/// Compare within a relative tolerance (a node downstream of an ulp allowance, or with its own).
 pub fn compare_within(expected: &Value, got: &Value, tolerance: f64) -> Cmp {
     let close = |a: f64, b: f64| close(a, b, tolerance);
     match (expected, got) {
@@ -167,10 +176,11 @@ pub fn compare_within(expected: &Value, got: &Value, tolerance: f64) -> Cmp {
             let ok = tx.len() == ty.len()
                 && tx.iter().zip(&ty).all(|((nx, a), (ny, b))| {
                     nx == ny
-                        && if *nx {
-                            close(a.parse().unwrap_or(f64::NAN), b.parse().unwrap_or(f64::NAN))
-                        } else {
-                            a == b
+                        && match (*nx, a.parse::<f64>(), b.parse::<f64>()) {
+                            // Two numbers in the text: within the tolerance. Text that only looks
+                            // numeric (`192.168.0.1`) must match exactly.
+                            (true, Ok(x), Ok(y)) => close(x, y),
+                            _ => a == b,
                         }
                 });
             if ok { Cmp::Ulps(1) } else { Cmp::Diff }

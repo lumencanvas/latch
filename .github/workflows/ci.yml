@@ -113,8 +113,6 @@ jobs:
 
       - name: Replay vectors
         working-directory: native
-        env:
-          LATCH_VECTORS_REQUIRED: '1'
         run: cargo test --locked -- --nocapture
 
   build-web:

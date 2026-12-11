@@ -29,7 +29,7 @@ impl NodeError {
 }
 
 /// One node's executor and state.
-pub trait Node {
+pub trait Node: Send {
     /// One frame (or one event): the TypeScript executor's body.
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError>;
     /// `defineNodeState`'s dispose: runs on Stop and on delete.
@@ -44,14 +44,14 @@ pub struct EdgeState {
 
 /// Where an executor's `Math.random()` comes from: the engine's generator when running, a
 /// vector's recorded draws when replaying.
-pub trait RandomSource {
+pub trait RandomSource: Send {
     /// A number in [0, 1).
     fn next_f64(&mut self) -> f64;
 }
 
 /// Where an executor's clock readings come from: the engine's clock when running, a vector's
 /// recorded readings when replaying.
-pub trait Clock {
+pub trait Clock: Send {
     /// The engine is about to run the frame at `now_ms` (its `performance.now()` reading).
     fn frame(&mut self, _now_ms: f64) {}
     /// `Date.now()`: whole milliseconds since 1970.

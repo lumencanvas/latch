@@ -200,6 +200,10 @@
    ]
   },
   {
+   "frame": 72,
+   "restart": true
+  },
+  {
    "frame": 75,
    "clear": [
     "a",

@@ -10,7 +10,7 @@ use crate::{Clock, Ctx, EdgeState, Node, Outputs, RandomSource, Rng, SystemClock
 use latch_defs::NodeDef;
 use latch_value::number::{js_trim, number_to_string};
 use latch_value::{Map, Value};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 /// Largest delta (seconds) one frame may report (`MAX_FRAME_DELTA`): a stall doesn't jump time-
 /// based nodes forward by seconds.
@@ -42,6 +42,10 @@ struct Wire {
 
 pub struct Engine {
     slots: Vec<Slot>,
+    /// Node id → its slot.
+    index: HashMap<String, usize>,
+    /// Whether each slot is in the run order (false: on a wiring loop, or after one).
+    runs: Vec<bool>,
     /// Indices into `slots`, in run order. Nodes on a wiring loop, and after one, are left out.
     order: Vec<usize>,
     /// For each node, the wires into it, in the flow's edge order (the last wire wins).
@@ -155,8 +159,7 @@ impl Engine {
                 edges: EdgeState::default(),
             });
         }
-        let ids: std::collections::HashMap<&str, usize> =
-            expanded.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
+        let ids: HashMap<&str, usize> = expanded.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
 
         let mut wires_into: Vec<Vec<Wire>> = (0..slots.len()).map(|_| Vec::new()).collect();
         // Kahn's algorithm, as graphIndex.ts runs it: in-degrees, then a queue seeded in node order.
@@ -217,10 +220,14 @@ impl Engine {
             .filter_map(|(owner, list)| Some((*ids.get(owner)?, list.clone())))
             .collect::<Vec<_>>();
         let count = slots.len();
+        let mut runs = vec![false; slots.len()];
+        order.iter().for_each(|&i| runs[i] = true);
         let mut engine = Engine {
             slots,
             order,
             wires_into,
+            runs,
+            index: ids.iter().map(|(k, &v)| ((*k).to_owned(), v)).collect(),
             outputs: vec![None; count],
             errors: vec![None; count],
             make,
@@ -235,7 +242,7 @@ impl Engine {
         };
         // A node on a wiring loop, or after one, never runs: say so as its error.
         for i in 0..engine.slots.len() {
-            if !engine.order.contains(&i) {
+            if !engine.runs[i] {
                 engine.report_error(i, Some(ON_A_LOOP));
                 engine.errors[i] = Some(ON_A_LOOP.into());
             }
@@ -274,7 +281,9 @@ impl Engine {
         self.instances.iter_mut().for_each(|s| s.outputs = None);
     }
 
-    /// `stop()`: every node's state is disposed (fresh instances for the next run).
+    /// `stop()`: every node's state is disposed (fresh instances for the next run). Error badges
+    /// stay: the runtime store's `stop()` keeps its node metrics, so a badge lasts until the node
+    /// next runs (and a node on a loop, which never runs, keeps its badge).
     pub fn stop(&mut self) {
         for slot in &mut self.slots {
             if let Some(n) = slot.node.as_mut() {
@@ -284,11 +293,7 @@ impl Engine {
             slot.edges = EdgeState::default();
         }
         self.outputs.iter_mut().for_each(|o| *o = None);
-        self.errors.iter_mut().for_each(|e| *e = None);
-        for s in &mut self.instances {
-            s.outputs = None;
-            s.error = None;
-        }
+        self.instances.iter_mut().for_each(|s| s.outputs = None);
         self.frame_count = 0.0;
         self.events.dispose_all();
     }
@@ -428,7 +433,7 @@ impl Engine {
     }
 
     fn slot(&self, id: &str) -> Option<usize> {
-        self.slots.iter().position(|s| s.id == id)
+        self.index.get(id).copied()
     }
 
     /// `setOverride`: a control of a node takes `value` until cleared, without touching its saved
@@ -485,7 +490,7 @@ impl Engine {
 
     /// Nodes that never run: on a wiring loop, or after one.
     pub fn on_a_loop(&self) -> Vec<&str> {
-        self.slots.iter().enumerate().filter(|(i, _)| !self.order.contains(i)).map(|(_, s)| s.id.as_str()).collect()
+        self.slots.iter().zip(&self.runs).filter(|(_, r)| !**r).map(|(s, _)| s.id.as_str()).collect()
     }
 
     /// Node types in the flow with no native executor, in first-use order.
@@ -502,6 +507,19 @@ impl Engine {
     /// Every node id with its type, in flow order.
     pub fn nodes(&self) -> impl Iterator<Item = (&str, &str)> {
         self.slots.iter().map(|s| (s.id.as_str(), s.ty.as_str()))
+    }
+
+    /// Every wire as (source node, target node), subflows expanded; and each visible subflow
+    /// instance as fed by its Subflow Output nodes, since it shows their values.
+    pub fn wires(&self) -> impl Iterator<Item = (&str, &str)> {
+        let wires = self.wires_into.iter().enumerate().flat_map(move |(t, ws)| {
+            ws.iter().map(move |w| (self.slots[w.source].id.as_str(), self.slots[t].id.as_str()))
+        });
+        let instances = self
+            .instances
+            .iter()
+            .flat_map(move |s| s.ports.iter().map(move |&(_, n)| (self.slots[n].id.as_str(), s.id.as_str())));
+        wires.chain(instances)
     }
 
     pub fn frame_count(&self) -> f64 {
@@ -532,5 +550,12 @@ mod tests {
         let c = assemble_controls(Some(def), &saved);
         assert_eq!(c.get("frequency"), Some(&Value::Num(1.0)), "a blank number keeps the default");
         assert_eq!(c.get("waveform"), Some(&Value::from("")), "a blank select is a value");
+    }
+
+    #[test]
+    fn an_engine_can_move_to_another_thread() {
+        // A server or a worker runs flows off the main thread: keep every node `Send`.
+        fn send<T: Send>() {}
+        send::<Engine>();
     }
 }

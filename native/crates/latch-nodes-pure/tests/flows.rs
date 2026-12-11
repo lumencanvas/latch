@@ -5,16 +5,16 @@
 
 mod common;
 
-use common::{Cmp, DRIFT, RecordedDraws, compare, compare_drifting, compare_within, merge, vectors_dir};
+use common::{Cmp, DRIFT, RecordedDraws, compare, compare_within, merge, vectors_dir};
 use latch_core::RandomSource;
 use latch_core::engine::Engine;
 use latch_core::flow::Flow;
 use latch_nodes_pure::{create, find, tolerance};
 use latch_value::tagged::decode_map;
 use serde_json::Value as J;
-use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fs;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 #[test]
 fn replay_flows() {
@@ -36,47 +36,46 @@ fn replay_flows() {
         let name = rec["name"].as_str().unwrap_or("?");
         let (flow, subflows) = Flow::from_file(&rec["doc"]).unwrap_or_else(|e| panic!("{name}: {e}"));
         let mut engine = Engine::with_subflows(&flow, &subflows, create).unwrap_or_else(|e| panic!("{name}: {e}"));
-        // Every node that runs, the subflows' included.
-        let all_nodes: Vec<&latch_core::flow::FlowNode> =
-            flow.nodes.iter().chain(subflows.iter().flat_map(|s| &s.nodes)).collect();
         let missing = engine.missing_executors();
         assert!(missing.is_empty(), "{name} uses types with no native executor: {missing:?}");
-        let ulps_of = |id: &str| {
-            let ty = flow.nodes.iter().find(|n| n.id == id).map(|n| n.ty.as_str()).unwrap_or("");
-            find(ty).map_or(0, |p| p.ulps)
+        let types: HashMap<String, String> = engine.nodes().map(|(i, t)| (i.to_owned(), t.to_owned())).collect();
+        let ulps_of = |id: &str| types.get(id).and_then(|t| find(t)).map_or(0, |p| p.ulps);
+        // A node with an ulp allowance (or a tolerance) loosens the comparison only for itself and
+        // what its outputs reach: a last-bit difference in `sin` spreads downstream, nowhere else.
+        let seed = |ty: &str| match (tolerance(ty), find(ty).is_some_and(|p| p.ulps > 0)) {
+            (Some(t), _) => Some(t.max(DRIFT)),
+            (None, true) => Some(DRIFT),
+            _ => None,
         };
-        // Downstream of a node with an ulp allowance, compare within common::DRIFT, or the largest
-        // node tolerance in the flow.
-        let drifting = all_nodes.iter().any(|n| find(&n.ty).is_some_and(|p| p.ulps > 0));
-        let widest = all_nodes
-            .iter()
-            .filter_map(|n| tolerance(&n.ty))
-            .fold(None, |a: Option<f64>, t| Some(a.map_or(t, |a| a.max(t))));
-        let cmp = |e: &latch_value::Value, g: &latch_value::Value, id: &str| match widest {
-            Some(t) => compare_within(e, g, t.max(DRIFT)),
-            None if drifting => compare_drifting(e, g),
+        let loose = downstream_tolerance(&engine, seed);
+        let cmp = |e: &latch_value::Value, g: &latch_value::Value, id: &str| match loose.get(id) {
+            Some(&t) => compare_within(e, g, t),
             None => compare(e, g, ulps_of(id)),
         };
         let (mut values, mut exact, mut within, mut differ) = (0usize, 0usize, 0usize, 0usize);
         let (mut badges, mut badges_differ) = (0usize, 0usize);
         let frames = rec["frames"].as_array().unwrap();
         // The browser run's random numbers, frame by frame, in the order its nodes drew them.
-        let draws = Rc::new(RefCell::new(RecordedDraws::default()));
-        engine.set_random(Box::new(SharedDraws(Rc::clone(&draws))));
+        let draws = Arc::new(Mutex::new(RecordedDraws::default()));
+        engine.set_random(Box::new(SharedDraws(Arc::clone(&draws))));
         for (fi, frame) in frames.iter().enumerate() {
-            *draws.borrow_mut() = RecordedDraws::new(&frame["random"]);
-            // Overrides the browser run set or cleared before this frame.
+            *draws.lock().unwrap() = RecordedDraws::new(&frame["random"]);
+            // Overrides the browser run set or cleared, and Stop/Play, before this frame.
             for op in frame["overrides"].as_array().map(Vec::as_slice).unwrap_or_default() {
                 let s = |k: usize| op[k].as_str().unwrap_or_default();
                 match s(0) {
                     "set" => engine.set_override(s(1), s(2), latch_value::tagged::decode(&op[3]).unwrap()),
                     "clear" => engine.clear_override(s(1), op.get(2).and_then(J::as_str)),
                     "clearAll" => engine.clear_all_overrides(),
-                    other => panic!("{name}: unknown override step {other}"),
+                    "restart" => {
+                        engine.stop();
+                        engine.start(frame["now"].as_f64().unwrap());
+                    }
+                    other => panic!("{name}: unknown script step {other}"),
                 }
             }
             engine.frame(frame["now"].as_f64().unwrap());
-            if let Some(m) = draws.borrow().mismatch() {
+            if let Some(m) = draws.lock().unwrap().mismatch() {
                 failures.push(format!("{name} frame {fi}: {m}"));
             }
             // Each recorded node's error badge: the one recorded, or none.
@@ -128,9 +127,9 @@ fn replay_flows() {
             }
         }
         println!(
-            "flow {name:<20} {} frames, {values} node outputs: {exact} exact, {within} within {}, {differ} differ; {badges} error badges, {badges_differ} differ; on a loop: {:?}",
+            "flow {name:<20} {} frames, {values} node outputs: {exact} exact, {within} within tolerance ({} nodes downstream of one), {differ} differ; {badges} error badges, {badges_differ} differ; on a loop: {:?}",
             frames.len(),
-            if drifting { "1e-12 (drift)" } else { "ulps" },
+            loose.len(),
             engine.on_a_loop()
         );
     }
@@ -143,11 +142,32 @@ fn replay_flows() {
     }
 }
 
+/// Each node's tolerance: the largest of the seeds upstream of it (itself included), following
+/// wires; nodes with no seed upstream are absent (compared exactly).
+fn downstream_tolerance(engine: &Engine, seed: impl Fn(&str) -> Option<f64>) -> HashMap<String, f64> {
+    let mut next: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (s, t) in engine.wires() {
+        next.entry(s).or_default().push(t);
+    }
+    let mut out: HashMap<String, f64> = HashMap::new();
+    let mut queue: Vec<(&str, f64)> = engine.nodes().filter_map(|(id, ty)| Some((id, seed(ty)?))).collect();
+    while let Some((id, t)) = queue.pop() {
+        if out.get(id).is_some_and(|&have| have >= t) {
+            continue;
+        }
+        out.insert(id.to_owned(), t);
+        for &n in next.get(id).map(Vec::as_slice).unwrap_or_default() {
+            queue.push((n, t));
+        }
+    }
+    out
+}
+
 /// The engine owns its random source; this lets the test reload it every frame.
-struct SharedDraws(Rc<RefCell<RecordedDraws>>);
+struct SharedDraws(Arc<Mutex<RecordedDraws>>);
 
 impl RandomSource for SharedDraws {
     fn next_f64(&mut self) -> f64 {
-        self.0.borrow_mut().next_f64()
+        self.0.lock().unwrap().next_f64()
     }
 }

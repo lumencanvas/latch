@@ -64,7 +64,7 @@ fn comparison_and_json() {
     let Some(dir) = vectors_dir() else { return };
     let path = dir.join("_semantics/compare.json");
     let Ok(text) = fs::read_to_string(&path) else {
-        assert!(std::env::var_os("LATCH_VECTORS_REQUIRED").is_none(), "{} missing", path.display());
+        assert!(common::skip_allowed(), "{} missing", path.display());
         return;
     };
     let doc: J = serde_json::from_str(&text).unwrap();
@@ -113,7 +113,7 @@ fn regular_expressions() {
     let Some(dir) = vectors_dir() else { return };
     let path = dir.join("_semantics/regexp.json");
     let Ok(text) = fs::read_to_string(&path) else {
-        assert!(std::env::var_os("LATCH_VECTORS_REQUIRED").is_none(), "{} missing", path.display());
+        assert!(common::skip_allowed(), "{} missing", path.display());
         return;
     };
     let doc: J = serde_json::from_str(&text).unwrap();
@@ -177,7 +177,7 @@ fn parse_int_table() {
     let Some(dir) = vectors_dir() else { return };
     let path = dir.join("_semantics/parseint.json");
     let Ok(text) = fs::read_to_string(&path) else {
-        assert!(std::env::var_os("LATCH_VECTORS_REQUIRED").is_none(), "{} missing", path.display());
+        assert!(common::skip_allowed(), "{} missing", path.display());
         return;
     };
     let doc: J = serde_json::from_str(&text).unwrap();
@@ -212,7 +212,7 @@ fn json_parse_errors() {
     let Some(dir) = vectors_dir() else { return };
     let path = dir.join("_semantics/json-errors.json");
     let Ok(text) = fs::read_to_string(&path) else {
-        assert!(std::env::var_os("LATCH_VECTORS_REQUIRED").is_none(), "{} missing", path.display());
+        assert!(common::skip_allowed(), "{} missing", path.display());
         return;
     };
     let doc: J = serde_json::from_str(&text).unwrap();

@@ -14,7 +14,8 @@
  *
  * A file's top-level `testScript` sets and clears runtime overrides (`engine/overrides.ts`, as a
  * MIDI binding or a scene morph would) before given frames; each frame's record lists what was
- * applied, so the native replay applies the same. `{ "$undef": true }` stands for undefined.
+ * applied, so the native replay applies the same. `{ "$undef": true }` stands for undefined. A
+ * `restart` step stops the engine and starts it again (Stop then Play) before its frame.
  */
 import { describe, it, vi } from 'vitest'
 import fs from 'node:fs'
@@ -49,11 +50,12 @@ const STEPS = [16, 16, 17, 33, 16, 300, 0, 16, 8, 50]
 /** Up to this many expanded nodes, every one is recorded. */
 const EXPANDED_IN_FULL = 1000
 
-/** Before frame `frame`: set an override, clear one or a node's, or clear them all. */
+/** Before frame `frame`: set an override, clear one or a node's, clear them all, or Stop and Play. */
 type ScriptStep =
   | { frame: number; set: [string, string, unknown] }
   | { frame: number; clear: [string] | [string, string] }
   | { frame: number; clearAll: true }
+  | { frame: number; restart: true }
 
 /** A single document, or several in one file with the one to run named. */
 type FlowFile = (LatchFlowDoc | { activeFlowId?: string; exportedFlows: LatchFlowDoc[] }) & { testScript?: ScriptStep[] }
@@ -61,7 +63,7 @@ type FlowFile = (LatchFlowDoc | { activeFlowId?: string; exportedFlows: LatchFlo
 const UNDEF = (v: unknown) => (v && typeof v === 'object' && (v as { $undef?: unknown }).$undef === true ? undefined : v)
 
 /** Apply a frame's script steps; returns them as the record lists them. */
-function applyScript(script: ScriptStep[] | undefined, frame: number): unknown[] {
+function applyScript(script: ScriptStep[] | undefined, frame: number, restart: () => void): unknown[] {
   const applied: unknown[] = []
   for (const step of script ?? []) {
     if (step.frame !== frame) continue
@@ -72,6 +74,9 @@ function applyScript(script: ScriptStep[] | undefined, frame: number): unknown[]
     } else if ('clear' in step) {
       clearOverride(step.clear[0], step.clear[1])
       applied.push(['clear', ...step.clear])
+    } else if ('restart' in step) {
+      restart()
+      applied.push(['restart'])
     } else {
       clearAllOverrides()
       applied.push(['clearAll'])
@@ -130,6 +135,9 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       draws.push(d)
       return d
     })
+    // A restart step calls start(), which would schedule the requestAnimationFrame loop.
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    vi.stubGlobal('cancelAnimationFrame', () => {})
     const engine = new ExecutionEngine()
     engine.setSubflowResolver(resolve)
     const runtime = useRuntimeStore()
@@ -141,7 +149,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       for (let f = 0; f < frameCount; f++) {
         clock += STEPS[f % STEPS.length]
         draws = []
-        const overrides = applyScript(doc.testScript, f)
+        const overrides = applyScript(doc.testScript, f, () => {
+          engine.stop()
+          engine.start() // its frame loop is stubbed out: the test drives the frames
+        })
         await engine.executeFrame()
         const outputs: Record<string, unknown> = {}
         const errors: Record<string, string> = {}
@@ -167,6 +178,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       clearAllOverrides()
       spy.mockRestore()
       randomSpy.mockRestore()
+      vi.unstubAllGlobals()
     }
   }, 120_000) // the node-budget flow runs ~5,000 nodes a frame
 })

@@ -1,7 +1,6 @@
 //! A flow from a `.latch` v2 document (`services/fileFormat.ts`, `services/flowDoc.ts`
 //! `docToFlowState`): its nodes with their saved controls, and its wires. Layout is ignored.
 
-use latch_value::tagged::decode_map;
 use latch_value::{Map, Value};
 use serde_json::Value as J;
 use std::collections::HashSet;
@@ -83,8 +82,9 @@ impl Flow {
         if doc["format"] != "latch-flow" {
             return Err("not a latch-flow document".into());
         }
-        let fv = doc["formatVersion"].as_u64().ok_or("missing numeric formatVersion")?;
-        if fv > FORMAT_VERSION {
+        // Any number, as `validateFlowDoc` takes it (`2.0` is 2).
+        let fv = doc["formatVersion"].as_f64().ok_or("missing numeric formatVersion")?;
+        if fv > FORMAT_VERSION as f64 {
             return Err(format!("formatVersion {fv} is newer than supported ({FORMAT_VERSION})"));
         }
         let flow = &doc["flow"];
@@ -106,7 +106,12 @@ impl Flow {
             if !n["controls"].is_object() {
                 return Err(format!("node {id} controls is not a plain object"));
             }
-            let mut controls = decode_map(&n["controls"])?;
+            // Plain JSON, as JSON.parse reads a saved file (its key order too), not the test
+            // vectors' tagged encoding: a saved `{"$num": "5"}` is an object.
+            let mut controls = match latch_value::json::parse(&n["controls"].to_string())? {
+                latch_value::Value::Object(m) => m,
+                _ => return Err(format!("node {id} controls is not a plain object")),
+            };
             controls.retain(|k, _| !RESERVED.contains(&k.as_str()));
             let version = saved_version(&n["version"]);
             let label = doc["layout"]["nodes"][id]["label"].as_str().map(str::to_owned);
@@ -191,6 +196,17 @@ mod tests {
 
     fn doc(nodes: J, edges: J) -> J {
         json!({"format": "latch-flow", "formatVersion": 2, "flow": {"id": "f", "name": "n", "nodes": nodes, "edges": edges}})
+    }
+
+    #[test]
+    fn saved_controls_are_plain_json() {
+        // The vectors' tagged encoding means nothing in a saved file; key order is JSON.parse's.
+        let mut d = doc(json!([{"id": "a", "type": "t", "controls": {"x": {"$num": "5"}, "b": 1, "2": 2}}]), json!([]));
+        d["formatVersion"] = json!(2.0);
+        let f = Flow::from_doc(&d).unwrap();
+        let c = &f.nodes[0].controls;
+        assert_eq!(c.keys().collect::<Vec<_>>(), ["2", "x", "b"]);
+        assert!(matches!(&c["x"], latch_value::Value::Object(m) if m.contains_key("$num")));
     }
 
     #[test]

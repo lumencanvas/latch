@@ -199,7 +199,7 @@
           "i1": {
             "x": 0,
             "y": 0,
-            "label": "Scale \u00d75"
+            "label": "Scale ×5"
           }
         }
       }
@@ -605,6 +605,12 @@
       "layout": {
         "nodes": {}
       }
+    }
+  ],
+  "testScript": [
+    {
+      "frame": 60,
+      "restart": true
     }
   ]
 }
