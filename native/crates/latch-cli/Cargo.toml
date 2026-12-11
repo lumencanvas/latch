@@ -16,4 +16,10 @@ latch-core.workspace = true
 latch-value.workspace = true
 latch-defs.workspace = true
 latch-nodes = { path = "../latch-nodes" }
+latch-net = { path = "../latch-net", features = ["live"] }
 serde_json.workspace = true
+
+[dev-dependencies]
+# An MQTT broker in the test process, and a client to talk to the binary through it.
+rumqttd = { version = "0.20", default-features = false, features = ["websocket"] }
+rumqttc = { version = "0.25", default-features = false, features = ["websocket"] }

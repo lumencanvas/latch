@@ -411,7 +411,7 @@ estimates, not a schedule.
 |---|---|---|
 | N0 ✅ | The recorder (`tests/helpers/vectorRecorder.ts`; record shapes in `vectorFormat.ts`), the generated grid with each node's own scenarios (`node.vectors.ts`), V8 tables for the value layer, flows recorded through the real engine, CI (Unit Tests records, Native Replay replays on Rust 1.95.0) | — |
 | N1 🟡 | Loading v2 documents and multi-flow files; subflow expansion line for line; the run order, input reading and coercion, controls and blank numbers; error badges and events; overrides; live edits (state carried by id, dormant state across a type change, stale outputs); shared state with the lifecycle hooks (begin/end frame, start, gc, Stop); the `latch` CLI (`check`, `run`) | The event clock (his call); migrations, with the first ported node past data version 1; special outputs (`_controlUpdates` and the like), with shader and the others that emit them; button presses and control writes between frames |
-| N3 🟡 | `latch_core::inbox` (`engine/inbox.ts`); `latch_core::net`, the host's connections, which a node pulls from at the start of its frame (messages its listeners kept, publishes that settled), with the shared dial throttle; `latch-net` with `mqtt`. Network stories (`net` in `node.vectors.ts`) run on a scripted fake (`tests/helpers/fakeNet.ts`) that logs both sides; the replay plays what happened before each frame and checks the node's calls | A live MQTT client for `latch run` (`rumqttc`) and a connections file (a flow doesn't carry its connections); HTTP after PR #34; WebSocket, OSC, CLASP; devices; QuickJS |
+| N3 🟡 | `latch_core::inbox` (`engine/inbox.ts`); `latch_core::net`, the host's connections, which a node pulls from at the start of its frame (messages its listeners kept, publishes that settled), with the shared dial throttle; `latch-net` with `mqtt`. Network stories (`net` in `node.vectors.ts`) run on a scripted fake (`tests/helpers/fakeNet.ts`) that logs both sides; the replay plays what happened before each frame and checks the node's calls. A live host (`latch_net::live`, `rumqttc`, TCP and WebSocket): `latch run --connections <file>` with the app's connection configs, tested end to end against an in-process broker | `mqtts`/`wss`; HTTP after PR #34; WebSocket, OSC, CLASP; devices; QuickJS |
 | N2 🟡 | 132 nodes: math, logic and string (all), data (33 of 42), code's counter, template, toggle and value-delay, the control-only inputs, timing's clocks and sequencers, the five subflow nodes, monitor, oscilloscope, send and receive | data's 9: `array-sort` and `format-number` (ICU, his call), `csv`, `xml`, `yaml` and `html-select` (parsers matching `services/data/formats`), `store`, `scene-morph`, `texture-to-data` (services, textures); timing's `schedule` (time zones); browser-backed inputs; the census's mis-bucketed service nodes, which belong to N3 |
 
 **Replay** (2026-12-11, evening): 67,743 frames over the 133 nodes, 67,734 bit-exact and 9
@@ -427,8 +427,8 @@ process it only shows the node waiting for its connection) match the browser ove
 output node with a headless meaning (`main-output`, `audio-output`) or a service node (shader,
 synth, http-request, mqtt, midi-input).
 
-**Next:** a live host for `latch run`: an MQTT client behind `latch_core::net::Net`, connections
-read from a file beside the flow, so mqtt-listener runs against a real broker. Then HTTP, once PR
+**Next:** the browser and the binary on one broker (the app's MQTT over WebSocket, `latch run`
+over TCP or WebSocket), checked by hand in Chrome. Then HTTP, once PR
 #34 is in main and main is merged here: the node asks the host to start a request and polls it
 each frame, as MQTT polls its publishes, so a replay records the frame a response lands on.
 

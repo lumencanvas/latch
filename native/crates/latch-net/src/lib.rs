@@ -9,6 +9,10 @@ use latch_core::registry::{Ported, Registry};
 
 pub mod mqtt;
 
+/// Real connections for a host (the `live` feature).
+#[cfg(feature = "live")]
+pub mod live;
+
 /// This crate's nodes, file by file.
 pub const NODES: &[&[Ported]] = &[mqtt::NODES];
 

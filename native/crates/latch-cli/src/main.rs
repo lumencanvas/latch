@@ -3,6 +3,7 @@
 //! ```text
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
+//!                         [--realtime] [--connections <file>]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -11,16 +12,24 @@
 //! draw from a generator seeded with `--seed` (0 by default), so a run is reproducible. Only
 //! natively ported nodes run; `--allow-missing` runs a flow anyway, with the
 //! other nodes producing nothing (as a node with no executor does in the app).
+//!
+//! `--realtime` runs frames at `--fps` on the wall clock instead (`--frames 0`: until stopped).
+//! `--connections` gives the flow its connections, as the app's connections panel does: a JSON
+//! list of connection configs in the app's shape (`MqttConnectionConfig`: `id`, `protocol`,
+//! `transport`, `host`, `port`, ...). It implies `--realtime`. MQTT only so far.
 
 use latch_core::Rng;
 use latch_core::engine::Engine;
 use latch_core::flow::Flow;
+use latch_net::live;
 use latch_value::{Map, Value, json};
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage:
   latch check <flow.latch>
-  latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]";
+  latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
+                         [--realtime] [--connections <file>]";
 
 struct RunArgs {
     frames: u64,
@@ -28,6 +37,8 @@ struct RunArgs {
     seed: u64,
     only: Option<Vec<String>>,
     allow_missing: bool,
+    realtime: bool,
+    connections: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -61,7 +72,15 @@ fn load(path: &str) -> Result<(Flow, Vec<Flow>), String> {
 }
 
 fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
-    let mut out = RunArgs { frames: 60, fps: 60.0, seed: 0, only: None, allow_missing: false };
+    let mut out = RunArgs {
+        frames: 60,
+        fps: 60.0,
+        seed: 0,
+        only: None,
+        allow_missing: false,
+        realtime: false,
+        connections: None,
+    };
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
         let mut value = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -76,8 +95,16 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
             "--seed" => out.seed = value()?.parse().map_err(|_| "--seed takes a whole number")?,
             "--only" => out.only = Some(value()?.split(',').map(str::to_owned).collect()),
             "--allow-missing" => out.allow_missing = true,
+            "--realtime" => out.realtime = true,
+            "--connections" => {
+                out.connections = Some(value()?.clone());
+                out.realtime = true;
+            }
             other => return Err(format!("unknown option {other}\n{USAGE}")),
         }
+    }
+    if out.frames == 0 && !out.realtime {
+        return Err("--frames 0 (until stopped) needs --realtime".into());
     }
     Ok(out)
 }
@@ -118,6 +145,14 @@ fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
 fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
     let mut engine = Engine::with_subflows(flow, subflows, latch_nodes::registry())?;
     engine.set_random(Box::new(Rng::new(args.seed)));
+    if let Some(path) = &args.connections {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+        let (configs, skipped) = live::read_connections(&text).map_err(|e| format!("{path}: {e}"))?;
+        if !skipped.is_empty() {
+            eprintln!("latch: only MQTT connections run natively so far; skipped {}", skipped.join(", "));
+        }
+        engine.set_net(Box::new(live::LiveNet::new(configs)));
+    }
     let missing = engine.missing_executors();
     if !missing.is_empty() && !args.allow_missing {
         return Err(format!(
@@ -134,8 +169,17 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
         engine.visible().map(str::to_owned).filter(|id| args.only.as_ref().is_none_or(|o| o.contains(id))).collect();
     let mut stdout = std::io::stdout().lock();
     engine.start(0.0);
-    for k in 1..=args.frames {
-        let now_ms = k as f64 * 1000.0 / args.fps;
+    let began = Instant::now();
+    let period = Duration::from_secs_f64(1.0 / args.fps);
+    for k in (1..).take_while(|&k| args.frames == 0 || k <= args.frames) {
+        let now_ms = if args.realtime {
+            if let Some(wait) = (began + period.mul_f64(k as f64)).checked_duration_since(Instant::now()) {
+                std::thread::sleep(wait);
+            }
+            began.elapsed().as_secs_f64() * 1000.0
+        } else {
+            k as f64 * 1000.0 / args.fps
+        };
         engine.frame(now_ms);
         let mut outputs = Map::new();
         let mut errors = Map::new();

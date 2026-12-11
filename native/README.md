@@ -85,6 +85,26 @@ cd native && cargo build --release
 seeded by `--seed` (0 by default), so runs are reproducible. A flow using a node that isn't ported
 is refused unless `--allow-missing`, which runs it with those nodes silent.
 
+### With real connections
+
+A flow file doesn't carry its connections (the app keeps them in its connections panel), so give
+them in a file: a JSON list of connection configs in the app's shape, `MqttConnectionConfig`
+(`services/connections/types.ts`), with the app's defaults for what's left out.
+
+```json
+[{ "id": "broker", "protocol": "mqtt", "transport": "ws", "host": "localhost", "port": 8083, "path": "/mqtt" }]
+```
+
+```bash
+./target/release/latch run my-flow.latch --connections connections.json --frames 0 --only mqtt-in
+```
+
+`--connections` runs frames on the wall clock (`--realtime`; `--frames 0` runs until stopped).
+MQTT works over `mqtt` (TCP) and `ws`; `mqtts`/`wss` don't yet. Payloads are read and written as
+the app's adapter does (text, parsed as JSON when it is JSON; non-strings sent as JSON). The test
+`crates/latch-cli/tests/live_mqtt.rs` runs the binary against a broker in its own process
+(rumqttd) over both transports.
+
 ## Math
 
 Node math comes from `latch_value::math` (the `libm` crate), never `f64::sin` and friends: those

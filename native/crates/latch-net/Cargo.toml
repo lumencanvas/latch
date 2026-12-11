@@ -10,3 +10,9 @@ publish.workspace = true
 [dependencies]
 latch-value.workspace = true
 latch-core.workspace = true
+serde_json = { workspace = true, optional = true }
+rumqttc = { version = "0.25", default-features = false, features = ["websocket"], optional = true }
+
+[features]
+# Real connections for a host (latch-cli): MQTT over TCP and WebSocket. Off for wasm32.
+live = ["dep:rumqttc", "dep:serde_json"]

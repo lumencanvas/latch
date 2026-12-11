@@ -33,9 +33,13 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   `tests/net_stop.rs`, checked by breaking it). `eslint .` ignores `native/target` (rustdoc output).
 - **Local mutants:** set `RUSTDOC=$(rustup which rustdoc)` as well as `RUSTC`, or the baseline's
   doctests fail (Homebrew rustdoc, rustup rlibs).
-- **Next:** a live MQTT host for `latch run` (rumqttc; a connections file in the app's
-  `MqttConnectionConfig` shape; payloads as the adapter reads them: JSON else text), tested
-  against an in-process broker (`rumqttd`). Then the browser and the binary on one broker.
+- **Live MQTT (`latch_net::live`, feature `live`):** `latch run --connections <file>` takes the
+  app's connection configs (`MqttConnectionConfig`, its defaults) and runs in real time
+  (`--frames 0`: until stopped). rumqttc over TCP or WebSocket; one thread per connection files
+  messages, settlements and status for the node to take next frame. `tests/live_mqtt.rs` runs the
+  binary against rumqttd in the test process over both transports (breaking payload parsing
+  fails it; five runs clean).
+- **Next:** the browser and the binary on one broker, by hand in Chrome; then HTTP after PR #34.
 
 ---
 
