@@ -3,6 +3,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { getExecutionEngine } from '@/engine/ExecutionEngine'
 import { builtinExecutors } from '@/engine/executors'
+import { deferredNodeIds } from '@/registry/nodeRegistry'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { audioManager } from '@/services/audio/AudioManager'
 import { hostsSubflow } from '@/engine/expandGraph'
@@ -20,7 +21,8 @@ export function useExecutionEngine() {
    */
   function registerBuiltinExecutors() {
     for (const [nodeType, executor] of Object.entries(builtinExecutors)) {
-      engine.registerExecutor(nodeType, executor)
+      // A spec's `deferred` applies to built-in nodes as it does to custom ones.
+      engine.registerExecutor(nodeType, executor, { deferred: deferredNodeIds.has(nodeType) })
     }
     // Drain all defineNodeState lifecycles generically (the live array is captured
     // by reference, so executors that register state on import are all covered).
