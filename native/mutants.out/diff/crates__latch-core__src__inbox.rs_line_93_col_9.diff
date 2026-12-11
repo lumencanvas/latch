@@ -1,0 +1,45 @@
+--- crates/latch-core/src/inbox.rs
++++ replace Inbox<T>::deliver -> Delivery<T> with Delivery::new()
+@@ -85,41 +85,17 @@
+ 
+     /// Messages that arrived and haven't been taken yet.
+     pub fn arrived(&self) -> usize {
+         self.arrived.len()
+     }
+ 
+     /// Once a frame: what the node outputs.
+     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {
+-        if self.pulsed {
+-            self.pulsed = false;
+-            let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };
+-            return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };
+-        }
+-        // The batch and the queue hold the same items, as the TypeScript's arrays hold the same
+-        // objects: a `Value` clone shares its array or object.
+-        let batch: Vec<T> = self.arrived.drain(..).collect();
+-        if mode == Deliver::Every {
+-            self.queue.extend(batch.iter().cloned());
+-            let over = self.queue.len().saturating_sub(INBOX_MAX);
+-            if over > 0 {
+-                self.queue.drain(..over);
+-                self.dropped += over as u64;
+-            }
+-            let item = self.queue.pop_front();
+-            let received = item.is_some();
+-            self.pulsed = received;
+-            return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };
+-        }
+-        // Switching back to Latest lets the backlog go.
+-        self.queue.clear();
+-        let received = !batch.is_empty();
+-        self.pulsed = received;
+-        Delivery { received, item: batch.last().cloned(), batch, dropped: self.dropped, waiting: 0 }
++        Delivery::new() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// inbox.test.ts, case for case.
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+     use crate::trigger::EdgeState;

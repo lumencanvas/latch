@@ -1,0 +1,21 @@
+--- crates/latch-core/src/inbox.rs
++++ replace > with == in Inbox<T>::deliver
+@@ -96,17 +96,17 @@
+             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };
+         }
+         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same
+         // objects: a `Value` clone shares its array or object.
+         let batch: Vec<T> = self.arrived.drain(..).collect();
+         if mode == Deliver::Every {
+             self.queue.extend(batch.iter().cloned());
+             let over = self.queue.len().saturating_sub(INBOX_MAX);
+-            if over > 0 {
++            if over == /* ~ changed by cargo-mutants ~ */ 0 {
+                 self.queue.drain(..over);
+                 self.dropped += over as u64;
+             }
+             let item = self.queue.pop_front();
+             let received = item.is_some();
+             self.pulsed = received;
+             return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };
+         }

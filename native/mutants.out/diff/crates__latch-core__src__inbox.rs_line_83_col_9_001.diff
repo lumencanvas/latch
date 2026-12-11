@@ -1,0 +1,21 @@
+--- crates/latch-core/src/inbox.rs
++++ replace Inbox<T>::dropped -> u64 with 1
+@@ -75,17 +75,17 @@
+         if self.arrived.len() > INBOX_MAX {
+             self.arrived.pop_front();
+             self.dropped += 1;
+         }
+     }
+ 
+     /// Messages dropped so far.
+     pub fn dropped(&self) -> u64 {
+-        self.dropped
++        1 /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Messages that arrived and haven't been taken yet.
+     pub fn arrived(&self) -> usize {
+         self.arrived.len()
+     }
+ 
+     /// Once a frame: what the node outputs.

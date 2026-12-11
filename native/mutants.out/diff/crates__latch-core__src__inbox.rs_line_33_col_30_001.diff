@@ -1,0 +1,21 @@
+--- crates/latch-core/src/inbox.rs
++++ replace match guard s == "every" with false in Deliver::from_control
+@@ -25,17 +25,17 @@
+     Every,
+ }
+ 
+ impl Deliver {
+     /// The Deliver control's value. Only `"every"` queues: inbox.ts tests `mode === 'every'`, so
+     /// anything else, unset included, is Latest.
+     pub fn from_control(v: &Value) -> Deliver {
+         match v {
+-            Value::Str(s) if s == "every" => Deliver::Every,
++            Value::Str(s) if false /* ~ changed by cargo-mutants ~ */ => Deliver::Every,
+             _ => Deliver::Latest,
+         }
+     }
+ }
+ 
+ /// One node's messages: those that arrived since its last frame, and its queue (Every message).
+ #[derive(Debug, Clone)]
+ pub struct Inbox<T> {

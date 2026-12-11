@@ -1,0 +1,21 @@
+--- crates/latch-core/src/inbox.rs
++++ replace > with == in Inbox<T>::receive
+@@ -67,17 +67,17 @@
+     pub waiting: usize,
+ }
+ 
+ impl<T: Clone> Inbox<T> {
+     /// A message arrived. Nothing takes messages while the flow is stopped or the node isn't
+     /// running, so past [`INBOX_MAX`] the oldest goes.
+     pub fn receive(&mut self, item: T) {
+         self.arrived.push_back(item);
+-        if self.arrived.len() > INBOX_MAX {
++        if self.arrived.len() == /* ~ changed by cargo-mutants ~ */ INBOX_MAX {
+             self.arrived.pop_front();
+             self.dropped += 1;
+         }
+     }
+ 
+     /// Messages dropped so far.
+     pub fn dropped(&self) -> u64 {
+         self.dropped

@@ -16,6 +16,7 @@ use crate::flow::{Flow, LoadError};
 use crate::graph::{Graph, NodeState, Slot, is_blank_number};
 #[cfg(test)]
 use crate::graph::{assemble_controls, coerce_to_port_type};
+use crate::net::{Net, NoNet};
 use crate::registry::Executors;
 use crate::shared::SharedState;
 use crate::{Clock, Ctx, Env, Node, Outputs, RandomSource, Rng, SystemClock};
@@ -44,6 +45,8 @@ pub struct Engine {
     events: ErrorEvents,
     /// What nodes share (the message bus), with `defineLifecycle`'s hooks.
     shared: SharedState,
+    /// The host's connections.
+    net: Box<dyn Net>,
     /// Runtime overrides by node id (`engine/overrides.ts`: scene morphs, MIDI CC, recorded
     /// motion), laid over a node's controls each run and ranked above a wired input by the
     /// context's readers. Held by id, as the TypeScript's module map is: an id not in the graph
@@ -81,6 +84,7 @@ impl Engine {
             clock: Box::new(SystemClock::default()),
             events: ErrorEvents::new(),
             shared: SharedState::new(),
+            net: Box::new(NoNet),
             overrides: HashMap::new(),
             dormant: HashMap::new(),
             stale: HashMap::new(),
@@ -118,6 +122,11 @@ impl Engine {
     /// Where nodes' clock readings come from: [`SystemClock`] unless set.
     pub fn set_clock(&mut self, clock: Box<dyn Clock>) {
         self.clock = clock;
+    }
+
+    /// The connections nodes find (`ctx.connection()`): none unless set.
+    pub fn set_net(&mut self, net: Box<dyn Net>) {
+        self.net = net;
     }
 
     /// `start()`: time counts from `now_ms`, the frame count restarts and old outputs go.
@@ -319,6 +328,7 @@ impl Engine {
             clock: self.clock.as_mut(),
             errors: &self.events,
             shared: &mut self.shared,
+            net: self.net.as_mut(),
         };
         let mut ctx = Ctx::running(id, &inputs, controls, overrides, edges, env);
         let result = node.as_mut().expect("checked above").run(&mut ctx);

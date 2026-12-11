@@ -9,6 +9,7 @@ mod common;
 
 use common::{Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, vectors_dir};
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
+use latch_core::net::NoNet;
 use latch_core::shared::SharedState;
 use latch_core::{Ctx, EdgeState, Env, Outputs};
 use latch_nodes_pure::{Parity, find, ported};
@@ -235,6 +236,7 @@ fn replay() {
                         clock: &mut clock,
                         errors: &errors,
                         shared: &mut shared,
+                        net: &mut NoNet,
                     };
                     let mut ctx = Ctx::running(node_id, &inputs, &controls, None, &mut edges, env);
                     let got = node.run(&mut ctx);

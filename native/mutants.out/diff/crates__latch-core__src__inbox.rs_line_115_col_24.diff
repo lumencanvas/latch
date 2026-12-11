@@ -1,0 +1,21 @@
+--- crates/latch-core/src/inbox.rs
++++ delete ! in Inbox<T>::deliver
+@@ -107,17 +107,17 @@
+             }
+             let item = self.queue.pop_front();
+             let received = item.is_some();
+             self.pulsed = received;
+             return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };
+         }
+         // Switching back to Latest lets the backlog go.
+         self.queue.clear();
+-        let received = !batch.is_empty();
++        let received =  /* ~ changed by cargo-mutants ~ */batch.is_empty();
+         self.pulsed = received;
+         Delivery { received, item: batch.last().cloned(), batch, dropped: self.dropped, waiting: 0 }
+     }
+ }
+ 
+ /// inbox.test.ts, case for case.
+ #[cfg(test)]
+ mod tests {

@@ -1,0 +1,24 @@
+--- crates/latch-core/src/inbox.rs
++++ replace Deliver::from_control -> Deliver with Default::default()
+@@ -24,20 +24,17 @@
+     Latest,
+     Every,
+ }
+ 
+ impl Deliver {
+     /// The Deliver control's value. Only `"every"` queues: inbox.ts tests `mode === 'every'`, so
+     /// anything else, unset included, is Latest.
+     pub fn from_control(v: &Value) -> Deliver {
+-        match v {
+-            Value::Str(s) if s == "every" => Deliver::Every,
+-            _ => Deliver::Latest,
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// One node's messages: those that arrived since its last frame, and its queue (Every message).
+ #[derive(Debug, Clone)]
+ pub struct Inbox<T> {
+     arrived: VecDeque<T>,
+     queue: VecDeque<T>,

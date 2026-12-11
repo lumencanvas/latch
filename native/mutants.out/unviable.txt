@@ -1,0 +1,5 @@
+crates/latch-core/src/inbox.rs:32:9: replace Deliver::from_control -> Deliver with Default::default()
+crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::new()
+crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::from_iter([Default::default()])
+crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::new(Default::default())
+crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::from(Default::default())

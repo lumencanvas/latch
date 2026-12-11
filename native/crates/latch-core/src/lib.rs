@@ -12,6 +12,8 @@ pub mod errors;
 mod expand;
 pub mod flow;
 mod graph;
+pub mod inbox;
+pub mod net;
 pub mod random;
 pub mod registry;
 pub mod shared;
@@ -63,6 +65,8 @@ pub struct Env<'a> {
     pub errors: &'a errors::ErrorEvents,
     /// What nodes share (the message bus).
     pub shared: &'a mut shared::SharedState,
+    /// The host's connections ([`net::NoNet`] for none).
+    pub net: &'a mut dyn net::Net,
 }
 
 /// What an executor gets: `ExecutionContext` in `engine/context.ts`.
@@ -83,6 +87,7 @@ pub struct Ctx<'a> {
     /// The engine's shared state, else this context's own (a node run alone shares with no one).
     shared: Option<&'a mut shared::SharedState>,
     own_shared: shared::SharedState,
+    net: Option<&'a mut dyn net::Net>,
 }
 
 static NO_ERRORS: errors::ErrorEvents = errors::ErrorEvents::new();
@@ -99,7 +104,7 @@ impl<'a> Ctx<'a> {
         edges: &'a mut EdgeState,
         env: Env<'a>,
     ) -> Self {
-        let Env { delta_time, total_time, frame_count, random, clock, errors, shared } = env;
+        let Env { delta_time, total_time, frame_count, random, clock, errors, shared, net } = env;
         Ctx {
             inputs,
             controls,
@@ -114,11 +119,12 @@ impl<'a> Ctx<'a> {
             errors: Some(errors),
             shared: Some(shared),
             own_shared: shared::SharedState::new(),
+            net: Some(net),
         }
     }
 
     /// A context outside any runner, for a test: no clock (reading one panics), no random source,
-    /// no error events, its own shared state, the first frame's timing.
+    /// no error events, no connections, its own shared state, the first frame's timing.
     pub fn new(inputs: &'a Map, controls: &'a Map, edges: &'a mut EdgeState) -> Self {
         Ctx {
             inputs,
@@ -134,6 +140,7 @@ impl<'a> Ctx<'a> {
             errors: None,
             shared: None,
             own_shared: shared::SharedState::new(),
+            net: None,
         }
     }
 
@@ -148,6 +155,39 @@ impl<'a> Ctx<'a> {
             Some(s) => s.get::<T>(),
             None => self.own_shared.get::<T>(),
         }
+    }
+
+    /// `ctx.connection({ protocol })`: the connection the node's `connectionId` names
+    /// (`input ?? control`, an override first), if the host has it and it speaks `protocol`.
+    /// One that isn't connected is dialled, at most every two seconds ([`net::DialThrottle`]).
+    pub fn connection(&mut self, protocol: Option<&str>) -> Option<&mut dyn net::Connection> {
+        self.connection_from("connectionId", protocol)
+    }
+
+    /// [`Ctx::connection`] with the id in another control (`controlId`).
+    ///
+    /// # Panics
+    /// When the connection isn't connected and the context has no clock to time a dial by.
+    pub fn connection_from(&mut self, control_id: &str, protocol: Option<&str>) -> Option<&mut dyn net::Connection> {
+        // `(read(id) as string) || ''`, then a lookup in a map keyed by string: anything but a
+        // non-empty string finds nothing.
+        let id = match self.read(control_id) {
+            Value::Str(s) if !s.is_empty() => s.as_str(),
+            _ => return None,
+        };
+        let Ctx { net, clock, shared, own_shared, .. } = self;
+        let conn = net.as_deref_mut()?.connection(id)?;
+        if protocol.is_some_and(|p| conn.protocol() != p) {
+            return None;
+        }
+        let throttle = match shared.as_deref_mut() {
+            Some(s) => s.get::<net::DialThrottle>(),
+            None => own_shared.get::<net::DialThrottle>(),
+        };
+        throttle.visit(id, conn, || {
+            clock.as_deref_mut().expect("Ctx has no clock (a runner gives one through Env)").date_now()
+        });
+        Some(conn)
     }
 
     fn clock(&mut self) -> &mut dyn Clock {
