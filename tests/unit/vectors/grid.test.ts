@@ -8,11 +8,13 @@
  * - defaults, 3 frames;
  * - each input over the value set for its port type (others unset), 3 frames, present on the
  *   first two;
+ * - each pair of inputs over smaller value sets for their types, crossed (one frame each): the
+ *   mixed cases (`'3abc'` beside `0.5`, NaN beside `'3'`) one input at a time never reaches;
  * - each control over its default, min, max and off-type values, with typical inputs;
  * - a 12-frame sequence with uneven (zero, negative, large) deltaTime, toggling triggers and
  *   changing values, once with defaults and once per option of each select control.
  */
-import { describe, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
@@ -23,6 +25,19 @@ const NUM: unknown[] = [0, 1, -1, 0.5, 2.5, 100, 1e21, 1e-7, -0, NaN, Infinity, 
 const STR: unknown[] = ['', 'a', 'Hello, World', '3', '{"a":1}', '$&', '$1', 'ünï 😀', 42, -0, 0.1, 1e21, 1e-7, NaN, Infinity, true, null, undefined, [1, 2], [], [null, undefined, 'x'], [NaN, -0, [3]], { a: 1 }, { b: [1, { c: 'd' }], u: undefined }, { $k: 1, '2': 'two', '1': 'one' }]
 const BOOL: unknown[] = [true, false, 1, 0, -1, 2, 0.5, 'true', '1', '', 'false', null, undefined, NaN]
 const ANY: unknown[] = [0, 1, -0, NaN, 3.25, '', 'a', '3', true, false, null, undefined, [1, 2], [], { a: 1 }, { $k: [true] }]
+
+/** Smaller sets for crossing two inputs: the values most likely to mix badly. */
+const PAIR_NUM: unknown[] = [0, -0, 2.5, -1, NaN, Infinity, '3abc', ' 4 ', '', true, null, undefined, [5]]
+const PAIR_STR: unknown[] = ['', 'a', '3', '$&', 42, -0, NaN, null, undefined, [1, 2], { a: 1 }]
+const PAIR_BOOL: unknown[] = [true, false, 1, 0, 'true', '', null, undefined, NaN]
+const PAIR_ANY: unknown[] = [0, -0, NaN, '', 'a', '3', true, null, undefined, [1, 2], { a: 1 }]
+
+function pairSet(type: string): unknown[] {
+  if (type === 'number') return PAIR_NUM
+  if (type === 'string') return PAIR_STR
+  if (type === 'boolean' || type === 'trigger') return PAIR_BOOL
+  return PAIR_ANY
+}
 
 function inputSet(type: string): unknown[] {
   if (type === 'number') return NUM
@@ -495,6 +510,13 @@ function gridCases(def: NodeDefinition): Frame[][] {
 
   const cases: Frame[][] = [three({}, defaults)]
   for (const p of inputs) for (const v of inputSet(p.type)) cases.push(three({ [p.id]: v }, defaults))
+  const one = (ins: Record<string, unknown>): Frame[] => [{ inputs: ins, controls: defaults, deltaTime: 1 / 60, totalTime: 1 / 60, frameCount: 0 }]
+  for (let i = 0; i < inputs.length; i++) {
+    for (let j = i + 1; j < inputs.length; j++) {
+      const [p, q] = [inputs[i], inputs[j]]
+      for (const v of pairSet(p.type)) for (const w of pairSet(q.type)) cases.push(one({ [p.id]: v, [q.id]: w }))
+    }
+  }
   for (const c of controls) for (const v of controlSet(c)) cases.push(three(typical, { ...defaults, [c.id]: v }))
   cases.push(sequence(defaults))
   for (const c of controls) {
@@ -504,6 +526,38 @@ function gridCases(def: NodeDefinition): Frame[][] {
 }
 
 const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/node.ts')
+
+// Always runs: a misspelled node, input or control id in EXTRA or SEQUENCES would run nothing (an
+// unknown input is never read, an unknown control is never looked at) and pass. Private keys
+// (`_expandError`, `_dynamicOutputs`) are the engine's and aren't declared.
+describe('vector grid tables', () => {
+  it('name real nodes, inputs and controls', async () => {
+    const byId = new Map(Object.keys(mods).map((file) => [file.split('/').at(-2) ?? '', file]))
+    const problems: string[] = []
+    // Wired on purpose though undeclared (a file can wire any port id): template's built-in
+    // {{time}} and {{frame}} win over inputs of those names.
+    const undeclared: Record<string, string[]> = { template: ['time', 'frame'] }
+    const tables: Array<[string, Array<{ inputs?: Record<string, unknown>; controls?: Record<string, unknown> }>]> = [
+      ...Object.entries(EXTRA),
+      ...Object.entries(SEQUENCES).map(([id, runs]) => [id, runs.flat()] as [string, Step[]]),
+    ]
+    for (const [id, frames] of tables) {
+      const file = byId.get(id)
+      if (!file) {
+        problems.push(`${id}: no such node`)
+        continue
+      }
+      const def = (await mods[file]()).default.definition
+      const inputs = new Set((def.inputs ?? []).map((p) => p.id))
+      const controls = new Set((def.controls ?? []).map((c) => c.id))
+      for (const f of frames) {
+        for (const k of Object.keys(f.inputs ?? {})) if (!inputs.has(k) && !k.startsWith('_') && !undeclared[id]?.includes(k)) problems.push(`${id}: no input ${k}`)
+        for (const k of Object.keys(f.controls ?? {})) if (!controls.has(k) && !k.startsWith('_')) problems.push(`${id}: no control ${k}`)
+      }
+    }
+    expect([...new Set(problems)]).toEqual([])
+  })
+})
 
 describe.skipIf(!recorder)('vector grid', () => {
   const ids = Object.keys(mods)
