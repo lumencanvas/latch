@@ -1,7 +1,7 @@
 //! `string-split`: src/renderer/registry/string/string-split/node.ts
 
-use super::to_str;
-use super::unescape_separator;
+use super::str_helpers::to_str;
+use super::str_helpers::unescape_separator;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::jsstr;

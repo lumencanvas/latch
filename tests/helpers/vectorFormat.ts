@@ -1,0 +1,95 @@
+/**
+ * The files the vector recorders write and native/ replays: the TypeScript half of that contract,
+ * types only. tests/helpers/vectorRecorder.ts writes node files; tests/unit/vectors/flows.test.ts
+ * writes flow files. Their readers are native/crates/latch-nodes-pure/tests/vectors.rs and
+ * flows.rs. Values in them are tagged JSON (`encodeValue`).
+ */
+
+/** `<LATCH_VECTORS>/<node type>/<test file>.json`: every case one test file ran on one type. */
+export interface NodeVectorFile {
+  format: number
+  node: string
+  source: string
+  cases: VectorCase[]
+}
+
+/** The frames one node id got between two `resetNodeState()` calls (see vectorRecorder.ts). */
+export interface VectorCase {
+  test: string
+  nodeId: string
+  /** Another node type used the id first in that span: the replay skips the case. */
+  dirty: boolean
+  /** A value couldn't be written as JSON: the replay skips the case. */
+  opaque: boolean
+  frames: VectorFrame[]
+}
+
+export interface VectorFrame {
+  inputs: Record<string, unknown>
+  controls: Record<string, unknown>
+  dt: unknown
+  t: unknown
+  frame: unknown
+  /** The outputs, or the error the executor threw (its message). */
+  out?: Record<string, unknown>
+  error?: string
+  /** What `Math.random()`, `Date.now()` and `performance.now()` returned, in order. */
+  random?: number[]
+  dateNow?: number[]
+  perfNow?: number[]
+  /** `errorEvents.ts`, while it holds anything. */
+  errors?: ErrorSnapshot
+}
+
+/** What `errorEvents.ts` holds: the run start, the recent events and the current errors. */
+export interface ErrorSnapshot {
+  runStart: number
+  recent: Array<{ seq: number; nodeId: string; node: string; type: string; message: string | null }>
+  current: Array<[string, { message: string; node: string; type: string }]>
+}
+
+/** `<LATCH_VECTORS>/_flows/<name>.json`: one flow run frame by frame through the engine. */
+export interface FlowVectorFile {
+  format: number
+  name: string
+  source: string
+  /** The flow file as loaded, its `testScript` included. */
+  doc: unknown
+  frames: FlowFrame[]
+}
+
+export interface FlowFrame {
+  /** The clock reading the frame ran at, in ms. */
+  now: number
+  /** Each recorded node's outputs (tagged), or null for none yet. */
+  outputs: Record<string, Record<string, unknown> | null>
+  /** Each recorded node's error badge, where it has one. */
+  errors?: Record<string, string>
+  /** Every `Math.random()` of the frame, in the order nodes drew them. */
+  random?: number[]
+  /** The script steps applied before the frame. */
+  script?: RecordedStep[]
+}
+
+/**
+ * A `testScript` step in a flow file: before frame `frame`, set an override, clear one or a node's,
+ * clear them all, Stop and Play, or edit the running flow (its nodes and edges replaced, as the
+ * editor's updateGraph does).
+ */
+export type ScriptStep =
+  | { frame: number; set: [string, string, unknown] }
+  | { frame: number; clear: [string] | [string, string] }
+  | { frame: number; clearAll: true }
+  | { frame: number; restart: true }
+  | { frame: number; graph: { nodes: unknown[]; edges: unknown[] } }
+
+/**
+ * A step as the record keeps it: the script's shape without its frame, a set value tagged, an
+ * edit's graph as the load normalized it (the whole document).
+ */
+export type RecordedStep =
+  | { set: [string, string, unknown] }
+  | { clear: [string] | [string, string] }
+  | { clearAll: true }
+  | { restart: true }
+  | { graph: unknown }

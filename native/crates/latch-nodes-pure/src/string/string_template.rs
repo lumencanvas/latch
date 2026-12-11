@@ -1,6 +1,6 @@
 //! `string-template`: src/renderer/registry/string/string-template/node.ts
 
-use super::to_str;
+use super::str_helpers::to_str;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 

@@ -1,6 +1,6 @@
 //! `string-starts-ends`: src/renderer/registry/string/string-starts-ends/node.ts
 
-use super::to_str;
+use super::str_helpers::to_str;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::jsstr;

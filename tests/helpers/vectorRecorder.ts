@@ -25,6 +25,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, expect } from 'vitest'
 import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/errorEvents'
+import type { ErrorSnapshot, NodeVectorFile, VectorCase as Case, VectorFrame as Frame } from './vectorFormat'
 
 export const VECTOR_FORMAT = 1
 
@@ -100,40 +101,11 @@ export interface RecordedRun {
   perfNow?: number[]
 }
 
-interface Frame {
-  inputs: Record<string, unknown>
-  controls: Record<string, unknown>
-  dt: unknown
-  t: unknown
-  frame: unknown
-  out?: Record<string, unknown>
-  error?: string
-  random?: number[]
-  dateNow?: number[]
-  perfNow?: number[]
-  errors?: ErrorSnapshot
-}
-
-/** What `errorEvents.ts` holds: the run start, the recent events and the current errors. */
-interface ErrorSnapshot {
-  runStart: number
-  recent: Array<{ seq: number; nodeId: string; node: string; type: string; message: string | null }>
-  current: Array<[string, { message: string; node: string; type: string }]>
-}
-
 function errorSnapshot(): ErrorSnapshot | undefined {
   const runStart = errorRunStartSeq()
   const recent = errorEventsSince(0).map(({ seq, nodeId, node, type, message }) => ({ seq, nodeId, node, type, message }))
   const current = [...currentNodeErrors()].map(([id, { message, node, type }]) => [id, { message, node, type }] as [string, { message: string; node: string; type: string }])
   return runStart || recent.length || current.length ? { runStart, recent, current } : undefined
-}
-
-interface Case {
-  test: string
-  nodeId: string
-  dirty: boolean
-  opaque: boolean
-  frames: Frame[]
 }
 
 /** What testNode.ts calls. Kept on globalThis so testNode.ts needs no Node imports. */
@@ -270,7 +242,7 @@ export function installVectorRecorder(dir: string): void {
       fs.mkdirSync(out, { recursive: true })
       fs.writeFileSync(
         path.join(out, `${slug}.json`),
-        JSON.stringify({ format: VECTOR_FORMAT, node: type, source: testFile, cases }),
+        JSON.stringify({ format: VECTOR_FORMAT, node: type, source: testFile, cases } satisfies NodeVectorFile),
       )
     }
   })

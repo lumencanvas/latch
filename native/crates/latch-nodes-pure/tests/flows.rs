@@ -48,28 +48,24 @@ fn replay_flows() {
         for (fi, frame) in frames.iter().enumerate() {
             *draws.lock().unwrap() = RecordedDraws::new(&frame["random"]);
             // Overrides the browser run set or cleared, and Stop/Play, before this frame.
-            for op in frame["script"].as_array().map(Vec::as_slice).unwrap_or_default() {
-                let s = |k: usize| op[k].as_str().unwrap_or_default();
-                match s(0) {
-                    "set" => engine.set_override(s(1), s(2), latch_value::tagged::decode(&op[3]).unwrap()),
-                    // `clearOverride(node, control)`: no control clears them all; a control that
-                    // isn't a string matches no key, so clears nothing.
-                    "clear" => match op.get(2) {
-                        None | Some(J::Null) => engine.clear_override(s(1), None),
-                        Some(J::String(c)) => engine.clear_override(s(1), Some(c)),
-                        Some(_) => {}
+            for step in frame["script"].as_array().map(Vec::as_slice).unwrap_or_default() {
+                match Step::parse(step).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}")) {
+                    Step::Set(node, control, value) => engine.set_override(&node, &control, value),
+                    Step::Clear(node, control) => match control {
+                        Clears::All => engine.clear_override(&node, None),
+                        Clears::One(c) => engine.clear_override(&node, Some(&c)),
+                        Clears::Nothing => {}
                     },
-                    "clearAll" => engine.clear_all_overrides(),
-                    "graph" => {
-                        let (next, _) = Flow::from_file(&op[1]).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
+                    Step::ClearAll => engine.clear_all_overrides(),
+                    Step::Graph(doc) => {
+                        let (next, _) = Flow::from_file(&doc).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
                         engine.update_graph(&next, &subflows).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
                         tol = Tolerances::of(&engine, Some(&tol));
                     }
-                    "restart" => {
+                    Step::Restart => {
                         engine.stop();
                         engine.start(frame["now"].as_f64().unwrap());
                     }
-                    other => panic!("{name}: unknown script step {other}"),
                 }
             }
             engine.frame(frame["now"].as_f64().unwrap());
@@ -137,6 +133,58 @@ fn replay_flows() {
             failures.len(),
             failures.iter().take(30).cloned().collect::<Vec<_>>().join("\n")
         );
+    }
+}
+
+/// What a `clearOverride(node, control)` clears: no control clears all the node's; a control that
+/// isn't a string matches no key, so clears nothing.
+enum Clears {
+    All,
+    One(String),
+    Nothing,
+}
+
+/// One script step before a frame, as tests/unit/vectors/flows.test.ts records it (its
+/// `RecordedStep`: the `.latch` file's `testScript` shape, without the frame).
+enum Step {
+    Set(String, String, latch_value::Value),
+    Clear(String, Clears),
+    ClearAll,
+    Restart,
+    /// The edited flow document, as the load normalized it.
+    Graph(J),
+}
+
+impl Step {
+    /// Strict: one key naming a known step, with exactly its arguments.
+    fn parse(j: &J) -> Result<Step, String> {
+        let bad = || format!("not a script step: {j}");
+        let (key, args) = match j.as_object() {
+            Some(o) if o.len() == 1 => o.iter().next().unwrap(),
+            _ => return Err(bad()),
+        };
+        let list = args.as_array().map(Vec::as_slice);
+        let text = |v: &J| v.as_str().map(str::to_owned).ok_or_else(bad);
+        Ok(match (key.as_str(), list) {
+            ("set", Some([node, control, value])) => Step::Set(
+                text(node)?,
+                text(control)?,
+                latch_value::tagged::decode(value).map_err(|e| format!("{}: {e}", bad()))?,
+            ),
+            ("clear", Some([node])) => Step::Clear(text(node)?, Clears::All),
+            ("clear", Some([node, control])) => Step::Clear(
+                text(node)?,
+                match control {
+                    J::Null => Clears::All,
+                    J::String(c) => Clears::One(c.clone()),
+                    _ => Clears::Nothing,
+                },
+            ),
+            ("clearAll", _) if *args == J::Bool(true) => Step::ClearAll,
+            ("restart", _) if *args == J::Bool(true) => Step::Restart,
+            ("graph", _) if args.is_object() => Step::Graph(args.clone()),
+            _ => return Err(bad()),
+        })
     }
 }
 
@@ -214,5 +262,32 @@ struct SharedDraws(Arc<Mutex<RecordedDraws>>);
 impl RandomSource for SharedDraws {
     fn next_f64(&mut self) -> f64 {
         self.0.lock().unwrap().next_f64()
+    }
+}
+
+#[test]
+fn script_steps_parse_strictly() {
+    use serde_json::json;
+    for ok in [
+        json!({"set": ["n", "c", 1]}),
+        json!({"clear": ["n"]}),
+        json!({"clear": ["n", 3]}),
+        json!({"clearAll": true}),
+        json!({"restart": true}),
+        json!({"graph": {}}),
+    ] {
+        assert!(Step::parse(&ok).is_ok(), "{ok}");
+    }
+    for bad in [
+        json!(["set", "n", "c", 1]),
+        json!({"set": ["n", "c"]}),
+        json!({"set": [1, "c", 1]}),
+        json!({"clear": []}),
+        json!({"clearAll": false}),
+        json!({"restart": true, "clearAll": true}),
+        json!({"reboot": true}),
+        json!({"graph": []}),
+    ] {
+        assert!(Step::parse(&bad).is_err(), "{bad}");
     }
 }

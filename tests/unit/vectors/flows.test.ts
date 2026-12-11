@@ -41,6 +41,7 @@ import { snippetToDoc } from '@/utils/llmReference'
 import { FORMAT_VERSION, migrateToExport, type LatchFlowDoc } from '@/services/fileFormat'
 import type { FlowState } from '@/stores/flows'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
+import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const dir = process.env.LATCH_VECTORS
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
@@ -52,17 +53,6 @@ const GALLERY_FRAMES = 600
 const STEPS = [16, 16, 17, 33, 16, 300, 0, 16, 8, 50]
 /** Up to this many expanded nodes, every one is recorded. */
 const EXPANDED_IN_FULL = 1000
-
-/**
- * Before frame `frame`: set an override, clear one or a node's, clear them all, Stop and Play, or
- * edit the running flow (its nodes and edges replaced, as the editor's updateGraph does).
- */
-type ScriptStep =
-  | { frame: number; set: [string, string, unknown] }
-  | { frame: number; clear: [string] | [string, string] }
-  | { frame: number; clearAll: true }
-  | { frame: number; restart: true }
-  | { frame: number; graph: { nodes: unknown[]; edges: unknown[] } }
 
 interface ScriptHost {
   restart(): void
@@ -76,25 +66,25 @@ type FlowFile = (LatchFlowDoc | { activeFlowId?: string; exportedFlows: LatchFlo
 const UNDEF = (v: unknown) => (v && typeof v === 'object' && (v as { $undef?: unknown }).$undef === true ? undefined : v)
 
 /** Apply a frame's script steps; returns them as the record lists them. */
-function applyScript(script: ScriptStep[] | undefined, frame: number, host: ScriptHost): unknown[] {
-  const applied: unknown[] = []
+function applyScript(script: ScriptStep[] | undefined, frame: number, host: ScriptHost): RecordedStep[] {
+  const applied: RecordedStep[] = []
   for (const step of script ?? []) {
     if (step.frame !== frame) continue
     if ('set' in step) {
       const [node, control, value] = step.set
       setOverride(node, control, UNDEF(value))
-      applied.push(['set', node, control, encodeValue(UNDEF(value))])
+      applied.push({ set: [node, control, encodeValue(UNDEF(value))] })
     } else if ('clear' in step) {
       clearOverride(step.clear[0], step.clear[1])
-      applied.push(['clear', ...step.clear])
+      applied.push({ clear: step.clear })
     } else if ('restart' in step) {
       host.restart()
-      applied.push(['restart'])
+      applied.push({ restart: true })
     } else if ('graph' in step) {
-      applied.push(['graph', host.regraph(step.graph)])
+      applied.push({ graph: host.regraph(step.graph) })
     } else {
       clearAllOverrides()
-      applied.push(['clearAll'])
+      applied.push({ clearAll: true })
     }
   }
   return applied
@@ -107,7 +97,8 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
     out.push({ name: file.replace(/\.latch$/, ''), source: `native/flows/${file}`, doc: JSON.parse(fs.readFileSync(path.join(native, file), 'utf8')), frames: FRAMES })
   }
   for (const s of flowSnippets) {
-    const doc = snippetToDoc(s, FORMAT_VERSION, (t) => nodeSpecs[t]?.version ?? 1)
+    // snippetToDoc builds the same document an export writes; its return type is a plain record.
+    const doc = snippetToDoc(s, FORMAT_VERSION, (t) => nodeSpecs[t]?.version ?? 1) as unknown as LatchFlowDoc
     if (doc.flow.nodes.length && doc.flow.nodes.every((n) => recorder?.wants(n.type))) {
       out.push({ name: `gallery-${s.id}`, source: `gallery: ${s.id}`, doc, frames: GALLERY_FRAMES })
     }
@@ -164,7 +155,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
       engine.registerLifecycles(collectedLifecycles())
       engine.updateGraph(flow.nodes, flow.edges)
-      const frames: unknown[] = []
+      const frames: FlowFrame[] = []
       for (let f = 0; f < frameCount; f++) {
         clock += STEPS[f % STEPS.length]
         draws = []
@@ -196,7 +187,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
           },
         })
         await engine.executeFrame()
-        const outputs: Record<string, unknown> = {}
+        const outputs: FlowFrame['outputs'] = {}
         const errors: Record<string, string> = {}
         for (const id of recorded) {
           const o = engine.getNodeOutputs(id)
@@ -214,7 +205,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       }
       const out = path.join(dir!, '_flows')
       fs.mkdirSync(out, { recursive: true })
-      fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, frames }))
+      fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, frames } satisfies FlowVectorFile))
     } finally {
       engine.stop()
       clearAllOverrides()
