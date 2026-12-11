@@ -21,7 +21,7 @@ pub fn len(s: &str) -> usize {
 
 /// `ToIntegerOrInfinity(n)`, made a position in a string of `len` units, negatives from the end
 /// (what `slice` does with its arguments).
-fn relative_index(n: f64, len: usize) -> usize {
+pub fn relative_index(n: f64, len: usize) -> usize {
     let n = if n.is_nan() { 0.0 } else { n.trunc() };
     let l = len as f64;
     if n < 0.0 { (l + n).max(0.0) as usize } else { n.min(l) as usize }

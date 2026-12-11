@@ -1,4 +1,4 @@
-//! `JSON.stringify` with no replacer or indent.
+//! `JSON.stringify` (no replacer) and `JSON.parse`.
 
 use crate::Value;
 use crate::number::number_to_string;
@@ -8,6 +8,59 @@ use crate::number::number_to_string;
 pub fn stringify(v: &Value) -> Option<String> {
     let mut out = String::new();
     write(v, &mut out).then_some(out)
+}
+
+/// `JSON.stringify(v, null, space)`: with a gap of `space` spaces (at most 10), each member on its
+/// own line, indented one gap per level, and `": "` after keys. Empty arrays and objects stay
+/// `[]` and `{}`.
+pub fn stringify_with_space(v: &Value, space: usize) -> Option<String> {
+    let gap = " ".repeat(space.min(10));
+    if gap.is_empty() {
+        return stringify(v);
+    }
+    let mut out = String::new();
+    write_pretty(v, &gap, "", &mut out).then_some(out)
+}
+
+fn write_pretty(v: &Value, gap: &str, indent: &str, out: &mut String) -> bool {
+    let inner = format!("{indent}{gap}");
+    match v {
+        Value::Array(items) if !items.is_empty() => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                out.push_str(if i > 0 { ",\n" } else { "\n" });
+                out.push_str(&inner);
+                if !write_pretty(item, gap, &inner, out) {
+                    out.push_str("null");
+                }
+            }
+            out.push('\n');
+            out.push_str(indent);
+            out.push(']');
+            true
+        }
+        Value::Object(map) => {
+            let members: Vec<_> =
+                map.iter().filter(|(_, item)| !matches!(item, Value::Undefined | Value::Opaque(_))).collect();
+            if members.is_empty() {
+                out.push_str("{}");
+                return true;
+            }
+            out.push('{');
+            for (i, (k, item)) in members.into_iter().enumerate() {
+                out.push_str(if i > 0 { ",\n" } else { "\n" });
+                out.push_str(&inner);
+                quote(k, out);
+                out.push_str(": ");
+                write_pretty(item, gap, &inner, out);
+            }
+            out.push('\n');
+            out.push_str(indent);
+            out.push('}');
+            true
+        }
+        other => write(other, out),
+    }
 }
 
 fn write(v: &Value, out: &mut String) -> bool {

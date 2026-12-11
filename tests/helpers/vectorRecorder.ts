@@ -59,6 +59,9 @@ export function encodeValue(v: unknown, depth = 0): unknown {
   if (depth > 32) throw new Opaque('deep')
   if (Array.isArray(v)) {
     if (Object.getPrototypeOf(v) !== Array.prototype) throw new Opaque('array subclass')
+    // Holes and named properties: native arrays have neither, and copying would hide them.
+    const keys = Object.keys(v)
+    if (keys.length !== v.length || keys.some((k, i) => k !== String(i))) throw new Opaque('array with holes or properties')
     const out: unknown[] = []
     for (let i = 0; i < v.length; i++) out.push(encodeValue(v[i], depth + 1))
     return out

@@ -333,6 +333,137 @@ pub fn to_exponential(x: f64) -> String {
     format!("{sign}{mant}e{esign}{}", exp.abs())
 }
 
+/// The value of an ASCII digit in `radix` (2–36), if it is one.
+fn digit_in(c: u8, radix: u32) -> Option<u32> {
+    let d = match c {
+        b'0'..=b'9' => u32::from(c - b'0'),
+        b'a'..=b'z' => u32::from(c - b'a') + 10,
+        b'A'..=b'Z' => u32::from(c - b'A') + 10,
+        _ => return None,
+    };
+    (d < radix).then_some(d)
+}
+
+/// `parseInt(s, radix)`, computed as V8 computes it: radix 10 correctly rounded, the
+/// power-of-two radices exactly with round-half-even, and the rest by V8's chunked 32-bit
+/// multiply-add, which the spec lets drift above 2^53.
+pub fn parse_int(s: &str, radix: f64) -> f64 {
+    let s = s.trim_start_matches(is_js_space);
+    let (negative, s) = match s.as_bytes().first() {
+        Some(b'-') => (true, &s[1..]),
+        Some(b'+') => (false, &s[1..]),
+        _ => (false, s),
+    };
+    let mut r = to_int32(radix);
+    let mut strip_prefix = true;
+    if r != 0 {
+        if !(2..=36).contains(&r) {
+            return f64::NAN;
+        }
+        if r != 16 {
+            strip_prefix = false;
+        }
+    } else {
+        r = 10;
+    }
+    let mut s = s.as_bytes();
+    if strip_prefix && s.len() >= 2 && s[0] == b'0' && (s[1] == b'x' || s[1] == b'X') {
+        s = &s[2..];
+        r = 16;
+    }
+    let radix = r as u32;
+    let end = s.iter().position(|&c| digit_in(c, radix).is_none()).unwrap_or(s.len());
+    let digits = &s[..end];
+    if digits.is_empty() {
+        return f64::NAN;
+    }
+    let magnitude = match radix {
+        10 => {
+            let text = std::str::from_utf8(digits).expect("ASCII digits");
+            string_to_number(text)
+        }
+        2 | 4 | 8 | 16 | 32 => power_of_two(digits, radix),
+        _ => generic_radix(digits, radix),
+    };
+    if negative { -magnitude } else { magnitude }
+}
+
+/// V8's `InternalStringToIntDouble`: exact while it fits in 53 bits, then round half to even on
+/// the dropped bits and the digits after them.
+fn power_of_two(digits: &[u8], radix: u32) -> f64 {
+    let log2 = radix.trailing_zeros() as i32;
+    let mut number: i64 = 0;
+    let mut exponent: i32 = 0;
+    let mut i = 0;
+    while i < digits.len() {
+        number = number * i64::from(radix) + i64::from(digit_in(digits[i], radix).expect("a digit"));
+        let mut overflow = (number >> 53) as i32;
+        if overflow != 0 {
+            let mut overflow_bits = 1;
+            while overflow > 1 {
+                overflow_bits += 1;
+                overflow >>= 1;
+            }
+            let dropped_mask = (1i64 << overflow_bits) - 1;
+            let dropped = number & dropped_mask;
+            number >>= overflow_bits;
+            exponent = overflow_bits;
+            let mut zero_tail = true;
+            for &c in &digits[i + 1..] {
+                zero_tail = zero_tail && c == b'0';
+                exponent += log2;
+            }
+            let middle = 1i64 << (overflow_bits - 1);
+            if dropped > middle || (dropped == middle && ((number & 1) != 0 || !zero_tail)) {
+                number += 1;
+            }
+            if number & (1i64 << 53) != 0 {
+                exponent += 1;
+                number >>= 1;
+            }
+            break;
+        }
+        i += 1;
+    }
+    (number as f64) * 2f64.powi(exponent)
+}
+
+/// V8's `HandleGenericCase`: digits gathered into 32-bit parts while the multiplier stays below
+/// 2^32 / 36, each part folded in as `result * multiplier + part`.
+///
+/// That line is compiled to one fused multiply-add where the CPU has one: V8's arm64 builds fuse
+/// it, its x86-64 builds (baseline, no FMA) don't. Above 2^53 the two round differently, so this
+/// follows the V8 of the machine it runs on (measured: Node 22 on arm64 matches only fused).
+fn generic_radix(digits: &[u8], radix: u32) -> f64 {
+    const MAX_MULTIPLIER: u32 = 0xFFFF_FFFF / 36;
+    let mut result = 0.0f64;
+    let mut i = 0;
+    while i < digits.len() {
+        let (mut part, mut multiplier) = (0u32, 1u32);
+        while i < digits.len() {
+            let m = multiplier * radix;
+            if m > MAX_MULTIPLIER {
+                break;
+            }
+            part = part * radix + digit_in(digits[i], radix).expect("a digit");
+            multiplier = m;
+            i += 1;
+        }
+        result = fold(result, f64::from(multiplier), f64::from(part));
+    }
+    result
+}
+
+#[cfg(target_arch = "aarch64")]
+fn fold(result: f64, multiplier: f64, part: f64) -> f64 {
+    result.mul_add(multiplier, part)
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn fold(result: f64, multiplier: f64, part: f64) -> f64 {
+    result * multiplier + part
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -125,6 +125,19 @@ const RE_FLAGS = ['', 'g', 'i', 'gi', 'u', 'gu', 'y', 'gy', 'm', 's', 'gimsuy', 
 const RE_INPUTS = ['', 'aaa', 'abc', 'foo bar foo', '2026-12-10 and 1999-01-02', 'Straße KELVIN K k', 'a\nb\r\nc', '😀x😀', 'ünï 😀', 'BbAa', 'helloWorld HTTPServer']
 const RE_REPLACEMENTS = ['$1-$2', '[$&]', '$`|$\'', '$$', '$<y>/$<m>', '$10', '$0$01', '$<nope>', 'x', '$<y', '$']
 
+/** parseInt across radices, long digit strings included (where V8's rounding differs by radix). */
+const INT_TEXTS = ['', '0', '-0', '+15', '  42abc', '0x1f', '0X1F', '-0x10', '0x', '1e3', '12.5', 'abc', 'Infinity', '\u2212' + '5', '\u00a0 12', '\u20281', '\u0661\u0662', '9007199254740993', '9007199254740995', '1'.repeat(60), '7'.repeat(30), 'z'.repeat(20), 'Zz9'.repeat(9), '10'.repeat(40), '1'.repeat(54), '1'.repeat(53) + '1', '1' + '0'.repeat(52) + '11', '1' + '0'.repeat(53) + '1', '1' + '0'.repeat(52) + '10', '1' + '0'.repeat(52) + '1' + '0'.repeat(30), '1' + '0'.repeat(53) + '1' + '0'.repeat(9) + '1', 'f'.repeat(14), 'f'.repeat(300), '9'.repeat(400), '0'.repeat(30) + '17', '22222222222222222222222222222222222222', '-zzzzzzzzzzzzzz']
+const INT_RADICES = [undefined, 0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 16, 17, 32, 33, 35, 36, 37, -16, 16.9, NaN, 4294967312]
+
+describe.skipIf(!dir)('parseInt', () => {
+  it('writes the table', () => {
+    const rows = INT_TEXTS.map((text) => ({ text, results: INT_RADICES.map((r) => encodeValue(parseInt(text, r as number))) }))
+    const out = path.join(dir!, '_semantics')
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(path.join(out, 'parseint.json'), JSON.stringify({ format: VECTOR_FORMAT, radices: INT_RADICES.map((r) => encodeValue(r)), rows }))
+  })
+})
+
 describe.skipIf(!dir)('regular expressions', () => {
   it('writes the table', () => {
     const rows = []

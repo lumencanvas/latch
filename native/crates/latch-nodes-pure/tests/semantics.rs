@@ -168,3 +168,40 @@ fn regular_expressions() {
         failures.iter().take(40).cloned().collect::<Vec<_>>().join("\n")
     );
 }
+
+/// `parseInt` against V8 (`_semantics/parseint.json`): every text in every radix, including long
+/// digit strings, where V8 rounds differently per radix.
+#[test]
+fn parse_int_table() {
+    use latch_value::number::parse_int;
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/parseint.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        assert!(std::env::var_os("LATCH_VECTORS_REQUIRED").is_none(), "{} missing", path.display());
+        return;
+    };
+    let doc: J = serde_json::from_str(&text).unwrap();
+    let radices: Vec<f64> = doc["radices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| match decode(r).unwrap() {
+            latch_value::Value::Num(n) => n,
+            _ => f64::NAN, // undefined: ToInt32 gives 0, as NaN does
+        })
+        .collect();
+    let mut failures = Vec::new();
+    let rows = doc["rows"].as_array().unwrap();
+    for row in rows {
+        let text = row["text"].as_str().unwrap();
+        for (r, expected) in radices.iter().zip(row["results"].as_array().unwrap()) {
+            let latch_value::Value::Num(e) = decode(expected).unwrap() else { panic!("a number") };
+            let got = parse_int(text, *r);
+            if got.to_bits() != e.to_bits() && !(got.is_nan() && e.is_nan()) {
+                failures.push(format!("parseInt({text:?}, {r}): expected {e}, got {got}"));
+            }
+        }
+    }
+    println!("parseInt: {} texts x {} radices, {} differ", rows.len(), radices.len(), failures.len());
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
