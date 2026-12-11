@@ -6,6 +6,32 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11: a maintainability review, and the engine split (branch `rust-rework`)
+
+A third independent review, for structure rather than bugs: ten findings, eight acted on. The
+full list, with commits, is the last section of `docs/agents/AUDIT_2026-12-10_rust-rework.md`
+(now frozen; open items live in `RUST_REWORK_PLAN_2026-12.md` §7).
+
+- **Engine:** `graph.rs` is the flow as it runs, built without side effects; each node's
+  `NodeState` moves whole across an edit; engine-wide state is never rebuilt. Contexts come from
+  one `Env` the engine and the replay both fill.
+- **Bugs:** a top-level id equal to an expanded one (`i1/mul` beside instance `i1`) misrouted
+  wires and panicked on the first edit; now refused at load. Object Set on `__lookupSetter__.0`
+  built an array, not `{"0": 5}`; fixed, with a recorded case the old code fails.
+- **Rules in one place:** SameValueZero and `Object.prototype`'s members in `latch-value`,
+  `isHigh` in `latch_core::trigger`, each node's parity rule on its `REGISTRY` entry,
+  `clippy.toml` refusing platform math.
+- **Harness:** script steps recorded in the `testScript` shape and parsed strictly; record shapes
+  typed in `tests/helpers/vectorFormat.ts`; each node's grid scenarios in `node.vectors.ts`
+  beside its `node.ts` (re-recorded byte-identical); `runNode` takes `perfNow`.
+- **Replay:** 66,561 frames over 132 nodes, 66,552 exact and 9 within tolerance; 20 flows; TS
+  suite 5,841 tests.
+
+**Next:** N3: `engine/inbox.ts` in `latch-core`, a pull-model host interface for connections with
+recorded traffic, MQTT first. **His calls:** HTTP blocking vs the deferred path (deferred
+recommended); the event clock; ICU4X; JS parser libraries; which bellows N6 links; archiving old
+HANDOFF entries.
+
 ## 2026-12-10 (late night): a review of the rework, its fixes, and a live engine
 
 On `rust-rework` (draft PR #33). He asked for a whole review of the direction, the organisation

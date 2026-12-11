@@ -1,5 +1,9 @@
 # Review of the Rust rework, 2026-12-10
 
+> **Frozen 2026-12-11.** Open items moved to `RUST_REWORK_PLAN_2026-12.md` §7; this records what
+> the reviews found and what was done about it.
+
+
 What `rust-rework` holds after its first day and a half, whether it is going the right way, and
 what to change. Three passes:
 - an independent reviewer, given the code but not my conclusions, reading `native/` and the
@@ -240,4 +244,36 @@ that isn't a string clears nothing, as in the browser; an `opaque:` error no lon
 error; an id reused by a node of another type isn't compared loosely. Left as is: the registry
 test checks registration only (a wrong id fails the replay anyway), and the 20,000-object Changed
 probe, whose cause (1) `identity.latch` covers without 10 MB of vectors.
+
+## The third review: maintainability (2026-12-11)
+
+An independent read for structure rather than bugs. Ten findings; what became of each:
+
+1. **The engine rebuilt itself on every edit and copied state back field by field**, so the next
+   piece of state added would have reset on every edit. Split (`d287d3b7`): `graph.rs` is the flow
+   as it runs, built without side effects, each node carrying one `NodeState` moved whole by id;
+   engine-wide state lives only on the engine and is never rebuilt. Three deliberate breaks of
+   the carry-over each fail the edit flows.
+2. **Parity rules lived in the test files** (the tolerance table, the message bus's ends, the
+   nodes allowed no outputs). Each `REGISTRY` entry now declares them (`9df3d166`). Not done: a
+   separate `latch-parity` crate, premature with one node crate.
+3. **A node whose id is an expanded one** (`i1/mul` beside instance `i1`) misrouted wires and made
+   the first edit panic. Refused at load (`d2e561d0`).
+4. **Script steps had two shapes** (objects in the files, arrays in the record) and the replay
+   skipped malformed ones. One shape, parsed strictly (`8e5e8ff3`).
+5. **The grid's per-node scenarios lived in grid.test.ts**, untypechecked. Each node's now sits
+   in `node.vectors.ts` beside it (`0cd7cbb6`); re-recorded byte-identical.
+6. **The CLI couldn't show a subflow instance; test-only items were public; the engine and the
+   replay built contexts separately.** `Engine::visible`, `expand` private, and one `Env` that
+   both fill with every field required (`d2e561d0`, `e2c96d77`).
+7. **The docs had drifted** (node counts, "overrides come later", compare-by-value). Corrected;
+   the plan's logs became a status table, and this file is frozen.
+8. **JavaScript rules were copied between nodes** (SameValueZero three times, the inherited
+   members twice, and the copies disagreed: Object Get read `__lookupSetter__` as undefined).
+   Once each in `latch-value`; `isHigh` moved to `latch_core::trigger`; `clippy.toml` refuses the
+   platform's math (`d4cc5e0d`). Object Set's scenarios now include the case (`__lookupSetter__.0`
+   gives `{"0": 5}`, not `[5]`); the old list fails it.
+9. **The record's types were private to each recorder.** `tests/helpers/vectorFormat.ts`.
+10. **Documents are parsed twice** (`serde_json`, then `latch_value::json` on failure). Left as
+    is; noted in the plan.
 

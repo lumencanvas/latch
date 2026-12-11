@@ -18,6 +18,8 @@ snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match
    `tests/unit/vectors/grid.test.ts` adds a generated grid per node: each input over awkward values
    (`'3abc'`, `' 4 '`, `NaN`, `-0`, `1e21`, `null`, arrays, objects), each control over its range
    and off-type values, and 12-frame sequences with uneven `deltaTime` and toggling triggers.
+   What generated cases miss, a node keeps in `node.vectors.ts` beside its `node.ts` (control
+   combinations, multi-frame stories; `tests/helpers/vectorScenarios.ts`).
    `tests/unit/vectors/semantics.test.ts` writes a table of JavaScript conversions (`Number(v)`,
    `parseFloat`, `String(v)`, `JSON.stringify`, `+`, `ctx.num/bool/str`).
    `tests/unit/vectors/flows.test.ts` runs whole flows (`native/flows/*.latch`, and any gallery
@@ -35,6 +37,7 @@ snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match
    ported node's TypeScript behaviour fails the replay until the Rust side matches.
 
 Only nodes listed in `ported.json` are recorded. A test asserts the list equals the Rust registry.
+The record files' shapes are typed in `tests/helpers/vectorFormat.ts`.
 
 ## Run it
 
@@ -77,7 +80,7 @@ is refused unless `--allow-missing`, which runs it with those nodes silent.
 
 Node math comes from `latch_value::math` (the `libm` crate), never `f64::sin` and friends: those
 call the platform's libm, so results would differ between macOS, Linux and Windows. `libm` gives
-the same bits everywhere. Against V8 it does better than the platform's libm almost everywhere:
+the same bits everywhere, and `clippy.toml` refuses the platform's. Against V8 it does better than the platform's libm almost everywhere:
 - on macOS (Node 22) it beat Apple's libm in 21 of 22 functions, with `sqrt` tied;
 - on Linux (Node 24, in CI) it beat glibc in 15, tied in 4, and trailed in 3: `tanh`, `log10` and
   `pow`, where glibc matches V8 on every input.
@@ -154,8 +157,8 @@ Known differences, all documented where they live:
   list held until the next, an array passed on) and copy wherever it copies (`[...obj]`):
   Cue List's Go To and Changed compare with `!==`, so a copy each frame pins a playhead or fires
   every frame. `identity.latch` puts such nodes in front of Cue List.
-- Inherited properties (`toString`, `constructor`) read as undefined, except where a node walks
-  a path (`setByPath`), which knows the members every object inherits.
+- Inherited properties (`toString`, `constructor`) read as undefined, except in the nodes that
+  look them up (a path walk, a template's `{{toString}}`), which use `object::inherited`.
 - Arrays have no holes and no named properties. The recorder marks such arrays opaque rather than
   record what native arrays can't be.
 - Duplicate named groups (`(?<n>a)|(?<n>b)`) construct natively, as in V8 12.5+ (Node 24, current
@@ -173,7 +176,9 @@ Known differences, all documented where they live:
    if it may differ in the last bits, `.bus(..)` if it is a message-bus end, and `.no_outputs(why)`
    if its definition declares no outputs. Then run
    `LATCH_WRITE_PORTED=1 cargo test --test vectors ported_json` to list it in `ported.json`.
-3. Record and replay. Fix differences on the Rust side; a difference that looks like a TypeScript
+3. If the generated grid can't reach a behaviour (options that only matter together, state over
+   many frames), add `node.vectors.ts` beside its `node.ts`.
+4. Record and replay. Fix differences on the Rust side; a difference that looks like a TypeScript
    bug gets fixed there first, with a test, and recorded again.
 
 ## Layout
@@ -181,7 +186,7 @@ Known differences, all documented where they live:
 | Crate | Holds |
 |---|---|
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
-| `latch-core` | The executor contract (`Ctx`, the `Node` trait, rising-edge state); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `engine` runs it frame by frame as `ExecutionEngine` does, and keeps it running through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
+| `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The ported nodes and the replay tests (nodes, flows, math survey) |
 | `latch-cli` | The `latch` binary: `check` and `run` |
@@ -201,8 +206,8 @@ A file's top-level `testScript` acts before given frames:
   override set before its node exists, instances turning into nodes and back, a Replicator's
   count). As in the editor, a value an edit didn't change keeps its reference.
 
-The recorder writes each frame's steps into the record (`script`, with an edit's normalized
-document). The replay applies them with `Engine::set_override`, `clear_override`,
+The recorder writes each frame's steps into the record (`script`, in the same shape, with an
+edit's normalized document). The replay parses each strictly and applies it with `Engine::set_override`, `clear_override`,
 `clear_all_overrides`, `stop`/`start` and `update_graph`.
 
 The toolchain is pinned in `rust-toolchain.toml`.

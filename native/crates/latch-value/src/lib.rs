@@ -6,13 +6,17 @@
 //! all live here, written once (RUST_REWORK_PLAN_2026-12.md §1.1). The replay vectors check this
 //! crate directly (`tests/semantics.rs`) as well as through every node.
 //!
-//! Known gaps, each a deliberate choice for now:
-//! - Strings are UTF-8 (`String`), JavaScript's are UTF-16. Lone surrogates can't be held, and
-//!   string nodes that index or measure must convert. Nothing ported so far does.
-//! - Arrays and objects compare by value here; JavaScript's `===` compares references. Two
-//!   distinct objects are never `===` in JavaScript, and `strict_eq` treats them so.
-//! - Integer-like object keys: JavaScript enumerates them first, in ascending order. Values decoded
-//!   from vectors arrive in that order already; nodes that build objects must keep it.
+//! How values are held, and where that differs from JavaScript (each a deliberate choice; the
+//! full list is "Known differences" in native/README.md):
+//! - Strings are UTF-8 (`String`); JavaScript's are UTF-16. String operations that index or
+//!   measure go through `jsstr`, in UTF-16 code units. A lone surrogate can't be held and becomes
+//!   U+FFFD, as every UTF-8 exit of a browser makes it.
+//! - Arrays and objects are shared (`Arc`), so a copy is a new reference to the same value, and
+//!   `strict_eq` compares them by identity, as `===` does. A node must copy where its TypeScript
+//!   copies, and keep the reference where it keeps one.
+//! - Objects keep V8's key order: integer-like keys first, ascending, then insertion order
+//!   (`object::set`).
+//! - Arrays have no holes.
 
 pub mod json;
 pub mod jsstr;

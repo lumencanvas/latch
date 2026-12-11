@@ -3,6 +3,10 @@ import { defineVectors } from '../../../../../tests/helpers/vectorScenarios'
 
 export default defineVectors({
   extra: [
+    // Every object inherits these as functions: the walk finds one and spreads it to {}, so the
+    // next key is set on an object, not on a new array.
+    { inputs: { object: {}, path: '__lookupSetter__.0', value: 5 }, controls: {} },
+    { inputs: { object: {}, path: 'toLocaleString.0', value: 5 }, controls: {} },
     { inputs: { object: { a: { b: 1 }, list: [1, 2, 3] }, path: 'a.c', value: 5 }, controls: {} },
     { inputs: { object: { list: [1, 2, 3] }, path: 'list[1]', value: 'x' }, controls: {} },
     { inputs: { object: { list: [1, 2, 3] }, path: 'list.length', value: 1 }, controls: {} },

@@ -403,160 +403,31 @@ estimates, not a schedule.
 | **N8 WASM** | `latch-wasm` for serverless (event clock) | an HTTP-in flow as a Worker under 128 MB | 1–2 wk |
 | later | Graphics II (the rest of 3D, more 2D), audio route A if chosen, the editor running the WASM core | — | — |
 
-**N0 as built (2026-12-10, branch `rust-rework`):**
-- **Recording:** `tests/helpers/vectorRecorder.ts`, installed by `tests/setup.ts` when
-  `LATCH_VECTORS` is set; `runNode`/`runFrames` record. A case is one node id's frames between
-  resets; cases that read the clock (`impure`), share a node id with another node type (`dirty`)
-  or hold values JSON can't (`opaque`) are recorded but skipped.
-- **The grid:** `tests/unit/vectors/grid.test.ts`, and a table of JavaScript conversions:
-  `tests/unit/vectors/semantics.test.ts`.
-- **Native side:** `native/` (crates `latch-value`, `latch-core`, `latch-defs`,
-  `latch-nodes-pure`). `cargo test` replays everything and writes `coverage.json`.
-- **Definitions:** `npm run docs:native` writes `native/defs/nodes.json`; a snapshot test fails
-  while it's stale.
-- **CI:** Unit Tests uploads the vectors; Native Replay runs fmt, clippy and the replay, on a
-  toolchain pinned to 1.95.0.
-- **Result:** 1,311 frames over the five nodes. All are bit-exact except one LFO frame, 1 ulp off
-  through `sin`. 1,532 conversion checks are exact. Two bugs injected on purpose were both caught.
-- **Not covered yet:** the executor tests in `tests/unit/executors/*.test.ts` (most pure-node
-  tests). They build contexts with `definition: {}` and call executors directly, so a hook can't
-  tell which node ran. Moving them to `runNode` is mechanical and comes with each class in N2.
+**Status (2026-12-11, branch `rust-rework`).** What holds now; how it got here is in
+`docs/agents/HANDOFF.md` and the git log. `native/README.md` documents how it works.
 
-**N1 so far (2026-12-10):**
-- **Loading:** `latch_core::flow` reads a v2 document: format and version checks, unique ids,
-  wires to missing nodes dropped (`validateDocument`), endpoints split at the last `:`, reserved
-  keys stripped, `savedVersion`'s rules.
-- **Running:** `latch_core::engine` follows `ExecutionEngine`:
-  - the run order is Kahn's sort in node order, and wires into `feedback` inputs don't order;
-  - inputs are read wire by wire, with `coerceToPortType` and `multiple` collection;
-  - controls are definition defaults, then saved values, with blank numbers left on the default;
-  - delta is clamped to 0.25 s, and the first frame is 1/60;
-  - a node that throws keeps its outputs, and nodes on a loop never run.
-  A node saved at an older data version is refused until migrations are native.
-- **Error events:** each node's error (thrown, soft `error`/`_error`, or on a loop) is reported
-  after it runs under its label, and only changes become events (`latch_core::errors`, as
-  `errorEvents.ts`). Stop clears them, and the next run starts after the last one.
-- **Checking:** `tests/unit/vectors/flows.test.ts` records two hand-written flows through the real
-  engine on a mocked clock (120 frames, uneven steps including 0 and 300 ms). The Rust replay
-  matches every node every frame: one flow exactly, the oscillator flow exactly except where
-  `sin`'s last bit spreads downstream (14 of 840 outputs, all within 1e-12).
-- **`latch` CLI:** `latch check` and `latch run` (JSON lines, simulated clock, `--only`,
-  `--allow-missing`).
-- **Math:** nodes use the `libm` crate, not `f64::sin` (platform libm, so platform-dependent).
-  Across ~2,000 inputs per function, it beat the platform libm at matching V8 in most functions.
-  Against Apple's libm (Node 22) it won 21 of 22, with `sqrt` tied. Against glibc (Node 24, CI)
-  it won 15, tied 4 and lost 3 (`tanh`, `log10`, `pow`; glibc's `pow` matches V8's on every
-  input). An exact match would mean porting V8's own routines. Some of those come from glibc
-  (LGPL), so that's a licensing question first, for later. With it all 1,311 N0 frames are bit-exact against Node 22. CI runs Node 24, whose
-  `sin` differs from 22's in the last bit, so the ulp allowances stay.
-- **Subflows:** `latch_core::expand` is `expandGraph.ts` line for line: the same node and wire
-  order (it decides run order and which wire wins), ids (`inst/inner`, `rep#k/inner`), the shared
-  5,000-node budget, depth and self-containment checks and their messages, an instance's own
-  values (`_instanceValue`, number/string/boolean ports only), `_spreadIndex`, `_copyIndex`,
-  `_copies`. `Flow::from_file` reads multi-flow files with ports normalized as `normalizeV2Doc`
-  does. The engine folds each visible instance's outputs and first inner error after every frame,
-  and a node's error badge now follows the runtime store's `lastError` (thrown, else soft, else
-  the loop message). The flow recorder loads files through `migrateToExport`, records the
-  expanded nodes and every error badge, and the replay compares both. Five subflow flows, 25
-  deliberate breaks, all caught.
-- **Overrides:** `Engine::set_override`/`clear_override`/`clear_all_overrides` follow
-  `engine/overrides.ts` and `executeNode`: laid over the controls each run except blank numbers
-  (an unset one does set, unlike a saved value), and ranked above a wired input by the readers.
-  `overrides.latch` drives them from a `testScript`. 6 deliberate breaks, all caught.
-- **A live engine:** `Engine::update_graph` is `updateGraph`. An edit (a control changed, nodes
-  or wires added or removed) rebuilds the order and wires and keeps everything held per node id
-  for the ids still there:
-  - its state, while its type is the same;
-  - its overrides, trigger edges and badge;
-  - its outputs, which `nodeOutputs` keeps even for removed ids, so an id added back shows its
-    old outputs until it runs.
+| Phase | Built | Left |
+|---|---|---|
+| N0 ✅ | The recorder (`tests/helpers/vectorRecorder.ts`; record shapes in `vectorFormat.ts`), the generated grid with each node's own scenarios (`node.vectors.ts`), V8 tables for the value layer, flows recorded through the real engine, CI (Unit Tests records, Native Replay replays on Rust 1.95.0) | — |
+| N1 🟡 | Loading v2 documents and multi-flow files; subflow expansion line for line; the run order, input reading and coercion, controls and blank numbers; error badges and events; overrides; live edits (state carried by id, dormant state across a type change, stale outputs); shared state with the lifecycle hooks (begin/end frame, start, gc, Stop); the `latch` CLI (`check`, `run`) | The event clock (his call); deferred async results (`engine/inbox.ts`), with N3; migrations, with the first ported node past data version 1; special outputs (`_controlUpdates` and the like), with shader and the others that emit them; button presses and control writes between frames |
+| N2 🟡 | 132 nodes: math, logic and string (all), data (33 of 42), code's counter, template, toggle and value-delay, the control-only inputs, timing's clocks and sequencers, the five subflow nodes, monitor, oscilloscope, send and receive | data's 9: `array-sort` and `format-number` (ICU, his call), `csv`, `xml`, `yaml` and `html-select` (parsers matching `services/data/formats`), `store`, `scene-morph`, `texture-to-data` (services, textures); timing's `schedule` (time zones); browser-backed inputs; the census's mis-bucketed service nodes, which belong to N3 |
 
-  Removed ids are disposed, and their current errors go with no event. Stop keeps badges, as the
-  runtime store does. A `testScript` can now Stop and Play (`restart`) and edit the graph
-  (`graph`); `live-edits.latch` does both. 9 deliberate breaks: 8 caught, and the ninth
-  (keeping a running node's badge) can't be seen, since it runs and sets its badge in the same
-  frame.
-- **Exit test, first part:** every gallery snippet made only of ported nodes is recorded for 600
-  frames. Three are (lfo-scope, ramp-laps, value-threshold, once monitor and oscilloscope were
-  ported), and all three match: 7,200 node outputs, 20 within 1e-12 downstream of `sin`.
-- **Left in N1:**
-  - button presses (`takePress`), control writes from the editor between frames, and the
-    begin/end-frame hooks and `connectedOutputs` that Send/Receive and audio need. They come with
-    the first nodes that use them;
-  - the event clock: the graph run once per event (`RUNTIME_TARGETS_2026-12.md` §7). Nothing in
-    the TypeScript engine does this yet, so there's no behaviour to match; it's a design for the
-    server runtime (N8), and his call;
-  - deferred async results (`engine/inbox.ts`). No pure node uses them: the census's one async
-    pure node, schedule, is async only in its Fire now action, not its executor. They come with
-    the service nodes (HTTP, inference);
-  - migrations: no ported node is past data version 1, and the five nodes with a `migrate()`
-    (audio-analyzer, bellows-workstation, conduyt-board, emulator, shader) aren't pure, so
-    migrations come with them;
-  - the special outputs (`_controlUpdates`, `_dynamicInputs` and the like), which write back to
-    the document. Only shader, bellows-workstation, eeg-classify and mouth-calibrate emit them, so
-    they come with those nodes;
-  - the 600-frame comparison over example flows grows with N2: each snippet joins once its
-    nodes are ported.
+**Replay** (2026-12-11): 66,561 frames over the 132 nodes, 66,552 bit-exact and 9 within
+tolerance, none differing; 20 flows. That is every recorded frame of every ported node, and every
+recorded flow, outputs and error badges. Nodes through `sin`, `pow` and the like may differ by a few ulps
+(`Parity::Ulps`), `random`'s seeded hash by a relative 1e-9, and a flow downstream of either by
+1e-12; nothing else may differ at all. Each engine rule was checked by breaking it on purpose and
+watching a flow fail (`docs/agents/AUDIT_2026-12-10_rust-rework.md`).
 
-**N2 so far (2026-12-10):** 130 (128 of the 155, plus monitor and oscilloscope).
-- **Ported:** math (all 30), logic (all 23), string (all 12) and data (33 of 42: arrays but sort,
-  objects, conversions, JSON, router, to-array, batch/join/split, debounce and throttle), code's four plain nodes (counter, template,
-  toggle, value-delay), the control-only inputs (constant, slider, knob, textbox, trigger,
-  xy-pad, keyboard), and timing's clocks and sequencers (start, interval, delay, timer,
-  metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat; the
-  curve helpers in `curve.rs`). Grid stories can give `performance.now()` per frame (`timed`
-  sets it to the frame time), which is how cue-list and repeat are driven. The five subflow
-  nodes (subflow, subflow-input, subflow-output, replicator, copy-index) came with N1's
-  expansion.
-- **Clock readings** are recorded and replayed like random draws (`dateNow`, `perfNow` per
-  frame; `Ctx::date_now`/`performance_now`; the engine's `SystemClock`). Cases are no longer
-  skipped for reading the clock, which opens cue-list, repeat and schedule. Each mirrors its `node.ts` or shared executor line by line, including raw control
-  reads that take part in JavaScript's coercions, and the places it throws.
-- **Value layer:** `latch-value` gained `==` and relational comparison, `JSON.parse` with V8's
-  key order, `toFixed`/`toExponential`, ToInt32, UTF-16 string operations and ECMAScript regular
-  expressions (the `regress` crate; code units without `u`, as V8). Tables recorded from V8 check
-  it: 1,369 comparison pairs, 45 JSON texts and 5,718 regex rows (construction, `exec`, eleven
-  kinds of replacement, two splits), none differing.
-- **Grid:** text and data controls also get patterns, separators and JSON, and a per-node table
-  adds control combinations the one-at-a-time cases miss (regex with Use Regex on, Check All with
-  several conditions, deep equality).
-- **Random numbers:** the recorder keeps each frame's `Math.random()` draws (a flow's in run
-  order) and the replay hands them to `ctx.random()`, failing on a draw too many or too few; the
-  engine draws from a seeded xoshiro256** (`latch run --seed`). `random`'s seeded Uniform hashes
-  through `sin`, so it is compared within a relative 1e-9. A third hand-written flow
-  (`native/flows/dice.latch`) runs `random` in all four kinds and `chance` through the engine.
-- **Catch Errors:** reads the engine's error events. A recorded frame keeps the error state
-  whenever there is any, and `loops-and-oddities.latch` now has an error that appears and
-  clears, a renamed node and three Catch Errors.
-- **More V8 tables:** `parseInt` (37 texts × 22 radixes) and `JSON.parse`'s error messages (78
-  bad texts: which failure, position, line and column, context). V8's own `parseInt` differs by
-  CPU above 2^53: arm64 builds fuse a multiply-add that x86-64 builds don't, so the native side
-  follows its CPU, and both pass.
-- **Replay** (at `e70075ff`, after the grid crossed every pair of inputs): 66,161 frames over the
-  130 nodes, 66,152 bit-exact and 9 within tolerance (`power` and `trig` by one ulp, `random`'s
-  seeded hash); none differ. Thirteen flows match, outputs and error badges: ten hand-written
-  (one edits the graph while it runs) and three gallery snippets.
-- **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; inherited
-  properties read as undefined; arrays have no holes. (Since `c7371103` arrays and objects are
-  shared, so two references to one value are `===`, as in JavaScript.)
-- **Data left (9):** `array-sort` and
-  `format-number` use `Intl.Collator` and `Intl.NumberFormat`, which need an ICU decision (ICU4X
-  is the likely answer); `csv`, `xml`, `yaml` and `html-select` need parsers matching
-  `services/data/formats`; `store`, `scene-morph` and
-  `texture-to-data` need services or textures.
-- **Stateful scenarios:** the grid's `SEQUENCES` table drives nodes like batch through
-  explicit multi-frame stories. A deliberately broken port is run against each story to check
-  it catches what it is for (JavaScript's `||` skipping a trigger's edge, a float time boundary,
-  `Number.isFinite` not coercing, a raw control kept as state, inherited names in a template).
-- **Left of the census (27):** timing's schedule (needs local time zones); the music-theory timing nodes the census put
-  elsewhere; browser-backed inputs (key input, pointer, gamepad,
-  location, device motion); data's 9; and the census's mis-bucketed service nodes (llm, mqtt,
-  websocket, ffmpeg-convert, gpu-particles), which aren't pure at all.
-- **Next:** the nodes that bring more gallery snippets in. Of the 107, the next nearest need
-  `main-output` or `audio-output` (output nodes, which need a headless meaning: a sink that
-  records, or a frame dump), or a service node (shader, synth, http-request, mqtt, midi-input).
-  Also open: schedule (time zones, cron, sun), the ICU decision (array-sort, format-number), and
-  his call on the event clock.
+**The N1 exit test** grows with N2: the gallery snippets made only of ported nodes (three so far:
+lfo-scope, ramp-laps, value-threshold) match the browser over 600 frames. The next nearest need an
+output node with a headless meaning (`main-output`, `audio-output`) or a service node (shader,
+synth, http-request, mqtt, midi-input).
+
+**Next:** N3, starting with the shared pieces: `engine/inbox.ts` in `latch-core`, and a host
+interface for connections that the engine pulls from each frame, so a replay can feed recorded
+traffic. MQTT first. HTTP waits on his call (block the flow as the browser does now, or enable the
+deferred path first).
 
 **Totals:**
 - **N0–N3:** about 9–12 weeks. This gives a useful native `latch run` for compute, network,
@@ -588,8 +459,24 @@ certain, because of the raw-pass and Mac questions in §1.3.
 
 ## 7. Next steps
 
-On `rust-rework`, in this order: **N1** (the graph core and `latch run` for pure-node flows, §5),
-growing **N2** a class at a time as N1 needs nodes. The spikes below can run alongside.
+On `rust-rework`: **N3** next (§5, Status), N2's remaining nodes as their decisions land. The
+spikes below can run alongside.
+
+### Open items
+
+Carried from the reviews (`docs/agents/AUDIT_2026-12-10_rust-rework.md`, now frozen):
+- **The WASM clock:** `SystemClock` reads `SystemTime::now()`, which panics on
+  `wasm32-unknown-unknown`. N8 needs a clock from the host; `cargo check` won't catch it.
+- **Node errors are strings** (`NodeError(String)`; soft errors are `error`/`_error` outputs, as
+  in the TypeScript). Type them when a host needs to tell kinds apart. Load errors are typed.
+- **Port types are compared as strings** on every input read (`coerce_to_port_type`). Resolve them
+  to an enum when the graph is built, if a profile ever shows it.
+- **TypeScript findings, for him:** an HTTP Request stops the flow while it waits, up to its 30 s
+  timeout (the deferred path from `f2cf55cd` was never turned on); a Receive sees a change a frame
+  late, always, so its change flag never fires.
+- **Not done on purpose:** a separate `latch-parity` crate (with one node crate, each node's
+  parity rule sits on its `REGISTRY` entry; split when a second crate needs it); reading
+  documents once through `latch_value::json` instead of `serde_json` then a fallback.
 
 ### Spikes left (each S, outside the app)
 
