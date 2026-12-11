@@ -1,2 +1,12 @@
+pub mod delay;
+pub mod euclidean;
+pub mod interval;
 pub mod lfo;
+pub mod metronome;
+pub mod ramp;
+pub mod start;
+pub mod step_sequencer;
+pub mod tap_tempo;
 pub mod time;
+pub mod timeline;
+pub mod timer;

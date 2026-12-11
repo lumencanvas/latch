@@ -234,9 +234,22 @@ const EXTRA: Record<string, Array<{ inputs: Record<string, unknown>; controls: R
  * Stateful scenarios that need more than two frames: each frame's inputs and controls, 0.1 s
  * apart. (A key present with `undefined` is a wired input with nothing on it.)
  */
-type Step = { inputs: Record<string, unknown>; controls: Record<string, unknown> }
+type Step = { inputs: Record<string, unknown>; controls: Record<string, unknown>; dt?: number; t?: number; frame?: number }
 const steps = (controls: Record<string, unknown>, inputs: Array<Record<string, unknown>>): Step[] =>
   inputs.map((i) => ({ inputs: i, controls }))
+/** `n` frames `dt` apart (time 1 + f·dt): each frame's inputs and control changes from `at(f)`. */
+const timed = (
+  n: number,
+  dt: number,
+  controls: Record<string, unknown>,
+  at: (f: number) => { inputs?: Record<string, unknown>; controls?: Record<string, unknown>; frame?: number } = () => ({}),
+): Step[] =>
+  Array.from({ length: n }, (_, f) => {
+    const s = at(f)
+    return { inputs: s.inputs ?? {}, controls: { ...controls, ...s.controls }, dt, t: 1 + f * dt, frame: s.frame ?? f }
+  })
+/** A trigger high on the listed frames. */
+const on = (frames: number[]) => (f: number) => (frames.includes(f) ? 1 : 0)
 const SEQUENCES: Record<string, Step[][]> = {
   batch: [
     // Unwired Add: each change of Item, with a sliding window.
@@ -287,6 +300,87 @@ const SEQUENCES: Record<string, Step[][]> = {
       { inputs: {}, controls: { outputType: 'json', value: false } },
     ]),
   ],
+  start: [
+    timed(4, 1 / 60, {}, (f) => ({ frame: 5 + f })),
+    timed(4, 1 / 60, {}, (f) => ({ frame: [3, 0, 4, 0][f] })),
+  ],
+  interval: [
+    timed(30, 0.1, { interval: 250, enabled: true }),
+    timed(20, 0.1, { interval: 300 }, (f) => ({ controls: { enabled: f < 6 || f > 9 } })),
+    // A stall: time jumps far past several periods.
+    [0, 0.1, 0.2, 0.3, 5, 5.1, 5.2, 5.3, 5.4].map((t, f) => ({ inputs: {}, controls: { interval: 250 }, dt: 0.1, t: 1 + t, frame: f })),
+    timed(8, 0.1, { interval: -5 }),
+    timed(8, 0.1, { interval: 'x' }),
+  ],
+  delay: [
+    timed(24, 0.05, { delay: 150 }, (f) => ({ inputs: { value: on([2, 3, 10])(f) } })),
+    // Slow frames: a pulse and its fall come due together.
+    [0, 0.01, 0.02, 0.3, 0.31, 0.6, 0.9].map((t, f) => ({ inputs: { value: [1, 0, 1, 0, 0, undefined, 2][f] }, controls: { delay: 100 }, dt: 0.1, t: 1 + t, frame: f })),
+    [0, 0.01, 0.3, 0.31, 0.32].map((t, f) => ({ inputs: { value: [1, 0, 0, 0, 0][f] }, controls: { delay: 100 }, dt: 0.1, t: 1 + t, frame: f })),
+    timed(10, 0.1, { delay: 0 }, (f) => ({ inputs: f % 3 ? { value: 'v' + f } : {} })),
+    timed(6, 0.1, { delay: 20000 }, (f) => ({ inputs: { value: f } })),
+  ],
+  timer: [
+    timed(16, 0.1, {}, (f) => ({ inputs: { start: on([1, 3, 9])(f), stop: on([5, 6, 12])(f), reset: on([14])(f) } })),
+    timed(8, 0.1, {}, (f) => ({ inputs: { start: on([0])(f), reset: on([0, 3])(f) } })),
+  ],
+  metronome: [
+    timed(80, 1 / 60, { bpm: 120 }),
+    timed(40, 1 / 60, { bpm: 600, subdivision: '1/16' }),
+    timed(90, 1 / 60, { bpm: 240, subdivision: '1/8', swing: 50, beatsPerBar: 3 }),
+    timed(60, 1 / 30, { bpm: 300, swing: 100, subdivision: '1/2' }),
+    timed(50, 1 / 30, { bpm: 200 }, (f) => ({ controls: { running: !(f < 5 || (f >= 20 && f < 30)) } })),
+    timed(40, 1 / 30, { bpm: 200, running: false }, (f) => ({ inputs: { start: on([3, 4, 25])(f), stop: on([15, 30])(f) } })),
+    // Frames this node didn't run on: "high last frame" no longer holds.
+    timed(30, 1 / 60, { bpm: 900, subdivision: '1/4' }, (f) => ({ frame: f < 10 ? f : f * 2 })),
+    timed(20, 0.05, { bpm: 2000, beatsPerBar: 2.7 }, (f) => ({ controls: { bpm: f < 10 ? 2000 : 50 } })),
+    timed(10, 0.1, { subdivision: 'toString' }),
+    timed(20, 0.1, { subdivision: 4, bpm: 'fast' }),
+    timed(20, 0.1, { subdivision: ['1/2'], bpm: -5 }),
+  ],
+  'step-sequencer': [
+    ...['Forward', 'Backward', 'Ping-Pong', 'Random', 'Sideways', 7].map((mode) =>
+      timed(24, 0.1, { mode, steps: 5, stepValues: [1, 0, '0.9', 'x', [1]] }, (f) => ({ inputs: { clock: f % 2, reset: on([17])(f) } }))),
+    timed(20, 0.1, { mode: 'Ping-Pong', steps: 1 }, (f) => ({ inputs: { clock: f % 2 } })),
+    timed(24, 0.1, { mode: 'Forward', stepValues: { 0: 1 } }, (f) => ({ inputs: { clock: f % 2 }, controls: { steps: f < 10 ? 8 : 3 } })),
+    timed(10, 0.1, { mode: 'Backward', steps: 70.6 }, (f) => ({ inputs: { clock: f % 2, reset: f === 4 ? 1 : 0 } })),
+  ],
+  euclidean: [
+    timed(18, 0.1, { steps: 8, pulses: 3, rotation: 0 }, (f) => ({ inputs: { step: f } })),
+    timed(18, 0.1, { steps: 13, pulses: 5, rotation: -3 }, (f) => ({ inputs: { step: f - 4 } })),
+    timed(10, 0.1, { steps: 2 }, (f) => ({ inputs: { step: Math.floor(f / 2) } })),
+    timed(8, 0.1, { steps: 4, pulses: 4, rotation: 70 }, (f) => ({ inputs: { step: [0, 0, 1, 1e20, -1e20, 2.9, '3', 'x'][f] } })),
+    timed(6, 0.1, { steps: '8', pulses: NaN, rotation: 2.5 }, (f) => ({ inputs: { step: f } })),
+    // A number that isn't finite gives the fallback unclamped: 3 pulses of 2 steps.
+    timed(4, 0.1, { steps: 2, pulses: Infinity }, (f) => ({ inputs: { step: f } })),
+    timed(6, 0.1, { steps: 100, pulses: -2, rotation: -0 }, (f) => ({ inputs: { step: f * 7 } })),
+  ],
+  'tap-tempo': [
+    [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4].flatMap((t, i) => [
+      { inputs: { tap: 1 }, controls: {}, dt: 0.05, t: 1 + t, frame: 2 * i },
+      { inputs: { tap: 0 }, controls: {}, dt: 0.05, t: 1.05 + t, frame: 2 * i + 1 },
+    ]),
+    // A gap over 2 s restarts; Reset clears; only true or a positive number is a tap.
+    [[0, true], [0.1, false], [0.4, true], [0.5, '1'], [0.6, 0], [2.7, 2], [3.1, 0], [3.3, 1], [3.4, 0], [3.5, -1], [3.6, 1]].map(([t, tap], f) => ({
+      inputs: { tap, reset: f === 8 ? true : 0 }, controls: {}, dt: 0.1, t: 1 + (t as number), frame: f,
+    })),
+  ],
+  ramp: [
+    timed(20, 0.1, { mode: 'loop', rate: 2.5, from: -1, to: 3 }),
+    timed(20, 0.1, { mode: 'loop', rate: -1.5 }, (f) => ({ inputs: { reset: on([12])(f) } })),
+    timed(20, 0.1, { mode: 'once', duration: 0.35 }, (f) => ({ inputs: { start: on([2, 12])(f) } })),
+    timed(12, 0.1, { mode: 'once', duration: 0, autoStart: true }),
+    timed(16, 0.1, { duration: 0.5, autoStart: true }, (f) => ({ controls: { mode: f < 8 ? 'once' : 'loop' } })),
+    timed(10, -0.1, { mode: 'loop', rate: 1 }),
+  ],
+  timeline: [
+    timed(40, 0.25, { duration: 4, loop: true }),
+    timed(30, 0.25, { duration: 3, loop: false, speed: 1.5 }, (f) => ({ inputs: { play: on([20])(f) } })),
+    timed(30, 0.2, { duration: 2, loop: false, speed: -1 }, (f) => ({ inputs: { play: on([15])(f), restart: on([25])(f) } })),
+    timed(20, 0.2, { autoPlay: false }, (f) => ({ inputs: { play: on([3])(f), stop: on([8])(f), time: f > 12 ? f - 14 : undefined } })),
+    timed(10, 0.5, { duration: 0, curve1: [[0.5, 0.5], [0.2, 2], ['x', 1], [1, 0], 5], curve2: 'line', min3: -2, max3: 2, curve4: [[0, 0]] }),
+    timed(12, 0.5, { duration: 5 }, (f) => ({ controls: { duration: f < 6 ? 5 : 1 } })),
+  ],
   split: [
     steps({ loop: false }, Array.from({ length: 6 }, () => ({ array: [10, 20, 30] }))),
     steps({ loop: true }, Array.from({ length: 7 }, () => ({ array: ['a', NaN, { k: [1] }] }))),
@@ -298,7 +392,13 @@ const SEQUENCES: Record<string, Step[][]> = {
 
 function sequenceCases(id: string): Frame[][] {
   return (SEQUENCES[id] ?? []).map((frames) =>
-    frames.map(({ inputs, controls }, f) => ({ inputs, controls, deltaTime: 0.1, totalTime: 1 + f * 0.1, frameCount: f })),
+    frames.map(({ inputs, controls, dt, t, frame }, f) => ({
+      inputs,
+      controls,
+      deltaTime: dt ?? 0.1,
+      totalTime: t ?? 1 + f * 0.1,
+      frameCount: frame ?? f,
+    })),
   )
 }
 

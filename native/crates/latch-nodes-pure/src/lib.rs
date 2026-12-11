@@ -8,6 +8,7 @@
 use latch_core::Node;
 
 pub mod code;
+pub mod curve;
 pub mod data;
 pub mod inputs;
 pub mod logic;
@@ -70,16 +71,19 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "constant", create: make::<inputs::Constant>, ulps: 0 },
     Ported { id: "counter", create: make::<code::counter::Counter>, ulps: 0 },
     Ported { id: "default-value", create: make::<logic::default_value::DefaultValue>, ulps: 0 },
+    Ported { id: "delay", create: make::<timing::delay::Delay>, ulps: 0 },
     Ported { id: "derivative", create: make::<math::signal::Derivative>, ulps: 0 },
     Ported { id: "dispatch", create: make::<logic::dispatch::Dispatch>, ulps: 0 },
     Ported { id: "divide", create: make::<math::divide::Divide>, ulps: 0 },
     Ported { id: "easing", create: make::<math::easing::Easing>, ulps: 4 },
     Ported { id: "edge", create: make::<logic::edge::Edge>, ulps: 0 },
     Ported { id: "equals", create: make::<logic::equals::Equals>, ulps: 0 },
+    Ported { id: "euclidean", create: make::<timing::euclidean::Euclidean>, ulps: 0 },
     Ported { id: "gate", create: make::<logic::gate::Gate>, ulps: 0 },
     Ported { id: "histogram", create: make::<math::histogram::Histogram>, ulps: 0 },
     Ported { id: "in-range", create: make::<logic::in_range::InRange>, ulps: 0 },
     Ported { id: "integral", create: make::<math::signal::Integral>, ulps: 0 },
+    Ported { id: "interval", create: make::<timing::interval::Interval>, ulps: 0 },
     Ported { id: "is-empty", create: make::<logic::is_empty::IsEmpty>, ulps: 0 },
     Ported { id: "is-null", create: make::<logic::is_null::IsNull>, ulps: 0 },
     Ported { id: "join", create: make::<data::join::Join>, ulps: 0 },
@@ -93,6 +97,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "map-range", create: make::<math::map_range::MapRange>, ulps: 0 },
     Ported { id: "match-value", create: make::<logic::match_value::MatchValue>, ulps: 0 },
     Ported { id: "max", create: make::<math::max::Max>, ulps: 0 },
+    Ported { id: "metronome", create: make::<timing::metronome::Metronome>, ulps: 0 },
     Ported { id: "min", create: make::<math::min::Min>, ulps: 0 },
     Ported { id: "modulo", create: make::<math::modulo::Modulo>, ulps: 0 },
     Ported { id: "multiply", create: make::<math::multiply::Multiply>, ulps: 0 },
@@ -112,6 +117,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "pass-if", create: make::<logic::pass_if::PassIf>, ulps: 0 },
     Ported { id: "power", create: make::<math::power::Power>, ulps: 4 },
     Ported { id: "quantize", create: make::<math::quantize::Quantize>, ulps: 0 },
+    Ported { id: "ramp", create: make::<timing::ramp::Ramp>, ulps: 0 },
     Ported { id: "random", create: make::<math::random::Random>, ulps: 0 },
     Ported { id: "remap", create: make::<math::remap::Remap>, ulps: 0 },
     Ported { id: "router", create: make::<data::router::Router>, ulps: 0 },
@@ -123,7 +129,9 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "smoothstep", create: make::<math::smoothstep::Smoothstep>, ulps: 0 },
     Ported { id: "split", create: make::<data::split::Split>, ulps: 0 },
     Ported { id: "spring", create: make::<math::signal::Spring>, ulps: 0 },
+    Ported { id: "start", create: make::<timing::start::Start>, ulps: 0 },
     Ported { id: "step", create: make::<math::step::Step>, ulps: 0 },
+    Ported { id: "step-sequencer", create: make::<timing::step_sequencer::StepSequencer>, ulps: 0 },
     Ported { id: "string-case", create: make::<string::string_case::StringCase>, ulps: 0 },
     Ported { id: "string-concat", create: make::<string::string_concat::StringConcat>, ulps: 0 },
     Ported { id: "string-contains", create: make::<string::string_contains::StringContains>, ulps: 0 },
@@ -138,9 +146,12 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "string-trim", create: make::<string::string_trim::StringTrim>, ulps: 0 },
     Ported { id: "subtract", create: make::<math::subtract::Subtract>, ulps: 0 },
     Ported { id: "switch", create: make::<logic::switch::Switch>, ulps: 0 },
+    Ported { id: "tap-tempo", create: make::<timing::tap_tempo::TapTempo>, ulps: 0 },
     Ported { id: "template", create: make::<code::template::Template>, ulps: 0 },
     Ported { id: "textbox", create: make::<inputs::Textbox>, ulps: 0 },
     Ported { id: "time", create: make::<timing::time::Time>, ulps: 0 },
+    Ported { id: "timeline", create: make::<timing::timeline::Timeline>, ulps: 0 },
+    Ported { id: "timer", create: make::<timing::timer::Timer>, ulps: 0 },
     Ported { id: "to-array", create: make::<data::to_array::ToArray>, ulps: 0 },
     Ported { id: "to-boolean", create: make::<data::to_boolean::ToBoolean>, ulps: 0 },
     Ported { id: "to-number", create: make::<data::to_number::ToNumber>, ulps: 0 },

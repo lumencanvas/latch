@@ -1,10 +1,11 @@
 # native/: LATCH's Rust core
 
 The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the start of the graph core and a headless runner (N1), and 109 nodes so far (N2): all of
+(N0), the start of the graph core and a headless runner (N1), and 119 nodes so far (N2): all of
 math, logic and string, 31 of data's 42, code's counter, template, toggle and value-delay, the
 inputs that read only their own controls (constant, slider, knob, textbox, trigger, xy-pad,
-keyboard), and time. Nothing in the app uses it yet.
+keyboard), and timing's clocks and sequencers (start, interval, delay, timer, metronome,
+step-sequencer, euclidean, tap-tempo, ramp, timeline, time). Nothing in the app uses it yet.
 
 ## How the two sides stay one behaviour
 
