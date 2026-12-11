@@ -449,22 +449,33 @@ estimates, not a schedule.
   input). An exact match would mean porting V8's own routines. Some of those come from glibc
   (LGPL), so that's a licensing question first, for later. With it all 1,311 N0 frames are bit-exact against Node 22. CI runs Node 24, whose
   `sin` differs from 22's in the last bit, so the ulp allowances stay.
+- **Subflows:** `latch_core::expand` is `expandGraph.ts` line for line: the same node and wire
+  order (it decides run order and which wire wins), ids (`inst/inner`, `rep#k/inner`), the shared
+  5,000-node budget, depth and self-containment checks and their messages, an instance's own
+  values (`_instanceValue`, number/string/boolean ports only), `_spreadIndex`, `_copyIndex`,
+  `_copies`. `Flow::from_file` reads multi-flow files with ports normalized as `normalizeV2Doc`
+  does. The engine folds each visible instance's outputs and first inner error after every frame,
+  and a node's error badge now follows the runtime store's `lastError` (thrown, else soft, else
+  the loop message). The flow recorder loads files through `migrateToExport`, records the
+  expanded nodes and every error badge, and the replay compares both. Five subflow flows, 25
+  deliberate breaks, all caught.
 - **Left in N1:**
-  - subflow expansion (`expandGraph.ts`);
   - event-clock nodes and deferred async results;
   - overrides and the special outputs (`_controlUpdates` and the like);
   - native migrations;
   - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
     grows with N2.
 
-**N2 so far (2026-12-10):** 121 of the 155.
+**N2 so far (2026-12-10):** 126 of the 155.
 - **Ported:** math (all 30), logic (all 23), string (all 12) and data (31 of 42: arrays but sort,
   objects, conversions, JSON, router, to-array, and batch/join/split), code's four plain nodes (counter, template,
   toggle, value-delay), the control-only inputs (constant, slider, knob, textbox, trigger,
   xy-pad, keyboard), and timing's clocks and sequencers (start, interval, delay, timer,
   metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat; the
   curve helpers in `curve.rs`). Grid stories can give `performance.now()` per frame (`timed`
-  sets it to the frame time), which is how cue-list and repeat are driven.
+  sets it to the frame time), which is how cue-list and repeat are driven. The five subflow
+  nodes (subflow, subflow-input, subflow-output, replicator, copy-index) came with N1's
+  expansion.
 - **Clock readings** are recorded and replayed like random draws (`dateNow`, `perfNow` per
   frame; `Ctx::date_now`/`performance_now`; the engine's `SystemClock`). Cases are no longer
   skipped for reading the clock, which opens cue-list, repeat and schedule. Each mirrors its `node.ts` or shared executor line by line, including raw control
@@ -489,8 +500,9 @@ estimates, not a schedule.
   bad texts: which failure, position, line and column, context). V8's own `parseInt` differs by
   CPU above 2^53: arm64 builds fuse a multiply-add that x86-64 builds don't, so the native side
   follows its CPU, and both pass.
-- **Replay:** 38,500 frames over the 121 nodes, 38,491 bit-exact and 9 within tolerance (`power`
-  and `trig` by one ulp, `random`'s seeded hash); none differ. Three flows match.
+- **Replay:** 39,226 frames over the 126 nodes, 39,217 bit-exact and 9 within tolerance (`power`
+  and `trig` by one ulp, `random`'s seeded hash); none differ. Eight flows match, outputs and
+  error badges.
 - **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; two
   references to one object aren't `===` natively; inherited properties read as undefined.
 - **Data left (11):** `array-sort` and
@@ -502,11 +514,11 @@ estimates, not a schedule.
   explicit multi-frame stories. A deliberately broken port is run against each story to check
   it catches what it is for (JavaScript's `||` skipping a trigger's edge, a float time boundary,
   `Number.isFinite` not coercing, a raw control kept as state, inherited names in a template).
-- **Left of the census (34):** timing's schedule (needs local time zones); the music-theory timing nodes the census put
-  elsewhere; subflow plumbing (N1); browser-backed inputs (key input, pointer, gamepad,
+- **Left of the census (29):** timing's schedule (needs local time zones); the music-theory timing nodes the census put
+  elsewhere; browser-backed inputs (key input, pointer, gamepad,
   location, device motion); data's 11; and the census's mis-bucketed service nodes (llm, mqtt,
   websocket, ffmpeg-convert, gpu-particles), which aren't pure at all.
-- **Next:** N1's subflows, event-clock and async nodes. No gallery snippet runs fully
+- **Next:** N1's event-clock and async nodes, overrides and special outputs. No gallery snippet runs fully
   native yet. The nearest need `monitor`, `main-output`, `oscilloscope` or `trigger`, which are
   output and UI nodes. The N1 exit test needs a "headless" reading of those.
 

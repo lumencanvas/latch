@@ -32,10 +32,25 @@ pub struct FlowEdge {
     pub target_port: String,
 }
 
+/// A subflow's port: its id, the Subflow Input or Output node that makes it, and its type.
+#[derive(Debug, Clone)]
+pub struct Port {
+    pub id: String,
+    pub node_id: String,
+    pub ty: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct Flow {
     pub id: String,
     pub name: String,
+    /// `kind: 'subflow'`: other flows can run it.
+    pub is_subflow: bool,
+    /// A subflow's ports (`ports.inputs`, `ports.outputs`), as a file loads them
+    /// (`normalizeV2Doc`): records with a string id and nodeId, a type that isn't a string read
+    /// as `any`.
+    pub inputs: Vec<Port>,
+    pub outputs: Vec<Port>,
     pub nodes: Vec<FlowNode>,
     pub edges: Vec<FlowEdge>,
     /// Edges dropped because an end names no node in the flow (`validateDocument`).
@@ -115,13 +130,44 @@ impl Flow {
                 target_port: target_port.to_owned(),
             });
         }
+        let ports = |list: &J| -> Vec<Port> {
+            list.as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|p| {
+                    Some(Port {
+                        id: p["id"].as_str()?.to_owned(),
+                        node_id: p["nodeId"].as_str()?.to_owned(),
+                        ty: p["type"].as_str().unwrap_or("any").to_owned(),
+                    })
+                })
+                .collect()
+        };
         Ok(Flow {
             id: flow["id"].as_str().unwrap_or("").to_owned(),
             name: flow["name"].as_str().unwrap_or("").to_owned(),
+            is_subflow: flow["kind"] == "subflow",
+            inputs: ports(&flow["ports"]["inputs"]),
+            outputs: ports(&flow["ports"]["outputs"]),
             nodes,
             edges,
             dropped_edges,
         })
+    }
+
+    /// A `.latch` file: one document, or several (`exportedFlows`, as a flow that runs subflows is
+    /// saved). Gives the flow to run (`activeFlowId`, else the first) and the file's subflows.
+    pub fn from_file(doc: &J) -> Result<(Flow, Vec<Flow>), String> {
+        let Some(docs) = doc["exportedFlows"].as_array() else { return Ok((Flow::from_doc(doc)?, Vec::new())) };
+        let mut flows = docs.iter().map(Flow::from_doc).collect::<Result<Vec<_>, _>>()?;
+        if flows.is_empty() {
+            return Err("exportedFlows is empty".into());
+        }
+        let active = doc["activeFlowId"].as_str();
+        let main = flows.iter().position(|f| Some(f.id.as_str()) == active).unwrap_or(0);
+        let main = flows.remove(main);
+        Ok((main, flows.into_iter().filter(|f| f.is_subflow).collect()))
     }
 
     /// The node types used, in first-use order.

@@ -1,11 +1,12 @@
 # native/: LATCH's Rust core
 
 The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the start of the graph core and a headless runner (N1), and 121 nodes so far (N2): all of
-math, logic and string, 31 of data's 42, code's counter, template, toggle and value-delay, the
-inputs that read only their own controls (constant, slider, knob, textbox, trigger, xy-pad,
-keyboard), and timing's clocks and sequencers (start, interval, delay, timer, metronome,
-step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat). Nothing in the app uses it yet.
+(N0), the start of the graph core (subflows included) and a headless runner (N1), and 126 nodes
+so far (N2): all of math, logic and string, 31 of data's 42, code's counter, template, toggle and
+value-delay, the inputs that read only their own controls (constant, slider, knob, textbox,
+trigger, xy-pad, keyboard), timing's clocks and sequencers (start, interval, delay, timer,
+metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), and the
+five subflow nodes. Nothing in the app uses it yet.
 
 ## How the two sides stay one behaviour
 
@@ -18,7 +19,8 @@ step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat). N
    `parseFloat`, `String(v)`, `JSON.stringify`, `+`, `ctx.num/bool/str`).
    `tests/unit/vectors/flows.test.ts` runs whole flows (`native/flows/*.latch`, and any gallery
    snippet made only of ported nodes) through the real `ExecutionEngine` on a mocked clock and
-   records every node's outputs each frame.
+   records every node's outputs and error badge (the runtime store's `lastError`) each frame,
+   the nodes subflows expand into included.
 2. **Rust replays.** `cargo test` runs every recorded frame through the native executor, and every
    recorded flow through `latch_core::engine::Engine` on the same clock readings. Numbers must
    match bit for bit, except where a node passes through `sin`, `pow` and the like: V8 isn't
@@ -140,12 +142,16 @@ Known differences, all documented where they live:
 | Crate | Holds |
 |---|---|
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
-| `latch-core` | The executor contract (`Ctx`, the `Node` trait, rising-edge state); `flow` reads a `.latch` v2 document; `engine` runs it frame by frame as `ExecutionEngine` does |
+| `latch-core` | The executor contract (`Ctx`, the `Node` trait, rising-edge state); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `engine` runs it frame by frame as `ExecutionEngine` does |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The ported nodes and the replay tests (nodes, flows, math survey) |
 | `latch-cli` | The `latch` binary: `check` and `run` |
 
 `flows/` holds hand-written flows that exercise the engine's rules (wire order, coercion, blank
-controls, loops, a node that throws, a wire to a missing node).
+controls, loops, a node that throws, a wire to a missing node) and subflow expansion:
+`subflows.latch` (instances, Replicators with Copy Index and split lists, nesting, a subflow
+that contains itself, missing ones), `subflow-ports.latch` (typed Defaults, an instance's own
+values, repeated and malformed port records) and three budget flows, two of which put the
+5,000-node expansion budget exactly on its boundary.
 
 The toolchain is pinned in `rust-toolchain.toml`.

@@ -8,6 +8,7 @@
 
 pub mod engine;
 pub mod errors;
+pub mod expand;
 pub mod flow;
 
 use latch_value::number::{number_to_string, parse_float};

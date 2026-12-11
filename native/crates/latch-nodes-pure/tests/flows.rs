@@ -34,8 +34,11 @@ fn replay_flows() {
     for file in &files {
         let rec: J = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
         let name = rec["name"].as_str().unwrap_or("?");
-        let flow = Flow::from_doc(&rec["doc"]).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let mut engine = Engine::new(&flow, create).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let (flow, subflows) = Flow::from_file(&rec["doc"]).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let mut engine = Engine::with_subflows(&flow, &subflows, create).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // Every node that runs, the subflows' included.
+        let all_nodes: Vec<&latch_core::flow::FlowNode> =
+            flow.nodes.iter().chain(subflows.iter().flat_map(|s| &s.nodes)).collect();
         let missing = engine.missing_executors();
         assert!(missing.is_empty(), "{name} uses types with no native executor: {missing:?}");
         let ulps_of = |id: &str| {
@@ -44,9 +47,8 @@ fn replay_flows() {
         };
         // Downstream of a node with an ulp allowance, compare within common::DRIFT, or the largest
         // node tolerance in the flow.
-        let drifting = flow.nodes.iter().any(|n| find(&n.ty).is_some_and(|p| p.ulps > 0));
-        let widest = flow
-            .nodes
+        let drifting = all_nodes.iter().any(|n| find(&n.ty).is_some_and(|p| p.ulps > 0));
+        let widest = all_nodes
             .iter()
             .filter_map(|n| tolerance(&n.ty))
             .fold(None, |a: Option<f64>, t| Some(a.map_or(t, |a| a.max(t))));
@@ -56,6 +58,7 @@ fn replay_flows() {
             None => compare(e, g, ulps_of(id)),
         };
         let (mut values, mut exact, mut within, mut differ) = (0usize, 0usize, 0usize, 0usize);
+        let (mut badges, mut badges_differ) = (0usize, 0usize);
         let frames = rec["frames"].as_array().unwrap();
         // The browser run's random numbers, frame by frame, in the order its nodes drew them.
         let draws = Rc::new(RefCell::new(RecordedDraws::default()));
@@ -65,6 +68,16 @@ fn replay_flows() {
             engine.frame(frame["now"].as_f64().unwrap());
             if let Some(m) = draws.borrow().mismatch() {
                 failures.push(format!("{name} frame {fi}: {m}"));
+            }
+            // Each recorded node's error badge: the one recorded, or none.
+            for id in frame["outputs"].as_object().unwrap().keys() {
+                let expected = frame["errors"][id].as_str();
+                let got = engine.last_error(id);
+                badges += 1;
+                if expected != got {
+                    badges_differ += 1;
+                    failures.push(format!("{name} frame {fi} {id}: error {expected:?}, got {got:?}"));
+                }
             }
             for (id, expected) in frame["outputs"].as_object().unwrap() {
                 let got = engine.outputs(id);
@@ -105,7 +118,7 @@ fn replay_flows() {
             }
         }
         println!(
-            "flow {name:<20} {} frames, {values} node outputs: {exact} exact, {within} within {}, {differ} differ; on a loop: {:?}",
+            "flow {name:<20} {} frames, {values} node outputs: {exact} exact, {within} within {}, {differ} differ; {badges} error badges, {badges_differ} differ; on a loop: {:?}",
             frames.len(),
             if drifting { "1e-12 (drift)" } else { "ulps" },
             engine.on_a_loop()
@@ -113,7 +126,7 @@ fn replay_flows() {
     }
     if !failures.is_empty() {
         panic!(
-            "{} node outputs differ:\n{}",
+            "{} node outputs or error badges differ:\n{}",
             failures.len(),
             failures.iter().take(30).cloned().collect::<Vec<_>>().join("\n")
         );

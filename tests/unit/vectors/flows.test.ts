@@ -2,9 +2,15 @@
  * Whole-flow vectors for the native core (N1 of docs/agents/plans/RUST_REWORK_PLAN_2026-12.md §5):
  * each flow in `native/flows/`, and each gallery flow whose node types are all ported, runs through
  * the real ExecutionEngine (every built-in executor, every definition registered) on a mocked
- * clock. Every node's outputs are recorded each frame, with the clock reading, into
- * `<LATCH_VECTORS>/_flows/<name>.json` together with the document that ran. `latch-core`'s engine
- * replays them. Only runs with LATCH_VECTORS=<dir>.
+ * clock. Every node's outputs and error badge (`lastError`) are recorded each frame, with the clock
+ * reading, into `<LATCH_VECTORS>/_flows/<name>.json` together with the document that ran.
+ * `latch-core`'s engine replays them. Only runs with LATCH_VECTORS=<dir>.
+ *
+ * A file may hold several flows (`exportedFlows`, as a flow that runs subflows is saved): it loads
+ * as the app imports it (`migrateToExport`), the flow named by `activeFlowId` runs, and its Subflow
+ * and Replicator nodes run the file's subflows. The nodes they expand into are recorded too, under
+ * their expanded ids; past EXPANDED_IN_FULL nodes, only the Subflow and Replicator ones (what
+ * reports the expansion's errors), to keep the file small.
  */
 import { describe, it, vi } from 'vitest'
 import fs from 'node:fs'
@@ -18,10 +24,13 @@ import { ExecutionEngine } from '@/engine/ExecutionEngine'
 import { builtinExecutors } from '@/engine/executors'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { useNodesStore } from '@/stores/nodes'
+import { useRuntimeStore } from '@/stores/runtime'
+import { expandGraph } from '@/engine/expandGraph'
 import { docToFlowState } from '@/services/flowDoc'
 import { flowSnippets } from '@/data/flow-snippets'
 import { snippetToDoc } from '@/utils/llmReference'
-import { FORMAT_VERSION, type LatchFlowDoc } from '@/services/fileFormat'
+import { FORMAT_VERSION, migrateToExport, type LatchFlowDoc } from '@/services/fileFormat'
+import type { FlowState } from '@/stores/flows'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 
 const dir = process.env.LATCH_VECTORS
@@ -30,9 +39,14 @@ const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean 
 const FRAMES = 120
 /** Milliseconds between frames, cycled: steady, uneven, a stall (clamped to 0.25 s) and a repeat. */
 const STEPS = [16, 16, 17, 33, 16, 300, 0, 16, 8, 50]
+/** Up to this many expanded nodes, every one is recorded. */
+const EXPANDED_IN_FULL = 1000
 
-function flowsToRecord(): Array<{ name: string; source: string; doc: LatchFlowDoc }> {
-  const out: Array<{ name: string; source: string; doc: LatchFlowDoc }> = []
+/** A single document, or several in one file with the one to run named. */
+type FlowFile = LatchFlowDoc | { activeFlowId?: string; exportedFlows: LatchFlowDoc[] }
+
+function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile }> {
+  const out: Array<{ name: string; source: string; doc: FlowFile }> = []
   const native = path.resolve('native/flows')
   for (const file of fs.readdirSync(native).filter((f) => f.endsWith('.latch')).sort()) {
     out.push({ name: file.replace(/\.latch$/, ''), source: `native/flows/${file}`, doc: JSON.parse(fs.readFileSync(path.join(native, file), 'utf8')) })
@@ -51,8 +65,24 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     setActivePinia(createPinia())
     const store = useNodesStore()
     for (const d of allNodes) store.register(d)
-    const { flow, errors } = docToFlowState(doc, (t) => store.getDefinition(t))
-    if (errors.length) throw new Error(`${source}: ${errors.join('; ')}`)
+    const file = migrateToExport(doc)
+    const flows: FlowState[] = file.exportedFlows.map((d) => {
+      const { flow: f, errors } = docToFlowState(d, (t) => store.getDefinition(t))
+      if (errors.length) throw new Error(`${source}: ${errors.join('; ')}`)
+      return f
+    })
+    const flow = flows.find((f) => f.id === file.activeFlowId) ?? flows[0]
+    // Only subflows, as the app's resolver allows.
+    const resolve = (id: string) => {
+      const f = flows.find((x) => x.id === id)
+      return f?.isSubflow ? f : undefined
+    }
+    const visible = new Set(flow.nodes.map((n) => n.id))
+    const expanded = expandGraph(flow.nodes, flow.edges, resolve).nodes.filter((n) => !visible.has(n.id))
+    const recorded = [
+      ...visible,
+      ...(expanded.length <= EXPANDED_IN_FULL ? expanded : expanded.filter((n) => n.data?.nodeType === 'subflow' || n.data?.nodeType === 'replicator')).map((n) => n.id),
+    ]
 
     let clock = 1000
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock)
@@ -66,6 +96,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       return d
     })
     const engine = new ExecutionEngine()
+    engine.setSubflowResolver(resolve)
+    const runtime = useRuntimeStore()
     try {
       for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
       engine.registerLifecycles(collectedLifecycles())
@@ -76,11 +108,14 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         draws = []
         await engine.executeFrame()
         const outputs: Record<string, unknown> = {}
-        for (const n of flow.nodes) {
-          const o = engine.getNodeOutputs(n.id)
-          outputs[n.id] = o ? Object.fromEntries([...o].map(([k, v]) => [k, encodeValue(v)])) : null
+        const errors: Record<string, string> = {}
+        for (const id of recorded) {
+          const o = engine.getNodeOutputs(id)
+          outputs[id] = o ? Object.fromEntries([...o].map(([k, v]) => [k, encodeValue(v)])) : null
+          const e = runtime.getNodeMetrics(id)?.lastError
+          if (e != null) errors[id] = e
         }
-        frames.push(draws.length ? { now: clock, outputs, random: draws } : { now: clock, outputs })
+        frames.push({ now: clock, outputs, ...(Object.keys(errors).length ? { errors } : {}), ...(draws.length ? { random: draws } : {}) })
       }
       const out = path.join(dir!, '_flows')
       fs.mkdirSync(out, { recursive: true })
@@ -90,5 +125,5 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       spy.mockRestore()
       randomSpy.mockRestore()
     }
-  })
+  }, 120_000) // the node-budget flow runs ~5,000 nodes a frame
 })

@@ -1,0 +1,610 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "activeFlowId": "main",
+  "exportedFlows": [
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "main",
+        "name": "Subflows",
+        "kind": "main",
+        "nodes": [
+          {
+            "id": "c1",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 3
+            }
+          },
+          {
+            "id": "c2",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            }
+          },
+          {
+            "id": "i1",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-scale",
+              "k": 5
+            }
+          },
+          {
+            "id": "i2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-scale"
+            }
+          },
+          {
+            "id": "m",
+            "type": "multiply",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "r1",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-copy",
+              "count": 3,
+              "spread": true,
+              "_dynamicOutputs": [
+                {
+                  "id": "sum"
+                },
+                {
+                  "id": "frac"
+                }
+              ]
+            }
+          },
+          {
+            "id": "r2",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-copy",
+              "count": 2.6,
+              "spread": false,
+              "_dynamicOutputs": [
+                {
+                  "id": "sum"
+                },
+                {
+                  "id": "frac"
+                }
+              ]
+            }
+          },
+          {
+            "id": "i3",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-nested"
+            }
+          },
+          {
+            "id": "i4",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-self"
+            }
+          },
+          {
+            "id": "bad1",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": ""
+            }
+          },
+          {
+            "id": "bad2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-gone"
+            }
+          },
+          {
+            "id": "bad3",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "main",
+              "count": 2,
+              "_dynamicOutputs": [
+                {
+                  "id": "x"
+                }
+              ]
+            }
+          },
+          {
+            "id": "ci0",
+            "type": "copy-index",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "catch",
+            "type": "catch-errors",
+            "version": 1,
+            "controls": {}
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "c1:value",
+            "to": "i1:x"
+          },
+          {
+            "id": "e1",
+            "from": "c1:value",
+            "to": "i2:x"
+          },
+          {
+            "id": "e2",
+            "from": "i1:y",
+            "to": "m:a"
+          },
+          {
+            "id": "e3",
+            "from": "i2:n",
+            "to": "m:b"
+          },
+          {
+            "id": "e4",
+            "from": "c2:value",
+            "to": "r1:v"
+          },
+          {
+            "id": "e5",
+            "from": "c2:value",
+            "to": "r2:v"
+          },
+          {
+            "id": "e6",
+            "from": "i1:gone",
+            "to": "m:a"
+          },
+          {
+            "id": "e7",
+            "from": "c1:value",
+            "to": "i3:a"
+          }
+        ]
+      },
+      "layout": {
+        "nodes": {
+          "i1": {
+            "x": 0,
+            "y": 0,
+            "label": "Scale \u00d75"
+          }
+        }
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "sf-scale",
+        "name": "Scale",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "in_x",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portName": "x",
+              "portType": "number",
+              "defaultValue": ""
+            }
+          },
+          {
+            "id": "in_k",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portName": "k",
+              "portType": "number",
+              "defaultValue": "2"
+            }
+          },
+          {
+            "id": "mul",
+            "type": "multiply",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "tick",
+            "type": "interval",
+            "version": 1,
+            "controls": {
+              "interval": 50
+            }
+          },
+          {
+            "id": "cnt",
+            "type": "counter",
+            "version": 1,
+            "controls": {
+              "min": 0,
+              "max": 1000
+            }
+          },
+          {
+            "id": "out_y",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "y"
+            }
+          },
+          {
+            "id": "out_n",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "n"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "in_x:value",
+            "to": "mul:a"
+          },
+          {
+            "id": "e1",
+            "from": "in_k:value",
+            "to": "mul:b"
+          },
+          {
+            "id": "e2",
+            "from": "mul:result",
+            "to": "out_y:value"
+          },
+          {
+            "id": "e3",
+            "from": "tick:trigger",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e4",
+            "from": "in_k:value",
+            "to": "cnt:step"
+          },
+          {
+            "id": "e5",
+            "from": "cnt:count",
+            "to": "out_n:value"
+          }
+        ],
+        "ports": {
+          "inputs": [
+            {
+              "id": "x",
+              "nodeId": "in_x",
+              "name": "x",
+              "type": "number"
+            },
+            {
+              "id": "k",
+              "nodeId": "in_k",
+              "name": "k",
+              "type": "number"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "y",
+              "nodeId": "out_y",
+              "name": "y",
+              "type": "number"
+            },
+            {
+              "id": "n",
+              "nodeId": "out_n",
+              "name": "n",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "nodes": {}
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "sf-copy",
+        "name": "Copy",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "ci",
+            "type": "copy-index",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "in_v",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portName": "v",
+              "portType": "any",
+              "defaultValue": ""
+            }
+          },
+          {
+            "id": "add",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "out",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "sum"
+            }
+          },
+          {
+            "id": "out_f",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "frac"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "ci:index",
+            "to": "add:a"
+          },
+          {
+            "id": "e1",
+            "from": "in_v:value",
+            "to": "add:b"
+          },
+          {
+            "id": "e2",
+            "from": "add:result",
+            "to": "out:value"
+          },
+          {
+            "id": "e3",
+            "from": "ci:fraction",
+            "to": "out_f:value"
+          }
+        ],
+        "ports": {
+          "inputs": [
+            {
+              "id": "v",
+              "nodeId": "in_v",
+              "name": "v",
+              "type": "any"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "sum",
+              "nodeId": "out",
+              "name": "sum",
+              "type": "any"
+            },
+            {
+              "id": "frac",
+              "nodeId": "out_f",
+              "name": "frac",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "nodes": {}
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "sf-nested",
+        "name": "Nested",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "in_a",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portName": "a",
+              "portType": "number",
+              "defaultValue": "7"
+            }
+          },
+          {
+            "id": "inner",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-scale",
+              "k": 10
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-copy",
+              "count": 2,
+              "spread": true,
+              "_dynamicOutputs": [
+                {
+                  "id": "sum"
+                },
+                {
+                  "id": "frac"
+                }
+              ]
+            }
+          },
+          {
+            "id": "out_a",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "scaled"
+            }
+          },
+          {
+            "id": "out_r",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "sums"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "in_a:value",
+            "to": "inner:x"
+          },
+          {
+            "id": "e1",
+            "from": "inner:y",
+            "to": "out_a:value"
+          },
+          {
+            "id": "e2",
+            "from": "in_a:value",
+            "to": "rep:v"
+          },
+          {
+            "id": "e3",
+            "from": "rep:sum",
+            "to": "out_r:value"
+          }
+        ],
+        "ports": {
+          "inputs": [
+            {
+              "id": "a",
+              "nodeId": "in_a",
+              "name": "a",
+              "type": "number"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "scaled",
+              "nodeId": "out_a",
+              "name": "scaled",
+              "type": "number"
+            },
+            {
+              "id": "sums",
+              "nodeId": "out_r",
+              "name": "sums",
+              "type": "array"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "nodes": {}
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "sf-self",
+        "name": "Self",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "c",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "self",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-self"
+            }
+          },
+          {
+            "id": "out",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "o"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "c:value",
+            "to": "out:value"
+          }
+        ],
+        "ports": {
+          "inputs": [],
+          "outputs": [
+            {
+              "id": "o",
+              "nodeId": "out",
+              "name": "o",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "nodes": {}
+      }
+    }
+  ]
+}

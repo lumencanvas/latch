@@ -45,18 +45,19 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
     let (Some(cmd), Some(path)) = (args.first(), args.get(1)) else {
         return Err(USAGE.into());
     };
-    let flow = load(path)?;
+    let (flow, subflows) = load(path)?;
     match cmd.as_str() {
-        "check" => Ok(check(&flow)),
-        "run" => run(&flow, &parse_run_args(&args[2..])?),
+        "check" => Ok(check(&flow, &subflows)),
+        "run" => run(&flow, &subflows, &parse_run_args(&args[2..])?),
         _ => Err(USAGE.into()),
     }
 }
 
-fn load(path: &str) -> Result<Flow, String> {
+/// The flow to run and the subflows saved with it.
+fn load(path: &str) -> Result<(Flow, Vec<Flow>), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     let doc: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{path}: not JSON: {e}"))?;
-    Flow::from_doc(&doc).map_err(|e| format!("{path}: {e}"))
+    Flow::from_file(&doc).map_err(|e| format!("{path}: {e}"))
 }
 
 fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
@@ -81,8 +82,11 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
     Ok(out)
 }
 
-fn check(flow: &Flow) -> ExitCode {
+fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
     println!("{} ({}): {} nodes, {} wires", flow.name, flow.id, flow.nodes.len(), flow.edges.len());
+    for s in subflows {
+        println!("  subflow {} ({}): {} nodes, {} wires", s.name, s.id, s.nodes.len(), s.edges.len());
+    }
     if !flow.dropped_edges.is_empty() {
         println!("  dropped wires (an end names no node): {}", flow.dropped_edges.join(", "));
     }
@@ -90,7 +94,7 @@ fn check(flow: &Flow) -> ExitCode {
     if !unknown.is_empty() {
         println!("  unknown node types: {}", unknown.join(", "));
     }
-    let engine = match Engine::new(flow, latch_nodes_pure::create) {
+    let engine = match Engine::with_subflows(flow, subflows, latch_nodes_pure::create) {
         Ok(e) => e,
         Err(e) => {
             println!("  can't run: {e}");
@@ -111,8 +115,8 @@ fn check(flow: &Flow) -> ExitCode {
     }
 }
 
-fn run(flow: &Flow, args: &RunArgs) -> Result<ExitCode, String> {
-    let mut engine = Engine::new(flow, latch_nodes_pure::create)?;
+fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
+    let mut engine = Engine::with_subflows(flow, subflows, latch_nodes_pure::create)?;
     engine.set_random(Box::new(Rng::new(args.seed)));
     let missing = engine.missing_executors();
     if !missing.is_empty() && !args.allow_missing {

@@ -14,6 +14,7 @@ pub mod inputs;
 pub mod logic;
 pub mod math;
 pub mod string;
+pub mod subflows;
 pub mod timing;
 
 /// A ported node: its id, how to make an instance, and how many ulps its numeric outputs may
@@ -69,6 +70,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "coalesce", create: make::<logic::coalesce::Coalesce>, ulps: 0 },
     Ported { id: "compare", create: make::<logic::compare::Compare>, ulps: 0 },
     Ported { id: "constant", create: make::<inputs::Constant>, ulps: 0 },
+    Ported { id: "copy-index", create: make::<subflows::CopyIndex>, ulps: 0 },
     Ported { id: "counter", create: make::<code::counter::Counter>, ulps: 0 },
     Ported { id: "cue-list", create: make::<timing::cue_list::CueList>, ulps: 0 },
     Ported { id: "default-value", create: make::<logic::default_value::DefaultValue>, ulps: 0 },
@@ -122,6 +124,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "random", create: make::<math::random::Random>, ulps: 0 },
     Ported { id: "remap", create: make::<math::remap::Remap>, ulps: 0 },
     Ported { id: "repeat", create: make::<timing::repeat::Repeat>, ulps: 0 },
+    Ported { id: "replicator", create: make::<subflows::Replicator>, ulps: 0 },
     Ported { id: "router", create: make::<data::router::Router>, ulps: 0 },
     Ported { id: "sample-hold", create: make::<logic::sample_hold::SampleHold>, ulps: 0 },
     Ported { id: "select", create: make::<logic::select::Select>, ulps: 0 },
@@ -146,6 +149,9 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "string-starts-ends", create: make::<string::string_starts_ends::StringStartsEnds>, ulps: 0 },
     Ported { id: "string-template", create: make::<string::string_template::StringTemplate>, ulps: 0 },
     Ported { id: "string-trim", create: make::<string::string_trim::StringTrim>, ulps: 0 },
+    Ported { id: "subflow", create: make::<subflows::Subflow>, ulps: 0 },
+    Ported { id: "subflow-input", create: make::<subflows::SubflowInput>, ulps: 0 },
+    Ported { id: "subflow-output", create: make::<subflows::SubflowOutput>, ulps: 0 },
     Ported { id: "subtract", create: make::<math::subtract::Subtract>, ulps: 0 },
     Ported { id: "switch", create: make::<logic::switch::Switch>, ulps: 0 },
     Ported { id: "tap-tempo", create: make::<timing::tap_tempo::TapTempo>, ulps: 0 },

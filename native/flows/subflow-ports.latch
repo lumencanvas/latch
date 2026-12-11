@@ -1,0 +1,598 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "activeFlowId": "main",
+ "exportedFlows": [
+  {
+   "format": "latch-flow",
+   "formatVersion": 2,
+   "flow": {
+    "id": "main",
+    "name": "Subflow ports",
+    "kind": "main",
+    "nodes": [
+     {
+      "id": "c_list",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": [
+        10,
+        20
+       ]
+      }
+     },
+     {
+      "id": "c_empty",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": []
+      }
+     },
+     {
+      "id": "c_num",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": 4
+      }
+     },
+     {
+      "id": "u1",
+      "type": "subflow",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-typed"
+      }
+     },
+     {
+      "id": "u2",
+      "type": "subflow",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-typed",
+       "n": 8,
+       "b": false,
+       "s": "",
+       "arr": [
+        1
+       ],
+       "d": "set",
+       "q": 6
+      }
+     },
+     {
+      "id": "u3",
+      "type": "subflow",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-typed",
+       "n": 8,
+       "s": 0
+      }
+     },
+     {
+      "id": "rr",
+      "type": "replicator",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-typed",
+       "count": 3,
+       "_dynamicOutputs": [
+        {
+         "id": "n"
+        },
+        {
+         "id": "arr"
+        },
+        {
+         "id": "d1"
+        },
+        {
+         "id": "d2"
+        },
+        {
+         "id": "dup"
+        },
+        {
+         "id": "s"
+        }
+       ]
+      }
+     },
+     {
+      "id": "re",
+      "type": "replicator",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-typed",
+       "count": 2,
+       "n": 5,
+       "_dynamicOutputs": [
+        {
+         "id": "n"
+        },
+        {
+         "id": "arr"
+        },
+        {
+         "id": "d1"
+        },
+        {
+         "id": "d2"
+        },
+        {
+         "id": "dup"
+        },
+        {
+         "id": "s"
+        }
+       ]
+      }
+     },
+     {
+      "id": "rr2",
+      "type": "replicator",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-typed",
+       "count": 2,
+       "spread": false,
+       "_dynamicOutputs": [
+        {
+         "id": "n"
+        },
+        {
+         "id": "arr"
+        },
+        {
+         "id": "d1"
+        },
+        {
+         "id": "d2"
+        },
+        {
+         "id": "dup"
+        },
+        {
+         "id": "s"
+        }
+       ]
+      }
+     },
+     {
+      "id": "sum",
+      "type": "add",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "c_num:value",
+      "to": "u3:n"
+     },
+     {
+      "id": "e1",
+      "from": "c_list:value",
+      "to": "u3:d"
+     },
+     {
+      "id": "e2",
+      "from": "c_list:value",
+      "to": "rr:n"
+     },
+     {
+      "id": "e3",
+      "from": "c_list:value",
+      "to": "rr:arr"
+     },
+     {
+      "id": "e4",
+      "from": "c_list:value",
+      "to": "rr:d"
+     },
+     {
+      "id": "e5",
+      "from": "c_empty:value",
+      "to": "re:n"
+     },
+     {
+      "id": "e6",
+      "from": "u1:n",
+      "to": "rr2:n"
+     },
+     {
+      "id": "e7",
+      "from": "c_list:value",
+      "to": "rr2:arr"
+     },
+     {
+      "id": "e8",
+      "from": "c_list:value",
+      "to": "rr2:s"
+     },
+     {
+      "id": "e9",
+      "from": "u1:dup",
+      "to": "sum:a"
+     },
+     {
+      "id": "e10",
+      "from": "u2:n",
+      "to": "sum:b"
+     }
+    ],
+    "description": "Subflow ports: typed Defaults, the instance's own values (only for number, string and boolean ports), wires beating them, lists split across copies (wrapping, empty, not for an array port), repeated and malformed port records."
+   },
+   "layout": {
+    "nodes": {}
+   }
+  },
+  {
+   "format": "latch-flow",
+   "formatVersion": 2,
+   "flow": {
+    "id": "sf-typed",
+    "name": "Typed",
+    "kind": "subflow",
+    "nodes": [
+     {
+      "id": "in_n",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "n",
+       "portType": "number",
+       "defaultValue": " 3 "
+      }
+     },
+     {
+      "id": "in_b",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "b",
+       "portType": "boolean",
+       "defaultValue": " TRUE "
+      }
+     },
+     {
+      "id": "in_s",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "s",
+       "portType": "string",
+       "defaultValue": "hi"
+      }
+     },
+     {
+      "id": "in_arr",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "arr",
+       "portType": "array",
+       "defaultValue": ""
+      }
+     },
+     {
+      "id": "in_t",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "t",
+       "portType": "trigger",
+       "defaultValue": "x"
+      }
+     },
+     {
+      "id": "in_d1",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "d",
+       "portType": "any",
+       "defaultValue": ""
+      }
+     },
+     {
+      "id": "in_d2",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "d",
+       "portType": "any",
+       "defaultValue": ""
+      }
+     },
+     {
+      "id": "o_n",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "n"
+      }
+     },
+     {
+      "id": "o_b",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "b"
+      }
+     },
+     {
+      "id": "o_s",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "s"
+      }
+     },
+     {
+      "id": "o_arr",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "arr"
+      }
+     },
+     {
+      "id": "o_t",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "t"
+      }
+     },
+     {
+      "id": "o_d1",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "d1"
+      }
+     },
+     {
+      "id": "o_d2",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "d2"
+      }
+     },
+     {
+      "id": "in_m",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "m",
+       "portType": "number",
+       "defaultValue": "abc"
+      }
+     },
+     {
+      "id": "in_q",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "q",
+       "portType": "number",
+       "defaultValue": ""
+      }
+     },
+     {
+      "id": "o_m",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "m"
+      }
+     },
+     {
+      "id": "o_q",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "q"
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "in_n:value",
+      "to": "o_n:value"
+     },
+     {
+      "id": "e1",
+      "from": "in_b:value",
+      "to": "o_b:value"
+     },
+     {
+      "id": "e2",
+      "from": "in_s:value",
+      "to": "o_s:value"
+     },
+     {
+      "id": "e3",
+      "from": "in_arr:value",
+      "to": "o_arr:value"
+     },
+     {
+      "id": "e4",
+      "from": "in_t:value",
+      "to": "o_t:value"
+     },
+     {
+      "id": "e5",
+      "from": "in_d1:value",
+      "to": "o_d1:value"
+     },
+     {
+      "id": "e6",
+      "from": "in_d2:value",
+      "to": "o_d2:value"
+     },
+     {
+      "id": "e7",
+      "from": "in_m:value",
+      "to": "o_m:value"
+     },
+     {
+      "id": "e8",
+      "from": "in_q:value",
+      "to": "o_q:value"
+     }
+    ],
+    "ports": {
+     "inputs": [
+      {
+       "id": "n",
+       "nodeId": "in_n",
+       "name": "n",
+       "type": "number"
+      },
+      {
+       "id": "b",
+       "nodeId": "in_b",
+       "name": "b",
+       "type": "boolean"
+      },
+      {
+       "id": "s",
+       "nodeId": "in_s",
+       "name": "s",
+       "type": "string"
+      },
+      {
+       "id": "arr",
+       "nodeId": "in_arr",
+       "name": "arr",
+       "type": "array"
+      },
+      {
+       "id": "t",
+       "nodeId": "in_t",
+       "name": "t",
+       "type": "trigger"
+      },
+      {
+       "id": "d",
+       "nodeId": "in_d1",
+       "name": "d",
+       "type": "any"
+      },
+      {
+       "id": "d",
+       "nodeId": "in_d2",
+       "name": "d",
+       "type": "any"
+      },
+      {
+       "id": "m",
+       "nodeId": "in_m",
+       "name": "m",
+       "type": "number"
+      },
+      {
+       "id": "q",
+       "nodeId": "in_q",
+       "name": "q",
+       "type": "any"
+      },
+      {
+       "id": "q",
+       "nodeId": "in_q",
+       "name": "q",
+       "type": "number"
+      },
+      {
+       "id": "bad",
+       "nodeId": 7
+      },
+      null
+     ],
+     "outputs": [
+      {
+       "id": "m",
+       "nodeId": "o_m",
+       "name": "m",
+       "type": "number"
+      },
+      {
+       "id": "q",
+       "nodeId": "o_q",
+       "name": "q",
+       "type": "number"
+      },
+      {
+       "id": "n",
+       "nodeId": "o_n",
+       "name": "n",
+       "type": "any"
+      },
+      {
+       "id": "b",
+       "nodeId": "o_b",
+       "name": "b",
+       "type": "any"
+      },
+      {
+       "id": "s",
+       "nodeId": "o_s",
+       "name": "s",
+       "type": "any"
+      },
+      {
+       "id": "arr",
+       "nodeId": "o_arr",
+       "name": "arr",
+       "type": "any"
+      },
+      {
+       "id": "t",
+       "nodeId": "o_t",
+       "name": "t",
+       "type": "any"
+      },
+      {
+       "id": "d1",
+       "nodeId": "o_d1",
+       "name": "d1",
+       "type": "any"
+      },
+      {
+       "id": "d2",
+       "nodeId": "o_d2",
+       "name": "d2",
+       "type": "any"
+      },
+      {
+       "id": "dup",
+       "nodeId": "o_n",
+       "name": "dup"
+      },
+      {
+       "id": "dup",
+       "nodeId": "o_s",
+       "name": "dup"
+      },
+      {
+       "id": "gone",
+       "nodeId": "o_missing",
+       "name": "gone"
+      }
+     ]
+    }
+   },
+   "layout": {
+    "nodes": {}
+   }
+  }
+ ]
+}

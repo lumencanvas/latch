@@ -6,6 +6,42 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-10 (night): subflows run natively; error badges are compared (126 nodes)
+
+On `rust-rework` (draft PR #33). Nothing touches bellows or bellowsjs; he's doing bellows' C parity.
+
+- **Expansion:** `native/crates/latch-core/src/expand.rs` ports `engine/expandGraph.ts` line for
+  line, with the same node and wire order, ids, budget, depth checks, messages and private keys.
+  `Engine::with_subflows(flow, subflows, make)` expands before sorting (`Engine::new` runs none).
+  The engine folds each visible instance's outputs and its first inner error after every frame
+  (`foldSubflowInstances`), and a Replicator gets only the error.
+- **Files:** `Flow::from_file` reads multi-flow files (`exportedFlows`, `activeFlowId`). Port
+  records are normalized as `normalizeV2Doc` does them. `latch check`/`run` take such files.
+- **Nodes:** subflow, subflow-input (`subflow_default`), subflow-output, replicator and
+  copy-index in `latch-nodes-pure/src/subflows/`. 126 ported.
+- **Error badges:** native `last_error` used to keep only thrown errors. It now follows the
+  runtime store's `lastError`: thrown, else soft (`error`, then `_error`), else the loop message.
+  The flow recorder now:
+  - records every node's badge;
+  - records the nodes subflows expand into (only the Subflow and Replicator ones past 1,000);
+  - loads files through `migrateToExport`, as the app does.
+
+  The replay compares the badges too.
+- **Flows:**
+  - `subflows.latch`: instances, Replicators, nesting, self-containment, missing subflows;
+  - `subflow-ports.latch`: typed Defaults, own values, wires beating them, split lists,
+    repeated or malformed port records;
+  - `subflow-budget.latch`: nested Replicators running out;
+  - `subflow-budget-edge.latch` and `subflow-budget-copies.latch`, which put the 5,000-node
+    budget exactly on its boundary.
+
+  25 deliberate breaks, all caught after two rounds. The first round missed every budget
+  off-by-one, because no flow sat on the boundary.
+- **Numbers:** 39,226 grid frames over 126 nodes, 39,217 bit-exact, 9 within ulps. Eight flows
+  match, outputs and badges.
+- **Still open in N1:** event-clock and async nodes, overrides and special outputs, migrations.
+  Also open: the ICU decision (array-sort, format-number) and schedule's time zones.
+
 ## 2026-12-10 (evening): N2 begins: math, logic, string and most of data run natively (121 nodes)
 
 All on `rust-rework` (draft PR #33). He's working on bellows' C parity separately, so nothing here

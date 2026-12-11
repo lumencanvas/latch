@@ -1,6 +1,7 @@
 //! Runs a flow frame by frame. Mirrors `engine/ExecutionEngine.ts` (`executeFrame`,
 //! `executeNode`), `engine/graphIndex.ts` (the run order and how inputs are read from wires) and
-//! `engine/context.ts` `coerceToPortType`. Subflows, deferred async nodes, overrides and the
+//! `engine/context.ts` `coerceToPortType`. Subflows are expanded first (`expand.rs`), and each
+//! visible instance shows its Subflow Outputs' values. Deferred async nodes, overrides and the
 //! `_controlUpdates`-style special outputs come later in N1; no ported node uses them yet.
 
 use crate::errors::ErrorEvents;
@@ -44,6 +45,8 @@ pub struct Engine {
     wires_into: Vec<Vec<Wire>>,
     /// Each node's last outputs. A node that throws keeps its previous ones.
     outputs: Vec<Option<Outputs>>,
+    /// Each node's error badge (the runtime store's `lastError`): what it threw, else the soft
+    /// error it returned (`error`, then `_error`), else none; the loop message for a node on one.
     errors: Vec<Option<String>>,
     make: Factory,
     start_ms: f64,
@@ -55,6 +58,23 @@ pub struct Engine {
     clock: Box<dyn Clock>,
     /// `errorEvents.ts`.
     events: ErrorEvents,
+    /// Each visible subflow instance, folded at the end of every frame (`foldSubflowInstances`).
+    instances: Vec<Instance>,
+    /// Each visible Replicator that made copies (it runs as itself) and the nodes in its copies.
+    replicators: Vec<(usize, Vec<usize>)>,
+}
+
+/// A visible subflow instance: it never runs; it shows what ran inside it.
+struct Instance {
+    id: String,
+    /// Its output ports, and the Subflow Output node behind each.
+    ports: Vec<(String, usize)>,
+    /// The nodes that run inside it, in expansion order.
+    members: Vec<usize>,
+    /// Its outputs: the defined `value` of each port's Subflow Output.
+    outputs: Option<Outputs>,
+    /// The first error inside it, as `<node>: <error>`.
+    error: Option<String>,
 }
 
 /// What a node on a wiring loop reports (ExecutionEngine's `ON_A_LOOP`).
@@ -86,11 +106,20 @@ fn assemble_controls(def: Option<&NodeDef>, saved: &Map) -> Map {
 }
 
 impl Engine {
-    /// Build the engine for a flow. Fails for a node saved at an older data version than its
-    /// definition's: the TypeScript side migrates it on load, and migrations aren't native yet.
+    /// Build the engine for a flow that runs no subflows (see [`Engine::with_subflows`]).
     pub fn new(flow: &Flow, make: Factory) -> Result<Engine, String> {
-        let mut slots = Vec::with_capacity(flow.nodes.len());
-        for n in &flow.nodes {
+        Engine::with_subflows(flow, &[], make)
+    }
+
+    /// Build the engine for a flow, its Subflow and Replicator nodes running `subflows` (only those
+    /// marked as subflows). Fails for a node saved at an older data version than its definition's:
+    /// the TypeScript side migrates it on load, and migrations aren't native yet.
+    pub fn with_subflows(flow: &Flow, subflows: &[Flow], make: Factory) -> Result<Engine, String> {
+        let resolve = |id: &str| subflows.iter().find(|f| f.is_subflow && f.id == id);
+        let mut budget = crate::expand::MAX_EXPANDED_NODES;
+        let expanded = crate::expand::expand(&flow.nodes, &flow.edges, &resolve, &[], &mut budget);
+        let mut slots = Vec::with_capacity(expanded.nodes.len());
+        for n in &expanded.nodes {
             let def = latch_defs::get(&n.ty);
             let mut saved = n.controls.clone();
             if let Some(d) = def {
@@ -118,14 +147,15 @@ impl Engine {
                 edges: EdgeState::default(),
             });
         }
-        let index = |id: &str| slots.iter().position(|s| s.id == id).expect("edges are checked against nodes");
+        let ids: std::collections::HashMap<&str, usize> =
+            expanded.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
 
         let mut wires_into: Vec<Vec<Wire>> = (0..slots.len()).map(|_| Vec::new()).collect();
         // Kahn's algorithm, as graphIndex.ts runs it: in-degrees, then a queue seeded in node order.
         let mut in_degree = vec![0usize; slots.len()];
         let mut adjacency: Vec<Vec<usize>> = (0..slots.len()).map(|_| Vec::new()).collect();
-        for e in &flow.edges {
-            let (s, t) = (index(&e.source), index(&e.target));
+        for e in &expanded.edges {
+            let (Some(&s), Some(&t)) = (ids.get(e.source.as_str()), ids.get(e.target.as_str())) else { continue };
             wires_into[t].push(Wire {
                 source: s,
                 source_port: e.source_port.clone(),
@@ -150,6 +180,34 @@ impl Engine {
             }
         }
 
+        // `instanceMembers`: the expanded nodes of each visible instance or Replicator, by owner
+        // in first-seen order.
+        let mut members: Vec<(&str, Vec<usize>)> = Vec::new();
+        for (id, owner) in &expanded.owner {
+            let Some(&n) = ids.get(id.as_str()) else { continue };
+            match members.iter_mut().find(|(o, _)| o == owner) {
+                Some((_, list)) => list.push(n),
+                None => members.push((owner.as_str(), vec![n])),
+            }
+        }
+        let members_of =
+            |owner: &str| members.iter().find(|(o, _)| *o == owner).map(|(_, m)| m.clone()).unwrap_or_default();
+        let instances = expanded
+            .instance_outputs
+            .iter()
+            .map(|(id, ports)| Instance {
+                id: id.clone(),
+                ports: ports.iter().filter_map(|(p, n)| Some((p.clone(), *ids.get(n.as_str())?))).collect(),
+                members: members_of(id),
+                outputs: None,
+                error: None,
+            })
+            .collect::<Vec<_>>();
+        let replicators = members
+            .iter()
+            .filter(|(owner, _)| !expanded.instance_outputs.iter().any(|(i, _)| i == owner))
+            .filter_map(|(owner, list)| Some((*ids.get(owner)?, list.clone())))
+            .collect::<Vec<_>>();
         let count = slots.len();
         let mut engine = Engine {
             slots,
@@ -164,11 +222,14 @@ impl Engine {
             random: Box::new(Rng::new(0)),
             clock: Box::new(SystemClock::default()),
             events: ErrorEvents::new(),
+            instances,
+            replicators,
         };
         // A node on a wiring loop, or after one, never runs: say so as its error.
         for i in 0..engine.slots.len() {
             if !engine.order.contains(&i) {
                 engine.report_error(i, Some(ON_A_LOOP));
+                engine.errors[i] = Some(ON_A_LOOP.into());
             }
         }
         Ok(engine)
@@ -202,6 +263,7 @@ impl Engine {
         self.last_frame_ms = 0.0;
         self.frame_count = 0.0;
         self.outputs.iter_mut().for_each(|o| *o = None);
+        self.instances.iter_mut().for_each(|s| s.outputs = None);
     }
 
     /// `stop()`: every node's state is disposed (fresh instances for the next run).
@@ -215,6 +277,10 @@ impl Engine {
         }
         self.outputs.iter_mut().for_each(|o| *o = None);
         self.errors.iter_mut().for_each(|e| *e = None);
+        for s in &mut self.instances {
+            s.outputs = None;
+            s.error = None;
+        }
         self.frame_count = 0.0;
         self.events.dispose_all();
     }
@@ -231,6 +297,40 @@ impl Engine {
         for k in 0..self.order.len() {
             self.run_node(self.order[k], delta, total);
         }
+        self.fold_subflow_instances();
+    }
+
+    /// `foldSubflowInstances`: each visible instance shows its output ports' values (the `value`
+    /// of the Subflow Output behind each, unset ones left out) and the first error inside it; a
+    /// Replicator, which shows its own outputs, takes only the first error inside its copies.
+    fn fold_subflow_instances(&mut self) {
+        let mut instances = std::mem::take(&mut self.instances);
+        for s in &mut instances {
+            let mut out = Outputs::new();
+            for (port, n) in &s.ports {
+                if let Some(v) = self.outputs[*n].as_ref().and_then(|o| o.get("value"))
+                    && *v != Value::Undefined
+                {
+                    out.insert(port.clone(), v.clone());
+                }
+            }
+            s.outputs = Some(out);
+            s.error = self.first_inner_error(&s.members);
+        }
+        self.instances = instances;
+        for k in 0..self.replicators.len() {
+            let (slot, ref members) = self.replicators[k];
+            self.errors[slot] = self.first_inner_error(members);
+        }
+    }
+
+    /// `firstInnerError`: the first of `members` with an error, as `<node>: <error>`.
+    fn first_inner_error(&self, members: &[usize]) -> Option<String> {
+        members.iter().find_map(|&n| {
+            let err = self.errors[n].as_deref().filter(|e| !e.is_empty())?;
+            let Slot { label, ty, .. } = &self.slots[n];
+            Some(format!("{}: {err}", if label.is_empty() { ty } else { label }))
+        })
     }
 
     fn run_node(&mut self, i: usize, delta: f64, total: f64) {
@@ -258,8 +358,8 @@ impl Engine {
                     _ => None,
                 };
                 self.outputs[i] = Some(out);
-                self.errors[i] = None;
                 self.report_error(i, soft.as_deref());
+                self.errors[i] = soft;
             }
             Err(e) => {
                 // `err.message || 'error'` for the event; the node's last error keeps the message.
@@ -306,14 +406,21 @@ impl Engine {
         self.slots.iter().position(|s| s.id == id)
     }
 
-    /// A node's last outputs (`getNodeOutputs`).
+    /// A node's last outputs (`getNodeOutputs`); for a visible subflow instance, what it shows.
     pub fn outputs(&self, id: &str) -> Option<&Outputs> {
-        self.slot(id).and_then(|i| self.outputs[i].as_ref())
+        match self.slot(id) {
+            Some(i) => self.outputs[i].as_ref(),
+            None => self.instances.iter().find(|s| s.id == id).and_then(|s| s.outputs.as_ref()),
+        }
     }
 
-    /// The message of the error a node threw on its last run, if it threw.
+    /// A node's error badge (the runtime store's `lastError`); for a visible subflow instance, the
+    /// first error inside it.
     pub fn last_error(&self, id: &str) -> Option<&str> {
-        self.slot(id).and_then(|i| self.errors[i].as_deref())
+        match self.slot(id) {
+            Some(i) => self.errors[i].as_deref(),
+            None => self.instances.iter().find(|s| s.id == id).and_then(|s| s.error.as_deref()),
+        }
     }
 
     /// Node ids in run order.
