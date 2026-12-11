@@ -1,4 +1,5 @@
 pub mod and;
+pub mod chance;
 pub mod changed;
 pub mod coalesce;
 pub mod compare;

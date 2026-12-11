@@ -14,6 +14,7 @@ pub mod multiply;
 pub mod noise;
 pub mod power;
 pub mod quantize;
+pub mod random;
 pub mod remap;
 pub mod signal;
 pub mod smooth;

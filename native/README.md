@@ -1,9 +1,8 @@
 # native/: LATCH's Rust core
 
 The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the start of the graph core and a headless runner (N1), and 63 nodes so far (N2): all of
-math but `random`, all of logic but `chance` and `catch-errors`, and all of string. Nothing in the
-app uses it yet.
+(N0), the start of the graph core and a headless runner (N1), and 65 nodes so far (N2): all of
+math, all of logic but `catch-errors`, and all of string. Nothing in the app uses it yet.
 
 ## How the two sides stay one behaviour
 
@@ -50,8 +49,9 @@ cd native && cargo build --release
 ```
 
 `run` prints one JSON line per frame (`{"frame":1,"t":…,"outputs":{node:{port:value}}}`, plus
-`errors` for nodes that threw). The clock is simulated, so runs are reproducible. A flow using a
-node that isn't ported is refused unless `--allow-missing`, which runs it with those nodes silent.
+`errors` for nodes that threw). The clock is simulated and random nodes draw from a generator
+seeded by `--seed` (0 by default), so runs are reproducible. A flow using a node that isn't ported
+is refused unless `--allow-missing`, which runs it with those nodes silent.
 
 ## Math
 
@@ -64,6 +64,17 @@ the same bits everywhere. Against V8 it does better than the platform's libm alm
 
 V8's own results also change between versions. So nodes that use these functions keep a small ulp
 allowance. `tests/math_survey.rs` prints the counts from `_semantics/math.json`.
+
+## Random numbers
+
+A node's `Math.random()` is `ctx.random()`. When recording, each frame keeps the numbers its
+executor drew (`random` in the vector file; for a flow, every node's in run order), and the replay
+hands the native node the same ones, failing if it draws more or fewer. When running, the engine
+draws from `latch_core::Rng` (xoshiro256**), seeded by `latch run --seed`.
+
+`random`'s seeded Uniform hashes with `sin`, which magnifies `sin`'s last bit, so that node is
+compared within a relative 1e-9 (`TOLERANCE` in `src/lib.rs` explains the figure) instead of in
+ulps.
 
 ## JavaScript semantics
 

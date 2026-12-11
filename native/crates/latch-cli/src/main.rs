@@ -2,15 +2,17 @@
 //!
 //! ```text
 //! latch check <flow.latch>                     what would run, what can't, and why
-//! latch run <flow.latch> [--frames N] [--fps F] [--only id,id] [--allow-missing]
+//! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
 //! values written as `JSON.stringify` would write them, plus `"errors":{node:message}` for nodes
-//! that threw that frame. The clock is simulated: frame k runs at k/fps seconds, so a run is
-//! reproducible. Only natively ported nodes run; `--allow-missing` runs a flow anyway, with the
+//! that threw that frame. The clock is simulated (frame k runs at k/fps seconds) and random nodes
+//! draw from a generator seeded with `--seed` (0 by default), so a run is reproducible. Only
+//! natively ported nodes run; `--allow-missing` runs a flow anyway, with the
 //! other nodes producing nothing (as a node with no executor does in the app).
 
+use latch_core::Rng;
 use latch_core::engine::Engine;
 use latch_core::flow::Flow;
 use latch_value::{Map, Value, json};
@@ -18,11 +20,12 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage:
   latch check <flow.latch>
-  latch run <flow.latch> [--frames N] [--fps F] [--only id,id] [--allow-missing]";
+  latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]";
 
 struct RunArgs {
     frames: u64,
     fps: f64,
+    seed: u64,
     only: Option<Vec<String>>,
     allow_missing: bool,
 }
@@ -57,7 +60,7 @@ fn load(path: &str) -> Result<Flow, String> {
 }
 
 fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
-    let mut out = RunArgs { frames: 60, fps: 60.0, only: None, allow_missing: false };
+    let mut out = RunArgs { frames: 60, fps: 60.0, seed: 0, only: None, allow_missing: false };
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
         let mut value = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -69,6 +72,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                     return Err("--fps must be above 0".into());
                 }
             }
+            "--seed" => out.seed = value()?.parse().map_err(|_| "--seed takes a whole number")?,
             "--only" => out.only = Some(value()?.split(',').map(str::to_owned).collect()),
             "--allow-missing" => out.allow_missing = true,
             other => return Err(format!("unknown option {other}\n{USAGE}")),
@@ -109,6 +113,7 @@ fn check(flow: &Flow) -> ExitCode {
 
 fn run(flow: &Flow, args: &RunArgs) -> Result<ExitCode, String> {
     let mut engine = Engine::new(flow, latch_nodes_pure::create)?;
+    engine.set_random(Box::new(Rng::new(args.seed)));
     let missing = engine.missing_executors();
     if !missing.is_empty() && !args.allow_missing {
         return Err(format!(

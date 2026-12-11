@@ -1,0 +1,214 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "native-dice",
+    "name": "Native: dice",
+    "kind": "main",
+    "description": "Random numbers through the engine: Chance clocked by a square LFO with its odds on a slow LFO, Random in all four kinds (every frame, on Chance's triggers, and a walk seeded by a constant), and a Histogram of the shuffled deck feeding Weighted. The first node draws last, so the replay checks the engine hands out draws in run order, not node order.",
+    "nodes": [
+      {
+        "id": "fromHist",
+        "type": "random",
+        "version": 1,
+        "controls": {
+          "kind": "weighted",
+          "min": 1
+        }
+      },
+      {
+        "id": "clk",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "waveform": "square",
+          "frequency": 5,
+          "amplitude": 0.5,
+          "offset": 0.5
+        }
+      },
+      {
+        "id": "coin",
+        "type": "chance",
+        "version": 1,
+        "controls": {
+          "probability": 0.3
+        }
+      },
+      {
+        "id": "odds",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "frequency": 0.5,
+          "amplitude": 0.5,
+          "offset": 0.5
+        }
+      },
+      {
+        "id": "any",
+        "type": "random",
+        "version": 1,
+        "controls": {
+          "min": -1,
+          "max": 1
+        }
+      },
+      {
+        "id": "walk",
+        "type": "random",
+        "version": 1,
+        "controls": {
+          "kind": "walk",
+          "min": 0,
+          "max": 10,
+          "step": 2,
+          "integer": true
+        }
+      },
+      {
+        "id": "deck",
+        "type": "random",
+        "version": 1,
+        "controls": {
+          "kind": "shuffle",
+          "min": 1,
+          "max": 6,
+          "mode": "on-trigger"
+        }
+      },
+      {
+        "id": "bag",
+        "type": "random",
+        "version": 1,
+        "controls": {
+          "kind": "weighted",
+          "weights": "4, 2, 1",
+          "min": 10,
+          "mode": "on-trigger"
+        }
+      },
+      {
+        "id": "seven",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "amplitude": 0,
+          "offset": 7
+        }
+      },
+      {
+        "id": "fixed",
+        "type": "random",
+        "version": 1,
+        "controls": {
+          "kind": "walk",
+          "min": 0,
+          "max": 1,
+          "step": 0.25
+        }
+      },
+      {
+        "id": "hist",
+        "type": "histogram",
+        "version": 1,
+        "controls": {
+          "mode": "whole",
+          "min": 1,
+          "max": 6,
+          "sample": "on-trigger"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "from": "clk:value",
+        "to": "coin:trigger"
+      },
+      {
+        "id": "e2",
+        "from": "odds:value",
+        "to": "coin:probability"
+      },
+      {
+        "id": "e3",
+        "from": "coin:yes",
+        "to": "deck:trigger"
+      },
+      {
+        "id": "e4",
+        "from": "coin:no",
+        "to": "bag:trigger"
+      },
+      {
+        "id": "e5",
+        "from": "seven:value",
+        "to": "fixed:seed"
+      },
+      {
+        "id": "e6",
+        "from": "deck:result",
+        "to": "hist:value"
+      },
+      {
+        "id": "e7",
+        "from": "coin:yes",
+        "to": "hist:trigger"
+      },
+      {
+        "id": "e8",
+        "from": "hist:counts",
+        "to": "fromHist:weights"
+      }
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "fromHist": {
+        "x": 0,
+        "y": 0
+      },
+      "clk": {
+        "x": 260,
+        "y": 0
+      },
+      "coin": {
+        "x": 520,
+        "y": 0
+      },
+      "odds": {
+        "x": 780,
+        "y": 0
+      },
+      "any": {
+        "x": 0,
+        "y": 180
+      },
+      "walk": {
+        "x": 260,
+        "y": 180
+      },
+      "deck": {
+        "x": 520,
+        "y": 180
+      },
+      "bag": {
+        "x": 780,
+        "y": 180
+      },
+      "seven": {
+        "x": 0,
+        "y": 360
+      },
+      "fixed": {
+        "x": 260,
+        "y": 360
+      },
+      "hist": {
+        "x": 520,
+        "y": 360
+      }
+    }
+  }
+}

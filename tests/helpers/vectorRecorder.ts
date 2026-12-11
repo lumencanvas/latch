@@ -13,9 +13,12 @@
  * state is keyed by node id and lives until a reset. A case is marked:
  * - `dirty` when another node type used the same node id first in that span (they share the
  *   rising-edge store, so state can leak between them);
- * - `impure` when the executor read `Math.random`, `Date.now` or `performance.now`;
+ * - `impure` when the executor read `Date.now` or `performance.now`;
  * - `opaque` when a value can't be written as JSON (a Map, a texture, a function).
  * The Rust side skips marked cases and counts them.
+ *
+ * A frame whose executor called `Math.random()` keeps the numbers it got, in order (`random`), and
+ * the replay hands the native node the same ones.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -86,6 +89,8 @@ export interface RecordedRun {
   outputs?: Map<string, unknown>
   error?: unknown
   impure: boolean
+  /** What `Math.random()` returned during the call, in order. */
+  draws?: number[]
 }
 
 interface Frame {
@@ -96,6 +101,7 @@ interface Frame {
   frame: unknown
   out?: Record<string, unknown>
   error?: string
+  random?: number[]
 }
 
 interface Case {
@@ -110,8 +116,8 @@ interface Case {
 /** What testNode.ts calls. Kept on globalThis so testNode.ts needs no Node imports. */
 export interface VectorRecorder {
   wants(nodeType: string): boolean
-  /** Run `fn`, noting whether it read the clock or Math.random. */
-  watch<T>(fn: () => T | Promise<T>): Promise<{ value: T; impure: boolean } | { error: unknown; impure: boolean }>
+  /** Run `fn`, noting whether it read the clock, and what Math.random gave it. */
+  watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & { impure: boolean; draws: number[] }>
   record(nodeType: string, nodeId: string, run: RecordedRun): void
   reset(): void
 }
@@ -138,18 +144,23 @@ export function installVectorRecorder(dir: string): void {
     wants,
     async watch(fn) {
       let impure = false
+      const draws: number[] = []
       const random = Math.random
       const dateNow = Date.now
       const perf = globalThis.performance
       const perfNow = perf?.now
-      Math.random = () => { impure = true; return random() }
+      Math.random = () => {
+        const d = random()
+        draws.push(d)
+        return d
+      }
       Date.now = () => { impure = true; return dateNow() }
       if (perf && perfNow) perf.now = () => { impure = true; return perfNow.call(perf) }
       try {
         const value = await fn()
-        return { value, impure }
+        return { value, impure, draws }
       } catch (error) {
-        return { error, impure }
+        return { error, impure, draws }
       } finally {
         Math.random = random
         Date.now = dateNow
@@ -187,6 +198,7 @@ export function installVectorRecorder(dir: string): void {
           t: encodeValue(run.totalTime),
           frame: encodeValue(run.frameCount),
         }
+        if (run.draws?.length) frame.random = run.draws
         if ('error' in run) {
           frame.error = String((run.error as Error)?.message ?? run.error)
         } else if (run.outputs instanceof Map) {

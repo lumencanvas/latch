@@ -68,3 +68,13 @@ fn bad_arguments_exit_2() {
     assert_eq!(latch(&["run", &flow("oscillators.latch"), "--only", "ghost"]).0, 2);
     assert_eq!(latch(&["run", "/no/such/file.latch"]).0, 2);
 }
+
+#[test]
+fn seed_picks_the_random_numbers() {
+    let dice = flow("dice.latch");
+    let run = |seed: &str| latch(&["run", &dice, "--frames", "20", "--only", "any,walk", "--seed", seed]).1;
+    assert_eq!(run("0"), latch(&["run", &dice, "--frames", "20", "--only", "any,walk"]).1, "0 is the default");
+    assert_eq!(run("42"), run("42"), "a seed repeats");
+    assert_ne!(run("42"), run("43"), "another seed draws differently");
+    assert_eq!(latch(&["run", &dice, "--seed", "-1"]).0, 2);
+}

@@ -30,7 +30,7 @@ export interface RunNodeOptions {
  */
 interface VectorRecorderHook {
   wants(nodeType: string): boolean
-  watch<T>(fn: () => T | Promise<T>): Promise<{ value: T; impure: boolean } | { error: unknown; impure: boolean }>
+  watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & { impure: boolean; draws: number[] }>
   record(nodeType: string, nodeId: string, run: {
     inputs?: Record<string, unknown>
     controls?: Record<string, unknown>
@@ -40,6 +40,7 @@ interface VectorRecorderHook {
     outputs?: Map<string, unknown>
     error?: unknown
     impure: boolean
+    draws?: number[]
   }): void
   reset(): void
 }
@@ -63,9 +64,9 @@ export async function runNode(spec: NodeSpec, opts: RunNodeOptions = {}): Promis
   })
   const rec = vectors()
   if (!rec?.wants(spec.definition.id)) return (await spec.executor(ctx)) as Map<string, unknown>
-  // Recording: the same call, watched for clock and Math.random reads, then written as a frame.
+  // Recording: the same call, watched for clock reads and Math.random draws, then written as a frame.
   const r = await rec.watch(() => spec.executor(ctx))
-  const base = { inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, impure: r.impure }
+  const base = { inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, impure: r.impure, draws: r.draws }
   if ('error' in r) {
     rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
     throw r.error

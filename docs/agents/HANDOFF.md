@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-10 (evening): N2 begins: math, logic and string run natively (63 nodes)
+## 2026-12-10 (evening): N2 begins: math, logic and string run natively (65 nodes)
 
 All on `rust-rework` (draft PR #33). He's working on bellows' C parity separately, so nothing here
 touches bellows or bellowsjs.
@@ -23,10 +23,14 @@ touches bellows or bellowsjs.
   native side and any UTF-8 exit of a browser hold.
 - **Grid:** wider text/data values and a per-node table of control combinations (`EXTRA` in
   `grid.test.ts`).
-- **Replay:** 63 nodes, 15,131 frames: 15,127 bit-exact, 4 within one ulp, none differ.
+- **Random numbers:** `random` and `chance` too. The recorder keeps each frame's `Math.random()`
+  draws and the replay hands them back through `ctx.random()`. A flow's draws are kept in run
+  order, so `native/flows/dice.latch` checks the engine's order. Live runs use a seeded generator
+  (`latch run --seed`, 0 by default). An injected double draw failed both replays.
+- **Replay:** 65 nodes, 23,928 frames: 23,919 bit-exact, 9 within tolerance, none differ. CI was
+  green on every job for the string batch (`5734ad7f`).
 
-**Next:** `random`/`chance` (a seeded generator shared by both sides), `catch-errors` (needs the
-engine's error bus), then data, inputs, timing. No gallery snippet runs fully native yet. The
+**Next:** `catch-errors` (needs the engine's error bus), then data, inputs, timing. No gallery snippet runs fully native yet. The
 nearest need output and UI nodes (`monitor`, `main-output`, `trigger`), so the N1 exit test needs a
 decision on what those mean headless.
 

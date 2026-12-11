@@ -27,12 +27,27 @@ fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
     Box::new(T::default())
 }
 
+/// Nodes compared within a relative tolerance (of `max(1, |value|)`) rather than in ulps, because
+/// they magnify a last-bit difference that no implementation can avoid.
+///
+/// `random`: a wired seed on Uniform hashes as `fract(sin(seed × 12.9898) × 43758.5453)`. V8's
+/// `sin` itself changes in the last bit between versions (Node 22 and 24 disagree), and the hash
+/// multiplies that bit by about 2^15, about 2e-11 in the draw. Scaled by Max − Min, 1e-9 covers it
+/// and is still far below any real mistake.
+pub static TOLERANCE: &[(&str, f64)] = &[("random", 1e-9)];
+
+/// A node's relative tolerance, if it has one (see [`TOLERANCE`]).
+pub fn tolerance(id: &str) -> Option<f64> {
+    TOLERANCE.iter().find(|(t, _)| *t == id).map(|&(_, tol)| tol)
+}
+
 /// Every ported node, sorted by id.
 pub static REGISTRY: &[Ported] = &[
     Ported { id: "abs", create: make::<math::abs::Abs>, ulps: 0 },
     Ported { id: "add", create: make::<math::add::Add>, ulps: 0 },
     Ported { id: "and", create: make::<logic::and::And>, ulps: 0 },
     Ported { id: "atan2", create: make::<math::atan2::Atan2>, ulps: 4 },
+    Ported { id: "chance", create: make::<logic::chance::Chance>, ulps: 0 },
     Ported { id: "changed", create: make::<logic::changed::Changed>, ulps: 0 },
     Ported { id: "clamp", create: make::<math::clamp::Clamp>, ulps: 0 },
     Ported { id: "coalesce", create: make::<logic::coalesce::Coalesce>, ulps: 0 },
@@ -65,6 +80,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "pass-if", create: make::<logic::pass_if::PassIf>, ulps: 0 },
     Ported { id: "power", create: make::<math::power::Power>, ulps: 4 },
     Ported { id: "quantize", create: make::<math::quantize::Quantize>, ulps: 0 },
+    Ported { id: "random", create: make::<math::random::Random>, ulps: 0 },
     Ported { id: "remap", create: make::<math::remap::Remap>, ulps: 0 },
     Ported { id: "sample-hold", create: make::<logic::sample_hold::SampleHold>, ulps: 0 },
     Ported { id: "select", create: make::<logic::select::Select>, ulps: 0 },

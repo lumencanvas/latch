@@ -5,13 +5,16 @@
 
 mod common;
 
-use common::{Cmp, compare, compare_drifting, merge, vectors_dir};
+use common::{Cmp, DRIFT, RecordedDraws, compare, compare_drifting, compare_within, merge, vectors_dir};
+use latch_core::RandomSource;
 use latch_core::engine::Engine;
 use latch_core::flow::Flow;
-use latch_nodes_pure::{create, find};
+use latch_nodes_pure::{create, find, tolerance};
 use latch_value::tagged::decode_map;
 use serde_json::Value as J;
+use std::cell::RefCell;
 use std::fs;
+use std::rc::Rc;
 
 #[test]
 fn replay_flows() {
@@ -39,15 +42,30 @@ fn replay_flows() {
             let ty = flow.nodes.iter().find(|n| n.id == id).map(|n| n.ty.as_str()).unwrap_or("");
             find(ty).map_or(0, |p| p.ulps)
         };
-        // Downstream of a node with an ulp allowance, compare within common::DRIFT.
+        // Downstream of a node with an ulp allowance, compare within common::DRIFT, or the largest
+        // node tolerance in the flow.
         let drifting = flow.nodes.iter().any(|n| find(&n.ty).is_some_and(|p| p.ulps > 0));
-        let cmp = |e: &latch_value::Value, g: &latch_value::Value, id: &str| {
-            if drifting { compare_drifting(e, g) } else { compare(e, g, ulps_of(id)) }
+        let widest = flow
+            .nodes
+            .iter()
+            .filter_map(|n| tolerance(&n.ty))
+            .fold(None, |a: Option<f64>, t| Some(a.map_or(t, |a| a.max(t))));
+        let cmp = |e: &latch_value::Value, g: &latch_value::Value, id: &str| match widest {
+            Some(t) => compare_within(e, g, t.max(DRIFT)),
+            None if drifting => compare_drifting(e, g),
+            None => compare(e, g, ulps_of(id)),
         };
         let (mut values, mut exact, mut within, mut differ) = (0usize, 0usize, 0usize, 0usize);
         let frames = rec["frames"].as_array().unwrap();
+        // The browser run's random numbers, frame by frame, in the order its nodes drew them.
+        let draws = Rc::new(RefCell::new(RecordedDraws::default()));
+        engine.set_random(Box::new(SharedDraws(Rc::clone(&draws))));
         for (fi, frame) in frames.iter().enumerate() {
+            *draws.borrow_mut() = RecordedDraws::new(&frame["random"]);
             engine.frame(frame["now"].as_f64().unwrap());
+            if let Some(m) = draws.borrow().mismatch() {
+                failures.push(format!("{name} frame {fi}: {m}"));
+            }
             for (id, expected) in frame["outputs"].as_object().unwrap() {
                 let got = engine.outputs(id);
                 let outcome = match (expected, got) {
@@ -99,5 +117,14 @@ fn replay_flows() {
             failures.len(),
             failures.iter().take(30).cloned().collect::<Vec<_>>().join("\n")
         );
+    }
+}
+
+/// The engine owns its random source; this lets the test reload it every frame.
+struct SharedDraws(Rc<RefCell<RecordedDraws>>);
+
+impl RandomSource for SharedDraws {
+    fn next_f64(&mut self) -> f64 {
+        self.0.borrow_mut().next_f64()
     }
 }

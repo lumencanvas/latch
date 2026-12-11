@@ -7,9 +7,9 @@
 
 mod common;
 
-use common::{Cmp, compare, merge, vectors_dir};
+use common::{Cmp, RecordedDraws, compare, compare_within, merge, vectors_dir};
 use latch_core::{Ctx, EdgeState, Outputs};
-use latch_nodes_pure::{REGISTRY, find};
+use latch_nodes_pure::{REGISTRY, find, tolerance};
 use latch_value::Value;
 use latch_value::tagged::{decode, decode_map};
 use serde_json::{Value as J, json};
@@ -51,7 +51,7 @@ fn num(j: &J) -> f64 {
     }
 }
 
-fn compare_outputs(expected: &J, got: &Outputs, ulps: u64) -> Result<Cmp, String> {
+fn compare_outputs(expected: &J, got: &Outputs, ulps: u64, tolerance: Option<f64>) -> Result<Cmp, String> {
     let expected = decode_map(expected)?;
     let mut keys_e: Vec<&String> = expected.keys().collect();
     let mut keys_g: Vec<&String> = got.keys().collect();
@@ -62,7 +62,10 @@ fn compare_outputs(expected: &J, got: &Outputs, ulps: u64) -> Result<Cmp, String
     }
     let mut diffs = Vec::new();
     let cmp = merge(expected.iter().map(|(k, e)| {
-        let c = compare(e, &got[k], ulps);
+        let c = match tolerance {
+            Some(t) => compare_within(e, &got[k], t),
+            None => compare(e, &got[k], ulps),
+        };
         if matches!(c, Cmp::Diff) {
             diffs.push(format!("{k}: expected {e:?}, got {:?}", got[k]));
         }
@@ -118,7 +121,8 @@ fn replay() {
                     st.frames += 1;
                     let inputs = decode_map(&frame["inputs"]).unwrap();
                     let controls = decode_map(&frame["controls"]).unwrap();
-                    let mut ctx = Ctx::new(&inputs, &controls, &mut edges);
+                    let mut draws = RecordedDraws::new(&frame["random"]);
+                    let mut ctx = Ctx::new(&inputs, &controls, &mut edges).with_random(&mut draws);
                     ctx.delta_time = num(&frame["dt"]);
                     ctx.total_time = num(&frame["t"]);
                     ctx.frame_count = num(&frame["frame"]);
@@ -134,7 +138,11 @@ fn replay() {
                         (Some(_), Err(_)) => Ok(Cmp::Exact),
                         (Some(e), Ok(out)) => Err(format!("expected an error ({e}), got {out:?}")),
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
-                        (None, Ok(out)) => compare_outputs(&frame["out"], out, p.ulps),
+                        (None, Ok(out)) => compare_outputs(&frame["out"], out, p.ulps, tolerance(p.id)),
+                    };
+                    let outcome = match draws.mismatch() {
+                        Some(m) => Err(m),
+                        None => outcome,
                     };
                     match outcome {
                         Ok(Cmp::Exact) => st.exact += 1,

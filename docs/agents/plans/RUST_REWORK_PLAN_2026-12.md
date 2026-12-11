@@ -454,9 +454,8 @@ estimates, not a schedule.
   - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
     grows with N2.
 
-**N2 so far (2026-12-10):** 63 of the 155.
-- **Ported:** math (all but `random`), logic (all but `chance` and `catch-errors`) and string
-  (all 12). Each mirrors its `node.ts` or shared executor line by line, including raw control
+**N2 so far (2026-12-10):** 65 of the 155.
+- **Ported:** math (all 30), logic (all but `catch-errors`) and string (all 12). Each mirrors its `node.ts` or shared executor line by line, including raw control
   reads that take part in JavaScript's coercions, and the places it throws.
 - **Value layer:** `latch-value` gained `==` and relational comparison, `JSON.parse` with V8's
   key order, `toFixed`/`toExponential`, ToInt32, UTF-16 string operations and ECMAScript regular
@@ -466,12 +465,16 @@ estimates, not a schedule.
 - **Grid:** text and data controls also get patterns, separators and JSON, and a per-node table
   adds control combinations the one-at-a-time cases miss (regex with Use Regex on, Check All with
   several conditions, deep equality).
-- **Replay:** 15,131 frames over the 63 nodes, 15,127 bit-exact and 4 within one ulp (`power`
-  through `log`, `trig` through `sin`); none differ.
+- **Random numbers:** the recorder keeps each frame's `Math.random()` draws (a flow's in run
+  order) and the replay hands them to `ctx.random()`, failing on a draw too many or too few; the
+  engine draws from a seeded xoshiro256** (`latch run --seed`). `random`'s seeded Uniform hashes
+  through `sin`, so it is compared within a relative 1e-9. A third hand-written flow
+  (`native/flows/dice.latch`) runs `random` in all four kinds and `chance` through the engine.
+- **Replay:** 23,928 frames over the 65 nodes, 23,919 bit-exact and 9 within tolerance (`power`
+  and `trig` by one ulp, `random`'s seeded hash); none differ. Three flows match.
 - **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; two
   references to one object aren't `===` natively; inherited properties read as undefined.
-- **Next:** `random` and `chance` need a seeded generator both sides share; `catch-errors` needs
-  the engine's error bus (N1). Then data (40), inputs, timing. No gallery snippet runs fully
+- **Next:** `catch-errors` needs the engine's error bus (N1). Then data (40), inputs, timing. No gallery snippet runs fully
   native yet. The nearest need `monitor`, `main-output`, `oscilloscope` or `trigger`, which are
   output and UI nodes. The N1 exit test needs a "headless" reading of those.
 

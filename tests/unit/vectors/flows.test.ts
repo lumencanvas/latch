@@ -56,6 +56,15 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
 
     let clock = 1000
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    // Every Math.random() of a frame, in the order nodes drew them: the native engine is handed
+    // the same numbers.
+    const random = Math.random
+    let draws: number[] = []
+    const randomSpy = vi.spyOn(Math, 'random').mockImplementation(() => {
+      const d = random()
+      draws.push(d)
+      return d
+    })
     const engine = new ExecutionEngine()
     try {
       for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
@@ -64,13 +73,14 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       const frames: unknown[] = []
       for (let f = 0; f < FRAMES; f++) {
         clock += STEPS[f % STEPS.length]
+        draws = []
         await engine.executeFrame()
         const outputs: Record<string, unknown> = {}
         for (const n of flow.nodes) {
           const o = engine.getNodeOutputs(n.id)
           outputs[n.id] = o ? Object.fromEntries([...o].map(([k, v]) => [k, encodeValue(v)])) : null
         }
-        frames.push({ now: clock, outputs })
+        frames.push(draws.length ? { now: clock, outputs, random: draws } : { now: clock, outputs })
       }
       const out = path.join(dir!, '_flows')
       fs.mkdirSync(out, { recursive: true })
@@ -78,6 +88,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     } finally {
       engine.stop()
       spy.mockRestore()
+      randomSpy.mockRestore()
     }
   })
 })

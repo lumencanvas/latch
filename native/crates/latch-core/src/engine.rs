@@ -4,7 +4,7 @@
 //! `_controlUpdates`-style special outputs come later in N1; no ported node uses them yet.
 
 use crate::flow::Flow;
-use crate::{Ctx, EdgeState, Node, Outputs};
+use crate::{Ctx, EdgeState, Node, Outputs, RandomSource, Rng};
 use latch_defs::NodeDef;
 use latch_value::number::{js_trim, number_to_string};
 use latch_value::{Map, Value};
@@ -46,6 +46,8 @@ pub struct Engine {
     start_ms: f64,
     last_frame_ms: f64,
     frame_count: f64,
+    /// Every node's `Math.random()`, drawn in run order.
+    random: Box<dyn RandomSource>,
 }
 
 /// `coerceToPortType`: only primitive number/boolean/string ports, only on a type mismatch.
@@ -145,7 +147,14 @@ impl Engine {
             start_ms: 0.0,
             last_frame_ms: 0.0,
             frame_count: 0.0,
+            random: Box::new(Rng::new(0)),
         })
+    }
+
+    /// Where nodes' random numbers come from: `Rng::new(seed)` for a repeatable run, or recorded
+    /// draws when replaying a browser run. A new engine draws from `Rng::new(0)`.
+    pub fn set_random(&mut self, source: Box<dyn RandomSource>) {
+        self.random = source;
     }
 
     /// `start()`: time counts from `now_ms`, the frame count restarts and old outputs go.
@@ -190,7 +199,7 @@ impl Engine {
         let inputs = self.read_inputs(i);
         let frame_count = self.frame_count;
         let Slot { node, controls, edges, .. } = &mut self.slots[i];
-        let mut ctx = Ctx::new(&inputs, controls, edges);
+        let mut ctx = Ctx::new(&inputs, controls, edges).with_random(self.random.as_mut());
         ctx.delta_time = delta;
         ctx.total_time = total;
         ctx.frame_count = frame_count;
