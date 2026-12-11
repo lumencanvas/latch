@@ -532,11 +532,13 @@ estimates, not a schedule.
   bad texts: which failure, position, line and column, context). V8's own `parseInt` differs by
   CPU above 2^53: arm64 builds fuse a multiply-add that x86-64 builds don't, so the native side
   follows its CPU, and both pass.
-- **Replay:** 39,971 frames over the 130 nodes, 39,962 bit-exact and 9 within tolerance (`power`
-  and `trig` by one ulp, `random`'s seeded hash); none differ. Twelve flows match, outputs and
-  error badges: nine hand-written and three gallery snippets.
-- **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; two
-  references to one object aren't `===` natively; inherited properties read as undefined.
+- **Replay** (at `e70075ff`, after the grid crossed every pair of inputs): 66,161 frames over the
+  130 nodes, 66,152 bit-exact and 9 within tolerance (`power` and `trig` by one ulp, `random`'s
+  seeded hash); none differ. Thirteen flows match, outputs and error badges: ten hand-written
+  (one edits the graph while it runs) and three gallery snippets.
+- **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; inherited
+  properties read as undefined; arrays have no holes. (Since `c7371103` arrays and objects are
+  shared, so two references to one value are `===`, as in JavaScript.)
 - **Data left (9):** `array-sort` and
   `format-number` use `Intl.Collator` and `Intl.NumberFormat`, which need an ICU decision (ICU4X
   is the likely answer); `csv`, `xml`, `yaml` and `html-select` need parsers matching
