@@ -126,15 +126,12 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
         ));
     }
     if let Some(only) = &args.only {
-        if let Some(bad) = only.iter().find(|id| engine.nodes().all(|(n, _)| n != id.as_str())) {
+        if let Some(bad) = only.iter().find(|id| engine.visible().all(|n| n != id.as_str())) {
             return Err(format!("--only: no node {bad} in the flow"));
         }
     }
-    let ids: Vec<String> = engine
-        .nodes()
-        .map(|(id, _)| id.to_owned())
-        .filter(|id| args.only.as_ref().is_none_or(|o| o.contains(id)))
-        .collect();
+    let ids: Vec<String> =
+        engine.visible().map(str::to_owned).filter(|id| args.only.as_ref().is_none_or(|o| o.contains(id))).collect();
     let mut stdout = std::io::stdout().lock();
     engine.start(0.0);
     for k in 1..=args.frames {

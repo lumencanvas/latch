@@ -179,7 +179,15 @@ impl Engine {
                 edges: EdgeState::default(),
             });
         }
-        let ids: HashMap<&str, usize> = expanded.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
+        let mut ids: HashMap<&str, usize> = HashMap::with_capacity(expanded.nodes.len());
+        for (i, n) in expanded.nodes.iter().enumerate() {
+            // A node whose own id is an expanded one (`i1/mul` beside instance `i1`): the browser's
+            // id maps let the last win and send the instance's wires astray. Refused here, as a file
+            // the editor can't make; everything after relies on one node per id.
+            if ids.insert(n.id.as_str(), i).is_some() {
+                return Err(LoadError::Malformed(format!("two nodes have the id {} once subflows are expanded", n.id)));
+            }
+        }
 
         let mut wires_into: Vec<Vec<Wire>> = (0..slots.len()).map(|_| Vec::new()).collect();
         // Kahn's algorithm, as graphIndex.ts runs it: in-degrees, then a queue seeded in node order.
@@ -666,6 +674,13 @@ impl Engine {
         self.slots.iter().map(|s| (s.id.as_str(), s.ty.as_str()))
     }
 
+    /// What the canvas shows: every node id that runs, then each visible subflow instance (which
+    /// never runs itself, but has outputs and a badge through [`Engine::outputs`] and
+    /// [`Engine::last_error`]).
+    pub fn visible(&self) -> impl Iterator<Item = &str> {
+        self.slots.iter().map(|s| s.id.as_str()).chain(self.instances.iter().map(|s| s.id.as_str()))
+    }
+
     /// Every wire as (source node, target node), subflows expanded; and each visible subflow
     /// instance as fed by its Subflow Output nodes, since it shows their values.
     pub fn wires(&self) -> impl Iterator<Item = (&str, &str)> {
@@ -906,6 +921,20 @@ mod tests {
         assert_eq!(e.shared.get::<Log>().0, ["start", "begin", "run:a", "end", "gc"]);
         e.stop();
         assert_eq!(e.shared.get::<Log>().0, ["disposed"]);
+    }
+
+    #[test]
+    fn an_expanded_id_taken_by_another_node_is_refused() {
+        use serde_json::json;
+        let doc = json!({"format": "latch-flow", "formatVersion": 2, "activeFlowId": "main", "exportedFlows": [
+            {"format": "latch-flow", "formatVersion": 2, "flow": {"id": "main", "name": "m", "nodes": [
+                {"id": "i1", "type": "subflow", "controls": {"subflowId": "s"}},
+                {"id": "i1/k", "type": "constant", "controls": {}}], "edges": []}},
+            {"format": "latch-flow", "formatVersion": 2, "flow": {"id": "s", "name": "s", "kind": "subflow",
+                "nodes": [{"id": "k", "type": "constant", "controls": {}}], "edges": []}}]});
+        let (flow, subflows) = Flow::from_file(&doc).unwrap();
+        let err = Engine::with_subflows(&flow, &subflows, echo).err().expect("refused");
+        assert!(err.to_string().contains("i1/k"), "{err}");
     }
 
     #[test]

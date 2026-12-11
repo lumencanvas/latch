@@ -78,3 +78,11 @@ fn seed_picks_the_random_numbers() {
     assert_ne!(run("42"), run("43"), "another seed draws differently");
     assert_eq!(latch(&["run", &dice, "--seed", "-1"]).0, 2);
 }
+
+#[test]
+fn run_shows_a_subflow_instance_as_the_canvas_does() {
+    let (code, out, err) = latch(&["run", &flow("subflows.latch"), "--frames", "1", "--only", "i1"]);
+    assert_eq!(code, 0, "{err}");
+    let line: serde_json::Value = serde_json::from_str(out.lines().next().unwrap()).unwrap();
+    assert!(line["outputs"]["i1"].is_object(), "{out}");
+}
