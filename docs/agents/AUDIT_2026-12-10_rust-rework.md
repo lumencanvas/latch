@@ -214,3 +214,30 @@ two are the dead flag path from item 2, plus `gc` of processed marks, which end-
 makes unobservable.
 
 **His calls, added:** HTTP blocking or `deferred` (item 1), before N3 ports any network node.
+
+### The second independent review (same night)
+
+A reviewer ran probe flows through both engines over the commits since the first review. Six
+differences, all confirmed, all fixed, each now a flow or test that fails on the old behaviour:
+1. **Identity:** Json Parse (no output cache), Join and Batch (a new list every frame), To Array
+   (copied an array) lost the reference the browser keeps, so a Cue List after them never
+   advanced and Changed fired every frame on large lists. Fixed in each node. `update_graph` now
+   also keeps unchanged control values' references, as the editor does, and the recorder's graph
+   step does the same (it had rebuilt every node's data).
+2. **An instance turned into a node lost its outputs in the edit:** outputs leaving either side
+   are now moved aside before either looks.
+3. **A type changed and back lost its state:** the old type's state now waits (`dormant`), as
+   `defineNodeState`'s per-type stores keep it.
+4. **Overrides for an id not in the graph were dropped:** they are now held by id, engine-wide,
+   as `overrides.ts` does, kept through Stop, and gc'd by an edit that removes ids.
+5. **A file with an escaped lone surrogate didn't load:** `Flow::parse_text` falls back to
+   `JSON.parse`'s rules (U+FFFD).
+6. **Object Set on an array with a named key returned the same array:** it now copies, as
+   `[...obj]` does.
+
+Harness gaps closed: the probes are flows (`identity`, `edit-*`); a `clear` step with a control
+that isn't a string clears nothing, as in the browser; an `opaque:` error no longer matches any
+error; an id reused by a node of another type isn't compared loosely. Left as is: the registry
+test checks registration only (a wrong id fails the replay anyway), and the 20,000-object Changed
+probe, whose cause (1) `identity.latch` covers without 10 MB of vectors.
+

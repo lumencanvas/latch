@@ -56,7 +56,7 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
 /// The flow to run and the subflows saved with it.
 fn load(path: &str) -> Result<(Flow, Vec<Flow>), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    let doc: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{path}: not JSON: {e}"))?;
+    let doc = Flow::parse_text(&text).map_err(|e| format!("{path}: {e}"))?;
     Flow::from_file(&doc).map_err(|e| format!("{path}: {e}"))
 }
 

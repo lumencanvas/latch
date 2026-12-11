@@ -10,7 +10,8 @@ const TRIGGER: f64 = 1.0;
 #[derive(Default)]
 pub struct Join {
     items: Vec<Value>,
-    result: Vec<Value>,
+    /// The last finished list: one array, the same reference every frame until the next.
+    result: Option<Value>,
     seen: Seen,
 }
 
@@ -26,10 +27,10 @@ impl Node for Join {
         // Finish's edge is read only when the count isn't reached, as JavaScript's `||` does.
         let done = (count > 0.0 && self.items.len() as f64 >= count) || (ctx.trig("flush") && !self.items.is_empty());
         if done {
-            self.result = std::mem::take(&mut self.items);
+            self.result = Some(Value::array(std::mem::take(&mut self.items)));
         }
         Ok(outputs([
-            ("array", Value::array(self.result.clone())),
+            ("array", self.result.get_or_insert_with(|| Value::array(Vec::new())).clone()),
             ("done", Value::Num(if done { TRIGGER } else { 0.0 })),
             ("collected", Value::Num(self.items.len() as f64)),
         ]))

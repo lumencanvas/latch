@@ -10,7 +10,8 @@ const TRIGGER: f64 = 1.0;
 #[derive(Default)]
 pub struct Batch {
     items: Vec<Value>,
-    batch: Vec<Value>,
+    /// The last batch sent: one array, the same reference every frame until the next.
+    batch: Option<Value>,
     /// Engine time the oldest pending item arrived, for the time limit.
     since: f64,
     seen: Seen,
@@ -35,14 +36,14 @@ impl Node for Batch {
         // Send Now's edge is read only when neither limit is reached, as JavaScript's `||` does.
         let sent = full || due || (ctx.trig("flush") && !self.items.is_empty());
         if sent {
-            self.batch = self.items.clone();
+            self.batch = Some(Value::array(self.items.clone()));
             // `slice(-overlap)`: the last `overlap` items, or all of them.
             let keep = if overlap > 0.0 { self.items.len().saturating_sub(overlap as usize) } else { self.items.len() };
             self.items.drain(..keep);
             self.since = now;
         }
         Ok(outputs([
-            ("batch", Value::array(self.batch.clone())),
+            ("batch", self.batch.get_or_insert_with(|| Value::array(Vec::new())).clone()),
             ("done", Value::Num(if sent { TRIGGER } else { 0.0 })),
             ("pending", Value::Num(self.items.len() as f64)),
         ]))

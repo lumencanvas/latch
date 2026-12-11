@@ -22,6 +22,7 @@
 import { describe, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { setActivePinia, createPinia } from 'pinia'
 // Components before '@/registry' (circular-init hazard, see nodeRegistry.test.ts).
 import '@/registry/components'
@@ -176,6 +177,18 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
             const edited = migrateToExport({ ...activeDoc, flow: { ...activeDoc.flow, ...graph } }).exportedFlows[0]
             const { flow: next, errors } = docToFlowState(edited, (t) => store.getDefinition(t))
             if (errors.length) throw new Error(`${source} frame ${f}: ${errors.join('; ')}`)
+            // The editor keeps what an edit didn't change: untouched nodes are the same objects and
+            // an edited node's data is spread from its old data (stores/flows.ts applyNodeData), so a
+            // value that didn't change stays the same reference (a Constant's list stays === itself).
+            const before = new Map(flow.nodes.map((n) => [n.id, n]))
+            for (const n of next.nodes) {
+              const old = before.get(n.id)?.data as Record<string, unknown> | undefined
+              const data = n.data as Record<string, unknown>
+              if (!old) continue
+              for (const key of Object.keys(data)) {
+                if (key in old && isDeepStrictEqual(old[key], data[key])) data[key] = old[key]
+              }
+            }
             flow = next
             recorded = recordedIds(flow)
             engine.updateGraph(flow.nodes, flow.edges)

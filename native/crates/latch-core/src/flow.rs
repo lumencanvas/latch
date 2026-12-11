@@ -205,6 +205,19 @@ impl Flow {
         })
     }
 
+    /// The text of a `.latch` file as JSON, read as `JSON.parse` reads it: an escaped lone surrogate
+    /// (`JSON.stringify` writes one for half an emoji) is U+FFFD, as everywhere native, where
+    /// serde_json would refuse the whole file.
+    pub fn parse_text(text: &str) -> Result<J, LoadError> {
+        match serde_json::from_str(text) {
+            Ok(doc) => Ok(doc),
+            Err(e) => match latch_value::json::parse(text) {
+                Ok(v) => Ok(to_json(&v)),
+                Err(_) => Err(LoadError::Malformed(format!("not JSON: {e}"))),
+            },
+        }
+    }
+
     /// A `.latch` file: one document, or several (`exportedFlows`, as a flow that runs subflows is
     /// saved). Gives the flow to run (`activeFlowId`, else the first) and the file's subflows.
     pub fn from_file(doc: &J) -> Result<(Flow, Vec<Flow>), LoadError> {
@@ -233,6 +246,18 @@ impl FlowNode {
     }
 }
 
+/// A parsed JSON value as serde_json's (only JSON's own kinds occur).
+fn to_json(v: &Value) -> J {
+    match v {
+        Value::Bool(b) => J::Bool(*b),
+        Value::Num(n) => serde_json::Number::from_f64(*n).map_or(J::Null, J::Number),
+        Value::Str(s) => J::String(s.clone()),
+        Value::Array(a) => J::Array(a.iter().map(to_json).collect()),
+        Value::Object(m) => J::Object(m.iter().map(|(k, v)| (k.clone(), to_json(v))).collect()),
+        _ => J::Null,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,6 +265,17 @@ mod tests {
 
     fn doc(nodes: J, edges: J) -> J {
         json!({"format": "latch-flow", "formatVersion": 2, "flow": {"id": "f", "name": "n", "nodes": nodes, "edges": edges}})
+    }
+
+    #[test]
+    fn half_an_emoji_in_a_file_loads_as_json_parse_reads_it() {
+        let text = r#"{"format": "latch-flow", "formatVersion": 2, "flow": {"id": "f", "name": "f",
+            "nodes": [{"id": "a", "type": "constant", "controls": {"value": "x\ud83dy", "n": -0.0}}], "edges": []}}"#;
+        assert!(serde_json::from_str::<J>(text).is_err(), "the case serde_json refuses");
+        let flow = Flow::from_doc(&Flow::parse_text(text).unwrap()).unwrap();
+        assert_eq!(flow.nodes[0].controls.get("value"), Some(&Value::from("x\u{FFFD}y")));
+        assert!(matches!(flow.nodes[0].controls.get("n"), Some(Value::Num(n)) if n.is_sign_negative()));
+        assert!(matches!(Flow::parse_text("{"), Err(LoadError::Malformed(_))));
     }
 
     #[test]

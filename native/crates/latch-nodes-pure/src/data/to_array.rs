@@ -38,6 +38,12 @@ impl Node for ToArray {
         if value.is_nullish() {
             return Ok(outputs([("result", Value::array(Vec::new()))]));
         }
+        // `wrap` and `from` pass an array on as it is: the same reference.
+        if !mode.is_str("split")
+            && let Value::Array(_) = value
+        {
+            return Ok(outputs([("result", value.clone())]));
+        }
         let result = if mode.is_str("split") {
             match value {
                 Value::Str(s) if separator.is_empty() => vec![Value::Str(s.clone())],
@@ -49,16 +55,12 @@ impl Node for ToArray {
             }
         } else if mode.is_str("from") {
             match value {
-                Value::Array(a) => a.to_vec(),
                 // A plain object has no iterator; one with a `length` is array-like.
                 Value::Object(m) if m.contains_key("length") => from_array_like(value)?,
                 other => vec![other.clone()],
             }
         } else {
-            match value {
-                Value::Array(a) => a.to_vec(),
-                other => vec![other.clone()],
-            }
+            vec![value.clone()]
         };
         Ok(outputs([("result", Value::array(result))]))
     }

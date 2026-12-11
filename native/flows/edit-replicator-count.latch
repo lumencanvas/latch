@@ -1,0 +1,322 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "activeFlowId": "main",
+ "exportedFlows": [
+  {
+   "format": "latch-flow",
+   "formatVersion": 2,
+   "flow": {
+    "id": "main",
+    "name": "main",
+    "nodes": [
+     {
+      "id": "c1",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": 3
+      }
+     },
+     {
+      "id": "r1",
+      "type": "replicator",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-scale",
+       "count": 3,
+       "spread": false,
+       "_dynamicOutputs": [
+        {
+         "id": "y"
+        },
+        {
+         "id": "n"
+        }
+       ]
+      }
+     },
+     {
+      "id": "i1",
+      "type": "subflow",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-scale"
+      }
+     },
+     {
+      "id": "m",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "c1:value",
+      "to": "r1:x"
+     },
+     {
+      "id": "e1",
+      "from": "c1:value",
+      "to": "i1:x"
+     },
+     {
+      "id": "e2",
+      "from": "i1:y",
+      "to": "m:a"
+     }
+    ],
+    "description": "A Replicator's count changed while it runs (3, 2, 3): copies go and come back."
+   },
+   "layout": {
+    "nodes": {}
+   }
+  },
+  {
+   "format": "latch-flow",
+   "formatVersion": 2,
+   "flow": {
+    "id": "sf-scale",
+    "name": "sf-scale",
+    "nodes": [
+     {
+      "id": "in_x",
+      "type": "subflow-input",
+      "version": 1,
+      "controls": {
+       "portName": "x",
+       "portType": "number",
+       "defaultValue": ""
+      }
+     },
+     {
+      "id": "tick",
+      "type": "interval",
+      "version": 1,
+      "controls": {
+       "interval": 50
+      }
+     },
+     {
+      "id": "cnt",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "min": 0,
+       "max": 1000
+      }
+     },
+     {
+      "id": "mul",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "out_y",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "y"
+      }
+     },
+     {
+      "id": "out_n",
+      "type": "subflow-output",
+      "version": 1,
+      "controls": {
+       "portName": "n"
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "in_x:value",
+      "to": "mul:a"
+     },
+     {
+      "id": "e1",
+      "from": "cnt:count",
+      "to": "mul:b"
+     },
+     {
+      "id": "e2",
+      "from": "mul:result",
+      "to": "out_y:value"
+     },
+     {
+      "id": "e3",
+      "from": "tick:trigger",
+      "to": "cnt:increment"
+     },
+     {
+      "id": "e4",
+      "from": "cnt:count",
+      "to": "out_n:value"
+     }
+    ],
+    "kind": "subflow",
+    "ports": {
+     "inputs": [
+      {
+       "id": "x",
+       "nodeId": "in_x",
+       "name": "x",
+       "type": "number"
+      }
+     ],
+     "outputs": [
+      {
+       "id": "y",
+       "nodeId": "out_y",
+       "name": "y",
+       "type": "number"
+      },
+      {
+       "id": "n",
+       "nodeId": "out_n",
+       "name": "n",
+       "type": "number"
+      }
+     ]
+    }
+   },
+   "layout": {
+    "nodes": {}
+   }
+  }
+ ],
+ "testScript": [
+  {
+   "frame": 20,
+   "graph": {
+    "nodes": [
+     {
+      "id": "c1",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": 3
+      }
+     },
+     {
+      "id": "r1",
+      "type": "replicator",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-scale",
+       "count": 2,
+       "spread": false,
+       "_dynamicOutputs": [
+        {
+         "id": "y"
+        },
+        {
+         "id": "n"
+        }
+       ]
+      }
+     },
+     {
+      "id": "i1",
+      "type": "subflow",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-scale"
+      }
+     },
+     {
+      "id": "m",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "c1:value",
+      "to": "r1:x"
+     },
+     {
+      "id": "e1",
+      "from": "c1:value",
+      "to": "i1:x"
+     },
+     {
+      "id": "e2",
+      "from": "i1:y",
+      "to": "m:a"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 30,
+   "graph": {
+    "nodes": [
+     {
+      "id": "c1",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": 3
+      }
+     },
+     {
+      "id": "r1",
+      "type": "replicator",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-scale",
+       "count": 3,
+       "spread": false,
+       "_dynamicOutputs": [
+        {
+         "id": "y"
+        },
+        {
+         "id": "n"
+        }
+       ]
+      }
+     },
+     {
+      "id": "i1",
+      "type": "subflow",
+      "version": 1,
+      "controls": {
+       "subflowId": "sf-scale"
+      }
+     },
+     {
+      "id": "m",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "c1:value",
+      "to": "r1:x"
+     },
+     {
+      "id": "e1",
+      "from": "c1:value",
+      "to": "i1:x"
+     },
+     {
+      "id": "e2",
+      "from": "i1:y",
+      "to": "m:a"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -52,7 +52,13 @@ fn replay_flows() {
                 let s = |k: usize| op[k].as_str().unwrap_or_default();
                 match s(0) {
                     "set" => engine.set_override(s(1), s(2), latch_value::tagged::decode(&op[3]).unwrap()),
-                    "clear" => engine.clear_override(s(1), op.get(2).and_then(J::as_str)),
+                    // `clearOverride(node, control)`: no control clears them all; a control that
+                    // isn't a string matches no key, so clears nothing.
+                    "clear" => match op.get(2) {
+                        None | Some(J::Null) => engine.clear_override(s(1), None),
+                        Some(J::String(c)) => engine.clear_override(s(1), Some(c)),
+                        Some(_) => {}
+                    },
                     "clearAll" => engine.clear_all_overrides(),
                     "graph" => {
                         let (next, _) = Flow::from_file(&op[1]).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
@@ -145,7 +151,7 @@ impl Tolerances {
     /// For the engine's graph. After an edit, `before` keeps its loosened nodes loose: a drifted
     /// value lives on in a node's state after the wire that brought it is gone.
     fn of(engine: &Engine, before: Option<&Tolerances>) -> Tolerances {
-        let types = engine.nodes().map(|(i, t)| (i.to_owned(), t.to_owned())).collect();
+        let types: HashMap<String, String> = engine.nodes().map(|(i, t)| (i.to_owned(), t.to_owned())).collect();
         // A node with an ulp allowance (or a tolerance) loosens the comparison only for itself and
         // what its outputs reach: a last-bit difference in `sin` spreads downstream, nowhere else.
         let seed = |ty: &str| match (tolerance(ty), find(ty).is_some_and(|p| p.ulps > 0)) {
@@ -154,7 +160,11 @@ impl Tolerances {
             _ => None,
         };
         let mut loose = downstream_tolerance(engine, seed);
+        // Only where the id still has its type: an id reused by an unrelated node starts exact.
         for (id, &t) in before.map(|b| &b.loose).into_iter().flatten() {
+            if before.and_then(|b| b.types.get(id)) != types.get(id) {
+                continue;
+            }
             let e = loose.entry(id.clone()).or_insert(t);
             *e = e.max(t);
         }

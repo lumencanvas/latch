@@ -1,0 +1,146 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "flow": {
+  "id": "main",
+  "name": "main",
+  "nodes": [
+   {
+    "id": "ks",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": "build"
+    }
+   },
+   {
+    "id": "ka",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": [
+      "build"
+     ]
+    }
+   },
+   {
+    "id": "kj",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": "[\"build\"]"
+    }
+   },
+   {
+    "id": "jp",
+    "type": "json-parse",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "ta",
+    "type": "to-array",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "jn",
+    "type": "join",
+    "version": 1,
+    "controls": {
+     "count": 1
+    }
+   },
+   {
+    "id": "bt",
+    "type": "batch",
+    "version": 1,
+    "controls": {
+     "size": 1
+    }
+   },
+   {
+    "id": "c_jp",
+    "type": "cue-list",
+    "version": 1,
+    "controls": {
+     "cues": "0  intro  0.2\n4  build  0.6\n8  drop  1",
+     "autoplay": true
+    }
+   },
+   {
+    "id": "c_ta",
+    "type": "cue-list",
+    "version": 1,
+    "controls": {
+     "cues": "0  intro  0.2\n4  build  0.6\n8  drop  1",
+     "autoplay": true
+    }
+   },
+   {
+    "id": "c_jn",
+    "type": "cue-list",
+    "version": 1,
+    "controls": {
+     "cues": "0  intro  0.2\n4  build  0.6\n8  drop  1",
+     "autoplay": true
+    }
+   },
+   {
+    "id": "c_bt",
+    "type": "cue-list",
+    "version": 1,
+    "controls": {
+     "cues": "0  intro  0.2\n4  build  0.6\n8  drop  1",
+     "autoplay": true
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e0",
+    "from": "kj:value",
+    "to": "jp:input"
+   },
+   {
+    "id": "e1",
+    "from": "ka:value",
+    "to": "ta:value"
+   },
+   {
+    "id": "e2",
+    "from": "ks:value",
+    "to": "jn:item"
+   },
+   {
+    "id": "e3",
+    "from": "ks:value",
+    "to": "bt:item"
+   },
+   {
+    "id": "e4",
+    "from": "jp:output",
+    "to": "c_jp:goto"
+   },
+   {
+    "id": "e5",
+    "from": "ta:result",
+    "to": "c_ta:goto"
+   },
+   {
+    "id": "e6",
+    "from": "jn:array",
+    "to": "c_jn:goto"
+   },
+   {
+    "id": "e7",
+    "from": "bt:batch",
+    "to": "c_bt:goto"
+   }
+  ],
+  "description": "Lists that keep one reference in the browser (Json Parse's cached output, Join's and Batch's last list, To Array passing an array on) into Cue List's Go To, which compares with !==: a fresh copy each frame would pin the playhead."
+ },
+ "layout": {
+  "nodes": {}
+ }
+}

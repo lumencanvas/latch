@@ -153,8 +153,10 @@ pub fn set_by_path(obj: &Value, path: &Value, value: Value) -> Result<Value, Nod
     if parts.iter().any(|p| FORBIDDEN_KEYS.contains(&p.as_str())) {
         return Ok(obj.clone());
     }
+    // `[...obj]`: a new array even when the write changes nothing in it (a named key), so the
+    // result is never the input's own reference.
     let mut result = match obj {
-        Value::Array(a) => Value::Array(a.clone()),
+        Value::Array(a) => Value::array(a.to_vec()),
         other => Value::object(spread(other)),
     };
     assign(&mut result, &parts, value)?;
@@ -174,9 +176,26 @@ fn assign(container: &mut Value, parts: &[String], value: Value) -> Result<(), N
                 Value::object(Map::new())
             }
         }
-        Some(Value::Array(a)) => Value::Array(a),
+        Some(Value::Array(a)) => Value::array(a.to_vec()),
         Some(other) => Value::object(spread(&other)),
     };
     assign(&mut child, rest, value)?;
     put(container, part, child)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_set_on_an_array_is_always_a_new_array() {
+        // `[...obj]` even when the write changes nothing in it (a named key on an array).
+        let list = Value::array(vec![Value::from("build")]);
+        let out = set_by_path(&list, &Value::from("foo"), Value::Num(1.0)).unwrap();
+        assert!(!out.same_ref(&list), "a named key leaves the array as it was, but not the same one");
+        let nested = Value::object([("a".to_owned(), list.clone())].into_iter().collect());
+        let out = set_by_path(&nested, &Value::from("a.foo"), Value::Num(1.0)).unwrap();
+        let Value::Object(m) = out else { panic!() };
+        assert!(!m["a"].same_ref(&list), "every container along the path is copied");
+    }
 }

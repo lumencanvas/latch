@@ -27,9 +27,6 @@ struct Slot {
     def: Option<&'static NodeDef>,
     /// Definition defaults overlaid with the saved controls: what `ctx.controls` holds.
     controls: Map,
-    /// Runtime overrides (`engine/overrides.ts`: scene morphs, MIDI CC, recorded motion), laid
-    /// over `controls` each run and ranked above a wired input by the context's readers.
-    overrides: Option<Map>,
     node: Option<Box<dyn Node>>,
     edges: EdgeState,
 }
@@ -71,6 +68,15 @@ pub struct Engine {
     events: ErrorEvents,
     /// What nodes share (the message bus), with `defineLifecycle`'s hooks.
     shared: SharedState,
+    /// Runtime overrides by node id (`engine/overrides.ts`: scene morphs, MIDI CC, recorded
+    /// motion), laid over a node's controls each run and ranked above a wired input by the
+    /// context's readers. Held by id, as the TypeScript's module map is: an id not in the graph
+    /// keeps its overrides for when it is; Stop keeps them; an edit that removes ids drops theirs.
+    overrides: HashMap<String, Map>,
+    /// The state of a node whose type changed, by (id, type): `defineNodeState` stores are per
+    /// type and keyed by id, so changing a node back finds its old state. Dropped when the id goes
+    /// and on Stop.
+    dormant: HashMap<(String, String), Box<dyn Node>>,
     /// Each visible subflow instance, folded at the end of every frame (`foldSubflowInstances`).
     instances: Vec<Instance>,
     /// Each visible Replicator that made copies (it runs as itself) and the nodes in its copies.
@@ -169,7 +175,6 @@ impl Engine {
                 label,
                 def,
                 controls: assemble_controls(def, &saved),
-                overrides: None,
                 node: make.create(&n.ty),
                 edges: EdgeState::default(),
             });
@@ -255,6 +260,8 @@ impl Engine {
             clock: Box::new(SystemClock::default()),
             events: ErrorEvents::new(),
             shared: SharedState::new(),
+            overrides: HashMap::new(),
+            dormant: HashMap::new(),
             instances,
             replicators,
             stale: HashMap::new(),
@@ -305,11 +312,17 @@ impl Engine {
     /// `updateGraph`: the flow was edited while it runs (a node or wire added or removed, a control
     /// changed). The order and wires are rebuilt; everything kept per node id survives for the ids
     /// still there, and goes, with the node's state disposed, for the ids that aren't:
-    /// - a node's state, while its type is the same (a `defineNodeState` store is per type);
-    /// - its overrides, trigger edges and error badge (a node now on a loop gets the loop's);
-    /// - its outputs, which `nodeOutputs` keeps even for removed ids (see `stale`);
+    /// - a node's state. A node whose type changed starts fresh, and its old state waits
+    ///   (`dormant`): `defineNodeState` stores are per type and keyed by id, so changing it back
+    ///   finds the state where it was;
+    /// - its trigger edges and error badge (a node now on a loop gets the loop's);
+    /// - control values that didn't change keep their references, as the editor keeps an untouched
+    ///   node's data (a Constant's list stays `===` itself);
+    /// - its outputs, which `nodeOutputs` keeps even for removed ids (see `stale`), a subflow
+    ///   instance's included, whichever way an id turns between a node and an instance;
     /// - the error events' current errors (`gc`, no event), the clocks and the frame count;
-    /// - the shared state, whose `gc` runs when an id went (as `defineLifecycle`'s does).
+    /// - overrides, and the shared state, whose `gc` runs when an id went (as
+    ///   `defineLifecycle`'s does).
     ///
     /// On an error (a node saved at an older version) nothing changes.
     pub fn update_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), LoadError> {
@@ -318,6 +331,27 @@ impl Engine {
         let mut old_outputs = std::mem::take(&mut self.outputs);
         let mut old_errors = std::mem::take(&mut self.errors);
         let mut stale = std::mem::take(&mut self.stale);
+        let mut dormant = std::mem::take(&mut self.dormant);
+        // What leaves an instance or a slot first, so an id that turns from one into the other
+        // finds its outputs in `stale`.
+        let next_slot_ids: std::collections::HashSet<&str> = next.slots.iter().map(|s| s.id.as_str()).collect();
+        let next_inst_ids: std::collections::HashSet<&str> = next.instances.iter().map(|s| s.id.as_str()).collect();
+        for o in &mut self.instances {
+            if !next_inst_ids.contains(o.id.as_str())
+                && let Some(out) = o.outputs.take()
+            {
+                stale.insert(o.id.clone(), out);
+            }
+        }
+        for (j, old) in old_slots.iter().enumerate() {
+            let old = old.as_ref().expect("not taken yet");
+            if !next_slot_ids.contains(old.id.as_str())
+                && let Some(out) = old_outputs[j].take()
+            {
+                stale.insert(old.id.clone(), out);
+            }
+        }
+        drop((next_slot_ids, next_inst_ids));
         for (i, slot) in next.slots.iter_mut().enumerate() {
             let Some(&j) = self.index.get(&slot.id) else {
                 next.outputs[i] = stale.remove(&slot.id);
@@ -326,51 +360,65 @@ impl Engine {
             let mut old = old_slots[j].take().expect("one slot per id");
             if old.ty == slot.ty {
                 slot.node = old.node.take();
-            } else if let Some(n) = old.node.as_mut() {
-                n.dispose();
+            } else {
+                if let Some(n) = old.node.take() {
+                    dormant.insert((old.id.clone(), old.ty.clone()), n);
+                }
+                if let Some(n) = dormant.remove(&(slot.id.clone(), slot.ty.clone())) {
+                    slot.node = Some(n);
+                }
             }
-            slot.overrides = old.overrides;
+            for (key, value) in slot.controls.iter_mut() {
+                if let Some(was) = old.controls.get(key)
+                    && was == value
+                {
+                    *value = was.clone();
+                }
+            }
             slot.edges = old.edges;
             next.outputs[i] = old_outputs[j].take();
             if next.runs[i] {
                 next.errors[i] = old_errors[j].take();
             }
         }
-        for (old, outputs) in old_slots.into_iter().zip(old_outputs) {
-            let Some(mut old) = old else { continue };
-            if let Some(n) = old.node.as_mut() {
+        for old in old_slots.into_iter().flatten() {
+            if let Some(mut n) = old.node {
                 n.dispose();
-            }
-            if let Some(o) = outputs {
-                stale.insert(old.id, o);
             }
         }
         for inst in &mut next.instances {
-            if let Some(o) = self.instances.iter_mut().find(|o| o.id == inst.id) {
-                inst.outputs = o.outputs.take();
-                inst.error = o.error.take();
-            } else {
-                inst.outputs = stale.remove(&inst.id);
-            }
-        }
-        for o in std::mem::take(&mut self.instances) {
-            if let Some(out) = o.outputs {
-                stale.insert(o.id, out);
+            match self.instances.iter_mut().find(|o| o.id == inst.id) {
+                Some(o) => {
+                    inst.outputs = o.outputs.take();
+                    inst.error = o.error.take();
+                }
+                None => inst.outputs = stale.remove(&inst.id),
             }
         }
         next.stale = stale;
-        // The error events and shared state carry on. Removed nodes' current errors go; the shared
-        // state's gc runs only when an id went, as `updateGraph` runs the lifecycles'. Both keep
-        // the ids that run and the visible instances. Then nodes on a loop report.
+        // The error events, overrides and shared state carry on. Removed nodes' current errors go;
+        // the overrides' and shared state's gc runs only when an id went, as `updateGraph` runs the
+        // lifecycles'. All keep the ids that run and the visible instances. A removed id's dormant
+        // states go with it. Then nodes on a loop report.
         next.events = std::mem::take(&mut self.events);
         next.shared = std::mem::take(&mut self.shared);
+        next.overrides = std::mem::take(&mut self.overrides);
         let valid: std::collections::HashSet<&str> =
             next.slots.iter().map(|s| s.id.as_str()).chain(next.instances.iter().map(|s| s.id.as_str())).collect();
         next.events.gc(|id| valid.contains(id));
         if self.index.keys().any(|id| !valid.contains(id.as_str())) {
             next.shared.gc(&|id| valid.contains(id));
+            next.overrides.retain(|id, _| valid.contains(id.as_str()));
+            dormant.retain(|(id, _), n| {
+                let keep = valid.contains(id.as_str());
+                if !keep {
+                    n.dispose();
+                }
+                keep
+            });
         }
         drop(valid);
+        next.dormant = dormant;
         for i in 0..next.slots.len() {
             if !next.runs[i] {
                 next.report_error(i, Some(ON_A_LOOP));
@@ -402,6 +450,8 @@ impl Engine {
         self.frame_count = 0.0;
         self.events.dispose_all();
         self.shared.dispose_all();
+        self.dormant.values_mut().for_each(|n| n.dispose());
+        self.dormant.clear();
     }
 
     /// One frame at clock reading `now_ms` (`executeFrame`): delta from the last frame, clamped;
@@ -460,11 +510,12 @@ impl Engine {
         }
         let inputs = self.read_inputs(i);
         let frame_count = self.frame_count;
-        let Slot { node, controls, overrides, edges, id, def, .. } = &mut self.slots[i];
+        let Slot { node, controls, edges, id, def, .. } = &mut self.slots[i];
+        let overrides = self.overrides.get(id.as_str());
         // Overrides on top, but not a blank number, and an unset one does set (unlike a saved
         // value); the readers get them all.
         let overlaid;
-        let controls = match overrides.as_ref() {
+        let controls = match overrides {
             Some(o) => {
                 let mut c = controls.clone();
                 for (key, value) in o {
@@ -483,7 +534,7 @@ impl Engine {
             .with_node_id(id)
             .with_errors(&self.events)
             .with_shared(&mut self.shared);
-        ctx.overrides = overrides.as_ref();
+        ctx.overrides = overrides;
         ctx.delta_time = delta;
         ctx.total_time = total;
         ctx.frame_count = frame_count;
@@ -544,34 +595,32 @@ impl Engine {
         self.index.get(id).copied()
     }
 
-    /// `setOverride`: a control of a node takes `value` until cleared, without touching its saved
-    /// value. A node that doesn't run here (none by that id, or a visible subflow instance) has
-    /// nothing to override.
+    /// `setOverride`: held by id whether or not a node by that id runs now; it applies when one
+    /// does (a binding that kept firing while its node was deleted, then brought back by undo).
     pub fn set_override(&mut self, node: &str, control: &str, value: Value) {
-        if let Some(i) = self.slot(node) {
-            self.slots[i].overrides.get_or_insert_with(Map::new).insert(control.to_owned(), value);
-        }
+        self.overrides.entry(node.to_owned()).or_default().insert(control.to_owned(), value);
     }
 
     /// `clearOverride`: one of a node's overrides, or all of them.
     pub fn clear_override(&mut self, node: &str, control: Option<&str>) {
-        let Some(i) = self.slot(node) else { return };
-        let slot = &mut self.slots[i];
-        match (control, slot.overrides.as_mut()) {
-            (Some(c), Some(o)) => {
-                o.shift_remove(c);
-                if o.is_empty() {
-                    slot.overrides = None;
+        match control {
+            Some(c) => {
+                if let Some(o) = self.overrides.get_mut(node) {
+                    o.shift_remove(c);
+                    if o.is_empty() {
+                        self.overrides.remove(node);
+                    }
                 }
             }
-            (None, _) => slot.overrides = None,
-            _ => {}
+            None => {
+                self.overrides.remove(node);
+            }
         }
     }
 
     /// `clearAllOverrides`.
     pub fn clear_all_overrides(&mut self) {
-        self.slots.iter_mut().for_each(|s| s.overrides = None);
+        self.overrides.clear();
     }
 
     /// A node's last outputs (`getNodeOutputs`); for a visible subflow instance, what it shows.

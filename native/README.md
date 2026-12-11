@@ -1,12 +1,13 @@
 # native/: LATCH's Rust core
 
 The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the graph core (subflows and overrides included) and a headless runner (N1), and 130 nodes
+(N0), the graph core (subflows and overrides included) and a headless runner (N1), and 132 nodes
 so far (N2): all of math, logic and string, 33 of data's 42, code's counter, template, toggle and
 value-delay, the inputs that read only their own controls (constant, slider, knob, textbox,
 trigger, xy-pad, keyboard), timing's clocks and sequencers (start, interval, delay, timer,
 metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), the
-five subflow nodes, and monitor and oscilloscope (what they give their views). Three gallery
+five subflow nodes, monitor and oscilloscope (what they give their views), and send and receive
+(the message bus). Three gallery
 snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match the browser over
 600 frames. Nothing in the app uses it yet.
 
@@ -148,9 +149,11 @@ Known differences, all documented where they live:
 - A lone surrogate (half of an emoji, from a slice) is U+FFFD natively. The recorder writes it the
   same way, as does every UTF-8 exit of a browser.
 - Arrays and objects are shared (`Arc`), so passing one down a wire copies nothing and one shared
-  value is `===` itself, as a JavaScript reference is. A node that copies where the browser keeps
-  one reference (or the reverse) would differ only for a value too large or deep for
-  `same_value`'s deep comparison; mutation copies on write (`Arc::make_mut`).
+  value is `===` itself, as a JavaScript reference is; mutation copies on write
+  (`Arc::make_mut`). A port must keep a reference wherever the browser does (a cached output, a
+  list held until the next, an array passed on) and copy wherever it copies (`[...obj]`):
+  Cue List's Go To and Changed compare with `!==`, so a copy each frame pins a playhead or fires
+  every frame. `identity.latch` puts such nodes in front of Cue List.
 - Inherited properties (`toString`, `constructor`) read as undefined, except where a node walks
   a path (`setByPath`), which knows the members every object inherits.
 - Arrays have no holes and no named properties. The recorder marks such arrays opaque rather than
@@ -192,7 +195,9 @@ A file's top-level `testScript` acts before given frames:
 - sets and clears runtime overrides (`overrides.latch`);
 - Stops and Plays (`restart`);
 - edits the running graph (`graph`: new nodes and edges, as the editor's `updateGraph`;
-  `live-edits.latch`).
+  `live-edits.latch`, and the `edit-*.latch` flows: a type changed and changed back, an
+  override set before its node exists, instances turning into nodes and back, a Replicator's
+  count). As in the editor, a value an edit didn't change keeps its reference.
 
 The recorder writes each frame's steps into the record (`script`, with an edit's normalized
 document). The replay applies them with `Engine::set_override`, `clear_override`,

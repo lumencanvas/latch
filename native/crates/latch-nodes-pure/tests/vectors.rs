@@ -213,9 +213,9 @@ fn replay() {
                         )
                     };
                     let outcome = match (frame.get("error"), &got) {
-                        // The same message: it is what the node's error badge shows. A recorded
-                        // `opaque:` frame is a value the recorder couldn't write, not a throw.
-                        (Some(J::String(e)), Err(g)) if e.starts_with("opaque:") || *e == g.0 => Ok(Cmp::Exact),
+                        // The same message: it is what the node's error badge shows. (Opaque cases,
+                        // whose frames hold the recorder's `opaque:` note, were skipped above.)
+                        (Some(J::String(e)), Err(g)) if *e == g.0 => Ok(Cmp::Exact),
                         (Some(e), Err(g)) => Err(format!("expected the error {e}, got {:?}", g.0)),
                         (Some(e), Ok(out)) => Err(format!("expected an error ({e}), got {out:?}")),
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
