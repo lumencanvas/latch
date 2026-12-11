@@ -11,7 +11,7 @@ import path from 'node:path'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import { isHigh } from '@/engine/trigger'
 import { toStr } from '@/registry/string/strHelpers'
-import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
+import { encodeValue, VECTOR_FORMAT, wellFormed } from '../../helpers/vectorRecorder'
 
 const dir = process.env.LATCH_VECTORS
 
@@ -80,6 +80,81 @@ describe.skipIf(!dir)('Math functions', () => {
     const out = path.join(dir!, '_semantics')
     fs.mkdirSync(out, { recursive: true })
     fs.writeFileSync(path.join(out, 'math.json'), JSON.stringify({ format: VECTOR_FORMAT, node: process.versions.node, v8: process.versions.v8, x: xs.map(tag), y: ys.map(tag), fns }))
+  })
+})
+
+/** Values for the pairwise tables: one of each kind, and the awkward ones. */
+const PAIR_VALUES: unknown[] = [0, -0, 1, -1, 0.5, NaN, Infinity, -Infinity, 1e21, '', ' ', '0', '1', '-1', ' 1 ', '0x10', 'a', 'b', 'B', 'ab', 'é', '😀', '\uffff', 'true', 'false', 'null', true, false, null, undefined, [], [0], [1], ['a'], [1, 2], {}, { a: 1 }]
+
+/**
+ * JSON.parse inputs: valid, invalid, and the cases serde_json gets wrong. Not a lone surrogate
+ * (`"\\ud800"`): neither the vector files nor a Rust string can hold one.
+ */
+const JSON_TEXTS = ['', ' ', '0', '-0', '-0.0', '1e400', '-1e400', '1E2', '1e-400', '0.1', '01', '1.', '.5', '-', '+1', 'true', 'tru', 'null', ' null ', '\u00a0null', '"a"', "'a'", '"\\u0041"', '"\\ud83d\\ude00"', '"\\x41"', '"a\tb"', '"a\\tb"', '[]', '[1,]', '[1,2]', '{}', '{"a":1}', '{"a":1,}', '{a:1}', '{"b":1,"2":2,"1":3,"a":4}', '{"a":1,"b":2,"a":3}', '{"10":1,"9":2,"01":3,"-1":4,"4294967295":5,"4294967294":6}', '{"__proto__":1}', '[[[]]]', '{"a":[1,{"b":null}]}', '123456789012345678901234567890', '1.7976931348623159e308', '"\u2028"', '[1] x', '\t[1]\n']
+
+describe.skipIf(!dir)('comparison and JSON tables', () => {
+  it('writes the tables', () => {
+    const pairs = []
+    for (const a of PAIR_VALUES) {
+      for (const b0 of PAIR_VALUES) {
+        // A copy: the same array or object is == only to itself, which a vector can't express.
+        const b = b0 !== null && typeof b0 === 'object' ? structuredClone(b0) : b0
+        pairs.push({ a: tag(a), b: tag(b), loose: (a as never) == (b as never), lt: (a as never) < (b as never), le: (a as never) <= (b as never) })
+      }
+    }
+    const json = JSON_TEXTS.map((text) => {
+      try {
+        return { text, ok: true, value: tag(JSON.parse(text)) }
+      } catch {
+        return { text, ok: false }
+      }
+    })
+    const out = path.join(dir!, '_semantics')
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(path.join(out, 'compare.json'), JSON.stringify({ format: VECTOR_FORMAT, pairs, json }))
+  })
+})
+
+/**
+ * Regular expressions: construction, exec with groups, replace (with substitutions) and split.
+ * Not duplicate named groups (`(?<n>a)|(?<n>b)`): V8 12.4 (Node 22) rejects them, V8 12.5+ (Node
+ * 24, current Chrome) and the native engine accept them.
+ */
+const RE_PATTERNS = ['a', 'a*', '', 'x*', '(a)|(b)', '(?<y>\\d{4})-(?<m>\\d\\d)', '\\bfoo\\b', '^', '$', '.', '[', '(', 'a{2', 'a{2}', '\\1(a)', '(?<=a)b', '(?<!a)b', '\\p{L}+', '\\p{Lu}', '\\u{1F600}', '[^\\p{L}\\p{N}]+', 'ß', 'k', '\\s+', '\\d+', '(\\d)(\\d)?', ']', '}', '{', '\\c', '\\8', '\\a', '[\\d-z]', '(?:o)+', 'o|', '(?i)x', '\\k<n>(?<n>a)', '\\k<n>', '.*', '[^]', '\\w+', '\\W', '(?=o)', 'é']
+const RE_FLAGS = ['', 'g', 'i', 'gi', 'u', 'gu', 'y', 'gy', 'm', 's', 'gimsuy', 'd', 'v', 'x', 'gg', 'uv', 'G']
+const RE_INPUTS = ['', 'aaa', 'abc', 'foo bar foo', '2026-12-10 and 1999-01-02', 'Straße KELVIN K k', 'a\nb\r\nc', '😀x😀', 'ünï 😀', 'BbAa', 'helloWorld HTTPServer']
+const RE_REPLACEMENTS = ['$1-$2', '[$&]', '$`|$\'', '$$', '$<y>/$<m>', '$10', '$0$01', '$<nope>', 'x', '$<y', '$']
+
+describe.skipIf(!dir)('regular expressions', () => {
+  it('writes the table', () => {
+    const rows = []
+    for (const pattern of RE_PATTERNS) {
+      for (const flags of RE_FLAGS) {
+        let re: RegExp
+        try {
+          re = new RegExp(pattern, flags)
+        } catch {
+          rows.push({ pattern, flags, ok: false })
+          continue
+        }
+        for (const input of RE_INPUTS) {
+          re.lastIndex = 0
+          const m = re.exec(input)
+          const exec = m ? { index: m.index, groups: [...m].map((g) => (g === undefined ? null : wellFormed(g))) } : null
+          const replaced = RE_REPLACEMENTS.map((r) => {
+            re.lastIndex = 0
+            return wellFormed(input.replace(re, r))
+          })
+          re.lastIndex = 0
+          const split = input.split(re).map((p) => (p === undefined ? null : wellFormed(p)))
+          const split2 = input.split(re, 2).map((p) => (p === undefined ? null : wellFormed(p)))
+          rows.push({ pattern, flags, ok: true, input, exec, replaced, split, split2 })
+        }
+      }
+    }
+    const out = path.join(dir!, '_semantics')
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(path.join(out, 'regexp.json'), JSON.stringify({ format: VECTOR_FORMAT, replacements: RE_REPLACEMENTS, rows }))
   })
 })
 

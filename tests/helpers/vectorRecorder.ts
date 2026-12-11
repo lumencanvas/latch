@@ -30,9 +30,19 @@ class Opaque extends Error {}
  * "-Infinity"|"-0"}`, and `{"$obj":[[key, value], ...]}` for an object with a key starting `$`.
  * Throws for values the native side can't replay.
  */
+/**
+ * A string as the native side holds it: a lone surrogate (half an emoji, from a slice) becomes
+ * U+FFFD, as `toWellFormed()` and every UTF-8 exit of a browser make it. Rust strings can't hold
+ * one, and neither can the vector files' JSON readers.
+ */
+export function wellFormed(s: string): string {
+  return (s as unknown as { toWellFormed(): string }).toWellFormed()
+}
+
 export function encodeValue(v: unknown, depth = 0): unknown {
   if (v === undefined) return { $undef: true }
-  if (v === null || typeof v === 'string' || typeof v === 'boolean') return v
+  if (typeof v === 'string') return wellFormed(v)
+  if (v === null || typeof v === 'boolean') return v
   if (typeof v === 'number') {
     if (Number.isNaN(v)) return { $num: 'NaN' }
     if (v === Infinity) return { $num: 'Infinity' }
@@ -54,9 +64,10 @@ export function encodeValue(v: unknown, depth = 0): unknown {
   }
   const keys = Object.keys(v)
   const rec = v as Record<string, unknown>
-  if (keys.some((k) => k.startsWith('$'))) return { $obj: keys.map((k) => [k, encodeValue(rec[k], depth + 1)]) }
+  // `$…` keys would read as tags; `__proto__` assigned into `out` would set its prototype and vanish.
+  if (keys.some((k) => k.startsWith('$') || k === '__proto__')) return { $obj: keys.map((k) => [wellFormed(k), encodeValue(rec[k], depth + 1)]) }
   const out: Record<string, unknown> = {}
-  for (const k of keys) out[k] = encodeValue(rec[k], depth + 1)
+  for (const k of keys) out[wellFormed(k)] = encodeValue(rec[k], depth + 1)
   return out
 }
 

@@ -233,6 +233,106 @@ pub fn js_pow(base: f64, exp: f64) -> f64 {
     crate::math::pow(base, exp)
 }
 
+/// `Math.round`: halves go up (towards +∞), and a result of zero from a negative keeps its sign.
+pub fn js_round(x: f64) -> f64 {
+    if !x.is_finite() || x == 0.0 {
+        return x;
+    }
+    let f = x.floor();
+    // x - floor(x) is exact for every finite double.
+    let r = if x - f >= 0.5 { f + 1.0 } else { f };
+    if r == 0.0 && x < 0.0 { -0.0 } else { r }
+}
+
+/// `ToInt32` (what `|`, `&`, `<<` and friends apply): truncate, then wrap modulo 2^32.
+pub fn to_int32(x: f64) -> i32 {
+    if !x.is_finite() {
+        return 0;
+    }
+    let m = x.trunc().rem_euclid(4_294_967_296.0);
+    m as u32 as i32
+}
+
+/// `ToUint32` (what `>>>` applies).
+pub fn to_uint32(x: f64) -> u32 {
+    to_int32(x) as u32
+}
+
+/// `Number.prototype.toFixed(digits)` for `digits` in 0..=100. The value's exact decimal expansion
+/// is rounded half up (ECMA-262: "if there are two such n, pick the larger n"), so `(0.25).toFixed(1)`
+/// is `"0.3"` and `(1.005).toFixed(2)` is `"1.00"` (1.005 is really 1.00499…).
+pub fn to_fixed(x: f64, digits: usize) -> String {
+    if !x.is_finite() {
+        return number_to_string(x);
+    }
+    let neg = x < 0.0;
+    let x = x.abs();
+    if x >= 1e21 {
+        let s = number_to_string(x);
+        return if neg { format!("-{s}") } else { s };
+    }
+    // 1100 places hold every finite double's expansion exactly (at most 1074 after the point).
+    let exact = format!("{x:.1100}");
+    let (int_part, frac_part) = exact.split_once('.').unwrap_or((&exact, ""));
+    let mut digits_v: Vec<u8> = int_part.bytes().chain(frac_part.bytes().take(digits)).collect();
+    let round_up = frac_part.as_bytes().get(digits).is_some_and(|d| *d >= b'5');
+    if round_up {
+        let mut i = digits_v.len();
+        loop {
+            if i == 0 {
+                digits_v.insert(0, b'1');
+                break;
+            }
+            i -= 1;
+            if digits_v[i] == b'9' {
+                digits_v[i] = b'0';
+            } else {
+                digits_v[i] += 1;
+                break;
+            }
+        }
+    }
+    let int_len = digits_v.len() - digits;
+    let mut out = String::with_capacity(digits_v.len() + 2);
+    if neg {
+        out.push('-');
+    }
+    // The integer part has no leading zeros except a lone 0 (format! wrote it that way; a carry only adds a 1).
+    out.push_str(std::str::from_utf8(&digits_v[..int_len]).expect("ascii digits"));
+    if digits > 0 {
+        out.push('.');
+        out.push_str(std::str::from_utf8(&digits_v[int_len..]).expect("ascii digits"));
+    }
+    out
+}
+
+/// `Number.prototype.toExponential()` with no argument: the shortest round-trip digits as
+/// `d[.ddd]e±x` (`0.25` → `"2.5e-1"`, `1e-7` → `"1e-7"`, `0` → `"0e+0"`).
+pub fn to_exponential(x: f64) -> String {
+    if !x.is_finite() {
+        return number_to_string(x);
+    }
+    if x == 0.0 {
+        return "0e+0".into();
+    }
+    let s = number_to_string(x.abs());
+    let (digits, exp) = match s.split_once('e') {
+        Some((mant, e)) => (mant.replace('.', ""), e.parse::<i32>().expect("ryu exponent")),
+        None => {
+            let (int_part, frac_part) = s.split_once('.').unwrap_or((&s, ""));
+            let all = format!("{int_part}{frac_part}");
+            let lead = all.bytes().take_while(|b| *b == b'0').count();
+            let exp = int_part.len() as i32 - lead as i32 - 1;
+            (all[lead..].trim_end_matches('0').to_owned(), exp)
+        }
+    };
+    let digits = if digits.is_empty() { "0".to_owned() } else { digits };
+    let mant = if digits.len() > 1 { format!("{}.{}", &digits[..1], &digits[1..]) } else { digits };
+    let sign = if x < 0.0 { "-" } else { "" };
+    let esign = if exp < 0 { "-" } else { "+" };
+    format!("{sign}{mant}e{esign}{}", exp.abs())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,5 +359,75 @@ mod tests {
         assert!(js_pow(-1.0, f64::NEG_INFINITY).is_nan());
         assert!(same(js_pow(f64::NAN, 0.0), 1.0));
         assert!(same(js_pow(0.5, 2.0), 0.25));
+    }
+
+    #[test]
+    fn round_matches_math_round() {
+        for (x, want) in [
+            (2.5, 3.0),
+            (-2.5, -2.0),
+            (0.49999999999999994, 0.0),
+            (-0.4, -0.0),
+            (1.5, 2.0),
+            (4503599627370497.0, 4503599627370497.0),
+        ] {
+            assert!(same(js_round(x), want), "{x}");
+        }
+        assert!(js_round(-0.5).is_sign_negative());
+        assert!(js_round(f64::NAN).is_nan());
+    }
+
+    #[test]
+    fn int32_wraps() {
+        assert_eq!(to_int32(-3.7), -3);
+        assert_eq!(to_int32(4294967296.0 + 5.0), 5);
+        assert_eq!(to_int32(2147483648.0), -2147483648);
+        assert_eq!(to_int32(f64::NAN), 0);
+        assert_eq!(to_int32(-1.0) & 255, 255);
+        assert_eq!(to_uint32(-1.0), 4294967295);
+    }
+
+    #[test]
+    fn to_fixed_matches_js() {
+        let cases: &[(f64, usize, &str)] = &[
+            (0.25, 1, "0.3"),
+            (2.5, 0, "3"),
+            (-2.5, 0, "-3"),
+            (1.005, 2, "1.00"),
+            (0.1 + 0.2, 1, "0.3"),
+            (0.0, 2, "0.00"),
+            (-0.0, 2, "0.00"),
+            (-1e-10, 2, "-0.00"),
+            (1e21, 2, "1e+21"),
+            (-1e21, 2, "-1e+21"),
+            (9.995, 2, "9.99"),
+            (99.5, 0, "100"),
+            (1732345678123.0, 0, "1732345678123"),
+            (123.456, 5, "123.45600"),
+            (1e-7, 20, "0.00000010000000000000"),
+        ];
+        for (x, d, want) in cases {
+            assert_eq!(to_fixed(*x, *d), *want, "({x}).toFixed({d})");
+        }
+        assert_eq!(to_fixed(f64::NAN, 2), "NaN");
+        assert_eq!(to_fixed(f64::NEG_INFINITY, 2), "-Infinity");
+    }
+
+    #[test]
+    fn to_exponential_matches_js() {
+        for (x, want) in [
+            (0.25, "2.5e-1"),
+            (1e-7, "1e-7"),
+            (0.0, "0e+0"),
+            (1.0, "1e+0"),
+            (123.0, "1.23e+2"),
+            (1e21, "1e+21"),
+            (-0.5, "-5e-1"),
+            (1732345678123.0, "1.732345678123e+12"),
+            (0.1, "1e-1"),
+            (120.0, "1.2e+2"),
+        ] {
+            assert_eq!(to_exponential(x), want, "{x}");
+        }
     }
 }

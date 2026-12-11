@@ -15,8 +15,11 @@
 //!   from vectors arrive in that order already; nodes that build objects must keep it.
 
 pub mod json;
+pub mod jsstr;
 pub mod math;
 pub mod number;
+pub mod object;
+pub mod regexp;
 pub mod tagged;
 
 use indexmap::IndexMap;
@@ -55,6 +58,19 @@ impl Value {
             Value::Bool(_) => "boolean",
             Value::Num(_) => "number",
             Value::Str(_) => "string",
+        }
+    }
+
+    /// `v === "…"`: a string with exactly this content.
+    pub fn is_str(&self, s: &str) -> bool {
+        matches!(self, Value::Str(x) if x == s)
+    }
+
+    /// `typeof v === 'number'`, as the number.
+    pub fn as_num(&self) -> Option<f64> {
+        match self {
+            Value::Num(n) => Some(*n),
+            _ => None,
         }
     }
 
@@ -123,4 +139,51 @@ pub fn js_add(a: &Value, b: &Value) -> Value {
     } else {
         Value::Num(number::to_number(&pa) + number::to_number(&pb))
     }
+}
+
+/// JavaScript's `==` (IsLooselyEqual). Arrays and objects equal only themselves, which vectors
+/// can't show, so two of them are never equal here.
+pub fn loose_eq(a: &Value, b: &Value) -> bool {
+    use Value::*;
+    let is_obj = |v: &Value| matches!(v, Array(_) | Object(_) | Opaque(_));
+    match (a, b) {
+        (Undefined | Null, Undefined | Null) => true,
+        (Undefined | Null, _) | (_, Undefined | Null) => false,
+        (Num(x), Num(y)) => x == y,
+        (Str(x), Str(y)) => x == y,
+        (Bool(x), Bool(y)) => x == y,
+        (Num(x), Str(s)) => *x == number::string_to_number(s),
+        (Str(s), Num(y)) => number::string_to_number(s) == *y,
+        (Bool(x), _) => loose_eq(&Num(f64::from(u8::from(*x))), b),
+        (_, Bool(y)) => loose_eq(a, &Num(f64::from(u8::from(*y)))),
+        _ if is_obj(a) && is_obj(b) => false,
+        _ if is_obj(a) => loose_eq(&number::to_primitive(a), b),
+        _ => loose_eq(a, &number::to_primitive(b)),
+    }
+}
+
+/// JavaScript's `a < b` (IsLessThan): `None` where the answer is `undefined` (a NaN), which every
+/// comparison operator reads as false. Two strings compare by UTF-16 code units.
+pub fn js_less(a: &Value, b: &Value) -> Option<bool> {
+    let pa = number::to_primitive(a);
+    let pb = number::to_primitive(b);
+    if let (Value::Str(x), Value::Str(y)) = (&pa, &pb) {
+        return Some(x.encode_utf16().lt(y.encode_utf16()));
+    }
+    let (x, y) = (number::to_number(&pa), number::to_number(&pb));
+    if x.is_nan() || y.is_nan() { None } else { Some(x < y) }
+}
+
+/// `a < b`, `a > b`, `a <= b`, `a >= b` on any values.
+pub fn js_lt(a: &Value, b: &Value) -> bool {
+    js_less(a, b) == Some(true)
+}
+pub fn js_gt(a: &Value, b: &Value) -> bool {
+    js_less(b, a) == Some(true)
+}
+pub fn js_le(a: &Value, b: &Value) -> bool {
+    js_less(b, a) == Some(false)
+}
+pub fn js_ge(a: &Value, b: &Value) -> bool {
+    js_less(a, b) == Some(false)
 }
