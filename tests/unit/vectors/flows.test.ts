@@ -11,6 +11,10 @@
  * and Replicator nodes run the file's subflows. The nodes they expand into are recorded too, under
  * their expanded ids; past EXPANDED_IN_FULL nodes, only the Subflow and Replicator ones (what
  * reports the expansion's errors), to keep the file small.
+ *
+ * A file's top-level `testScript` sets and clears runtime overrides (`engine/overrides.ts`, as a
+ * MIDI binding or a scene morph would) before given frames; each frame's record lists what was
+ * applied, so the native replay applies the same. `{ "$undef": true }` stands for undefined.
  */
 import { describe, it, vi } from 'vitest'
 import fs from 'node:fs'
@@ -26,6 +30,7 @@ import { collectedLifecycles } from '@/engine/nodeState'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { expandGraph } from '@/engine/expandGraph'
+import { setOverride, clearOverride, clearAllOverrides } from '@/engine/overrides'
 import { docToFlowState } from '@/services/flowDoc'
 import { flowSnippets } from '@/data/flow-snippets'
 import { snippetToDoc } from '@/utils/llmReference'
@@ -42,8 +47,36 @@ const STEPS = [16, 16, 17, 33, 16, 300, 0, 16, 8, 50]
 /** Up to this many expanded nodes, every one is recorded. */
 const EXPANDED_IN_FULL = 1000
 
+/** Before frame `frame`: set an override, clear one or a node's, or clear them all. */
+type ScriptStep =
+  | { frame: number; set: [string, string, unknown] }
+  | { frame: number; clear: [string] | [string, string] }
+  | { frame: number; clearAll: true }
+
 /** A single document, or several in one file with the one to run named. */
-type FlowFile = LatchFlowDoc | { activeFlowId?: string; exportedFlows: LatchFlowDoc[] }
+type FlowFile = (LatchFlowDoc | { activeFlowId?: string; exportedFlows: LatchFlowDoc[] }) & { testScript?: ScriptStep[] }
+
+const UNDEF = (v: unknown) => (v && typeof v === 'object' && (v as { $undef?: unknown }).$undef === true ? undefined : v)
+
+/** Apply a frame's script steps; returns them as the record lists them. */
+function applyScript(script: ScriptStep[] | undefined, frame: number): unknown[] {
+  const applied: unknown[] = []
+  for (const step of script ?? []) {
+    if (step.frame !== frame) continue
+    if ('set' in step) {
+      const [node, control, value] = step.set
+      setOverride(node, control, UNDEF(value))
+      applied.push(['set', node, control, encodeValue(UNDEF(value))])
+    } else if ('clear' in step) {
+      clearOverride(step.clear[0], step.clear[1])
+      applied.push(['clear', ...step.clear])
+    } else {
+      clearAllOverrides()
+      applied.push(['clearAll'])
+    }
+  }
+  return applied
+}
 
 function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile }> {
   const out: Array<{ name: string; source: string; doc: FlowFile }> = []
@@ -106,6 +139,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       for (let f = 0; f < FRAMES; f++) {
         clock += STEPS[f % STEPS.length]
         draws = []
+        const overrides = applyScript(doc.testScript, f)
         await engine.executeFrame()
         const outputs: Record<string, unknown> = {}
         const errors: Record<string, string> = {}
@@ -115,13 +149,20 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
           const e = runtime.getNodeMetrics(id)?.lastError
           if (e != null) errors[id] = e
         }
-        frames.push({ now: clock, outputs, ...(Object.keys(errors).length ? { errors } : {}), ...(draws.length ? { random: draws } : {}) })
+        frames.push({
+          now: clock,
+          outputs,
+          ...(Object.keys(errors).length ? { errors } : {}),
+          ...(draws.length ? { random: draws } : {}),
+          ...(overrides.length ? { overrides } : {}),
+        })
       }
       const out = path.join(dir!, '_flows')
       fs.mkdirSync(out, { recursive: true })
       fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, frames }))
     } finally {
       engine.stop()
+      clearAllOverrides()
       spy.mockRestore()
       randomSpy.mockRestore()
     }

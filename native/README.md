@@ -152,6 +152,9 @@ controls, loops, a node that throws, a wire to a missing node) and subflow expan
 `subflows.latch` (instances, Replicators with Copy Index and split lists, nesting, a subflow
 that contains itself, missing ones), `subflow-ports.latch` (typed Defaults, an instance's own
 values, repeated and malformed port records) and three budget flows, two of which put the
-5,000-node expansion budget exactly on its boundary.
+5,000-node expansion budget exactly on its boundary. A file's top-level `testScript` sets and
+clears runtime overrides before given frames (`overrides.latch`); the recorder applies it through
+`engine/overrides.ts` and writes each frame's steps into the record, and the replay applies them
+with `Engine::set_override`, `clear_override` and `clear_all_overrides`.
 
 The toolchain is pinned in `rust-toolchain.toml`.

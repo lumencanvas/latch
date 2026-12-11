@@ -459,9 +459,15 @@ estimates, not a schedule.
   the loop message). The flow recorder loads files through `migrateToExport`, records the
   expanded nodes and every error badge, and the replay compares both. Five subflow flows, 25
   deliberate breaks, all caught.
+- **Overrides:** `Engine::set_override`/`clear_override`/`clear_all_overrides` follow
+  `engine/overrides.ts` and `executeNode`: laid over the controls each run except blank numbers
+  (an unset one does set, unlike a saved value), and ranked above a wired input by the readers.
+  `overrides.latch` drives them from a `testScript`. 6 deliberate breaks, all caught.
 - **Left in N1:**
   - event-clock nodes and deferred async results;
-  - overrides and the special outputs (`_controlUpdates` and the like);
+  - the special outputs (`_controlUpdates`, `_dynamicInputs` and the like), which write back to
+    the document. Only shader, bellows-workstation, eeg-classify and mouth-calibrate emit them, so
+    they come with those nodes;
   - native migrations;
   - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
     grows with N2.
@@ -518,7 +524,7 @@ estimates, not a schedule.
   elsewhere; browser-backed inputs (key input, pointer, gamepad,
   location, device motion); data's 9; and the census's mis-bucketed service nodes (llm, mqtt,
   websocket, ffmpeg-convert, gpu-particles), which aren't pure at all.
-- **Next:** N1's event-clock and async nodes, overrides and special outputs. No gallery snippet runs fully
+- **Next:** N1's event-clock and async nodes, and migrations. No gallery snippet runs fully
   native yet. The nearest need `monitor`, `main-output`, `oscilloscope` or `trigger`, which are
   output and UI nodes. The N1 exit test needs a "headless" reading of those.
 

@@ -1,0 +1,210 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "flow": {
+  "id": "overrides",
+  "name": "Overrides",
+  "kind": "main",
+  "description": "Runtime overrides (engine/overrides.ts) set and cleared by testScript: over a saved control, over a wired input, blank, text, unset, on a control the node doesn't define, cleared one at a time, by node and all at once.",
+  "nodes": [
+   {
+    "id": "c",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": 2
+    }
+   },
+   {
+    "id": "s",
+    "type": "slider",
+    "version": 1,
+    "controls": {
+     "value": 0.5
+    }
+   },
+   {
+    "id": "a",
+    "type": "add",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "m",
+    "type": "multiply",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "t",
+    "type": "textbox",
+    "version": 1,
+    "controls": {
+     "text": "saved"
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e0",
+    "from": "c:value",
+    "to": "a:a"
+   },
+   {
+    "id": "e1",
+    "from": "s:value",
+    "to": "a:b"
+   }
+  ]
+ },
+ "layout": {
+  "nodes": {}
+ },
+ "testScript": [
+  {
+   "frame": 5,
+   "set": [
+    "s",
+    "value",
+    0.25
+   ]
+  },
+  {
+   "frame": 10,
+   "set": [
+    "a",
+    "a",
+    100
+   ]
+  },
+  {
+   "frame": 15,
+   "set": [
+    "c",
+    "value",
+    ""
+   ]
+  },
+  {
+   "frame": 20,
+   "set": [
+    "c",
+    "value",
+    "7"
+   ]
+  },
+  {
+   "frame": 25,
+   "clear": [
+    "a",
+    "a"
+   ]
+  },
+  {
+   "frame": 30,
+   "set": [
+    "c",
+    "value",
+    {
+     "$undef": true
+    }
+   ]
+  },
+  {
+   "frame": 30,
+   "set": [
+    "t",
+    "text",
+    "live"
+   ]
+  },
+  {
+   "frame": 35,
+   "clear": [
+    "s"
+   ]
+  },
+  {
+   "frame": 40,
+   "set": [
+    "m",
+    "a",
+    3
+   ]
+  },
+  {
+   "frame": 40,
+   "set": [
+    "m",
+    "b",
+    ""
+   ]
+  },
+  {
+   "frame": 45,
+   "set": [
+    "m",
+    "b",
+    "4"
+   ]
+  },
+  {
+   "frame": 50,
+   "clear": [
+    "c",
+    "value"
+   ]
+  },
+  {
+   "frame": 55,
+   "set": [
+    "a",
+    "b",
+    " "
+   ]
+  },
+  {
+   "frame": 60,
+   "clearAll": true
+  },
+  {
+   "frame": 65,
+   "set": [
+    "nobody",
+    "value",
+    1
+   ]
+  },
+  {
+   "frame": 65,
+   "set": [
+    "s",
+    "value",
+    " "
+   ]
+  },
+  {
+   "frame": 70,
+   "set": [
+    "a",
+    "a",
+    5
+   ]
+  },
+  {
+   "frame": 70,
+   "set": [
+    "a",
+    "b",
+    6
+   ]
+  },
+  {
+   "frame": 75,
+   "clear": [
+    "a",
+    "a"
+   ]
+  }
+ ]
+}

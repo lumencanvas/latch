@@ -27,6 +27,9 @@ struct Slot {
     def: Option<&'static NodeDef>,
     /// Definition defaults overlaid with the saved controls: what `ctx.controls` holds.
     controls: Map,
+    /// Runtime overrides (`engine/overrides.ts`: scene morphs, MIDI CC, recorded motion), laid
+    /// over `controls` each run and ranked above a wired input by the context's readers.
+    overrides: Option<Map>,
     node: Option<Box<dyn Node>>,
     edges: EdgeState,
 }
@@ -91,14 +94,18 @@ pub fn coerce_to_port_type(value: &Value, port_type: Option<&str>) -> Value {
     }
 }
 
+/// `isBlankNumber`: a number or slider control given blank text, which runs on what's below it.
+fn is_blank_number(def: Option<&NodeDef>, key: &str, value: &Value) -> bool {
+    matches!(value, Value::Str(s) if js_trim(s).is_empty())
+        && def.and_then(|d| d.control(key)).is_some_and(|c| c.ty == "number" || c.ty == "slider")
+}
+
 /// The controls `executeNode` builds: every definition default, then the saved values, except
-/// unset ones and a number or slider saved blank (`isBlankNumber`), which run on the default.
+/// unset ones and blank numbers, which run on the default.
 fn assemble_controls(def: Option<&NodeDef>, saved: &Map) -> Map {
     let mut controls = def.map(NodeDef::default_controls).unwrap_or_default();
     for (key, value) in saved {
-        let blank_number = matches!(value, Value::Str(s) if js_trim(s).is_empty())
-            && def.and_then(|d| d.control(key)).is_some_and(|c| c.ty == "number" || c.ty == "slider");
-        if *value != Value::Undefined && !blank_number {
+        if *value != Value::Undefined && !is_blank_number(def, key, value) {
             controls.insert(key.clone(), value.clone());
         }
     }
@@ -143,6 +150,7 @@ impl Engine {
                 label,
                 def,
                 controls: assemble_controls(def, &saved),
+                overrides: None,
                 node: make(&n.ty),
                 edges: EdgeState::default(),
             });
@@ -339,12 +347,29 @@ impl Engine {
         }
         let inputs = self.read_inputs(i);
         let frame_count = self.frame_count;
-        let Slot { node, controls, edges, id, .. } = &mut self.slots[i];
+        let Slot { node, controls, overrides, edges, id, def, .. } = &mut self.slots[i];
+        // Overrides on top, but not a blank number, and an unset one does set (unlike a saved
+        // value); the readers get them all.
+        let overlaid;
+        let controls = match overrides.as_ref() {
+            Some(o) => {
+                let mut c = controls.clone();
+                for (key, value) in o {
+                    if !is_blank_number(*def, key, value) {
+                        c.insert(key.clone(), value.clone());
+                    }
+                }
+                overlaid = c;
+                &overlaid
+            }
+            None => &*controls,
+        };
         let mut ctx = Ctx::new(&inputs, controls, edges)
             .with_random(self.random.as_mut())
             .with_clock(self.clock.as_mut())
             .with_node_id(id)
             .with_errors(&self.events);
+        ctx.overrides = overrides.as_ref();
         ctx.delta_time = delta;
         ctx.total_time = total;
         ctx.frame_count = frame_count;
@@ -404,6 +429,36 @@ impl Engine {
 
     fn slot(&self, id: &str) -> Option<usize> {
         self.slots.iter().position(|s| s.id == id)
+    }
+
+    /// `setOverride`: a control of a node takes `value` until cleared, without touching its saved
+    /// value. A node that doesn't run here (none by that id, or a visible subflow instance) has
+    /// nothing to override.
+    pub fn set_override(&mut self, node: &str, control: &str, value: Value) {
+        if let Some(i) = self.slot(node) {
+            self.slots[i].overrides.get_or_insert_with(Map::new).insert(control.to_owned(), value);
+        }
+    }
+
+    /// `clearOverride`: one of a node's overrides, or all of them.
+    pub fn clear_override(&mut self, node: &str, control: Option<&str>) {
+        let Some(i) = self.slot(node) else { return };
+        let slot = &mut self.slots[i];
+        match (control, slot.overrides.as_mut()) {
+            (Some(c), Some(o)) => {
+                o.shift_remove(c);
+                if o.is_empty() {
+                    slot.overrides = None;
+                }
+            }
+            (None, _) => slot.overrides = None,
+            _ => {}
+        }
+    }
+
+    /// `clearAllOverrides`.
+    pub fn clear_all_overrides(&mut self) {
+        self.slots.iter_mut().for_each(|s| s.overrides = None);
     }
 
     /// A node's last outputs (`getNodeOutputs`); for a visible subflow instance, what it shows.

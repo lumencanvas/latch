@@ -43,9 +43,16 @@ On `rust-rework` (draft PR #33). Nothing touches bellows or bellowsjs; he's doin
   the original (a negative delay or interval acts as 0; a throttle's pending value is always its
   last input). The fourth, plain `!=` in place of `sameValue`, was caught once the story held a
   repeated NaN.
-- **Numbers:** 39,668 grid frames over 128 nodes, 39,659 bit-exact, 9 within ulps. Eight flows
+- **Overrides:** the engine now has runtime overrides, the layer MIDI bindings, scene morphs and
+  recorded motion write to (`engine/overrides.ts`). Each run lays them over the controls, skipping
+  blank numbers; an unset one does set, unlike a saved value. The readers rank them above a wired
+  input. A file's `testScript` sets and clears them by frame (`native/flows/overrides.latch`).
+  6 deliberate breaks, all caught after moving clear-one onto a node whose fallback differs.
+- **Special outputs** (`_controlUpdates` etc.) write back to the document. Only shader, bellows,
+  eeg-classify and mouth-calibrate emit them, so they wait for those nodes.
+- **Numbers:** 39,668 grid frames over 128 nodes, 39,659 bit-exact, 9 within ulps. Nine flows
   match, outputs and badges.
-- **Still open in N1:** event-clock and async nodes, overrides and special outputs, migrations.
+- **Still open in N1:** event-clock and async nodes, migrations.
   Also open: the ICU decision (array-sort, format-number) and schedule's time zones.
 
 ## 2026-12-10 (evening): N2 begins: math, logic, string and most of data run natively (121 nodes)

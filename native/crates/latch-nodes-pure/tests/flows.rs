@@ -65,6 +65,16 @@ fn replay_flows() {
         engine.set_random(Box::new(SharedDraws(Rc::clone(&draws))));
         for (fi, frame) in frames.iter().enumerate() {
             *draws.borrow_mut() = RecordedDraws::new(&frame["random"]);
+            // Overrides the browser run set or cleared before this frame.
+            for op in frame["overrides"].as_array().map(Vec::as_slice).unwrap_or_default() {
+                let s = |k: usize| op[k].as_str().unwrap_or_default();
+                match s(0) {
+                    "set" => engine.set_override(s(1), s(2), latch_value::tagged::decode(&op[3]).unwrap()),
+                    "clear" => engine.clear_override(s(1), op.get(2).and_then(J::as_str)),
+                    "clearAll" => engine.clear_all_overrides(),
+                    other => panic!("{name}: unknown override step {other}"),
+                }
+            }
             engine.frame(frame["now"].as_f64().unwrap());
             if let Some(m) = draws.borrow().mismatch() {
                 failures.push(format!("{name} frame {fi}: {m}"));
