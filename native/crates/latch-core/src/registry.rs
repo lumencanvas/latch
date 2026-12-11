@@ -1,7 +1,14 @@
-//! Which native executor runs each node type. Each crate of nodes adds its own to a [`Registry`]
-//! (`latch_nodes_pure::register`, and later the net, device and GPU crates), so a host links the
-//! crates it wants and builds one registry from them. A maker is a closure, so a crate whose nodes
-//! need a host service (a socket, a serial port, a GPU device) can hand it to each node it makes.
+//! Which native executor runs each node type.
+//!
+//! A node declares itself where it is written, as a `node.ts` ends in `defineNode(...)`: its file
+//! ends in a `NODES` list of [`Ported`] entries (its id, its executor, how its outputs compare with
+//! the browser's). Each category declares its node files with [`node_files!`](crate::node_files), which gathers their
+//! entries, so a node file can't be compiled without being registered.
+//!
+//! Each crate of nodes adds its own to a [`Registry`] (`latch_nodes_pure::register`, and later the
+//! net, device and GPU crates), so a host links the crates it wants and builds one registry from
+//! them. A maker is a closure, so a crate whose nodes need a host service (a socket, a serial port,
+//! a GPU device) can hand it to each node it makes.
 
 use crate::Node;
 use std::collections::HashMap;
@@ -20,6 +27,90 @@ where
     fn create(&self, ty: &str) -> Option<Box<dyn Node>> {
         self(ty)
     }
+}
+
+/// How a node's recorded outputs are compared with ours.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Parity {
+    /// Bit for bit (NaN equals NaN; -0 is not 0).
+    Exact,
+    /// Numbers may differ by this many ulps. Only where an output passes through `sin`, `cos`,
+    /// `tan`, `exp`, `log`, `pow` or `atan2`: V8's results aren't correctly rounded and change
+    /// between versions; ours come from the `libm` crate (`latch_value::math`).
+    Ulps(u64),
+    /// Numbers may differ by this fraction of `max(1, |value|)`: for a node that magnifies a
+    /// last-bit difference no implementation can avoid.
+    Relative(f64),
+}
+
+impl Parity {
+    /// The ulp allowance (0 unless [`Parity::Ulps`]).
+    pub fn ulps(self) -> u64 {
+        if let Parity::Ulps(n) = self { n } else { 0 }
+    }
+}
+
+/// A node's end of the message bus: a value travels from every Send to every Receive, past the
+/// wires (what a tolerance downstream of a node follows).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BusEnd {
+    Sends,
+    Receives,
+}
+
+/// A ported node: its id, how to make an executor, and what the parity tests need to know of it.
+#[derive(Debug, Clone, Copy)]
+pub struct Ported {
+    pub id: &'static str,
+    pub create: fn() -> Box<dyn Node>,
+    pub parity: Parity,
+    pub bus: Option<BusEnd>,
+    /// Why it declares no outputs, for a node whose values leave some other way.
+    pub no_outputs: Option<&'static str>,
+}
+
+fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
+    Box::new(T::default())
+}
+
+impl Ported {
+    /// Node type `id`, run by a fresh `T` each time one is needed, compared exactly.
+    pub const fn new<T: Node + Default + 'static>(id: &'static str) -> Ported {
+        Ported { id, create: make::<T>, parity: Parity::Exact, bus: None, no_outputs: None }
+    }
+
+    /// Compared other than exactly (see [`Parity`]).
+    pub const fn parity(mut self, parity: Parity) -> Ported {
+        self.parity = parity;
+        self
+    }
+
+    /// One end of the message bus.
+    pub const fn bus(mut self, end: BusEnd) -> Ported {
+        self.bus = Some(end);
+        self
+    }
+
+    /// Declares no outputs in its definition, its values leaving as `why` says.
+    pub const fn no_outputs(mut self, why: &'static str) -> Ported {
+        self.no_outputs = Some(why);
+        self
+    }
+}
+
+/// Declares a category's node files, each a module ending in a `NODES` list, and gathers their
+/// entries as the category's own `NODES`:
+///
+/// ```ignore
+/// latch_core::node_files! { abs, add, atan2 }
+/// ```
+#[macro_export]
+macro_rules! node_files {
+    ($($file:ident),* $(,)?) => {
+        $(pub mod $file;)*
+        /// This category's nodes, file by file.
+        pub const NODES: &[&[$crate::registry::Ported]] = &[$($file::NODES),*];
+    };
 }
 
 type Maker = Box<dyn Fn() -> Box<dyn Node> + Send + Sync>;
@@ -55,6 +146,16 @@ impl Registry {
         let mut t: Vec<&str> = self.makers.keys().map(String::as_str).collect();
         t.sort_unstable();
         t
+    }
+}
+
+impl Registry {
+    /// Add ported nodes, each made by its `create`.
+    pub fn add_ported<'p>(&mut self, nodes: impl IntoIterator<Item = &'p Ported>) -> &mut Self {
+        for p in nodes {
+            self.add(p.id, p.create);
+        }
+        self
     }
 }
 

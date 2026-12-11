@@ -1,6 +1,7 @@
 //! `default-value`: src/renderer/engine/executors/utility.ts (defaultValueExecutor)
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::json;
 
@@ -21,3 +22,5 @@ impl Node for DefaultValue {
         Ok(outputs([("result", value.clone())]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<DefaultValue>("default-value")];

@@ -1,6 +1,7 @@
 //! `wrap`: src/renderer/registry/math/wrap/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -20,3 +21,5 @@ impl Node for Wrap {
         Ok(outputs([("result", Value::Num(if result.is_finite() { result } else { min }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Wrap>("wrap")];

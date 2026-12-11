@@ -1,6 +1,7 @@
 //! `array-length`: src/renderer/registry/data/array-length/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -12,3 +13,5 @@ impl Node for ArrayLength {
         Ok(outputs([("length", Value::Num(len as f64)), ("isEmpty", Value::Num(if len == 0 { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ArrayLength>("array-length")];

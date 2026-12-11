@@ -2,6 +2,7 @@
 
 use super::str_helpers::to_str;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::jsstr;
 use latch_value::regexp::RegExp;
@@ -62,3 +63,5 @@ impl Node for StringCase {
         Ok(outputs([("result", Value::Str(result))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<StringCase>("string-case")];

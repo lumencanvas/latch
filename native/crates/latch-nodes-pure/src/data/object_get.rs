@@ -2,6 +2,7 @@
 
 use super::path_helpers::get_by_path;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::json;
 
@@ -24,3 +25,5 @@ impl Node for ObjectGet {
         Ok(outputs([("value", parsed), ("found", Value::Num(0.0))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ObjectGet>("object-get")];

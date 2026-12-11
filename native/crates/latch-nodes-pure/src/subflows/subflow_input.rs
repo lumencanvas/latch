@@ -1,6 +1,7 @@
 //! `subflow-input`: src/renderer/registry/subflows/subflow-input/node.ts.
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{to_js_string, to_number};
 
@@ -59,3 +60,5 @@ impl Node for SubflowInput {
         Ok(if value == Value::Undefined { Outputs::new() } else { outputs([("value", value)]) })
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<SubflowInput>("subflow-input")];

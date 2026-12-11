@@ -2,6 +2,7 @@
 
 use super::str_helpers::to_str;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::jsstr;
 
@@ -23,3 +24,5 @@ impl Node for StringSlice {
         Ok(outputs([("result", Value::Str(result)), ("length", Value::Num(length))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<StringSlice>("string-slice")];

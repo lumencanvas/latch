@@ -1,6 +1,7 @@
 //! `and`: src/renderer/registry/logic/and/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -14,3 +15,5 @@ impl Node for And {
         Ok(outputs([("result", Value::Num(if a && b { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<And>("and")];

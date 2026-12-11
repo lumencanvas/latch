@@ -1,6 +1,7 @@
 //! `gate`: src/renderer/engine/executors/logic.ts (gateExecutor)
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -34,3 +35,5 @@ impl Node for Gate {
         Ok(outputs([("result", if block { Value::Undefined } else { self.last.clone().unwrap_or(Value::Undefined) })]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Gate>("gate")];

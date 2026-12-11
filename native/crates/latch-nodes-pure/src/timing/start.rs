@@ -1,6 +1,7 @@
 //! `start`: `startExecutor` in src/renderer/engine/executors/timing.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -18,3 +19,5 @@ impl Node for Start {
         Ok(Outputs::new())
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Start>("start")];

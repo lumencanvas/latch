@@ -1,6 +1,7 @@
 //! `select`: src/renderer/registry/logic/select/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::number::{js_max, js_min};
 
 #[derive(Default)]
@@ -15,3 +16,5 @@ impl Node for Select {
         Ok(outputs([("result", slots[i].clone())]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Select>("select")];

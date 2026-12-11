@@ -1,6 +1,7 @@
 //! `counter`: `counterExecutor` in src/renderer/engine/executors/code.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::number::{js_max, js_min, parse_float, to_number};
 use latch_value::{Value, strict_eq};
 
@@ -97,3 +98,5 @@ impl Node for Counter {
         ]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Counter>("counter")];

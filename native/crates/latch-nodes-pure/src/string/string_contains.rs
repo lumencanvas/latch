@@ -2,6 +2,7 @@
 
 use super::str_helpers::to_str;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::jsstr;
 
@@ -31,3 +32,5 @@ impl Node for StringContains {
         ]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<StringContains>("string-contains")];

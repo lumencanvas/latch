@@ -1,5 +1,6 @@
 //! `trigger`: `triggerExecutor` in src/renderer/engine/executors/input.ts
 
+use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::{Map, Value, json};
 
@@ -32,3 +33,5 @@ impl Node for Trigger {
         Ok(out)
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Trigger>("trigger")];

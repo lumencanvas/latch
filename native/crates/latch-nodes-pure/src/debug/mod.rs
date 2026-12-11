@@ -1,6 +1,7 @@
 //! The debug nodes that run without a screen: `monitorExecutor` and `oscilloscopeExecutor` in
 //! src/renderer/engine/executors/debug.ts. Their views draw from these outputs.
 
+use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 
@@ -46,3 +47,9 @@ impl Node for Oscilloscope {
         Ok(outputs([("_input_signal", signal), ("_input_waveform", Value::Null), ("_mode", Value::from("signal"))]))
     }
 }
+
+/// This category's nodes, all in this file (one TypeScript source).
+pub const NODES: &[&[Ported]] = &[&[
+    Ported::new::<Monitor>("monitor"),
+    Ported::new::<Oscilloscope>("oscilloscope").no_outputs("its outputs are for its own view"),
+]];

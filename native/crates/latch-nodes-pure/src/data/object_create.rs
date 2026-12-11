@@ -2,6 +2,7 @@
 
 use super::path_helpers::FORBIDDEN_KEYS;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::js_trim;
 use latch_value::{Map, object};
@@ -24,3 +25,5 @@ impl Node for ObjectCreate {
         Ok(outputs([("result", Value::object(result))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ObjectCreate>("object-create")];

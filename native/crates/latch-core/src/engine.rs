@@ -2,8 +2,8 @@
 //! `executeFrame`, `executeNode`, `updateGraph`).
 //!
 //! Two kinds of state, kept apart:
-//! - the [`Graph`]: the flow as it runs (nodes after subflow expansion, run order, wires,
-//!   instances), each node with what it carries from frame to frame ([`NodeState`]). Rebuilt on
+//! - the `Graph` (graph.rs): the flow as it runs (nodes after subflow expansion, run order, wires,
+//!   instances), each node with what it carries from frame to frame (`NodeState`). Rebuilt on
 //!   every edit, the old graph's node states carried over whole by id;
 //! - everything engine-wide, never rebuilt: the clocks and frame count, the random source, the
 //!   error events, the shared state, the overrides, dormant node states and stale outputs.
@@ -133,7 +133,7 @@ impl Engine {
 
     /// `updateGraph`: the flow was edited while it runs (a node or wire added or removed, a control
     /// changed). The graph is rebuilt, and each node whose id is still there takes its old
-    /// [`NodeState`] whole (its executor's state, trigger edges, outputs and error badge), with two
+    /// `NodeState` whole (its executor's state, trigger edges, outputs and error badge), with two
     /// exceptions:
     /// - a node whose type changed gets the state it had when it last had the new type (`dormant`),
     ///   else a fresh one; its old state waits, as `defineNodeState` stores are per type and keyed

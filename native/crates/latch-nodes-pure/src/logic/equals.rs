@@ -2,6 +2,7 @@
 
 use crate::data::value_helpers::{parse_loose_json, same_value};
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::loose_eq;
 
@@ -30,3 +31,5 @@ impl Node for Equals {
         Ok(outputs([("result", Value::Num(if result { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Equals>("equals")];

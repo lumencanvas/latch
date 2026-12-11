@@ -1,6 +1,7 @@
 //! `object-merge`: src/renderer/registry/data/object-merge/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::{Map, object};
 
@@ -21,3 +22,5 @@ impl Node for ObjectMerge {
         Ok(outputs([("result", Value::object(result))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ObjectMerge>("object-merge")];

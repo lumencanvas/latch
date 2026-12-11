@@ -1,6 +1,7 @@
 //! `edge`: src/renderer/registry/logic/edge/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{js_max, to_number};
 
@@ -50,3 +51,5 @@ impl Node for Edge {
         Ok(outputs([("edge", t(edge)), ("rising", t(rising)), ("falling", t(falling)), ("high", Value::Bool(high))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Edge>("edge")];

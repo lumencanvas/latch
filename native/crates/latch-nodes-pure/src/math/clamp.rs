@@ -1,6 +1,7 @@
 //! `clamp`: src/renderer/registry/math/clamp/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{js_max, js_min};
 
@@ -22,3 +23,5 @@ impl Node for Clamp {
         Ok(outputs([("result", Value::Num(js_min(hi, js_max(lo, v))))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Clamp>("clamp")];

@@ -6,15 +6,19 @@
 //! too, in [`EdgeState`], shared by every input of that node as `engine/trigger.ts` keys it by
 //! `(nodeId, key)`.
 
+pub mod clock;
 pub mod engine;
 pub mod errors;
 mod expand;
 pub mod flow;
 mod graph;
+pub mod random;
 pub mod registry;
 pub mod shared;
 pub mod trigger;
 
+pub use clock::{Clock, SystemClock};
+pub use random::{RandomSource, Rng};
 pub use trigger::{EdgeState, is_high};
 
 use latch_value::number::{number_to_string, parse_float};
@@ -23,7 +27,7 @@ use latch_value::{Map, UNDEFINED, Value};
 /// A node's outputs, by port id, in insertion order (the executor's `Map`).
 pub type Outputs = Map;
 
-/// An executor threw. The message is informational: replays compare only that it failed.
+/// An executor threw, with the message its error badge shows (the replays compare it).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodeError(pub String);
 
@@ -39,77 +43,6 @@ pub trait Node: Send {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError>;
     /// `defineNodeState`'s dispose: runs on Stop and on delete.
     fn dispose(&mut self) {}
-}
-
-/// Where an executor's `Math.random()` comes from: the engine's generator when running, a
-/// vector's recorded draws when replaying.
-pub trait RandomSource: Send {
-    /// A number in [0, 1).
-    fn next_f64(&mut self) -> f64;
-}
-
-/// Where an executor's clock readings come from: the engine's clock when running, a vector's
-/// recorded readings when replaying.
-pub trait Clock: Send {
-    /// The engine is about to run the frame at `now_ms` (its `performance.now()` reading).
-    fn frame(&mut self, _now_ms: f64) {}
-    /// `Date.now()`: whole milliseconds since 1970.
-    fn date_now(&mut self) -> f64;
-    /// `performance.now()`: milliseconds on the engine's frame clock.
-    fn performance_now(&mut self) -> f64;
-}
-
-/// The engine's clock. `Date.now()` is the wall clock. `performance.now()` is the reading the
-/// frame was run at, so a simulated run (the CLI's) reads the same time its frames carry.
-#[derive(Default)]
-pub struct SystemClock {
-    frame_ms: f64,
-}
-
-impl Clock for SystemClock {
-    fn frame(&mut self, now_ms: f64) {
-        self.frame_ms = now_ms;
-    }
-    fn date_now(&mut self) -> f64 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
-    }
-    fn performance_now(&mut self) -> f64 {
-        self.frame_ms
-    }
-}
-
-/// The engine's generator: xoshiro256** seeded through SplitMix64, 53 bits per draw (V8's
-/// `Math.random` takes its 53 bits the same way, from xorshift128+).
-#[derive(Debug, Clone)]
-pub struct Rng([u64; 4]);
-
-impl Rng {
-    pub fn new(seed: u64) -> Rng {
-        let mut x = seed;
-        let mut next = || {
-            x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
-            let mut z = x;
-            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-            z ^ (z >> 31)
-        };
-        Rng([next(), next(), next(), next()])
-    }
-}
-
-impl RandomSource for Rng {
-    fn next_f64(&mut self) -> f64 {
-        let s = &mut self.0;
-        let out = s[1].wrapping_mul(5).rotate_left(7).wrapping_mul(9);
-        let t = s[1] << 17;
-        s[2] ^= s[0];
-        s[3] ^= s[1];
-        s[1] ^= s[2];
-        s[0] ^= s[3];
-        s[2] ^= t;
-        s[3] = s[3].rotate_left(45);
-        (out >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
-    }
 }
 
 /// What a runner gives every node it runs, besides the node's own inputs, controls and state:
@@ -218,7 +151,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn clock(&mut self) -> &mut dyn Clock {
-        self.clock.as_deref_mut().expect("Ctx has no clock (Ctx::with_clock)")
+        self.clock.as_deref_mut().expect("Ctx has no clock (a runner gives one through Env)")
     }
 
     /// `Date.now()`.
@@ -244,7 +177,7 @@ impl<'a> Ctx<'a> {
     /// When the context was built without a source: whoever runs a node that draws must give it
     /// one (the engine always does).
     pub fn random(&mut self) -> f64 {
-        self.random.as_deref_mut().expect("Ctx has no random source (Ctx::with_random)").next_f64()
+        self.random.as_deref_mut().expect("Ctx has no random source (a runner gives one through Env)").next_f64()
     }
 
     /// `input ?? control` for `id`, with an override first: what the typed accessors read.
@@ -315,8 +248,8 @@ impl<'a> Ctx<'a> {
         is_high(self.read(id))
     }
 
-    /// `ctx.trig`: the rising edge of the input or control. (Node button presses come with the
-    /// engine core, N1.)
+    /// `ctx.trig`: the rising edge of the input or control. (A node's own button presses,
+    /// `takePress`, aren't native yet.)
     pub fn trig(&mut self, id: &str) -> bool {
         let v = self.read(id);
         self.rising_edge(id, v)

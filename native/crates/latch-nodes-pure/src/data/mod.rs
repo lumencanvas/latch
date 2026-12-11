@@ -1,36 +1,39 @@
-pub mod array_contains;
-pub mod array_filter_nulls;
-pub mod array_first_last;
-pub mod array_get;
-pub mod array_join;
-pub mod array_length;
-pub mod array_push;
-pub mod array_range;
-pub mod array_reverse;
-pub mod array_slice;
-pub mod array_unique;
-pub mod batch;
-pub mod debounce;
-pub mod join;
-pub mod json_parse;
-pub mod json_stringify;
-pub mod object_create;
-pub mod object_entries;
-pub mod object_get;
-pub mod object_has;
-pub mod object_keys;
-pub mod object_merge;
-pub mod object_set;
-pub mod object_values;
-pub mod parse_float;
-pub mod parse_int;
 pub mod path_helpers;
-pub mod router;
 pub mod sequence;
-pub mod split;
-pub mod throttle;
-pub mod to_array;
-pub mod to_boolean;
-pub mod to_number;
-pub mod to_string;
 pub mod value_helpers;
+
+latch_core::node_files! {
+    array_contains,
+    array_filter_nulls,
+    array_first_last,
+    array_get,
+    array_join,
+    array_length,
+    array_push,
+    array_range,
+    array_reverse,
+    array_slice,
+    array_unique,
+    batch,
+    debounce,
+    join,
+    json_parse,
+    json_stringify,
+    object_create,
+    object_entries,
+    object_get,
+    object_has,
+    object_keys,
+    object_merge,
+    object_set,
+    object_values,
+    parse_float,
+    parse_int,
+    router,
+    split,
+    throttle,
+    to_array,
+    to_boolean,
+    to_number,
+    to_string,
+}

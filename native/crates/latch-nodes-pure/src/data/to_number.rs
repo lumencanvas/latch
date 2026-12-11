@@ -1,6 +1,7 @@
 //! `to-number`: src/renderer/registry/data/to-number/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{js_trim, to_number};
 
@@ -27,3 +28,5 @@ impl Node for ToNumber {
         Ok(outputs([("result", Value::Num(num)), ("valid", Value::Num(1.0))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ToNumber>("to-number")];

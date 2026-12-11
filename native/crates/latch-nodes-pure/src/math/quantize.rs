@@ -1,6 +1,7 @@
 //! `quantize`: src/renderer/registry/math/quantize/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{js_round, string_to_number, to_exponential, to_fixed};
 
@@ -42,3 +43,5 @@ fn step_decimals(step: f64) -> usize {
     let d = d.clamp(0.0, 20.0);
     if d.is_nan() { 0 } else { d as usize }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Quantize>("quantize")];

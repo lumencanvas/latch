@@ -1,6 +1,7 @@
 //! `ramp`: src/renderer/registry/timing/ramp/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{js_max, js_min};
 
@@ -58,3 +59,5 @@ impl Node for Ramp {
         ]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Ramp>("ramp")];

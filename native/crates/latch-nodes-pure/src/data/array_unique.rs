@@ -1,6 +1,7 @@
 //! `array-unique`: src/renderer/registry/data/array-unique/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::json::stringify;
 use std::collections::HashSet;
@@ -52,3 +53,5 @@ impl Node for ArrayUnique {
         Ok(outputs([("result", Value::array(result))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ArrayUnique>("array-unique")];

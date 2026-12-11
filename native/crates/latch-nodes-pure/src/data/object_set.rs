@@ -2,6 +2,7 @@
 
 use super::path_helpers::set_by_path;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Map;
 use latch_value::Value;
 
@@ -26,3 +27,5 @@ impl Node for ObjectSet {
         Ok(outputs([("result", result)]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ObjectSet>("object-set")];

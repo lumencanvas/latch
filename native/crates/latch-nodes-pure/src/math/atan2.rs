@@ -1,6 +1,7 @@
 //! `atan2`: src/renderer/registry/math/atan2/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::{Parity, Ported};
 use latch_value::Value;
 use latch_value::math;
 use std::f64::consts::PI;
@@ -16,3 +17,5 @@ impl Node for Atan2 {
         Ok(outputs([("result", Value::Num(math::atan2(y, x) * if deg { 180.0 / PI } else { 1.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Atan2>("atan2").parity(Parity::Ulps(4))];

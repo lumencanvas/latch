@@ -1,14 +1,16 @@
-pub mod cue_list;
-pub mod delay;
-pub mod euclidean;
-pub mod interval;
-pub mod lfo;
-pub mod metronome;
-pub mod ramp;
-pub mod repeat;
-pub mod start;
-pub mod step_sequencer;
-pub mod tap_tempo;
-pub mod time;
-pub mod timeline;
-pub mod timer;
+latch_core::node_files! {
+    cue_list,
+    delay,
+    euclidean,
+    interval,
+    lfo,
+    metronome,
+    ramp,
+    repeat,
+    start,
+    step_sequencer,
+    tap_tempo,
+    time,
+    timeline,
+    timer,
+}

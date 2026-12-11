@@ -2,6 +2,7 @@
 
 use crate::data::value_helpers::same_value;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -38,3 +39,5 @@ impl Node for Changed {
         ]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Changed>("changed")];

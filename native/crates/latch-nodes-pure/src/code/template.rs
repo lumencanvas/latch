@@ -1,6 +1,7 @@
 //! `template`: `templateExecutor` in src/renderer/engine/executors/code.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::number::{number_to_string, to_fixed, to_js_string};
 use latch_value::{Value, json};
 
@@ -73,3 +74,5 @@ impl Node for Template {
         Ok(outputs([("output", Value::Str(out))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Template>("template")];

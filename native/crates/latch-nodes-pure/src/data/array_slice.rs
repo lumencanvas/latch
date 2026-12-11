@@ -1,6 +1,7 @@
 //! `array-slice`: src/renderer/registry/data/array-slice/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::jsstr::relative_index;
 
@@ -21,3 +22,5 @@ impl Node for ArraySlice {
         Ok(outputs([("result", Value::array(result))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ArraySlice>("array-slice")];

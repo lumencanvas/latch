@@ -1,6 +1,7 @@
 //! `latch`: src/renderer/engine/executors/utility.ts (latchExecutor)
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -24,3 +25,5 @@ impl Node for Latch {
         Ok(outputs([("result", Value::Num(if state.truthy() { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Latch>("latch")];

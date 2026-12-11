@@ -2,6 +2,7 @@
 
 use crate::string::str_helpers::{to_str, unescape_separator};
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::to_js_string;
 
@@ -28,3 +29,5 @@ impl Node for ArrayJoin {
         Ok(outputs([("result", Value::Str(parts.join(&separator)))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ArrayJoin>("array-join")];

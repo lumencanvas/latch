@@ -1,6 +1,7 @@
 //! `timer`: `timerExecutor` in src/renderer/engine/executors/timing.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -31,3 +32,5 @@ impl Node for Timer {
         Ok(outputs([("elapsed", Value::Num(elapsed)), ("running", Value::Num(if self.running { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Timer>("timer")];

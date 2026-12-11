@@ -1,6 +1,7 @@
 //! `json-parse`: src/renderer/registry/data/json-parse/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::object::is_array_index;
 use latch_value::regexp::RegExp;
 use latch_value::{Value, json, strict_eq};
@@ -79,3 +80,5 @@ fn compute(input: &Value, path: Value) -> Outputs {
         outputs([("output", current), ("found", Value::Num(if found { 1.0 } else { 0.0 })), ("error", Value::Null)])
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<JsonParse>("json-parse")];

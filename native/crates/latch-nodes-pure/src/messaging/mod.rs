@@ -7,6 +7,7 @@
 pub mod bus;
 
 use bus::MessageBus;
+use latch_core::registry::{BusEnd, Ported};
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::same_value_zero;
@@ -115,3 +116,9 @@ impl Node for ReceiveNode {
         Ok(outputs([("value", value), ("changed", Value::Num(changed))]))
     }
 }
+
+/// This category's nodes, all in this file (one TypeScript source).
+pub const NODES: &[&[Ported]] = &[&[
+    Ported::new::<ReceiveNode>("receive").bus(BusEnd::Receives),
+    Ported::new::<SendNode>("send").bus(BusEnd::Sends).no_outputs("its value leaves by the message bus"),
+]];

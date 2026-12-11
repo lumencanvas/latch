@@ -3,6 +3,7 @@
 
 use latch_core::is_high;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::{Parity, Ported};
 use latch_value::number::{js_max, js_min, js_trim, string_to_number};
 use latch_value::{Value, math};
 
@@ -141,3 +142,10 @@ impl Node for TweenToTarget {
         Ok(outputs([("value", Value::Num(state.current)), ("arrived", Value::Bool(arrived))]))
     }
 }
+
+pub const NODES: &[Ported] = &[
+    Ported::new::<Derivative>("derivative"),
+    Ported::new::<Integral>("integral"),
+    Ported::new::<SlewLimiter>("slew-limiter"),
+    Ported::new::<TweenToTarget>("tween-to-target").parity(Parity::Ulps(4)),
+];

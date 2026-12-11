@@ -1,6 +1,7 @@
 //! `to-string`: src/renderer/registry/data/to-string/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::json::{stringify, stringify_with_space};
 use latch_value::number::{js_max, js_min, js_trim, string_to_number, to_fixed, to_js_string};
@@ -39,3 +40,5 @@ impl Node for ToString {
         Ok(outputs([("result", Value::Str(result))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ToString>("to-string")];

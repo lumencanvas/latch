@@ -1,6 +1,7 @@
 //! `smooth`: src/renderer/registry/math/smooth/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::{Parity, Ported};
 use latch_value::Value;
 use latch_value::number::{js_max, js_min, js_pow};
 
@@ -23,3 +24,5 @@ impl Node for Smooth {
         Ok(outputs([("result", Value::Num(smoothed))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Smooth>("smooth").parity(Parity::Ulps(4))];

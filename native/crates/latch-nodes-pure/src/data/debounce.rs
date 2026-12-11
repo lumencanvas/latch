@@ -3,6 +3,7 @@
 
 use super::value_helpers::same_value;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::js_max;
 
@@ -43,3 +44,5 @@ impl Node for Debounce {
         Ok(outputs([("result", st.settled.clone()), ("pending", Value::Num(if st.has_pending { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Debounce>("debounce")];

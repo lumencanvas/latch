@@ -1,6 +1,7 @@
 //! `easing`: src/renderer/engine/executors/easing.ts (registry/math/easing/node.ts)
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::{Parity, Ported};
 use latch_value::Value;
 use latch_value::math;
 use latch_value::number::{js_max, js_min, js_pow, to_js_string, to_number};
@@ -163,3 +164,5 @@ impl Node for Easing {
         Ok(outputs([("value", Value::Num(out))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Easing>("easing").parity(Parity::Ulps(4))];

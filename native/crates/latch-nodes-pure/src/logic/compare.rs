@@ -1,6 +1,7 @@
 //! `compare`: src/renderer/registry/logic/compare/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -26,3 +27,5 @@ impl Node for Compare {
         Ok(outputs([("result", Value::Num(if result { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Compare>("compare")];

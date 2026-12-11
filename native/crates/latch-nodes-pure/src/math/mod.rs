@@ -1,27 +1,29 @@
-pub mod abs;
-pub mod add;
-pub mod atan2;
-pub mod clamp;
-pub mod divide;
-pub mod easing;
-pub mod histogram;
-pub mod lerp;
-pub mod map_range;
-pub mod max;
-pub mod min;
-pub mod modulo;
-pub mod multiply;
-pub mod noise;
-pub mod power;
-pub mod quantize;
-pub mod random;
-pub mod remap;
-pub mod signal;
-pub mod smooth;
-pub mod smoothstep;
-pub mod spring;
-pub mod step;
-pub mod subtract;
-pub mod trig;
-pub mod vector_math;
-pub mod wrap;
+latch_core::node_files! {
+    abs,
+    add,
+    atan2,
+    clamp,
+    divide,
+    easing,
+    histogram,
+    lerp,
+    map_range,
+    max,
+    min,
+    modulo,
+    multiply,
+    noise,
+    power,
+    quantize,
+    random,
+    remap,
+    signal,
+    smooth,
+    smoothstep,
+    spring,
+    step,
+    subtract,
+    trig,
+    vector_math,
+    wrap,
+}

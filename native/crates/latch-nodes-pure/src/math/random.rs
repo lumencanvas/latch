@@ -1,6 +1,7 @@
 //! `random`: src/renderer/registry/math/random/node.ts and logic.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::{Parity, Ported};
 use latch_value::Value;
 use latch_value::math::sin;
 use latch_value::number::{js_max, js_min, js_round, parse_float, to_int32, to_js_string};
@@ -254,6 +255,15 @@ impl Node for Random {
         Ok(outputs([("result", num_or_undef(s.result)), ("index", num_or_undef(s.index))]))
     }
 }
+
+pub const NODES: &[Ported] = &[
+    Ported::new::<Random>("random")
+        // A wired seed hashes as `fract(sin(seed × 12.9898) × 43758.5453)`. V8's `sin` changes in
+        // the last bit between versions (Node 22 and 24 disagree), and the hash multiplies that
+        // bit by about 2^15, about 2e-11 in the draw. Scaled by Max − Min, 1e-9 covers it and is
+        // still far below any real mistake.
+        .parity(Parity::Relative(1e-9)),
+];
 
 #[cfg(test)]
 mod tests {

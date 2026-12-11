@@ -1,6 +1,7 @@
 //! `pass-if`: src/renderer/engine/executors/utility.ts (passIfExecutor)
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -27,3 +28,5 @@ impl Node for PassIf {
         Ok(if should_pass { outputs([("result", value.clone())]) } else { Outputs::new() })
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<PassIf>("pass-if")];

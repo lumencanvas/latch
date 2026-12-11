@@ -1,6 +1,7 @@
 //! `lfo`: src/renderer/registry/timing/lfo/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::{Parity, Ported};
 use latch_value::number::js_max;
 use latch_value::{Value, math};
 use std::f64::consts::PI;
@@ -61,3 +62,5 @@ impl Node for Lfo {
         Ok(outputs([("value", Value::Num(value * amplitude + offset)), ("phase", Value::Num(p))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Lfo>("lfo").parity(Parity::Ulps(4))];

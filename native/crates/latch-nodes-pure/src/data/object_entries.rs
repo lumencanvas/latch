@@ -1,6 +1,7 @@
 //! `object-entries`: src/renderer/registry/data/object-entries/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -24,3 +25,5 @@ impl Node for ObjectEntries {
         Ok(outputs([("entries", Value::array(list)), ("count", Value::Num(count))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ObjectEntries>("object-entries")];

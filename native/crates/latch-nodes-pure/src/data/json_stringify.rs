@@ -1,6 +1,7 @@
 //! `json-stringify`: src/renderer/registry/data/json-stringify/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::json::{stringify, stringify_with_space};
 
@@ -19,3 +20,5 @@ impl Node for JsonStringify {
         Ok(outputs([("output", text.map_or(Value::Undefined, Value::Str))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<JsonStringify>("json-stringify")];

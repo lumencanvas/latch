@@ -1,6 +1,7 @@
 //! `cue-list`: src/renderer/registry/timing/cue-list/node.ts and its logic.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::number::{is_js_space, js_round, js_trim, to_number};
 use latch_value::{Value, strict_eq};
 
@@ -211,3 +212,5 @@ impl Node for CueList {
         ]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<CueList>("cue-list")];

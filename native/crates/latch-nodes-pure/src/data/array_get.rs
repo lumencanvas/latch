@@ -2,6 +2,7 @@
 
 use super::value_helpers::parse_loose_json;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -22,3 +23,5 @@ impl Node for ArrayGet {
         miss(parsed_default)
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ArrayGet>("array-get")];

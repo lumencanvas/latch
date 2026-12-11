@@ -1,6 +1,7 @@
 //! `switch`: src/renderer/registry/logic/switch/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -15,3 +16,5 @@ impl Node for Switch {
         Ok(outputs([("result", if condition { true_value } else { false_value })]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Switch>("switch")];

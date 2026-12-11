@@ -2,6 +2,7 @@
 
 use latch_core::is_high;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{js_max, js_min};
 
@@ -45,3 +46,5 @@ impl Node for Spring {
         Ok(outputs([("value", Value::Num(*pos)), ("velocity", Value::Num(*vel)), ("atRest", Value::Bool(at_rest))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Spring>("spring")];

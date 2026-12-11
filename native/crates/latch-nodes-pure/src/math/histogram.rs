@@ -1,6 +1,7 @@
 //! `histogram`: src/renderer/registry/math/histogram/node.ts (+ logic.ts)
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{js_max, js_min, js_round, number_to_string, to_number};
 
@@ -108,3 +109,5 @@ impl Node for Histogram {
         ]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Histogram>("histogram")];

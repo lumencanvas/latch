@@ -2,6 +2,7 @@
 //! evaluateCondition)
 
 use latch_core::{Ctx, Node, NodeError, Outputs};
+use latch_core::registry::Ported;
 use latch_value::number::{js_trim, number_to_string, to_js_string, to_number};
 use latch_value::regexp::RegExp;
 use latch_value::{Value, js_ge, js_gt, js_le, js_lt, json, object, strict_eq};
@@ -109,3 +110,5 @@ impl Node for Dispatch {
         Ok(out)
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Dispatch>("dispatch")];

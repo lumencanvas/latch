@@ -1,13 +1,16 @@
 pub mod str_helpers;
-pub mod string_case;
-pub mod string_concat;
-pub mod string_contains;
-pub mod string_length;
-pub mod string_match;
-pub mod string_pad;
-pub mod string_replace;
-pub mod string_slice;
-pub mod string_split;
-pub mod string_starts_ends;
-pub mod string_template;
-pub mod string_trim;
+
+latch_core::node_files! {
+    string_case,
+    string_concat,
+    string_contains,
+    string_length,
+    string_match,
+    string_pad,
+    string_replace,
+    string_slice,
+    string_split,
+    string_starts_ends,
+    string_template,
+    string_trim,
+}

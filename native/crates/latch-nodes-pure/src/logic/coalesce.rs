@@ -1,6 +1,7 @@
 //! `coalesce`: src/renderer/engine/executors/utility.ts (coalesceExecutor)
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -18,3 +19,5 @@ impl Node for Coalesce {
         Ok(outputs([("result", Value::Null)]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Coalesce>("coalesce")];

@@ -2,6 +2,7 @@
 
 use super::str_helpers::to_str;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -38,3 +39,5 @@ impl Node for StringTemplate {
         Ok(outputs([("result", Value::Str(out))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<StringTemplate>("string-template")];

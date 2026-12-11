@@ -1,6 +1,7 @@
 //! `or`: src/renderer/registry/logic/or/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -13,3 +14,5 @@ impl Node for Or {
         Ok(outputs([("result", Value::Num(if a || b { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Or>("or")];

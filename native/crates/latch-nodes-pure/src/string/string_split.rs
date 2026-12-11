@@ -3,6 +3,7 @@
 use super::str_helpers::to_str;
 use super::str_helpers::unescape_separator;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::jsstr;
 use latch_value::number::{js_max, js_trim, to_uint32};
@@ -47,3 +48,5 @@ impl Node for StringSplit {
         ]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<StringSplit>("string-split")];

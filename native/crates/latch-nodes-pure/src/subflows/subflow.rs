@@ -1,6 +1,7 @@
 //! `subflow`: src/renderer/registry/subflows/subflow/node.ts.
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 use super::expand_error;
@@ -15,3 +16,5 @@ impl Node for Subflow {
         Ok(outputs([("_error", Value::Str(why))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Subflow>("subflow").no_outputs("its ports come from its subflow")];

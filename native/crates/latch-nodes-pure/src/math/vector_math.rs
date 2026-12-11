@@ -1,6 +1,7 @@
 //! `vector-math`: src/renderer/registry/math/vector-math/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -42,3 +43,5 @@ impl Node for VectorMath {
         ]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<VectorMath>("vector-math")];

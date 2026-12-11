@@ -2,6 +2,7 @@
 
 use super::path_helpers::get_by_path;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -17,3 +18,5 @@ impl Node for ObjectHas {
         Ok(outputs([("result", Value::Num(if found { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ObjectHas>("object-has")];

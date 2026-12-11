@@ -1,6 +1,7 @@
 //! `to-boolean`: src/renderer/registry/data/to-boolean/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::jsstr::to_lower;
 use latch_value::number::js_trim;
@@ -25,3 +26,5 @@ impl Node for ToBoolean {
         Ok(outputs([("result", Value::Num(if result { 1.0 } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<ToBoolean>("to-boolean")];

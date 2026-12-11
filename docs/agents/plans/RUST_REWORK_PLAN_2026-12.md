@@ -475,7 +475,8 @@ Carried from the reviews (`docs/agents/AUDIT_2026-12-10_rust-rework.md`, now fro
   timeout (the deferred path from `f2cf55cd` was never turned on); a Receive sees a change a frame
   late, always, so its change flag never fires.
 - **Not done on purpose:** a separate `latch-parity` crate (with one node crate, each node's
-  parity rule sits on its `REGISTRY` entry; split when a second crate needs it); reading
+  parity rule sits on its own `NODES` entry, and `Ported` is in `latch_core::registry` for any
+  crate; split when a second crate needs shared harness code); reading
   documents once through `latch_value::json` instead of `serde_json` then a fallback.
 
 ### Spikes left (each S, outside the app)

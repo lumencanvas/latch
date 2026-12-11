@@ -1,6 +1,7 @@
 //! `step-sequencer`: `stepSequencerExecutor` in src/renderer/engine/executors/timing.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{js_max, js_min, to_number};
 
@@ -78,3 +79,5 @@ impl Node for StepSequencer {
         ]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<StepSequencer>("step-sequencer")];

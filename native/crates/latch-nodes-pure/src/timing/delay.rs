@@ -2,6 +2,7 @@
 
 use latch_core::is_high;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::{js_max, js_min};
 use std::collections::VecDeque;
@@ -51,3 +52,5 @@ impl Node for Delay {
         Ok(outputs([("value", self.last_output.clone())]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Delay>("delay")];

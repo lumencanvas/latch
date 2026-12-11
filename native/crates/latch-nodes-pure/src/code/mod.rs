@@ -1,4 +1,6 @@
-pub mod counter;
-pub mod template;
-pub mod toggle;
-pub mod value_delay;
+latch_core::node_files! {
+    counter,
+    template,
+    toggle,
+    value_delay,
+}

@@ -1,6 +1,7 @@
 //! `lerp`: src/renderer/registry/math/lerp/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -15,3 +16,5 @@ impl Node for Lerp {
         Ok(outputs([("result", Value::Num(if r.is_finite() { r } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Lerp>("lerp")];

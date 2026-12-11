@@ -1,6 +1,7 @@
 //! `is-empty`: src/renderer/engine/executors/utility.ts (isEmptyExecutor)
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 
 #[derive(Default)]
@@ -18,3 +19,5 @@ impl Node for IsEmpty {
         Ok(outputs([("result", Value::Num(if empty { 1.0 } else { 0.0 })), ("type", Value::from(ty))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<IsEmpty>("is-empty")];

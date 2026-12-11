@@ -1,6 +1,7 @@
 //! `power`: src/renderer/registry/math/power/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::{Parity, Ported};
 use latch_value::Value;
 use latch_value::math;
 use latch_value::number::js_pow;
@@ -26,3 +27,5 @@ impl Node for Power {
         Ok(outputs([("result", Value::Num(if result.is_finite() { result } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Power>("power").parity(Parity::Ulps(4))];

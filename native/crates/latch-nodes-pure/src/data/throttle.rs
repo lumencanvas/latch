@@ -4,6 +4,7 @@
 
 use super::value_helpers::same_value;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::js_max;
 
@@ -62,3 +63,5 @@ impl Node for Throttle {
         Ok(outputs([("result", self.out.clone())]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Throttle>("throttle")];

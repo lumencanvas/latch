@@ -1,6 +1,7 @@
 //! `trig`: src/renderer/registry/math/trig/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::{Parity, Ported};
 use latch_value::Value;
 use latch_value::math;
 use std::f64::consts::PI;
@@ -31,3 +32,5 @@ impl Node for Trig {
         Ok(outputs([("result", Value::Num(if result.is_finite() { result } else { 0.0 }))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Trig>("trig").parity(Parity::Ulps(4))];

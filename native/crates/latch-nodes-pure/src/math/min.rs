@@ -1,6 +1,7 @@
 //! `min`: src/renderer/registry/math/min/node.ts
 
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_core::registry::Ported;
 use latch_value::Value;
 use latch_value::number::js_min;
 
@@ -14,3 +15,5 @@ impl Node for Min {
         Ok(outputs([("result", Value::Num(js_min(a, b)))]))
     }
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<Min>("min")];
