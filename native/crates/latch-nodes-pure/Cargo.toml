@@ -11,7 +11,3 @@ publish.workspace = true
 latch-value.workspace = true
 latch-core.workspace = true
 
-[dev-dependencies]
-libm.workspace = true
-latch-defs.workspace = true
-serde_json.workspace = true

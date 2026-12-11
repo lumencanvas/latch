@@ -202,7 +202,7 @@ impl Engine {
         }
         for s in &mut old.slots {
             if let Some(n) = s.state.node.as_mut() {
-                n.dispose();
+                n.dispose(self.net.as_mut());
             }
         }
         for inst in &mut next.instances {
@@ -223,7 +223,7 @@ impl Engine {
             self.dormant.retain(|(id, _), n| {
                 let keep = valid.contains(id.as_str());
                 if !keep {
-                    n.dispose();
+                    n.dispose(self.net.as_mut());
                 }
                 keep
             });
@@ -240,7 +240,7 @@ impl Engine {
     pub fn stop(&mut self) {
         for s in &mut self.graph.slots {
             if let Some(n) = s.state.node.as_mut() {
-                n.dispose();
+                n.dispose(self.net.as_mut());
             }
             s.state = NodeState { node: self.make.create(&s.ty), error: s.state.error.take(), ..NodeState::default() };
         }
@@ -249,7 +249,7 @@ impl Engine {
         self.frame_count = 0.0;
         self.events.dispose_all();
         self.shared.dispose_all();
-        self.dormant.values_mut().for_each(|n| n.dispose());
+        self.dormant.values_mut().for_each(|n| n.dispose(self.net.as_mut()));
         self.dormant.clear();
     }
 

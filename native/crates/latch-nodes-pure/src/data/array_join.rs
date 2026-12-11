@@ -1,8 +1,8 @@
 //! `array-join`: src/renderer/registry/data/array-join/node.ts
 
 use crate::string::str_helpers::{to_str, unescape_separator};
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::number::to_js_string;
 

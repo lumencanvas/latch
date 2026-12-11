@@ -2,8 +2,8 @@
 //! derivative, integral, tween to target). Spring is `spring.rs`.
 
 use latch_core::is_high;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::{Parity, Ported};
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::{js_max, js_min, js_trim, string_to_number};
 use latch_value::{Value, math};
 

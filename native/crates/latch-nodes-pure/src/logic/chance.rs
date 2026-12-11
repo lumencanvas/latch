@@ -1,7 +1,7 @@
 //! `chance`: src/renderer/registry/logic/chance/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
 use latch_value::number::{js_max, js_min};
 

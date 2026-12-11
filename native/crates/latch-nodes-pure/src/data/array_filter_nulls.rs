@@ -1,7 +1,7 @@
 //! `array-filter-nulls`: src/renderer/registry/data/array-filter-nulls/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 
 #[derive(Default)]

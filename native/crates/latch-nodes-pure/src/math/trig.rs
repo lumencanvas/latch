@@ -1,7 +1,7 @@
 //! `trig`: src/renderer/registry/math/trig/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::{Parity, Ported};
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::math;
 use std::f64::consts::PI;

@@ -9,7 +9,7 @@ use common::{Cmp, DRIFT, RecordedDraws, compare, compare_within, merge, vectors_
 use latch_core::RandomSource;
 use latch_core::engine::Engine;
 use latch_core::flow::Flow;
-use latch_nodes_pure::{BusEnd, Parity, create, find};
+use latch_nodes::{BusEnd, Parity, create, find};
 use latch_value::tagged::decode_map;
 use serde_json::Value as J;
 use std::collections::HashMap;

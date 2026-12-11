@@ -1,7 +1,7 @@
 //! `edge`: src/renderer/registry/logic/edge/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::number::{js_max, to_number};
 

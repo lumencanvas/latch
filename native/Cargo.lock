@@ -42,7 +42,7 @@ version = "0.0.0"
 dependencies = [
  "latch-core",
  "latch-defs",
- "latch-nodes-pure",
+ "latch-nodes",
  "latch-value",
  "serde_json",
 ]
@@ -65,14 +65,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "latch-nodes-pure"
+name = "latch-net"
+version = "0.0.0"
+dependencies = [
+ "latch-core",
+ "latch-value",
+]
+
+[[package]]
+name = "latch-nodes"
 version = "0.0.0"
 dependencies = [
  "latch-core",
  "latch-defs",
+ "latch-net",
+ "latch-nodes-pure",
  "latch-value",
  "libm",
  "serde_json",
+]
+
+[[package]]
+name = "latch-nodes-pure"
+version = "0.0.0"
+dependencies = [
+ "latch-core",
+ "latch-value",
 ]
 
 [[package]]

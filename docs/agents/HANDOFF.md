@@ -6,6 +6,39 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (evening): N3 starts: MQTT runs natively, on a host's connections (branch `rust-rework`)
+
+- **Host side (`latch_core`):** `inbox` is `engine/inbox.ts`; `net` is the connections a host
+  gives nodes. A node pulls at the start of its frame (messages its listeners kept, publishes that
+  settled, in settle order) where the TypeScript adapter pushes; `ctx.connection()` with the
+  shared dial throttle. `Node::dispose` now gets the host, so a node lets go of what it holds.
+- **`latch-net`** with `mqtt`, line for line from `engine/executors/mqtt.ts`.
+- **Recording traffic:** a node's `node.vectors.ts` can tell network stories (`net`);
+  `tests/unit/vectors/net.test.ts` plays them on a fake connections store
+  (`tests/helpers/fakeNet.ts`) that logs both what happened before each frame and what the node
+  did. The replay plays the first into a recorded host and checks the second. 8 MQTT stories:
+  lookups, dial throttle, Latest/Every and overflow, wildcards, topic and connection changes,
+  publishes and refusals, going offline.
+- **`latch-nodes`** (new): every native node gathered for a host (`latch-cli` uses it); the
+  replay and registry tests moved here from `latch-nodes-pure`.
+- **Undid `node_files!`** (from this morning): cargo-mutants and rustfmt both find files by
+  walking `mod` declarations and can't see into a macro, so every node file had dropped out of
+  mutation testing and `cargo fmt --check`. Categories are plain `pub mod` lines plus a `NODES`
+  list again; the registry test catches a module left off the list. The ~120 node files
+  rustfmt hadn't seen since are reformatted (import order only).
+- **Checked:** 133 nodes, 67,743 frames, none differ; 21 flows (gallery mqtt-listener replays,
+  though with no broker it only waits for its connection). cargo-mutants on `mqtt.rs` and `net.rs`:
+  48 caught; the misses were an unused function (removed), a default no host used (now
+  required), two equivalent mutants, and `dispose`, which no vector exercised (now
+  `tests/net_stop.rs`, checked by breaking it). `eslint .` ignores `native/target` (rustdoc output).
+- **Local mutants:** set `RUSTDOC=$(rustup which rustdoc)` as well as `RUSTC`, or the baseline's
+  doctests fail (Homebrew rustdoc, rustup rlibs).
+- **Next:** a live MQTT host for `latch run` (rumqttc; a connections file in the app's
+  `MqttConnectionConfig` shape; payloads as the adapter reads them: JSON else text), tested
+  against an in-process broker (`rumqttd`). Then the browser and the binary on one broker.
+
+---
+
 ## 2026-12-11: nodes register where they're written; HTTP stops blocking; what testing the whole thing takes
 
 - **Registration (rust-rework, 7b6ce90f):** each Rust node file ends in its own `NODES` entry, as

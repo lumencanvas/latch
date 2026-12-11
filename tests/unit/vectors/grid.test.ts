@@ -192,7 +192,7 @@ describe('vector grid tables', () => {
     // Wired on purpose though undeclared (a file can wire any port id): template's built-in
     // {{time}} and {{frame}} win over inputs of those names.
     const undeclared: Record<string, string[]> = { template: ['time', 'frame'] }
-    const tables: Array<[string, Step[]]> = Object.entries(VECTORS).map(([id, v]) => [id, [...(v.extra ?? []), ...(v.sequences ?? []).flat()]])
+    const tables: Array<[string, Step[]]> = Object.entries(VECTORS).map(([id, v]) => [id, [...(v.extra ?? []), ...(v.sequences ?? []).flat(), ...(v.net ?? []).flat()]])
     for (const [id, frames] of tables) {
       const file = byId.get(id)
       if (!file) {

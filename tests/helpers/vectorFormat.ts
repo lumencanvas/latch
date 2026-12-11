@@ -39,6 +39,40 @@ export interface VectorFrame {
   perfNow?: number[]
   /** `errorEvents.ts`, while it holds anything. */
   errors?: ErrorSnapshot
+  /** Network traffic (tests/helpers/fakeNet.ts), when there was any. */
+  net?: NetRecord
+}
+
+/**
+ * Something that happened to the network before a frame, in a story (`node.vectors.ts`, `net`):
+ * - `conn`: connection `conn` exists, with these fields changed (a new one is an MQTT connection,
+ *   disconnected, that can take a dial);
+ * - `drop`: the connection is gone;
+ * - `arrive`: a message arrived on the connection, for every listener it has;
+ * - `settle`: the case's `settle`-th publish (from 0) settled, refused with `error` if given.
+ */
+export type NetEvent =
+  | { conn: string; protocol?: string; status?: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; canConnect?: boolean }
+  | { drop: string }
+  | { arrive: string; topic?: string; data: unknown }
+  | { settle: number; error?: string }
+
+/**
+ * Something a node did with a connection during a frame. Listeners and publishes are numbered from
+ * 0 in each case, in the order they were made.
+ */
+export type NetCall =
+  | ['dial', string]
+  | ['subscribe', string, unknown, unknown]
+  | ['unsubscribe', string, unknown]
+  | ['listen', string, number]
+  | ['unlisten', string, number]
+  | ['publish', string, unknown, unknown, unknown, number]
+
+/** A frame's traffic, values tagged: what happened before it, and what the node did. */
+export interface NetRecord {
+  before?: NetEvent[]
+  calls?: NetCall[]
 }
 
 /** What `errorEvents.ts` holds: the run start, the recent events and the current errors. */

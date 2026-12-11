@@ -15,5 +15,5 @@ path = "src/main.rs"
 latch-core.workspace = true
 latch-value.workspace = true
 latch-defs.workspace = true
-latch-nodes-pure = { path = "../latch-nodes-pure" }
+latch-nodes = { path = "../latch-nodes" }
 serde_json.workspace = true

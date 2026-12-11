@@ -1,0 +1,12 @@
+[package]
+name = "latch-net"
+description = "Native executors for LATCH's network nodes (MQTT first), on a host's connections"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+latch-core.workspace = true

@@ -6,8 +6,8 @@ so far (N2): all of math, logic and string, 33 of data's 42, code's counter, tem
 value-delay, the inputs that read only their own controls (constant, slider, knob, textbox,
 trigger, xy-pad, keyboard), timing's clocks and sequencers (start, interval, delay, timer,
 metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), the
-five subflow nodes, monitor and oscilloscope (what they give their views), and send and receive
-(the message bus). Three gallery
+five subflow nodes, monitor and oscilloscope (what they give their views), send and receive
+(the message bus), and the first network node, MQTT (N3). Three gallery
 snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match the browser over
 600 frames. Nothing in the app uses it yet.
 
@@ -36,6 +36,15 @@ snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match
 3. **CI does both.** The Unit Tests job records, and the Native Replay job replays. Changing a
    ported node's TypeScript behaviour fails the replay until the Rust side matches.
 
+A network node is recorded against a scripted network. Its `node.vectors.ts` tells stories
+(`net`): each frame says what happened before it (a connection's state, messages arriving,
+publishes settling), and `tests/unit/vectors/net.test.ts` plays them on a fake connections store
+(`tests/helpers/fakeNet.ts`) that logs what the node did in return (dials, subscribes, listeners,
+publishes). The replay plays the same events into a recorded host (`latch-nodes`'
+`tests/common/net.rs`) and checks the node made the same calls. Natively a node pulls from the
+host at the start of its frame (`latch_core::net`); in the browser the adapter pushes as things
+arrive, and the recording places each arrival before the frame that sees it.
+
 Only nodes listed in `ported.json` are recorded. A test asserts the list equals the Rust registry.
 The record files' shapes are typed in `tests/helpers/vectorFormat.ts`.
 
@@ -61,7 +70,7 @@ cd native && LATCH_VECTORS=$PWD/vectors cargo mutants --test-workspace=true --ti
 ```
 
 Both settings matter: cargo-mutants builds a copy of the tree, which has no (gitignored) vectors,
-and by default runs only the mutated crate's tests, while the replay lives in `latch-nodes-pure`.
+and by default runs only the mutated crate's tests, while the replay lives in `latch-nodes`.
 
 ## Run a flow
 
@@ -175,9 +184,10 @@ Known differences, all documented where they live:
 2. End the file with its registration, as a `node.ts` ends in `defineNode`:
    `pub const NODES: &[Ported] = &[Ported::new::<T>("id")];`, with `.parity(..)` if it may differ
    in the last bits, `.bus(..)` if it is a message-bus end, and `.no_outputs(why)` if its
-   definition declares no outputs. Add the file to its category's `node_files!` in `mod.rs`;
-   a test fails for an executor registered nowhere. Then run
-   `LATCH_WRITE_PORTED=1 cargo test --test vectors ported_json` to list it in `ported.json`.
+   definition declares no outputs. Declare the file in its category's `mod.rs` (`pub mod`, and
+   its `NODES` in the category's list); a test fails for an executor registered nowhere. Then run
+   `LATCH_WRITE_PORTED=1 cargo test -p latch-nodes --test registry ported_json` to list it in
+   `ported.json`.
 3. If the generated grid can't reach a behaviour (options that only matter together, state over
    many frames), add `node.vectors.ts` beside its `node.ts`.
 4. Record and replay. Fix differences on the Rust side; a difference that looks like a TypeScript
@@ -190,7 +200,9 @@ Known differences, all documented where they live:
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
 | `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
-| `latch-nodes-pure` | The ported nodes and the replay tests (nodes, flows, math survey) |
+| `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus |
+| `latch-net` | The network nodes (MQTT so far), on the host's connections (`latch_core::net`) |
+| `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |
 
 `flows/` holds hand-written flows that exercise the engine's rules (wire order, coercion, blank

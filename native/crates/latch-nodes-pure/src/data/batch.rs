@@ -1,8 +1,8 @@
 //! `batch`: src/renderer/registry/data/batch/node.ts
 
 use super::sequence::{Seen, item_arrived};
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::number::{js_max, js_min, js_round};
 

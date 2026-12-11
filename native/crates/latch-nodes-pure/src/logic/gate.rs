@@ -1,7 +1,7 @@
 //! `gate`: src/renderer/engine/executors/logic.ts (gateExecutor)
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 
 #[derive(Default)]

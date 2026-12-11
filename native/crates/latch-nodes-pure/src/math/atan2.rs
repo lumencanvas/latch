@@ -1,7 +1,7 @@
 //! `atan2`: src/renderer/registry/math/atan2/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::{Parity, Ported};
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::math;
 use std::f64::consts::PI;

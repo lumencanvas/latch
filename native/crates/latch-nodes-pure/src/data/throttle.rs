@@ -3,8 +3,8 @@
 //! when the window opens (trailing edge). A pulse falling back to low passes at once.
 
 use super::value_helpers::same_value;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::number::js_max;
 

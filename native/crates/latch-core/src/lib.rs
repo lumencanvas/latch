@@ -43,8 +43,9 @@ impl NodeError {
 pub trait Node: Send {
     /// One frame (or one event): the TypeScript executor's body.
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError>;
-    /// `defineNodeState`'s dispose: runs on Stop and on delete.
-    fn dispose(&mut self) {}
+    /// `defineNodeState`'s dispose: runs on Stop and on delete. What the node holds through the
+    /// host (listeners, subscriptions) it lets go of through `net`.
+    fn dispose(&mut self, _net: &mut dyn net::Net) {}
 }
 
 /// What a runner gives every node it runs, besides the node's own inputs, controls and state:
@@ -162,6 +163,12 @@ impl<'a> Ctx<'a> {
     /// One that isn't connected is dialled, at most every two seconds ([`net::DialThrottle`]).
     pub fn connection(&mut self, protocol: Option<&str>) -> Option<&mut dyn net::Connection> {
         self.connection_from("connectionId", protocol)
+    }
+
+    /// The host's connections themselves, for what a node holds onto across frames (its
+    /// listeners and publishes). `None` outside a runner.
+    pub fn net(&mut self) -> Option<&mut dyn net::Net> {
+        self.net.as_deref_mut().map(|n| n as &mut dyn net::Net)
     }
 
     /// [`Ctx::connection`] with the id in another control (`controlId`).

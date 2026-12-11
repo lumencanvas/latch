@@ -1,7 +1,7 @@
 //! `parse-int`: src/renderer/registry/data/parse-int/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::number::{js_max, js_min, js_trim, parse_int};
 use latch_value::regexp::RegExp;

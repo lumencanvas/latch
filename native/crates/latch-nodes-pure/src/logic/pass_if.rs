@@ -1,7 +1,7 @@
 //! `pass-if`: src/renderer/engine/executors/utility.ts (passIfExecutor)
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 
 #[derive(Default)]

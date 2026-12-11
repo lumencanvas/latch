@@ -1,8 +1,8 @@
 //! `object-set`: src/renderer/registry/data/object-set/node.ts
 
 use super::path_helpers::set_by_path;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Map;
 use latch_value::Value;
 

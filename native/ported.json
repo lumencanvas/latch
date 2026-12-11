@@ -57,6 +57,7 @@
   "min",
   "modulo",
   "monitor",
+  "mqtt",
   "multiply",
   "noise",
   "not",

@@ -7,18 +7,17 @@
 
 mod common;
 
+use common::net::RecordedNet;
 use common::{Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, vectors_dir};
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
-use latch_core::net::NoNet;
 use latch_core::shared::SharedState;
 use latch_core::{Ctx, EdgeState, Env, Outputs};
-use latch_nodes_pure::{Parity, find, ported};
+use latch_nodes::{Parity, find, ported};
 use latch_value::Value;
 use latch_value::tagged::{decode, decode_map};
 use serde_json::{Value as J, json};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
 
 /// The most cases one node may skip (dirty or opaque): this many per thousand, or
 /// [`MAX_SKIPPED_ANY`] for a node with few cases.
@@ -38,82 +37,6 @@ struct Stats {
     skipped_opaque: usize,
     /// Frames recorded for a node with no native executor.
     unported_frames: usize,
-}
-
-/// A node is registered where it is written: its file's `NODES` lists its executor, its category
-/// gathers that file (`node_files!`, or by name), and the crate gathers the category. One written
-/// but never registered would never be recorded or replayed, and nothing else would notice.
-#[test]
-fn every_executor_is_registered() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let lib = fs::read_to_string(src.join("lib.rs")).unwrap();
-    let listed_in = |parent: &str, name: &str| {
-        let in_macro = parent
-            .split("node_files! {")
-            .nth(1)
-            .and_then(|rest| rest.split('}').next())
-            .is_some_and(|block| block.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| word == name));
-        in_macro || parent.contains(&format!("{name}::NODES"))
-    };
-    let mut missing = Vec::new();
-    let mut stack = vec![src.clone()];
-    while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir).unwrap().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push(path);
-                continue;
-            }
-            let text = fs::read_to_string(&path).unwrap();
-            let where_ = path.strip_prefix(&src).unwrap().display().to_string();
-            for line in text.lines() {
-                let Some(rest) = line.strip_prefix("impl Node for ") else { continue };
-                let name = rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or("");
-                if !text.contains(&format!("Ported::new::<{name}>(")) {
-                    missing.push(format!("{name}: not in {where_}'s NODES"));
-                }
-            }
-            let declares = text.contains("pub const NODES") || text.contains("node_files!");
-            if !declares || dir == src {
-                continue;
-            }
-            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-            let category = dir.file_name().unwrap().to_string_lossy().into_owned();
-            if stem == "mod" {
-                if !lib.contains(&format!("{category}::NODES")) {
-                    missing.push(format!("category {category}: not in lib.rs's CATEGORIES"));
-                }
-            } else if !listed_in(&fs::read_to_string(dir.join("mod.rs")).unwrap(), &stem) {
-                missing.push(format!("{where_}: not gathered by {category}/mod.rs"));
-            }
-        }
-    }
-    assert!(missing.is_empty(), "registered nowhere: {missing:?}");
-}
-
-#[test]
-fn node_ids_are_unique() {
-    let mut seen = std::collections::HashSet::new();
-    for p in ported() {
-        assert!(seen.insert(p.id), "{} is registered twice", p.id);
-    }
-}
-
-#[test]
-fn ported_json_matches_the_registry() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ported.json");
-    let mut registered: Vec<&str> = ported().map(|p| p.id).collect();
-    registered.sort_unstable();
-    if std::env::var_os("LATCH_WRITE_PORTED").is_some() {
-        let lines: Vec<String> = registered.iter().map(|id| format!("  \"{id}\"")).collect();
-        fs::write(&path, format!("[\n{}\n]\n", lines.join(",\n"))).unwrap();
-        return;
-    }
-    let listed: Vec<String> = serde_json::from_str(&fs::read_to_string(&path).expect("native/ported.json")).unwrap();
-    assert_eq!(
-        listed, registered,
-        "native/ported.json (what TypeScript records) must list exactly the registry, sorted: LATCH_WRITE_PORTED=1 writes it"
-    );
 }
 
 fn num(j: &J) -> f64 {
@@ -220,6 +143,8 @@ fn replay() {
                 // A case starts after `resetNodeState()`, which disposes every lifecycle (the message
                 // bus too); its frames call the executor directly, so no frame hooks run.
                 let mut shared = SharedState::new();
+                // And a fresh network: net.test.ts resets its fake for each story.
+                let mut net = RecordedNet::default();
                 for (fi, frame) in case["frames"].as_array().unwrap().iter().enumerate() {
                     st.frames += 1;
                     let inputs = decode_map(&frame["inputs"]).unwrap();
@@ -228,6 +153,7 @@ fn replay() {
                     let mut clock = RecordedClock::new(frame);
                     let errors = recorded_errors(&frame["errors"]);
                     let node_id = case["nodeId"].as_str().unwrap_or("");
+                    net.apply(frame);
                     let env = Env {
                         delta_time: num(&frame["dt"]),
                         total_time: num(&frame["t"]),
@@ -236,7 +162,7 @@ fn replay() {
                         clock: &mut clock,
                         errors: &errors,
                         shared: &mut shared,
-                        net: &mut NoNet,
+                        net: &mut net,
                     };
                     let mut ctx = Ctx::running(node_id, &inputs, &controls, None, &mut edges, env);
                     let got = node.run(&mut ctx);
@@ -256,7 +182,7 @@ fn replay() {
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
                         (None, Ok(out)) => compare_outputs(&frame["out"], out, p.parity),
                     };
-                    let outcome = match draws.mismatch().or_else(|| clock.mismatch()) {
+                    let outcome = match draws.mismatch().or_else(|| clock.mismatch()).or_else(|| net.mismatch(frame)) {
                         Some(m) => Err(m),
                         None => outcome,
                     };
@@ -344,18 +270,5 @@ fn replay() {
             failures.len(),
             shown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
         );
-    }
-}
-
-#[test]
-fn every_ported_node_has_a_definition() {
-    for p in ported() {
-        let def = latch_defs::get(p.id).unwrap_or_else(|| panic!("{} is not in native/defs/nodes.json", p.id));
-        // A node may declare no outputs only if its entry says where its values go instead; and
-        // one that says so must not declare any.
-        match p.no_outputs {
-            None => assert!(!def.outputs.is_empty(), "{} has no outputs (Ported::no_outputs, if meant)", p.id),
-            Some(why) => assert!(def.outputs.is_empty(), "{} has outputs, yet {why}", p.id),
-        }
     }
 }

@@ -1,8 +1,8 @@
 //! `spring`: src/renderer/engine/executors/spring.ts.
 
 use latch_core::is_high;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::number::{js_max, js_min};
 

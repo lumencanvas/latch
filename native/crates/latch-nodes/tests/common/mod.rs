@@ -1,6 +1,8 @@
 //! Shared by the replay tests (each test crate uses part of it).
 #![allow(dead_code)]
 
+pub mod net;
+
 use latch_value::Value;
 use std::path::PathBuf;
 

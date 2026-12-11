@@ -1,8 +1,8 @@
 //! `timeline`: src/renderer/registry/timing/timeline/node.ts
 
 use crate::curve;
-use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
 use latch_value::number::{js_max, js_min};
 

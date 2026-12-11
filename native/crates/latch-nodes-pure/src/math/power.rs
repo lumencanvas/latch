@@ -1,7 +1,7 @@
 //! `power`: src/renderer/registry/math/power/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::{Parity, Ported};
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::math;
 use latch_value::number::js_pow;

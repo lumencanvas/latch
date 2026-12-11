@@ -280,9 +280,10 @@ device, then runs three.c's own bench scenes (`bench/scenes.c`) headless and rea
 | `latch-value` | `Value` (JS-shaped: undefined, null, bool, f64, string, array, ordered object, plus typed handles for textures, audio, buffers, devices), the JS coercions, `Number#toString`, `JSON.stringify`, `parseFloat`, `isHigh` | `ryu-js`, `indexmap` |
 | `latch-defs` | Node definitions **as data**: generated JSON from the TypeScript definitions (§3.3); port types, coercion matrix, defaults, `version`/`migrate` table | `serde` |
 | `latch-core` | Graph from the v2 document, expand subflows, topological order, frame clock and event clock, `Ctx`, `NodeState`, triggers and edges, overrides, errors, metrics sink, the control tree `/latch/<flow>/<node>/<control>` | `latch-value`, `latch-defs` |
-| `latch-host` | The `EngineHost` / services traits from R1 and R4: storage, clock, logger, connections, devices, GPU, audio | — |
+| host traits | The `EngineHost` / services traits from R1 and R4: storage, clock, logger, connections, devices, GPU, audio. In `latch-core`, each as it arrives (clock and random with N1, `net` for connections with N3), not a `latch-host` crate: every node crate already depends on core | — |
 | `latch-nodes-pure` | The ~150 pure nodes (math, logic, string, data, timing, subflows) | core |
 | `latch-net` | HTTP in/out, WebSocket, MQTT, OSC/UDP, CLASP (the CLASP router is Rust; check whether its crates include a client) | `reqwest`/`hyper`, `rumqttc`, `rosc`, CLASP crate |
+| `latch-nodes` | Every native node, gathered from the node crates for a host; its tests are the replay and the registry checks | the node crates |
 | `latch-devices` | serial, MIDI, BLE, HID, camera | `serialport`, `midir`, `btleplug`, `hidapi`, `nokhwa` |
 | `latch-gfx` | three.c through `bindgen` (`three-sys` and a safe wrapper), the raw shader pass (wgpu, or GL; GLSL through `naga`), the 2D canvas (tiny-skia first), texture handles shared by all three | three.c, wgpu/naga, tiny-skia |
 | `latch-audio` | bellows through FFI to `bellows-embedded` (C++17), output through `cpal`; audio-rate graph separate from the frame graph | bellows C++, cpal |
@@ -409,32 +410,32 @@ estimates, not a schedule.
 | Phase | Built | Left |
 |---|---|---|
 | N0 ✅ | The recorder (`tests/helpers/vectorRecorder.ts`; record shapes in `vectorFormat.ts`), the generated grid with each node's own scenarios (`node.vectors.ts`), V8 tables for the value layer, flows recorded through the real engine, CI (Unit Tests records, Native Replay replays on Rust 1.95.0) | — |
-| N1 🟡 | Loading v2 documents and multi-flow files; subflow expansion line for line; the run order, input reading and coercion, controls and blank numbers; error badges and events; overrides; live edits (state carried by id, dormant state across a type change, stale outputs); shared state with the lifecycle hooks (begin/end frame, start, gc, Stop); the `latch` CLI (`check`, `run`) | The event clock (his call); deferred async results (`engine/inbox.ts`), with N3; migrations, with the first ported node past data version 1; special outputs (`_controlUpdates` and the like), with shader and the others that emit them; button presses and control writes between frames |
+| N1 🟡 | Loading v2 documents and multi-flow files; subflow expansion line for line; the run order, input reading and coercion, controls and blank numbers; error badges and events; overrides; live edits (state carried by id, dormant state across a type change, stale outputs); shared state with the lifecycle hooks (begin/end frame, start, gc, Stop); the `latch` CLI (`check`, `run`) | The event clock (his call); migrations, with the first ported node past data version 1; special outputs (`_controlUpdates` and the like), with shader and the others that emit them; button presses and control writes between frames |
+| N3 🟡 | `latch_core::inbox` (`engine/inbox.ts`); `latch_core::net`, the host's connections, which a node pulls from at the start of its frame (messages its listeners kept, publishes that settled), with the shared dial throttle; `latch-net` with `mqtt`. Network stories (`net` in `node.vectors.ts`) run on a scripted fake (`tests/helpers/fakeNet.ts`) that logs both sides; the replay plays what happened before each frame and checks the node's calls | A live MQTT client for `latch run` (`rumqttc`) and a connections file (a flow doesn't carry its connections); HTTP after PR #34; WebSocket, OSC, CLASP; devices; QuickJS |
 | N2 🟡 | 132 nodes: math, logic and string (all), data (33 of 42), code's counter, template, toggle and value-delay, the control-only inputs, timing's clocks and sequencers, the five subflow nodes, monitor, oscilloscope, send and receive | data's 9: `array-sort` and `format-number` (ICU, his call), `csv`, `xml`, `yaml` and `html-select` (parsers matching `services/data/formats`), `store`, `scene-morph`, `texture-to-data` (services, textures); timing's `schedule` (time zones); browser-backed inputs; the census's mis-bucketed service nodes, which belong to N3 |
 
-**Replay** (2026-12-11): 66,561 frames over the 132 nodes, 66,552 bit-exact and 9 within
-tolerance, none differing; 20 flows. That is every recorded frame of every ported node, and every
+**Replay** (2026-12-11, evening): 67,743 frames over the 133 nodes, 67,734 bit-exact and 9
+within tolerance, none differing; 21 flows. That is every recorded frame of every ported node, and every
 recorded flow, outputs and error badges. Nodes through `sin`, `pow` and the like may differ by a few ulps
 (`Parity::Ulps`), `random`'s seeded hash by a relative 1e-9, and a flow downstream of either by
 1e-12; nothing else may differ at all. Each engine rule was checked by breaking it on purpose and
 watching a flow fail (`docs/agents/AUDIT_2026-12-10_rust-rework.md`).
 
 **The N1 exit test** grows with N2: the gallery snippets made only of ported nodes (three so far:
-lfo-scope, ramp-laps, value-threshold) match the browser over 600 frames. The next nearest need an
+lfo-scope, ramp-laps, value-threshold; and mqtt-listener, though with no broker in the test
+process it only shows the node waiting for its connection) match the browser over 600 frames. The next nearest need an
 output node with a headless meaning (`main-output`, `audio-output`) or a service node (shader,
 synth, http-request, mqtt, midi-input).
 
-**Next:** N3, starting with the shared pieces: `engine/inbox.ts` in `latch-core`, and a host
-interface for connections that the engine pulls from each frame, so a replay can feed recorded
-traffic. MQTT first. HTTP follows the TypeScript fix (PR #34, `fix-http-no-block`): the executor
-starts a request and returns, and the result is latched on a later frame; natively the node asks
-the host to start a request and polls it each frame, so a replay records the frame a response
-lands on.
+**Next:** a live host for `latch run`: an MQTT client behind `latch_core::net::Net`, connections
+read from a file beside the flow, so mqtt-listener runs against a real broker. Then HTTP, once PR
+#34 is in main and main is merged here: the node asks the host to start a request and polls it
+each frame, as MQTT polls its publishes, so a replay records the frame a response lands on.
 
 ### 5.1 What it takes to test the whole thing (measured 2026-12-11)
 
 Of the 107 flows LATCH ships (gallery and starters, `data/flow-snippets*.ts`), **3 run natively
-today**. What blocks the rest is graphics and audio, not network: `main-output` is in 49 of them,
+today** (4 with mqtt-listener, which needs a live MQTT host to do anything). What blocks the rest is graphics and audio, not network: `main-output` is in 49 of them,
 `render-3d`/`scene-3d`/`camera-3d` in 24, `audio-output` in 22, `webcam` in 19. N3 as planned
 unblocks about 3 (mqtt-listener, github-stars, llm-poem). In the order above, the native `latch
 run` can't play most of LATCH's own flows until N4 and N6, four to six months out.
@@ -509,10 +510,15 @@ Carried from the reviews (`docs/agents/AUDIT_2026-12-10_rust-rework.md`, now fro
 - **TypeScript findings, for him:** a Receive sees a change a frame late, always, so its change
   flag never fires. (An HTTP Request stopping the flow while it waits is fixed on
   `fix-http-no-block`, PR #34.)
-- **Not done on purpose:** a separate `latch-parity` crate (with one node crate, each node's
-  parity rule sits on its own `NODES` entry, and `Ported` is in `latch_core::registry` for any
-  crate; split when a second crate needs shared harness code); reading
-  documents once through `latch_value::json` instead of `serde_json` then a fallback.
+- **Not done on purpose:** reading documents once through `latch_value::json` instead of
+  `serde_json` then a fallback.
+- **Category modules are plain `pub mod` lines plus a `NODES` list**, not a macro: cargo-mutants
+  finds files by walking `mod` declarations and can't see into a macro, so a macro that declared
+  them (`node_files!`, 2026-12-11 morning to evening) hid every node file from mutation testing.
+- **An MQTT node subscribed before its connection was removed and added again under the same id**
+  (undo, a re-import) hears nothing until its topic or connection changes: the TypeScript keeps
+  the old listener, on the old adapter. Editing a connection keeps its adapter, so this is rare;
+  recorded as it is.
 
 ### Spikes left (each S, outside the app)
 

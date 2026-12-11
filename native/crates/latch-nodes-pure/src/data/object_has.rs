@@ -1,8 +1,8 @@
 //! `object-has`: src/renderer/registry/data/object-has/node.ts
 
 use super::path_helpers::get_by_path;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 
 #[derive(Default)]

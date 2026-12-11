@@ -1,8 +1,8 @@
 //! `sample-hold`: src/renderer/registry/logic/sample-hold/node.ts (executor in
 //! src/renderer/engine/executors/utility.ts `sampleHoldExecutor`)
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 
 #[derive(Default)]

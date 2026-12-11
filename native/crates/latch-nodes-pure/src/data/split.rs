@@ -1,8 +1,8 @@
 //! `split`: src/renderer/registry/data/split/node.ts
 
 use super::sequence::same_list;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 
 const TRIGGER: f64 = 1.0;

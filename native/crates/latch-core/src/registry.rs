@@ -2,12 +2,14 @@
 //!
 //! A node declares itself where it is written, as a `node.ts` ends in `defineNode(...)`: its file
 //! ends in a `NODES` list of [`Ported`] entries (its id, its executor, how its outputs compare with
-//! the browser's). Each category declares its node files with [`node_files!`](crate::node_files), which gathers their
-//! entries, so a node file can't be compiled without being registered.
+//! the browser's). Each category's `mod.rs` declares its files as plain modules (so tools that walk
+//! the module tree, such as cargo-mutants, find them) and lists their entries as its own `NODES`;
+//! the compiler rejects an entry without its module, and `latch-nodes`' registry test a module
+//! without its entry.
 //!
-//! Each crate of nodes adds its own to a [`Registry`] (`latch_nodes_pure::register`, and later the
-//! net, device and GPU crates), so a host links the crates it wants and builds one registry from
-//! them. A maker is a closure, so a crate whose nodes need a host service (a socket, a serial port,
+//! Each crate of nodes adds its own to a [`Registry`] (`latch_nodes_pure::register`,
+//! `latch_net::register`, later the device and GPU crates); `latch-nodes` gathers them all for a
+//! host. A maker is a closure, so a crate whose nodes need a host service (a socket, a serial port,
 //! a GPU device) can hand it to each node it makes.
 
 use crate::Node;
@@ -96,21 +98,6 @@ impl Ported {
         self.no_outputs = Some(why);
         self
     }
-}
-
-/// Declares a category's node files, each a module ending in a `NODES` list, and gathers their
-/// entries as the category's own `NODES`:
-///
-/// ```ignore
-/// latch_core::node_files! { abs, add, atan2 }
-/// ```
-#[macro_export]
-macro_rules! node_files {
-    ($($file:ident),* $(,)?) => {
-        $(pub mod $file;)*
-        /// This category's nodes, file by file.
-        pub const NODES: &[&[$crate::registry::Ported]] = &[$($file::NODES),*];
-    };
 }
 
 type Maker = Box<dyn Fn() -> Box<dyn Node> + Send + Sync>;

@@ -1,0 +1,63 @@
+/**
+ * Network stories (N3 of docs/agents/plans/RUST_REWORK_PLAN_2026-12.md): each recorded node's
+ * `net` sequences from its `node.vectors.ts`, run on a scripted network (tests/helpers/fakeNet.ts)
+ * that stands in for the connections store. The recorder keeps each frame's traffic, so the
+ * native replay can play what arrived and check what the node sent. Only runs with
+ * LATCH_VECTORS=<dir>.
+ *
+ * `Date.now()` reads 10 s apart from one case to the next: engine/connection.ts remembers its last
+ * dial per connection for the life of the module, and a case must not inherit a dial from the one
+ * before (a native replay starts each case with none).
+ */
+import { describe, it, vi } from 'vitest'
+import type { NodeSpec } from '@/engine/defineNode'
+import { runNode, resetNodeState } from '../../helpers/testNode'
+import { installFakeNet } from '../../helpers/fakeNet'
+import type { NodeVectors } from '../../helpers/vectorScenarios'
+
+const net = vi.hoisted(() => ({ store: undefined as unknown }))
+vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
+
+const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
+
+const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
+  Object.entries(import.meta.glob<{ default: NodeVectors }>('/src/renderer/registry/**/node.vectors.ts', { eager: true })).map(
+    ([file, m]) => [file.split('/').at(-2) ?? '', m.default],
+  ),
+)
+const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/node.ts')
+
+describe.skipIf(!recorder)('network stories', () => {
+  const fake = installFakeNet()
+  net.store = fake.store
+  const ids = Object.keys(mods)
+    .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
+    .filter(({ id }) => VECTORS[id]?.net?.length && recorder?.wants(id))
+  let epoch = 1_800_000_000_000
+
+  it.each(ids)('$id', async ({ file, id }) => {
+    const spec = (await mods[file]()).default
+    const stories = VECTORS[id].net ?? []
+    for (let i = 0; i < stories.length; i++) {
+      resetNodeState()
+      fake.reset()
+      epoch += 10_000_000
+      try {
+        for (const [f, step] of stories[i].entries()) {
+          const t = step.t ?? 1 + f * 0.1
+          const clock = vi.spyOn(Date, 'now').mockReturnValue(epoch + t * 1000)
+          try {
+            await fake.apply(step.net ?? [])
+            await runNode(spec, { inputs: step.inputs, controls: step.controls, deltaTime: step.dt ?? 0.1, totalTime: t, frameCount: step.frame ?? f, perfNow: step.perfNow, nodeId: `net-${i}` })
+          } finally {
+            clock.mockRestore()
+          }
+        }
+      } catch {
+        // Recorded as an error frame; the native side must fail the same frame.
+      }
+    }
+    resetNodeState()
+    fake.reset()
+  })
+})

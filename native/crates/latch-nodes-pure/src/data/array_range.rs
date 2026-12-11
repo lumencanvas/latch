@@ -1,7 +1,7 @@
 //! `array-range`: src/renderer/registry/data/array-range/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::number::{js_max, js_min, number_to_string, string_to_number, to_fixed};
 

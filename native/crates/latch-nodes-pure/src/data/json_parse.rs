@@ -1,7 +1,7 @@
 //! `json-parse`: src/renderer/registry/data/json-parse/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::object::is_array_index;
 use latch_value::regexp::RegExp;
 use latch_value::{Value, json, strict_eq};

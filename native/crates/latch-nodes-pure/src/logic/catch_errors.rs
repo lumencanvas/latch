@@ -1,8 +1,8 @@
 //! `catch-errors`: src/renderer/registry/logic/catch-errors/node.ts and logic.ts
 
 use latch_core::errors::ErrorEvents;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::js_trim;
 use latch_value::regexp::RegExp;
 use latch_value::{Value, jsstr};

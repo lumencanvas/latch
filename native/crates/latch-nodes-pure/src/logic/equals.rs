@@ -1,8 +1,8 @@
 //! `equals`: src/renderer/registry/logic/equals/node.ts
 
 use crate::data::value_helpers::{parse_loose_json, same_value};
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::loose_eq;
 

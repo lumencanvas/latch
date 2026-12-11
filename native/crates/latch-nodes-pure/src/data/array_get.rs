@@ -1,8 +1,8 @@
 //! `array-get`: src/renderer/registry/data/array-get/node.ts
 
 use super::value_helpers::parse_loose_json;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 
 #[derive(Default)]

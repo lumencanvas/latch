@@ -94,7 +94,7 @@ fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
     if !unknown.is_empty() {
         println!("  unknown node types: {}", unknown.join(", "));
     }
-    let engine = match Engine::with_subflows(flow, subflows, latch_nodes_pure::registry()) {
+    let engine = match Engine::with_subflows(flow, subflows, latch_nodes::registry()) {
         Ok(e) => e,
         Err(e) => {
             println!("  can't run: {e}");
@@ -116,7 +116,7 @@ fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
 }
 
 fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
-    let mut engine = Engine::with_subflows(flow, subflows, latch_nodes_pure::registry())?;
+    let mut engine = Engine::with_subflows(flow, subflows, latch_nodes::registry())?;
     engine.set_random(Box::new(Rng::new(args.seed)));
     let missing = engine.missing_executors();
     if !missing.is_empty() && !args.allow_missing {

@@ -1,11 +1,12 @@
 //! Native executors for LATCH's pure nodes. Each module mirrors one `node.ts` under
 //! `src/renderer/registry/<category>/<id>/` line for line; the replay vectors recorded from the
-//! TypeScript tests (`tests/vectors.rs`) are what keep the two the same behaviour.
+//! TypeScript tests (`latch-nodes`' tests) are what keep the two the same behaviour.
 //!
 //! Adding a node: write `<category>/<id_with_underscores>.rs`, ending in its `NODES` entry (as a
-//! `node.ts` ends in `defineNode`), add the file to its category's `node_files!`, run
-//! `LATCH_WRITE_PORTED=1 cargo test --test vectors ported_json` to list it in `native/ported.json`
-//! (so the TypeScript side records vectors for it), then record and replay.
+//! `node.ts` ends in `defineNode`), declare it in its category's `mod.rs` (`pub mod` and an entry
+//! in `NODES`), run `LATCH_WRITE_PORTED=1 cargo test -p latch-nodes --test registry ported_json`
+//! to list it in `native/ported.json` (so the TypeScript side records vectors for it), then record
+//! and replay.
 //!
 //! A host adds these nodes to its [`latch_core::registry::Registry`] with [`register`].
 

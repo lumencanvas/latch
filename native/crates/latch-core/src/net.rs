@@ -28,33 +28,25 @@ pub enum Status {
     Error,
 }
 
-impl Status {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Status::Disconnected => "disconnected",
-            Status::Connecting => "connecting",
-            Status::Connected => "connected",
-            Status::Reconnecting => "reconnecting",
-            Status::Error => "error",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Status> {
-        Some(match s {
-            "disconnected" => Status::Disconnected,
-            "connecting" => Status::Connecting,
-            "connected" => Status::Connected,
-            "reconnecting" => Status::Reconnecting,
-            "error" => Status::Error,
-            _ => return None,
-        })
-    }
-}
-
-/// The host's connections: the connections store.
+/// The host's connections: the connections store, and what nodes hold onto through it.
+///
+/// Listeners and publishes are numbered by the host, across all its connections. A TypeScript
+/// listener or publish is a closure over the handle it was made with, so it outlives its
+/// connection: [`Net::listener_connection`] is that handle, even after the host dropped or
+/// replaced the connection.
 pub trait Net: Send {
-    /// Connection `id` (`store.getAdapter(id)`), if the host has one by that id.
+    /// Connection `id` (`store.getAdapter(id)`), if the host has one by that id now.
     fn connection(&mut self, id: &str) -> Option<&mut dyn Connection>;
+    /// The connection `listener` was made on, as it was.
+    fn listener_connection(&mut self, listener: Listener) -> Option<&mut dyn Connection>;
+    /// What `listener` kept since it was last asked, in order of arrival. A connection the host
+    /// dropped or replaced brings its listeners nothing more.
+    fn take(&mut self, listener: Listener) -> Vec<Message>;
+    /// The function `onMessage` returned: the listener keeps nothing more.
+    fn unlisten(&mut self, listener: Listener);
+    /// Whether publish `ticket` has settled. It says so once; then the host may forget the
+    /// ticket.
+    fn settled(&mut self, ticket: Ticket) -> Option<Settled>;
 }
 
 /// A host with no connections: every lookup finds none, as in a flow without any.
@@ -65,6 +57,16 @@ impl Net for NoNet {
     fn connection(&mut self, _id: &str) -> Option<&mut dyn Connection> {
         None
     }
+    fn listener_connection(&mut self, _listener: Listener) -> Option<&mut dyn Connection> {
+        None
+    }
+    fn take(&mut self, _listener: Listener) -> Vec<Message> {
+        Vec::new()
+    }
+    fn unlisten(&mut self, _listener: Listener) {}
+    fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
+        None
+    }
 }
 
 /// One connection: an adapter, as its handle shows it.
@@ -73,9 +75,7 @@ pub trait Connection {
     fn protocol(&self) -> &str;
     fn status(&self) -> Status;
     /// `adapter.canConnect?.() ?? true`: false while it is dialling or reconnecting on its own.
-    fn can_connect(&self) -> bool {
-        true
-    }
+    fn can_connect(&self) -> bool;
     /// `store.connect(id)`, which carries on in the background.
     fn dial(&mut self);
     /// Its MQTT handle, if it is an MQTT connection.
@@ -84,9 +84,9 @@ pub trait Connection {
     }
 }
 
-/// A listener a node registered (`onMessage`), and the messages it has kept.
+/// A listener a node registered (`onMessage`), numbered by the host.
 pub type Listener = u64;
-/// A publish, until it settles.
+/// A publish, numbered by the host.
 pub type Ticket = u64;
 
 /// A message as an adapter hands it to a listener: `{ topic?, data }`.
@@ -96,27 +96,23 @@ pub struct Message {
     pub data: Value,
 }
 
-/// How a publish settled: in order of settling (`seq`), sent, or refused with the error's message.
+/// How a publish settled: when, among everything the host settled (`seq`), and whether it was sent
+/// or refused with the error's message.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settled {
     pub seq: u64,
     pub result: Result<(), String>,
 }
 
-/// `MqttHandle`. QoS travels as the node read it (a select's value), for the host to read.
+/// `MqttHandle`. Topics and QoS travel as the node read them, for the host to read: the
+/// TypeScript passes them on unchecked.
 pub trait Mqtt {
-    fn subscribe(&mut self, topic: &str, qos: &Value);
-    fn unsubscribe(&mut self, topic: &str);
+    fn subscribe(&mut self, topic: &Value, qos: &Value);
+    fn unsubscribe(&mut self, topic: &Value);
     /// `onMessage(cb)`: from now on, each message that arrives is kept for the listener.
     fn listen(&mut self) -> Listener;
-    /// The function `onMessage` returned: the listener keeps nothing more.
-    fn unlisten(&mut self, listener: Listener);
-    /// What the listener kept since it was last asked, in order of arrival.
-    fn take(&mut self, listener: Listener) -> Vec<Message>;
-    /// `publish(topic, data, { qos })`; [`Mqtt::settled`] says later how it went.
-    fn publish(&mut self, topic: &str, data: &Value, qos: &Value) -> Ticket;
-    /// Whether publish `ticket` has settled (once settled, it says so every time it is asked).
-    fn settled(&mut self, ticket: Ticket) -> Option<Settled>;
+    /// `publish(topic, data, { qos })`; [`Net::settled`] says later how it went.
+    fn publish(&mut self, topic: &Value, data: &Value, qos: &Value) -> Ticket;
 }
 
 /// A dial at most this often per connection (`RECONNECT_THROTTLE_MS`).
@@ -202,6 +198,16 @@ mod tests {
     impl Net for Host {
         fn connection(&mut self, id: &str) -> Option<&mut dyn Connection> {
             (id == "broker").then_some(&mut self.0 as &mut dyn Connection)
+        }
+        fn listener_connection(&mut self, _listener: Listener) -> Option<&mut dyn Connection> {
+            None
+        }
+        fn take(&mut self, _listener: Listener) -> Vec<Message> {
+            Vec::new()
+        }
+        fn unlisten(&mut self, _listener: Listener) {}
+        fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
+            None
         }
     }
 

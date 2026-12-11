@@ -1,8 +1,8 @@
 //! `string-trim`: src/renderer/registry/string/string-trim/node.ts
 
 use super::str_helpers::to_str;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::jsstr;
 use latch_value::number::js_trim;

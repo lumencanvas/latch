@@ -1,7 +1,7 @@
 //! `match-value`: src/renderer/registry/logic/match-value/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::number::{js_trim, string_to_number, to_js_string, to_number};
 

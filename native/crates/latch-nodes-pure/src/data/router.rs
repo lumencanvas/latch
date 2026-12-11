@@ -1,7 +1,7 @@
 //! `router`: src/renderer/registry/data/router/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{js_max, js_min, number_to_string, to_number};
 
 #[derive(Default)]

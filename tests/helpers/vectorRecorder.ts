@@ -20,12 +20,14 @@
  * the replay hands the native node the same ones. Clock readings are kept the same way:
  * `Date.now()` in `dateNow`, `performance.now()` in `perfNow`. While the engine's error events
  * (`engine/errorEvents.ts`) hold anything, a frame also keeps them (`errors`), for Catch Errors.
+ * While a scripted network is installed (tests/helpers/fakeNet.ts), a frame keeps its traffic
+ * (`net`): what happened before it, and what the node did.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, expect } from 'vitest'
 import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/errorEvents'
-import type { ErrorSnapshot, NodeVectorFile, VectorCase as Case, VectorFrame as Frame } from './vectorFormat'
+import type { ErrorSnapshot, NetCall, NetEvent, NetRecord, NodeVectorFile, VectorCase as Case, VectorFrame as Frame } from './vectorFormat'
 
 export const VECTOR_FORMAT = 1
 
@@ -99,6 +101,19 @@ export interface RecordedRun {
   /** What `Date.now()` and `performance.now()` returned during the call, in order. */
   dateNow?: number[]
   perfNow?: number[]
+}
+
+/** The scripted network's traffic since the last frame, values tagged; none, without one. */
+function netRecord(): NetRecord | undefined {
+  const net = (globalThis as { __latchNet?: { take(): { before: NetEvent[]; calls: NetCall[] } } }).__latchNet
+  if (!net) return undefined
+  const { before, calls } = net.take()
+  const out: NetRecord = {}
+  if (before.length) {
+    out.before = before.map((e) => ('arrive' in e ? { ...e, data: encodeValue(e.data) } : e))
+  }
+  if (calls.length) out.calls = calls.map((c) => c.map((v) => encodeValue(v)) as NetCall)
+  return out.before || out.calls ? out : undefined
 }
 
 function errorSnapshot(): ErrorSnapshot | undefined {
@@ -212,6 +227,8 @@ export function installVectorRecorder(dir: string): void {
         if (run.perfNow?.length) frame.perfNow = run.perfNow
         const errors = errorSnapshot()
         if (errors) frame.errors = errors
+        const net = netRecord()
+        if (net) frame.net = net
         if ('error' in run) {
           frame.error = String((run.error as Error)?.message ?? run.error)
         } else if (run.outputs instanceof Map) {

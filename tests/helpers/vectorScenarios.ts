@@ -9,9 +9,14 @@
  * - `sequences`: stateful scenarios that need more than two frames, each frame's inputs and
  *   controls; 0.1 s apart unless a frame says otherwise. A key present with `undefined` is a wired
  *   input with nothing on it.
+ * - `net`: sequences on a scripted network (tests/helpers/fakeNet.ts), for the nodes that use
+ *   connections: each frame can say what happened before it (`net`: connections, messages,
+ *   publishes settling). tests/unit/vectors/net.test.ts runs them, not the grid.
  *
  * The grid checks every input and control id named here against the node's definition.
  */
+
+import type { NetEvent } from './vectorFormat'
 
 export interface Scenario {
   inputs: Record<string, unknown>
@@ -25,11 +30,14 @@ export interface Step extends Scenario {
   frame?: number
   /** What `performance.now()` reads during the frame; unset, the real clock. */
   perfNow?: number
+  /** Before the frame, on the scripted network (`net` stories only). */
+  net?: NetEvent[]
 }
 
 export interface NodeVectors {
   extra?: Scenario[]
   sequences?: Step[][]
+  net?: Step[][]
 }
 
 /** A node's scenarios (typed; returns them as given). */

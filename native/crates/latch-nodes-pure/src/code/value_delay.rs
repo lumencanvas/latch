@@ -1,7 +1,7 @@
 //! `value-delay`: `valueDelayExecutor` in src/renderer/engine/executors/code.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use std::collections::VecDeque;
 

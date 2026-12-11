@@ -2,8 +2,8 @@
 //! changing for the Delay; until then the last settled value holds and Pending is 1.
 
 use super::value_helpers::same_value;
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::number::js_max;
 

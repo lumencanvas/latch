@@ -1,7 +1,7 @@
 //! `map-range`: src/renderer/registry/math/map-range/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::to_number;
 use latch_value::{Value, js_add, strict_eq};
 

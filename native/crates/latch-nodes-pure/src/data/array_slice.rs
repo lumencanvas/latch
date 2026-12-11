@@ -1,7 +1,7 @@
 //! `array-slice`: src/renderer/registry/data/array-slice/node.ts
 
-use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_core::registry::Ported;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
 use latch_value::jsstr::relative_index;
 
