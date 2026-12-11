@@ -53,29 +53,43 @@ line. The weak spot was the harness, where three rules could let a real differen
 - **Setup:** `native/README.md` says how. Point `LATCH_VECTORS` at the vectors and pass
   `--test-workspace=true`; otherwise every mutant "survives".
 - **First valid run** over `engine.rs`/`expand.rs`: 133 caught, 0 missed, 55 timed out at 20 s.
-- **Rerun with a 150 s limit:** 16 missed. A run over the live engine found more. Each now
-  fails a unit test (`326754f8`, `cbcd7c22`), except four that are equivalent:
+- **Rerun with a 150 s limit:** 16 missed.
+- **Run over the live engine** (`engine.rs`, `expand.rs`, `errors.rs`): 225 mutants, 192 caught,
+  20 missed, 12 unviable, 1 timed out.
+- Every survivor of both now fails a unit test (`326754f8`, `e76ed7f4`, `cbcd7c22`), except six
+  that no test can tell from the correct code:
   - the 0.25 s delta clamp at exactly 0.25;
   - instance outputs carried across an edit, which the next fold rewrites;
-  - `expand`'s two flat-graph shortcuts.
+  - `expand`'s two flat-graph shortcuts;
+  - the ids of expanded wires, which nothing reads.
 
 **Also done:**
 - **Registry** (`aa8c36da`): crates add node types to `latch_core::registry::Registry`, with
   closures that can carry host services. `LATCH_WRITE_PORTED=1` writes `ported.json`.
 - **Load errors** (`e76ed7f4`): typed as `flow::LoadError`.
 - **Ports** (`0242a21f`): a wire's port definition is found once.
+- **Layout** (`ebbdde30`): one Rust file per TypeScript source file, now the README's rule. The
+  shared executor files (`input.ts`, `debug.ts`, `signal.ts`) keep one Rust file each; the
+  subflow nodes and `spring` were the only exceptions and are split.
+- **Registry check** (`e70075ff`): a test fails for any `impl Node` missing from `REGISTRY`. This
+  does what generating the table would, with no build script. Ulp allowances stay in the
+  registry, as the planner (N5) needs to know which nodes aren't bit-exact.
 - **CI:** the skip cap failed on `cf302036` (subflow: 1 dirty case of 8). Up to two skips are now
   allowed outright (`c4e05fef`).
   - Lesson: re-record the whole suite before pushing harness changes; the grid alone
     missed it.
 
+**State at `e70075ff`** (CI green): 130 nodes. The grid replays 66,161 frames: 66,152 exact,
+9 within ulps, 0 differ. The 13 flows replay 54,676 node outputs: 54,638 exact, 38 within
+tolerance (downstream of an `lfo`, `random` or other node with an allowance), 0 differ; every error badge matches.
+
 **Open** (ranked in the audit):
 - the rest of a live engine: presses, frame hooks and `connectedOutputs`, which come with
   their nodes;
 - per-frame map allocation, the main cost now (~3.3 µs per node per frame);
-- a registry table generated from the files, and tolerances moved to the tests;
-- one file per node;
-- per-node vector stories;
+- per-node vector stories beside each `node.ts` (`grid.test.ts`'s hand tables are 534 lines);
+- the default clock panics on `wasm32-unknown-unknown` (N7): the host must supply one, and
+  this Mac has no wasm target to test it;
 - slimming the docs: the plan's status log, and HANDOFF before 2026-12, which would move to
   `archive/` if he agrees.
 
