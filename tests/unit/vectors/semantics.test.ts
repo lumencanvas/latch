@@ -125,9 +125,28 @@ const RE_FLAGS = ['', 'g', 'i', 'gi', 'u', 'gu', 'y', 'gy', 'm', 's', 'gimsuy', 
 const RE_INPUTS = ['', 'aaa', 'abc', 'foo bar foo', '2026-12-10 and 1999-01-02', 'Straße KELVIN K k', 'a\nb\r\nc', '😀x😀', 'ünï 😀', 'BbAa', 'helloWorld HTTPServer']
 const RE_REPLACEMENTS = ['$1-$2', '[$&]', '$`|$\'', '$$', '$<y>/$<m>', '$10', '$0$01', '$<nope>', 'x', '$<y', '$']
 
+/** JSON.parse failures: V8's message for each (which failure, position, line and column, context). */
+const BAD_JSON = ['', ' ', 'x', 'abc', 'undefined', 'NaN', 'Infinity', '[object Object]', '{', '[', '{"a"', '{"a":', '{"a":1', '{"a":1,', '{"a" 1}', '{a:1}', "{'a':1}", '[1,]', '[1 2]', '[1,2', '{"a":1,}', '{"a":1 "b":2}', '1 2', '"abc', '"a\\x"', '"\\u12G4"', '"\\u12"', '"\\u', '"a\nb"', '"\t"', '-', '-a', '-0', '1.', '1.e3', '1e', '1e+', '1e5x', '01', '-01', '.5', '+1', 'tru', 'nul', 'fals', 'trux', 'tr5', 'tr"', 'tr ue', 'true false', '{"a":[1,2,{"b":tru}]}', '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,x]', '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,x,22,23,24,25,26,27,28,29]', '{"long":"' + 'y'.repeat(40) + '", bad}', 'x'.repeat(30), '\u00e9', '😀', '[😀]', '"\\😀"', '"\\é"', '[1,\n2,\n x]', '{"a":1}\r\n}', '{"a":1}\r}', '{"a":1}\n\r\n\r }', '"\\', '{"a":1}}', '  {"a": [1, 2, 3]  ]', '{"a":{"b":{"c":[1,{"d":2,}]}}}', '\t\n x', '[,1]', '[1,,2]', '{,}', '{"a":1,"b"}', '{"a":1,"a":}', '"' + 'é'.repeat(25) + '\u0001"', '["😀😀😀😀😀😀😀😀😀😀😀😀", x]', '1'.repeat(25) + 'x', '{"x":' + '1'.repeat(30)]
+
 /** parseInt across radices, long digit strings included (where V8's rounding differs by radix). */
 const INT_TEXTS = ['', '0', '-0', '+15', '  42abc', '0x1f', '0X1F', '-0x10', '0x', '1e3', '12.5', 'abc', 'Infinity', '\u2212' + '5', '\u00a0 12', '\u20281', '\u0661\u0662', '9007199254740993', '9007199254740995', '1'.repeat(60), '7'.repeat(30), 'z'.repeat(20), 'Zz9'.repeat(9), '10'.repeat(40), '1'.repeat(54), '1'.repeat(53) + '1', '1' + '0'.repeat(52) + '11', '1' + '0'.repeat(53) + '1', '1' + '0'.repeat(52) + '10', '1' + '0'.repeat(52) + '1' + '0'.repeat(30), '1' + '0'.repeat(53) + '1' + '0'.repeat(9) + '1', 'f'.repeat(14), 'f'.repeat(300), '9'.repeat(400), '0'.repeat(30) + '17', '22222222222222222222222222222222222222', '-zzzzzzzzzzzzzz']
 const INT_RADICES = [undefined, 0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 16, 17, 32, 33, 35, 36, 37, -16, 16.9, NaN, 4294967312]
+
+describe.skipIf(!dir)('JSON.parse errors', () => {
+  it('writes the table', () => {
+    const rows = BAD_JSON.map((text) => {
+      try {
+        JSON.parse(text)
+        return { text: wellFormed(text), message: null }
+      } catch (e) {
+        return { text: wellFormed(text), message: wellFormed((e as Error).message) }
+      }
+    })
+    const out = path.join(dir!, '_semantics')
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(path.join(out, 'json-errors.json'), JSON.stringify({ format: VECTOR_FORMAT, rows }))
+  })
+})
 
 describe.skipIf(!dir)('parseInt', () => {
   it('writes the table', () => {

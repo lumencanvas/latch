@@ -205,3 +205,26 @@ fn parse_int_table() {
     println!("parseInt: {} texts x {} radices, {} differ", rows.len(), radices.len(), failures.len());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// `JSON.parse` failures against V8 (`_semantics/json-errors.json`): the same message for each.
+#[test]
+fn json_parse_errors() {
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/json-errors.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        assert!(std::env::var_os("LATCH_VECTORS_REQUIRED").is_none(), "{} missing", path.display());
+        return;
+    };
+    let doc: J = serde_json::from_str(&text).unwrap();
+    let rows = doc["rows"].as_array().unwrap();
+    let mut failures = Vec::new();
+    for row in rows {
+        let text = row["text"].as_str().unwrap();
+        let got = latch_value::json::parse(text).err();
+        if got.as_deref() != row["message"].as_str() {
+            failures.push(format!("JSON.parse({text:?}):\n  V8:   {}\n  here: {got:?}", row["message"]));
+        }
+    }
+    println!("JSON.parse errors: {} texts, {} differ", rows.len(), failures.len());
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
