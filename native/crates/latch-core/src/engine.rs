@@ -7,6 +7,7 @@
 use crate::errors::ErrorEvents;
 use crate::flow::{Flow, LoadError};
 use crate::registry::Executors;
+use crate::shared::SharedState;
 use crate::{Clock, Ctx, EdgeState, Node, Outputs, RandomSource, Rng, SystemClock};
 use latch_defs::NodeDef;
 use latch_value::number::{js_trim, number_to_string};
@@ -68,6 +69,8 @@ pub struct Engine {
     clock: Box<dyn Clock>,
     /// `errorEvents.ts`.
     events: ErrorEvents,
+    /// What nodes share (the message bus), with `defineLifecycle`'s hooks.
+    shared: SharedState,
     /// Each visible subflow instance, folded at the end of every frame (`foldSubflowInstances`).
     instances: Vec<Instance>,
     /// Each visible Replicator that made copies (it runs as itself) and the nodes in its copies.
@@ -251,6 +254,7 @@ impl Engine {
             random: Box::new(Rng::new(0)),
             clock: Box::new(SystemClock::default()),
             events: ErrorEvents::new(),
+            shared: SharedState::new(),
             instances,
             replicators,
             stale: HashMap::new(),
@@ -295,6 +299,7 @@ impl Engine {
         self.outputs.iter_mut().for_each(|o| *o = None);
         self.instances.iter_mut().for_each(|s| s.outputs = None);
         self.stale.clear();
+        self.shared.on_start();
     }
 
     /// `updateGraph`: the flow was edited while it runs (a node or wire added or removed, a control
@@ -303,7 +308,8 @@ impl Engine {
     /// - a node's state, while its type is the same (a `defineNodeState` store is per type);
     /// - its overrides, trigger edges and error badge (a node now on a loop gets the loop's);
     /// - its outputs, which `nodeOutputs` keeps even for removed ids (see `stale`);
-    /// - the error events' current errors (`gc`, no event), the clocks and the frame count.
+    /// - the error events' current errors (`gc`, no event), the clocks and the frame count;
+    /// - the shared state, whose `gc` runs when an id went (as `defineLifecycle`'s does).
     ///
     /// On an error (a node saved at an older version) nothing changes.
     pub fn update_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), LoadError> {
@@ -353,11 +359,17 @@ impl Engine {
             }
         }
         next.stale = stale;
-        // The error events carry on: removed nodes' current errors go, then nodes on a loop report.
+        // The error events and shared state carry on. Removed nodes' current errors go; the shared
+        // state's gc runs only when an id went, as `updateGraph` runs the lifecycles'. Both keep
+        // the ids that run and the visible instances. Then nodes on a loop report.
         next.events = std::mem::take(&mut self.events);
+        next.shared = std::mem::take(&mut self.shared);
         let valid: std::collections::HashSet<&str> =
             next.slots.iter().map(|s| s.id.as_str()).chain(next.instances.iter().map(|s| s.id.as_str())).collect();
         next.events.gc(|id| valid.contains(id));
+        if self.index.keys().any(|id| !valid.contains(id.as_str())) {
+            next.shared.gc(&|id| valid.contains(id));
+        }
         drop(valid);
         for i in 0..next.slots.len() {
             if !next.runs[i] {
@@ -389,6 +401,7 @@ impl Engine {
         self.stale.clear();
         self.frame_count = 0.0;
         self.events.dispose_all();
+        self.shared.dispose_all();
     }
 
     /// One frame at clock reading `now_ms` (`executeFrame`): delta from the last frame, clamped;
@@ -400,9 +413,11 @@ impl Engine {
         self.frame_count += 1.0;
         self.clock.frame(now_ms);
         let total = (now_ms - self.start_ms) / 1000.0;
+        self.shared.begin_frame();
         for k in 0..self.order.len() {
             self.run_node(self.order[k], delta, total);
         }
+        self.shared.end_frame();
         self.fold_subflow_instances();
     }
 
@@ -466,7 +481,8 @@ impl Engine {
             .with_random(self.random.as_mut())
             .with_clock(self.clock.as_mut())
             .with_node_id(id)
-            .with_errors(&self.events);
+            .with_errors(&self.events)
+            .with_shared(&mut self.shared);
         ctx.overrides = overrides.as_ref();
         ctx.delta_time = delta;
         ctx.total_time = total;
@@ -784,6 +800,63 @@ mod tests {
         assert_eq!(current(&e), [("k".to_owned(), ON_A_LOOP.to_owned())], "its badge stays until it runs");
         e.frame(32.0);
         assert_eq!(current(&e), []);
+    }
+
+    #[test]
+    fn shared_state_gets_each_lifecycle_hook_where_the_engine_runs_them() {
+        use crate::shared::Shared;
+        use serde_json::json;
+        #[derive(Default)]
+        struct Log(Vec<String>);
+        impl Shared for Log {
+            fn begin_frame(&mut self) {
+                self.0.push("begin".into());
+            }
+            fn end_frame(&mut self) {
+                self.0.push("end".into());
+            }
+            fn on_start(&mut self) {
+                self.0.push("start".into());
+            }
+            fn gc(&mut self, valid: &dyn Fn(&str) -> bool) {
+                self.0.retain(|s| s.strip_prefix("run:").is_none_or(valid));
+                self.0.push("gc".into());
+            }
+            fn dispose_all(&mut self) {
+                self.0 = vec!["disposed".into()];
+            }
+        }
+        struct Logs;
+        impl Node for Logs {
+            fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, crate::NodeError> {
+                let id = ctx.node_id;
+                ctx.shared::<Log>().0.push(format!("run:{id}"));
+                Ok(Outputs::new())
+            }
+        }
+        let make = |_: &str| Some(Box::new(Logs) as Box<dyn Node>);
+        let flow = |ids: &[&str]| {
+            let nodes: Vec<_> = ids.iter().map(|id| json!({"id": id, "type": "constant", "controls": {}})).collect();
+            Flow::from_doc(&json!({"format": "latch-flow", "formatVersion": 2,
+                "flow": {"id": "f", "name": "f", "nodes": nodes, "edges": []}}))
+            .unwrap()
+        };
+        let mut e = Engine::new(&flow(&["a", "b"]), make).unwrap();
+        e.start(0.0);
+        e.frame(16.0);
+        assert_eq!(e.shared.get::<Log>().0, ["run:a", "run:b", "end"], "made by a; the hooks before missed it");
+        e.shared.get::<Log>().0.clear();
+        e.start(0.0);
+        e.frame(16.0);
+        assert_eq!(e.shared.get::<Log>().0, ["start", "begin", "run:a", "run:b", "end"]);
+        // An edit that removes nothing runs no gc; the state carries on.
+        e.update_graph(&flow(&["a", "b", "c"]), &[]).unwrap();
+        assert_eq!(e.shared.get::<Log>().0.len(), 5);
+        // One that removes b does, over the ids left.
+        e.update_graph(&flow(&["a", "c"]), &[]).unwrap();
+        assert_eq!(e.shared.get::<Log>().0, ["start", "begin", "run:a", "end", "gc"]);
+        e.stop();
+        assert_eq!(e.shared.get::<Log>().0, ["disposed"]);
     }
 
     #[test]

@@ -11,6 +11,7 @@ pub mod errors;
 pub mod expand;
 pub mod flow;
 pub mod registry;
+pub mod shared;
 
 use latch_value::number::{number_to_string, parse_float};
 use latch_value::{Map, UNDEFINED, Value, is_high};
@@ -129,6 +130,9 @@ pub struct Ctx<'a> {
     /// The running node's id (`ctx.nodeId`).
     pub node_id: &'a str,
     errors: Option<&'a errors::ErrorEvents>,
+    /// The engine's shared state, else this context's own (a node run alone shares with no one).
+    shared: Option<&'a mut shared::SharedState>,
+    own_shared: shared::SharedState,
 }
 
 static NO_ERRORS: errors::ErrorEvents = errors::ErrorEvents::new();
@@ -147,6 +151,8 @@ impl<'a> Ctx<'a> {
             clock: None,
             node_id: "",
             errors: None,
+            shared: None,
+            own_shared: shared::SharedState::new(),
         }
     }
 
@@ -165,6 +171,20 @@ impl<'a> Ctx<'a> {
     /// `errorEvents.ts` as this node sees it: none, unless the runner gave them.
     pub fn errors(&self) -> &errors::ErrorEvents {
         self.errors.unwrap_or(&NO_ERRORS)
+    }
+
+    /// The state nodes share (the engine's, or a replay case's).
+    pub fn with_shared(mut self, shared: &'a mut shared::SharedState) -> Self {
+        self.shared = Some(shared);
+        self
+    }
+
+    /// The shared `T` (a module-level singleton in TypeScript), made on first use.
+    pub fn shared<T: shared::Shared + Default>(&mut self) -> &mut T {
+        match self.shared.as_deref_mut() {
+            Some(s) => s.get::<T>(),
+            None => self.own_shared.get::<T>(),
+        }
     }
 
     /// Give the executor a source for `random()`.

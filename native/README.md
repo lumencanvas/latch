@@ -110,6 +110,20 @@ the node's label: the layout's, else the definition's name. `Engine::error_event
 and so does Catch Errors through `ctx.errors()`. A recorded frame keeps the browser's error state
 whenever there is any, so Catch Errors' own tests replay too.
 
+## Shared state
+
+What nodes share, a module-level singleton in TypeScript (the message bus), is a
+`latch_core::shared::Shared` value: one of each type per engine, made when a node first asks
+(`ctx.shared::<T>()`). The engine calls its hooks where `ExecutionEngine` runs `defineLifecycle`'s:
+- `on_start` on Play;
+- `begin_frame` and `end_frame` around the nodes, before subflow instances fold;
+- `gc` after an edit that removed an id;
+- `dispose_all` on Stop.
+
+A value made mid-run missed the hooks before it, so its `Default` must be what they would have
+left. A grid case gets its own, with no frame hooks, as `resetNodeState()` and direct executor
+calls give the TypeScript. `messaging/` (Send, Receive) is the first user.
+
 ## JavaScript semantics
 
 Nodes read raw values and lean on JavaScript's rules, so `latch-value` carries them, each checked

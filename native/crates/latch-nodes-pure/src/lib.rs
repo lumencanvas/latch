@@ -18,6 +18,7 @@ pub mod debug;
 pub mod inputs;
 pub mod logic;
 pub mod math;
+pub mod messaging;
 pub mod string;
 pub mod subflows;
 pub mod timing;
@@ -130,12 +131,14 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "quantize", create: make::<math::quantize::Quantize>, ulps: 0 },
     Ported { id: "ramp", create: make::<timing::ramp::Ramp>, ulps: 0 },
     Ported { id: "random", create: make::<math::random::Random>, ulps: 0 },
+    Ported { id: "receive", create: make::<messaging::ReceiveNode>, ulps: 0 },
     Ported { id: "remap", create: make::<math::remap::Remap>, ulps: 0 },
     Ported { id: "repeat", create: make::<timing::repeat::Repeat>, ulps: 0 },
     Ported { id: "replicator", create: make::<subflows::Replicator>, ulps: 0 },
     Ported { id: "router", create: make::<data::router::Router>, ulps: 0 },
     Ported { id: "sample-hold", create: make::<logic::sample_hold::SampleHold>, ulps: 0 },
     Ported { id: "select", create: make::<logic::select::Select>, ulps: 0 },
+    Ported { id: "send", create: make::<messaging::SendNode>, ulps: 0 },
     Ported { id: "slew-limiter", create: make::<math::signal::SlewLimiter>, ulps: 0 },
     Ported { id: "slider", create: make::<inputs::Slider>, ulps: 0 },
     Ported { id: "smooth", create: make::<math::smooth::Smooth>, ulps: 4 },

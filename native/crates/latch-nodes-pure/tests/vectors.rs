@@ -9,6 +9,7 @@ mod common;
 
 use common::{Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, vectors_dir};
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
+use latch_core::shared::SharedState;
 use latch_core::{Ctx, EdgeState, Outputs};
 use latch_nodes_pure::{REGISTRY, find, tolerance};
 use latch_value::Value;
@@ -183,6 +184,9 @@ fn replay() {
                 }
                 let mut node = (p.create)();
                 let mut edges = EdgeState::default();
+                // A case starts after `resetNodeState()`, which disposes every lifecycle (the message
+                // bus too); its frames call the executor directly, so no frame hooks run.
+                let mut shared = SharedState::new();
                 for (fi, frame) in case["frames"].as_array().unwrap().iter().enumerate() {
                     st.frames += 1;
                     let inputs = decode_map(&frame["inputs"]).unwrap();
@@ -195,7 +199,8 @@ fn replay() {
                         .with_random(&mut draws)
                         .with_clock(&mut clock)
                         .with_node_id(node_id)
-                        .with_errors(&errors);
+                        .with_errors(&errors)
+                        .with_shared(&mut shared);
                     ctx.delta_time = num(&frame["dt"]);
                     ctx.total_time = num(&frame["t"]);
                     ctx.frame_count = num(&frame["frame"]);
@@ -312,9 +317,9 @@ fn every_ported_node_has_a_definition() {
     for p in REGISTRY {
         let def = latch_defs::get(p.id).unwrap_or_else(|| panic!("{} is not in native/defs/nodes.json", p.id));
         // None of these declares an output: a Subflow's and a Replicator's ports come from their
-        // subflow, a Subflow Output's value leaves through the instance, and an Oscilloscope's
-        // outputs are for its own view.
-        let undeclared = ["subflow", "replicator", "subflow-output", "oscilloscope"].contains(&p.id);
+        // subflow, a Subflow Output's value leaves through the instance, an Oscilloscope's
+        // outputs are for its own view, and Send's value leaves by the message bus.
+        let undeclared = ["subflow", "replicator", "subflow-output", "oscilloscope", "send"].contains(&p.id);
         assert!(undeclared || !def.outputs.is_empty(), "{} has no outputs", p.id);
     }
 }

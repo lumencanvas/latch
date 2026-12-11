@@ -180,3 +180,37 @@ Moving the stories beside each `node.ts` is still to do.
   - Which one N6 links is his call; nothing native depends on it yet.
 - **Keep the branch as it is.** It touches no app code, and `main` hasn't moved, so a later merge
   is cheap. If `main` moves, rebase rather than merge, to keep the history readable.
+
+## Second pass (2026-12-10, late night)
+
+**Repo state:** everything is on GitHub. The local branches missing from origin
+(`hotfix-1.7.2`, `release-1.13`, `spike-g1`, `toolchain-*`, the `*-pre-rebase` ones) are leftovers
+of squash merges or rebases; their work is in `main` (vue-router 5, Vite 8, GPU Particles, Duck,
+the player, the 1.7.1 audit fixes). `native/vectors` and `native/target` are ignored.
+
+**Docs:**
+- The plan's replay figures predated the input pairs, and it still listed `===` identity as a
+  known difference. Both are corrected.
+- `CLAUDE.md` now points at `native/`. It also says that changing a ported node's TypeScript
+  fails CI's Native Replay until the Rust matches.
+
+**Found in the TypeScript while scoping N3** (behaviour on `main`; nothing changed there):
+1. **An HTTP Request stops the flow while it waits.** Frames never overlap (`frameInFlight`), and
+   `executeFrame` awaits each node, so nothing runs until the response comes or the 30 s timeout
+   ends it. The node's `loading` output is never seen as true.
+   - The engine has a non-blocking path (`deferred`, `f2cf55cd`, June). Turning it on for HTTP
+     was left for in-app validation and never done; no node opts in.
+   - This decides N3's design: should native HTTP block, as the browser does now, or should the
+     browser move to `deferred` first? His call (below).
+2. **Receive sees a change a frame late, always.** A Receive has no inputs, so Kahn's sort runs it
+   before any Send that can send (one with nothing wired never sends). Its change flag and
+   `receiveProcessed` marks never decide anything; only `receiveLastSeen` does, the next frame.
+   This is harmless, but the flag machinery is dead weight. The native port keeps it, line for
+   line; breaking it shows nothing, as expected.
+
+**Built since:** shared state with lifecycle hooks (`latch_core::shared`), and Send and Receive on
+it (132 nodes). `messaging.latch` covers them; 9 of 11 deliberate breaks fail the replay. The other
+two are the dead flag path from item 2, plus `gc` of processed marks, which end-of-frame clearing
+makes unobservable.
+
+**His calls, added:** HTTP blocking or `deferred` (item 1), before N3 ports any network node.

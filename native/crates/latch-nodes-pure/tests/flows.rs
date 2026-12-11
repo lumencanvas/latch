@@ -170,11 +170,17 @@ impl Tolerances {
 }
 
 /// Each node's tolerance: the largest of the seeds upstream of it (itself included), following
-/// wires; nodes with no seed upstream are absent (compared exactly).
+/// wires; nodes with no seed upstream are absent (compared exactly). A value also travels from
+/// every Send to every Receive by the message bus. Channels can change at run time (an override),
+/// so any Send counts as feeding any Receive: a Receive loosens only when some Send already has.
 fn downstream_tolerance(engine: &Engine, seed: impl Fn(&str) -> Option<f64>) -> HashMap<String, f64> {
     let mut next: HashMap<&str, Vec<&str>> = HashMap::new();
     for (s, t) in engine.wires() {
         next.entry(s).or_default().push(t);
+    }
+    let receivers: Vec<&str> = engine.nodes().filter(|&(_, t)| t == "receive").map(|(id, _)| id).collect();
+    for (id, _) in engine.nodes().filter(|&(_, t)| t == "send") {
+        next.entry(id).or_default().extend(&receivers);
     }
     let mut out: HashMap<String, f64> = HashMap::new();
     let mut queue: Vec<(&str, f64)> = engine.nodes().filter_map(|(id, ty)| Some((id, seed(ty)?))).collect();
