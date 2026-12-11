@@ -38,6 +38,34 @@ struct Stats {
     unported_frames: usize,
 }
 
+/// Every executor in the crate is in `REGISTRY`: one written but never registered would never be
+/// recorded or replayed, and nothing else would notice.
+#[test]
+fn every_executor_is_registered() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let lib = fs::read_to_string(src.join("lib.rs")).unwrap();
+    let mut missing = Vec::new();
+    let mut stack = vec![src];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap();
+            for line in text.lines() {
+                let Some(rest) = line.strip_prefix("impl Node for ") else { continue };
+                let name = rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or("");
+                if !lib.contains(&format!("::{name}>")) {
+                    missing.push(format!("{name} ({})", path.display()));
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "executors not in REGISTRY: {missing:?}");
+}
+
 #[test]
 fn ported_json_matches_the_registry() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ported.json");

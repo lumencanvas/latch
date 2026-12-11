@@ -132,8 +132,10 @@ Moving the stories beside each `node.ts` is still to do.
 
    *Update, same day:* `latch_core::registry::Registry` exists. Crates add their node types to it
    with closures, which can carry host services; the engine takes any `Executors`. `ported.json`
-   is written by `LATCH_WRITE_PORTED=1`. Still to do: the table generated from the files, and
-   tolerances moved to the tests.
+   is written by `LATCH_WRITE_PORTED=1`. Rather than generate the table (a build script parsing
+   source), a test fails for any `impl Node` not in it. The ulp allowances stay in the registry
+   on purpose: which native nodes aren't bit-exact with V8 is what the planner (N5) will want
+   when placing them.
 
    Before N3:
    - a registry type that crates add to;
