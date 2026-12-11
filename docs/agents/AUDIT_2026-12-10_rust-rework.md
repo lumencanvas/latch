@@ -45,7 +45,19 @@ Once the setup was valid, `cargo-mutants` (the whole workspace's tests, vectors 
 |---:|---:|---:|---:|---:|
 | 196 | 133 | **0** | 8 | 55 |
 
-The timeouts are being rerun with a longer limit (results in HANDOFF).
+With a 150 s limit, over the core after the live engine was added (`engine.rs`, `expand.rs`,
+`errors.rs`):
+
+| Mutants | Caught | Missed | Unviable | Timed out |
+|---:|---:|---:|---:|---:|
+| 225 | 192 | 20 | 12 | 1 |
+
+Every survivor now fails a unit test (`326754f8`, `e76ed7f4`, `cbcd7c22`), except six that no
+test can tell apart from the correct code:
+- the 0.25 s delta clamp at exactly 0.25;
+- instance outputs carried across an edit (the next frame's fold rewrites them);
+- `expand`'s two shortcuts for a flat graph (the same budget either way);
+- the ids of expanded wires (nothing reads a wire's id).
 
 **How to run it:** `native/README.md` notes the two setup traps.
 - Point `LATCH_VECTORS` at the real vectors, since the copied tree has none.
