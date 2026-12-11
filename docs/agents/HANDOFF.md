@@ -93,7 +93,28 @@ tolerance (downstream of an `lfo`, `random` or other node with an allowance), 0 
 - slimming the docs: the plan's status log, and HANDOFF before 2026-12, which would move to
   `archive/` if he agrees.
 
+**Second pass, later that night** (`e3fb0e81`, `78dfac12`, `ef718409`; details in the audit's
+last two sections):
+- **Audit:** nothing unpushed or lost (the local-only branches are squash/rebase leftovers);
+  the plan's stale figures corrected; `CLAUDE.md` points at `native/`.
+- **Shared state** (`latch_core::shared`), with `defineLifecycle`'s hooks, and Send and Receive
+  on it (132 nodes). This is N3's groundwork.
+- **Second independent review:** six confirmed differences, all fixed:
+  - identity in Json Parse, Join, Batch and To Array;
+  - outputs lost when an instance turned into a node;
+  - state lost on a type change and back;
+  - overrides for absent ids;
+  - files with lone surrogates;
+  - Object Set's array copy.
+  Each now has a flow (`identity`, `edit-*`) that fails on the old behaviour. The recorder's graph
+  step now keeps unchanged references, as the editor does.
+- **Found in the TypeScript:**
+  - HTTP Request blocks the whole flow while it waits (the `deferred` path was never turned
+    on). How native HTTP should behave is his call before N3 ports network nodes.
+  - Receive sees a change a frame late, always: its change flag is dead.
+
 **His calls:**
+- HTTP: block as now, or turn on `deferred` in the browser first;
 - the event clock and control tree;
 - ICU4X;
 - the JS parser libraries;
