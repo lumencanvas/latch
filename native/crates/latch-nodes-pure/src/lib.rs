@@ -7,6 +7,7 @@
 
 use latch_core::Node;
 
+pub mod data;
 pub mod logic;
 pub mod math;
 pub mod string;
@@ -14,7 +15,8 @@ pub mod timing;
 
 /// A ported node: its id, how to make an instance, and how many ulps its numeric outputs may
 /// differ from V8's by. Non-zero only where an output passes through `sin`, `cos`, `tan`, `exp`,
-/// `log`, `pow` or `atan2`: V8 has its own fdlibm port, Rust uses the platform's libm (§4.2).
+/// `log`, `pow` or `atan2`: V8's results aren't correctly rounded and change between versions;
+/// ours come from the `libm` crate (`latch_value::math`).
 pub struct Ported {
     pub id: &'static str,
     pub create: fn() -> Box<dyn Node>,
@@ -27,11 +29,69 @@ fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
 
 /// Every ported node, sorted by id.
 pub static REGISTRY: &[Ported] = &[
+    Ported { id: "abs", create: make::<math::abs::Abs>, ulps: 0 },
+    Ported { id: "add", create: make::<math::add::Add>, ulps: 0 },
+    Ported { id: "and", create: make::<logic::and::And>, ulps: 0 },
+    Ported { id: "atan2", create: make::<math::atan2::Atan2>, ulps: 4 },
+    Ported { id: "changed", create: make::<logic::changed::Changed>, ulps: 0 },
+    Ported { id: "clamp", create: make::<math::clamp::Clamp>, ulps: 0 },
+    Ported { id: "coalesce", create: make::<logic::coalesce::Coalesce>, ulps: 0 },
+    Ported { id: "compare", create: make::<logic::compare::Compare>, ulps: 0 },
+    Ported { id: "default-value", create: make::<logic::default_value::DefaultValue>, ulps: 0 },
+    Ported { id: "derivative", create: make::<math::signal::Derivative>, ulps: 0 },
+    Ported { id: "dispatch", create: make::<logic::dispatch::Dispatch>, ulps: 0 },
+    Ported { id: "divide", create: make::<math::divide::Divide>, ulps: 0 },
+    Ported { id: "easing", create: make::<math::easing::Easing>, ulps: 4 },
+    Ported { id: "edge", create: make::<logic::edge::Edge>, ulps: 0 },
+    Ported { id: "equals", create: make::<logic::equals::Equals>, ulps: 0 },
+    Ported { id: "gate", create: make::<logic::gate::Gate>, ulps: 0 },
+    Ported { id: "histogram", create: make::<math::histogram::Histogram>, ulps: 0 },
+    Ported { id: "in-range", create: make::<logic::in_range::InRange>, ulps: 0 },
+    Ported { id: "integral", create: make::<math::signal::Integral>, ulps: 0 },
+    Ported { id: "is-empty", create: make::<logic::is_empty::IsEmpty>, ulps: 0 },
+    Ported { id: "is-null", create: make::<logic::is_null::IsNull>, ulps: 0 },
+    Ported { id: "latch", create: make::<logic::latch::Latch>, ulps: 0 },
+    Ported { id: "lerp", create: make::<math::lerp::Lerp>, ulps: 0 },
     Ported { id: "lfo", create: make::<timing::lfo::Lfo>, ulps: 4 },
     Ported { id: "map-range", create: make::<math::map_range::MapRange>, ulps: 0 },
+    Ported { id: "match-value", create: make::<logic::match_value::MatchValue>, ulps: 0 },
+    Ported { id: "max", create: make::<math::max::Max>, ulps: 0 },
+    Ported { id: "min", create: make::<math::min::Min>, ulps: 0 },
+    Ported { id: "modulo", create: make::<math::modulo::Modulo>, ulps: 0 },
+    Ported { id: "multiply", create: make::<math::multiply::Multiply>, ulps: 0 },
+    Ported { id: "noise", create: make::<math::noise::Noise>, ulps: 0 },
+    Ported { id: "not", create: make::<logic::not::Not>, ulps: 0 },
+    Ported { id: "or", create: make::<logic::or::Or>, ulps: 0 },
+    Ported { id: "pass-if", create: make::<logic::pass_if::PassIf>, ulps: 0 },
+    Ported { id: "power", create: make::<math::power::Power>, ulps: 4 },
+    Ported { id: "quantize", create: make::<math::quantize::Quantize>, ulps: 0 },
+    Ported { id: "remap", create: make::<math::remap::Remap>, ulps: 0 },
     Ported { id: "sample-hold", create: make::<logic::sample_hold::SampleHold>, ulps: 0 },
+    Ported { id: "select", create: make::<logic::select::Select>, ulps: 0 },
+    Ported { id: "slew-limiter", create: make::<math::signal::SlewLimiter>, ulps: 0 },
     Ported { id: "smooth", create: make::<math::smooth::Smooth>, ulps: 4 },
+    Ported { id: "smoothstep", create: make::<math::smoothstep::Smoothstep>, ulps: 0 },
+    Ported { id: "spring", create: make::<math::signal::Spring>, ulps: 0 },
+    Ported { id: "step", create: make::<math::step::Step>, ulps: 0 },
+    Ported { id: "string-case", create: make::<string::string_case::StringCase>, ulps: 0 },
+    Ported { id: "string-concat", create: make::<string::string_concat::StringConcat>, ulps: 0 },
+    Ported { id: "string-contains", create: make::<string::string_contains::StringContains>, ulps: 0 },
+    Ported { id: "string-length", create: make::<string::string_length::StringLength>, ulps: 0 },
+    Ported { id: "string-match", create: make::<string::string_match::StringMatch>, ulps: 0 },
+    Ported { id: "string-pad", create: make::<string::string_pad::StringPad>, ulps: 0 },
+    Ported { id: "string-replace", create: make::<string::string_replace::StringReplace>, ulps: 0 },
+    Ported { id: "string-slice", create: make::<string::string_slice::StringSlice>, ulps: 0 },
+    Ported { id: "string-split", create: make::<string::string_split::StringSplit>, ulps: 0 },
+    Ported { id: "string-starts-ends", create: make::<string::string_starts_ends::StringStartsEnds>, ulps: 0 },
     Ported { id: "string-template", create: make::<string::string_template::StringTemplate>, ulps: 0 },
+    Ported { id: "string-trim", create: make::<string::string_trim::StringTrim>, ulps: 0 },
+    Ported { id: "subtract", create: make::<math::subtract::Subtract>, ulps: 0 },
+    Ported { id: "switch", create: make::<logic::switch::Switch>, ulps: 0 },
+    Ported { id: "trig", create: make::<math::trig::Trig>, ulps: 4 },
+    Ported { id: "tween-to-target", create: make::<math::signal::TweenToTarget>, ulps: 4 },
+    Ported { id: "type-of", create: make::<logic::type_of::TypeOf>, ulps: 0 },
+    Ported { id: "vector-math", create: make::<math::vector_math::VectorMath>, ulps: 0 },
+    Ported { id: "wrap", create: make::<math::wrap::Wrap>, ulps: 0 },
 ];
 
 pub fn find(id: &str) -> Option<&'static Ported> {

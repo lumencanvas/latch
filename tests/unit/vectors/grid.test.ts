@@ -61,6 +61,11 @@ function controlSet(c: Control): unknown[] {
     case 'textarea':
     case 'code':
       out.push('', 'x', '{a}', 'Hello {a}, {b}, {c}, {d}!', '{{a}}', '{e}{A}{ a}', '$&{a}$1', 5, null, true, [])
+      // Patterns, separators and JSON, for the regex, split and parse controls.
+      out.push('(b)', '[a-c]+', 'a|', '[', ',', '\\n', 'b', 'gi', 'y', 'x', '{"a":1}', '[1,2]', '42', 'a.b')
+      break
+    case 'data':
+      out.push('[]', '[{"operator":">","value":"0.5"},{"operator":"otherwise"}]', '[{"operator":"matches regex","value":"^a"}]', '[{"operator":"==","value":5}]', '[null]', 'null', '5', '"abc"', '{"length":2,"0":{"operator":"is true"}}', 'not json', [], {}, null)
       break
     case 'toggle':
     case 'checkbox':
@@ -87,6 +92,61 @@ function seqValue(type: string, f: number): unknown {
 }
 
 type Frame = Omit<RunNodeOptions, 'nodeId'>
+
+/**
+ * Control combinations the one-at-a-time cases miss, per node: options that only matter together
+ * (a regex with Use Regex on, flags with a pattern, Check All with several conditions).
+ */
+const EXTRA: Record<string, Array<{ inputs: Record<string, unknown>; controls: Record<string, unknown> }>> = {
+  'string-replace': [
+    { inputs: { input: 'a1b22c333' }, controls: { search: '(\\d+)', replace: '<$1>', useRegex: true, replaceAll: true } },
+    { inputs: { input: 'a1b22c333' }, controls: { search: '\\d', replace: "[$&|$`|$']", useRegex: true, replaceAll: false } },
+    { inputs: { input: 'aXbXc' }, controls: { search: 'X', replace: '$&$1', useRegex: false, replaceAll: false } },
+    { inputs: { input: 'abc' }, controls: { search: '', replace: '-', useRegex: true, replaceAll: true } },
+    { inputs: { input: 'abc' }, controls: { search: 'x*', replace: '-', useRegex: true, replaceAll: true } },
+    { inputs: { input: 'abc' }, controls: { search: '(', replace: '-', useRegex: true, replaceAll: true } },
+    { inputs: { input: '😀a😀' }, controls: { search: '.', replace: '_', useRegex: true, replaceAll: true } },
+    { inputs: { input: 'a.b.c', search: '.' }, controls: { replace: '', useRegex: false, replaceAll: true } },
+  ],
+  'string-match': [
+    { inputs: { input: 'Date: 2026-12-10' }, controls: { pattern: '(?<y>\\d{4})-(\\d\\d)-(\\d\\d)?(x)?', flags: 'g' } },
+    { inputs: { input: 'HELLO' }, controls: { pattern: 'hel+o', flags: 'i' } },
+    { inputs: { input: 'a\nb' }, controls: { pattern: '^b$', flags: 'm' } },
+    { inputs: { input: 'abc' }, controls: { pattern: 'b', flags: 'y' } },
+    { inputs: { input: 'abc' }, controls: { pattern: 'a', flags: 'iu' } },
+    { inputs: { input: 'abc' }, controls: { pattern: 'a', flags: 'q' } },
+    { inputs: { input: 'abc' }, controls: { pattern: 'a', flags: 3 } },
+  ],
+  'string-split': [
+    { inputs: { input: 'a, b ,c,,d' }, controls: { separator: ',', trim: true, limit: 3 } },
+    { inputs: { input: 'l1\nl2\nl3' }, controls: { separator: '\\n', trim: false, limit: 0 } },
+    { inputs: { input: 'a,b' }, controls: { separator: ',', limit: 4294967296 } },
+  ],
+  dispatch: [
+    { inputs: { value: 0.7 }, controls: { conditions: '[{"operator":">","value":"0.5"},{"operator":"<","value":"0.9"},{"operator":"otherwise"}]', checkAll: true } },
+    { inputs: { value: { a: { b: 'apple' } } }, controls: { conditions: '[{"operator":"matches regex","value":"^ap"},{"operator":"contains","value":"pl"}]', property: 'a.b', checkAll: true } },
+    { inputs: { value: 'B' }, controls: { conditions: '[{"operator":"<","value":"a"},{"operator":"is type","value":"string"}]', checkAll: true } },
+    { inputs: { value: [] }, controls: { conditions: '[{"operator":"is empty"},{"operator":"==","value":"0"}]', checkAll: true } },
+    { inputs: { value: 1 }, controls: { conditions: '[{"operator":"==","value":true}]' } },
+    { inputs: { value: 1 }, controls: { conditions: '[{"operator":"==","value":1,"type":"number"}]' } },
+    { inputs: { value: { a: 1 } }, controls: { conditions: '[{"operator":"is true"}]', property: 5 } },
+  ],
+  equals: [
+    { inputs: { a: 5 }, controls: { b: '5', strict: true } },
+    { inputs: { a: '5' }, controls: { b: '5', strict: true } },
+    { inputs: { a: [1, { b: [2] }], b: [1, { b: [2] }] }, controls: { strict: true } },
+    { inputs: { a: { x: 1, y: 2 }, b: { y: 2, x: 1 } }, controls: { strict: true } },
+    { inputs: { a: '1', b: 1 }, controls: { strict: false } },
+    { inputs: { a: NaN, b: NaN }, controls: { strict: true } },
+  ],
+}
+
+function extraCases(id: string): Frame[][] {
+  return (EXTRA[id] ?? []).map(({ inputs, controls }) => [
+    { inputs, controls, deltaTime: 1 / 60, totalTime: 1, frameCount: 1 },
+    { inputs, controls, deltaTime: 1 / 60, totalTime: 1.02, frameCount: 2 },
+  ])
+}
 
 function gridCases(def: NodeDefinition): Frame[][] {
   const inputs = def.inputs ?? []
@@ -135,7 +195,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   it.each(ids)('$id', async ({ file, id }) => {
     const spec = (await mods[file]()).default
     if (spec.definition.id !== id) throw new Error(`${file} defines ${spec.definition.id}, not ${id}`)
-    const cases = gridCases(spec.definition)
+    const cases = [...gridCases(spec.definition), ...extraCases(id)]
     for (let i = 0; i < cases.length; i++) {
       resetNodeState()
       try {
