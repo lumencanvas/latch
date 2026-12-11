@@ -49,6 +49,7 @@ const nodes = [...allNodes]
     const spec = nodeSpecs[d.id]
     return {
       id: d.id,
+      name: d.name,
       category: d.category,
       dataVersion: spec?.version ?? 1,
       ...(spec?.requires?.length ? { requires: spec.requires } : {}),

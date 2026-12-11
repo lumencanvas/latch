@@ -1,4 +1,5 @@
 pub mod and;
+pub mod catch_errors;
 pub mod chance;
 pub mod changed;
 pub mod coalesce;

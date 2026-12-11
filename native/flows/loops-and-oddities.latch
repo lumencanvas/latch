@@ -5,26 +5,210 @@
     "id": "native-loops",
     "name": "Native: loops and oddities",
     "kind": "main",
-    "description": "A wiring loop (Map Range and Smooth feed each other), so neither runs, nor the String Template after them. A String Template whose template is a number throws every frame. An LFO with blank number controls runs on their defaults. A Map Range whose Out Min is the string \"5\" concatenates, as JavaScript's + does.",
+    "description": "A wiring loop (Map Range and Smooth feed each other), so neither runs, nor the String Template after them. A String Template whose template is a number throws every frame. An LFO with blank number controls runs on their defaults. A Map Range whose Out Min is the string \"5\" concatenates, as JavaScript's + does. Catch Errors watch it all: one runs first (so it sees each error a frame late, and the loop's errors from before the first frame), one watches a renamed node and a type by name, and one watches a String Replace whose regex a square LFO flips between \"(\" (invalid, a soft error) and \"a\" (cleared).",
     "nodes": [
-      { "id": "m1", "type": "map-range", "version": 1, "controls": {} },
-      { "id": "s1", "type": "smooth", "version": 1, "controls": {} },
-      { "id": "after", "type": "string-template", "version": 1, "controls": { "template": "{a}" } },
-      { "id": "blank", "type": "lfo", "version": 1, "controls": { "frequency": "", "amplitude": "  ", "waveform": "sawtooth" } },
-      { "id": "throws", "type": "string-template", "version": 1, "controls": { "template": 5 } },
-      { "id": "concat", "type": "map-range", "version": 1, "controls": { "outMin": "5" } },
-      { "id": "words", "type": "string-template", "version": 1, "controls": { "template": "{a} / {b} / {d}" } }
+      {
+        "id": "catchAll",
+        "type": "catch-errors",
+        "version": 1,
+        "controls": {}
+      },
+      {
+        "id": "m1",
+        "type": "map-range",
+        "version": 1,
+        "controls": {}
+      },
+      {
+        "id": "s1",
+        "type": "smooth",
+        "version": 1,
+        "controls": {}
+      },
+      {
+        "id": "after",
+        "type": "string-template",
+        "version": 1,
+        "controls": {
+          "template": "{a}"
+        }
+      },
+      {
+        "id": "blank",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "frequency": "",
+          "amplitude": "  ",
+          "waveform": "sawtooth"
+        }
+      },
+      {
+        "id": "throws",
+        "type": "string-template",
+        "version": 1,
+        "controls": {
+          "template": 5
+        }
+      },
+      {
+        "id": "concat",
+        "type": "map-range",
+        "version": 1,
+        "controls": {
+          "outMin": "5"
+        }
+      },
+      {
+        "id": "words",
+        "type": "string-template",
+        "version": 1,
+        "controls": {
+          "template": "{a} / {b} / {d}"
+        }
+      },
+      {
+        "id": "paren",
+        "type": "string-template",
+        "version": 1,
+        "controls": {
+          "template": "("
+        }
+      },
+      {
+        "id": "letter",
+        "type": "string-template",
+        "version": 1,
+        "controls": {
+          "template": "a"
+        }
+      },
+      {
+        "id": "flip",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "waveform": "square",
+          "frequency": 3,
+          "amplitude": 0.5,
+          "offset": 0.5
+        }
+      },
+      {
+        "id": "pick",
+        "type": "select",
+        "version": 1,
+        "controls": {}
+      },
+      {
+        "id": "text",
+        "type": "string-template",
+        "version": 1,
+        "controls": {
+          "template": "banana"
+        }
+      },
+      {
+        "id": "re",
+        "type": "string-replace",
+        "version": 1,
+        "controls": {
+          "useRegex": true,
+          "replace": "_"
+        }
+      },
+      {
+        "id": "catchNamed",
+        "type": "catch-errors",
+        "version": 1,
+        "controls": {
+          "nodes": " BAD template,\nsmooth "
+        }
+      },
+      {
+        "id": "catchRe",
+        "type": "catch-errors",
+        "version": 1,
+        "controls": {
+          "nodes": "String Replace"
+        }
+      }
     ],
     "edges": [
-      { "id": "l1", "from": "m1:result", "to": "s1:value" },
-      { "id": "l2", "from": "s1:result", "to": "m1:value" },
-      { "id": "l3", "from": "s1:result", "to": "after:a" },
-      { "id": "w1", "from": "blank:value", "to": "throws:a" },
-      { "id": "w2", "from": "blank:value", "to": "concat:value" },
-      { "id": "w3", "from": "concat:result", "to": "words:a" },
-      { "id": "w4", "from": "blank:phase", "to": "words:b" },
-      { "id": "w5", "from": "throws:result", "to": "words:d" }
+      {
+        "id": "l1",
+        "from": "m1:result",
+        "to": "s1:value"
+      },
+      {
+        "id": "l2",
+        "from": "s1:result",
+        "to": "m1:value"
+      },
+      {
+        "id": "l3",
+        "from": "s1:result",
+        "to": "after:a"
+      },
+      {
+        "id": "w1",
+        "from": "blank:value",
+        "to": "throws:a"
+      },
+      {
+        "id": "w2",
+        "from": "blank:value",
+        "to": "concat:value"
+      },
+      {
+        "id": "w3",
+        "from": "concat:result",
+        "to": "words:a"
+      },
+      {
+        "id": "w4",
+        "from": "blank:phase",
+        "to": "words:b"
+      },
+      {
+        "id": "w5",
+        "from": "throws:result",
+        "to": "words:d"
+      },
+      {
+        "id": "r1",
+        "from": "paren:result",
+        "to": "pick:a"
+      },
+      {
+        "id": "r2",
+        "from": "letter:result",
+        "to": "pick:b"
+      },
+      {
+        "id": "r3",
+        "from": "flip:value",
+        "to": "pick:index"
+      },
+      {
+        "id": "r4",
+        "from": "pick:result",
+        "to": "re:search"
+      },
+      {
+        "id": "r5",
+        "from": "text:result",
+        "to": "re:input"
+      }
     ]
   },
-  "layout": { "nodes": {} }
+  "layout": {
+    "nodes": {
+      "throws": {
+        "x": 0,
+        "y": 0,
+        "label": "Bad template"
+      }
+    }
+  }
 }

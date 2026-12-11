@@ -18,6 +18,8 @@ pub struct FlowNode {
     pub version: u32,
     /// Saved control values, in file order.
     pub controls: Map,
+    /// A label the user gave it (`layout.nodes[id].label`); otherwise it shows its definition's name.
+    pub label: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -92,7 +94,8 @@ impl Flow {
             let mut controls = decode_map(&n["controls"])?;
             controls.retain(|k, _| !RESERVED.contains(&k.as_str()));
             let version = saved_version(&n["version"]);
-            nodes.push(FlowNode { id: id.to_owned(), ty: ty.to_owned(), version, controls });
+            let label = doc["layout"]["nodes"][id]["label"].as_str().map(str::to_owned);
+            nodes.push(FlowNode { id: id.to_owned(), ty: ty.to_owned(), version, controls, label });
         }
         let mut edges = Vec::new();
         let mut dropped_edges = Vec::new();

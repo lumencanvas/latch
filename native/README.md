@@ -1,8 +1,8 @@
 # native/: LATCH's Rust core
 
 The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the start of the graph core and a headless runner (N1), and 65 nodes so far (N2): all of
-math, all of logic but `catch-errors`, and all of string. Nothing in the app uses it yet.
+(N0), the start of the graph core and a headless runner (N1), and 66 nodes so far (N2): all of
+math, logic and string. Nothing in the app uses it yet.
 
 ## How the two sides stay one behaviour
 
@@ -75,6 +75,15 @@ draws from `latch_core::Rng` (xoshiro256**), seeded by `latch run --seed`.
 `random`'s seeded Uniform hashes with `sin`, which magnifies `sin`'s last bit, so that node is
 compared within a relative 1e-9 (`TOLERANCE` in `src/lib.rs` explains the figure) instead of in
 ulps.
+
+## Error events
+
+The engine reports every node's error after it runs, as `engine/errorEvents.ts` does: a throw
+(its message), a soft error (a non-empty `error` output, else `_error`), or none. A node on a
+wiring loop reports one when the engine is built. Only changes become events. They're kept under
+the node's label: the layout's, else the definition's name. `Engine::error_events()` reads them,
+and so does Catch Errors through `ctx.errors()`. A recorded frame keeps the browser's error state
+whenever there is any, so Catch Errors' own tests replay too.
 
 ## JavaScript semantics
 

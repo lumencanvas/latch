@@ -47,6 +47,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "add", create: make::<math::add::Add>, ulps: 0 },
     Ported { id: "and", create: make::<logic::and::And>, ulps: 0 },
     Ported { id: "atan2", create: make::<math::atan2::Atan2>, ulps: 4 },
+    Ported { id: "catch-errors", create: make::<logic::catch_errors::CatchErrors>, ulps: 0 },
     Ported { id: "chance", create: make::<logic::chance::Chance>, ulps: 0 },
     Ported { id: "changed", create: make::<logic::changed::Changed>, ulps: 0 },
     Ported { id: "clamp", create: make::<math::clamp::Clamp>, ulps: 0 },

@@ -7,6 +7,7 @@
 //! `(nodeId, key)`.
 
 pub mod engine;
+pub mod errors;
 pub mod flow;
 
 use latch_value::number::{number_to_string, parse_float};
@@ -92,7 +93,12 @@ pub struct Ctx<'a> {
     pub frame_count: f64,
     edges: &'a mut EdgeState,
     random: Option<&'a mut dyn RandomSource>,
+    /// The running node's id (`ctx.nodeId`).
+    pub node_id: &'a str,
+    errors: Option<&'a errors::ErrorEvents>,
 }
+
+static NO_ERRORS: errors::ErrorEvents = errors::ErrorEvents::new();
 
 impl<'a> Ctx<'a> {
     pub fn new(inputs: &'a Map, controls: &'a Map, edges: &'a mut EdgeState) -> Self {
@@ -105,7 +111,26 @@ impl<'a> Ctx<'a> {
             frame_count: 0.0,
             edges,
             random: None,
+            node_id: "",
+            errors: None,
         }
+    }
+
+    /// The node's id.
+    pub fn with_node_id(mut self, id: &'a str) -> Self {
+        self.node_id = id;
+        self
+    }
+
+    /// The engine's error events, for nodes that read them (Catch Errors).
+    pub fn with_errors(mut self, errors: &'a errors::ErrorEvents) -> Self {
+        self.errors = Some(errors);
+        self
+    }
+
+    /// `errorEvents.ts` as this node sees it: none, unless the runner gave them.
+    pub fn errors(&self) -> &errors::ErrorEvents {
+        self.errors.unwrap_or(&NO_ERRORS)
     }
 
     /// Give the executor a source for `random()`.

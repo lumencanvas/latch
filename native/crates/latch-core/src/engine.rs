@@ -3,6 +3,7 @@
 //! `engine/context.ts` `coerceToPortType`. Subflows, deferred async nodes, overrides and the
 //! `_controlUpdates`-style special outputs come later in N1; no ported node uses them yet.
 
+use crate::errors::ErrorEvents;
 use crate::flow::Flow;
 use crate::{Ctx, EdgeState, Node, Outputs, RandomSource, Rng};
 use latch_defs::NodeDef;
@@ -20,6 +21,8 @@ pub type Factory = fn(&str) -> Option<Box<dyn Node>>;
 struct Slot {
     id: String,
     ty: String,
+    /// What the node is called on the canvas: a label given in the layout, else its name.
+    label: String,
     def: Option<&'static NodeDef>,
     /// Definition defaults overlaid with the saved controls: what `ctx.controls` holds.
     controls: Map,
@@ -48,7 +51,12 @@ pub struct Engine {
     frame_count: f64,
     /// Every node's `Math.random()`, drawn in run order.
     random: Box<dyn RandomSource>,
+    /// `errorEvents.ts`.
+    events: ErrorEvents,
 }
+
+/// What a node on a wiring loop reports (ExecutionEngine's `ON_A_LOOP`).
+pub const ON_A_LOOP: &str = "Not running: it's on a wiring loop, or after one. Take out a wire of the loop, or carry the value with Send and Receive.";
 
 /// `coerceToPortType`: only primitive number/boolean/string ports, only on a type mismatch.
 pub fn coerce_to_port_type(value: &Value, port_type: Option<&str>) -> Value {
@@ -95,9 +103,13 @@ impl Engine {
                     saved.insert("_savedVersion".into(), Value::Num(f64::from(n.version)));
                 }
             }
+            // `docToFlowState`: `layout.label ?? def.name ?? 'Unknown: <type>'`
+            let label =
+                n.label.clone().or_else(|| def.map(|d| d.name.clone())).unwrap_or_else(|| format!("Unknown: {}", n.ty));
             slots.push(Slot {
                 id: n.id.clone(),
                 ty: n.ty.clone(),
+                label,
                 def,
                 controls: assemble_controls(def, &saved),
                 node: make(&n.ty),
@@ -137,7 +149,7 @@ impl Engine {
         }
 
         let count = slots.len();
-        Ok(Engine {
+        let mut engine = Engine {
             slots,
             order,
             wires_into,
@@ -148,7 +160,26 @@ impl Engine {
             last_frame_ms: 0.0,
             frame_count: 0.0,
             random: Box::new(Rng::new(0)),
-        })
+            events: ErrorEvents::new(),
+        };
+        // A node on a wiring loop, or after one, never runs: say so as its error.
+        for i in 0..engine.slots.len() {
+            if !engine.order.contains(&i) {
+                engine.report_error(i, Some(ON_A_LOOP));
+            }
+        }
+        Ok(engine)
+    }
+
+    /// `reportNodeError` with `errorInfo(node)`: the label, or the type when the label is empty.
+    fn report_error(&mut self, i: usize, message: Option<&str>) {
+        let Slot { id, ty, label, .. } = &self.slots[i];
+        self.events.report(id, message, label, ty);
+    }
+
+    /// Every node's errors appearing, changing and clearing (what Catch Errors reads).
+    pub fn error_events(&self) -> &ErrorEvents {
+        &self.events
     }
 
     /// Where nodes' random numbers come from: `Rng::new(seed)` for a repeatable run, or recorded
@@ -177,6 +208,7 @@ impl Engine {
         self.outputs.iter_mut().for_each(|o| *o = None);
         self.errors.iter_mut().for_each(|e| *e = None);
         self.frame_count = 0.0;
+        self.events.dispose_all();
     }
 
     /// One frame at clock reading `now_ms` (`executeFrame`): delta from the last frame, clamped;
@@ -198,17 +230,32 @@ impl Engine {
         }
         let inputs = self.read_inputs(i);
         let frame_count = self.frame_count;
-        let Slot { node, controls, edges, .. } = &mut self.slots[i];
-        let mut ctx = Ctx::new(&inputs, controls, edges).with_random(self.random.as_mut());
+        let Slot { node, controls, edges, id, .. } = &mut self.slots[i];
+        let mut ctx = Ctx::new(&inputs, controls, edges)
+            .with_random(self.random.as_mut())
+            .with_node_id(id)
+            .with_errors(&self.events);
         ctx.delta_time = delta;
         ctx.total_time = total;
         ctx.frame_count = frame_count;
-        match node.as_mut().expect("checked above").run(&mut ctx) {
+        let result = node.as_mut().expect("checked above").run(&mut ctx);
+        match result {
             Ok(out) => {
+                // A soft error: a non-empty string `error` output, else a non-empty `_error`.
+                let soft = match (out.get("error"), out.get("_error")) {
+                    (Some(Value::Str(e)), _) if !e.is_empty() => Some(e.clone()),
+                    (_, Some(Value::Str(e))) if !e.is_empty() => Some(e.clone()),
+                    _ => None,
+                };
                 self.outputs[i] = Some(out);
                 self.errors[i] = None;
+                self.report_error(i, soft.as_deref());
             }
-            Err(e) => self.errors[i] = Some(e.0),
+            Err(e) => {
+                // `err.message || 'error'` for the event; the node's last error keeps the message.
+                self.report_error(i, Some(if e.0.is_empty() { "error" } else { &e.0 }));
+                self.errors[i] = Some(e.0);
+            }
         }
     }
 

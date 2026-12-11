@@ -36,6 +36,8 @@ pub struct Control {
 #[derive(Debug, Clone)]
 pub struct NodeDef {
     pub id: String,
+    /// The display name, which is also a new node's label.
+    pub name: String,
     pub category: String,
     /// Node-data schema version; saved data from an older one is migrated (`migrate` in node.ts).
     pub data_version: u32,
@@ -131,6 +133,7 @@ pub fn parse(source: &str) -> Result<Vec<NodeDef>, String> {
         .map(|n| {
             Ok(NodeDef {
                 id: string(n, "id")?,
+                name: string(n, "name")?,
                 category: string(n, "category")?,
                 data_version: n["dataVersion"].as_u64().and_then(|v| u32::try_from(v).ok()).ok_or("dataVersion")?,
                 requires: match n.get("requires") {

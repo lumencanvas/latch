@@ -433,6 +433,9 @@ estimates, not a schedule.
   - delta is clamped to 0.25 s, and the first frame is 1/60;
   - a node that throws keeps its outputs, and nodes on a loop never run.
   A node saved at an older data version is refused until migrations are native.
+- **Error events:** each node's error (thrown, soft `error`/`_error`, or on a loop) is reported
+  after it runs under its label, and only changes become events (`latch_core::errors`, as
+  `errorEvents.ts`). Stop clears them, and the next run starts after the last one.
 - **Checking:** `tests/unit/vectors/flows.test.ts` records two hand-written flows through the real
   engine on a mocked clock (120 frames, uneven steps including 0 and 300 ms). The Rust replay
   matches every node every frame: one flow exactly, the oscillator flow exactly except where
@@ -454,8 +457,8 @@ estimates, not a schedule.
   - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
     grows with N2.
 
-**N2 so far (2026-12-10):** 65 of the 155.
-- **Ported:** math (all 30), logic (all but `catch-errors`) and string (all 12). Each mirrors its `node.ts` or shared executor line by line, including raw control
+**N2 so far (2026-12-10):** 66 of the 155.
+- **Ported:** math (all 30), logic (all 23) and string (all 12). Each mirrors its `node.ts` or shared executor line by line, including raw control
   reads that take part in JavaScript's coercions, and the places it throws.
 - **Value layer:** `latch-value` gained `==` and relational comparison, `JSON.parse` with V8's
   key order, `toFixed`/`toExponential`, ToInt32, UTF-16 string operations and ECMAScript regular
@@ -470,11 +473,14 @@ estimates, not a schedule.
   engine draws from a seeded xoshiro256** (`latch run --seed`). `random`'s seeded Uniform hashes
   through `sin`, so it is compared within a relative 1e-9. A third hand-written flow
   (`native/flows/dice.latch`) runs `random` in all four kinds and `chance` through the engine.
-- **Replay:** 23,928 frames over the 65 nodes, 23,919 bit-exact and 9 within tolerance (`power`
+- **Catch Errors:** reads the engine's error events. A recorded frame keeps the error state
+  whenever there is any, and `loops-and-oddities.latch` now has an error that appears and
+  clears, a renamed node and three Catch Errors.
+- **Replay:** 24,028 frames over the 66 nodes, 24,019 bit-exact and 9 within tolerance (`power`
   and `trig` by one ulp, `random`'s seeded hash); none differ. Three flows match.
 - **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; two
   references to one object aren't `===` natively; inherited properties read as undefined.
-- **Next:** `catch-errors` needs the engine's error bus (N1). Then data (40), inputs, timing. No gallery snippet runs fully
+- **Next:** data (40), then inputs and timing. No gallery snippet runs fully
   native yet. The nearest need `monitor`, `main-output`, `oscilloscope` or `trigger`, which are
   output and UI nodes. The N1 exit test needs a "headless" reading of those.
 

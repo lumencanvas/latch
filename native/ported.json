@@ -3,6 +3,7 @@
   "add",
   "and",
   "atan2",
+  "catch-errors",
   "chance",
   "changed",
   "clamp",

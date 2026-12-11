@@ -18,11 +18,13 @@
  * The Rust side skips marked cases and counts them.
  *
  * A frame whose executor called `Math.random()` keeps the numbers it got, in order (`random`), and
- * the replay hands the native node the same ones.
+ * the replay hands the native node the same ones. While the engine's error events
+ * (`engine/errorEvents.ts`) hold anything, a frame also keeps them (`errors`), for Catch Errors.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, expect } from 'vitest'
+import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/errorEvents'
 
 export const VECTOR_FORMAT = 1
 
@@ -102,6 +104,21 @@ interface Frame {
   out?: Record<string, unknown>
   error?: string
   random?: number[]
+  errors?: ErrorSnapshot
+}
+
+/** What `errorEvents.ts` holds: the run start, the recent events and the current errors. */
+interface ErrorSnapshot {
+  runStart: number
+  recent: Array<{ seq: number; nodeId: string; node: string; type: string; message: string | null }>
+  current: Array<[string, { message: string; node: string; type: string }]>
+}
+
+function errorSnapshot(): ErrorSnapshot | undefined {
+  const runStart = errorRunStartSeq()
+  const recent = errorEventsSince(0).map(({ seq, nodeId, node, type, message }) => ({ seq, nodeId, node, type, message }))
+  const current = [...currentNodeErrors()].map(([id, { message, node, type }]) => [id, { message, node, type }] as [string, { message: string; node: string; type: string }])
+  return runStart || recent.length || current.length ? { runStart, recent, current } : undefined
 }
 
 interface Case {
@@ -199,6 +216,8 @@ export function installVectorRecorder(dir: string): void {
           frame: encodeValue(run.frameCount),
         }
         if (run.draws?.length) frame.random = run.draws
+        const errors = errorSnapshot()
+        if (errors) frame.errors = errors
         if ('error' in run) {
           frame.error = String((run.error as Error)?.message ?? run.error)
         } else if (run.outputs instanceof Map) {

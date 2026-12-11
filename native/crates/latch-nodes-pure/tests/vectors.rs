@@ -8,6 +8,7 @@
 mod common;
 
 use common::{Cmp, RecordedDraws, compare, compare_within, merge, vectors_dir};
+use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
 use latch_core::{Ctx, EdgeState, Outputs};
 use latch_nodes_pure::{REGISTRY, find, tolerance};
 use latch_value::Value;
@@ -49,6 +50,38 @@ fn num(j: &J) -> f64 {
         Ok(Value::Num(n)) => n,
         other => panic!("expected a number, got {other:?}"),
     }
+}
+
+/// A frame's `errors` snapshot as the engine's error events (empty when there's none).
+fn recorded_errors(j: &J) -> ErrorEvents {
+    if j.is_null() {
+        return ErrorEvents::new();
+    }
+    let text = |v: &J| v.as_str().unwrap_or("").to_owned();
+    let recent = j["recent"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| ErrorEvent {
+            seq: e["seq"].as_u64().unwrap(),
+            node_id: text(&e["nodeId"]),
+            node: text(&e["node"]),
+            ty: text(&e["type"]),
+            message: e["message"].as_str().map(str::to_owned),
+        })
+        .collect();
+    let current = j["current"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                text(&c[0]),
+                CurrentError { message: text(&c[1]["message"]), node: text(&c[1]["node"]), ty: text(&c[1]["type"]) },
+            )
+        })
+        .collect();
+    ErrorEvents::from_parts(j["runStart"].as_u64().unwrap(), recent, current)
 }
 
 fn compare_outputs(expected: &J, got: &Outputs, ulps: u64, tolerance: Option<f64>) -> Result<Cmp, String> {
@@ -122,7 +155,12 @@ fn replay() {
                     let inputs = decode_map(&frame["inputs"]).unwrap();
                     let controls = decode_map(&frame["controls"]).unwrap();
                     let mut draws = RecordedDraws::new(&frame["random"]);
-                    let mut ctx = Ctx::new(&inputs, &controls, &mut edges).with_random(&mut draws);
+                    let errors = recorded_errors(&frame["errors"]);
+                    let node_id = case["nodeId"].as_str().unwrap_or("");
+                    let mut ctx = Ctx::new(&inputs, &controls, &mut edges)
+                        .with_random(&mut draws)
+                        .with_node_id(node_id)
+                        .with_errors(&errors);
                     ctx.delta_time = num(&frame["dt"]);
                     ctx.total_time = num(&frame["t"]);
                     ctx.frame_count = num(&frame["frame"]);
