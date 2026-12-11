@@ -6,6 +6,28 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11: nodes register where they're written; HTTP stops blocking; what testing the whole thing takes
+
+- **Registration (rust-rework, 7b6ce90f):** each Rust node file ends in its own `NODES` entry, as
+  a `node.ts` ends in `defineNode`; categories gather their files with `latch_core::node_files!`;
+  `Ported`, `Parity` and `BusEnd` live in `latch_core::registry`. A test refuses an executor not in
+  its file's entry, a file its category doesn't list, a category the crate doesn't list, and a
+  duplicate id (each broken on purpose and caught).
+- **HTTP (app fix, branch `fix-http-no-block` from main, PR #34, not merged):** the request runs in
+  the background as gltf-loader's loads do; Loading shows; Stop or deleting the node aborts it and
+  drops a late result. Built-in `defineNode({ deferred })` now reaches the engine (it only did for
+  custom nodes). Worktree `latch-worktrees/http` (its `node_modules` is an APFS clone of def's: a
+  symlink makes Vite refuse files outside the root).
+- **Measured:** 3 of the 107 shipped flows run natively; graphics and audio block the rest
+  (`main-output` 49, 3D 24, `audio-output` 22, `webcam` 19). The core builds for wasm32. Plan
+  §5.1 sets out running the editor on the core first (TypeScript executors bridged for unported
+  nodes) as the quickest way to test the whole app on Rust; his call (§8.7).
+- **Toolchain:** Homebrew's `cargo`/`rustc` come before rustup's on `PATH` here, so
+  `rust-toolchain.toml` was never applied locally (both are 1.95.0, so nothing differed). Use
+  `RUSTC=$(rustup which rustc) ~/.cargo/bin/cargo` for wasm32.
+
+---
+
 ## 2026-12-11: a maintainability review, and the engine split (branch `rust-rework`)
 
 A third independent review, for structure rather than bugs: ten findings, eight acted on. The
@@ -19,7 +41,7 @@ full list, with commits, is the last section of `docs/agents/AUDIT_2026-12-10_ru
   wires and panicked on the first edit; now refused at load. Object Set on `__lookupSetter__.0`
   built an array, not `{"0": 5}`; fixed, with a recorded case the old code fails.
 - **Rules in one place:** SameValueZero and `Object.prototype`'s members in `latch-value`,
-  `isHigh` in `latch_core::trigger`, each node's parity rule on its `REGISTRY` entry,
+  `isHigh` in `latch_core::trigger`, each node's parity rule on its `NODES` entry,
   `clippy.toml` refusing platform math.
 - **Harness:** script steps recorded in the `testScript` shape and parsed strictly; record shapes
   typed in `tests/helpers/vectorFormat.ts`; each node's grid scenarios in `node.vectors.ts`

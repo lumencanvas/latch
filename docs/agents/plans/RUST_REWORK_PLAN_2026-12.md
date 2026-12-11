@@ -426,8 +426,43 @@ synth, http-request, mqtt, midi-input).
 
 **Next:** N3, starting with the shared pieces: `engine/inbox.ts` in `latch-core`, and a host
 interface for connections that the engine pulls from each frame, so a replay can feed recorded
-traffic. MQTT first. HTTP waits on his call (block the flow as the browser does now, or enable the
-deferred path first).
+traffic. MQTT first. HTTP follows the TypeScript fix (PR #34, `fix-http-no-block`): the executor
+starts a request and returns, and the result is latched on a later frame; natively the node asks
+the host to start a request and polls it each frame, so a replay records the frame a response
+lands on.
+
+### 5.1 What it takes to test the whole thing (measured 2026-12-11)
+
+Of the 107 flows LATCH ships (gallery and starters, `data/flow-snippets*.ts`), **3 run natively
+today**. What blocks the rest is graphics and audio, not network: `main-output` is in 49 of them,
+`render-3d`/`scene-3d`/`camera-3d` in 24, `audio-output` in 22, `webcam` in 19. N3 as planned
+unblocks about 3 (mqtt-listener, github-stars, llm-poem). In the order above, the native `latch
+run` can't play most of LATCH's own flows until N4 and N6, four to six months out.
+
+Two orders:
+
+- **Native first (the plan above).** N3, N4, N6 grow `latch run` until it plays real flows. The
+  whole thing is testable only headless, and only once graphics and audio are ported.
+- **Editor on the core first (recommended).** Build N8's `latch-wasm` now and run the editor's
+  frames on it: the Rust core does the graph, order, coercion, subflows, overrides and the
+  ported nodes, and calls back into TypeScript for every node it doesn't have yet (graphics,
+  audio, AI, devices stay as they are). Every flow keeps working from the first day, so the whole
+  app is testable on the Rust core; each node then moves from the bridge into Rust with its
+  vectors, and N3/N4/N6 grow the headless binary from the same crates. It also ends the two-engine
+  period sooner: the TypeScript `ExecutionEngine` stops being the thing to keep in step.
+
+  Its exit test: every shipped flow the test process can host (its nodes run under happy-dom)
+  runs on both engines in that process, frame by frame, outputs equal, with the TypeScript
+  executors bridged; the flows that need a GPU, camera or sound are checked in Chrome with the
+  core switched on, against the same flows on the TypeScript engine.
+
+  What it needs, from reading the code: the core already builds for `wasm32-unknown-unknown`
+  (with rustup's toolchain; Homebrew's `rustc` comes first on this machine's `PATH` and has no
+  wasm32 std); `Value::Opaque` carries only a constructor name, so it needs a handle into a
+  JavaScript-side table to carry a texture or an AudioNode through the core untouched; a clock from
+  the host (the open item below); and the N1 items the editor relies on: special outputs
+  (`_controlUpdates`), button presses and control writes between frames, deferred results
+  (`engine/inbox.ts`).
 
 **Totals:**
 - **N0–N3:** about 9–12 weeks. This gives a useful native `latch run` for compute, network,
@@ -471,9 +506,9 @@ Carried from the reviews (`docs/agents/AUDIT_2026-12-10_rust-rework.md`, now fro
   in the TypeScript). Type them when a host needs to tell kinds apart. Load errors are typed.
 - **Port types are compared as strings** on every input read (`coerce_to_port_type`). Resolve them
   to an enum when the graph is built, if a profile ever shows it.
-- **TypeScript findings, for him:** an HTTP Request stops the flow while it waits, up to its 30 s
-  timeout (the deferred path from `f2cf55cd` was never turned on); a Receive sees a change a frame
-  late, always, so its change flag never fires.
+- **TypeScript findings, for him:** a Receive sees a change a frame late, always, so its change
+  flag never fires. (An HTTP Request stopping the flow while it waits is fixed on
+  `fix-http-no-block`, PR #34.)
 - **Not done on purpose:** a separate `latch-parity` crate (with one node crate, each node's
   parity rule sits on its own `NODES` entry, and `Ported` is in `latch_core::registry` for any
   crate; split when a second crate needs shared harness code); reading
@@ -502,3 +537,5 @@ diff (§1.5), bellows units through FFI (§1.6), three.c on wgpu-native from sou
 5. ~~**Does the `native/` workspace live in this repo or its own?**~~ This repo, on the
    `rust-rework` branch (2026-12-10).
 6. **Licence for the native packages and any hosted runtime** (targets plan §12.1).
+7. **Which order (§5.1): native first, or the editor on the core first?** I recommend the editor
+   first: it is the shortest way to test the whole app on the Rust core with every flow working.
