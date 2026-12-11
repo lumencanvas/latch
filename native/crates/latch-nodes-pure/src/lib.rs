@@ -141,7 +141,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "smooth", create: make::<math::smooth::Smooth>, ulps: 4 },
     Ported { id: "smoothstep", create: make::<math::smoothstep::Smoothstep>, ulps: 0 },
     Ported { id: "split", create: make::<data::split::Split>, ulps: 0 },
-    Ported { id: "spring", create: make::<math::signal::Spring>, ulps: 0 },
+    Ported { id: "spring", create: make::<math::spring::Spring>, ulps: 0 },
     Ported { id: "start", create: make::<timing::start::Start>, ulps: 0 },
     Ported { id: "step", create: make::<math::step::Step>, ulps: 0 },
     Ported { id: "step-sequencer", create: make::<timing::step_sequencer::StepSequencer>, ulps: 0 },

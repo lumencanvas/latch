@@ -143,6 +143,11 @@ Moving the stories beside each `node.ts` is still to do.
 10. **The module layout is mixed.** `inputs/mod.rs`, `subflows/mod.rs`, `debug/mod.rs` and
     `math/signal.rs` hold several nodes each; elsewhere it's one file per node. The TypeScript side
     is one `node.ts` per node since Phase 6, so split these when next touched.
+
+    *Update, same day:* most of these mirror shared TypeScript executor files one-to-one
+    (`input.ts`, `debug.ts`, `signal.ts`), so the consistent rule is one Rust file per TypeScript
+    source file, now in the README. Only the subflow nodes and `spring` broke it, and both are now
+    split.
 11. **The docs are bloated.**
     - The plan (598 lines) mixes plan with status log ("N1 so far", "N2 so far").
     - `native/README.md` repeats the status.

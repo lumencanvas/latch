@@ -19,6 +19,7 @@ pub mod remap;
 pub mod signal;
 pub mod smooth;
 pub mod smoothstep;
+pub mod spring;
 pub mod step;
 pub mod subtract;
 pub mod trig;
