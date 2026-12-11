@@ -117,6 +117,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn readers_see_the_last_events_only() {
+        let mut ev = ErrorEvents::new();
+        for k in 0..(MAX_RECENT + 50) {
+            ev.report("n", Some(&k.to_string()), "N", "n");
+        }
+        let seqs: Vec<u64> = ev.since(0).map(|e| e.seq).collect();
+        assert_eq!(seqs.len(), MAX_RECENT);
+        assert_eq!(seqs[0], 51, "the oldest 50 are gone");
+    }
+
+    #[test]
     fn only_changes_are_events() {
         let mut ev = ErrorEvents::new();
         for _ in 0..5 {

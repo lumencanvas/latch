@@ -329,3 +329,42 @@ fn expand_replicator<'a>(
     }
     rep_in.push((n.id.clone(), ins));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn node(controls: serde_json::Value) -> FlowNode {
+        let doc = json!({"format": "latch-flow", "formatVersion": 2,
+            "flow": {"id": "f", "name": "f", "nodes": [{"id": "r", "type": "replicator", "controls": controls}], "edges": []}});
+        Flow::from_doc(&doc).unwrap().nodes.remove(0)
+    }
+
+    #[test]
+    fn copy_count_defaults_rounds_and_clamps() {
+        assert_eq!(copy_count(&node(json!({}))), 4.0);
+        assert_eq!(copy_count(&node(json!({"count": null}))), 4.0, "null is unset: `count ?? 4`");
+        assert_eq!(copy_count(&node(json!({"count": "abc"}))), 1.0, "NaN becomes 1: `|| 1`");
+        assert_eq!(copy_count(&node(json!({"count": 0}))), 1.0);
+        assert_eq!(copy_count(&node(json!({"count": 2.5}))), 3.0);
+        assert_eq!(copy_count(&node(json!({"count": 1000}))), MAX_COPIES);
+    }
+
+    #[test]
+    fn an_instance_gives_its_own_values_but_not_blank_text() {
+        let sub = Flow::from_doc(&json!({"format": "latch-flow", "formatVersion": 2,
+            "flow": {"id": "s", "name": "s", "kind": "subflow", "nodes": [], "edges": [],
+                "ports": {"inputs": [
+                    {"id": "t", "nodeId": "in_t", "type": "string"},
+                    {"id": "b", "nodeId": "in_b", "type": "string"},
+                    {"id": "n", "nodeId": "in_n", "type": "number"}]}}}))
+        .unwrap();
+        let mut inst = node(json!({"t": "hello", "b": "", "n": 0}));
+        inst.ty = SUBFLOW_INSTANCE_TYPE.into();
+        assert_eq!(
+            instance_values(&inst, &sub),
+            [("in_t".to_owned(), Value::from("hello")), ("in_n".to_owned(), Value::Num(0.0))]
+        );
+    }
+}
