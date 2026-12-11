@@ -109,6 +109,18 @@ export function getPortType(
 /**
  * Validate a connection between two nodes
  */
+/**
+ * Whether `connection` is a wire already in the flow. Vue Flow checks every edge it's given
+ * against the canvas's `isValidConnection`, saved ones included, and drops what fails without a
+ * word; `v-model:edges` then writes the drop back into the flow, so the next save loses it. A
+ * wire that's already there came from a file, an older version or an agent, and the engine runs
+ * it: only a new one (a drag, which has no id yet) is the user's to refuse.
+ */
+export function isWireInFlow(connection: Connection, edges: ReadonlyArray<{ id: string }>): boolean {
+  const id = (connection as Connection & { id?: unknown }).id
+  return typeof id === 'string' && edges.some((e) => e.id === id)
+}
+
 export function validateConnection(
   connection: Connection,
   getDefinition: (nodeType: string) => NodeDefinition | undefined,
