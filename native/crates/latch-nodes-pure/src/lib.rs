@@ -23,168 +23,211 @@ pub mod string;
 pub mod subflows;
 pub mod timing;
 
-/// A ported node: its id, how to make an instance, and how many ulps its numeric outputs may
-/// differ from V8's by. Non-zero only where an output passes through `sin`, `cos`, `tan`, `exp`,
-/// `log`, `pow` or `atan2`: V8's results aren't correctly rounded and change between versions;
-/// ours come from the `libm` crate (`latch_value::math`).
+/// How a node's recorded outputs are compared with ours.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Parity {
+    /// Bit for bit (NaN equals NaN; -0 is not 0).
+    Exact,
+    /// Numbers may differ by this many ulps. Only where an output passes through `sin`, `cos`,
+    /// `tan`, `exp`, `log`, `pow` or `atan2`: V8's results aren't correctly rounded and change
+    /// between versions; ours come from the `libm` crate (`latch_value::math`).
+    Ulps(u64),
+    /// Numbers may differ by this fraction of `max(1, |value|)`: for a node that magnifies a
+    /// last-bit difference no implementation can avoid.
+    Relative(f64),
+}
+
+impl Parity {
+    /// The ulp allowance (0 unless [`Parity::Ulps`]).
+    pub fn ulps(self) -> u64 {
+        if let Parity::Ulps(n) = self { n } else { 0 }
+    }
+}
+
+/// A node's end of the message bus: a value travels from every Send to every Receive, past the
+/// wires (what a tolerance downstream of a node follows).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BusEnd {
+    Sends,
+    Receives,
+}
+
+/// A ported node: its id, how to make an instance, and what the parity tests need to know of it.
 pub struct Ported {
     pub id: &'static str,
     pub create: fn() -> Box<dyn Node>,
-    pub ulps: u64,
+    pub parity: Parity,
+    pub bus: Option<BusEnd>,
+    /// Why it declares no outputs, for a node whose values leave some other way.
+    pub no_outputs: Option<&'static str>,
+}
+
+impl Ported {
+    const fn new(id: &'static str, create: fn() -> Box<dyn Node>) -> Ported {
+        Ported { id, create, parity: Parity::Exact, bus: None, no_outputs: None }
+    }
+
+    const fn parity(mut self, parity: Parity) -> Ported {
+        self.parity = parity;
+        self
+    }
+
+    const fn bus(mut self, end: BusEnd) -> Ported {
+        self.bus = Some(end);
+        self
+    }
+
+    const fn no_outputs(mut self, why: &'static str) -> Ported {
+        self.no_outputs = Some(why);
+        self
+    }
 }
 
 fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
     Box::new(T::default())
 }
 
-/// Nodes compared within a relative tolerance (of `max(1, |value|)`) rather than in ulps, because
-/// they magnify a last-bit difference that no implementation can avoid.
-///
-/// `random`: a wired seed on Uniform hashes as `fract(sin(seed × 12.9898) × 43758.5453)`. V8's
-/// `sin` itself changes in the last bit between versions (Node 22 and 24 disagree), and the hash
-/// multiplies that bit by about 2^15, about 2e-11 in the draw. Scaled by Max − Min, 1e-9 covers it
-/// and is still far below any real mistake.
-pub static TOLERANCE: &[(&str, f64)] = &[("random", 1e-9)];
-
-/// A node's relative tolerance, if it has one (see [`TOLERANCE`]).
-pub fn tolerance(id: &str) -> Option<f64> {
-    TOLERANCE.iter().find(|(t, _)| *t == id).map(|&(_, tol)| tol)
-}
-
 /// Every ported node, sorted by id.
 pub static REGISTRY: &[Ported] = &[
-    Ported { id: "abs", create: make::<math::abs::Abs>, ulps: 0 },
-    Ported { id: "add", create: make::<math::add::Add>, ulps: 0 },
-    Ported { id: "and", create: make::<logic::and::And>, ulps: 0 },
-    Ported { id: "array-contains", create: make::<data::array_contains::ArrayContains>, ulps: 0 },
-    Ported { id: "array-filter-nulls", create: make::<data::array_filter_nulls::ArrayFilterNulls>, ulps: 0 },
-    Ported { id: "array-first-last", create: make::<data::array_first_last::ArrayFirstLast>, ulps: 0 },
-    Ported { id: "array-get", create: make::<data::array_get::ArrayGet>, ulps: 0 },
-    Ported { id: "array-join", create: make::<data::array_join::ArrayJoin>, ulps: 0 },
-    Ported { id: "array-length", create: make::<data::array_length::ArrayLength>, ulps: 0 },
-    Ported { id: "array-push", create: make::<data::array_push::ArrayPush>, ulps: 0 },
-    Ported { id: "array-range", create: make::<data::array_range::ArrayRange>, ulps: 0 },
-    Ported { id: "array-reverse", create: make::<data::array_reverse::ArrayReverse>, ulps: 0 },
-    Ported { id: "array-slice", create: make::<data::array_slice::ArraySlice>, ulps: 0 },
-    Ported { id: "array-unique", create: make::<data::array_unique::ArrayUnique>, ulps: 0 },
-    Ported { id: "atan2", create: make::<math::atan2::Atan2>, ulps: 4 },
-    Ported { id: "batch", create: make::<data::batch::Batch>, ulps: 0 },
-    Ported { id: "catch-errors", create: make::<logic::catch_errors::CatchErrors>, ulps: 0 },
-    Ported { id: "chance", create: make::<logic::chance::Chance>, ulps: 0 },
-    Ported { id: "changed", create: make::<logic::changed::Changed>, ulps: 0 },
-    Ported { id: "clamp", create: make::<math::clamp::Clamp>, ulps: 0 },
-    Ported { id: "coalesce", create: make::<logic::coalesce::Coalesce>, ulps: 0 },
-    Ported { id: "compare", create: make::<logic::compare::Compare>, ulps: 0 },
-    Ported { id: "constant", create: make::<inputs::Constant>, ulps: 0 },
-    Ported { id: "copy-index", create: make::<subflows::CopyIndex>, ulps: 0 },
-    Ported { id: "counter", create: make::<code::counter::Counter>, ulps: 0 },
-    Ported { id: "cue-list", create: make::<timing::cue_list::CueList>, ulps: 0 },
-    Ported { id: "debounce", create: make::<data::debounce::Debounce>, ulps: 0 },
-    Ported { id: "default-value", create: make::<logic::default_value::DefaultValue>, ulps: 0 },
-    Ported { id: "delay", create: make::<timing::delay::Delay>, ulps: 0 },
-    Ported { id: "derivative", create: make::<math::signal::Derivative>, ulps: 0 },
-    Ported { id: "dispatch", create: make::<logic::dispatch::Dispatch>, ulps: 0 },
-    Ported { id: "divide", create: make::<math::divide::Divide>, ulps: 0 },
-    Ported { id: "easing", create: make::<math::easing::Easing>, ulps: 4 },
-    Ported { id: "edge", create: make::<logic::edge::Edge>, ulps: 0 },
-    Ported { id: "equals", create: make::<logic::equals::Equals>, ulps: 0 },
-    Ported { id: "euclidean", create: make::<timing::euclidean::Euclidean>, ulps: 0 },
-    Ported { id: "gate", create: make::<logic::gate::Gate>, ulps: 0 },
-    Ported { id: "histogram", create: make::<math::histogram::Histogram>, ulps: 0 },
-    Ported { id: "in-range", create: make::<logic::in_range::InRange>, ulps: 0 },
-    Ported { id: "integral", create: make::<math::signal::Integral>, ulps: 0 },
-    Ported { id: "interval", create: make::<timing::interval::Interval>, ulps: 0 },
-    Ported { id: "is-empty", create: make::<logic::is_empty::IsEmpty>, ulps: 0 },
-    Ported { id: "is-null", create: make::<logic::is_null::IsNull>, ulps: 0 },
-    Ported { id: "join", create: make::<data::join::Join>, ulps: 0 },
-    Ported { id: "json-parse", create: make::<data::json_parse::JsonParse>, ulps: 0 },
-    Ported { id: "json-stringify", create: make::<data::json_stringify::JsonStringify>, ulps: 0 },
-    Ported { id: "keyboard", create: make::<inputs::Keyboard>, ulps: 0 },
-    Ported { id: "knob", create: make::<inputs::Knob>, ulps: 0 },
-    Ported { id: "latch", create: make::<logic::latch::Latch>, ulps: 0 },
-    Ported { id: "lerp", create: make::<math::lerp::Lerp>, ulps: 0 },
-    Ported { id: "lfo", create: make::<timing::lfo::Lfo>, ulps: 4 },
-    Ported { id: "map-range", create: make::<math::map_range::MapRange>, ulps: 0 },
-    Ported { id: "match-value", create: make::<logic::match_value::MatchValue>, ulps: 0 },
-    Ported { id: "max", create: make::<math::max::Max>, ulps: 0 },
-    Ported { id: "metronome", create: make::<timing::metronome::Metronome>, ulps: 0 },
-    Ported { id: "min", create: make::<math::min::Min>, ulps: 0 },
-    Ported { id: "modulo", create: make::<math::modulo::Modulo>, ulps: 0 },
-    Ported { id: "monitor", create: make::<debug::Monitor>, ulps: 0 },
-    Ported { id: "multiply", create: make::<math::multiply::Multiply>, ulps: 0 },
-    Ported { id: "noise", create: make::<math::noise::Noise>, ulps: 0 },
-    Ported { id: "not", create: make::<logic::not::Not>, ulps: 0 },
-    Ported { id: "object-create", create: make::<data::object_create::ObjectCreate>, ulps: 0 },
-    Ported { id: "object-entries", create: make::<data::object_entries::ObjectEntries>, ulps: 0 },
-    Ported { id: "object-get", create: make::<data::object_get::ObjectGet>, ulps: 0 },
-    Ported { id: "object-has", create: make::<data::object_has::ObjectHas>, ulps: 0 },
-    Ported { id: "object-keys", create: make::<data::object_keys::ObjectKeys>, ulps: 0 },
-    Ported { id: "object-merge", create: make::<data::object_merge::ObjectMerge>, ulps: 0 },
-    Ported { id: "object-set", create: make::<data::object_set::ObjectSet>, ulps: 0 },
-    Ported { id: "object-values", create: make::<data::object_values::ObjectValues>, ulps: 0 },
-    Ported { id: "or", create: make::<logic::or::Or>, ulps: 0 },
-    Ported { id: "oscilloscope", create: make::<debug::Oscilloscope>, ulps: 0 },
-    Ported { id: "parse-float", create: make::<data::parse_float::ParseFloat>, ulps: 0 },
-    Ported { id: "parse-int", create: make::<data::parse_int::ParseInt>, ulps: 0 },
-    Ported { id: "pass-if", create: make::<logic::pass_if::PassIf>, ulps: 0 },
-    Ported { id: "power", create: make::<math::power::Power>, ulps: 4 },
-    Ported { id: "quantize", create: make::<math::quantize::Quantize>, ulps: 0 },
-    Ported { id: "ramp", create: make::<timing::ramp::Ramp>, ulps: 0 },
-    Ported { id: "random", create: make::<math::random::Random>, ulps: 0 },
-    Ported { id: "receive", create: make::<messaging::ReceiveNode>, ulps: 0 },
-    Ported { id: "remap", create: make::<math::remap::Remap>, ulps: 0 },
-    Ported { id: "repeat", create: make::<timing::repeat::Repeat>, ulps: 0 },
-    Ported { id: "replicator", create: make::<subflows::Replicator>, ulps: 0 },
-    Ported { id: "router", create: make::<data::router::Router>, ulps: 0 },
-    Ported { id: "sample-hold", create: make::<logic::sample_hold::SampleHold>, ulps: 0 },
-    Ported { id: "select", create: make::<logic::select::Select>, ulps: 0 },
-    Ported { id: "send", create: make::<messaging::SendNode>, ulps: 0 },
-    Ported { id: "slew-limiter", create: make::<math::signal::SlewLimiter>, ulps: 0 },
-    Ported { id: "slider", create: make::<inputs::Slider>, ulps: 0 },
-    Ported { id: "smooth", create: make::<math::smooth::Smooth>, ulps: 4 },
-    Ported { id: "smoothstep", create: make::<math::smoothstep::Smoothstep>, ulps: 0 },
-    Ported { id: "split", create: make::<data::split::Split>, ulps: 0 },
-    Ported { id: "spring", create: make::<math::spring::Spring>, ulps: 0 },
-    Ported { id: "start", create: make::<timing::start::Start>, ulps: 0 },
-    Ported { id: "step", create: make::<math::step::Step>, ulps: 0 },
-    Ported { id: "step-sequencer", create: make::<timing::step_sequencer::StepSequencer>, ulps: 0 },
-    Ported { id: "string-case", create: make::<string::string_case::StringCase>, ulps: 0 },
-    Ported { id: "string-concat", create: make::<string::string_concat::StringConcat>, ulps: 0 },
-    Ported { id: "string-contains", create: make::<string::string_contains::StringContains>, ulps: 0 },
-    Ported { id: "string-length", create: make::<string::string_length::StringLength>, ulps: 0 },
-    Ported { id: "string-match", create: make::<string::string_match::StringMatch>, ulps: 0 },
-    Ported { id: "string-pad", create: make::<string::string_pad::StringPad>, ulps: 0 },
-    Ported { id: "string-replace", create: make::<string::string_replace::StringReplace>, ulps: 0 },
-    Ported { id: "string-slice", create: make::<string::string_slice::StringSlice>, ulps: 0 },
-    Ported { id: "string-split", create: make::<string::string_split::StringSplit>, ulps: 0 },
-    Ported { id: "string-starts-ends", create: make::<string::string_starts_ends::StringStartsEnds>, ulps: 0 },
-    Ported { id: "string-template", create: make::<string::string_template::StringTemplate>, ulps: 0 },
-    Ported { id: "string-trim", create: make::<string::string_trim::StringTrim>, ulps: 0 },
-    Ported { id: "subflow", create: make::<subflows::Subflow>, ulps: 0 },
-    Ported { id: "subflow-input", create: make::<subflows::SubflowInput>, ulps: 0 },
-    Ported { id: "subflow-output", create: make::<subflows::SubflowOutput>, ulps: 0 },
-    Ported { id: "subtract", create: make::<math::subtract::Subtract>, ulps: 0 },
-    Ported { id: "switch", create: make::<logic::switch::Switch>, ulps: 0 },
-    Ported { id: "tap-tempo", create: make::<timing::tap_tempo::TapTempo>, ulps: 0 },
-    Ported { id: "template", create: make::<code::template::Template>, ulps: 0 },
-    Ported { id: "textbox", create: make::<inputs::Textbox>, ulps: 0 },
-    Ported { id: "throttle", create: make::<data::throttle::Throttle>, ulps: 0 },
-    Ported { id: "time", create: make::<timing::time::Time>, ulps: 0 },
-    Ported { id: "timeline", create: make::<timing::timeline::Timeline>, ulps: 0 },
-    Ported { id: "timer", create: make::<timing::timer::Timer>, ulps: 0 },
-    Ported { id: "to-array", create: make::<data::to_array::ToArray>, ulps: 0 },
-    Ported { id: "to-boolean", create: make::<data::to_boolean::ToBoolean>, ulps: 0 },
-    Ported { id: "to-number", create: make::<data::to_number::ToNumber>, ulps: 0 },
-    Ported { id: "to-string", create: make::<data::to_string::ToString>, ulps: 0 },
-    Ported { id: "toggle", create: make::<code::toggle::Toggle>, ulps: 0 },
-    Ported { id: "trig", create: make::<math::trig::Trig>, ulps: 4 },
-    Ported { id: "trigger", create: make::<inputs::trigger::Trigger>, ulps: 0 },
-    Ported { id: "tween-to-target", create: make::<math::signal::TweenToTarget>, ulps: 4 },
-    Ported { id: "type-of", create: make::<logic::type_of::TypeOf>, ulps: 0 },
-    Ported { id: "value-delay", create: make::<code::value_delay::ValueDelay>, ulps: 0 },
-    Ported { id: "vector-math", create: make::<math::vector_math::VectorMath>, ulps: 0 },
-    Ported { id: "wrap", create: make::<math::wrap::Wrap>, ulps: 0 },
-    Ported { id: "xy-pad", create: make::<inputs::XyPad>, ulps: 0 },
+    Ported::new("abs", make::<math::abs::Abs>),
+    Ported::new("add", make::<math::add::Add>),
+    Ported::new("and", make::<logic::and::And>),
+    Ported::new("array-contains", make::<data::array_contains::ArrayContains>),
+    Ported::new("array-filter-nulls", make::<data::array_filter_nulls::ArrayFilterNulls>),
+    Ported::new("array-first-last", make::<data::array_first_last::ArrayFirstLast>),
+    Ported::new("array-get", make::<data::array_get::ArrayGet>),
+    Ported::new("array-join", make::<data::array_join::ArrayJoin>),
+    Ported::new("array-length", make::<data::array_length::ArrayLength>),
+    Ported::new("array-push", make::<data::array_push::ArrayPush>),
+    Ported::new("array-range", make::<data::array_range::ArrayRange>),
+    Ported::new("array-reverse", make::<data::array_reverse::ArrayReverse>),
+    Ported::new("array-slice", make::<data::array_slice::ArraySlice>),
+    Ported::new("array-unique", make::<data::array_unique::ArrayUnique>),
+    Ported::new("atan2", make::<math::atan2::Atan2>).parity(Parity::Ulps(4)),
+    Ported::new("batch", make::<data::batch::Batch>),
+    Ported::new("catch-errors", make::<logic::catch_errors::CatchErrors>),
+    Ported::new("chance", make::<logic::chance::Chance>),
+    Ported::new("changed", make::<logic::changed::Changed>),
+    Ported::new("clamp", make::<math::clamp::Clamp>),
+    Ported::new("coalesce", make::<logic::coalesce::Coalesce>),
+    Ported::new("compare", make::<logic::compare::Compare>),
+    Ported::new("constant", make::<inputs::Constant>),
+    Ported::new("copy-index", make::<subflows::CopyIndex>),
+    Ported::new("counter", make::<code::counter::Counter>),
+    Ported::new("cue-list", make::<timing::cue_list::CueList>),
+    Ported::new("debounce", make::<data::debounce::Debounce>),
+    Ported::new("default-value", make::<logic::default_value::DefaultValue>),
+    Ported::new("delay", make::<timing::delay::Delay>),
+    Ported::new("derivative", make::<math::signal::Derivative>),
+    Ported::new("dispatch", make::<logic::dispatch::Dispatch>),
+    Ported::new("divide", make::<math::divide::Divide>),
+    Ported::new("easing", make::<math::easing::Easing>).parity(Parity::Ulps(4)),
+    Ported::new("edge", make::<logic::edge::Edge>),
+    Ported::new("equals", make::<logic::equals::Equals>),
+    Ported::new("euclidean", make::<timing::euclidean::Euclidean>),
+    Ported::new("gate", make::<logic::gate::Gate>),
+    Ported::new("histogram", make::<math::histogram::Histogram>),
+    Ported::new("in-range", make::<logic::in_range::InRange>),
+    Ported::new("integral", make::<math::signal::Integral>),
+    Ported::new("interval", make::<timing::interval::Interval>),
+    Ported::new("is-empty", make::<logic::is_empty::IsEmpty>),
+    Ported::new("is-null", make::<logic::is_null::IsNull>),
+    Ported::new("join", make::<data::join::Join>),
+    Ported::new("json-parse", make::<data::json_parse::JsonParse>),
+    Ported::new("json-stringify", make::<data::json_stringify::JsonStringify>),
+    Ported::new("keyboard", make::<inputs::Keyboard>),
+    Ported::new("knob", make::<inputs::Knob>),
+    Ported::new("latch", make::<logic::latch::Latch>),
+    Ported::new("lerp", make::<math::lerp::Lerp>),
+    Ported::new("lfo", make::<timing::lfo::Lfo>).parity(Parity::Ulps(4)),
+    Ported::new("map-range", make::<math::map_range::MapRange>),
+    Ported::new("match-value", make::<logic::match_value::MatchValue>),
+    Ported::new("max", make::<math::max::Max>),
+    Ported::new("metronome", make::<timing::metronome::Metronome>),
+    Ported::new("min", make::<math::min::Min>),
+    Ported::new("modulo", make::<math::modulo::Modulo>),
+    Ported::new("monitor", make::<debug::Monitor>),
+    Ported::new("multiply", make::<math::multiply::Multiply>),
+    Ported::new("noise", make::<math::noise::Noise>),
+    Ported::new("not", make::<logic::not::Not>),
+    Ported::new("object-create", make::<data::object_create::ObjectCreate>),
+    Ported::new("object-entries", make::<data::object_entries::ObjectEntries>),
+    Ported::new("object-get", make::<data::object_get::ObjectGet>),
+    Ported::new("object-has", make::<data::object_has::ObjectHas>),
+    Ported::new("object-keys", make::<data::object_keys::ObjectKeys>),
+    Ported::new("object-merge", make::<data::object_merge::ObjectMerge>),
+    Ported::new("object-set", make::<data::object_set::ObjectSet>),
+    Ported::new("object-values", make::<data::object_values::ObjectValues>),
+    Ported::new("or", make::<logic::or::Or>),
+    Ported::new("oscilloscope", make::<debug::Oscilloscope>).no_outputs("its outputs are for its own view"),
+    Ported::new("parse-float", make::<data::parse_float::ParseFloat>),
+    Ported::new("parse-int", make::<data::parse_int::ParseInt>),
+    Ported::new("pass-if", make::<logic::pass_if::PassIf>),
+    Ported::new("power", make::<math::power::Power>).parity(Parity::Ulps(4)),
+    Ported::new("quantize", make::<math::quantize::Quantize>),
+    Ported::new("ramp", make::<timing::ramp::Ramp>),
+    Ported::new("random", make::<math::random::Random>)
+        // A wired seed hashes as `fract(sin(seed × 12.9898) × 43758.5453)`. V8's `sin` changes in
+        // the last bit between versions (Node 22 and 24 disagree), and the hash multiplies that
+        // bit by about 2^15, about 2e-11 in the draw. Scaled by Max − Min, 1e-9 covers it and is
+        // still far below any real mistake.
+        .parity(Parity::Relative(1e-9)),
+    Ported::new("receive", make::<messaging::ReceiveNode>).bus(BusEnd::Receives),
+    Ported::new("remap", make::<math::remap::Remap>),
+    Ported::new("repeat", make::<timing::repeat::Repeat>),
+    Ported::new("replicator", make::<subflows::Replicator>).no_outputs("its ports come from its subflow"),
+    Ported::new("router", make::<data::router::Router>),
+    Ported::new("sample-hold", make::<logic::sample_hold::SampleHold>),
+    Ported::new("select", make::<logic::select::Select>),
+    Ported::new("send", make::<messaging::SendNode>)
+        .bus(BusEnd::Sends)
+        .no_outputs("its value leaves by the message bus"),
+    Ported::new("slew-limiter", make::<math::signal::SlewLimiter>),
+    Ported::new("slider", make::<inputs::Slider>),
+    Ported::new("smooth", make::<math::smooth::Smooth>).parity(Parity::Ulps(4)),
+    Ported::new("smoothstep", make::<math::smoothstep::Smoothstep>),
+    Ported::new("split", make::<data::split::Split>),
+    Ported::new("spring", make::<math::spring::Spring>),
+    Ported::new("start", make::<timing::start::Start>),
+    Ported::new("step", make::<math::step::Step>),
+    Ported::new("step-sequencer", make::<timing::step_sequencer::StepSequencer>),
+    Ported::new("string-case", make::<string::string_case::StringCase>),
+    Ported::new("string-concat", make::<string::string_concat::StringConcat>),
+    Ported::new("string-contains", make::<string::string_contains::StringContains>),
+    Ported::new("string-length", make::<string::string_length::StringLength>),
+    Ported::new("string-match", make::<string::string_match::StringMatch>),
+    Ported::new("string-pad", make::<string::string_pad::StringPad>),
+    Ported::new("string-replace", make::<string::string_replace::StringReplace>),
+    Ported::new("string-slice", make::<string::string_slice::StringSlice>),
+    Ported::new("string-split", make::<string::string_split::StringSplit>),
+    Ported::new("string-starts-ends", make::<string::string_starts_ends::StringStartsEnds>),
+    Ported::new("string-template", make::<string::string_template::StringTemplate>),
+    Ported::new("string-trim", make::<string::string_trim::StringTrim>),
+    Ported::new("subflow", make::<subflows::Subflow>).no_outputs("its ports come from its subflow"),
+    Ported::new("subflow-input", make::<subflows::SubflowInput>),
+    Ported::new("subflow-output", make::<subflows::SubflowOutput>).no_outputs("its value leaves through the instance"),
+    Ported::new("subtract", make::<math::subtract::Subtract>),
+    Ported::new("switch", make::<logic::switch::Switch>),
+    Ported::new("tap-tempo", make::<timing::tap_tempo::TapTempo>),
+    Ported::new("template", make::<code::template::Template>),
+    Ported::new("textbox", make::<inputs::Textbox>),
+    Ported::new("throttle", make::<data::throttle::Throttle>),
+    Ported::new("time", make::<timing::time::Time>),
+    Ported::new("timeline", make::<timing::timeline::Timeline>),
+    Ported::new("timer", make::<timing::timer::Timer>),
+    Ported::new("to-array", make::<data::to_array::ToArray>),
+    Ported::new("to-boolean", make::<data::to_boolean::ToBoolean>),
+    Ported::new("to-number", make::<data::to_number::ToNumber>),
+    Ported::new("to-string", make::<data::to_string::ToString>),
+    Ported::new("toggle", make::<code::toggle::Toggle>),
+    Ported::new("trig", make::<math::trig::Trig>).parity(Parity::Ulps(4)),
+    Ported::new("trigger", make::<inputs::trigger::Trigger>),
+    Ported::new("tween-to-target", make::<math::signal::TweenToTarget>).parity(Parity::Ulps(4)),
+    Ported::new("type-of", make::<logic::type_of::TypeOf>),
+    Ported::new("value-delay", make::<code::value_delay::ValueDelay>),
+    Ported::new("vector-math", make::<math::vector_math::VectorMath>),
+    Ported::new("wrap", make::<math::wrap::Wrap>),
+    Ported::new("xy-pad", make::<inputs::XyPad>),
 ];
 
 pub fn find(id: &str) -> Option<&'static Ported> {

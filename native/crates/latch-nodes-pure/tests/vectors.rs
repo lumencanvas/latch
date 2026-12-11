@@ -11,7 +11,7 @@ use common::{Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, 
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
 use latch_core::shared::SharedState;
 use latch_core::{Ctx, EdgeState, Env, Outputs};
-use latch_nodes_pure::{REGISTRY, find, tolerance};
+use latch_nodes_pure::{Parity, REGISTRY, find};
 use latch_value::Value;
 use latch_value::tagged::{decode, decode_map};
 use serde_json::{Value as J, json};
@@ -122,7 +122,7 @@ fn recorded_errors(j: &J) -> ErrorEvents {
     ErrorEvents::from_parts(j["runStart"].as_u64().unwrap(), recent, current)
 }
 
-fn compare_outputs(expected: &J, got: &Outputs, ulps: u64, tolerance: Option<f64>) -> Result<Cmp, String> {
+fn compare_outputs(expected: &J, got: &Outputs, parity: Parity) -> Result<Cmp, String> {
     let expected = decode_map(expected)?;
     let mut keys_e: Vec<&String> = expected.keys().collect();
     let mut keys_g: Vec<&String> = got.keys().collect();
@@ -133,9 +133,9 @@ fn compare_outputs(expected: &J, got: &Outputs, ulps: u64, tolerance: Option<f64
     }
     let mut diffs = Vec::new();
     let cmp = merge(expected.iter().map(|(k, e)| {
-        let c = match tolerance {
-            Some(t) => compare_within(e, &got[k], t),
-            None => compare(e, &got[k], ulps),
+        let c = match parity {
+            Parity::Relative(t) => compare_within(e, &got[k], t),
+            _ => compare(e, &got[k], parity.ulps()),
         };
         if matches!(c, Cmp::Diff) {
             diffs.push(format!("{k}: expected {e:?}, got {:?}", got[k]));
@@ -220,7 +220,7 @@ fn replay() {
                         (Some(e), Err(g)) => Err(format!("expected the error {e}, got {:?}", g.0)),
                         (Some(e), Ok(out)) => Err(format!("expected an error ({e}), got {out:?}")),
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
-                        (None, Ok(out)) => compare_outputs(&frame["out"], out, p.ulps, tolerance(p.id)),
+                        (None, Ok(out)) => compare_outputs(&frame["out"], out, p.parity),
                     };
                     let outcome = match draws.mismatch().or_else(|| clock.mismatch()) {
                         Some(m) => Err(m),
@@ -252,7 +252,7 @@ fn replay() {
     let report: serde_json::Map<String, J> = stats
         .iter()
         .map(|(id, s)| {
-            let ulps = find(id).map(|p| p.ulps);
+            let ulps = find(id).map(|p| p.parity.ulps());
             (
                 id.clone(),
                 json!({
@@ -317,10 +317,11 @@ fn replay() {
 fn every_ported_node_has_a_definition() {
     for p in REGISTRY {
         let def = latch_defs::get(p.id).unwrap_or_else(|| panic!("{} is not in native/defs/nodes.json", p.id));
-        // None of these declares an output: a Subflow's and a Replicator's ports come from their
-        // subflow, a Subflow Output's value leaves through the instance, an Oscilloscope's
-        // outputs are for its own view, and Send's value leaves by the message bus.
-        let undeclared = ["subflow", "replicator", "subflow-output", "oscilloscope", "send"].contains(&p.id);
-        assert!(undeclared || !def.outputs.is_empty(), "{} has no outputs", p.id);
+        // A node may declare no outputs only if its entry says where its values go instead; and
+        // one that says so must not declare any.
+        match p.no_outputs {
+            None => assert!(!def.outputs.is_empty(), "{} has no outputs (Ported::no_outputs, if meant)", p.id),
+            Some(why) => assert!(def.outputs.is_empty(), "{} has outputs, yet {why}", p.id),
+        }
     }
 }

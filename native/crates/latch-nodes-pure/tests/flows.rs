@@ -9,7 +9,7 @@ use common::{Cmp, DRIFT, RecordedDraws, compare, compare_within, merge, vectors_
 use latch_core::RandomSource;
 use latch_core::engine::Engine;
 use latch_core::flow::Flow;
-use latch_nodes_pure::{create, find, tolerance};
+use latch_nodes_pure::{BusEnd, Parity, create, find};
 use latch_value::tagged::decode_map;
 use serde_json::Value as J;
 use std::collections::HashMap;
@@ -154,9 +154,9 @@ impl Tolerances {
         let types: HashMap<String, String> = engine.nodes().map(|(i, t)| (i.to_owned(), t.to_owned())).collect();
         // A node with an ulp allowance (or a tolerance) loosens the comparison only for itself and
         // what its outputs reach: a last-bit difference in `sin` spreads downstream, nowhere else.
-        let seed = |ty: &str| match (tolerance(ty), find(ty).is_some_and(|p| p.ulps > 0)) {
-            (Some(t), _) => Some(t.max(DRIFT)),
-            (None, true) => Some(DRIFT),
+        let seed = |ty: &str| match find(ty).map(|p| p.parity) {
+            Some(Parity::Relative(t)) => Some(t.max(DRIFT)),
+            Some(Parity::Ulps(_)) => Some(DRIFT),
             _ => None,
         };
         let mut loose = downstream_tolerance(engine, seed);
@@ -174,7 +174,7 @@ impl Tolerances {
     fn cmp(&self, e: &latch_value::Value, g: &latch_value::Value, id: &str) -> Cmp {
         match self.loose.get(id) {
             Some(&t) => compare_within(e, g, t),
-            None => compare(e, g, self.types.get(id).and_then(|t| find(t)).map_or(0, |p| p.ulps)),
+            None => compare(e, g, self.types.get(id).and_then(|t| find(t)).map_or(0, |p| p.parity.ulps())),
         }
     }
 }
@@ -188,8 +188,10 @@ fn downstream_tolerance(engine: &Engine, seed: impl Fn(&str) -> Option<f64>) -> 
     for (s, t) in engine.wires() {
         next.entry(s).or_default().push(t);
     }
-    let receivers: Vec<&str> = engine.nodes().filter(|&(_, t)| t == "receive").map(|(id, _)| id).collect();
-    for (id, _) in engine.nodes().filter(|&(_, t)| t == "send") {
+    let end = |ty: &str| find(ty).and_then(|p| p.bus);
+    let receivers: Vec<&str> =
+        engine.nodes().filter(|&(_, t)| end(t) == Some(BusEnd::Receives)).map(|(id, _)| id).collect();
+    for (id, _) in engine.nodes().filter(|&(_, t)| end(t) == Some(BusEnd::Sends)) {
         next.entry(id).or_default().extend(&receivers);
     }
     let mut out: HashMap<String, f64> = HashMap::new();

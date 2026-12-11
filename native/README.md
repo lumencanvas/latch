@@ -28,8 +28,8 @@ snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match
 2. **Rust replays.** `cargo test` runs every recorded frame through the native executor, and every
    recorded flow through `latch_core::engine::Engine` on the same clock readings. Numbers must
    match bit for bit, except where a node passes through `sin`, `pow` and the like: V8 isn't
-   correctly rounded and changes between versions, so those nodes allow a few ulps (set per node
-   in `REGISTRY`), and a flow containing one compares within 1e-12, since a last-bit difference
+   correctly rounded and changes between versions, so those nodes allow a few ulps (`Parity::Ulps`
+   on the node's `REGISTRY` entry), and a flow containing one compares within 1e-12, since a last-bit difference
    spreads downstream. Strings and structures must be equal.
 3. **CI does both.** The Unit Tests job records, and the Native Replay job replays. Changing a
    ported node's TypeScript behaviour fails the replay until the Rust side matches.
@@ -99,8 +99,8 @@ replay hands them back, failing if a node reads more or fewer. When running, the
 `performance.now()`, so a simulated run (the CLI's) reads the time its frames carry.
 
 `random`'s seeded Uniform hashes with `sin`, which magnifies `sin`'s last bit, so that node is
-compared within a relative 1e-9 (`TOLERANCE` in `src/lib.rs` explains the figure) instead of in
-ulps.
+compared within a relative 1e-9 (`Parity::Relative`; its `REGISTRY` entry explains the figure)
+instead of in ulps.
 
 ## Error events
 
@@ -169,7 +169,9 @@ Known differences, all documented where they live:
    that file's Rust counterpart (`inputs/mod.rs`, `debug/mod.rs`, `math/signal.rs`). Use `ctx.num/bool/str/trig` where the TypeScript does, and
    `ctx.control_or` / `latch_value` for raw `(ctx.controls.get(x) as number) ?? d` reads, so a
    string control takes part in JavaScript's `-` and `+` as it does in the browser.
-2. Add it to `REGISTRY` in `src/lib.rs` (sorted), and run
+2. Add it to `REGISTRY` in `src/lib.rs` (sorted): `Ported::new(id, make::<T>)`, with `.parity(..)`
+   if it may differ in the last bits, `.bus(..)` if it is a message-bus end, and `.no_outputs(why)`
+   if its definition declares no outputs. Then run
    `LATCH_WRITE_PORTED=1 cargo test --test vectors ported_json` to list it in `ported.json`.
 3. Record and replay. Fix differences on the Rust side; a difference that looks like a TypeScript
    bug gets fixed there first, with a test, and recorded again.
