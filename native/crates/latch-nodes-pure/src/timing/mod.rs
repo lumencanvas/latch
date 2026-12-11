@@ -1,9 +1,11 @@
+pub mod cue_list;
 pub mod delay;
 pub mod euclidean;
 pub mod interval;
 pub mod lfo;
 pub mod metronome;
 pub mod ramp;
+pub mod repeat;
 pub mod start;
 pub mod step_sequencer;
 pub mod tap_tempo;

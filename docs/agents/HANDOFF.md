@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-10 (evening): N2 begins: math, logic, string and most of data run natively (119 nodes)
+## 2026-12-10 (evening): N2 begins: math, logic, string and most of data run natively (121 nodes)
 
 All on `rust-rework` (draft PR #33). He's working on bellows' C parity separately, so nothing here
 touches bellows or bellowsjs.
@@ -36,7 +36,8 @@ touches bellows or bellowsjs.
   readings are now recorded per frame and replayed like random draws, so a node that reads
   `Date.now()` (trigger's timestamp) is checked rather than skipped.
 - **Timing:** start, interval, delay, timer, metronome, step-sequencer, euclidean, tap-tempo,
-  ramp, timeline. Stories can now set their own frame step, time and frame number; ten
+  ramp, timeline, cue-list, repeat. Stories can now set their own frame step, time, frame
+  number and `performance.now()`; ten
   deliberate breaks (one per node, two for metronome) were each caught, after six stories
   were sharpened because their first version missed.
 - **Data, 31 of 42** (`6bdafefe`, `8c90427f` and the sequence commit): arrays, objects (path
@@ -47,11 +48,11 @@ touches bellows or bellowsjs.
 - **Finding:** V8's own `parseInt` gives different answers above 2^53 on arm64 and x86-64,
   because one C++ line compiles to a fused multiply-add on arm64 only. The native side follows
   its CPU. CI confirmed the x86-64 branch.
-- **Replay:** 119 nodes, 37,116 frames: 37,107 bit-exact, 9 within tolerance, none differ.
+- **Replay:** 121 nodes, 38,500 frames: 38,491 bit-exact, 9 within tolerance, none differ.
   `JSON.parse`'s 78 error messages match Node 22 locally and Node 24 in CI. CI was
   green on every job for each batch.
 
-**Next:** cue-list and repeat (clock readings), then N1's subflows,
+**Next:** N1's subflows,
 event-clock and async nodes, overrides and migrations. Waiting on a decision: ICU (ICU4X) for
 `array-sort` and `format-number`. No gallery snippet runs fully native yet. The
 nearest need output nodes (`monitor`, `main-output`; `trigger` is native now), so the N1 exit test needs a

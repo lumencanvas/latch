@@ -12,10 +12,10 @@
  * - a 12-frame sequence with uneven (zero, negative, large) deltaTime, toggling triggers and
  *   changing values, once with defaults and once per option of each select control.
  */
-import { describe, it } from 'vitest'
+import { describe, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { runFrames, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
+import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
 
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
@@ -91,7 +91,10 @@ function seqValue(type: string, f: number): unknown {
   return SEQ_ANY[f]
 }
 
-type Frame = Omit<RunNodeOptions, 'nodeId'>
+type Frame = Omit<RunNodeOptions, 'nodeId'> & {
+  /** What `performance.now()` reads during this frame; unset, the real clock. */
+  perfNow?: number
+}
 
 /**
  * Control combinations the one-at-a-time cases miss, per node: options that only matter together
@@ -234,19 +237,23 @@ const EXTRA: Record<string, Array<{ inputs: Record<string, unknown>; controls: R
  * Stateful scenarios that need more than two frames: each frame's inputs and controls, 0.1 s
  * apart. (A key present with `undefined` is a wired input with nothing on it.)
  */
-type Step = { inputs: Record<string, unknown>; controls: Record<string, unknown>; dt?: number; t?: number; frame?: number }
+type Step = { inputs: Record<string, unknown>; controls: Record<string, unknown>; dt?: number; t?: number; frame?: number; perfNow?: number }
 const steps = (controls: Record<string, unknown>, inputs: Array<Record<string, unknown>>): Step[] =>
   inputs.map((i) => ({ inputs: i, controls }))
-/** `n` frames `dt` apart (time 1 + f·dt): each frame's inputs and control changes from `at(f)`. */
+/**
+ * `n` frames `dt` apart (time 1 + f·dt, and `performance.now()` the same in ms): each frame's
+ * inputs and control changes from `at(f)`.
+ */
 const timed = (
   n: number,
   dt: number,
   controls: Record<string, unknown>,
-  at: (f: number) => { inputs?: Record<string, unknown>; controls?: Record<string, unknown>; frame?: number } = () => ({}),
+  at: (f: number) => { inputs?: Record<string, unknown>; controls?: Record<string, unknown>; frame?: number; perfNow?: number } = () => ({}),
 ): Step[] =>
   Array.from({ length: n }, (_, f) => {
     const s = at(f)
-    return { inputs: s.inputs ?? {}, controls: { ...controls, ...s.controls }, dt, t: 1 + f * dt, frame: s.frame ?? f }
+    const t = 1 + f * dt
+    return { inputs: s.inputs ?? {}, controls: { ...controls, ...s.controls }, dt, t, frame: s.frame ?? f, perfNow: s.perfNow ?? t * 1000 }
   })
 /** A trigger high on the listed frames. */
 const on = (frames: number[]) => (f: number) => (frames.includes(f) ? 1 : 0)
@@ -381,6 +388,30 @@ const SEQUENCES: Record<string, Step[][]> = {
     timed(10, 0.5, { duration: 0, curve1: [[0.5, 0.5], [0.2, 2], ['x', 1], [1, 0], 5], curve2: 'line', min3: -2, max3: 2, curve4: [[0, 0]] }),
     timed(12, 0.5, { duration: 5 }, (f) => ({ controls: { duration: f < 6 ? 5 : 1 } })),
   ],
+  repeat: [
+    timed(30, 1 / 60, { count: 4, spacing: 50 }, (f) => ({ inputs: { trigger: on([1, 20])(f) } })),
+    timed(30, 1 / 60, { count: 6, spacing: 3, unit: 'frames' }, (f) => ({ inputs: { trigger: on([0])(f), stop: on([10])(f) } })),
+    // Stop before any trigger: its edge isn't read, so a held Stop counts later.
+    timed(20, 1 / 60, { count: 3, spacing: 0 }, (f) => ({ inputs: { stop: f < 6 ? 1 : 0, trigger: on([3])(f) } })),
+    timed(20, 1 / 60, { count: 3, spacing: 0 }, (f) => ({ inputs: { stop: on([0, 1, 2, 3, 4, 5, 9])(f), trigger: on([3])(f) } })),
+    timed(16, 1 / 60, { count: 2.5, spacing: -10, unit: 'ms' }, (f) => ({ inputs: { trigger: on([0, 8])(f) }, frame: f * 3 })),
+    timed(12, 0.1, { count: 0, spacing: 'x', unit: 7 }, (f) => ({ inputs: { trigger: on([1])(f) } })),
+    // The clock stalls while frames go on.
+    timed(14, 1 / 60, { count: 3, spacing: 100 }, (f) => ({ inputs: { trigger: on([0])(f) }, perfNow: f < 8 ? 1000 : 1200 + f })),
+  ],
+  'cue-list': [
+    timed(60, 0.25, { autoplay: true }),
+    timed(70, 0.25, { autoplay: false, loop: true }, (f) => ({ inputs: { play: on([2, 40])(f), stop: on([30])(f) } })),
+    timed(40, 0.5, { autoplay: true, cues: '2 b 2\n# note\n\n0:01 a hello world\n0:00.5 z\nnope x 1\r\n1:00:3 bad\n3.5\u00a0c\u3000Infinity\n0x10 hex' }),
+    timed(30, 0.5, { autoplay: false, cues: '0 a 1\n2 b 2\n4 c 3' }, (f) => ({ inputs: { goto: [undefined, 1, 1, 'c', 'c', 'nope', 0.6, NaN, -1, 9, null, 'a', 'a', 2][f % 14] } })),
+    timed(40, 0.25, { autoplay: true, cues: '0 a 1\n1 b 2', loop: true, length: 1.6 }, (f) => ({ controls: { cues: f < 20 ? '0 a 1\n1 b 2' : '0 a 1\n0.5 q 9' } })),
+    timed(30, 0.25, { autoplay: true, cues: '0 a 1\n1 b 2' }, (f) => ({ inputs: { play: on([16])(f), stop: on([12])(f) } })),
+    // Stopped past the last cue with Loop on: Play resumes there rather than from the start.
+    timed(66, 0.25, { autoplay: true, loop: true, length: 16 }, (f) => ({ inputs: { stop: on([54])(f), play: on([60])(f) } })),
+    timed(66, 0.25, { autoplay: true, loop: false }, (f) => ({ inputs: { stop: on([54])(f), play: on([60])(f) } })),
+    timed(10, 0.5, { autoplay: true, cues: 42 }),
+    timed(10, 0.5, { autoplay: true, cues: '' }),
+  ],
   split: [
     steps({ loop: false }, Array.from({ length: 6 }, () => ({ array: [10, 20, 30] }))),
     steps({ loop: true }, Array.from({ length: 7 }, () => ({ array: ['a', NaN, { k: [1] }] }))),
@@ -392,12 +423,13 @@ const SEQUENCES: Record<string, Step[][]> = {
 
 function sequenceCases(id: string): Frame[][] {
   return (SEQUENCES[id] ?? []).map((frames) =>
-    frames.map(({ inputs, controls, dt, t, frame }, f) => ({
+    frames.map(({ inputs, controls, dt, t, frame, perfNow }, f) => ({
       inputs,
       controls,
       deltaTime: dt ?? 0.1,
       totalTime: t ?? 1 + f * 0.1,
       frameCount: frame ?? f,
+      perfNow,
     })),
   )
 }
@@ -460,7 +492,14 @@ describe.skipIf(!recorder)('vector grid', () => {
     for (let i = 0; i < cases.length; i++) {
       resetNodeState()
       try {
-        await runFrames(spec, cases[i], `grid-${i}`)
+        for (const { perfNow, ...frame } of cases[i]) {
+          const clock = perfNow === undefined ? undefined : vi.spyOn(performance, 'now').mockReturnValue(perfNow)
+          try {
+            await runNode(spec, { ...frame, nodeId: `grid-${i}` })
+          } finally {
+            clock?.mockRestore()
+          }
+        }
       } catch {
         // Recorded as an error frame; the native side must fail the same frame.
       }
