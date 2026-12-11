@@ -427,8 +427,11 @@ process it only shows the node waiting for its connection) match the browser ove
 output node with a headless meaning (`main-output`, `audio-output`) or a service node (shader,
 synth, http-request, mqtt, midi-input).
 
-**Next:** the browser and the binary on one broker (the app's MQTT over WebSocket, `latch run`
-over TCP or WebSocket), checked by hand in Chrome. Then HTTP, once PR
+**Checked by hand (2026-12-11):** the app in Chrome and `latch run` on one local broker
+(`cargo run -p latch-cli --example broker`), each publishing to the other over WebSocket, both
+ways, with the binary's connections file being the app's own `exportConnections()` output.
+
+**Next:** HTTP, once PR
 #34 is in main and main is merged here: the node asks the host to start a request and polls it
 each frame, as MQTT polls its publishes, so a replay records the frame a response lands on.
 
@@ -508,7 +511,11 @@ Carried from the reviews (`docs/agents/AUDIT_2026-12-10_rust-rework.md`, now fro
 - **Port types are compared as strings** on every input read (`coerce_to_port_type`). Resolve them
   to an enum when the graph is built, if a profile ever shows it.
 - **TypeScript findings, for him:** a Receive sees a change a frame late, always, so its change
-  flag never fires. (An HTTP Request stopping the flow while it waits is fixed on
+  flag never fires. A wire the editor's type table refuses (`utils/connections.ts`: Constant's
+  Number into MQTT's Data `publish`) vanished within a second of a flow being imported into the
+  editor, though the import kept it, and the TypeScript engine (in tests) and the binary both
+  run it; so the same file runs differently in the editor and headless. Seen 2026-12-11, cause
+  not traced. (An HTTP Request stopping the flow while it waits is fixed on
   `fix-http-no-block`, PR #34.)
 - **Not done on purpose:** reading documents once through `latch_value::json` instead of
   `serde_json` then a fallback.

@@ -39,7 +39,11 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   messages, settlements and status for the node to take next frame. `tests/live_mqtt.rs` runs the
   binary against rumqttd in the test process over both transports (breaking payload parsing
   fails it; five runs clean).
-- **Next:** the browser and the binary on one broker, by hand in Chrome; then HTTP after PR #34.
+- **Browser ↔ binary, by hand:** the app (worktree dev server, Chrome) and `latch run` on one local
+  broker (`--example broker`), each publishing to the other over WebSocket; the binary's
+  connections file was the app's `exportConnections()` output as is. Found on the way: the editor
+  drops a Number→Data wire after import that both engines run (plan §7).
+- **Next:** HTTP after PR #34.
 
 ---
 

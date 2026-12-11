@@ -103,7 +103,8 @@ them in a file: a JSON list of connection configs in the app's shape, `MqttConne
 MQTT works over `mqtt` (TCP) and `ws`; `mqtts`/`wss` don't yet. Payloads are read and written as
 the app's adapter does (text, parsed as JSON when it is JSON; non-strings sent as JSON). The test
 `crates/latch-cli/tests/live_mqtt.rs` runs the binary against a broker in its own process
-(rumqttd) over both transports.
+(rumqttd) over both transports. To try a flow against the app, `cargo run -p latch-cli --example
+broker` serves MQTT on 1883 and MQTT over WebSocket on 8083 (the app's default MQTT connection).
 
 ## Math
 
