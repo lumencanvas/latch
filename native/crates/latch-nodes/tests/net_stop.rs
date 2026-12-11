@@ -49,7 +49,7 @@ fn mqtt_lets_go_of_its_listener_and_topic_when_disposed() {
     assert_eq!(net.mismatch(&json!({})), None, "a second dispose has nothing left to let go of");
 }
 
-/// One frame of `node` on `net`, with these inputs and controls.
+/// One frame of `node` on `net`, with these inputs and controls (`Date.now()` reads 1.8e12).
 fn frame(
     node: &mut dyn latch_core::Node,
     net: &mut RecordedNet,
@@ -57,8 +57,12 @@ fn frame(
     controls: serde_json::Value,
 ) -> latch_core::Outputs {
     let (inputs, controls) = (decode_map(&inputs).unwrap(), decode_map(&controls).unwrap());
-    let (mut draws, mut clock, mut shared, mut edges) =
-        (RecordedDraws::new(&json!(null)), RecordedClock::new(&json!({})), SharedState::new(), EdgeState::default());
+    let (mut draws, mut clock, mut shared, mut edges) = (
+        RecordedDraws::new(&json!(null)),
+        RecordedClock::new(&json!({ "dateNow": [1.8e12] })),
+        SharedState::new(),
+        EdgeState::default(),
+    );
     let errors = ErrorEvents::new();
     let env = Env {
         delta_time: 1.0 / 60.0,
@@ -110,4 +114,20 @@ fn websocket_lets_go_of_its_listener_when_disposed() {
     // A fresh start: it listens again.
     frame(node.as_mut(), &mut net, json!({}), json!({ "connectionId": "sock" }));
     assert_eq!(net.mismatch(&json!({ "net": { "calls": [["listen", "sock", 1]] } })), None);
+}
+
+#[test]
+fn osc_closes_its_own_socket_when_disposed() {
+    let mut net = RecordedNet::default();
+    let mut node = create("osc").unwrap();
+    frame(node.as_mut(), &mut net, json!({}), json!({ "host": "localhost", "port": 8080 }));
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["socket", "ws://localhost:8080", 0]] } })), None);
+
+    node.dispose(&mut net);
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["socketClose", 0]] } })), None);
+    node.dispose(&mut net);
+    assert_eq!(net.mismatch(&json!({})), None, "a second dispose has nothing left to close");
+    // A fresh start dials at once (the two-second throttle went with the rest).
+    frame(node.as_mut(), &mut net, json!({}), json!({ "host": "localhost", "port": 8080 }));
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["socket", "ws://localhost:8080", 1]] } })), None);
 }

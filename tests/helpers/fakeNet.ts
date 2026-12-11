@@ -1,9 +1,11 @@
 /**
- * A scripted network, for recording network nodes (tests/unit/vectors/net.test.ts). It stands in
- * for the connections store, so a node's `ctx.connection()` (engine/connection.ts) finds the
- * connections a story declares, and it logs both sides of the traffic: what happened before a
- * frame (a connection's state, messages arriving, publishes settling) and what the node did
- * during it (dials, subscribes, listeners, publishes). The vector recorder takes both into the
+ * A scripted network, for recording network nodes (tests/unit/vectors/net.test.ts, and the grid
+ * for nodes that open their own sockets). It stands in for the connections store, so a node's
+ * `ctx.connection()` (engine/connection.ts) finds the connections a story declares, and for
+ * `fetch` and `WebSocket`. It logs both sides of the traffic: what happened before a frame (a
+ * connection's state, messages arriving, publishes settling, fetches answering, a socket's
+ * events) and what the node did during it (dials, subscribes, listeners, publishes, sends,
+ * fetches, requests, sockets opened, sent on and closed). The vector recorder takes both into the
  * frame it records (`net`); the native replay plays the first and checks the second.
  *
  * Kept on globalThis (`__latchNet`) while installed, so the recorder needs no import of it.
@@ -23,12 +25,23 @@ interface Conn {
   adapter: object
 }
 
+/** A node's own socket as the fake keeps it: its state and the handlers the node set. */
+interface FakeSocket {
+  readyState: number
+  binaryType: string
+  onopen: ((e: object) => void) | null
+  onmessage: ((e: { data: ArrayBuffer }) => void) | null
+  onerror: ((e: object) => void) | null
+  onclose: ((e: object) => void) | null
+}
+
 export class FakeNet {
   private conns = new Map<string, Conn>()
   private publishes: Array<{ resolve: () => void; reject: (e: Error) => void }> = []
   private fetches: Array<{ resolve: (r: unknown) => void; reject: (e: unknown) => void }> = []
   private answers: Array<{ resolve: (data: unknown) => void; reject: (e: Error) => void }> = []
   private nextListener = 0
+  private sockets: FakeSocket[] = []
   private before: NetEvent[] = []
   private calls: NetCall[] = []
 
@@ -63,6 +76,20 @@ export class FakeNet {
         })
       } else if ('fail' in e) {
         this.pendingFetch(e.fail).reject(new TypeError(e.error))
+      } else if ('sockOpen' in e) {
+        const s = this.socket(e.sockOpen)
+        s.readyState = 1
+        s.onopen?.({})
+      } else if ('sockMessage' in e) {
+        this.socket(e.sockMessage).onmessage?.({ data: new Uint8Array(e.bytes).buffer })
+      } else if ('sockError' in e) {
+        const s = this.socket(e.sockError)
+        s.readyState = 3
+        s.onerror?.({})
+      } else if ('sockClose' in e) {
+        const s = this.socket(e.sockClose)
+        s.readyState = 3
+        s.onclose?.({})
       } else if ('abort' in e) {
         throw new Error('story: aborts are logged by the fake, not scripted')
       } else if ('answer' in e) {
@@ -78,6 +105,48 @@ export class FakeNet {
     }
     for (let i = 0; i < 50; i++) await Promise.resolve()
   }
+
+  private socket(n: number): FakeSocket {
+    const s = this.sockets[n]
+    if (!s) throw new Error(`story: no socket ${n}`)
+    return s
+  }
+
+  /**
+   * What `WebSocket` is while the fake is installed, for nodes that open their own (OSC). A URL
+   * that doesn't parse throws as Chrome's constructor does; otherwise the socket waits, connecting,
+   * for the story's events.
+   */
+  readonly WebSocket = ((net: FakeNet) =>
+    class implements FakeSocket {
+      static readonly CONNECTING = 0
+      static readonly OPEN = 1
+      static readonly CLOSING = 2
+      static readonly CLOSED = 3
+      readyState = 0
+      binaryType = 'blob'
+      onopen: FakeSocket['onopen'] = null
+      onmessage: FakeSocket['onmessage'] = null
+      onerror: FakeSocket['onerror'] = null
+      onclose: FakeSocket['onclose'] = null
+      private readonly n: number
+      constructor(url: string) {
+        try {
+          new URL(url)
+        } catch {
+          throw new SyntaxError(`Failed to construct 'WebSocket': The URL '${url}' is invalid.`)
+        }
+        this.n = net.sockets.length
+        net.sockets.push(this)
+        net.calls.push(['socket', url, this.n])
+      }
+      send(data: Uint8Array): void {
+        net.calls.push(['socketSend', this.n, Array.from(data)])
+      }
+      close(): void {
+        net.calls.push(['socketClose', this.n])
+      }
+    })(this)
 
   private pendingFetch(n: number) {
     const f = this.fetches[n]
@@ -122,6 +191,7 @@ export class FakeNet {
     this.publishes = []
     this.fetches = []
     this.answers = []
+    this.sockets = []
     this.nextListener = 0
     this.before = []
     this.calls = []

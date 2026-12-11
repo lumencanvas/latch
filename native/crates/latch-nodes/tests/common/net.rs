@@ -4,7 +4,7 @@
 //! to compare with the recorded calls.
 
 use latch_core::net::{
-    Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket, Status, Ticket,
+    Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket, SocketEvent, Status, Ticket,
 };
 use latch_value::Value;
 use latch_value::tagged::decode;
@@ -45,6 +45,8 @@ pub struct RecordedNet {
     answers: Vec<Option<Result<Value, String>>>,
     /// The fetches a node cancelled (dispose), which no recording shows.
     pub cancelled: Vec<Ticket>,
+    /// Nodes' own sockets: what happened on each since the node asked, and whether it closed it.
+    sockets: Vec<(Vec<SocketEvent>, bool)>,
     selected: usize,
     calls: Vec<Value>,
 }
@@ -58,6 +60,16 @@ fn status(s: &str) -> Status {
         "reconnecting" => Status::Reconnecting,
         "error" => Status::Error,
         _ => panic!("status {s}"),
+    }
+}
+
+impl RecordedNet {
+    /// An event on socket `n`; its node hears nothing once it closed the socket.
+    fn socket_event(&mut self, n: usize, e: SocketEvent) {
+        let (events, closed) = &mut self.sockets[n];
+        if !*closed {
+            events.push(e);
+        }
     }
 }
 
@@ -125,6 +137,15 @@ impl RecordedNet {
                 self.fetches[index(n)] = Some(Fetched::Failed(text(&e["error"])));
             } else if let Some(n) = e.get("abort") {
                 self.fetches[index(n)] = Some(Fetched::TimedOut);
+            } else if let Some(n) = e.get("sockOpen") {
+                self.socket_event(index(n), SocketEvent::Open);
+            } else if let Some(n) = e.get("sockMessage") {
+                let bytes = e["bytes"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
+                self.socket_event(index(n), SocketEvent::Message(bytes));
+            } else if let Some(n) = e.get("sockError") {
+                self.socket_event(index(n), SocketEvent::Error);
+            } else if let Some(n) = e.get("sockClose") {
+                self.socket_event(index(n), SocketEvent::Close);
             } else if let Some(n) = e.get("answer") {
                 self.answers[index(n)] = Some(Ok(decode(&e["data"]).unwrap()));
             } else if let Some(n) = e.get("refuse") {
@@ -200,6 +221,34 @@ impl Net for RecordedNet {
 
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
         self.answers.get_mut(ticket as usize).and_then(Option::take)
+    }
+
+    fn socket_open(&mut self, url: &str) -> Ticket {
+        let n = self.sockets.len();
+        self.sockets.push((Vec::new(), false));
+        self.calls.push(Value::array(vec![Value::Str("socket".into()), Value::Str(url.into()), Value::Num(n as f64)]));
+        n as Ticket
+    }
+
+    fn socket_events(&mut self, socket: Ticket) -> Vec<SocketEvent> {
+        self.sockets.get_mut(socket as usize).map(|(e, _)| std::mem::take(e)).unwrap_or_default()
+    }
+
+    fn socket_send(&mut self, socket: Ticket, bytes: &[u8]) {
+        let bytes = bytes.iter().map(|&b| Value::Num(f64::from(b))).collect();
+        self.calls.push(Value::array(vec![
+            Value::Str("socketSend".into()),
+            Value::Num(socket as f64),
+            Value::array(bytes),
+        ]));
+    }
+
+    fn socket_close(&mut self, socket: Ticket) {
+        if let Some((events, closed)) = self.sockets.get_mut(socket as usize) {
+            events.clear();
+            *closed = true;
+        }
+        self.calls.push(Value::array(vec![Value::Str("socketClose".into()), Value::Num(socket as f64)]));
     }
 }
 

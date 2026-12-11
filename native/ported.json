@@ -71,6 +71,7 @@
   "object-set",
   "object-values",
   "or",
+  "osc",
   "oscilloscope",
   "parse-float",
   "parse-int",

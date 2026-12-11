@@ -65,6 +65,11 @@ export type NetEvent =
   /** A request through an HTTP connection's handle answers with data, or refuses. */
   | { answer: number; data: unknown }
   | { refuse: number; error: string }
+  /** A node's own WebSocket n (`new WebSocket(url)`): opens, gets a binary message, errs, closes. */
+  | { sockOpen: number }
+  | { sockMessage: number; bytes: number[] }
+  | { sockError: number }
+  | { sockClose: number }
 
 /**
  * Something a node did with a connection during a frame. Listeners and publishes are numbered from
@@ -79,6 +84,12 @@ export type NetCall =
   | ['publish', string, unknown, unknown, unknown, number]
   /** A WebSocket handle's `send(data)`. */
   | ['send', string, unknown]
+  /** `new WebSocket(url)` by a node itself (OSC); such sockets number apart. */
+  | ['socket', string, number]
+  /** A binary frame sent on socket n, as bytes. */
+  | ['socketSend', number, number[]]
+  /** Socket n closed by its node (handlers removed first). */
+  | ['socketClose', number]
   /** `fetch(url, init)`: url, method, headers and body as fetch got them; fetches number apart. */
   | ['fetch', unknown, unknown, unknown, unknown, number]
   /** An HTTP handle's `request(method, path, headers, body)`; handle requests number apart. */

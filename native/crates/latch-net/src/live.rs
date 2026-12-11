@@ -2,7 +2,8 @@
 //! adapters do (services/connections/adapters/MqttAdapter.ts, HttpAdapter.ts), behind [`Net`].
 //! MQTT over TCP (`transport: "mqtt"`) or WebSocket (`"ws"`, the app's default), HTTP
 //! connections (base URL, headers, templates) and WebSocket connections (`ws://`), so one connections file serves the browser and the
-//! binary alike. Direct fetches (HTTP Request with a full URL) need no connection.
+//! binary alike. Direct fetches (HTTP Request with a full URL) and nodes' own sockets (OSC's
+//! `new WebSocket(url)`) need no connection.
 //!
 //! Each connection, once dialled, runs its client on a thread of its own. The thread files what
 //! arrives (messages, for each listener; publishes settling; status) where the node takes it at
@@ -16,7 +17,7 @@ use std::time::Duration;
 
 use crate::http_conn;
 use latch_core::net::{
-    Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket, Status, Ticket,
+    Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket, SocketEvent, Status, Ticket,
 };
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Value, json};
@@ -206,13 +207,16 @@ pub struct LiveNet {
     current: HashMap<String, usize>,
     /// Each listener's connection.
     listeners: Vec<usize>,
-    /// Each publish's connection.
-    tickets: Vec<usize>,
+    /// Each unsettled publish's connection.
+    tickets: Tickets<usize>,
     seq: Arc<AtomicU64>,
-    /// Each fetch's end, filed by its thread; taken once.
-    fetches: Vec<Slot<Fetched>>,
-    /// Each request through an HTTP connection: how it ended, filed by its thread; taken once.
-    answers: Vec<Slot<Result<Value, String>>>,
+    /// Each fetch's end, filed by its thread; forgotten once taken or cancelled.
+    fetches: Tickets<Slot<Fetched>>,
+    /// Nodes' own sockets, until they close.
+    own_sockets: Tickets<OwnSocket>,
+    /// Each request through an HTTP connection: how it ended, filed by its thread; forgotten once
+    /// taken.
+    answers: Tickets<Slot<Result<Value, String>>>,
     selected: usize,
 }
 
@@ -222,10 +226,11 @@ impl LiveNet {
             conns: Vec::new(),
             current: HashMap::new(),
             listeners: Vec::new(),
-            tickets: Vec::new(),
+            tickets: Tickets::default(),
             seq: Arc::default(),
-            fetches: Vec::new(),
-            answers: Vec::new(),
+            fetches: Tickets::default(),
+            answers: Tickets::default(),
+            own_sockets: Tickets::default(),
             selected: 0,
         };
         for config in configs {
@@ -247,8 +252,59 @@ impl LiveNet {
     }
 }
 
+/// What the host keeps for each ticket it handed out, until it's done with it. Tickets count up and
+/// are never reused, so a run of weeks keeps only what's still open.
+struct Tickets<T> {
+    next: Ticket,
+    open: HashMap<Ticket, T>,
+}
+
+impl<T> Default for Tickets<T> {
+    fn default() -> Self {
+        Tickets { next: 0, open: HashMap::new() }
+    }
+}
+
+impl<T> Tickets<T> {
+    /// A number for something that may never need keeping.
+    fn reserve(&mut self) -> Ticket {
+        self.next += 1;
+        self.next - 1
+    }
+
+    fn keep(&mut self, n: Ticket, t: T) {
+        self.open.insert(n, t);
+    }
+
+    fn add(&mut self, t: T) -> Ticket {
+        let n = self.reserve();
+        self.keep(n, t);
+        n
+    }
+
+    fn get(&self, n: Ticket) -> Option<&T> {
+        self.open.get(&n)
+    }
+
+    fn remove(&mut self, n: Ticket) -> Option<T> {
+        self.open.remove(&n)
+    }
+}
+
+/// Take what a ticket's thread filed; once there is something, the ticket is done.
+fn take_filed<T>(tickets: &mut Tickets<Slot<T>>, n: Ticket) -> Option<T> {
+    let filed = tickets.get(n)?.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if filed.is_some() {
+        tickets.remove(n);
+    }
+    filed
+}
+
 impl Drop for LiveNet {
     fn drop(&mut self) {
+        for s in self.own_sockets.open.values() {
+            s.closed.store(true, Ordering::Relaxed);
+        }
         for c in &mut self.conns {
             c.stop.store(true, Ordering::Relaxed);
             if let Some(client) = &c.client {
@@ -424,29 +480,66 @@ impl Net for LiveNet {
     }
 
     fn settled(&mut self, ticket: Ticket) -> Option<Settled> {
-        let c = *self.tickets.get(ticket as usize)?;
-        lock(&self.conns[c].filed).settled.remove(&ticket)
+        let c = *self.tickets.get(ticket)?;
+        let settled = lock(&self.conns[c].filed).settled.remove(&ticket);
+        if settled.is_some() {
+            self.tickets.remove(ticket);
+        }
+        settled
     }
 
     fn fetch(&mut self, request: Request) -> Ticket {
         let slot = Arc::new(Mutex::new(None));
-        self.fetches.push(slot.clone());
+        let ticket = self.fetches.add(slot.clone());
         std::thread::spawn(move || {
             let fetched = send(&request);
             *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(fetched);
         });
-        (self.fetches.len() - 1) as Ticket
+        ticket
     }
 
     fn fetched(&mut self, ticket: Ticket) -> Option<Fetched> {
-        self.fetches.get(ticket as usize)?.lock().unwrap_or_else(|e| e.into_inner()).take()
+        take_filed(&mut self.fetches, ticket)
     }
 
-    /// The request runs on to its end on its thread; its result is never asked for.
-    fn cancel(&mut self, _ticket: Ticket) {}
+    /// The request runs on to its end on its thread, which files it where no one looks.
+    fn cancel(&mut self, ticket: Ticket) {
+        self.fetches.remove(ticket);
+    }
 
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
-        self.answers.get(ticket as usize)?.lock().unwrap_or_else(|e| e.into_inner()).take()
+        take_filed(&mut self.answers, ticket)
+    }
+
+    fn socket_open(&mut self, url: &str) -> Ticket {
+        let (tx, rx) = mpsc::channel();
+        let socket = OwnSocket { events: Arc::default(), closed: Arc::default(), outgoing: tx };
+        let (url, events, closed) = (url.to_owned(), socket.events.clone(), socket.closed.clone());
+        std::thread::spawn(move || run_own_socket(&url, &events, &closed, &rx));
+        self.own_sockets.add(socket)
+    }
+
+    /// A socket that closed is forgotten with its last events (its thread has ended).
+    fn socket_events(&mut self, socket: Ticket) -> Vec<SocketEvent> {
+        let Some(s) = self.own_sockets.get(socket) else { return Vec::new() };
+        let events = std::mem::take(&mut *s.events.lock().unwrap_or_else(|e| e.into_inner()));
+        if events.iter().any(|e| matches!(e, SocketEvent::Close)) {
+            self.own_sockets.remove(socket);
+        }
+        events
+    }
+
+    fn socket_send(&mut self, socket: Ticket, bytes: &[u8]) {
+        if let Some(s) = self.own_sockets.get(socket) {
+            let _ = s.outgoing.send(bytes.to_vec());
+        }
+    }
+
+    /// Its thread sees the flag within a read slice, closes and ends.
+    fn socket_close(&mut self, socket: Ticket) {
+        if let Some(s) = self.own_sockets.remove(socket) {
+            s.closed.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -560,34 +653,10 @@ impl Socket for LiveNet {
 /// as `scheduleReconnect` does (`reconnectDelay` × the attempt, at most × 5), or stays in error
 /// without `autoReconnect`.
 fn run_ws(config: &WsConfig, filed: &Mutex<Filed>, outgoing: &mpsc::Receiver<String>, stop: &AtomicBool) {
-    use tungstenite::client::IntoClientRequest;
-    use tungstenite::stream::MaybeTlsStream;
     let mut attempts: u64 = 0;
     let mut told_binary = false;
     while !stop.load(Ordering::Relaxed) {
-        let opened = (|| -> Result<_, String> {
-            if !config.url.starts_with("ws://") {
-                return Err(format!("{}: only ws:// runs natively so far", config.url));
-            }
-            let mut request = config.url.as_str().into_client_request().map_err(|e| e.to_string())?;
-            if !config.protocols.is_empty() {
-                let value = config.protocols.join(", ").parse().map_err(|_| "bad subprotocols".to_owned())?;
-                request.headers_mut().insert("Sec-WebSocket-Protocol", value);
-            }
-            let uri = request.uri();
-            let addr = format!("{}:{}", uri.host().unwrap_or("localhost"), uri.port_u16().unwrap_or(80));
-            let addrs = std::net::ToSocketAddrs::to_socket_addrs(&addr).map_err(|e| e.to_string())?;
-            let tcp = addrs
-                .into_iter()
-                .find_map(|a| std::net::TcpStream::connect_timeout(&a, Duration::from_secs(10)).ok())
-                .ok_or_else(|| format!("{addr}: can't connect"))?;
-            tcp.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
-            let (ws, _) = tungstenite::client(request, MaybeTlsStream::Plain(tcp)).map_err(|e| e.to_string())?;
-            if let MaybeTlsStream::Plain(s) = ws.get_ref() {
-                s.set_read_timeout(Some(Duration::from_millis(20))).map_err(|e| e.to_string())?;
-            }
-            Ok(ws)
-        })();
+        let opened = open_ws(&config.url, &config.protocols);
         let mut ws = match opened {
             Ok(ws) => ws,
             Err(e) => {
@@ -632,8 +701,7 @@ fn run_ws(config: &WsConfig, filed: &Mutex<Filed>, outgoing: &mpsc::Receiver<Str
                     }
                 }
                 Ok(_) => {}
-                Err(tungstenite::Error::Io(e))
-                    if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                Err(e) if idle(&e) => {}
                 Err(_) => break,
             }
         }
@@ -644,6 +712,103 @@ fn run_ws(config: &WsConfig, filed: &Mutex<Filed>, outgoing: &mpsc::Receiver<Str
         attempts += 1;
         lock(filed).status = Some(Status::Reconnecting);
         sleep_unless_stopped(Duration::from_millis(config.reconnect_delay_ms * attempts.min(5)), stop);
+    }
+}
+
+type Ws = tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>;
+
+/// Open a `ws://` socket (10 s at most to connect), reading in short slices afterwards so the
+/// same thread can write.
+fn open_ws(url: &str, protocols: &[String]) -> Result<Ws, String> {
+    use tungstenite::client::IntoClientRequest;
+    use tungstenite::stream::MaybeTlsStream;
+    if !url.starts_with("ws://") {
+        return Err(format!("{url}: only ws:// runs natively so far"));
+    }
+    let mut request = url.into_client_request().map_err(|e| e.to_string())?;
+    if !protocols.is_empty() {
+        let value = protocols.join(", ").parse().map_err(|_| "bad subprotocols".to_owned())?;
+        request.headers_mut().insert("Sec-WebSocket-Protocol", value);
+    }
+    let uri = request.uri();
+    let addr = format!("{}:{}", uri.host().unwrap_or("localhost"), uri.port_u16().unwrap_or(80));
+    let addrs = std::net::ToSocketAddrs::to_socket_addrs(&addr).map_err(|e| e.to_string())?;
+    let tcp = addrs
+        .into_iter()
+        .find_map(|a| std::net::TcpStream::connect_timeout(&a, Duration::from_secs(10)).ok())
+        .ok_or_else(|| format!("{addr}: can't connect"))?;
+    tcp.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
+    let (ws, _) = tungstenite::client(request, MaybeTlsStream::Plain(tcp)).map_err(|e| e.to_string())?;
+    if let MaybeTlsStream::Plain(s) = ws.get_ref() {
+        s.set_read_timeout(Some(Duration::from_millis(20))).map_err(|e| e.to_string())?;
+    }
+    Ok(ws)
+}
+
+/// A read that found nothing yet (the short timeout), rather than a failure.
+fn idle(e: &tungstenite::Error) -> bool {
+    matches!(e, tungstenite::Error::Io(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut))
+}
+
+/// A node's own socket (OSC's `new WebSocket(url)`): its thread files the events its handlers
+/// would get; once the node closes it, nothing more.
+struct OwnSocket {
+    events: Arc<Mutex<Vec<SocketEvent>>>,
+    closed: Arc<AtomicBool>,
+    outgoing: mpsc::Sender<Vec<u8>>,
+}
+
+fn run_own_socket(
+    url: &str,
+    events: &Mutex<Vec<SocketEvent>>,
+    closed: &AtomicBool,
+    outgoing: &mpsc::Receiver<Vec<u8>>,
+) {
+    let file = |e: SocketEvent| {
+        if !closed.load(Ordering::Relaxed) {
+            events.lock().unwrap_or_else(|e| e.into_inner()).push(e);
+        }
+    };
+    let mut ws = match open_ws(url, &[]) {
+        Ok(ws) => ws,
+        Err(e) => {
+            eprintln!("latch: websocket {url}: {e}");
+            file(SocketEvent::Error);
+            file(SocketEvent::Close);
+            return;
+        }
+    };
+    file(SocketEvent::Open);
+    let mut told_text = false;
+    loop {
+        if closed.load(Ordering::Relaxed) {
+            let _ = ws.close(None);
+            let _ = ws.flush();
+            return;
+        }
+        while let Ok(bytes) = outgoing.try_recv() {
+            let _ = ws.send(tungstenite::Message::binary(bytes));
+        }
+        match ws.read() {
+            Ok(tungstenite::Message::Binary(b)) => file(SocketEvent::Message(b.to_vec())),
+            Ok(tungstenite::Message::Text(_)) => {
+                if !told_text {
+                    eprintln!("latch: websocket {url}: text messages are skipped (the node reads binary OSC)");
+                    told_text = true;
+                }
+            }
+            Ok(tungstenite::Message::Close(_)) | Err(tungstenite::Error::ConnectionClosed) => {
+                file(SocketEvent::Close);
+                return;
+            }
+            Ok(_) => {}
+            Err(e) if idle(&e) => {}
+            Err(_) => {
+                file(SocketEvent::Error);
+                file(SocketEvent::Close);
+                return;
+            }
+        }
     }
 }
 
@@ -658,7 +823,7 @@ impl LiveNet {
     /// Send what `http_conn` built (or file what it threw) as request `ticket`'s answer.
     fn answer(&mut self, built: Result<Request, String>) -> Ticket {
         let slot = Arc::new(Mutex::new(None));
-        self.answers.push(slot.clone());
+        let ticket = self.answers.add(slot.clone());
         match built {
             Ok(request) => {
                 std::thread::spawn(move || {
@@ -668,7 +833,7 @@ impl LiveNet {
             }
             Err(e) => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(e)),
         }
-        (self.answers.len() - 1) as Ticket
+        ticket
     }
 
     /// The selected HTTP connection's config, and whether it is connected.
@@ -735,14 +900,16 @@ impl Mqtt for LiveNet {
 
     /// Not connected, the adapter throws and the node logs it: the ticket then never settles.
     fn publish(&mut self, topic: &Value, data: &Value, q: &Value) -> Ticket {
-        let ticket = self.tickets.len() as Ticket;
-        self.tickets.push(self.selected);
+        // A publish that can't go out never settles, so only one that does is kept (a node
+        // publishing every frame to a broker that's down would otherwise pile them up).
+        let ticket = self.tickets.reserve();
         let seq = self.seq.clone();
-        let c = self.conn();
+        let c = &self.conns[self.selected];
         let mut f = lock(&c.filed);
         let (Some(topic), Some(client), Some(Status::Connected)) = (topic_text(topic), &c.client, f.status) else {
             return ticket;
         };
+        self.tickets.keep(ticket, self.selected);
         let q = qos(q);
         // Queued before the request, so the thread can't see the packet before the ticket.
         f.queued.push_back((ticket, q));
@@ -751,5 +918,76 @@ impl Mqtt for LiveNet {
             f.settled.insert(ticket, Settled { seq: seq.fetch_add(1, Ordering::Relaxed), result: Err(e.to_string()) });
         }
         ticket
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn tickets_count_up_and_forget_what_is_done() {
+        let mut t = Tickets::default();
+        assert_eq!((t.add('a'), t.reserve(), t.add('c')), (0, 1, 2));
+        assert_eq!(t.get(1), None, "a reserved number keeps nothing");
+        assert_eq!(t.remove(0), Some('a'));
+        assert_eq!(t.add('d'), 3, "numbers aren't reused");
+        assert_eq!(t.open.len(), 2);
+    }
+
+    #[test]
+    fn a_filed_end_is_taken_once_then_forgotten() {
+        let mut t: Tickets<Slot<u8>> = Tickets::default();
+        let slot: Slot<u8> = Arc::default();
+        let n = t.add(slot.clone());
+        assert_eq!(take_filed(&mut t, n), None);
+        assert_eq!(t.open.len(), 1, "kept while it runs");
+        *slot.lock().unwrap() = Some(7);
+        assert_eq!(take_filed(&mut t, n), Some(7));
+        assert!(t.open.is_empty());
+        assert_eq!(take_filed(&mut t, n), None);
+    }
+
+    #[test]
+    fn the_host_keeps_nothing_once_its_done() {
+        let mqtt = MqttConfig::from_json(&serde_json::json!({ "id": "m", "host": "127.0.0.1", "port": 1 })).unwrap();
+        let mut net = LiveNet::new(vec![LiveConfig::Mqtt(mqtt)]);
+
+        // A socket that can't connect ends with an error and a close, and is forgotten with them.
+        let s = net.socket_open("ws://127.0.0.1:1");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut seen = Vec::new();
+        while !seen.iter().any(|e| matches!(e, SocketEvent::Close)) {
+            assert!(Instant::now() < deadline, "no close; saw {} events", seen.len());
+            seen.extend(net.socket_events(s));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(matches!(seen[..], [SocketEvent::Error, SocketEvent::Close]));
+        assert!(net.own_sockets.open.is_empty());
+
+        // One the node closes, at once.
+        let s = net.socket_open("ws://127.0.0.1:1");
+        net.socket_close(s);
+        assert!(net.own_sockets.open.is_empty());
+        assert!(net.socket_events(s).is_empty());
+
+        // A cancelled fetch.
+        let f = net.fetch(Request {
+            url: "http://127.0.0.1:1/".into(),
+            method: Value::Str("GET".into()),
+            headers: Value::Null,
+            body: None,
+            timeout: Value::Null,
+        });
+        net.cancel(f);
+        assert!(net.fetches.open.is_empty());
+
+        // A publish on a connection that isn't up never settles, so isn't kept.
+        let topic = Value::Str("t".into());
+        let mqtt = net.connection("m").unwrap().mqtt().unwrap();
+        let tickets = [0; 3].map(|_| mqtt.publish(&topic, &Value::Num(1.0), &Value::Num(0.0)));
+        assert_eq!(tickets, [0, 1, 2]);
+        assert!(net.tickets.open.is_empty());
     }
 }

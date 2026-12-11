@@ -58,6 +58,26 @@ pub trait Net: Send {
     /// How a request through an [`Http`] handle ended, once: the response's data, or the error's
     /// message. Numbered apart from fetches and publishes.
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>>;
+
+    /// `new WebSocket(url)` (binary as bytes), a socket the node owns rather than a connection's:
+    /// the node checked the URL. Numbered apart from everything else.
+    fn socket_open(&mut self, url: &str) -> Ticket;
+    /// What happened on `socket` since the node last asked, in order.
+    fn socket_events(&mut self, socket: Ticket) -> Vec<SocketEvent>;
+    /// `ws.send(bytes)` (a binary frame).
+    fn socket_send(&mut self, socket: Ticket, bytes: &[u8]);
+    /// `ws.close()` with its handlers removed first: nothing more is reported.
+    fn socket_close(&mut self, socket: Ticket);
+}
+
+/// What happens on a node's own socket: its handlers' events.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SocketEvent {
+    Open,
+    /// A binary message's bytes.
+    Message(Vec<u8>),
+    Error,
+    Close,
 }
 
 /// A host with no connections: every lookup finds none, as in a flow without any.
@@ -88,6 +108,14 @@ impl Net for NoNet {
     fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
         None
     }
+    fn socket_open(&mut self, _url: &str) -> Ticket {
+        0
+    }
+    fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
+        Vec::new()
+    }
+    fn socket_send(&mut self, _socket: Ticket, _bytes: &[u8]) {}
+    fn socket_close(&mut self, _socket: Ticket) {}
 }
 
 /// One connection: an adapter, as its handle shows it.
@@ -291,6 +319,14 @@ mod tests {
         fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
             None
         }
+        fn socket_open(&mut self, _url: &str) -> Ticket {
+            0
+        }
+        fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
+            Vec::new()
+        }
+        fn socket_send(&mut self, _socket: Ticket, _bytes: &[u8]) {}
+        fn socket_close(&mut self, _socket: Ticket) {}
     }
 
     struct At(f64);

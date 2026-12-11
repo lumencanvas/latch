@@ -14,10 +14,11 @@
  * - a 12-frame sequence with uneven (zero, negative, large) deltaTime, toggling triggers and
  *   changing values, once with defaults and once per option of each select control.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
+import { installFakeNet } from '../../helpers/fakeNet'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
 
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
@@ -212,6 +213,10 @@ describe('vector grid tables', () => {
 })
 
 describe.skipIf(!recorder)('vector grid', () => {
+  // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
+  // grid stays off the real network, and the replay sees the same dials.
+  const fake = installFakeNet()
+  vi.stubGlobal('WebSocket', fake.WebSocket)
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => recorder?.wants(id))
@@ -222,6 +227,7 @@ describe.skipIf(!recorder)('vector grid', () => {
     const cases = [...gridCases(spec.definition), ...extraCases(id), ...sequenceCases(id)]
     for (let i = 0; i < cases.length; i++) {
       resetNodeState()
+      fake.reset()
       try {
         for (const frame of cases[i]) await runNode(spec, { ...frame, nodeId: `grid-${i}` })
       } catch {
@@ -229,5 +235,6 @@ describe.skipIf(!recorder)('vector grid', () => {
       }
     }
     resetNodeState()
+    fake.reset()
   })
 })

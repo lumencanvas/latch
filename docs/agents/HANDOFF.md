@@ -6,6 +6,38 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (small hours): OSC runs natively; the live host stops piling up (branch `rust-rework`)
+
+- **CI** for d0337efa: everything green, mac-arm64 included.
+- **Node-owned sockets** in `latch_core::net` (`socket_open/events/send/close`, `SocketEvent`): OSC
+  dials its own `ws://host:port` rather than a connection. `latch-net/src/osc.rs` is the node with
+  the OSC codec from `connectivity/shared.ts`, line for line (int32 wrap, float32, BOM-stripping
+  TextDecoder, unknown tags skipped without reading data).
+- **Recording:** the fake network has a `WebSocket` class (Chrome's error for a URL that doesn't
+  parse); the grid installs it too, so OSC's default dial is recorded instead of reaching
+  Node's real WebSocket. Fixed on the way: `net.test.ts` unstubbed `fetch` after its first node,
+  so nodes after it would have met the real one. 6 OSC stories (dial throttle, open/error/close,
+  send-on-change, host and port changes, bad URLs, Connect off and on, decoding, Every): 1,433
+  frames with the grid's, none differ. `net_stop.rs` checks its dispose.
+- **Live:** `live_osc.rs` runs the binary against an OSC-over-WebSocket bridge in the test process
+  (ticks arrive decoded; the node's value is echoed back); fails with sends broken. Text frames
+  are skipped (the node reads binary).
+- **TypeScript findings, for him** (plan §7): `decodeOSCMessage` hangs the tab on a message with no
+  NUL after the address, no type tags (old-style OSC), a string cut short, an empty one, or any
+  text frame; OSC resends a `null` every frame. Not fixed here (main's code); the native decoder
+  drops what would hang and skips text frames.
+- **Audit:** the live host kept an entry for every fetch, request, publish and OSC socket for the
+  whole run (a slow leak over weeks; a publish to a broker that's down never even settles). Now a
+  ticket table forgets each once it's done (`Tickets` in `live.rs`, with tests). Stale docs fixed:
+  the CLI's header and skip message, `latch-net`'s feature comment, the fake network's header.
+- **Checked:** 136 nodes, 72,905 frames, none differ; 21 flows; TS suite 570 files, 5,860 tests;
+  cargo-mutants on `osc.rs`: 71 caught, 4 unviable, none missed; the four live tests (MQTT, HTTP,
+  WebSocket, OSC) passed every repeat.
+- **Next:** TLS (`mqtts`, `wss`: many hosted brokers need it), then CLASP, then QuickJS and devices;
+  then N4 graphics.
+
+---
+
 ## 2026-12-11 (late night): HTTP connections and WebSocket run natively (branch `rust-rework`)
 
 - **HTTP connections:** `latch-net/src/http_conn.rs` is `HttpAdapter` (`request`,

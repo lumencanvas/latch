@@ -33,13 +33,14 @@ const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/
 describe.skipIf(!recorder)('network stories', () => {
   const fake = installFakeNet()
   net.store = fake.store
-  vi.stubGlobal('fetch', fake.fetch)
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => VECTORS[id]?.net?.length && recorder?.wants(id))
   let epoch = 1_800_000_000_000
 
   it.each(ids)('$id', async ({ file, id }) => {
+    vi.stubGlobal('fetch', fake.fetch)
+    vi.stubGlobal('WebSocket', fake.WebSocket)
     const spec = (await mods[file]()).default
     const stories = VECTORS[id].net ?? []
     for (let i = 0; i < stories.length; i++) {
