@@ -18,8 +18,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-/// The most cases one node may skip (dirty or opaque), per thousand.
+/// The most cases one node may skip (dirty or opaque): this many per thousand, or
+/// [`MAX_SKIPPED_ANY`] for a node with few cases.
 const MAX_SKIPPED_PER_MILLE: usize = 50;
+const MAX_SKIPPED_ANY: usize = 2;
 
 #[derive(Default)]
 struct Stats {
@@ -258,8 +260,8 @@ fn replay() {
         if let Some(s) = stats.get(p.id) {
             let skipped = s.skipped_dirty + s.skipped_opaque;
             assert!(
-                skipped * 1000 <= s.cases * MAX_SKIPPED_PER_MILLE,
-                "{}: {skipped} of {} cases skipped (dirty {}, opaque {}), over {MAX_SKIPPED_PER_MILLE}‰",
+                skipped <= MAX_SKIPPED_ANY || skipped * 1000 <= s.cases * MAX_SKIPPED_PER_MILLE,
+                "{}: {skipped} of {} cases skipped (dirty {}, opaque {}), over {MAX_SKIPPED_PER_MILLE}‰ and over {MAX_SKIPPED_ANY}",
                 p.id,
                 s.cases,
                 s.skipped_dirty,
