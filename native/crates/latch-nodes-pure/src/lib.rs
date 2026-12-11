@@ -10,6 +10,7 @@ use latch_core::Node;
 pub mod code;
 pub mod curve;
 pub mod data;
+pub mod debug;
 pub mod inputs;
 pub mod logic;
 pub mod math;
@@ -104,6 +105,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "metronome", create: make::<timing::metronome::Metronome>, ulps: 0 },
     Ported { id: "min", create: make::<math::min::Min>, ulps: 0 },
     Ported { id: "modulo", create: make::<math::modulo::Modulo>, ulps: 0 },
+    Ported { id: "monitor", create: make::<debug::Monitor>, ulps: 0 },
     Ported { id: "multiply", create: make::<math::multiply::Multiply>, ulps: 0 },
     Ported { id: "noise", create: make::<math::noise::Noise>, ulps: 0 },
     Ported { id: "not", create: make::<logic::not::Not>, ulps: 0 },
@@ -116,6 +118,7 @@ pub static REGISTRY: &[Ported] = &[
     Ported { id: "object-set", create: make::<data::object_set::ObjectSet>, ulps: 0 },
     Ported { id: "object-values", create: make::<data::object_values::ObjectValues>, ulps: 0 },
     Ported { id: "or", create: make::<logic::or::Or>, ulps: 0 },
+    Ported { id: "oscilloscope", create: make::<debug::Oscilloscope>, ulps: 0 },
     Ported { id: "parse-float", create: make::<data::parse_float::ParseFloat>, ulps: 0 },
     Ported { id: "parse-int", create: make::<data::parse_int::ParseInt>, ulps: 0 },
     Ported { id: "pass-if", create: make::<logic::pass_if::PassIf>, ulps: 0 },

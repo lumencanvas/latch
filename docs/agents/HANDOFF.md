@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-10 (night): subflows run natively; error badges are compared (128 nodes)
+## 2026-12-10 (night): subflows, overrides, and the first gallery flows run natively (130 nodes)
 
 On `rust-rework` (draft PR #33). Nothing touches bellows or bellowsjs; he's doing bellows' C parity.
 
@@ -50,7 +50,15 @@ On `rust-rework` (draft PR #33). Nothing touches bellows or bellowsjs; he's doin
   6 deliberate breaks, all caught after moving clear-one onto a node whose fallback differs.
 - **Special outputs** (`_controlUpdates` etc.) write back to the document. Only shader, bellows,
   eeg-classify and mouth-calibrate emit them, so they wait for those nodes.
-- **Numbers:** 39,668 grid frames over 128 nodes, 39,659 bit-exact, 9 within ulps. Nine flows
+- **First gallery flows:** porting `monitor` and `oscilloscope` makes lfo-scope, ramp-laps and
+  value-threshold all-native. Gallery snippets now record for 600 frames, the N1 exit test's
+  length, and all three match. The oscilloscope's audio input needs the audio engine and errors
+  natively.
+- **Not done, and why:**
+  - **Migrations:** no ported node is past data version 1.
+  - **Event clock:** there's nothing in TS to match; it's a server-runtime design and his call.
+  - **Schedule:** needs time zones, `croner` and `suncalc`.
+- **Numbers:** 39,971 grid frames over 130 nodes, 39,962 bit-exact, 9 within ulps. Twelve flows
   match, outputs and badges.
 - **Still open in N1:** event-clock and async nodes, migrations.
   Also open: the ICU decision (array-sort, format-number) and schedule's time zones.

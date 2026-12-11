@@ -42,6 +42,8 @@ const dir = process.env.LATCH_VECTORS
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
 const FRAMES = 120
+/** A gallery snippet runs as long as the N1 exit test asks (RUST_REWORK_PLAN §5). */
+const GALLERY_FRAMES = 600
 /** Milliseconds between frames, cycled: steady, uneven, a stall (clamped to 0.25 s) and a repeat. */
 const STEPS = [16, 16, 17, 33, 16, 300, 0, 16, 8, 50]
 /** Up to this many expanded nodes, every one is recorded. */
@@ -78,23 +80,23 @@ function applyScript(script: ScriptStep[] | undefined, frame: number): unknown[]
   return applied
 }
 
-function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile }> {
-  const out: Array<{ name: string; source: string; doc: FlowFile }> = []
+function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; frames: number }> {
+  const out: Array<{ name: string; source: string; doc: FlowFile; frames: number }> = []
   const native = path.resolve('native/flows')
   for (const file of fs.readdirSync(native).filter((f) => f.endsWith('.latch')).sort()) {
-    out.push({ name: file.replace(/\.latch$/, ''), source: `native/flows/${file}`, doc: JSON.parse(fs.readFileSync(path.join(native, file), 'utf8')) })
+    out.push({ name: file.replace(/\.latch$/, ''), source: `native/flows/${file}`, doc: JSON.parse(fs.readFileSync(path.join(native, file), 'utf8')), frames: FRAMES })
   }
   for (const s of flowSnippets) {
     const doc = snippetToDoc(s, FORMAT_VERSION, (t) => nodeSpecs[t]?.version ?? 1)
     if (doc.flow.nodes.length && doc.flow.nodes.every((n) => recorder?.wants(n.type))) {
-      out.push({ name: `gallery-${s.id}`, source: `gallery: ${s.id}`, doc })
+      out.push({ name: `gallery-${s.id}`, source: `gallery: ${s.id}`, doc, frames: GALLERY_FRAMES })
     }
   }
   return out
 }
 
 describe.skipIf(!dir || !recorder)('flow vectors', () => {
-  it.each(flowsToRecord())('$name', async ({ name, source, doc }) => {
+  it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
     setActivePinia(createPinia())
     const store = useNodesStore()
     for (const d of allNodes) store.register(d)
@@ -136,7 +138,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       engine.registerLifecycles(collectedLifecycles())
       engine.updateGraph(flow.nodes, flow.edges)
       const frames: unknown[] = []
-      for (let f = 0; f < FRAMES; f++) {
+      for (let f = 0; f < frameCount; f++) {
         clock += STEPS[f % STEPS.length]
         draws = []
         const overrides = applyScript(doc.testScript, f)

@@ -1,12 +1,14 @@
 # native/: LATCH's Rust core
 
 The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the start of the graph core (subflows included) and a headless runner (N1), and 128 nodes
+(N0), the graph core (subflows and overrides included) and a headless runner (N1), and 130 nodes
 so far (N2): all of math, logic and string, 33 of data's 42, code's counter, template, toggle and
 value-delay, the inputs that read only their own controls (constant, slider, knob, textbox,
 trigger, xy-pad, keyboard), timing's clocks and sequencers (start, interval, delay, timer,
-metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), and the
-five subflow nodes. Nothing in the app uses it yet.
+metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), the
+five subflow nodes, and monitor and oscilloscope (what they give their views). Three gallery
+snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match the browser over
+600 frames. Nothing in the app uses it yet.
 
 ## How the two sides stay one behaviour
 
@@ -20,7 +22,8 @@ five subflow nodes. Nothing in the app uses it yet.
    `tests/unit/vectors/flows.test.ts` runs whole flows (`native/flows/*.latch`, and any gallery
    snippet made only of ported nodes) through the real `ExecutionEngine` on a mocked clock and
    records every node's outputs and error badge (the runtime store's `lastError`) each frame,
-   the nodes subflows expand into included.
+   the nodes subflows expand into included: 120 frames for `native/flows`, 600 for a gallery
+   snippet (the N1 exit test).
 2. **Rust replays.** `cargo test` runs every recorded frame through the native executor, and every
    recorded flow through `latch_core::engine::Engine` on the same clock readings. Numbers must
    match bit for bit, except where a node passes through `sin`, `pow` and the like: V8 isn't

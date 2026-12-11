@@ -463,16 +463,25 @@ estimates, not a schedule.
   `engine/overrides.ts` and `executeNode`: laid over the controls each run except blank numbers
   (an unset one does set, unlike a saved value), and ranked above a wired input by the readers.
   `overrides.latch` drives them from a `testScript`. 6 deliberate breaks, all caught.
+- **Exit test, first part:** every gallery snippet made only of ported nodes is recorded for 600
+  frames. Three are (lfo-scope, ramp-laps, value-threshold, once monitor and oscilloscope were
+  ported), and all three match: 7,200 node outputs, 20 within 1e-12 downstream of `sin`.
 - **Left in N1:**
-  - event-clock nodes and deferred async results;
+  - the event clock: the graph run once per event (`RUNTIME_TARGETS_2026-12.md` §7). Nothing in
+    the TypeScript engine does this yet, so there's no behaviour to match; it's a design for the
+    server runtime (N8), and his call;
+  - deferred async results (`engine/inbox.ts`). The only async executor among the pure nodes is
+    schedule, which also needs local time zones, `croner` and `suncalc` ported;
+  - migrations: no ported node is past data version 1, and the five nodes with a `migrate()`
+    (audio-analyzer, bellows-workstation, conduyt-board, emulator, shader) aren't pure, so
+    migrations come with them;
   - the special outputs (`_controlUpdates`, `_dynamicInputs` and the like), which write back to
     the document. Only shader, bellows-workstation, eeg-classify and mouth-calibrate emit them, so
     they come with those nodes;
-  - native migrations;
-  - the 600-frame comparison over example flows. Those flows need N2's nodes, so this exit test
-    grows with N2.
+  - the 600-frame comparison over example flows grows with N2: each snippet joins once its
+    nodes are ported.
 
-**N2 so far (2026-12-10):** 128 of the 155.
+**N2 so far (2026-12-10):** 130 (128 of the 155, plus monitor and oscilloscope).
 - **Ported:** math (all 30), logic (all 23), string (all 12) and data (33 of 42: arrays but sort,
   objects, conversions, JSON, router, to-array, batch/join/split, debounce and throttle), code's four plain nodes (counter, template,
   toggle, value-delay), the control-only inputs (constant, slider, knob, textbox, trigger,
@@ -506,9 +515,9 @@ estimates, not a schedule.
   bad texts: which failure, position, line and column, context). V8's own `parseInt` differs by
   CPU above 2^53: arm64 builds fuse a multiply-add that x86-64 builds don't, so the native side
   follows its CPU, and both pass.
-- **Replay:** 39,668 frames over the 128 nodes, 39,659 bit-exact and 9 within tolerance (`power`
-  and `trig` by one ulp, `random`'s seeded hash); none differ. Eight flows match, outputs and
-  error badges.
+- **Replay:** 39,971 frames over the 130 nodes, 39,962 bit-exact and 9 within tolerance (`power`
+  and `trig` by one ulp, `random`'s seeded hash); none differ. Twelve flows match, outputs and
+  error badges: nine hand-written and three gallery snippets.
 - **Known differences** (in `native/README.md`): a lone surrogate is U+FFFD natively; two
   references to one object aren't `===` natively; inherited properties read as undefined.
 - **Data left (9):** `array-sort` and
@@ -524,9 +533,11 @@ estimates, not a schedule.
   elsewhere; browser-backed inputs (key input, pointer, gamepad,
   location, device motion); data's 9; and the census's mis-bucketed service nodes (llm, mqtt,
   websocket, ffmpeg-convert, gpu-particles), which aren't pure at all.
-- **Next:** N1's event-clock and async nodes, and migrations. No gallery snippet runs fully
-  native yet. The nearest need `monitor`, `main-output`, `oscilloscope` or `trigger`, which are
-  output and UI nodes. The N1 exit test needs a "headless" reading of those.
+- **Next:** the nodes that bring more gallery snippets in. Of the 107, the next nearest need
+  `main-output` or `audio-output` (output nodes, which need a headless meaning: a sink that
+  records, or a frame dump), or a service node (shader, synth, http-request, mqtt, midi-input).
+  Also open: schedule (time zones, cron, sun), the ICU decision (array-sort, format-number), and
+  his call on the event clock.
 
 **Totals:**
 - **N0–N3:** about 9–12 weeks. This gives a useful native `latch run` for compute, network,

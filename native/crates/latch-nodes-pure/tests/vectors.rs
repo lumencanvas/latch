@@ -258,9 +258,10 @@ fn replay() {
 fn every_ported_node_has_a_definition() {
     for p in REGISTRY {
         let def = latch_defs::get(p.id).unwrap_or_else(|| panic!("{} is not in native/defs/nodes.json", p.id));
-        // A Subflow's and a Replicator's ports come from their subflow, and a Subflow Output's
-        // value leaves through the instance: none of them declares an output.
-        let ports_from_subflow = ["subflow", "replicator", "subflow-output"].contains(&p.id);
-        assert!(ports_from_subflow || !def.outputs.is_empty(), "{} has no outputs", p.id);
+        // None of these declares an output: a Subflow's and a Replicator's ports come from their
+        // subflow, a Subflow Output's value leaves through the instance, and an Oscilloscope's
+        // outputs are for its own view.
+        let undeclared = ["subflow", "replicator", "subflow-output", "oscilloscope"].contains(&p.id);
+        assert!(undeclared || !def.outputs.is_empty(), "{} has no outputs", p.id);
     }
 }
