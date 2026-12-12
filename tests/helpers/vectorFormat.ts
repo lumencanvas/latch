@@ -80,6 +80,21 @@ export type NetEvent =
    * logged by the fake where it happened, never scripted.
    */
   | { dateNow: number }
+  /** `performance.now()` read between frames (MIDI access refused): logged, never scripted. */
+  | { perfNow: number }
+  /**
+   * Web MIDI. A port plugged in (or again) and unplugged, a message arriving at an input; the
+   * story sets whether access requests are refused (an error name) or granted (null).
+   */
+  | { midiPlug: string; name: string; kind: 'input' | 'output' }
+  | { midiUnplug: string }
+  | { midiIn: string; bytes: number[]; timeStamp?: number }
+  | { midiRefuse: string | null }
+  /** The page's MIDI request settled (at the start of the frame after it): logged, never scripted. */
+  | { midiReady: true }
+  /** Web MIDI exists on this page: the stories' fake (logged at a story's start, never scripted). */
+  | { midiOn: true }
+  | { midiRefused: string; message: string }
 
 /**
  * Something a node did with a connection during a frame. Listeners and publishes are numbered from
@@ -110,6 +125,11 @@ export type NetCall =
   | ['request', string, unknown, unknown, unknown, unknown, number]
   /** An HTTP handle's `executeTemplate(templateId, params, opts)`. */
   | ['template', string, unknown, unknown, unknown, number]
+  /** `navigator.requestMIDIAccess()`: once per page, unless refused. */
+  | ['midiAccess']
+  /** `output.send(bytes, at)` on the port with this id (sent only when it's plugged in). */
+  | ['midiSend', string, number[]]
+  | ['midiSend', string, number[], number]
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */
 export interface NetRecord {

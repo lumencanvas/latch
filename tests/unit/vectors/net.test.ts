@@ -16,6 +16,7 @@ import { describe, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import { runNode, resetNodeState } from '../../helpers/testNode'
 import { installFakeNet } from '../../helpers/fakeNet'
+import { __setMidiAccessForTest } from '@/services/midi/midi'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
 // Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
 import '@/engine/executors/clasp'
@@ -48,6 +49,9 @@ describe.skipIf(!recorder)('network stories', () => {
     for (let i = 0; i < stories.length; i++) {
       resetNodeState()
       fake.reset()
+      // Web MIDI is the fake's, a fresh page's access each story.
+      __setMidiAccessForTest(() => fake.requestMidi() as never)
+      fake.midiOn()
       epoch += 10_000_000
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
@@ -74,6 +78,7 @@ describe.skipIf(!recorder)('network stories', () => {
       }
     }
     fake.reset()
+    __setMidiAccessForTest(null)
     vi.unstubAllGlobals()
   })
 })

@@ -82,6 +82,68 @@ pub trait Net: Send {
     fn socket_send(&mut self, socket: Ticket, bytes: &[u8]);
     /// `ws.close()` with its handlers removed first: nothing more is reported.
     fn socket_close(&mut self, socket: Ticket);
+
+    // ── Web MIDI (services/midi/midi.ts): the page's access and its ports ───────────────────
+    // Each listener and sender a node holds subscribes to what happens to the ports, from the
+    // ports as they are when it subscribes; it plays the events at the start of its node's frame,
+    // as the browser's handlers ran between frames. A host without MIDI has none of it.
+
+    /// Whether the page has Web MIDI at all (`midiSupported()`).
+    fn midi_supported(&self) -> bool {
+        false
+    }
+    /// `navigator.requestMIDIAccess()`: the answer comes later, as [`MidiEvent::Ready`] or
+    /// [`MidiEvent::Refused`] to every subscriber.
+    fn midi_request(&mut self) {}
+    /// A new subscriber: its number, and the ports now (inputs then outputs, each in the order
+    /// first plugged in).
+    fn midi_subscribe(&mut self) -> (Ticket, Vec<MidiPort>) {
+        (0, Vec::new())
+    }
+    /// What happened since `sub` last asked, in order.
+    fn midi_events(&mut self, _sub: Ticket) -> Vec<MidiEvent> {
+        Vec::new()
+    }
+    fn midi_unsubscribe(&mut self, _sub: Ticket) {}
+    /// `output.send(bytes, at)` on the plugged-in output `id`; `at` on the `performance.now()`
+    /// clock.
+    fn midi_send(&mut self, _id: &str, _bytes: &[u8], _at: Option<f64>) {}
+    /// `output.clear()`, where the port has it (false where it hasn't: Chrome, the stories' fake).
+    fn midi_clear(&mut self, _id: &str) -> bool {
+        false
+    }
+    /// A `performance.now()` the browser read between frames (MIDI access refused, noting when):
+    /// the recording's readings, in order. A live host has none (the node reads its clock).
+    fn perf_between_frames(&mut self) -> Option<f64> {
+        None
+    }
+}
+
+/// A MIDI port as the page sees it. `serial` tells two pluggings of one id apart: a port
+/// unplugged and plugged in again is a new `MIDIPort` (as the stories' fake makes it).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MidiPort {
+    pub id: String,
+    pub name: String,
+    pub input: bool,
+    pub connected: bool,
+    pub serial: u64,
+}
+
+/// What happens to the page's MIDI.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MidiEvent {
+    /// A port plugged in (`statechange`): new, or a new `MIDIPort` for an id seen before, which
+    /// keeps that id's place in the list.
+    Plug(MidiPort),
+    /// The port with this id unplugged (`statechange`).
+    Unplug(String),
+    /// A message at the input with this id, and its `timeStamp`.
+    Message { id: String, bytes: Vec<u8>, time_stamp: f64 },
+    /// The page's access request was granted.
+    Ready,
+    /// It was refused: the error's name and message.
+    Refused { name: String, message: String },
 }
 
 /// What happens on a node's own socket: its handlers' events.

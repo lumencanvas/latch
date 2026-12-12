@@ -4,7 +4,8 @@
 //! to compare with the recorded calls.
 
 use latch_core::net::{
-    Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket, SocketEvent, Status, Ticket,
+    Connection, Fetched, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Request, Settled, Socket,
+    SocketEvent, Status, Ticket,
 };
 use latch_value::Value;
 use latch_value::tagged::decode;
@@ -56,6 +57,14 @@ pub struct RecordedNet {
     clock: std::collections::VecDeque<f64>,
     selected: usize,
     calls: Vec<Value>,
+    /// Web MIDI (`midiOn`): the page's ports (inputs, then outputs, each in first-plugged order),
+    /// and each subscriber's events, `None` once it unsubscribed.
+    midi_on: bool,
+    midi_ports: Vec<MidiPort>,
+    midi_serial: u64,
+    midi_subs: Vec<Option<Vec<MidiEvent>>>,
+    /// `performance.now()` readings the browser took between frames (`{ perfNow }`).
+    perf: std::collections::VecDeque<f64>,
 }
 
 /// A recorded `ConnectionStatus`.
@@ -154,6 +163,44 @@ impl RecordedNet {
                 self.fetches[index(n)] = Some(Fetched::TimedOut);
             } else if let Some(n) = e.get("when") {
                 self.held.entry(index(n)).or_default().extend(e["then"].as_array().unwrap().iter().cloned());
+            } else if e.get("midiOn").is_some() {
+                self.midi_on = true;
+            } else if e.get("midiRefuse").is_some() {
+                // The story's setting for the fake; what it led to is logged as `midiRefused`.
+            } else if let Some(id) = e.get("midiPlug") {
+                let input = e["kind"] == "input";
+                self.midi_serial += 1;
+                let port =
+                    MidiPort { id: text(id), name: text(&e["name"]), input, connected: true, serial: self.midi_serial };
+                match self.midi_ports.iter().position(|p| p.id == port.id && p.input == input) {
+                    Some(i) => self.midi_ports[i] = port.clone(),
+                    None => {
+                        // Inputs before outputs, as a subscriber lists them.
+                        let at = if input {
+                            self.midi_ports.iter().filter(|p| p.input).count()
+                        } else {
+                            self.midi_ports.len()
+                        };
+                        self.midi_ports.insert(at, port.clone());
+                    }
+                }
+                self.midi_event(MidiEvent::Plug(port));
+            } else if let Some(id) = e.get("midiUnplug") {
+                let id = text(id);
+                let i = self.midi_ports.iter().position(|p| p.id == id && p.input);
+                let i = i.or_else(|| self.midi_ports.iter().position(|p| p.id == id)).expect("unplugged port");
+                self.midi_ports[i].connected = false;
+                self.midi_event(MidiEvent::Unplug(id));
+            } else if let Some(id) = e.get("midiIn") {
+                let bytes = e["bytes"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
+                let time_stamp = e.get("timeStamp").and_then(J::as_f64).unwrap_or(0.0);
+                self.midi_event(MidiEvent::Message { id: text(id), bytes, time_stamp });
+            } else if e.get("midiReady").is_some() {
+                self.midi_event(MidiEvent::Ready);
+            } else if let Some(name) = e.get("midiRefused") {
+                self.midi_event(MidiEvent::Refused { name: text(name), message: text(&e["message"]) });
+            } else if let Some(t) = e.get("perfNow") {
+                self.perf.push_back(t.as_f64().unwrap());
             } else if let Some(t) = e.get("dateNow") {
                 self.clock.push_back(t.as_f64().unwrap());
             } else if let Some(n) = ["sockOpen", "sockMessage", "sockError", "sockClose"]
@@ -191,6 +238,13 @@ impl RecordedNet {
         let same = expected.len() == got.len()
             && expected.iter().zip(&got).all(|(e, g)| matches!(super::compare(e, g, 0), super::Cmp::Exact));
         (!same).then(|| format!("network calls: expected {expected:?}, got {got:?}"))
+    }
+
+    /// To every subscriber still listening.
+    fn midi_event(&mut self, e: MidiEvent) {
+        for events in self.midi_subs.iter_mut().flatten() {
+            events.push(e.clone());
+        }
     }
 
     fn log(&mut self, call: &str, rest: impl IntoIterator<Item = Value>) {
@@ -283,6 +337,43 @@ impl Net for RecordedNet {
             *closed = true;
         }
         self.calls.push(Value::array(vec![Value::Str("socketClose".into()), Value::Num(socket as f64)]));
+    }
+
+    fn midi_supported(&self) -> bool {
+        self.midi_on
+    }
+
+    fn midi_request(&mut self) {
+        self.calls.push(Value::array(vec![Value::Str("midiAccess".into())]));
+    }
+
+    fn midi_subscribe(&mut self) -> (Ticket, Vec<MidiPort>) {
+        self.midi_subs.push(Some(Vec::new()));
+        ((self.midi_subs.len() - 1) as Ticket, self.midi_ports.clone())
+    }
+
+    fn midi_events(&mut self, sub: Ticket) -> Vec<MidiEvent> {
+        self.midi_subs.get_mut(sub as usize).and_then(Option::as_mut).map(std::mem::take).unwrap_or_default()
+    }
+
+    fn midi_unsubscribe(&mut self, sub: Ticket) {
+        if let Some(s) = self.midi_subs.get_mut(sub as usize) {
+            *s = None;
+        }
+    }
+
+    fn midi_send(&mut self, id: &str, bytes: &[u8], at: Option<f64>) {
+        let mut call = vec![
+            Value::Str("midiSend".into()),
+            Value::Str(id.into()),
+            Value::array(bytes.iter().map(|b| Value::Num(f64::from(*b))).collect()),
+        ];
+        call.extend(at.map(Value::Num));
+        self.calls.push(Value::array(call));
+    }
+
+    fn perf_between_frames(&mut self) -> Option<f64> {
+        self.perf.pop_front()
     }
 }
 

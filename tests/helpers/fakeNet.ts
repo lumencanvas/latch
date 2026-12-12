@@ -11,6 +11,7 @@
  * Kept on globalThis (`__latchNet`) while installed, so the recorder needs no import of it.
  */
 import type { NetCall, NetEvent } from './vectorFormat'
+import { FakeAccess, FakePort } from './fakeMidi'
 
 type Status = NonNullable<Extract<NetEvent, { conn: string }>['status']>
 type Listener = (message: { topic?: string; data: unknown }) => void
@@ -64,6 +65,22 @@ export class FakeNet {
   private calls: NetCall[] = []
   /** Calls the recorder already took, since the last reset. */
   private taken: NetCall[] = []
+  /** Web MIDI (`__setMidiAccessForTest(() => net.requestMidi())`): the page's access and ports. */
+  private midi = new FakeAccess()
+  /** Requests waiting for the next frame's events; refused with this error name when set. */
+  private midiAsks: Array<{ resolve: (a: FakeAccess) => void; reject: (e: Error) => void }> = []
+  private midiRefusal: string | null = null
+
+  /** Web MIDI on from here (the stories install it): the replay must know the page has it. */
+  midiOn(): void {
+    this.before.push({ midiOn: true })
+  }
+
+  /** What `requestMIDIAccess` does while the fake is installed: settles before the next frame. */
+  requestMidi(): Promise<FakeAccess> {
+    this.calls.push(['midiAccess'])
+    return new Promise((resolve, reject) => this.midiAsks.push({ resolve, reject }))
+  }
 
   /** What `useConnectionsStore()` returns while the fake is installed. */
   readonly store = ((net: FakeNet) => ({
@@ -79,6 +96,20 @@ export class FakeNet {
 
   /** Apply a story's events before a frame, then let settled publishes' callbacks run. */
   async apply(events: NetEvent[]): Promise<void> {
+    // MIDI requests from the last frame settle first, as a browser answers after the frame.
+    for (const ask of this.midiAsks.splice(0)) {
+      if (this.midiRefusal === null) {
+        this.before.push({ midiReady: true })
+        ask.resolve(this.midi)
+      } else {
+        const name = this.midiRefusal
+        const e = new Error(`refused (${name})`)
+        this.before.push({ midiRefused: name, message: e.message })
+        e.name = name
+        ask.reject(e)
+      }
+      for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
+    }
     for (const e of events) {
       if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
       this.before.push(e)
@@ -130,8 +161,30 @@ export class FakeNet {
       this.pendingAnswer(e.answer).resolve(e.data)
     } else if ('refuse' in e) {
       this.pendingAnswer(e.refuse).reject(new Error(e.error))
-    } else if ('dateNow' in e) {
-      // A reading the fake logged; replayed natively, nothing to do here.
+    } else if ('dateNow' in e || 'perfNow' in e || 'midiReady' in e || 'midiRefused' in e || 'midiOn' in e) {
+      throw new Error('story: readings and MIDI answers are logged by the fake, not scripted')
+    } else if ('midiPlug' in e) {
+      const ports = e.kind === 'input' ? this.midi.inputs : this.midi.outputs
+      if (ports.get(e.midiPlug)?.state === 'connected') throw new Error(`story: MIDI port ${e.midiPlug} is plugged in`)
+      const port = new FakePort(e.midiPlug, e.name, e.kind)
+      if (e.kind === 'output') {
+        const send = port.send.bind(port)
+        port.send = (bytes, at) => {
+          send(bytes, at)
+          this.calls.push(at === undefined ? ['midiSend', port.id, [...bytes]] : ['midiSend', port.id, [...bytes], at])
+        }
+      }
+      this.midi.plug(port)
+    } else if ('midiUnplug' in e) {
+      const port = this.midi.inputs.get(e.midiUnplug) ?? this.midi.outputs.get(e.midiUnplug)
+      if (!port) throw new Error(`story: no MIDI port ${e.midiUnplug}`)
+      this.midi.unplug(port)
+    } else if ('midiIn' in e) {
+      const port = this.midi.inputs.get(e.midiIn)
+      if (!port) throw new Error(`story: no MIDI input ${e.midiIn}`)
+      port.receive(e.bytes, e.timeStamp ?? 0)
+    } else if ('midiRefuse' in e) {
+      this.midiRefusal = e.midiRefuse
     } else {
       const p = this.publishes[e.settle]
       if (!p) throw new Error(`story: no publish ${e.settle}`)
@@ -153,6 +206,33 @@ export class FakeNet {
       return fn()
     } finally {
       Date.now = now
+    }
+  }
+
+  /**
+   * Around a MIDI request settling: the `Date.now()` and `performance.now()` readings of what it
+   * lets run (a refusal notes when). Only here: elsewhere the fake's own events (happy-dom's
+   * `new Event` stamps itself) would log readings no node took.
+   */
+  private async clockedAsync(fn: () => Promise<void>): Promise<void> {
+    if (this.framing) return fn()
+    const now = Date.now
+    const perf = performance.now
+    Date.now = () => {
+      const t = now()
+      this.before.push({ dateNow: t })
+      return t
+    }
+    performance.now = () => {
+      const t = perf.call(performance)
+      this.before.push({ perfNow: t })
+      return t
+    }
+    try {
+      await fn()
+    } finally {
+      Date.now = now
+      performance.now = perf
     }
   }
 
@@ -269,6 +349,9 @@ export class FakeNet {
     this.before = []
     this.calls = []
     this.taken = []
+    this.midi = new FakeAccess()
+    this.midiAsks = []
+    this.midiRefusal = null
   }
 
   private upsert(e: Extract<NetEvent, { conn: string }>): void {

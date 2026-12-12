@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 latch-value.workspace = true
 latch-core.workspace = true
+indexmap.workspace = true
 # HTTP connections: whether a URL is the connection's own origin (WHATWG URL parsing).
 url = "2"
 serde_json = { workspace = true, optional = true }
