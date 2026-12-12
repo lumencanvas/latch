@@ -30,6 +30,12 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   - cargo-mutants on the TLS code (`native_roots`, `fetch_tls`, `tls`, `open_ws`, MQTT
     `options`): 9 caught, 3 unviable, 1 missed. The miss was older code: a username never
     reaching the broker. A unit test now checks the login goes in, and fails on that mutant.
+- **CI fix:** c1782f88's Native Replay failed. PR #35's `osc/node.test.ts` drove OSC with its own
+  fake socket, and CI records every `runFrames` of a ported node, traffic it couldn't see
+  included. On this branch that test now uses the shared fake network, so its cases record with
+  their traffic and replay (OSC: 3 files, 1,476 frames, none differ). The fake gained `history()`
+  and `openedSocket(n)` for tests' own checks. Lesson: re-record everything (`LATCH_VECTORS_NODES=<id>
+  npx vitest run`, not just net/grid) after merging main-side tests of a ported node.
 - **Next:** CLASP, then QuickJS and devices.
 
 ---

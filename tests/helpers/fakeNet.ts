@@ -26,7 +26,7 @@ interface Conn {
 }
 
 /** A node's own socket as the fake keeps it: its state and the handlers the node set. */
-interface FakeSocket {
+export interface FakeSocket {
   readyState: number
   binaryType: string
   onopen: ((e: object) => void) | null
@@ -44,6 +44,8 @@ export class FakeNet {
   private sockets: FakeSocket[] = []
   private before: NetEvent[] = []
   private calls: NetCall[] = []
+  /** Calls the recorder already took, since the last reset. */
+  private taken: NetCall[] = []
 
   /** What `useConnectionsStore()` returns while the fake is installed. */
   readonly store = {
@@ -180,9 +182,20 @@ export class FakeNet {
   /** The traffic since the last take: the recorder's, once a frame. */
   take(): { before: NetEvent[]; calls: NetCall[] } {
     const out = { before: this.before, calls: this.calls }
+    this.taken.push(...this.calls)
     this.before = []
     this.calls = []
     return out
+  }
+
+  /** Every call since the last reset, whether the recorder took them or not: for a test's checks. */
+  history(): NetCall[] {
+    return [...this.taken, ...this.calls]
+  }
+
+  /** Socket `n`, for what can't be scripted (a text frame: the recorder keeps bytes only). */
+  openedSocket(n: number): FakeSocket | undefined {
+    return this.sockets[n]
   }
 
   /** A fresh network for the next case: no connections, numbering from 0, empty logs. */
@@ -195,6 +208,7 @@ export class FakeNet {
     this.nextListener = 0
     this.before = []
     this.calls = []
+    this.taken = []
   }
 
   private upsert(e: Extract<NetEvent, { conn: string }>): void {
