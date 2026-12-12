@@ -72,6 +72,28 @@ fn saved_version(v: &J) -> u32 {
     }
 }
 
+/// `fixLegacyNodeData` (utils/legacyNodeData.ts), as a file loads: a CONDUYT Board saved before
+/// data version 2 (1.6, 1.7) gets an explicit `legacyPins`, on when it relied on its built-in pins
+/// (one of their settings saved, or a wire on their ports), and is then current (it has no
+/// `migrate`).
+fn fix_legacy_boards(nodes: &mut [FlowNode], edges: &[FlowEdge]) {
+    const KEYS: [&str; 7] = ["outPin", "outMode", "inPin", "inMode", "servoPin", "pixelPin", "pixelCount"];
+    const INPUTS: [&str; 3] = ["out", "angle", "colors"];
+    const OUTPUTS: [&str; 2] = ["in", "inNorm"];
+    for n in nodes.iter_mut().filter(|n| n.ty == "conduyt-board" && n.version < 2) {
+        n.version = 2;
+        if matches!(n.controls.get("legacyPins"), Some(Value::Bool(_))) {
+            continue;
+        }
+        let wired = edges.iter().any(|e| {
+            (e.target == n.id && INPUTS.contains(&e.target_port.as_str()))
+                || (e.source == n.id && OUTPUTS.contains(&e.source_port.as_str()))
+        });
+        let legacy = wired || KEYS.iter().any(|k| n.controls.contains_key(*k));
+        n.controls.insert("legacyPins".into(), Value::Bool(legacy));
+    }
+}
+
 /// Why a file or flow couldn't be loaded. The text of each (`Display`) is what the CLI prints.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LoadError {
@@ -193,6 +215,7 @@ impl Flow {
                 })
                 .collect()
         };
+        fix_legacy_boards(&mut nodes, &edges);
         Ok(Flow {
             id: flow["id"].as_str().unwrap_or("").to_owned(),
             name: flow["name"].as_str().unwrap_or("").to_owned(),
@@ -262,6 +285,34 @@ fn to_json(v: &Value) -> J {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn old_conduyt_boards_get_an_explicit_legacy_pins() {
+        let board = |id: &str, version: u32, controls: J| json!({"id": id, "type": "conduyt-board", "version": version, "controls": controls});
+        let nodes = json!([
+            board("plain", 1, json!({})),
+            board("set", 1, json!({"inPin": "A0"})),
+            board("wired", 1, json!({})),
+            board("read", 1, json!({})),
+            board("chosen", 1, json!({"legacyPins": false, "outPin": 3})),
+            board("new", 2, json!({"outPin": 3})),
+            {"id": "k", "type": "constant", "controls": {}}
+        ]);
+        let edges = json!([
+            {"id": "a", "from": "k:value", "to": "wired:angle"},
+            {"id": "b", "from": "read:inNorm", "to": "k:value"},
+            {"id": "c", "from": "k:value", "to": "plain:baudRate"}
+        ]);
+        let f = Flow::from_doc(&doc(nodes, edges)).unwrap();
+        let legacy = |id: &str| f.nodes.iter().find(|n| n.id == id).unwrap().controls.get("legacyPins").cloned();
+        assert_eq!(legacy("plain"), Some(Value::Bool(false)));
+        assert_eq!(legacy("set"), Some(Value::Bool(true)));
+        assert_eq!(legacy("wired"), Some(Value::Bool(true)));
+        assert_eq!(legacy("read"), Some(Value::Bool(true)));
+        assert_eq!(legacy("chosen"), Some(Value::Bool(false)));
+        assert_eq!(legacy("new"), None, "from data version 2 the choice is saved");
+        assert!(f.nodes.iter().filter(|n| n.ty == "conduyt-board").all(|n| n.version == 2));
+    }
 
     fn doc(nodes: J, edges: J) -> J {
         json!({"format": "latch-flow", "formatVersion": 2, "flow": {"id": "f", "name": "n", "nodes": nodes, "edges": edges}})
