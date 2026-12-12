@@ -65,6 +65,7 @@
   "match-value",
   "max",
   "metronome",
+  "midi-clock",
   "midi-input",
   "midi-output",
   "min",

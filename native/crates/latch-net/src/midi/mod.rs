@@ -6,7 +6,9 @@
 //! ([`latch_core::net::Net::midi_subscribe`]) and plays what happened at the start of its node's
 //! frame, before the node reads anything: what the browser's handlers had done by then.
 
+pub mod clock;
 pub mod input;
+pub mod midi_clock;
 pub mod output;
 
 use indexmap::IndexMap;
@@ -587,7 +589,7 @@ impl Sender {
 }
 
 /// The MIDI nodes, file by file.
-pub const NODES: &[&[Ported]] = &[input::NODES, output::NODES];
+pub const NODES: &[&[Ported]] = &[input::NODES, midi_clock::NODES, output::NODES];
 
 #[cfg(test)]
 mod tests {
