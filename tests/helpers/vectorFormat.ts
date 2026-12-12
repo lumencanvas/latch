@@ -4,6 +4,7 @@
  * writes flow files. Their readers are native/crates/latch-nodes-pure/tests/vectors.rs and
  * flows.rs. Values in them are tagged JSON (`encodeValue`).
  */
+import type { ConduytConfig, ConduytRule } from './fakeConduyt'
 
 /** `<LATCH_VECTORS>/<node type>/<test file>.json`: every case one test file ran on one type. */
 export interface NodeVectorFile {
@@ -41,6 +42,12 @@ export interface VectorFrame {
   errors?: ErrorSnapshot
   /** Network traffic (tests/helpers/fakeNet.ts), when there was any. */
   net?: NetRecord
+  /**
+   * A node that ran first in the same frame, on these controls, its output fed to this one: a
+   * CONDUYT Board (id `id`) whose `device` is this node's `board` input. Its clock readings come
+   * first in the frame's.
+   */
+  companion?: { node: string; id: string; controls: Record<string, unknown> }
 }
 
 /**
@@ -107,6 +114,20 @@ export type NetEvent =
   | { serialWriteFail: string | null }
   | { serialData: number[] }
   | { serialEnd: string | null; message?: string }
+  /**
+   * A CONDUYT board behind the serial port (tests/helpers/fakeConduyt.ts), which answers what the
+   * host writes before each frame, its answers logged as `serialData`. These script it and are
+   * never logged: its capabilities, whether it answers, rules NAKing commands (null clears them), a
+   * pin's value, what a module's read answers, an event it sends unasked (`[type, ...payload]`), and
+   * how many rounds of answers it gives before a frame (unset: until the host stops writing).
+   */
+  | { conduyt: ConduytConfig }
+  | { conduytSilent: boolean }
+  | { conduytRule: ConduytRule | null }
+  | { conduytPin: number; value: number }
+  | { conduytModule: string; data: number[] }
+  | { conduytPush: number[] }
+  | { conduytRounds: number | null }
 
 /**
  * Something a node did with a connection during a frame. Listeners and publishes are numbered from

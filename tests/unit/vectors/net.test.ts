@@ -11,15 +11,27 @@
  *
  * `fetch` is the fake's, and timers are fake, moved on to each frame's time before it: a node's
  * request timeout fires on the frame the story's clock says, every run.
+ *
+ * A story with a CONDUYT board (tests/helpers/fakeConduyt.ts) runs in a flow (the board's port is
+ * kept per flow and node) and lets everything settle after each frame, on the frame's clock, so what the host writes lands in the frame that caused it, whatever the
+ * SDK's promise depth. A pin or module node's story runs a Board node first each frame (`board`).
  */
 import { describe, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import { runNode, resetNodeState } from '../../helpers/testNode'
-import { installFakeNet } from '../../helpers/fakeNet'
+import { installFakeNet, settle } from '../../helpers/fakeNet'
+import { __setFlowsForTest } from '@/services/flowOfNode'
+import { createExecutionContext } from '@/engine/ExecutionEngine'
+import type { Step } from '../../helpers/vectorScenarios'
 import { __setMidiAccessForTest } from '@/services/midi/midi'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
 // Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
 import '@/engine/executors/clasp'
+import 'conduyt-js'
+import 'conduyt-js/transports/web-serial'
+import 'conduyt-js/modules/servo'
+import 'conduyt-js/modules/neopixel'
+import boardSpec from '@/registry/conduyt/conduyt-board/node'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
@@ -32,6 +44,23 @@ const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
   ),
 )
 const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/node.ts')
+
+const usesConduyt = (story: Step[]): boolean => story.some((s) => s.choose || s.board || s.net?.some((e) => 'conduyt' in e))
+
+/** `spec` with a CONDUYT Board run first on `controls`, its Board output into `board`. */
+function withBoard(spec: NodeSpec, boardId: string, controls: Record<string, unknown>, step: { inputs: Record<string, unknown>; dt: number; t: number; frame: number }): NodeSpec {
+  return {
+    ...spec,
+    executor: async (ctx) => {
+      const b = createExecutionContext({ nodeId: boardId, inputs: new Map(), controls: new Map(Object.entries(controls)), definition: boardSpec.definition, deltaTime: step.dt, totalTime: step.t, frameCount: step.frame })
+      const out = (await boardSpec.executor(b)) as Map<string, unknown>
+      // Recorded as an input (a handle, or null), so the replay knows what reached the node.
+      step.inputs.board = out.get('device')
+      ctx.inputs.set('board', out.get('device'))
+      return spec.executor(ctx)
+    },
+  }
+}
 
 describe.skipIf(!recorder)('network stories', () => {
   const fake = installFakeNet()
@@ -57,18 +86,36 @@ describe.skipIf(!recorder)('network stories', () => {
       epoch += 10_000_000
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
+      const conduyt = usesConduyt(stories[i])
+      const nodeId = `net-${i}`
+      const boardId = `${nodeId}-board`
+      if (conduyt) __setFlowsForTest({ activeFlowId: 'F', flows: [{ id: 'F', nodes: [{ id: nodeId }, { id: boardId }] }] })
+      let boardChosen = false
       try {
         for (const [f, step] of stories[i].entries()) {
           const t = step.t ?? 1 + f * 0.1
           if (timersAt !== undefined) vi.advanceTimersByTime(t * 1000 - timersAt)
           timersAt = t * 1000
           const clock = vi.spyOn(Date, 'now').mockReturnValue(epoch + t * 1000)
+          const dt = step.dt ?? 0.1
+          const frame = step.frame ?? f
           try {
             await fake.apply(step.net ?? [])
+            if (step.choose) await spec.actions?.choose?.(nodeId, {})
+            if (step.board && !boardChosen) {
+              boardChosen = true
+              await boardSpec.actions?.choose?.(boardId, {})
+            }
+            const inputs = { ...step.inputs }
+            const run = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
             fake.framing = true
-            await runNode(spec, { inputs: step.inputs, controls: step.controls, deltaTime: step.dt ?? 0.1, totalTime: t, frameCount: step.frame ?? f, perfNow: step.perfNow, nodeId: `net-${i}` })
+            try {
+              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow: step.perfNow, nodeId, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
+            } finally {
+              fake.framing = false
+            }
+            if (conduyt) await settle()
           } finally {
-            fake.framing = false
             clock.mockRestore()
           }
         }
@@ -80,6 +127,7 @@ describe.skipIf(!recorder)('network stories', () => {
       }
     }
     fake.reset()
+    __setFlowsForTest(null)
     __setMidiAccessForTest(null)
     delete (navigator as { serial?: unknown }).serial
     vi.unstubAllGlobals()

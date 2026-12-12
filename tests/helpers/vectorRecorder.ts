@@ -69,6 +69,9 @@ export function encodeValue(v: unknown, depth = 0): unknown {
     for (let i = 0; i < v.length; i++) out.push(encodeValue(v[i], depth + 1))
     return out
   }
+  // A live object the native side holds as a handle (a CONDUYT board): its kind only.
+  const handle = (v as Record<symbol, unknown>)[Symbol.for('latch.handle')]
+  if (typeof handle === 'string') return { $handle: handle }
   const proto = Object.getPrototypeOf(v)
   if (proto !== Object.prototype && proto !== null) {
     throw new Opaque((v as { constructor?: { name?: string } }).constructor?.name ?? 'object')
@@ -89,6 +92,7 @@ function encodeRecord(r: Record<string, unknown> | undefined): Record<string, un
 }
 
 export interface RecordedRun {
+  companion?: { node: string; id: string; controls: Record<string, unknown> }
   inputs?: Record<string, unknown>
   controls?: Record<string, unknown>
   deltaTime: number
@@ -244,6 +248,7 @@ export function installVectorRecorder(dir: string): void {
           t: encodeValue(run.totalTime),
           frame: encodeValue(run.frameCount),
         }
+        if (run.companion) frame.companion = { ...run.companion, controls: encodeRecord(run.companion.controls) }
         if (run.draws?.length) frame.random = run.draws
         if (run.dateNow?.length) frame.dateNow = run.dateNow
         if (run.perfNow?.length) frame.perfNow = run.perfNow

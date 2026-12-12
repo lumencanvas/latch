@@ -25,6 +25,15 @@ export interface RunNodeOptions {
   frameCount?: number
   /** What `performance.now()` reads during the call; unset, the real clock. */
   perfNow?: number
+  /** A node the executor runs first, recorded with the frame (see VectorFrame.companion). */
+  companion?: Companion
+}
+
+/** A node run just before the recorded one in its frame, feeding it: the CONDUYT Board for a pin node. */
+export interface Companion {
+  node: string
+  id: string
+  controls: Record<string, unknown>
 }
 
 /**
@@ -83,7 +92,7 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
   if (!rec?.wants(spec.definition.id)) return (await spec.executor(ctx)) as Map<string, unknown>
   // Recording: the same call, watched for clock readings and Math.random draws, then written as a frame.
   const r = await rec.watch(() => spec.executor(ctx))
-  const base = { inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow }
+  const base = { companion: opts.companion, inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow }
   if ('error' in r) {
     rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
     throw r.error

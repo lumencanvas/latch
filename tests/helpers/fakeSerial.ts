@@ -12,7 +12,8 @@ export class FakeSerialPort {
   ended = false
   writeError: string | null = null
 
-  constructor(private readonly log: (call: ['serialOpen', unknown] | ['serialWrite', number[]] | ['serialClose']) => void, private readonly openError: string | null) {}
+  /** `openError`: what an open throws at the time (null: it opens). */
+  constructor(private readonly log: (call: ['serialOpen', unknown] | ['serialWrite', number[]] | ['serialClose']) => void, private readonly openError: () => string | null) {}
 
   readonly readable = {
     getReader: () => ({
@@ -46,7 +47,12 @@ export class FakeSerialPort {
 
   async open(o: { baudRate: number }): Promise<void> {
     this.log(['serialOpen', o.baudRate])
-    if (this.openError !== null) throw new Error(this.openError)
+    const error = this.openError()
+    if (error !== null) throw new Error(error)
+    // Opened again after a close: new streams.
+    this.ended = false
+    this.reads = []
+    this.waiting = []
   }
 
   async close(): Promise<void> {}

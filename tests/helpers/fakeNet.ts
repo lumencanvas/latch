@@ -13,6 +13,7 @@
 import type { NetCall, NetEvent } from './vectorFormat'
 import { FakeAccess, FakePort } from './fakeMidi'
 import { FakeSerialPort } from './fakeSerial'
+import { FakeConduytBoard } from './fakeConduyt'
 
 type Status = NonNullable<Extract<NetEvent, { conn: string }>['status']>
 type Listener = (message: { topic?: string; data: unknown }) => void
@@ -37,6 +38,14 @@ export interface FakeSocket {
   onmessage: ((e: { data: ArrayBuffer }) => void) | null
   onerror: ((e: object) => void) | null
   onclose: ((e: object) => void) | null
+}
+
+/**
+ * Let everything waiting settle: promises, and what they wait on that isn't a timer (a dynamic
+ * import, a write). Timers are the story's, fake, so this never runs one.
+ */
+export async function settle(): Promise<void> {
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r))
 }
 
 /** An event handler, as the browser runs one: what it throws is reported, not passed on. */
@@ -76,6 +85,14 @@ export class FakeNet {
   private serialOpenFail: string | null = null
   private serialWriteFail: string | null = null
   private serialPort: FakeSerialPort | null = null
+  /** A CONDUYT board behind the serial ports (`conduyt` events), and its rounds of answers per frame. */
+  private conduyt: FakeConduytBoard | null = null
+  private conduytRounds: number | null = null
+
+  /** A story with a CONDUYT board: the stories' runner lets its promises settle fully around frames. */
+  get hasConduyt(): boolean {
+    return this.conduyt !== null
+  }
 
   /** Web Serial on from here (the stories install it). */
   serialOn(): void {
@@ -91,7 +108,11 @@ export class FakeNet {
         e.name = 'NotFoundError'
         throw e
       }
-      const port = new FakeSerialPort((call) => net.calls.push(call), net.serialOpenFail)
+      const port = new FakeSerialPort((call) => {
+        net.calls.push(call)
+        if (call[0] === 'serialOpen') net.conduyt?.reset()
+        else if (call[0] === 'serialWrite') net.conduyt?.written(call[1])
+      }, () => net.serialOpenFail)
       port.writeError = net.serialWriteFail
       net.serialPort = port
       return port
@@ -139,10 +160,51 @@ export class FakeNet {
     }
     for (const e of events) {
       if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
+      if (this.scriptConduyt(e)) continue
       this.before.push(e)
       this.clocked(() => this.act(e))
     }
     for (let i = 0; i < 50; i++) await Promise.resolve()
+    await this.answerConduyt()
+  }
+
+  /** A CONDUYT script event (not logged: only the board's bytes are). False for any other event. */
+  private scriptConduyt(e: NetEvent): boolean {
+    if ('conduyt' in e) this.conduyt = new FakeConduytBoard(e.conduyt)
+    else if ('conduytRounds' in e) this.conduytRounds = e.conduytRounds
+    else {
+      const b = this.conduyt
+      const has = 'conduytSilent' in e || 'conduytRule' in e || 'conduytPin' in e || 'conduytModule' in e || 'conduytPush' in e
+      if (!has) return false
+      if (!b) throw new Error('story: no CONDUYT board')
+      if ('conduytSilent' in e) b.silent = e.conduytSilent
+      else if ('conduytRule' in e) {
+        if (e.conduytRule) b.rules.push(e.conduytRule)
+        else b.rules = []
+      } else if ('conduytPin' in e) b.pinValues.set(e.conduytPin, e.value)
+      else if ('conduytModule' in e) b.moduleData.set(e.conduytModule, e.data)
+      else if ('conduytPush' in e) b.push(e.conduytPush[0], e.conduytPush.slice(1))
+    }
+    return true
+  }
+
+  /**
+   * The board answers what the host wrote, in rounds: each round's bytes reach the page as one
+   * read, and everything they set off (the next command written) settles before the next round.
+   */
+  private async answerConduyt(): Promise<void> {
+    const b = this.conduyt
+    const port = this.serialPort
+    if (!b || !port) return
+    await settle() // what the frame's timers set off (a board reopening) writes first
+    for (let round = 0; round < (this.conduytRounds ?? 200); round++) {
+      if (port.ended) return
+      const bytes = b.answer()
+      if (!bytes) return
+      this.before.push({ serialData: bytes })
+      port.data(bytes)
+      await settle()
+    }
   }
 
   /** One event, logged or not. */
@@ -225,11 +287,13 @@ export class FakeNet {
     } else if ('serialEnd' in e) {
       if (!this.serialPort) throw new Error('story: no serial port is open')
       this.serialPort.end(e.serialEnd, e.message)
-    } else {
+    } else if ('settle' in e) {
       const p = this.publishes[e.settle]
       if (!p) throw new Error(`story: no publish ${e.settle}`)
       if (e.error === undefined) p.resolve()
       else p.reject(new Error(e.error))
+    } else {
+      throw new Error('story: CONDUYT events script the board; act() never sees them')
     }
   }
 
@@ -396,6 +460,8 @@ export class FakeNet {
     this.serialOpenFail = null
     this.serialWriteFail = null
     this.serialPort = null
+    this.conduyt = null
+    this.conduytRounds = null
   }
 
   private upsert(e: Extract<NetEvent, { conn: string }>): void {

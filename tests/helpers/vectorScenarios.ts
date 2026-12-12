@@ -32,6 +32,13 @@ export interface Step extends Scenario {
   perfNow?: number
   /** Before the frame, on the scripted network (`net` stories only). */
   net?: NetEvent[]
+  /** A CONDUYT Board node's Choose board… pressed before the frame (`net` stories only). */
+  choose?: boolean
+  /**
+   * A CONDUYT Board node runs first in the frame on these controls (Choose board… pressed before
+   * its first frame), its Board output wired into this node's `board` input (`net` stories only).
+   */
+  board?: Record<string, unknown>
 }
 
 export interface NodeVectors {

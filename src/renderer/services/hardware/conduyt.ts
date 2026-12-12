@@ -524,6 +524,8 @@ export function openBoard(nodeId: string, baudRate: number): Board {
       if (closing.get(key) === done) closing.delete(key)
     },
   }
+  // What it is when a native runtime carries it down a wire (the vector recorder writes it so).
+  Object.defineProperty(api, Symbol.for('latch.handle'), { value: 'conduyt-board' })
   return api
 }
 
