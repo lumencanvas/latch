@@ -20,6 +20,14 @@ import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
 import { installFakeNet } from '../../helpers/fakeNet'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
+// Loaded up front: a lazily imported module draws random numbers and reads the clocks as it
+// evaluates, and the first case to load it would record those as the node's.
+import '@/engine/executors/clasp'
+
+// The connections panel, empty: a node looking up a connection finds none (with no store at all it
+// throws, and the console line it logs reads the clock).
+const net = vi.hoisted(() => ({ store: undefined as unknown }))
+vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
 
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
@@ -222,6 +230,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
   // grid stays off the real network, and the replay sees the same dials.
   const fake = installFakeNet()
+  net.store = fake.store
   vi.stubGlobal('WebSocket', fake.WebSocket)
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))

@@ -140,7 +140,10 @@ pub enum LiveConfig {
     Http(HttpConfig),
     WebSocket(WsConfig),
     /// CLASP: the nodes make their own client from it (`latch_net::clasp`); the host only lists it.
-    Clasp { id: String, config: Value },
+    Clasp {
+        id: String,
+        config: Value,
+    },
 }
 
 impl LiveConfig {

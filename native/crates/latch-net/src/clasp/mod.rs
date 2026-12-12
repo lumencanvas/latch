@@ -90,11 +90,20 @@ struct Connection {
 
 #[derive(Clone, Debug)]
 enum Timer {
-    Reconnect { conn: u64 },
+    Reconnect {
+        conn: u64,
+    },
     /// A get's five seconds: the client, the address it asked for, which get.
-    GetTimeout { client: u64, address: Value, get: u64 },
+    GetTimeout {
+        client: u64,
+        address: Value,
+        get: u64,
+    },
     /// A connect's own ten seconds (for one no frame waits on).
-    ConnectTimeout { conn: u64, client: u64 },
+    ConnectTimeout {
+        conn: u64,
+        client: u64,
+    },
 }
 
 /// Who a subscription's callback belongs to.
@@ -379,7 +388,7 @@ impl Pool {
             return;
         }
         let base = to_number(&c.config.reconnect_delay);
-        let backoff = (base * 2f64.powf(c.attempts.min(MAX_RECONNECT_ATTEMPTS))).min(30000.0);
+        let backoff = (base * latch_value::math::pow(2.0, c.attempts.min(MAX_RECONNECT_ATTEMPTS))).min(30000.0);
         let backoff = if backoff.is_nan() || base.is_nan() { f64::NAN } else { backoff };
         let key = c.key;
         let t = self.timer(now + delay_ms(backoff), Timer::Reconnect { conn: key });
@@ -533,7 +542,8 @@ impl Pool {
                 Note::Got { get, value } => self.get_settled(get, Ok(value)),
                 Note::Closed => {
                     // `onDisconnect`, registered once the connect succeeded.
-                    if let Some(i) = self.conns.iter().position(|(_, c)| c.client.as_ref().is_some_and(|c| c.id == client))
+                    if let Some(i) =
+                        self.conns.iter().position(|(_, c)| c.client.as_ref().is_some_and(|c| c.id == client))
                     {
                         let c = &mut self.conns[i].1;
                         c.status = Status::Disconnected;
@@ -552,7 +562,7 @@ impl Pool {
         let (_, w) = self.gets.remove(at);
         let live = self.conn_by_key(w.conn).is_some_and(|i| {
             let c = &self.conns[i].1;
-            c.client.as_ref().is_some_and(|c| c.id == w.client) && c.subscribers.iter().any(|n| *n == w.node)
+            c.client.as_ref().is_some_and(|c| c.id == w.client) && c.subscribers.contains(&w.node)
         });
         if !live {
             return;
@@ -736,7 +746,6 @@ fn gesture_heard(gestures: &mut [(String, GestureState)], node: &str, value: &Va
     g.updated = true;
 }
 
-
 /// Run `f` on the pool once it has caught up with what happened since the last frame.
 fn with_pool<R>(ctx: &mut Ctx<'_>, f: impl FnOnce(&mut Pool, &mut Io, f64) -> R) -> R {
     let now = ctx.total_time * 1000.0;
@@ -866,7 +875,9 @@ impl Node for ClaspSubscribeNode {
             let existing = pool.subs.iter().position(|(n, _)| *n == node);
             let stale = existing.is_none_or(|at| {
                 let e = &pool.subs[at].1;
-                !strict_eq(&e.connection_id, &connection_id) || !strict_eq(&e.pattern, &pattern) || e.client != client_id
+                !strict_eq(&e.connection_id, &connection_id)
+                    || !strict_eq(&e.pattern, &pattern)
+                    || e.client != client_id
             });
             if stale {
                 if let Some(at) = existing {

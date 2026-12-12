@@ -145,6 +145,8 @@ export interface VectorRecorder {
   watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & Readings>
   record(nodeType: string, nodeId: string, run: RecordedRun): void
   reset(): void
+  /** Record nothing from this test file: it mocks what the executors call, so its runs aren't the node's. */
+  skipFile(): void
 }
 
 function wantedNodes(): ((id: string) => boolean) {
@@ -164,6 +166,7 @@ export function installVectorRecorder(dir: string): void {
   // node id → the open case for it and the node type that owns it
   const open = new Map<string, { type: string; c: Case }>()
   let testFile = ''
+  let skipped = false
 
   const recorder: VectorRecorder = {
     wants,
@@ -183,6 +186,13 @@ export function installVectorRecorder(dir: string): void {
         readings.dateNow.push(t)
         return t
       }
+      // Quiet while it runs: vitest stamps each console line with Date.now(), which would be
+      // recorded as the node's reading (a browser's console reads no clock the page can see).
+      const quiet = (['log', 'info', 'warn', 'error', 'debug'] as const).map((k) => {
+        const f = console[k]
+        console[k] = () => {}
+        return [k, f] as const
+      })
       if (perf && perfNow) {
         perf.now = () => {
           const t = perfNow.call(perf)
@@ -198,11 +208,15 @@ export function installVectorRecorder(dir: string): void {
       } finally {
         Math.random = random
         Date.now = dateNow
+        for (const [k, f] of quiet) console[k] = f
         if (perf && perfNow) perf.now = perfNow
       }
     },
+    skipFile() {
+      skipped = true
+    },
     record(type, nodeId, run) {
-      if (!wants(type)) return
+      if (skipped || !wants(type)) return
       const state = expect.getState()
       testFile ||= path.relative(process.cwd(), state.testPath ?? 'unknown')
       let entry = open.get(nodeId)

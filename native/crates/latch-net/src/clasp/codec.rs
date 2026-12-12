@@ -27,17 +27,41 @@ pub const MAGIC: u8 = 83;
 /// `String(x)`). `None` is a key the message doesn't have.
 #[derive(Clone, Debug)]
 pub enum Out {
-    Hello { name: Value, token: Value },
-    Subscribe { id: u32, pattern: Value },
-    Unsubscribe { id: u32 },
-    Set { address: Value, value: Value },
-    Get { address: Value },
+    Hello {
+        name: Value,
+        token: Value,
+    },
+    Subscribe {
+        id: u32,
+        pattern: Value,
+    },
+    Unsubscribe {
+        id: u32,
+    },
+    Set {
+        address: Value,
+        value: Value,
+    },
+    Get {
+        address: Value,
+    },
     /// `signal: "event"`; `payload` and `timestamp` keys present or not.
-    Event { address: Value, payload: Option<Value>, timestamp: Option<Value> },
+    Event {
+        address: Value,
+        payload: Option<Value>,
+        timestamp: Option<Value>,
+    },
     /// `signal: "stream"`.
-    Stream { address: Value, value: Value, timestamp: Value },
+    Stream {
+        address: Value,
+        value: Value,
+        timestamp: Value,
+    },
     /// `timestamp`: `Undefined` for none.
-    Bundle { timestamp: Value, messages: Vec<Out> },
+    Bundle {
+        timestamp: Value,
+        messages: Vec<Out>,
+    },
     Pong,
 }
 
@@ -196,7 +220,10 @@ pub fn to_u64_bigint(v: &Value) -> Result<u64, String> {
         Value::Bool(b) => Ok(u64::from(*b)),
         Value::Num(n) => {
             if !n.is_finite() || n.fract() != 0.0 {
-                return Err(format!("The number {} cannot be converted to a BigInt because it is not an integer", number_to_string(*n)));
+                return Err(format!(
+                    "The number {} cannot be converted to a BigInt because it is not an integer",
+                    number_to_string(*n)
+                ));
             }
             Ok(wrap_integer(*n))
         }
@@ -610,7 +637,11 @@ fn message(r: &mut Reader) -> Result<Value, String> {
                     ("meta", meta),
                 ]));
             }
-            obj(vec![("type", s("ANNOUNCE")), ("namespace", Value::Str(namespace)), ("signals", Value::Array(Arc::new(signals)))])
+            obj(vec![
+                ("type", s("ANNOUNCE")),
+                ("namespace", Value::Str(namespace)),
+                ("signals", Value::Array(Arc::new(signals))),
+            ])
         }
         16 => {
             let id = r.u32()?;

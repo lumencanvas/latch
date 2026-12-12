@@ -17,6 +17,8 @@ import type { NodeSpec } from '@/engine/defineNode'
 import { runNode, resetNodeState } from '../../helpers/testNode'
 import { installFakeNet } from '../../helpers/fakeNet'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
+// Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
+import '@/engine/executors/clasp'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))

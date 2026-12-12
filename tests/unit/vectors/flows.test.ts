@@ -90,6 +90,13 @@ function applyScript(script: ScriptStep[] | undefined, frame: number, host: Scri
   return applied
 }
 
+/**
+ * Types that dial a server of their own accord (a URL in the node, not a connection the panel
+ * holds): a gallery flow with one would reach the real relay from the test run. Their stories on
+ * the scripted network (`node.vectors.ts`) cover them.
+ */
+const DIALS = new Set(['clasp-connection'])
+
 function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; frames: number }> {
   const out: Array<{ name: string; source: string; doc: FlowFile; frames: number }> = []
   const native = path.resolve('native/flows')
@@ -99,7 +106,7 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
   for (const s of flowSnippets) {
     // snippetToDoc builds the same document an export writes; its return type is a plain record.
     const doc = snippetToDoc(s, FORMAT_VERSION, (t) => nodeSpecs[t]?.version ?? 1) as unknown as LatchFlowDoc
-    if (doc.flow.nodes.length && doc.flow.nodes.every((n) => recorder?.wants(n.type))) {
+    if (doc.flow.nodes.length && doc.flow.nodes.every((n) => recorder?.wants(n.type) && !DIALS.has(n.type))) {
       out.push({ name: `gallery-${s.id}`, source: `gallery: ${s.id}`, doc, frames: GALLERY_FRAMES })
     }
   }

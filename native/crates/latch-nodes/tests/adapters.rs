@@ -113,7 +113,12 @@ fn plain(v: &Value) -> Value {
             Some(hex) => tag(
                 "$bytes",
                 Value::Array(Arc::new(
-                    hex.as_bytes().chunks(2).map(|c| Value::Num(f64::from(u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16).unwrap()))).collect(),
+                    hex.as_bytes()
+                        .chunks(2)
+                        .map(|c| {
+                            Value::Num(f64::from(u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16).unwrap()))
+                        })
+                        .collect(),
                 )),
             ),
             None => tag("$opaque", Value::Str(name.clone())),
@@ -132,7 +137,9 @@ fn out(m: &Value) -> latch_net::clasp::codec::Out {
     match get("type") {
         Value::Str(t) => match t.as_str() {
             "HELLO" => Out::Hello { name: get("name"), token: get("token") },
-            "SUBSCRIBE" => Out::Subscribe { id: latch_value::number::to_number(&get("id")) as u32, pattern: get("pattern") },
+            "SUBSCRIBE" => {
+                Out::Subscribe { id: latch_value::number::to_number(&get("id")) as u32, pattern: get("pattern") }
+            }
             "UNSUBSCRIBE" => Out::Unsubscribe { id: latch_value::number::to_number(&get("id")) as u32 },
             "SET" => Out::Set { address: get("address"), value: get("value") },
             "GET" => Out::Get { address: get("address") },
@@ -172,20 +179,27 @@ fn replay_clasp_codec() {
         let got = latch_net::clasp::codec::encode(&out(&m), c["qos"].as_u64().unwrap() as u8);
         let want = &c["result"];
         let ok = match (&got, want.get("ok"), want.get("err")) {
-            (Ok(bytes), Some(w), _) => w.as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).eq(bytes.iter().copied()),
+            (Ok(bytes), Some(w), _) => {
+                w.as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).eq(bytes.iter().copied())
+            }
             (Err(e), _, Some(w)) => e == w.as_str().unwrap(),
             _ => false,
         };
         if !ok {
             let short = |s: String| s.chars().take(300).collect::<String>();
-            failures.push(format!("encode {i}: expected {}, got {}", short(want.to_string()), short(format!("{got:?}"))));
+            failures.push(format!(
+                "encode {i}: expected {}, got {}",
+                short(want.to_string()),
+                short(format!("{got:?}"))
+            ));
         }
     }
     let decodes = doc["decodes"].as_array().unwrap();
     let mut legacy = 0;
     for (i, c) in decodes.iter().enumerate() {
         let bytes: Vec<u8> = c["bytes"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
-        let hex = |b: &[u8]| Value::Opaque(format!("bytes:{}", b.iter().map(|x| format!("{x:02x}")).collect::<String>()));
+        let hex =
+            |b: &[u8]| Value::Opaque(format!("bytes:{}", b.iter().map(|x| format!("{x:02x}")).collect::<String>()));
         let got = latch_net::clasp::codec::decode_with(&bytes, &hex);
         let want = &c["result"];
         match (&got, want.get("ok")) {
@@ -195,7 +209,11 @@ fn replay_clasp_codec() {
             _ => failures.push(format!("decode {i}: expected {want}, got {got:?}")),
         }
     }
-    println!("clasp codec: {} encodes, {} decodes ({legacy} legacy MessagePack, not ported), {} differ", encodes.len(), decodes.len(), failures.len());
+    println!(
+        "clasp codec: {} encodes, {} decodes ({legacy} legacy MessagePack, not ported), {} differ",
+        encodes.len(),
+        decodes.len(),
+        failures.len()
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
-
