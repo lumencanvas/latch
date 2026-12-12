@@ -15,6 +15,7 @@
   "array-unique",
   "atan2",
   "batch",
+  "ble",
   "catch-errors",
   "chance",
   "changed",

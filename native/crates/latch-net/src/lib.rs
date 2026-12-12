@@ -7,6 +7,7 @@
 
 use latch_core::registry::{Ported, Registry};
 
+pub mod ble;
 pub mod clasp;
 pub mod conduyt;
 pub mod http;
@@ -30,7 +31,7 @@ pub const NODES: &[&[Ported]] = &[clasp::NODES, http::NODES, mqtt::NODES, osc::N
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {
-    NODES.iter().chain(midi::NODES).chain(conduyt::NODES).flat_map(|f| f.iter())
+    NODES.iter().chain(midi::NODES).chain(conduyt::NODES).chain(ble::NODES).flat_map(|f| f.iter())
 }
 
 /// Add every node of this crate to a host's registry.

@@ -289,12 +289,7 @@ pub fn parse_hello(payload: &[u8]) -> Result<Hello, String> {
     Ok(Hello { firmware, version, pins, modules, datastreams })
 }
 
-/// `new TextDecoder().decode(bytes)`: UTF-8, bad sequences replaced, a leading byte order mark
-/// dropped.
-pub fn text_decode(bytes: &[u8]) -> String {
-    let s = String::from_utf8_lossy(bytes);
-    s.strip_prefix('\u{FEFF}').unwrap_or(&s).to_owned()
-}
+pub use latch_value::jsstr::text_decode;
 
 #[cfg(test)]
 mod tests {

@@ -4,13 +4,13 @@
 //! to compare with the recorded calls.
 
 use latch_core::net::{
-    Connection, Fetched, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Request, SerialEvent, Settled,
-    Socket, SocketEvent, Status, Ticket,
+    BleDevice, BleEvent, BleWrite, Connection, DomError, Fetched, Http, Listener, Message, MidiEvent, MidiPort, Mqtt,
+    Net, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
 };
 use latch_value::Value;
 use latch_value::tagged::decode;
 use serde_json::Value as J;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 struct Conn {
     id: String,
@@ -75,6 +75,15 @@ pub struct RecordedNet {
     /// after it), and how many opens there have been.
     serial_heard: Vec<SerialEvent>,
     serial_opens: u64,
+    /// Web Bluetooth (`bleOn`). The frame's recorded calls, each with how its promise settled:
+    /// the native call made in its place gets that answer.
+    ble_on: bool,
+    ble_expected: VecDeque<J>,
+    /// Devices whose link is up, and characteristics notifying (device, UUID), as in the fake:
+    /// a notification or a drop reaches listeners only then.
+    ble_connected: HashSet<String>,
+    ble_notifying: HashSet<(String, String)>,
+    ble_listeners: Vec<Option<(String, Vec<BleEvent>)>>,
 }
 
 /// A recorded `ConnectionStatus`.
@@ -110,8 +119,58 @@ fn text(j: &J) -> String {
 impl RecordedNet {
     /// Apply a frame's `net.before` (none when it has no `net`).
     pub fn apply(&mut self, frame: &J) {
+        let calls = frame["net"]["calls"].as_array().map(Vec::as_slice).unwrap_or_default();
+        self.ble_expected =
+            calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
         let Some(events) = frame["net"]["before"].as_array() else { return };
         self.apply_events(events);
+    }
+
+    /// The recorded answer to this Web Bluetooth call: the next one recorded, if it is the same
+    /// call (then logged with its answer); otherwise an error the call comparison reports.
+    fn ble_answer(&mut self, call: Vec<Value>) -> Result<Value, DomError> {
+        let recorded = self.ble_expected.pop_front();
+        let parts: Option<Vec<Value>> = recorded
+            .as_ref()
+            .and_then(J::as_array)
+            .map(|a| a.iter().map(|j| decode(j).expect("a recorded call")).collect());
+        let answer = match parts {
+            Some(mut p) if p.len() == call.len() + 1 && p[..call.len()] == call[..] => p.pop(),
+            _ => None,
+        };
+        let Some(answer) = answer else {
+            let mut logged = call;
+            logged.push(Value::Str("(not recorded)".into()));
+            self.calls.push(Value::array(logged));
+            return Err(DomError::new("ReplayError", "no such call recorded"));
+        };
+        let mut logged = call;
+        logged.push(answer.clone());
+        self.calls.push(Value::array(logged));
+        match latch_value::object::get(&answer, "error").into_owned() {
+            Value::Array(e) => Err(DomError {
+                name: latch_value::number::to_js_string(&e[0]),
+                message: latch_value::number::to_js_string(&e[1]),
+            }),
+            _ => Ok(latch_value::object::get(&answer, "ok").into_owned()),
+        }
+    }
+
+    /// Every listener on `device` hears `e`.
+    fn ble_tell(&mut self, device: &str, e: &BleEvent) {
+        for (d, heard) in self.ble_listeners.iter_mut().flatten() {
+            if d == device {
+                heard.push(e.clone());
+            }
+        }
+    }
+
+    /// The link to `device` goes (`gattserverdisconnected`), if it was up.
+    fn ble_down(&mut self, device: &str) {
+        if self.ble_connected.remove(device) {
+            self.ble_notifying.retain(|(d, _)| d != device);
+            self.ble_tell(device, &BleEvent::Drop);
+        }
     }
 
     fn apply_events(&mut self, events: &[J]) {
@@ -211,6 +270,16 @@ impl RecordedNet {
                 self.midi_event(MidiEvent::Refused { name: text(name), message: text(&e["message"]) });
             } else if e.get("serialOn").is_some() {
                 self.serial_on = true;
+            } else if e.get("bleOn").is_some() {
+                self.ble_on = true;
+            } else if let Some(device) = e.get("bleNotify") {
+                let (device, characteristic) = (text(device), text(&e["char"]));
+                if self.ble_notifying.contains(&(device.clone(), characteristic.clone())) {
+                    let bytes = e["bytes"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
+                    self.ble_tell(&device, &BleEvent::Notify { characteristic, bytes });
+                }
+            } else if let Some(device) = e.get("bleDrop") {
+                self.ble_down(&text(device));
             } else if let Some(v) = e.get("serialPick") {
                 self.serial_pick = v.as_bool().unwrap();
             } else if let Some(v) = e.get("serialOpenFail") {
@@ -410,6 +479,122 @@ impl Net for RecordedNet {
 
     fn serial_supported(&self) -> bool {
         self.serial_on
+    }
+
+    fn ble_supported(&self) -> bool {
+        self.ble_on
+    }
+
+    fn ble_request(&mut self, options: &Value) -> Result<BleDevice, DomError> {
+        let d = self.ble_answer(vec![Value::from("bleRequest"), options.clone()])?;
+        let get = |k: &str| latch_value::object::get(&d, k).into_owned();
+        Ok(BleDevice {
+            id: latch_value::number::to_js_string(&get("id")),
+            name: match get("name") {
+                Value::Str(s) => Some(s),
+                _ => None,
+            },
+        })
+    }
+
+    fn ble_connect(&mut self, device: &str) -> Result<(), DomError> {
+        self.ble_answer(vec![Value::from("bleConnect"), Value::from(device)])?;
+        self.ble_connected.insert(device.to_owned());
+        Ok(())
+    }
+
+    fn ble_disconnect(&mut self, device: &str) {
+        if self.ble_expected.front().is_some_and(|c| c[0] == "bleDisconnect" && c[1] == device) {
+            self.ble_expected.pop_front();
+        }
+        self.call("bleDisconnect", [Value::from(device)]);
+        self.ble_down(device);
+    }
+
+    fn ble_service(&mut self, device: &str, name: &Value) -> Result<String, DomError> {
+        let v = self.ble_answer(vec![Value::from("bleService"), Value::from(device), name.clone()])?;
+        Ok(latch_value::number::to_js_string(&v))
+    }
+
+    fn ble_characteristic(&mut self, device: &str, service: &str, name: &Value) -> Result<String, DomError> {
+        let v = self.ble_answer(vec![
+            Value::from("bleCharacteristic"),
+            Value::from(device),
+            Value::from(service),
+            name.clone(),
+        ])?;
+        Ok(latch_value::number::to_js_string(&v))
+    }
+
+    fn ble_notify(&mut self, device: &str, service: &str, characteristic: &str, on: bool) -> Result<(), DomError> {
+        let call = if on { "bleNotifyStart" } else { "bleNotifyStop" };
+        self.ble_answer(vec![
+            Value::from(call),
+            Value::from(device),
+            Value::from(service),
+            Value::from(characteristic),
+        ])?;
+        let key = (device.to_owned(), characteristic.to_owned());
+        if on {
+            self.ble_notifying.insert(key);
+        } else {
+            self.ble_notifying.remove(&key);
+        }
+        Ok(())
+    }
+
+    fn ble_write(
+        &mut self,
+        device: &str,
+        service: &str,
+        characteristic: &str,
+        bytes: &[u8],
+        kind: BleWrite,
+    ) -> Result<(), DomError> {
+        let call = match kind {
+            BleWrite::Default => "bleWrite",
+            BleWrite::WithResponse => "bleWriteWithResponse",
+            BleWrite::WithoutResponse => "bleWriteNoResponse",
+        };
+        let bytes = Value::array(bytes.iter().map(|b| Value::Num(f64::from(*b))).collect());
+        self.ble_answer(vec![
+            Value::from(call),
+            Value::from(device),
+            Value::from(service),
+            Value::from(characteristic),
+            bytes,
+        ])?;
+        Ok(())
+    }
+
+    fn ble_read(&mut self, device: &str, service: &str, characteristic: &str) -> Result<Vec<u8>, DomError> {
+        let v = self.ble_answer(vec![
+            Value::from("bleRead"),
+            Value::from(device),
+            Value::from(service),
+            Value::from(characteristic),
+        ])?;
+        let Value::Array(items) = v else { return Ok(Vec::new()) };
+        Ok(items.iter().map(|b| latch_value::number::to_number(b) as u8).collect())
+    }
+
+    fn ble_listen(&mut self, device: &str) -> Ticket {
+        self.ble_listeners.push(Some((device.to_owned(), Vec::new())));
+        (self.ble_listeners.len() - 1) as Ticket
+    }
+
+    fn ble_heard(&mut self, listener: Ticket) -> Vec<BleEvent> {
+        self.ble_listeners
+            .get_mut(listener as usize)
+            .and_then(Option::as_mut)
+            .map(|(_, heard)| std::mem::take(heard))
+            .unwrap_or_default()
+    }
+
+    fn ble_unlisten(&mut self, listener: Ticket) {
+        if let Some(l) = self.ble_listeners.get_mut(listener as usize) {
+            *l = None;
+        }
     }
 
     fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {

@@ -154,6 +154,107 @@ pub trait Net: Send {
     }
     /// Let go of the port (its reader cancelled, then closed).
     fn serial_close(&mut self, _port: Ticket) {}
+
+    // ── Web Bluetooth (registry/connectivity/ble*) ──────────────────────────────────────────────
+    //
+    // Each promise the page awaits is a call that returns how it settled: the value, or the
+    // error's name and message (a `DOMException`'s, or the `TypeError` for a name Chrome doesn't
+    // know). Names, aliases and UUIDs go in as the node holds them; the host resolves them as
+    // `BluetoothUUID` does. Devices are known by their id.
+
+    /// Whether the page has Web Bluetooth (`'bluetooth' in navigator`).
+    fn ble_supported(&self) -> bool {
+        false
+    }
+    /// `navigator.bluetooth.requestDevice(options)`: the device chosen (the chooser cancelled is a
+    /// NotFoundError).
+    fn ble_request(&mut self, _options: &Value) -> Result<BleDevice, DomError> {
+        Err(DomError::new("NotSupportedError", "Web Bluetooth API not supported"))
+    }
+    /// `device.gatt.connect()`.
+    fn ble_connect(&mut self, _device: &str) -> Result<(), DomError> {
+        Err(DomError::new("NetworkError", "Bluetooth adapter not available."))
+    }
+    /// `device.gatt.disconnect()`. Listeners hear the device drop, as `gattserverdisconnected`
+    /// fires.
+    fn ble_disconnect(&mut self, _device: &str) {}
+    /// `server.getPrimaryService(name)`: the service's UUID.
+    fn ble_service(&mut self, _device: &str, _name: &Value) -> Result<String, DomError> {
+        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `service.getCharacteristic(name)` on the service with this UUID: the characteristic's UUID.
+    fn ble_characteristic(&mut self, _device: &str, _service: &str, _name: &Value) -> Result<String, DomError> {
+        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `characteristic.startNotifications()` (`on`) or `stopNotifications()`.
+    fn ble_notify(&mut self, _device: &str, _service: &str, _characteristic: &str, _on: bool) -> Result<(), DomError> {
+        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `characteristic.writeValue…(bytes)`, the kind of write as the node chose it.
+    fn ble_write(
+        &mut self,
+        _device: &str,
+        _service: &str,
+        _characteristic: &str,
+        _bytes: &[u8],
+        _kind: BleWrite,
+    ) -> Result<(), DomError> {
+        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `characteristic.readValue()`: the bytes.
+    fn ble_read(&mut self, _device: &str, _service: &str, _characteristic: &str) -> Result<Vec<u8>, DomError> {
+        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// Start hearing a device: its notifications (from characteristics notifying) and its link
+    /// dropping, as event listeners on it would.
+    fn ble_listen(&mut self, _device: &str) -> Ticket {
+        0
+    }
+    /// What a listener heard since the last call, in order.
+    fn ble_heard(&mut self, _listener: Ticket) -> Vec<BleEvent> {
+        Vec::new()
+    }
+    /// Stop hearing (the listeners removed).
+    fn ble_unlisten(&mut self, _listener: Ticket) {}
+}
+
+/// An error a Web API's promise rejected with: its `name` and `message`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DomError {
+    pub name: String,
+    pub message: String,
+}
+
+impl DomError {
+    pub fn new(name: &str, message: &str) -> DomError {
+        DomError { name: name.to_owned(), message: message.to_owned() }
+    }
+}
+
+/// A Bluetooth device as `requestDevice` gives it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BleDevice {
+    pub id: String,
+    /// `device.name`: undefined when it advertises none.
+    pub name: Option<String>,
+}
+
+/// Which `writeValue…` a node calls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BleWrite {
+    /// `writeValue`: whichever write the characteristic has.
+    Default,
+    WithResponse,
+    WithoutResponse,
+}
+
+/// What a device's listener heard.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BleEvent {
+    /// `characteristicvaluechanged` on the characteristic with this UUID.
+    Notify { characteristic: String, bytes: Vec<u8> },
+    /// `gattserverdisconnected`.
+    Drop,
 }
 
 /// What a serial port's read loop got.

@@ -132,3 +132,11 @@ pub fn advance(s: &[u16], index: usize, unicode: bool) -> usize {
     let (hi, lo) = (s[index], s[index + 1]);
     if (0xD800..0xDC00).contains(&hi) && (0xDC00..0xE000).contains(&lo) { index + 2 } else { index + 1 }
 }
+
+/// `new TextDecoder().decode(bytes)`: UTF-8, bad sequences replaced (each maximal bad run by one
+/// U+FFFD, as both the Encoding standard and `from_utf8_lossy` do), a leading byte order mark
+/// dropped.
+pub fn text_decode(bytes: &[u8]) -> String {
+    let s = String::from_utf8_lossy(bytes);
+    s.strip_prefix('\u{FEFF}').unwrap_or(&s).to_owned()
+}
