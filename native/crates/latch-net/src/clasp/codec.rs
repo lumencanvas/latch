@@ -907,6 +907,16 @@ mod tests {
         );
     }
 
+    /// The replay's bytes stand-in hides this: JS makes the map an empty `Uint8Array`.
+    #[test]
+    fn bytes_as_a_prototype_name_the_map_uint8array() {
+        let payload = [33, 11, 0, 2, b'/', b'v', 0, 1, 0, 9, b'_', b'_', b'p', b'r', b'o', b't', b'o', b'_', b'_', 9, 0, 2, 7, 8];
+        let mut frame = vec![MAGIC, 0, 0, payload.len() as u8];
+        frame.extend_from_slice(&payload);
+        let m = decode_with(&frame, &bytes_opaque).unwrap();
+        assert_eq!(object::get(&m, "value").into_owned(), Value::Opaque("Uint8Array".into()));
+    }
+
     #[test]
     fn a_long_non_ascii_string_overflows_the_estimate() {
         let big = Out::Set { address: st("/w"), value: st(&"€".repeat(3000)) };

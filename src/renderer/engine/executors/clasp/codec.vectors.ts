@@ -106,7 +106,25 @@ function edges(): EncodeCase[] {
       ...edge((n) => set('/w', [...fill(x, 40), w(n)]), 1),
       ...edge((n) => set('/w', { ...Object.fromEntries(fill(x, 40).map((v, i) => [`k${i}`, v])), z: w(n) }), 1),
     ]),
+    // Estimates above the 4096 floor, so each term of it decides where the edge falls.
+    ...edge((n) => set(w(n), 'a'.repeat(3000)), 1),
+    ...edge((n) => set('/w', [...fill(null, 1500), w(n)]), 1),
+    ...edge((n) => set('/w', { ...Object.fromEntries(fill(null, 300).map((v, i) => [`k${i}`, v])), z: w(n) }), 1),
+    ...limit(),
   ]
+}
+
+/** The longest frame there is: a body of 65535 bytes, and one byte more. */
+function limit(): EncodeCase[] {
+  const make = (n: number) => set('/w', 'a'.repeat(n))
+  for (let n = 65500; n < 65560; n++) {
+    try {
+      encodeMessage(make(n) as never, { qos: 1 })
+    } catch {
+      return [{ message: make(n - 1), qos: 1 }, { message: make(n), qos: 1 }]
+    }
+  }
+  throw new Error('no limit')
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -176,11 +194,20 @@ export const decodes: number[][] = [
       { address: '/ns/b', type: 'event' },
     ],
   }),
+  // Each optional field absent while the others are present.
+  frame({
+    type: 'ANNOUNCE', namespace: '/ns', signals: [
+      { address: '/ns/c', type: 'stream', access: 'r', meta: { range: [1, 2], description: 'd' } },
+      { address: '/ns/d', type: 'param', datatype: 'i32', meta: { unit: 'ms', default: 3 } },
+    ],
+  }),
   frame({ type: 'RESULT', signals: [{ address: '/r', type: 'stream', datatype: 'i32', access: 'r' }, { address: '/q', type: 'gesture' }] }),
   frame({ type: 'SYNC', t1: 1, t2: 2, t3: 3 }),
   frame({ type: 'SYNC', t1: 5 }),
   frame({ type: 'HELLO', version: 1, name: 'peer', features: ['param'], token: 'x' }),
   frame({ type: 'SUBSCRIBE', id: 3, pattern: '/p/**', types: ['param', 'event'], options: { maxRate: 30, epsilon: 0.01, history: 2, window: 100 } }),
+  frame({ type: 'SUBSCRIBE', id: 4, pattern: '/p', types: ['stream'], options: { epsilon: 0.5, window: 10 } }),
+  frame({ type: 'SUBSCRIBE', id: 5, pattern: '/p', options: { maxRate: 60, history: 4 } }),
   frame({ type: 'UNSUBSCRIBE', id: 3 }),
   frame({ type: 'GET', address: '/g' }),
   frame({ type: 'QUERY', pattern: '/q/*' }),
@@ -244,4 +271,6 @@ export const decodes: number[][] = [
   // Legacy MessagePack payloads (a map first): decoded by @msgpack/msgpack, not ported yet.
   raw([0x83, 0xa4, ...Array.from(new TextEncoder().encode('type')), 0xa3, 0x53, 0x45, 0x54, 0xa7, ...Array.from(new TextEncoder().encode('address')), 0xa2, 0x2f, 0x6d, 0xa5, ...Array.from(new TextEncoder().encode('value')), 0x05]),
   raw([0x80]),
+  raw([0xde, 0, 0]),
+  raw([0xdf, 0, 0, 0, 0]),
 ]
