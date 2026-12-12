@@ -22,8 +22,10 @@ tungstenite = { version = "0.26", default-features = false, features = ["handsha
 # TLS (mqtts, wss): one client config on the system's trusted certificates (or SSL_CERT_FILE).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"], optional = true }
 rustls-native-certs = { version = "0.8", optional = true }
+# Web MIDI's ports (CoreMIDI, ALSA, WinMM).
+midir = { version = "0.11", optional = true }
 
 [features]
 # The real network for a host (latch-cli): MQTT (TCP, WebSocket), HTTP (fetch, connections),
 # WebSocket connections, nodes' own sockets (OSC); TLS for mqtts and wss. Off for wasm32.
-live = ["dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs"]
+live = ["dep:midir", "dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs"]

@@ -261,6 +261,7 @@ impl Engine {
         self.last_frame_ms = now_ms;
         self.frame_count += 1.0;
         self.clock.frame(now_ms);
+        self.net.frame(now_ms);
         let total = (now_ms - self.start_ms) / 1000.0;
         self.shared.begin_frame();
         for k in 0..self.graph.order.len() {

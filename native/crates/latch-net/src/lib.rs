@@ -18,13 +18,15 @@ pub mod websocket;
 /// Real connections for a host (the `live` feature).
 #[cfg(feature = "live")]
 pub mod live;
+#[cfg(feature = "live")]
+mod live_midi;
 
-/// This crate's nodes, file by file.
-pub const NODES: &[&[Ported]] = &[clasp::NODES, http::NODES, midi::NODES, mqtt::NODES, osc::NODES, websocket::NODES];
+/// This crate's nodes, file by file (MIDI's, a directory of them, apart).
+pub const NODES: &[&[Ported]] = &[clasp::NODES, http::NODES, mqtt::NODES, osc::NODES, websocket::NODES];
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {
-    NODES.iter().flat_map(|f| f.iter())
+    NODES.iter().chain(midi::NODES).flat_map(|f| f.iter())
 }
 
 /// Add every node of this crate to a host's registry.

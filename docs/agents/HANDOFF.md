@@ -6,6 +6,28 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (late night): MIDI In and MIDI Out natively (branch `rust-rework`)
+
+- **What runs:** `midi-input` and `midi-output` (`latch-net/src/midi/`), 148 nodes ported.
+  `midi.ts` ported whole: parse and encode, bend conversions, the page's access, listeners and
+  senders choosing ports by name.
+  - MIDI is part of `Net` (defaulted off), not a separate devices trait: it reuses the network's
+    recording. Each listener and sender subscribes to the host's MIDI events and plays them at
+    its node's frame start, as midi.ts's handlers had run between frames. A port is
+    `(id, serial)`, so a replugged device is a new port, as in the browser.
+- **Replay:** the fake network now stands in for Web MIDI (stories plug and unplug ports, play
+  messages, refuse access; it logs access requests, sends with their `at`, and how each request
+  ended). Stories in both nodes' `node.vectors.ts`. **214 MIDI In and 3,728 MIDI Out frames, all
+  exact.**
+- **Live:** `live_midi.rs` on `midir` 0.11. Access opens the system's MIDI at the next frame;
+  ports are rescanned every 500 ms; every input is opened (sysex ignored, as Web MIDI without
+  sysex); sends go through one thread holding the outputs, so a note's end `at` waits there.
+  `Net::frame` (new) gives it the frame clock. `latch-cli/tests/live_midi.rs` opens two virtual
+  ports and checks a note heard and a note played and released after its Length; it skips where
+  the system has no MIDI. CI installs `libasound2-dev` for the build.
+- **Harness:** the grid's table check got a 60 s timeout too (it imports every ported node).
+- **Next:** midi-clock (`services/midi/clock.ts`), midi-file-player and -recorder; then serial.
+
 ## 2026-12-11 (night): Function and Expression run natively in QuickJS (branch `rust-rework`)
 
 - **What runs:** `function` and `expression` in a new crate, `latch-code` (rquickjs 0.15,

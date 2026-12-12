@@ -238,6 +238,7 @@ pub struct LiveNet {
     /// taken.
     answers: Tickets<Slot<Result<Value, String>>>,
     selected: usize,
+    midi: crate::live_midi::LiveMidi,
 }
 
 impl LiveNet {
@@ -252,6 +253,7 @@ impl LiveNet {
             answers: Tickets::default(),
             own_sockets: Tickets::default(),
             selected: 0,
+            midi: crate::live_midi::LiveMidi::default(),
         };
         for config in configs {
             net.current.insert(config.id().to_owned(), net.conns.len());
@@ -573,6 +575,34 @@ impl Net for LiveNet {
         if let Some(s) = self.own_sockets.remove(socket) {
             s.closed.store(true, Ordering::Relaxed);
         }
+    }
+
+    fn frame(&mut self, now_ms: f64) {
+        self.midi.frame(now_ms);
+    }
+
+    fn midi_supported(&self) -> bool {
+        true
+    }
+
+    fn midi_request(&mut self) {
+        self.midi.request();
+    }
+
+    fn midi_subscribe(&mut self) -> (Ticket, Vec<latch_core::net::MidiPort>) {
+        self.midi.subscribe()
+    }
+
+    fn midi_events(&mut self, sub: Ticket) -> Vec<latch_core::net::MidiEvent> {
+        self.midi.events(sub)
+    }
+
+    fn midi_unsubscribe(&mut self, sub: Ticket) {
+        self.midi.unsubscribe(sub);
+    }
+
+    fn midi_send(&mut self, id: &str, bytes: &[u8], at: Option<f64>) {
+        self.midi.send(id, bytes, at);
     }
 }
 

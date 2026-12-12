@@ -303,10 +303,11 @@ impl Access {
         if clock.performance_now() - self.failed_at < RETRY_MS {
             return Wait::Rejected("MIDI access was refused".into());
         }
-        net.midi_request();
+        // Listening first, so the answer can't come before it does.
         if self.sub.is_none() {
             self.sub = Some(net.midi_subscribe().0);
         }
+        net.midi_request();
         self.state = AccessState::Pending;
         Wait::Request
     }
@@ -585,9 +586,8 @@ impl Sender {
     }
 }
 
-/// This file's nodes.
-pub const NODES: &[Ported] =
-    &[Ported::new::<input::MidiInput>("midi-input"), Ported::new::<output::MidiOutput>("midi-output")];
+/// The MIDI nodes, file by file.
+pub const NODES: &[&[Ported]] = &[input::NODES, output::NODES];
 
 #[cfg(test)]
 mod tests {

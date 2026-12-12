@@ -83,6 +83,10 @@ pub trait Net: Send {
     /// `ws.close()` with its handlers removed first: nothing more is reported.
     fn socket_close(&mut self, socket: Ticket);
 
+    /// The engine is about to run the frame at `now_ms`, its `performance.now()` reading: what a
+    /// MIDI send's `at` is measured against.
+    fn frame(&mut self, _now_ms: f64) {}
+
     // ── Web MIDI (services/midi/midi.ts): the page's access and its ports ───────────────────
     // Each listener and sender a node holds subscribes to what happens to the ports, from the
     // ports as they are when it subscribes; it plays the events at the start of its node's frame,

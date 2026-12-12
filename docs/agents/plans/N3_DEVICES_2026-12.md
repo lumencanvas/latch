@@ -33,8 +33,14 @@ how it gets recorded and replayed, and the order to build in.
 `latch_core::net` is the model: a node pulls what happened at the start of its frame and asks the
 host to act; a replay plays recorded events, a live host does it for real.
 
-- **`latch_core::devices`** (new): `midi_ports(kind)`, `midi_listen(name)` → events since last
-  frame with their timestamps, `midi_send(name, bytes)`; `serial_open(choice, baud)`,
+- **Built for MIDI (2026-12-11):** not a new trait but `Net`'s `midi_*` methods (defaulted off),
+  so MIDI rides the network's per-frame recording and replay. Each listener and sender subscribes
+  to the host's MIDI events (ports plugged and unplugged, messages, how the access request
+  ended) and plays them at the start of its node's frame; the page's access (asked once,
+  refusals retried after 5 s) is shared state. A port is `(id, serial)`: replugged, it's a new
+  `MIDIPort`. The live host is `latch-net/src/live_midi.rs` on `midir`.
+- **Still planned, as below for serial and BLE** (they may follow MIDI onto `Net`):
+  `serial_open(choice, baud)`,
   `serial_read` (bytes since last frame), `serial_write`, `serial_close`; BLE later. Off-thread
   readers (midir callbacks, a serial read thread) queue into the host; the node drains at frame
   start, as the browser's read loop fills the inbox between frames.
@@ -54,7 +60,9 @@ the device said, and when), with stories in each node's `node.vectors.ts` (a `de
 by a `devices.test.ts` beside `net.test.ts`), and the replay checks the node's calls frame by
 frame.
 
-- MIDI: `fakeMidi.ts` already exists; it needs the logging.
+- MIDI (done): `fakeNet.ts` drives `fakeMidi.ts`'s access and ports from the stories' `net`
+  events (`midiPlug`, `midiUnplug`, `midiIn`, `midiRefuse`) and logs `midiAccess` and
+  `midiSend` calls and how each request ended.
 - Serial: lift the test's `FakePort` into `tests/helpers/fakeSerial.ts`.
 - CONDUYT: record at the transport (bytes over the fake serial port), not the mocked SDK, so
   the Rust SDK is checked against the JS one byte for byte. That needs the real `conduyt-js`

@@ -2,6 +2,7 @@
 
 use super::{Sender, UNSUPPORTED, bend, cc, io, note_off, note_on, pressure, program, unit_to_bend};
 use latch_core::net::Net;
+use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
 use latch_value::number::{js_round, to_number};
@@ -165,3 +166,5 @@ fn outputs(connected: bool, device: String, error: Option<String>) -> Outputs {
     }
     out
 }
+
+pub const NODES: &[Ported] = &[Ported::new::<MidiOutput>("midi-output")];

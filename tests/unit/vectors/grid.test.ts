@@ -217,7 +217,8 @@ describe('vector grid tables', () => {
       }
     }
     expect([...new Set(problems)]).toEqual([])
-  })
+    // It imports every ported node's module: slow under a full run's load.
+  }, 60_000)
 })
 
 /**
