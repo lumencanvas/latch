@@ -82,8 +82,8 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   node "moves to another board", but no node passes `attach` its cleanup. Unwiring a servo,
   strip, screen or stepper leaves it as it was; cleanup runs only on delete and Stop. Native
   matches the web.
-- **Differences:** Stop drops the port at once natively; the web drains queued cleanup for up to
-  1.5 s first. No recording covers Stop.
+- **Differences:** Stop dropped the port at once natively, where the web drains queued cleanup
+  for up to 1.5 s first. Fixed in `32a68b48` (see the entry above). No recording covers Stop.
 - **Live (`d64e16a7`):** `latch-cli/tests/live_conduyt.rs` runs Board, Digital Out and Analog In
   under `latch run --serial` against a stand-in board on a pty pair. Boards saved before data
   version 2 get `fixLegacyNodeData`'s `legacyPins` as the file loads (`flow.rs`), the first
