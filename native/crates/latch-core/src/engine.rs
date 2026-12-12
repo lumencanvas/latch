@@ -218,7 +218,7 @@ impl Engine {
             next.slots.iter().map(|s| s.id.as_str()).chain(next.instances.iter().map(|s| s.id.as_str())).collect();
         self.events.gc(|id| valid.contains(id));
         if old.index.keys().any(|id| !valid.contains(id.as_str())) {
-            self.shared.gc(&|id| valid.contains(id));
+            self.shared.gc(&|id| valid.contains(id), self.net.as_mut());
             self.overrides.retain(|id, _| valid.contains(id.as_str()));
             self.dormant.retain(|(id, _), n| {
                 let keep = valid.contains(id.as_str());
@@ -248,7 +248,7 @@ impl Engine {
         self.stale.clear();
         self.frame_count = 0.0;
         self.events.dispose_all();
-        self.shared.dispose_all();
+        self.shared.dispose_all(self.net.as_mut());
         self.dormant.values_mut().for_each(|n| n.dispose(self.net.as_mut()));
         self.dormant.clear();
     }
@@ -634,11 +634,11 @@ mod tests {
             fn on_start(&mut self) {
                 self.0.push("start".into());
             }
-            fn gc(&mut self, valid: &dyn Fn(&str) -> bool) {
+            fn gc(&mut self, valid: &dyn Fn(&str) -> bool, _net: &mut dyn crate::net::Net) {
                 self.0.retain(|s| s.strip_prefix("run:").is_none_or(valid));
                 self.0.push("gc".into());
             }
-            fn dispose_all(&mut self) {
+            fn dispose_all(&mut self, _net: &mut dyn crate::net::Net) {
                 self.0 = vec!["disposed".into()];
             }
         }

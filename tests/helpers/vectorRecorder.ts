@@ -110,7 +110,15 @@ function netRecord(): NetRecord | undefined {
   const { before, calls } = net.take()
   const out: NetRecord = {}
   if (before.length) {
-    out.before = before.map((e) => ('arrive' in e || 'answer' in e ? { ...e, data: encodeValue(e.data) } : e))
+    const tag = (e: NetEvent): NetEvent =>
+      'arrive' in e || 'answer' in e
+        ? { ...e, data: encodeValue(e.data) }
+        : 'when' in e
+          ? { ...e, then: e.then.map(tag) }
+          : 'conn' in e && e.config
+            ? { ...e, config: encodeValue(e.config) as Record<string, unknown> }
+            : e
+    out.before = before.map(tag)
   }
   if (calls.length) out.calls = calls.map((c) => c.map((v) => encodeValue(v)) as NetCall)
   return out.before || out.calls ? out : undefined

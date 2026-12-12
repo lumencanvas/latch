@@ -23,6 +23,8 @@ interface Conn {
   listeners: Map<number, Listener>
   /** The adapter the store hands out: one object per connection, as the store's are. */
   adapter: object
+  /** The rest of its config (`ConnectionConfig`), as the store lists it: what CLASP nodes read. */
+  config: Record<string, unknown>
 }
 
 /** A node's own socket as the fake keeps it: its state and the handlers the node set. */
@@ -35,6 +37,15 @@ export interface FakeSocket {
   onclose: ((e: object) => void) | null
 }
 
+/** An event handler, as the browser runs one: what it throws is reported, not passed on. */
+const handle = (f: () => void): void => {
+  try {
+    f()
+  } catch {
+    // The browser logs it to the console; the socket carries on.
+  }
+}
+
 export class FakeNet {
   private conns = new Map<string, Conn>()
   private publishes: Array<{ resolve: () => void; reject: (e: Error) => void }> = []
@@ -42,70 +53,117 @@ export class FakeNet {
   private answers: Array<{ resolve: (data: unknown) => void; reject: (e: Error) => void }> = []
   private nextListener = 0
   private sockets: FakeSocket[] = []
+  /**
+   * True while a node runs (the recorder notes its clock readings then); otherwise the fake logs
+   * the readings its events cause, as `{ dateNow }`.
+   */
+  framing = false
+  /** Events to play when socket n is made (`{ when, then }`). */
+  private plans = new Map<number, NetEvent[]>()
   private before: NetEvent[] = []
   private calls: NetCall[] = []
   /** Calls the recorder already took, since the last reset. */
   private taken: NetCall[] = []
 
   /** What `useConnectionsStore()` returns while the fake is installed. */
-  readonly store = {
-    getAdapter: (id: string) => this.conns.get(id)?.adapter,
+  readonly store = ((net: FakeNet) => ({
+    getAdapter: (id: string) => net.conns.get(id)?.adapter,
+    get connections() {
+      return [...net.conns.values()].map((c) => ({ ...c.config, id: c.id, protocol: c.protocol }))
+    },
     connect: (id: string) => {
-      this.calls.push(['dial', id])
+      net.calls.push(['dial', id])
       return Promise.resolve()
     },
-  }
+  }))(this)
 
   /** Apply a story's events before a frame, then let settled publishes' callbacks run. */
   async apply(events: NetEvent[]): Promise<void> {
     for (const e of events) {
+      if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
       this.before.push(e)
-      if ('conn' in e) this.upsert(e)
-      else if ('drop' in e) this.conns.delete(e.drop)
-      else if ('arrive' in e) {
-        const c = this.conns.get(e.arrive)
-        if (!c) throw new Error(`story: no connection ${e.arrive}`)
-        const message = 'topic' in e ? { topic: e.topic, data: e.data } : { data: e.data }
-        for (const listener of [...c.listeners.values()]) listener(message)
-      } else if ('respond' in e) {
-        const { status, contentType, body } = e
-        this.pendingFetch(e.respond).resolve({
-          ok: status >= 200 && status <= 299,
-          status,
-          headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? (contentType ?? null) : null) },
-          json: async () => JSON.parse(body),
-          text: async () => body,
-        })
-      } else if ('fail' in e) {
-        this.pendingFetch(e.fail).reject(new TypeError(e.error))
-      } else if ('sockOpen' in e) {
-        const s = this.socket(e.sockOpen)
-        s.readyState = 1
-        s.onopen?.({})
-      } else if ('sockMessage' in e) {
-        this.socket(e.sockMessage).onmessage?.({ data: new Uint8Array(e.bytes).buffer })
-      } else if ('sockError' in e) {
-        const s = this.socket(e.sockError)
-        s.readyState = 3
-        s.onerror?.({})
-      } else if ('sockClose' in e) {
-        const s = this.socket(e.sockClose)
-        s.readyState = 3
-        s.onclose?.({})
-      } else if ('abort' in e) {
-        throw new Error('story: aborts are logged by the fake, not scripted')
-      } else if ('answer' in e) {
-        this.pendingAnswer(e.answer).resolve(e.data)
-      } else if ('refuse' in e) {
-        this.pendingAnswer(e.refuse).reject(new Error(e.error))
-      } else {
-        const p = this.publishes[e.settle]
-        if (!p) throw new Error(`story: no publish ${e.settle}`)
-        if (e.error === undefined) p.resolve()
-        else p.reject(new Error(e.error))
-      }
+      this.clocked(() => this.act(e))
     }
     for (let i = 0; i < 50; i++) await Promise.resolve()
+  }
+
+  /** One event, logged or not. */
+  private act(e: NetEvent): void {
+    if ('when' in e) {
+      if (e.when < this.sockets.length) throw new Error(`story: socket ${e.when} is already made`)
+      this.plans.set(e.when, e.then)
+    } else if ('conn' in e) this.upsert(e)
+    else if ('drop' in e) this.conns.delete(e.drop)
+    else if ('arrive' in e) {
+      const c = this.conns.get(e.arrive)
+      if (!c) throw new Error(`story: no connection ${e.arrive}`)
+      const message = 'topic' in e ? { topic: e.topic, data: e.data } : { data: e.data }
+      for (const listener of [...c.listeners.values()]) listener(message)
+    } else if ('respond' in e) {
+      const { status, contentType, body } = e
+      this.pendingFetch(e.respond).resolve({
+        ok: status >= 200 && status <= 299,
+        status,
+        headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? (contentType ?? null) : null) },
+        json: async () => JSON.parse(body),
+        text: async () => body,
+      })
+    } else if ('fail' in e) {
+      this.pendingFetch(e.fail).reject(new TypeError(e.error))
+    } else if ('sockOpen' in e) {
+      const s = this.socket(e.sockOpen)
+      s.readyState = 1
+      handle(() => s.onopen?.({}))
+    } else if ('sockMessage' in e) {
+      handle(() => this.socket(e.sockMessage).onmessage?.({ data: new Uint8Array(e.bytes).buffer }))
+    } else if ('sockError' in e) {
+      const s = this.socket(e.sockError)
+      s.readyState = 3
+      handle(() => s.onerror?.({}))
+    } else if ('sockClose' in e) {
+      const s = this.socket(e.sockClose)
+      s.readyState = 3
+      handle(() => s.onclose?.({}))
+    } else if ('abort' in e) {
+      throw new Error('story: aborts are logged by the fake, not scripted')
+    } else if ('answer' in e) {
+      this.pendingAnswer(e.answer).resolve(e.data)
+    } else if ('refuse' in e) {
+      this.pendingAnswer(e.refuse).reject(new Error(e.error))
+    } else if ('dateNow' in e) {
+      // A reading the fake logged; replayed natively, nothing to do here.
+    } else {
+      const p = this.publishes[e.settle]
+      if (!p) throw new Error(`story: no publish ${e.settle}`)
+      if (e.error === undefined) p.resolve()
+      else p.reject(new Error(e.error))
+    }
+  }
+
+  /** Run `fn`, logging the `Date.now()` readings it causes when no node is running. */
+  private clocked<T>(fn: () => T): T {
+    if (this.framing) return fn()
+    const now = Date.now
+    Date.now = () => {
+      const t = now()
+      this.before.push({ dateNow: t })
+      return t
+    }
+    try {
+      return fn()
+    } finally {
+      Date.now = now
+    }
+  }
+
+  /** A socket was made: play its plan, if the story has one, as soon as its maker returns. */
+  private made(n: number): void {
+    const plan = this.plans.get(n)
+    if (!plan) return
+    this.plans.delete(n)
+    queueMicrotask(() => this.clocked(() => {
+      for (const e of plan) this.act(e)
+    }))
   }
 
   private socket(n: number): FakeSocket {
@@ -132,7 +190,7 @@ export class FakeNet {
       onerror: FakeSocket['onerror'] = null
       onclose: FakeSocket['onclose'] = null
       private readonly n: number
-      constructor(url: string) {
+      constructor(url: string, protocols?: string | string[]) {
         try {
           new URL(url)
         } catch {
@@ -140,7 +198,8 @@ export class FakeNet {
         }
         this.n = net.sockets.length
         net.sockets.push(this)
-        net.calls.push(['socket', url, this.n])
+        net.calls.push(protocols === undefined ? ['socket', url, this.n] : ['socket', url, this.n, protocols])
+        net.made(this.n)
       }
       send(data: Uint8Array): void {
         net.calls.push(['socketSend', this.n, Array.from(data)])
@@ -205,6 +264,7 @@ export class FakeNet {
     this.fetches = []
     this.answers = []
     this.sockets = []
+    this.plans.clear()
     this.nextListener = 0
     this.before = []
     this.calls = []
@@ -214,13 +274,14 @@ export class FakeNet {
   private upsert(e: Extract<NetEvent, { conn: string }>): void {
     let c = this.conns.get(e.conn)
     if (!c) {
-      c = { id: e.conn, protocol: 'mqtt', status: 'disconnected', canConnect: true, listeners: new Map(), adapter: {} }
+      c = { id: e.conn, protocol: 'mqtt', status: 'disconnected', canConnect: true, listeners: new Map(), adapter: {}, config: {} }
       c.adapter = this.adapter(c)
       this.conns.set(e.conn, c)
     }
     if (e.protocol !== undefined) c.protocol = e.protocol
     if (e.status !== undefined) c.status = e.status
     if (e.canConnect !== undefined) c.canConnect = e.canConnect
+    if (e.config !== undefined) c.config = e.config
   }
 
   /** The adapter surface the handles forward to (services/connections/ConnectionHandle.ts). */

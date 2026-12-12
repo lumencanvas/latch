@@ -59,11 +59,25 @@ pub trait Net: Send {
     /// message. Numbered apart from fetches and publishes.
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>>;
 
-    /// `new WebSocket(url)` (binary as bytes), a socket the node owns rather than a connection's:
-    /// the node checked the URL. Numbered apart from everything else.
-    fn socket_open(&mut self, url: &str) -> Ticket;
+    /// `new WebSocket(url, protocol)` (binary as bytes), a socket the node owns rather than a
+    /// connection's: the node checked the URL. `protocol`: the subprotocol it asks for, if any
+    /// (CLASP's `"clasp"`). Numbered apart from everything else.
+    fn socket_open(&mut self, url: &str, protocol: Option<&str>) -> Ticket;
     /// What happened on `socket` since the node last asked, in order.
     fn socket_events(&mut self, socket: Ticket) -> Vec<SocketEvent>;
+    /// [`Net::socket_events`], but waiting up to `timeout_ms` for something to happen: for a frame
+    /// that awaits a handshake (CLASP's `connect()`). Nothing back means nothing came in time. A
+    /// recording has no time to wait: it gives what it has.
+    fn socket_wait(&mut self, socket: Ticket, timeout_ms: f64) -> Vec<SocketEvent> {
+        let _ = timeout_ms;
+        self.socket_events(socket)
+    }
+    /// A `Date.now()` the browser read while the network acted between frames (a CLASP client
+    /// taking a WELCOME), which the node does at the start of its frame instead: the recording's
+    /// readings, in order. A live host has none (the node reads its clock).
+    fn clock_between_frames(&mut self) -> Option<f64> {
+        None
+    }
     /// `ws.send(bytes)` (a binary frame).
     fn socket_send(&mut self, socket: Ticket, bytes: &[u8]);
     /// `ws.close()` with its handlers removed first: nothing more is reported.
@@ -108,7 +122,7 @@ impl Net for NoNet {
     fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
         None
     }
-    fn socket_open(&mut self, _url: &str) -> Ticket {
+    fn socket_open(&mut self, _url: &str, _protocol: Option<&str>) -> Ticket {
         0
     }
     fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
@@ -127,6 +141,11 @@ pub trait Connection {
     fn can_connect(&self) -> bool;
     /// `store.connect(id)`, which carries on in the background.
     fn dial(&mut self);
+    /// The config the store lists for it (`ConnectionConfig`: `url`, `name`…), for nodes that make
+    /// their own client from it (CLASP). `Undefined` when the host keeps none.
+    fn config(&self) -> Value {
+        Value::Undefined
+    }
     /// Its MQTT handle, if it is an MQTT connection.
     fn mqtt(&mut self) -> Option<&mut dyn Mqtt> {
         None
@@ -319,7 +338,7 @@ mod tests {
         fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
             None
         }
-        fn socket_open(&mut self, _url: &str) -> Ticket {
+        fn socket_open(&mut self, _url: &str, _protocol: Option<&str>) -> Ticket {
             0
         }
         fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {

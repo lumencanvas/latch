@@ -57,8 +57,10 @@ describe.skipIf(!recorder)('network stories', () => {
           const clock = vi.spyOn(Date, 'now').mockReturnValue(epoch + t * 1000)
           try {
             await fake.apply(step.net ?? [])
+            fake.framing = true
             await runNode(spec, { inputs: step.inputs, controls: step.controls, deltaTime: step.dt ?? 0.1, totalTime: t, frameCount: step.frame ?? f, perfNow: step.perfNow, nodeId: `net-${i}` })
           } finally {
+            fake.framing = false
             clock.mockRestore()
           }
         }

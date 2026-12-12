@@ -5,6 +5,7 @@
 //!
 //! Per-node state stays in the node itself; this is only for what nodes share.
 
+use crate::net::Net;
 use std::any::{Any, TypeId};
 
 /// One kind of shared state, with `defineLifecycle`'s hooks. Each does nothing unless overridden.
@@ -19,10 +20,11 @@ pub trait Shared: Any + Send {
     fn end_frame(&mut self) {}
     /// Play (`onStart`).
     fn on_start(&mut self) {}
-    /// An edit removed nodes (`gc`); `valid` says whether an id is still in the flow.
-    fn gc(&mut self, _valid: &dyn Fn(&str) -> bool) {}
+    /// An edit removed nodes (`gc`); `valid` says whether an id is still in the flow. `net`: the
+    /// host's connections, for state that holds sockets (CLASP's).
+    fn gc(&mut self, _valid: &dyn Fn(&str) -> bool, _net: &mut dyn Net) {}
     /// Stop (`disposeAll`).
-    fn dispose_all(&mut self) {}
+    fn dispose_all(&mut self, _net: &mut dyn Net) {}
 }
 
 /// An engine's shared state: one value per type, in the order first used (the order hooks run).
@@ -62,12 +64,12 @@ impl SharedState {
         self.items.iter_mut().for_each(|(_, s)| s.on_start());
     }
 
-    pub fn gc(&mut self, valid: &dyn Fn(&str) -> bool) {
-        self.items.iter_mut().for_each(|(_, s)| s.gc(valid));
+    pub fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
+        self.items.iter_mut().for_each(|(_, s)| s.gc(valid, net));
     }
 
-    pub fn dispose_all(&mut self) {
-        self.items.iter_mut().for_each(|(_, s)| s.dispose_all());
+    pub fn dispose_all(&mut self, net: &mut dyn Net) {
+        self.items.iter_mut().for_each(|(_, s)| s.dispose_all(net));
     }
 }
 
@@ -88,10 +90,10 @@ mod tests {
         fn on_start(&mut self) {
             self.0.push("start".into());
         }
-        fn gc(&mut self, valid: &dyn Fn(&str) -> bool) {
+        fn gc(&mut self, valid: &dyn Fn(&str) -> bool, _net: &mut dyn Net) {
             self.0.retain(|s| valid(s));
         }
-        fn dispose_all(&mut self) {
+        fn dispose_all(&mut self, _net: &mut dyn Net) {
             self.0.clear();
         }
     }
@@ -116,9 +118,9 @@ mod tests {
         s.end_frame();
         assert_eq!(s.get::<Log>().0, ["x", "start", "begin", "end"]);
         assert_eq!(s.get::<Count>().0, 1, "the same Count, not a fresh one");
-        s.gc(&|id| id != "start");
+        s.gc(&|id| id != "start", &mut crate::net::NoNet);
         assert_eq!(s.get::<Log>().0, ["x", "begin", "end"]);
-        s.dispose_all();
+        s.dispose_all(&mut crate::net::NoNet);
         assert!(s.get::<Log>().0.is_empty());
     }
 }

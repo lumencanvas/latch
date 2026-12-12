@@ -158,6 +158,20 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// The shared `T`, the host's connections and the clock at once: for shared state that talks
+    /// to the network itself (CLASP's connection pool). The connections are `None` outside a
+    /// runner, the clock without one.
+    pub fn shared_net<T: shared::Shared + Default>(
+        &mut self,
+    ) -> (&mut T, Option<&mut dyn net::Net>, Option<&mut dyn Clock>) {
+        let Ctx { net, clock, shared, own_shared, .. } = self;
+        let s = match shared.as_deref_mut() {
+            Some(s) => s.get::<T>(),
+            None => own_shared.get::<T>(),
+        };
+        (s, net.as_deref_mut().map(|n| n as &mut dyn net::Net), clock.as_deref_mut().map(|c| c as &mut dyn Clock))
+    }
+
     /// `ctx.connection({ protocol })`: the connection the node's `connectionId` names
     /// (`input ?? control`, an override first), if the host has it and it speaks `protocol`.
     /// One that isn't connected is dialled, at most every two seconds ([`net::DialThrottle`]).

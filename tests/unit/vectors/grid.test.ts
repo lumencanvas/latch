@@ -212,6 +212,12 @@ describe('vector grid tables', () => {
   })
 })
 
+/**
+ * Nodes left to their stories: CLASP Connection dials on its own and waits for the relay within
+ * the frame, so every grid case would sit out its ten-second connect on a socket that never opens.
+ */
+const NO_GRID = new Set(['clasp-connection'])
+
 describe.skipIf(!recorder)('vector grid', () => {
   // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
   // grid stays off the real network, and the replay sees the same dials.
@@ -219,7 +225,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   vi.stubGlobal('WebSocket', fake.WebSocket)
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
-    .filter(({ id }) => recorder?.wants(id))
+    .filter(({ id }) => recorder?.wants(id) && !NO_GRID.has(id))
 
   it.each(ids)('$id', async ({ file, id }) => {
     const spec = (await mods[file]()).default

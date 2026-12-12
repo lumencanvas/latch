@@ -13,11 +13,31 @@ import { HttpAdapterImpl } from '@/services/connections/adapters/HttpAdapter'
 import type { HttpConnectionConfig } from '@/services/connections/types'
 import { cases } from '@/services/connections/adapters/HttpAdapter.vectors'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
+import { decode as claspDecode, encodeMessage as claspEncode } from '@clasp-to/core'
+import { decodes as claspDecodes, encodes as claspEncodes } from '@/engine/executors/clasp/codec.vectors'
 import type { AdapterReply, AdapterVectorFile } from '../../helpers/vectorFormat'
 
 const dir = process.env.LATCH_VECTORS
 
 type Fetched = NonNullable<AdapterVectorFile['cases'][number]['fetch']>
+
+/**
+ * A decoded CLASP message as plain data: bytes as `{ $bytes: [...] }`, an object whose prototype
+ * a `__proto__` key replaced as `{ $opaque: <constructor name> }` (what the recorder would call it).
+ */
+function plain(v: unknown): unknown {
+  if (v instanceof Uint8Array) return { $bytes: Array.from(v) }
+  if (Array.isArray(v)) return v.map(plain)
+  if (v !== null && typeof v === 'object') {
+    if (Object.getPrototypeOf(v) !== Object.prototype) {
+      return { $opaque: (v as { constructor?: { name?: string } }).constructor?.name ?? 'object' }
+    }
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]))
+  }
+  return v
+}
+
+const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 function answer(reply: AdapterReply | undefined): Promise<unknown> {
   const r = reply ?? { status: 200, body: '' }
@@ -85,5 +105,29 @@ describe.skipIf(!dir)('adapter vectors', () => {
     const where = path.join(dir!, '_adapters')
     fs.mkdirSync(where, { recursive: true })
     fs.writeFileSync(path.join(where, 'http.json'), JSON.stringify({ format: VECTOR_FORMAT, protocol: 'http', cases: out } satisfies AdapterVectorFile))
+  })
+
+  it('clasp-codec', () => {
+    const encodes = claspEncodes.map((c) => {
+      let result: { ok: number[] } | { err: string }
+      try {
+        result = { ok: Array.from(claspEncode(c.message as never, { qos: c.qos })) }
+      } catch (e) {
+        result = { err: errText(e) }
+      }
+      return { message: encodeValue(c.message), qos: c.qos, result }
+    })
+    const decodes = claspDecodes.map((bytes) => {
+      let result: { ok: unknown } | { err: string }
+      try {
+        result = { ok: encodeValue(plain(claspDecode(new Uint8Array(bytes)))) }
+      } catch (e) {
+        result = { err: errText(e) }
+      }
+      return { bytes, result }
+    })
+    const where = path.join(dir!, '_adapters')
+    fs.mkdirSync(where, { recursive: true })
+    fs.writeFileSync(path.join(where, 'clasp-codec.json'), JSON.stringify({ format: VECTOR_FORMAT, encodes, decodes }))
   })
 })

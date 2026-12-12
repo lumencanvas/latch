@@ -52,7 +52,7 @@ export interface VectorFrame {
  * - `settle`: the case's `settle`-th publish (from 0) settled, refused with `error` if given.
  */
 export type NetEvent =
-  | { conn: string; protocol?: string; status?: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; canConnect?: boolean }
+  | { conn: string; protocol?: string; status?: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; canConnect?: boolean; config?: Record<string, unknown> }
   | { drop: string }
   | { arrive: string; topic?: string; data: unknown }
   | { settle: number; error?: string }
@@ -70,6 +70,16 @@ export type NetEvent =
   | { sockMessage: number; bytes: number[] }
   | { sockError: number }
   | { sockClose: number }
+  /**
+   * When socket n is made (during a frame, or by a node's timer between frames), these happen
+   * at once: a handshake a frame waits on (CLASP's `connect()`), a reconnect's answer.
+   */
+  | { when: number; then: NetEvent[] }
+  /**
+   * `Date.now()` read while the network acted between frames (a CLASP client taking a WELCOME):
+   * logged by the fake where it happened, never scripted.
+   */
+  | { dateNow: number }
 
 /**
  * Something a node did with a connection during a frame. Listeners and publishes are numbered from
@@ -84,8 +94,12 @@ export type NetCall =
   | ['publish', string, unknown, unknown, unknown, number]
   /** A WebSocket handle's `send(data)`. */
   | ['send', string, unknown]
-  /** `new WebSocket(url)` by a node itself (OSC); such sockets number apart. */
+  /**
+   * `new WebSocket(url)` by a node itself (OSC, CLASP); such sockets number apart. The
+   * subprotocols, when the node asks for any (CLASP: `"clasp"`), come fourth.
+   */
   | ['socket', string, number]
+  | ['socket', string, number, unknown]
   /** A binary frame sent on socket n, as bytes. */
   | ['socketSend', number, number[]]
   /** Socket n closed by its node (handlers removed first). */

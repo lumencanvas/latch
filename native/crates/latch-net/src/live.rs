@@ -139,6 +139,8 @@ pub enum LiveConfig {
     Mqtt(MqttConfig),
     Http(HttpConfig),
     WebSocket(WsConfig),
+    /// CLASP: the nodes make their own client from it (`latch_net::clasp`); the host only lists it.
+    Clasp { id: String, config: Value },
 }
 
 impl LiveConfig {
@@ -147,12 +149,13 @@ impl LiveConfig {
             LiveConfig::Mqtt(c) => &c.id,
             LiveConfig::Http(c) => &c.id,
             LiveConfig::WebSocket(c) => &c.id,
+            LiveConfig::Clasp { id, .. } => id,
         }
     }
 }
 
 /// Read a connections file: a list of the app's connection configs, or `{ "connections": [...] }`.
-/// MQTT, HTTP and WebSocket ones are kept; the rest are named in the second list.
+/// MQTT, HTTP, WebSocket and CLASP ones are kept; the rest are named in the second list.
 pub fn read_connections(text: &str) -> Result<(Vec<LiveConfig>, Vec<String>), String> {
     let doc: J = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let list = doc.get("connections").unwrap_or(&doc).as_array().ok_or("expected a list of connections")?;
@@ -162,10 +165,14 @@ pub fn read_connections(text: &str) -> Result<(Vec<LiveConfig>, Vec<String>), St
         match c["protocol"].as_str() {
             Some("mqtt") => kept.push(LiveConfig::Mqtt(MqttConfig::from_json(c)?)),
             Some("websocket") => kept.push(LiveConfig::WebSocket(WsConfig::from_json(c)?)),
-            Some("http") => {
+            Some(p @ ("http" | "clasp")) => {
                 let id = c["id"].as_str().filter(|s| !s.is_empty()).ok_or("a connection needs an id")?.to_owned();
                 let config = json::parse(&c.to_string()).map_err(|e| format!("{id}: {e}"))?;
-                kept.push(LiveConfig::Http(HttpConfig { id, config }));
+                kept.push(if p == "http" {
+                    LiveConfig::Http(HttpConfig { id, config })
+                } else {
+                    LiveConfig::Clasp { id, config }
+                });
             }
             other => skipped.push(format!("{} ({})", c["id"].as_str().unwrap_or("?"), other.unwrap_or("no protocol"))),
         }
@@ -522,12 +529,24 @@ impl Net for LiveNet {
         take_filed(&mut self.answers, ticket)
     }
 
-    fn socket_open(&mut self, url: &str) -> Ticket {
+    fn socket_open(&mut self, url: &str, protocol: Option<&str>) -> Ticket {
         let (tx, rx) = mpsc::channel();
         let socket = OwnSocket { events: Arc::default(), closed: Arc::default(), outgoing: tx };
         let (url, events, closed) = (url.to_owned(), socket.events.clone(), socket.closed.clone());
-        std::thread::spawn(move || run_own_socket(&url, &events, &closed, &rx));
+        let protocols: Vec<String> = protocol.into_iter().map(str::to_owned).collect();
+        std::thread::spawn(move || run_own_socket(&url, &protocols, &events, &closed, &rx));
         self.own_sockets.add(socket)
+    }
+
+    fn socket_wait(&mut self, socket: Ticket, timeout_ms: f64) -> Vec<SocketEvent> {
+        let until = std::time::Instant::now() + Duration::from_secs_f64(timeout_ms.max(0.0) / 1000.0);
+        loop {
+            let events = self.socket_events(socket);
+            if !events.is_empty() || std::time::Instant::now() >= until || self.own_sockets.get(socket).is_none() {
+                return events;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     /// A socket that closed is forgotten with its last events (its thread has ended).
@@ -560,6 +579,14 @@ impl Connection for LiveNet {
             LiveConfig::Mqtt(_) => "mqtt",
             LiveConfig::Http(_) => "http",
             LiveConfig::WebSocket(_) => "websocket",
+            LiveConfig::Clasp { .. } => "clasp",
+        }
+    }
+
+    fn config(&self) -> Value {
+        match &self.conns[self.selected].config {
+            LiveConfig::Clasp { config, .. } | LiveConfig::Http(HttpConfig { config, .. }) => config.clone(),
+            _ => Value::Undefined,
         }
     }
 
@@ -579,6 +606,7 @@ impl Connection for LiveNet {
             return; // its thread reconnects on its own
         }
         let config = match &c.config {
+            LiveConfig::Clasp { .. } => return,
             LiveConfig::WebSocket(w) => {
                 lock(&c.filed).status = Some(Status::Connecting);
                 let (tx, rx) = mpsc::channel();
@@ -829,6 +857,7 @@ struct OwnSocket {
 
 fn run_own_socket(
     url: &str,
+    protocols: &[String],
     events: &Mutex<Vec<SocketEvent>>,
     closed: &AtomicBool,
     outgoing: &mpsc::Receiver<Vec<u8>>,
@@ -838,7 +867,7 @@ fn run_own_socket(
             events.lock().unwrap_or_else(|e| e.into_inner()).push(e);
         }
     };
-    let mut ws = match open_ws(url, &[]) {
+    let mut ws = match open_ws(url, protocols) {
         Ok(ws) => ws,
         Err(e) => {
             eprintln!("latch: websocket {url}: {e}");
@@ -862,7 +891,7 @@ fn run_own_socket(
             Ok(tungstenite::Message::Binary(b)) => file(SocketEvent::Message(b.to_vec())),
             Ok(tungstenite::Message::Text(_)) => {
                 if !told_text {
-                    eprintln!("latch: websocket {url}: text messages are skipped (the node reads binary OSC)");
+                    eprintln!("latch: websocket {url}: text messages are skipped (the node reads binary frames)");
                     told_text = true;
                 }
             }
@@ -1035,7 +1064,7 @@ mod tests {
         let mut net = LiveNet::new(vec![LiveConfig::Mqtt(mqtt)]);
 
         // A socket that can't connect ends with an error and a close, and is forgotten with them.
-        let s = net.socket_open("ws://127.0.0.1:1");
+        let s = net.socket_open("ws://127.0.0.1:1", None);
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut seen = Vec::new();
         while !seen.iter().any(|e| matches!(e, SocketEvent::Close)) {
@@ -1047,7 +1076,7 @@ mod tests {
         assert!(net.own_sockets.open.is_empty());
 
         // One the node closes, at once.
-        let s = net.socket_open("ws://127.0.0.1:1");
+        let s = net.socket_open("ws://127.0.0.1:1", None);
         net.socket_close(s);
         assert!(net.own_sockets.open.is_empty());
         assert!(net.socket_events(s).is_empty());

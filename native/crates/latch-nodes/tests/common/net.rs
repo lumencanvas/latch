@@ -16,6 +16,8 @@ struct Conn {
     protocol: String,
     status: Status,
     can_connect: bool,
+    /// What the store lists besides id and protocol (`config` in the recording).
+    config: Value,
 }
 
 struct Listening {
@@ -47,6 +49,11 @@ pub struct RecordedNet {
     pub cancelled: Vec<Ticket>,
     /// Nodes' own sockets: what happened on each since the node asked, and whether it closed it.
     sockets: Vec<(Vec<SocketEvent>, bool)>,
+    /// Events for sockets the node hasn't made yet: a `when` plan, or what happened to a socket
+    /// the browser made before the frame (a reconnect's timer) and the node makes at its start.
+    held: HashMap<usize, Vec<J>>,
+    /// `Date.now()` readings the browser took between frames (`{ dateNow }`), in order.
+    clock: std::collections::VecDeque<f64>,
     selected: usize,
     calls: Vec<Value>,
 }
@@ -85,6 +92,10 @@ impl RecordedNet {
     /// Apply a frame's `net.before` (none when it has no `net`).
     pub fn apply(&mut self, frame: &J) {
         let Some(events) = frame["net"]["before"].as_array() else { return };
+        self.apply_events(events);
+    }
+
+    fn apply_events(&mut self, events: &[J]) {
         for e in events {
             if let Some(id) = e.get("conn") {
                 let id = text(id);
@@ -96,6 +107,7 @@ impl RecordedNet {
                             protocol: "mqtt".into(),
                             status: Status::Disconnected,
                             can_connect: true,
+                            config: Value::Undefined,
                         });
                         self.current.insert(id, self.conns.len() - 1);
                         self.conns.len() - 1
@@ -110,6 +122,9 @@ impl RecordedNet {
                 }
                 if let Some(b) = e.get("canConnect") {
                     c.can_connect = b.as_bool().unwrap();
+                }
+                if let Some(config) = e.get("config") {
+                    c.config = decode(config).unwrap();
                 }
             } else if let Some(id) = e.get("drop") {
                 self.current.remove(&text(id));
@@ -137,6 +152,16 @@ impl RecordedNet {
                 self.fetches[index(n)] = Some(Fetched::Failed(text(&e["error"])));
             } else if let Some(n) = e.get("abort") {
                 self.fetches[index(n)] = Some(Fetched::TimedOut);
+            } else if let Some(n) = e.get("when") {
+                self.held.entry(index(n)).or_default().extend(e["then"].as_array().unwrap().iter().cloned());
+            } else if let Some(t) = e.get("dateNow") {
+                self.clock.push_back(t.as_f64().unwrap());
+            } else if let Some(n) = ["sockOpen", "sockMessage", "sockError", "sockClose"]
+                .iter()
+                .find_map(|k| e.get(*k))
+                .filter(|n| index(n) >= self.sockets.len())
+            {
+                self.held.entry(index(n)).or_default().push(e.clone());
             } else if let Some(n) = e.get("sockOpen") {
                 self.socket_event(index(n), SocketEvent::Open);
             } else if let Some(n) = e.get("sockMessage") {
@@ -223,11 +248,20 @@ impl Net for RecordedNet {
         self.answers.get_mut(ticket as usize).and_then(Option::take)
     }
 
-    fn socket_open(&mut self, url: &str) -> Ticket {
+    fn socket_open(&mut self, url: &str, protocol: Option<&str>) -> Ticket {
         let n = self.sockets.len();
         self.sockets.push((Vec::new(), false));
-        self.calls.push(Value::array(vec![Value::Str("socket".into()), Value::Str(url.into()), Value::Num(n as f64)]));
+        let mut call = vec![Value::Str("socket".into()), Value::Str(url.into()), Value::Num(n as f64)];
+        call.extend(protocol.map(|p| Value::Str(p.into())));
+        self.calls.push(Value::array(call));
+        if let Some(events) = self.held.remove(&n) {
+            self.apply_events(&events);
+        }
         n as Ticket
+    }
+
+    fn clock_between_frames(&mut self) -> Option<f64> {
+        self.clock.pop_front()
     }
 
     fn socket_events(&mut self, socket: Ticket) -> Vec<SocketEvent> {
@@ -279,6 +313,9 @@ impl Connection for RecordedNet {
     }
     fn dial(&mut self) {
         self.log("dial", []);
+    }
+    fn config(&self) -> Value {
+        self.conns[self.selected].config.clone()
     }
     fn mqtt(&mut self) -> Option<&mut dyn Mqtt> {
         Some(self)

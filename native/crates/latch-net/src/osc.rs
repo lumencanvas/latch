@@ -313,7 +313,7 @@ impl Node for Osc {
             match check_url(&url) {
                 Ok(()) => {
                     if let Some(net) = ctx.net() {
-                        st.socket = Some(Socket { ticket: net.socket_open(&url), open: false });
+                        st.socket = Some(Socket { ticket: net.socket_open(&url, None), open: false });
                         st.url = Some(url);
                     }
                 }

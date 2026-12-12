@@ -42,11 +42,11 @@ impl Shared for Messaging {
         self.processed.iter_mut().for_each(|(_, ids)| ids.clear());
     }
 
-    fn gc(&mut self, valid: &dyn Fn(&str) -> bool) {
+    fn gc(&mut self, valid: &dyn Fn(&str) -> bool, _net: &mut dyn latch_core::net::Net) {
         self.processed.iter_mut().for_each(|(_, ids)| ids.retain(|id| valid(id)));
     }
 
-    fn dispose_all(&mut self) {
+    fn dispose_all(&mut self, _net: &mut dyn latch_core::net::Net) {
         self.processed.clear();
         self.bus.clear();
     }

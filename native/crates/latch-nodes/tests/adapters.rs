@@ -98,3 +98,104 @@ fn replay_http_adapter() {
     println!("http adapter: {} cases, {} differ", cases.len(), failures.len());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A decoded value as the recording writes it: bytes as `{ $bytes }`, an object with a swapped
+/// prototype as `{ $opaque }` (tests/unit/vectors/adapters.test.ts, `plain`).
+fn plain(v: &Value) -> Value {
+    use std::sync::Arc;
+    let tag = |k: &str, v: Value| {
+        let mut m = latch_value::Map::new();
+        m.insert(k.into(), v);
+        Value::Object(Arc::new(m))
+    };
+    match v {
+        Value::Opaque(name) => match name.strip_prefix("bytes:") {
+            Some(hex) => tag(
+                "$bytes",
+                Value::Array(Arc::new(
+                    hex.as_bytes().chunks(2).map(|c| Value::Num(f64::from(u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16).unwrap()))).collect(),
+                )),
+            ),
+            None => tag("$opaque", Value::Str(name.clone())),
+        },
+        Value::Array(a) => Value::Array(Arc::new(a.iter().map(plain).collect())),
+        Value::Object(m) => Value::Object(Arc::new(m.iter().map(|(k, v)| (k.clone(), plain(v))).collect())),
+        v => v.clone(),
+    }
+}
+
+/// The client's message as recorded (`codec.vectors.ts`), as the port takes it.
+fn out(m: &Value) -> latch_net::clasp::codec::Out {
+    use latch_net::clasp::codec::Out;
+    let get = |k: &str| latch_value::object::get(m, k).into_owned();
+    let has = |k: &str| matches!(m, Value::Object(o) if o.contains_key(k));
+    match get("type") {
+        Value::Str(t) => match t.as_str() {
+            "HELLO" => Out::Hello { name: get("name"), token: get("token") },
+            "SUBSCRIBE" => Out::Subscribe { id: latch_value::number::to_number(&get("id")) as u32, pattern: get("pattern") },
+            "UNSUBSCRIBE" => Out::Unsubscribe { id: latch_value::number::to_number(&get("id")) as u32 },
+            "SET" => Out::Set { address: get("address"), value: get("value") },
+            "GET" => Out::Get { address: get("address") },
+            "PUBLISH" if get("signal") == Value::Str("stream".into()) => {
+                Out::Stream { address: get("address"), value: get("value"), timestamp: get("timestamp") }
+            }
+            "PUBLISH" => Out::Event {
+                address: get("address"),
+                payload: has("payload").then(|| get("payload")),
+                timestamp: has("timestamp").then(|| get("timestamp")),
+            },
+            "BUNDLE" => Out::Bundle {
+                timestamp: get("timestamp"),
+                messages: match get("messages") {
+                    Value::Array(a) => a.iter().map(out).collect(),
+                    _ => vec![],
+                },
+            },
+            "PONG" => Out::Pong,
+            other => panic!("not a message the client sends: {other}"),
+        },
+        other => panic!("no type: {other:?}"),
+    }
+}
+
+#[test]
+fn replay_clasp_codec() {
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_adapters/clasp-codec.json");
+    let doc: J =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
+            .unwrap();
+    let mut failures = Vec::new();
+    let encodes = doc["encodes"].as_array().unwrap();
+    for (i, c) in encodes.iter().enumerate() {
+        let m = decode(&c["message"]).unwrap();
+        let got = latch_net::clasp::codec::encode(&out(&m), c["qos"].as_u64().unwrap() as u8);
+        let want = &c["result"];
+        let ok = match (&got, want.get("ok"), want.get("err")) {
+            (Ok(bytes), Some(w), _) => w.as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).eq(bytes.iter().copied()),
+            (Err(e), _, Some(w)) => e == w.as_str().unwrap(),
+            _ => false,
+        };
+        if !ok {
+            let short = |s: String| s.chars().take(300).collect::<String>();
+            failures.push(format!("encode {i}: expected {}, got {}", short(want.to_string()), short(format!("{got:?}"))));
+        }
+    }
+    let decodes = doc["decodes"].as_array().unwrap();
+    let mut legacy = 0;
+    for (i, c) in decodes.iter().enumerate() {
+        let bytes: Vec<u8> = c["bytes"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
+        let hex = |b: &[u8]| Value::Opaque(format!("bytes:{}", b.iter().map(|x| format!("{x:02x}")).collect::<String>()));
+        let got = latch_net::clasp::codec::decode_with(&bytes, &hex);
+        let want = &c["result"];
+        match (&got, want.get("ok")) {
+            (Err(e), Some(_)) if e.contains("MessagePack") => legacy += 1,
+            (Ok(v), Some(w)) => same(&format!("decode {i}"), &decode(w).unwrap(), &plain(v), &mut failures),
+            (Err(_), None) => {}
+            _ => failures.push(format!("decode {i}: expected {want}, got {got:?}")),
+        }
+    }
+    println!("clasp codec: {} encodes, {} decodes ({legacy} legacy MessagePack, not ported), {} differ", encodes.len(), decodes.len(), failures.len());
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
