@@ -6,6 +6,57 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (evening): CLASP natively (branch `rust-rework`)
+
+- **What runs:** the eight CLASP signal nodes (Connection, Subscribe, Set, Emit, Get, Stream,
+  Bundle, Gesture), in `latch-net/src/clasp/`. Video send/receive wait for N4. 144 nodes ported.
+  - `codec.rs`: `@clasp-to/core` 4.3.2's encoder and decoder, byte for byte, quirks included: the
+    buffer sized from its estimate (strings counted in UTF-16 units but written as UTF-8, a
+    bundle sized as if empty), BigInt timestamps with V8's errors, and the decoder's bounds.
+    `codec.vectors.ts` records 151 encodes and 122 decodes into `_adapters/clasp-codec.json`. All
+    replay; the only exceptions are 2 legacy MessagePack frames, which aren't ported (no 4.x relay
+    sends them).
+  - `client.rs`: the JS `Clasp` class as the nodes use it. It covers the handshake, the parameter
+    cache, subscriptions in `Map` order, `get`, `time()` and PONG. Callbacks come back as notes
+    in the order the library calls them; a callback that throws ends that message's handling.
+  - `mod.rs`: the pool from `connections.ts`. It holds connections by id, reconnects with
+    backoff, keeps per-node state and does gc. Timers fire at the start of the first CLASP node's
+    frame, then socket events are handled; a connect the browser awaits in-frame blocks here, up
+    to ten seconds.
+- **Host:** `socket_open` takes a subprotocol ("clasp"); `socket_wait` blocks for events;
+  `clock_between_frames` returns Date.now readings taken between frames; `Connection::config`
+  returns the panel's settings. The live host reads CLASP connections from the connections file.
+- **Recording:** stories in each node's `node.vectors.ts` use `tests/helpers/claspStory.ts`:
+  - real frames from the JS encoder;
+  - `when` plans that answer a socket when it is made;
+  - the fake now reports a throwing handler as a browser would, without passing the error on.
+  - Recording fixes:
+    - the console is muted while a node runs, because vitest stamps every line with Date.now()
+      and that was recorded as a reading by the node;
+    - the CLASP module is imported up front, because its evaluation drew random numbers into
+      the first case;
+    - the grid gets an empty connections store;
+    - the wiring test, which mocks the executors, opts out (`skipFile()`).
+  - Not recorded:
+    - CLASP Connection has no grid (every case would wait out a ten-second connect);
+    - gallery flows with a node that dials a server itself (`DIALS` in `flows.test.ts`): the
+      loopback flow had reached the public relay from the test run.
+  - **Result:** 5,177 CLASP frames, none differ.
+- **Live:** `latch-cli/tests/live_clasp.rs` runs `clasp-router` 4.5 in the test process (it and
+  tokio are dev-only). The binary dials it once from a Connection node and once from the
+  connections file, then sets, subscribes and gets.
+- **Findings in CLASP itself (not changed):**
+  - JS `matchPattern` builds a regex without escaping, so `.` matches anything, and a `(` throws
+    and drops the rest of the message.
+  - A long non-ASCII string can overflow the encoder's buffer estimate ("Offset is outside the
+    bounds of the DataView").
+  - The Rust `clasp-client` 4.5 drops a gesture's phase and gestureId.
+  - Under vitest fake timers a connect timeout says "Connection timeout" (the executor's own
+    timer); in a browser the client's "Connection timeout after 10000ms" wins. The port follows
+    the browser, and no story records a timeout.
+- **Mutants (codec):** run in progress; see the next entry.
+- **Next:** QuickJS code nodes, then devices (serial, MIDI, HID, BLE).
+
 ## 2026-12-11 (small hours, later still): TLS natively (branch `rust-rework`)
 
 - **What runs:** MQTT over `mqtts` and `wss` (all four of the app's transports now), `wss://`

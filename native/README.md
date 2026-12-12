@@ -7,7 +7,8 @@ value-delay, the inputs that read only their own controls (constant, slider, kno
 trigger, xy-pad, keyboard), timing's clocks and sequencers (start, interval, delay, timer,
 metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), the
 five subflow nodes, monitor and oscilloscope (what they give their views), send and receive
-(the message bus), and the network nodes MQTT, HTTP Request, WebSocket and OSC (N3). Three gallery
+(the message bus), and the network nodes MQTT, HTTP Request, WebSocket, OSC and the eight CLASP
+signal nodes (Connection, Subscribe, Set, Emit, Get, Stream, Bundle, Gesture) (N3). Three gallery
 snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match the browser over
 600 frames. Nothing in the app uses it yet.
 
@@ -94,6 +95,12 @@ is refused unless `--allow-missing`, which runs it with those nodes silent.
 Request fetches its direct URLs (`http://`, `https://`), with the node's timeout, and reads the reply as the app does (JSON
 when the content type says so, text otherwise; a status outside 2xx is an error).
 `crates/latch-cli/tests/live_http.rs` runs the binary against a small server in the test process.
+CLASP nodes speak the wire format of `@clasp-to/core` 4.3.2 (`latch_net::clasp::codec`, byte for
+byte, replayed from `_adapters/clasp-codec.json`) through a port of its client
+(`clasp::client`) on a socket the node owns; `live_clasp.rs` runs them against `clasp-router` in
+the test process, from a CLASP Connection node and from a connection in the connections file.
+Not ported: decoding the legacy MessagePack frames (no 4.x relay sends them), video send/receive
+(N4).
 A run that isn't `--realtime` stays offline, so it is the same every time.
 
 ### With real connections
@@ -253,7 +260,7 @@ Known differences, all documented where they live:
 | `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus |
-| `latch-net` | The network nodes (MQTT, HTTP Request, WebSocket, OSC), on the host's connections and fetch (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network |
+| `latch-net` | The network nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP), on the host's connections and fetch (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |
 
