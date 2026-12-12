@@ -25,3 +25,6 @@ rumqttd = { version = "0.20", default-features = false, features = ["websocket"]
 rumqttc = { version = "0.25", default-features = false, features = ["websocket"] }
 # A WebSocket server in the test process.
 tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
+# A test-only CA, made at test time, and a TLS server in front of the plain ones.
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

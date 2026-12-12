@@ -2,6 +2,9 @@
 //! the binary subscribes and receives what another client publishes, and publishes what its flow
 //! sends, over TCP and over WebSocket (the app's default transport).
 
+#[path = "common/tls.rs"]
+mod tls;
+
 use rumqttc::{Client, Event, MqttOptions, Packet, QoS, Transport};
 use serde_json::{Value as J, json};
 use std::io::{BufRead, BufReader};
@@ -75,7 +78,8 @@ impl Drop for Running {
 }
 
 /// Run the flow on connection `broker` (as the app saves it) and watch the binary's frames.
-fn run_against(transport: &str, port: u16, test_client: MqttOptions) {
+/// `ca`: the PEM file the binary trusts (`SSL_CERT_FILE`), for the TLS transports.
+fn run_against(transport: &str, port: u16, test_client: MqttOptions, ca: Option<&str>) {
     let dir = std::env::temp_dir().join(format!("latch-live-{}-{transport}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let _cleanup = TempDir(dir.clone());
@@ -100,14 +104,15 @@ fn run_against(transport: &str, port: u16, test_client: MqttOptions) {
         }
     });
 
-    let mut child = Running(
-        Command::new(env!("CARGO_BIN_EXE_latch"))
-            .args(["run", flow.to_str().unwrap(), "--connections", conns.to_str().unwrap()])
-            .args(["--frames", "0", "--fps", "30", "--only", "in,out"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap(),
-    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_latch"));
+    command
+        .args(["run", flow.to_str().unwrap(), "--connections", conns.to_str().unwrap()])
+        .args(["--frames", "0", "--fps", "30", "--only", "in,out"])
+        .stdout(Stdio::piped());
+    if let Some(ca) = ca {
+        command.env("SSL_CERT_FILE", ca).env_remove("SSL_CERT_DIR");
+    }
+    let mut child = Running(command.spawn().unwrap());
     let (frames_tx, frames) = mpsc::channel();
     let stdout = child.0.stdout.take().unwrap();
     std::thread::spawn(move || {
@@ -151,9 +156,30 @@ fn latch_run_talks_to_a_real_broker_over_tcp_and_websocket() {
     let (tcp, ws) = (free_port(), free_port());
     start_broker(tcp, ws);
 
-    run_against("mqtt", tcp, MqttOptions::new("test-tcp", "127.0.0.1", tcp));
+    run_against("mqtt", tcp, MqttOptions::new("test-tcp", "127.0.0.1", tcp), None);
 
     let mut over_ws = MqttOptions::new("test-ws", format!("ws://127.0.0.1:{ws}/mqtt"), ws);
     over_ws.set_transport(Transport::Ws);
-    run_against("ws", ws, over_ws);
+    run_against("ws", ws, over_ws, None);
+}
+
+/// Over TLS, as hosted brokers want: `mqtts` and `wss`, the binary trusting a test-only CA. The
+/// other side talks to the same broker in the clear.
+#[test]
+fn latch_run_talks_to_a_broker_over_tls() {
+    let (tcp, ws) = (free_port(), free_port());
+    start_broker(tcp, ws);
+    let ca = tls::TestCa::new();
+    let dir = std::env::temp_dir().join(format!("latch-live-tls-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let _cleanup = TempDir(dir.clone());
+    let ca_file = dir.join("ca.pem");
+    ca.write_ca(&ca_file);
+    let ca_file = ca_file.to_str();
+
+    run_against("mqtts", ca.proxy(tcp), MqttOptions::new("test-tls-tcp", "127.0.0.1", tcp), ca_file);
+
+    let mut over_ws = MqttOptions::new("test-tls-ws", format!("ws://127.0.0.1:{ws}/mqtt"), ws);
+    over_ws.set_transport(Transport::Ws);
+    run_against("wss", ca.proxy(ws), over_ws, ca_file);
 }

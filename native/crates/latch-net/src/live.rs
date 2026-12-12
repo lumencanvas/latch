@@ -21,7 +21,7 @@ use latch_core::net::{
 };
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Value, json};
-use rumqttc::{Client, Event, MqttOptions, Outgoing, Packet, QoS, Transport};
+use rumqttc::{Client, Event, MqttOptions, Outgoing, Packet, QoS, TlsConfiguration, Transport};
 use serde_json::Value as J;
 use std::sync::mpsc;
 
@@ -69,15 +69,25 @@ impl MqttConfig {
         } else {
             self.client_id.clone()
         };
+        let path = if self.path.starts_with('/') { self.path.clone() } else { format!("/{}", self.path) };
         let mut o = match self.transport.as_str() {
             "mqtt" => MqttOptions::new(client_id, &self.host, self.port),
+            "mqtts" => {
+                let mut o = MqttOptions::new(client_id, &self.host, self.port);
+                o.set_transport(Transport::tls_with_config(TlsConfiguration::Rustls(tls()?)));
+                o
+            }
             "ws" => {
-                let path = if self.path.starts_with('/') { self.path.clone() } else { format!("/{}", self.path) };
                 let mut o = MqttOptions::new(client_id, format!("ws://{}:{}{path}", self.host, self.port), self.port);
                 o.set_transport(Transport::Ws);
                 o
             }
-            other => return Err(format!("{}: transport {other} isn't supported natively yet (mqtt, ws)", self.id)),
+            "wss" => {
+                let mut o = MqttOptions::new(client_id, format!("wss://{}:{}{path}", self.host, self.port), self.port);
+                o.set_transport(Transport::wss_with_config(TlsConfiguration::Rustls(tls()?)));
+                o
+            }
+            other => return Err(format!("{}: transport {other} isn't one of mqtt, mqtts, ws, wss", self.id)),
         };
         o.set_keep_alive(Duration::from_secs(self.keep_alive_s.max(5)));
         o.set_clean_session(self.clean_session);
@@ -436,6 +446,7 @@ fn send(r: &Request) -> Fetched {
     let Ok(request) = builder.body(r.body.clone().unwrap_or_default()) else { return failed() };
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .http_status_as_error(false)
+        .tls_config(fetch_tls())
         .timeout_global(Some(Duration::from_millis(timeout_ms(&r.timeout).max(1))))
         .build()
         .into();
@@ -715,15 +726,64 @@ fn run_ws(config: &WsConfig, filed: &Mutex<Filed>, outgoing: &mpsc::Receiver<Str
     }
 }
 
+/// The certificates every TLS connection trusts: the system's, as the browser's are; with
+/// `SSL_CERT_FILE` (or `SSL_CERT_DIR`) set, those instead (`rustls-native-certs` reads them), for
+/// a private CA. Read once.
+fn native_roots() -> &'static [rustls::pki_types::CertificateDer<'static>] {
+    static ROOTS: std::sync::OnceLock<Vec<rustls::pki_types::CertificateDer<'static>>> = std::sync::OnceLock::new();
+    ROOTS.get_or_init(|| rustls_native_certs::load_native_certs().certs)
+}
+
+/// The same roots for HTTP fetches (ureq would bring Mozilla's own), or ureq's when the system
+/// gave none.
+fn fetch_tls() -> ureq::tls::TlsConfig {
+    static ROOTS: std::sync::OnceLock<Option<Arc<Vec<ureq::tls::Certificate<'static>>>>> = std::sync::OnceLock::new();
+    let roots = ROOTS.get_or_init(|| {
+        let certs: Vec<_> =
+            native_roots().iter().map(|c| ureq::tls::Certificate::from_der(c.as_ref()).to_owned()).collect();
+        (!certs.is_empty()).then(|| Arc::new(certs))
+    });
+    match roots {
+        Some(certs) => {
+            ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::Specific(certs.clone())).build()
+        }
+        None => ureq::tls::TlsConfig::default(),
+    }
+}
+
+/// The TLS settings every secure connection shares (`mqtts`, MQTT over `wss`, `wss://` sockets),
+/// on [`native_roots`]. Built once.
+fn tls() -> Result<Arc<rustls::ClientConfig>, String> {
+    static CONFIG: std::sync::OnceLock<Result<Arc<rustls::ClientConfig>, String>> = std::sync::OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let mut roots = rustls::RootCertStore::empty();
+            let (added, _) = roots.add_parsable_certificates(native_roots().iter().cloned());
+            if added == 0 {
+                return Err("no trusted certificates to check a TLS server with (SSL_CERT_FILE?)".into());
+            }
+            // The provider named outright: with more than one in the build, rustls won't pick.
+            let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+            let config = rustls::ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .map_err(|e| e.to_string())?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            Ok(Arc::new(config))
+        })
+        .clone()
+}
+
 type Ws = tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>;
 
-/// Open a `ws://` socket (10 s at most to connect), reading in short slices afterwards so the
-/// same thread can write.
+/// Open a `ws://` or `wss://` socket (10 s at most to connect), reading in short slices
+/// afterwards so the same thread can write.
 fn open_ws(url: &str, protocols: &[String]) -> Result<Ws, String> {
     use tungstenite::client::IntoClientRequest;
     use tungstenite::stream::MaybeTlsStream;
-    if !url.starts_with("ws://") {
-        return Err(format!("{url}: only ws:// runs natively so far"));
+    let secure = url.starts_with("wss://");
+    if !secure && !url.starts_with("ws://") {
+        return Err(format!("{url}: not a ws:// or wss:// URL"));
     }
     let mut request = url.into_client_request().map_err(|e| e.to_string())?;
     if !protocols.is_empty() {
@@ -731,17 +791,26 @@ fn open_ws(url: &str, protocols: &[String]) -> Result<Ws, String> {
         request.headers_mut().insert("Sec-WebSocket-Protocol", value);
     }
     let uri = request.uri();
-    let addr = format!("{}:{}", uri.host().unwrap_or("localhost"), uri.port_u16().unwrap_or(80));
+    let default_port = if secure { 443 } else { 80 };
+    let addr = format!("{}:{}", uri.host().unwrap_or("localhost"), uri.port_u16().unwrap_or(default_port));
     let addrs = std::net::ToSocketAddrs::to_socket_addrs(&addr).map_err(|e| e.to_string())?;
     let tcp = addrs
         .into_iter()
         .find_map(|a| std::net::TcpStream::connect_timeout(&a, Duration::from_secs(10)).ok())
         .ok_or_else(|| format!("{addr}: can't connect"))?;
     tcp.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
-    let (ws, _) = tungstenite::client(request, MaybeTlsStream::Plain(tcp)).map_err(|e| e.to_string())?;
-    if let MaybeTlsStream::Plain(s) = ws.get_ref() {
-        s.set_read_timeout(Some(Duration::from_millis(20))).map_err(|e| e.to_string())?;
-    }
+    let (ws, _) = if secure {
+        let connector = tungstenite::Connector::Rustls(tls()?);
+        tungstenite::client_tls_with_config(request, tcp, None, Some(connector)).map_err(|e| e.to_string())?
+    } else {
+        tungstenite::client(request, MaybeTlsStream::Plain(tcp)).map_err(|e| e.to_string())?
+    };
+    let tcp = match ws.get_ref() {
+        MaybeTlsStream::Plain(s) => s,
+        MaybeTlsStream::Rustls(s) => s.get_ref(),
+        _ => unreachable!("only plain and rustls streams are made"),
+    };
+    tcp.set_read_timeout(Some(Duration::from_millis(20))).map_err(|e| e.to_string())?;
     Ok(ws)
 }
 
@@ -925,6 +994,17 @@ impl Mqtt for LiveNet {
 mod tests {
     use super::*;
     use std::time::Instant;
+
+    #[test]
+    fn a_username_goes_to_the_broker_and_none_sends_no_login() {
+        let config = |user: &str| {
+            let j = serde_json::json!({ "id": "m", "transport": "mqtt", "host": "h", "port": 1883, "username": user, "password": "pw" });
+            MqttConfig::from_json(&j).unwrap().options().unwrap()
+        };
+        let login = config("ada").credentials().unwrap();
+        assert_eq!((login.username.as_str(), login.password.as_str()), ("ada", "pw"));
+        assert!(config("").credentials().is_none());
+    }
 
     #[test]
     fn tickets_count_up_and_forget_what_is_done() {

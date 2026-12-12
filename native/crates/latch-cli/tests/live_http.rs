@@ -3,6 +3,9 @@
 //! error, a body sent with POST, the node's timeout), and through an HTTP connection from a
 //! connections file (base URL, its auth header, a template).
 
+#[path = "common/tls.rs"]
+mod tls;
+
 use serde_json::{Value as J, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -214,4 +217,46 @@ fn latch_run_requests_through_an_http_connection() {
     assert!(refused, "a press before the connection is up is refused, as in the app");
     assert_eq!(inline, json!({ "path": "/v1/inline", "method": "GET", "auth": "Bearer t", "body": "" }));
     assert_eq!(tpl, json!({ "path": "/v1/things", "method": "POST", "auth": "Bearer t", "body": "{\"n\":4}" }));
+}
+
+/// `https://`, through a TLS proxy in front of the same server: fetches trust what MQTT and
+/// WebSocket do (the system's certificates, or `SSL_CERT_FILE`), here a test-only CA.
+#[test]
+fn latch_run_fetches_over_https() {
+    let ca = tls::TestCa::new();
+    let url = format!("https://localhost:{}/items", ca.proxy(serve()));
+    let flow = json!({ "format": "latch-flow", "formatVersion": 2, "flow": {
+        "id": "live-https", "name": "live https", "kind": "main",
+        "nodes": [
+            { "id": "go", "type": "constant", "version": 1, "controls": { "value": 1 } },
+            { "id": "items", "type": "http-request", "version": 1, "controls": { "url": url, "method": "GET", "timeout": 30000 } }
+        ],
+        "edges": [{ "id": "t", "from": "go:value", "to": "items:trigger" }]
+    } });
+    let dir = std::env::temp_dir().join(format!("latch-live-https-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let _cleanup = TempDir(dir.clone());
+    let (path, ca_file) = (dir.join("flow.latch"), dir.join("ca.pem"));
+    std::fs::write(&path, flow.to_string()).unwrap();
+    ca.write_ca(&ca_file);
+
+    let mut child = Running(
+        Command::new(env!("CARGO_BIN_EXE_latch"))
+            .args(["run", path.to_str().unwrap(), "--realtime", "--frames", "0", "--fps", "30", "--only", "items"])
+            .env("SSL_CERT_FILE", &ca_file)
+            .env_remove("SSL_CERT_DIR")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut last = J::Null;
+    for line in BufReader::new(child.0.stdout.take().unwrap()).lines() {
+        let frame: J = serde_json::from_str(&line.unwrap()).unwrap();
+        last = frame["outputs"]["items"].clone();
+        if last["status"] != json!(0) || Instant::now() > deadline {
+            break;
+        }
+    }
+    assert_eq!(last, json!({ "response": { "items": [1, 2, 3] }, "status": 200, "error": null, "loading": false }));
 }

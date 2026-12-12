@@ -2,6 +2,9 @@
 //! binary hears what the server sends (JSON parsed, text kept) and the server hears what the flow
 //! sends on its trigger.
 
+#[path = "common/tls.rs"]
+mod tls;
+
 use serde_json::{Value as J, json};
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
@@ -64,7 +67,24 @@ impl Drop for Running {
 
 #[test]
 fn latch_run_talks_to_a_websocket_server() {
-    let port = serve();
+    talk(&format!("ws://127.0.0.1:{}", serve()), None);
+}
+
+/// `wss://`, through a TLS proxy in front of the same kind of server, the binary trusting a
+/// test-only CA; by name (`localhost`), where the MQTT test dials an address.
+#[test]
+fn latch_run_talks_to_a_websocket_server_over_tls() {
+    let ca = tls::TestCa::new();
+    let dir = std::env::temp_dir().join(format!("latch-live-wss-ca-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let _cleanup = TempDir(dir.clone());
+    let ca_file = dir.join("ca.pem");
+    ca.write_ca(&ca_file);
+    talk(&format!("wss://localhost:{}", ca.proxy(serve())), ca_file.to_str());
+}
+
+/// The flow against a server at `url`; `ca`: the PEM file the binary trusts (`SSL_CERT_FILE`).
+fn talk(url: &str, ca: Option<&str>) {
     let flow = json!({ "format": "latch-flow", "formatVersion": 2, "flow": {
         "id": "live-ws", "name": "live websocket", "kind": "main",
         "nodes": [
@@ -78,24 +98,26 @@ fn latch_run_talks_to_a_websocket_server() {
         ]
     } });
     let connections = json!([{
-        "id": "server", "name": "Test server", "protocol": "websocket", "url": format!("ws://127.0.0.1:{port}"),
+        "id": "server", "name": "Test server", "protocol": "websocket", "url": url,
         "protocols": [], "reconnectDelay": 200
     }]);
-    let dir = std::env::temp_dir().join(format!("latch-live-ws-{}", std::process::id()));
+    let tag = if ca.is_some() { "wss" } else { "ws" };
+    let dir = std::env::temp_dir().join(format!("latch-live-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let _cleanup = TempDir(dir.clone());
     let (path, conns) = (dir.join("flow.latch"), dir.join("connections.json"));
     std::fs::write(&path, flow.to_string()).unwrap();
     std::fs::write(&conns, connections.to_string()).unwrap();
 
-    let mut child = Running(
-        Command::new(env!("CARGO_BIN_EXE_latch"))
-            .args(["run", path.to_str().unwrap(), "--connections", conns.to_str().unwrap()])
-            .args(["--frames", "0", "--fps", "30", "--only", "sock"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap(),
-    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_latch"));
+    command
+        .args(["run", path.to_str().unwrap(), "--connections", conns.to_str().unwrap()])
+        .args(["--frames", "0", "--fps", "30", "--only", "sock"])
+        .stdout(Stdio::piped());
+    if let Some(ca) = ca {
+        command.env("SSL_CERT_FILE", ca).env_remove("SSL_CERT_DIR");
+    }
+    let mut child = Running(command.spawn().unwrap());
     let deadline = Instant::now() + Duration::from_secs(20);
     let (mut connected, mut json_tick, mut plain, mut echo) = (false, false, false, false);
     for line in BufReader::new(child.0.stdout.take().unwrap()).lines() {
@@ -114,7 +136,7 @@ fn latch_run_talks_to_a_websocket_server() {
             break;
         }
     }
-    assert!(connected, "never connected");
+    assert!(connected, "{url}: never connected");
     assert!(json_tick, "JSON arrives parsed");
     assert!(plain, "text that isn't JSON arrives as text");
     assert!(echo, "the server heard the flow's send");

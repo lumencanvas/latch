@@ -117,10 +117,16 @@ defaults for what's left out. The app's own export (`exportConnections()`) works
 ```
 
 `--connections` runs frames on the wall clock (`--realtime`; `--frames 0` runs until stopped).
-MQTT works over `mqtt` (TCP) and `ws`; `mqtts`/`wss` don't yet. Payloads are read and written as
-the app's adapter does (text, parsed as JSON when it is JSON; non-strings sent as JSON). The test
-`crates/latch-cli/tests/live_mqtt.rs` runs the binary against a broker in its own process
-(rumqttd) over both transports. To try a flow against the app, `cargo run -p latch-cli --example
+MQTT works over all four of the app's transports, `mqtt` (TCP), `mqtts`, `ws` and `wss`. Payloads
+are read and written as the app's adapter does (text, parsed as JSON when it is JSON; non-strings
+sent as JSON). The test `crates/latch-cli/tests/live_mqtt.rs` runs the binary against a broker in
+its own process (rumqttd) over all four.
+
+TLS (`mqtts`, `wss`, `wss://` WebSocket connections, `https://` fetches) trusts the system's
+certificates, as the browser does. For a broker or server with a private CA, point
+`SSL_CERT_FILE` at its PEM (or `SSL_CERT_DIR` at a directory): those are trusted instead. The live
+tests do just that with a CA made at test time (`tests/common/tls.rs`, a TLS proxy in front of the
+plain servers). To try a flow against the app, `cargo run -p latch-cli --example
 broker` serves MQTT on 1883 and MQTT over WebSocket on 8083 (the app's default MQTT connection).
 
 An HTTP connection is `HttpAdapter` ported as functions (`latch-net/src/http_conn.rs`): the base

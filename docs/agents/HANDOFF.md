@@ -6,6 +6,34 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (small hours, later still): TLS natively (branch `rust-rework`)
+
+- **What runs:** MQTT over `mqtts` and `wss` (all four of the app's transports now), `wss://`
+  WebSocket connections, `https://` fetches. OSC always dials `ws://`, as the TypeScript does.
+- **One trust rule for all of them** (`live.rs`):
+  - `native_roots` are the system's certificates, read by `rustls-native-certs`. It honours
+    `SSL_CERT_FILE` and `SSL_CERT_DIR`, so a private CA works without a new flag.
+  - `tls()` builds one rustls client config with the provider named outright (`aws-lc-rs`, already
+    in the build through rumqttc), so rustls can't panic over more than one provider.
+  - `fetch_tls` gives ureq the same roots; it brought Mozilla's own before.
+- **Crates:** no new runtime crate. These features were turned on: rumqttc
+  `use-rustls-no-provider`, tungstenite `rustls-tls-native-roots`, rustls and
+  rustls-native-certs directly. Dev-only: `rcgen` 0.13 (aws-lc).
+- **Tests:** `latch-cli/tests/common/tls.rs` makes a CA at test time (no key in the repo) and a
+  TLS-terminating proxy in front of the plain in-process servers. The binary gets
+  `SSL_CERT_FILE` pointed at the test CA.
+  - New live cases: `mqtts` and MQTT over `wss` (by IP), `wss://localhost` (by name), and
+    `https://localhost`.
+  - Each fails as it should when broken: without the CA, `UnknownIssuer` (MQTT, WebSocket);
+    without `fetch_tls`, "Failed to fetch".
+  - All four live-test files passed five runs in a row.
+  - cargo-mutants on the TLS code (`native_roots`, `fetch_tls`, `tls`, `open_ws`, MQTT
+    `options`): 9 caught, 3 unviable, 1 missed. The miss was older code: a username never
+    reaching the broker. A unit test now checks the login goes in, and fails on that mutant.
+- **Next:** CLASP, then QuickJS and devices.
+
+---
+
 ## 2026-12-11 (small hours, later): fixes for main (PRs #35, #36), followed on the rework
 
 He asked for the fixes found while porting to go to `main`. Each is its own branch from `main` and

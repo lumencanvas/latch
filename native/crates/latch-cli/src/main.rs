@@ -18,6 +18,8 @@
 //! `--connections` gives the flow its connections, as the app's connections panel does: a JSON
 //! list of connection configs in the app's shape (`services/connections/types.ts`), as the app
 //! exports them. MQTT, HTTP and WebSocket connections run so far. It implies `--realtime`.
+//!
+//! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
 
 use latch_core::Rng;
 use latch_core::engine::Engine;
