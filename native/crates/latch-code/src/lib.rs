@@ -15,6 +15,10 @@
 //!   so within a few ulps of V8's, as the math nodes are. `Math.random`, `Date.now` and
 //!   `performance.now` read the frame's random source and clock ([`host`]).
 //! - **Globals** are QuickJS's plus `performance` and a silent `console`; there are no timers.
+//!   QuickJS has no `Intl`, `structuredClone` or `TextEncoder`; `localeCompare` compares code
+//!   units (`'a'.localeCompare('B')` is 1, V8 says -1), `toLocaleString` doesn't group digits,
+//!   `Date#toString` has no zone name, and `new Date()` reads the system clock, not the frame's
+//!   (`Date.now()` reads the frame's). Locale is the open ICU question in the plan.
 //!
 //! The `_codeDisabled` trust flag works as in the browser: a node imported with its code
 //! disabled never compiles it.
@@ -140,11 +144,7 @@ impl Engine {
                     Ok(out) => Ok(Some(out)),
                     Err(rquickjs::Error::Exception) => {
                         let thrown = js.catch();
-                        if thrown.is_uncatchable_error() || self.timed_out() {
-                            Ok(None)
-                        } else {
-                            Err(message(&thrown))
-                        }
+                        if thrown.is_uncatchable_error() || self.timed_out() { Ok(None) } else { Err(message(&thrown)) }
                     }
                     Err(e) => Err(e.to_string()),
                 }
@@ -155,7 +155,7 @@ impl Engine {
     }
 
     fn timed_out(&self) -> bool {
-        self.deadline.lock().map_or(false, |d| d.is_some_and(|d| Instant::now() >= d))
+        self.deadline.lock().is_ok_and(|d| d.is_some_and(|d| Instant::now() >= d))
     }
 }
 
@@ -418,11 +418,19 @@ mod tests {
     fn an_object_spreads_into_outputs_and_values_round_trip() {
         let out = function(
             "return { x: [1, 'a', null, { k: true }], o: inputs.a, p: inputs.p, m: new Map(), f: () => 1, neg: -0 }",
-            &[("a", Value::Object(Arc::new(map(&[("__proto__", num(1.0)), ("z", Value::Undefined)])))), ("p", Value::Opaque("Texture".into()))],
+            &[
+                ("a", Value::Object(Arc::new(map(&[("__proto__", num(1.0)), ("z", Value::Undefined)])))),
+                ("p", Value::Opaque("Texture".into())),
+            ],
         );
         assert_eq!(
             out["x"],
-            Value::array(vec![num(1.0), Value::from("a"), Value::Null, Value::Object(Arc::new(map(&[("k", Value::Bool(true))])))])
+            Value::array(vec![
+                num(1.0),
+                Value::from("a"),
+                Value::Null,
+                Value::Object(Arc::new(map(&[("k", Value::Bool(true))])))
+            ])
         );
         assert_eq!(out["o"], Value::Object(Arc::new(map(&[("__proto__", num(1.0)), ("z", Value::Undefined)]))));
         assert_eq!(out["p"], Value::Opaque("Texture".into()));
@@ -433,10 +441,21 @@ mod tests {
 
     #[test]
     fn the_frame_clock_and_random_source_are_the_engine_s() {
-        let out = function("return [Math.random(), Math.random(), Date.now(), performance.now(), time, deltaTime, frame]", &[]);
+        let out = function(
+            "return [Math.random(), Math.random(), Date.now(), performance.now(), time, deltaTime, frame]",
+            &[],
+        );
         assert_eq!(
             out["result"],
-            Value::array(vec![num(0.125), num(0.25), num(1_800_000_000_000.0), num(1234.5), num(2.0), num(0.016), num(7.0)])
+            Value::array(vec![
+                num(0.125),
+                num(0.25),
+                num(1_800_000_000_000.0),
+                num(1234.5),
+                num(2.0),
+                num(0.016),
+                num(7.0)
+            ])
         );
     }
 

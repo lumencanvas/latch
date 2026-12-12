@@ -101,6 +101,10 @@ byte, replayed from `_adapters/clasp-codec.json`) through a port of its client
 the test process, from a CLASP Connection node and from a connection in the connections file.
 Not ported: decoding the legacy MessagePack frames (no 4.x relay sends them), video send/receive
 (N4).
+Function and Expression run their code in QuickJS (`latch-code`), one runtime per node with a
+64 MiB heap and a second per frame; the executor's body runs as the TypeScript has it, and only
+the error output's wording (QuickJS's, not V8's) is compared loosely. The crate docs list what
+QuickJS lacks (`Intl`, locale-aware comparison and formatting).
 A run that isn't `--realtime` stays offline, so it is the same every time.
 
 ### With real connections
@@ -261,6 +265,7 @@ Known differences, all documented where they live:
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus |
 | `latch-net` | The network nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP), on the host's connections and fetch (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network |
+| `latch-code` | The code nodes, Function and Expression, in QuickJS (`rquickjs`) with memory and time limits; not for wasm32 |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |
 

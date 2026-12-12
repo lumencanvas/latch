@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-expressions -- QuickJS evaluates this file for its value */
 // The code nodes' executors as they are in src/renderer/engine/executors/code.ts, run inside the
 // node's own QuickJS runtime. Evaluated once per runtime; `host` is the frame's clock and random
 // source (Rust), `math` the shared libm functions. Returns what the Rust side calls.

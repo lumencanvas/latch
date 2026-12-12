@@ -6,6 +6,37 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (night): Function and Expression run natively in QuickJS (branch `rust-rework`)
+
+- **What runs:** `function` and `expression` in a new crate, `latch-code` (rquickjs 0.15,
+  quickjs-ng; not for wasm32). 146 nodes ported.
+  - Each node gets its own QuickJS runtime, which runs the TypeScript executor's body nearly
+    verbatim (`glue.js`): the same `with (ctx)`, preamble, state and output spreading. Rust does
+    the trust flag, `code.trim` on non-text (V8's message) and the marshalling, as the recorder
+    writes values (plain data as data; anything else opaque under its constructor's name).
+  - `Math`'s transcendental functions are `latch_value::math` (same bits on every platform);
+    `Math.random`, `Date.now` and `performance.now` read the frame's source and clock, lent to
+    QuickJS by `host.rs`, a scoped thread-local pointer: the native code's only `unsafe`.
+  - **Limits the browser lacks:** 64 MiB heap per node, 1 s per frame. A runaway loop puts
+    "Stopped: …" on the error output and the node runs again next frame; its own try/catch can't
+    hold it.
+- **Replay:** `Ported::messages` names outputs holding an engine's error message; the node and
+  flow replays compare them for being a message, not for the text (QuickJS's wording differs).
+  Scenarios in each node's `node.vectors.ts` (number formatting, strings, sort, JSON, regex, key
+  order, state across frames, recompiles, errors). **1,076 Function and 1,479 Expression frames,
+  all exact** (no ulp needed even for `Math`).
+- **Known differences, documented in the crate:** no `Intl`, `structuredClone`, `TextEncoder`;
+  `localeCompare` compares code units; `toLocaleString` doesn't group; `Date#toString` has no
+  zone name; `new Date()` reads the system clock. Locale waits on the ICU question.
+- **Harness:** the grid's per-node timeout is 60 s (Function's file imports its editor
+  component). With `LATCH_VECTORS_NODES` naming no network node, `net.test.ts` has no tests and
+  vitest calls the file failed; harmless.
+- **Codec cases (from the mutants):** estimate edges above the floor, the 65,535-byte frame and one
+  byte more, partial ANNOUNCE/SUBSCRIBE fields, two more MessagePack headers, and a Rust test for
+  bytes as a map's `__proto__` (the replay's bytes stand-in can't show it). 159 encodes, 127
+  decodes, none differ.
+- **Next:** devices (serial, MIDI, HID, BLE).
+
 ## 2026-12-11 (evening): CLASP natively (branch `rust-rework`)
 
 - **What runs:** the eight CLASP signal nodes (Connection, Subscribe, Set, Emit, Get, Stream,
@@ -54,8 +85,10 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   - Under vitest fake timers a connect timeout says "Connection timeout" (the executor's own
     timer); in a browser the client's "Connection timeout after 10000ms" wins. The port follows
     the browser, and no story records a timeout.
-- **Mutants (codec):** run in progress; see the next entry.
-- **Next:** QuickJS code nodes, then devices (serial, MIDI, HID, BLE).
+- **Mutants (codec):** first run 291 caught, 32 missed. The estimate edges all sat under the
+  4,096-byte floor; no frame hit the 65,535-byte limit; decode cases set every optional
+  ANNOUNCE/SUBSCRIBE field at once. Fixed with more cases (see the next entry); the rerun on the
+  missed functions leaves 2, both without an observable effect.
 
 ## 2026-12-11 (small hours, later still): TLS natively (branch `rust-rework`)
 

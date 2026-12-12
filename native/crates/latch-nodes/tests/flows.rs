@@ -104,7 +104,7 @@ fn replay_flows() {
                             failures.push(format!("{name} frame {fi} {id}: ports {keys_e:?} vs {keys_g:?}"));
                             Cmp::Diff
                         } else {
-                            let c = merge(e.iter().map(|(k, v)| tol.cmp(v, &g[k], id)));
+                            let c = merge(e.iter().map(|(k, v)| tol.cmp(v, &g[k], id, k)));
                             if matches!(c, Cmp::Diff) {
                                 failures.push(format!("{name} frame {fi} {id}: expected {e:?}, got {g:?}"));
                             }
@@ -219,7 +219,13 @@ impl Tolerances {
         Tolerances { types, loose }
     }
 
-    fn cmp(&self, e: &latch_value::Value, g: &latch_value::Value, id: &str) -> Cmp {
+    fn cmp(&self, e: &latch_value::Value, g: &latch_value::Value, id: &str, port: &str) -> Cmp {
+        use latch_value::Value::Str;
+        // An engine's error message (a code node's): only whether there is one counts.
+        let ported = self.types.get(id).and_then(|t| find(t));
+        if ported.is_some_and(|p| p.messages.contains(&port)) && matches!((e, g), (Str(_), Str(_))) {
+            return Cmp::Exact;
+        }
         match self.loose.get(id) {
             Some(&t) => compare_within(e, g, t),
             None => compare(e, g, self.types.get(id).and_then(|t| find(t)).map_or(0, |p| p.parity.ulps())),
