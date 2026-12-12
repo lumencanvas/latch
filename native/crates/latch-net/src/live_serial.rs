@@ -65,8 +65,11 @@ impl LiveSerial {
             let file = |e: SerialEvent| h.lock().unwrap_or_else(PoisonError::into_inner).push(e);
             while !c.load(Ordering::Relaxed) {
                 match reading.read(&mut buf) {
+                    // End of file: the far end is gone (unplugged; a pseudo-terminal's other end
+                    // closed). A pause is a timeout, not this. The browser errors the stream with a
+                    // NetworkError, and the read loop stops for good.
                     Ok(0) => {
-                        file(SerialEvent::End(None));
+                        file(SerialEvent::End(Some(("NetworkError".into(), "The device has been lost.".into()))));
                         break;
                     }
                     Ok(n) => file(SerialEvent::Data(buf[..n].to_vec())),
