@@ -44,10 +44,52 @@ pub struct NodeSt {
 pub enum Extra {
     #[default]
     None,
+    AnalogIn {
+        smooth: Option<f64>,
+    },
+    DigitalIn {
+        last: Option<bool>,
+    },
+    /// The servo's module id, once attached.
+    Servo(Option<u8>),
+    /// The screen's module id, once begun.
+    Oled(Option<u8>),
+    Encoder {
+        enc: Option<u8>,
+        count: Option<f64>,
+        last_poll: f64,
+        prev: Option<f64>,
+        reset_high: bool,
+    },
+    Dht {
+        dht: Option<u8>,
+        last_read: f64,
+        temperature: Option<f64>,
+        humidity: Option<f64>,
+    },
+    NeoPixel {
+        strip: Option<u8>,
+        level: f64,
+    },
+    Stepper {
+        stepper: Option<u8>,
+        target: Option<f64>,
+        position: f64,
+        moving: bool,
+        seen: f64,
+        stop_high: bool,
+    },
+    Datastream {
+        value: Value,
+        last_poll: f64,
+        seq: u64,
+        no_reads: bool,
+    },
 }
 
 type Effect = Box<dyn FnOnce(&mut Board, &mut Nodes) + Send>;
-type After = Box<dyn FnOnce(&mut Board, &mut Nodes, &[u8]) + Send>;
+/// What runs on a command's reply; an error ends the job as a throw there would.
+type After = Box<dyn FnOnce(&mut Board, &mut Nodes, &[u8]) -> Result<(), JsErr> + Send>;
 /// What a job does when it starts (`fn(device)` up to its first await): its steps.
 pub type Build = Box<dyn FnOnce(&mut Board, &mut Nodes) -> Vec<Step> + Send>;
 /// `run(fn).then(ok, err)`: the job's result, its error already described.
@@ -70,6 +112,22 @@ impl Step {
         Step::Cmd { ty, payload, ignore: false, after: None }
     }
     pub fn then(ty: u8, payload: Vec<u8>, after: impl FnOnce(&mut Board, &mut Nodes, &[u8]) + Send + 'static) -> Step {
+        Step::Cmd {
+            ty,
+            payload,
+            ignore: false,
+            after: Some(Box::new(move |b, n, p| {
+                after(b, n, p);
+                Ok(())
+            })),
+        }
+    }
+    /// A command whose reply's handling may throw.
+    pub fn then_try(
+        ty: u8,
+        payload: Vec<u8>,
+        after: impl FnOnce(&mut Board, &mut Nodes, &[u8]) -> Result<(), JsErr> + Send + 'static,
+    ) -> Step {
         Step::Cmd { ty, payload, ignore: false, after: Some(Box::new(after)) }
     }
     pub fn effect(f: impl FnOnce(&mut Board, &mut Nodes) + Send + 'static) -> Step {
@@ -805,8 +863,11 @@ impl Board {
                 let (_, after, ignore) = r.awaiting.take().unwrap();
                 match outcome {
                     Ok(payload) => {
-                        if let Some(a) = after {
-                            a(self, nodes, &payload);
+                        if let Some(a) = after
+                            && let Err(e) = a(self, nodes, &payload)
+                        {
+                            self.fail(e, nodes);
+                            continue;
                         }
                     }
                     Err(e) if !ignore => {
@@ -1060,7 +1121,17 @@ impl Shared for Conduyt {
         }
         self.boards.retain(|_, b| !b.close_done || valid(&b.key));
         self.ports.retain(|k, _| valid(k));
-        self.nodes.retain(|k, _| valid(k));
+        // A capability node deleted lets go of its board (its state's dispose).
+        let gone: Vec<String> = self.nodes.keys().filter(|k| !valid(k)).cloned().collect();
+        for owner in gone {
+            let st = self.nodes.remove(&owner).unwrap();
+            if let Some(b) = st.board.and_then(|id| self.boards.get_mut(&id)) {
+                if b.status == Status::Connected {
+                    super::capability::cleanup(&st, b);
+                }
+                super::capability::release_from(b, &owner);
+            }
+        }
     }
 }
 

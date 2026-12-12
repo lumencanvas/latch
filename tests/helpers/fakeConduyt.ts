@@ -7,7 +7,8 @@
  *
  * Answers: HELLO with the story's capabilities; a pin read with the pin's value; a module read
  * (encoder count, DHT) with what the story set, after the module's id as firmware 1.0 sends it;
- * datastream reads refused as firmware 1.0 refuses them; everything else ACKed. A rule can NAK
+ * datastream reads refused as firmware 1.0 refuses them, unless the story gives the value; everything
+ * else ACKed. A rule can NAK
  * commands instead, and a silent board answers nothing (the SDK times out).
  */
 import { CMD, EVT, ERR, cobsDecode, cobsEncode, wireDecode, wireEncode, makePacket } from 'conduyt-js'
@@ -45,6 +46,8 @@ export class FakeConduytBoard {
   pinValues = new Map<number, number>()
   /** Module name → the data its read command (0x02) answers. */
   moduleData = new Map<string, number[]>()
+  /** Datastream index → the value its read answers (after the index); unset, reads are refused. */
+  streamData = new Map<number, number[]>()
 
   constructor(private readonly config: ConduytConfig) {}
 
@@ -105,8 +108,10 @@ export class FakeConduytBoard {
         const data = name !== undefined && payload[1] === 0x02 ? this.moduleData.get(name) : undefined
         return data ? send(EVT.MOD_RESP, seq, [payload[0], ...data]) : send(EVT.ACK, seq, [])
       }
-      case CMD.DS_READ:
-        return send(EVT.NAK, seq, [ERR.UNKNOWN_DATASTREAM])
+      case CMD.DS_READ: {
+        const data = this.streamData.get(payload[0])
+        return data ? send(EVT.DS_READ_RESP, seq, [payload[0], ...data]) : send(EVT.NAK, seq, [ERR.UNKNOWN_DATASTREAM])
+      }
       default:
         return send(EVT.ACK, seq, [])
     }

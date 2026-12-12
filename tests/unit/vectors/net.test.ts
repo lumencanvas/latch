@@ -32,6 +32,10 @@ import 'conduyt-js'
 import 'conduyt-js/transports/web-serial'
 import 'conduyt-js/modules/servo'
 import 'conduyt-js/modules/neopixel'
+import 'conduyt-js/modules/encoder'
+import 'conduyt-js/modules/dht'
+import 'conduyt-js/modules/oled'
+import 'conduyt-js/modules/stepper'
 import boardSpec from '@/registry/conduyt/conduyt-board/node'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
@@ -94,6 +98,9 @@ describe.skipIf(!recorder)('network stories', () => {
     const stories = VECTORS[id].net ?? []
     for (let i = 0; i < stories.length; i++) {
       resetNodeState()
+      // What the last story's Stop set going (a CONDUYT node's cleanup) lands before the reset,
+      // not in this story's first frame.
+      await settle()
       fake.reset()
       // Web MIDI is the fake's, a fresh page's access each story.
       __setMidiAccessForTest(() => fake.requestMidi() as never)

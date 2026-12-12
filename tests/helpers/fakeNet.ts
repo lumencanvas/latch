@@ -179,7 +179,7 @@ export class FakeNet {
     else if ('conduytRounds' in e) this.conduytRounds = e.conduytRounds
     else {
       const b = this.conduyt
-      const has = 'conduytSilent' in e || 'conduytRule' in e || 'conduytPin' in e || 'conduytModule' in e || 'conduytPush' in e
+      const has = 'conduytSilent' in e || 'conduytRule' in e || 'conduytPin' in e || 'conduytModule' in e || 'conduytStream' in e || 'conduytPush' in e
       if (!has) return false
       if (!b) throw new Error('story: no CONDUYT board')
       if ('conduytSilent' in e) b.silent = e.conduytSilent
@@ -188,6 +188,7 @@ export class FakeNet {
         else b.rules = []
       } else if ('conduytPin' in e) b.pinValues.set(e.conduytPin, e.value)
       else if ('conduytModule' in e) b.moduleData.set(e.conduytModule, e.data)
+      else if ('conduytStream' in e) b.streamData.set(e.conduytStream, e.data)
       else if ('conduytPush' in e) b.push(e.conduytPush[0], e.conduytPush.slice(1))
     }
     return true

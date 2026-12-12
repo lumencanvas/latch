@@ -21,6 +21,7 @@
 
 mod board;
 pub mod board_node;
+pub mod capability;
 pub mod wire;
 
 pub use board::*;
@@ -282,4 +283,4 @@ pub fn colors_value(colors: &[[f64; 3]]) -> Value {
     Value::array(colors.iter().map(|c| Value::array(c.iter().map(|x| Value::Num(*x)).collect())).collect())
 }
 
-pub const NODES: &[&[Ported]] = &[board_node::NODES];
+pub const NODES: &[&[Ported]] = &[board_node::NODES, capability::NODES];

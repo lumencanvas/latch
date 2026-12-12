@@ -126,6 +126,7 @@ export type NetEvent =
   | { conduytRule: ConduytRule | null }
   | { conduytPin: number; value: number }
   | { conduytModule: string; data: number[] }
+  | { conduytStream: number; data: number[] }
   | { conduytPush: number[] }
   | { conduytRounds: number | null }
 
