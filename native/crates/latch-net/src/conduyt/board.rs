@@ -1113,6 +1113,14 @@ impl Shared for Conduyt {
         self.frame = None;
     }
 
+    /// The browser's read loop takes each reply as it comes, so the next command goes out at once,
+    /// not a frame later.
+    fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        if !self.boards.is_empty() {
+            self.run_due(net, now_ms);
+        }
+    }
+
     fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
         for b in self.boards.values_mut() {
             if !valid(&b.key) {
@@ -1175,6 +1183,11 @@ impl Conduyt {
             return;
         }
         self.frame = Some(key);
+        self.run_due(net, now);
+    }
+
+    /// The timers due by `now`, then each read of the port, each with what it set going.
+    fn run_due(&mut self, net: &mut dyn Net, now: f64) {
         // Timers, earliest first (ties by when they were set).
         loop {
             let next = self

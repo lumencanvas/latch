@@ -195,8 +195,12 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
     let period = Duration::from_secs_f64(1.0 / args.fps);
     for k in (1..).take_while(|&k| args.frames == 0 || k <= args.frames) {
         let now_ms = if args.realtime {
-            if let Some(wait) = (began + period.mul_f64(k as f64)).checked_duration_since(Instant::now()) {
-                std::thread::sleep(wait);
+            // Until the frame is due, hand what arrives to the flow (a board's replies), as the
+            // browser does between frames.
+            let due = began + period.mul_f64(k as f64);
+            while let Some(wait) = due.checked_duration_since(Instant::now()) {
+                std::thread::sleep(wait.min(Duration::from_millis(1)));
+                engine.between_frames(began.elapsed().as_secs_f64() * 1000.0);
             }
             began.elapsed().as_secs_f64() * 1000.0
         } else {

@@ -25,6 +25,10 @@ pub trait Shared: Any + Send {
     fn gc(&mut self, _valid: &dyn Fn(&str) -> bool, _net: &mut dyn Net) {}
     /// Stop (`disposeAll`).
     fn dispose_all(&mut self, _net: &mut dyn Net) {}
+    /// While a live host waits for the next frame: what the browser handles as it arrives, between
+    /// frames (a port's replies, its timers). `now_ms` is on the clock nodes see as total time.
+    /// Replays never call it: what happened between frames is played at the next one.
+    fn between_frames(&mut self, _net: &mut dyn Net, _now_ms: f64) {}
 }
 
 /// An engine's shared state: one value per type, in the order first used (the order hooks run).
@@ -70,6 +74,10 @@ impl SharedState {
 
     pub fn dispose_all(&mut self, net: &mut dyn Net) {
         self.items.iter_mut().for_each(|(_, s)| s.dispose_all(net));
+    }
+
+    pub fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        self.items.iter_mut().for_each(|(_, s)| s.between_frames(net, now_ms));
     }
 }
 

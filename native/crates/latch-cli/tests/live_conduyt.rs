@@ -42,14 +42,15 @@ fn hello() -> Vec<u8> {
     p
 }
 
-#[test]
-fn latch_run_drives_a_conduyt_board_on_a_serial_port() {
+/// The flow run at `fps` against the played board until the knob reads 700: its last line and
+/// the commands the board heard.
+fn run_board(fps: &str) -> (J, Vec<(u8, Vec<u8>)>) {
     let (mut board, end) = TTYPort::pair().expect("a pseudo-terminal pair");
     let path = end.name().expect("the pair's port has a name");
     drop(end);
     board.set_timeout(Duration::from_millis(10)).unwrap();
 
-    let tag = std::process::id();
+    let tag = format!("{}-{fps}", std::process::id());
     let flow = json!({ "format": "latch-flow", "formatVersion": 2, "flow": {
         "id": "conduyt", "name": "conduyt", "kind": "main",
         "nodes": [
@@ -68,7 +69,7 @@ fn latch_run_drives_a_conduyt_board_on_a_serial_port() {
     std::fs::write(&file, flow.to_string()).unwrap();
     let mut child = Running(
         Command::new(env!("CARGO_BIN_EXE_latch"))
-            .args(["run", file.to_str().unwrap(), "--serial", &path, "--frames", "0", "--fps", "60"])
+            .args(["run", file.to_str().unwrap(), "--serial", &path, "--frames", "0", "--fps", fps])
             .args(["--only", "board,led,knob"])
             .stdout(Stdio::piped())
             .spawn()
@@ -117,6 +118,12 @@ fn latch_run_drives_a_conduyt_board_on_a_serial_port() {
     player.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     let heard: Vec<(u8, Vec<u8>)> = heard_rx.try_iter().collect();
+    (last, heard)
+}
+
+#[test]
+fn latch_run_drives_a_conduyt_board_on_a_serial_port() {
+    let (last, heard) = run_board("60");
     let o = &last["outputs"];
     assert_eq!(o["board"]["connected"], json!(true), "{last}");
     assert_eq!(o["board"]["board"], json!("LiveBoard 2.0.1"), "{last}");
@@ -131,4 +138,14 @@ fn latch_run_drives_a_conduyt_board_on_a_serial_port() {
     // A0 (channel 0) set to analog, then read.
     assert!(heard.contains(&(cmd::PIN_MODE, vec![0, 0x03])), "{heard:?}");
     assert!(heard.contains(&(cmd::PIN_READ, vec![0, 0x03])), "{heard:?}");
+}
+
+/// Replies are taken as they arrive, between frames, as the browser's read loop takes them: the
+/// next command goes out at once. At 2 fps, a reply left for the next frame would cost 500 ms each,
+/// and the five commands before the knob's first value would take until frame 6 or later.
+#[test]
+fn replies_are_handled_between_frames() {
+    let (last, _) = run_board("2");
+    assert_eq!(last["outputs"]["knob"]["raw"], json!(700), "{last}");
+    assert!(last["frame"].as_f64().unwrap() <= 3.0, "the knob read only at {last}");
 }
