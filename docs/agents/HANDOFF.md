@@ -6,6 +6,41 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (small hours, later): fixes for main (PRs #35, #36), followed on the rework
+
+He asked for the fixes found while porting to go to `main`. Each is its own branch from `main` and
+its own PR (not merged: his call), merged into `rust-rework` as #34 was. Worktree:
+`latch-worktrees/fix`.
+- **PR #35 `fix-osc-messages`:** OSC no longer hangs the tab. The decoder's scans are bounded,
+  and what it can't read is dropped. No type tags means no arguments, and text frames are
+  skipped. Every standard type is read (`b d h t c r m S N I`, `[ ]`), so arguments after a blob
+  aren't misread. Its DataView has a length. Bundles are unpacked, eight deep at most. A `null`
+  on Send isn't sent every frame. Integers past int32 go as floats.
+  - Tests: 12 cases in `osc/node.test.ts`, each failing on the old code (the decoding cases hang
+    it).
+  - Checked live: Chrome on a dev server at :5181, against a local `ws` bridge sending every bad
+    frame, then a bundle and a message. The tab kept 60 fps, and Every delivered `/a`, `/b`,
+    `/fader` in order.
+- **PR #36 `fix-saved-wires`:** the wire drop's cause, traced. Vue Flow runs the canvas's
+  `isValidConnection` on every edge it's given (`createGraphEdges`, `EDGE_INVALID`), and
+  `v-model:edges` writes the drop back. Now an edge already in the flow (it has an id; a drag
+  doesn't) passes. A second commit lets number, string and boolean connect to data, with the LLM
+  reference regenerated.
+  - Checked live: the drop reproduced on `main`'s code, and with the fix the wire stayed, drew,
+    and survived a reload.
+- **Receive** (plan §7): only a frame late; `changed` does fire, through `receiveLastSeen`. Not
+  changed on `main`. My earlier summary to him wrongly said it never fires.
+- **Rust:** `osc.rs` follows #35: the codec line for line (`decode`, `decode_packet`, an `Open`
+  stack for arrays) and the null rule. A new story sends every formerly-hanging frame, every
+  type, and bundles (nested, too deep, cut short). 1,457 OSC frames, none differ.
+  cargo-mutants on `osc.rs`: 138 caught, 5 unviable, 5 timeouts (they make closing arrays loop
+  for ever, so the tests hang: caught), 1 missed: a stray `]` with no `[` open. A unit test and a
+  story case now cover it, and fail on that mutant.
+- **Next:** TLS (`mqtts`, `wss`). `aws-lc-rs` is already the crypto provider in the live build,
+  through rumqttc's WebSocket support, so TLS adds no heavy crate.
+
+---
+
 ## 2026-12-11 (small hours): OSC runs natively; the live host stops piling up (branch `rust-rework`)
 
 - **CI** for d0337efa: everything green, mac-arm64 included.

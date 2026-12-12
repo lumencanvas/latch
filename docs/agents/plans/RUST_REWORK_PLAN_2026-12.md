@@ -510,19 +510,24 @@ Carried from the reviews (`docs/agents/AUDIT_2026-12-10_rust-rework.md`, now fro
   in the TypeScript). Type them when a host needs to tell kinds apart. Load errors are typed.
 - **Port types are compared as strings** on every input read (`coerce_to_port_type`). Resolve them
   to an enum when the graph is built, if a profile ever shows it.
-- **TypeScript findings, for him:** a Receive sees a change a frame late, always, so its change
-  flag never fires. A wire the editor's type table refuses (`utils/connections.ts`: Constant's
-  Number into MQTT's Data `publish`) vanished within a second of a flow being imported into the
-  editor, though the import kept it, and the TypeScript engine (in tests) and the binary both
-  run it; so the same file runs differently in the editor and headless. Seen 2026-12-11, cause
-  not traced. (An HTTP Request stopping the flow while it waits is fixed on
-  `fix-http-no-block`, PR #34.) OSC (`connectivity/shared.ts` `decodeOSCMessage`) hangs the tab on
-  a message with no NUL after the address, with no type tag string (old-style OSC), with a
-  string argument cut short, or empty: `while (data[i] !== 0) i++` runs past the end for ever. A
-  text frame does it too: `new Uint8Array(event.data)` of a string is empty unless the text is a
-  number. And OSC's
-  Send resends a `null` every frame (the send-on-change key is cleared for null, but null still
-  passes `!== undefined`). The native port drops such messages and keeps the null resend.
+- **TypeScript findings, for him.** Fixes for `main` are on their own branches, opened as PRs and
+  merged into this branch (the Rust follows the fixed behaviour); he merges them to `main`:
+  - **PR #34** (`fix-http-no-block`): HTTP Request stopped the whole flow while it waited.
+  - **PR #35** (`fix-osc-messages`): OSC's decoder (`connectivity/shared.ts`) scanned for NULs
+    with no bound, so a message with no NUL after the address, no type tags, a string cut short,
+    an empty one, or any text frame froze the tab. Also: types it didn't know (the blob `b`,
+    `d`, `h`, `t`...) were skipped without moving past their data, so later arguments were
+    misread; its DataView had no length; bundles came out as one message named `#bundle`; a
+    `null` on Send went out every frame; integers past int32 wrapped.
+  - **PR #36** (`fix-saved-wires`): Vue Flow checks every edge it's given against the canvas's
+    `isValidConnection` and drops what fails, and `v-model:edges` writes that back, so a saved
+    wire the type table refuses (Constant's Number into OSC's or MQTT's Data input) vanished
+    within two seconds of the flow opening, though the engine runs it. Second commit: number,
+    string and boolean may connect to data.
+  - **Receive is a frame late, and that's all.** A Receive has no inputs, so it runs before any
+    Send that sends; its `changed` fires the next frame through `receiveLastSeen`, for each new
+    value. The same-frame flag machinery is dead code, not a bug users see; reordering the
+    engine for one frame isn't worth the risk on `main`.
 - **Not done on purpose:** reading documents once through `latch_value::json` instead of
   `serde_json` then a fallback.
 - **Category modules are plain `pub mod` lines plus a `NODES` list**, not a macro: cargo-mutants

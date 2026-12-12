@@ -1,10 +1,8 @@
 /**
  * This node's own scenarios (see tests/helpers/vectorScenarios.ts): stories on a scripted network,
  * which tests/unit/vectors/net.test.ts records with their traffic for the native replay. The node
- * opens its own socket; `sock*` events are what happens on it.
- *
- * Messages with no NUL after the address, or no type tag string, hang the TypeScript decoder
- * (`while (data[i] !== 0)` past the end), so no story sends one; the native decoder drops them.
+ * opens its own socket; `sock*` events are what happens on it (binary frames only: text frames are
+ * skipped by the node and can't be scripted here).
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
 import type { NetEvent } from '../../../../../tests/helpers/vectorFormat'
@@ -23,6 +21,13 @@ const open = (n: number): NetEvent => ({ sockOpen: n })
 const lost = (n: number): NetEvent[] => [{ sockError: n }, { sockClose: n }]
 const osc = (n: number, address: string, ...args: unknown[]): NetEvent => ({ sockMessage: n, bytes: Array.from(encodeOSCMessage(address, args)) })
 const raw = (n: number, bytes: number[]): NetEvent => ({ sockMessage: n, bytes })
+const int = (v: number): number[] => {
+  const b = new Uint8Array(4)
+  new DataView(b.buffer).setInt32(0, v)
+  return Array.from(b)
+}
+const bundle = (...elements: number[][]): number[] => [...s('#bundle'), 0, 0, 0, 0, 0, 0, 0, 1, ...elements.flatMap((e) => [...int(e.length), ...e])]
+const message = (address: string, ...args: unknown[]) => Array.from(encodeOSCMessage(address, args))
 /** A string as OSC pads it. */
 const s = (text: string): number[] => {
   const b = Array.from(new TextEncoder().encode(text))
@@ -101,8 +106,8 @@ export default defineVectors({
       at(1.6, [], {}, { connect: 0 }),
       at(1.7, [], {}, { connect: 'yes' }),
     ],
-    // Decoding: ints, floats, strings, booleans; unknown tags skipped (their data not read); an
-    // argument cut short drops the message; a BOM and bad UTF-8 as TextDecoder reads them; no args.
+    // Decoding: ints, floats, strings, booleans; a double; an argument cut short drops the message;
+    // a BOM and bad UTF-8 as TextDecoder reads them; no args; no type tags.
     [
       at(1),
       at(1.1, [open(0), osc(0, '/a', 1, -2, 2147483647)]),
@@ -121,6 +126,33 @@ export default defineVectors({
       at(2.4, [raw(0, [...s('/f'), 0, 0, 0, 0])]),
       at(2.5),
       at(2.6, [raw(0, [...s(''), ...s(',s'), ...s('empty address')])]),
+    ],
+    // What used to hang the tab is dropped; every standard type; bundles, nested, and what's cut
+    // short in them; an unknown type; arrays left open; int64 past 2^53; a blob then an int.
+    [
+      at(1, [], {}, { deliver: 'every' }),
+      at(1.1, [
+        open(0),
+        raw(0, []),
+        raw(0, [0x2f, 0x61]),
+        raw(0, [...s('/a'), 0x2c, 0x73]),
+        raw(0, [...s('/a'), ...s(',s'), 0x68, 0x69]),
+        raw(0, [...s('/a'), ...s(',b'), ...int(8), 1, 2]),
+        raw(0, [...s('/a'), ...s(',b'), ...int(-1)]),
+        raw(0, [...s('/t'), ...s(',bdhtcrmNIS[i]s'), ...int(3), 1, 2, 3, 0, 63, 185, 153, 153, 153, 153, 153, 154,
+          ...int(1), ...int(2), ...int(2), 0x80, 0, 0, 0, ...int(0x41), 1, 2, 3, 4, 0, 0x90, 60, 100,
+          ...s('sym'), ...int(7), ...s('end')]),
+        raw(0, [...s('/h'), ...s(',hh[i[i'), ...int(-1), ...int(-1), ...int(0x7fffffff), ...int(-1), ...int(1), ...int(2)]),
+        raw(0, [...s('/u'), ...s(',iXi'), ...int(1), ...int(2)]),
+        raw(0, [...s('/z'), ...s(',]i]'), ...int(4)]),
+        raw(0, [...bundle(message('/b1', 1), bundle(message('/b2', 'two')), [...s('/s'), ...s(',i')]), ...int(999), 1, 2]),
+        raw(0, bundle(bundle(bundle(bundle(bundle(bundle(bundle(bundle(message('/deep8')))))))))),
+        raw(0, bundle(bundle(bundle(bundle(bundle(bundle(bundle(bundle(bundle(message('/deep9'))))))))))),
+        raw(0, [...s('#bundle'), 0, 0]),
+        raw(0, [...s('/x'), ...s(',c'), 0, 0, 0]),
+        raw(0, [...s('/blob'), ...s(',bi'), ...int(5), 9, 8, 7, 6, 5, 0, 0, 0, ...int(42)]),
+      ], {}, { deliver: 'every' }),
+      ...Array.from({ length: 22 }, (_, i) => at(1.2 + i / 10, [], {}, { deliver: 'every' })),
     ],
     // Every message: a burst comes out one a frame; Latest takes the rest.
     [
