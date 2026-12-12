@@ -6,6 +6,57 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-12: CONDUYT audit fixes, native bytes, BLE groundwork (branch `rust-rework`)
+
+- **Audit of the native CONDUYT port** (one review agent, every finding re-checked against the
+  code before fixing). Fixed, each with a test that fails when the fix is undone:
+  - **Stop sent no cleanup** (`32a68b48`): Stop and deleting a Board dropped the port at once, so
+    a moving stepper kept moving. Now each capability node's cleanup is queued and the board
+    drains for up to 1.5 s before closing, as on the web. `Shared::busy` lets a live host keep
+    pumping after Stop; `latch run` now stops the flow when it ends. Live test:
+    `stop_sends_the_cleanup_before_the_port_closes`.
+  - **One reply per frame on hardware** (`54f620b9`): the port was read once per frame, so a job
+    of N commands took N frames. New `Shared::between_frames` / `Engine::between_frames`: the
+    live host hands arrivals to shared state while it waits for the next frame. Replays never
+    call it. Live test at 2 fps (was frame 5, now ≤ 3).
+  - **Datastreams** (`f155254d`): bytes are bytes both ways; an empty bool or uint8 is
+    `true` / `undefined` as `raw[0]` gives; a leading BOM is dropped as `TextDecoder` drops it;
+    an empty pushed value no longer panics.
+  - **Live serial EOF** (`a3f637f3`): a 0-byte read (the device gone) is a NetworkError now; it
+    used to leave the board "connected" with every command timing out.
+- **`Value::Bytes`** (`b1b74e65`): a `Uint8Array` natively, recorded as `{"$bytes":[…]}`. It reads
+  as JS reads one: `String` joins with commas, `JSON.stringify` gives index keys, `u8[i]`,
+  `length`. CLASP's BYTES values, CONDUYT's bytes datastreams and QuickJS code nodes carry it.
+  Comparing the one frame that used to be skipped found to-string's `normalizeBytes` missing
+  natively. array-join, array-unique and dispatch now treat bytes as an object.
+- **Harness:** the net story runner swallowed every exception as a node error, so a story with a
+  mistake (a frame going back in time) was cut short silently. Only node errors are recorded now;
+  anything else fails. All 28 stories still pass.
+- **Not fixed:**
+  - Closing while still connecting: TS never touches the transport, so the port stays open and
+    the next open fails. That's a TS bug; native closes. For main.
+  - A stale servo/strip/screen id after a board swap mid-setup: native would send it to the new
+    board; TS calls the dead device and nothing is sent. Rare; needs module ids tagged with their
+    board.
+  - Timers due in one gap fire with no settle between them, in native and in the harness
+    (`advanceTimersByTime`). The browser runs microtasks between them. Fixing it means
+    re-recording with `advanceTimersByTimeAsync`.
+  - Baud error wording for odd values (negative, 0.5): Chrome's WebIDL messages are unchecked.
+    Only reachable from a hand-edited file.
+  - The audit also noted that the companion Board's own outputs aren't compared in capability
+    stories, and that no story has two capability nodes on one board.
+- **For main (TS bugs, his call):** close during connect leaves the port open; `ensureSetup`'s
+  stale results still write module ids into the reset state; `close()` called twice starts two
+  drain loops.
+- **BLE groundwork:** Chrome's GATT name table (`latch-net/src/ble/gatt_names.txt`, from
+  `bluetooth_uuid.cc`) and a scripted Web Bluetooth for recording (`tests/helpers/fakeBluetooth.ts`,
+  wired into `fakeNet`). Every Web Bluetooth promise is logged with how it settled. The generic
+  `ble` node talks to Web Bluetooth directly (not `BleAdapter`), so it goes first.
+- **Next:** the `ble` node's stories, the `Net` `ble_*` contract and its replay, then the node;
+  then scanner, device, characteristic, Muse, Buzz. Pushed at `a3f637f3`.
+
+---
+
 ## 2026-12-12: CONDUYT natively (branch `rust-rework`)
 
 - **What runs:** all twelve CONDUYT nodes (`latch-net/src/conduyt/`): the Board (`board.rs`,
