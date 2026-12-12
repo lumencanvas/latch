@@ -238,7 +238,7 @@ impl Reader<'_> {
         };
         self.at += len;
         let end = bytes.iter().position(|&b| b == 0).unwrap_or(len);
-        Ok(String::from_utf8_lossy(&bytes[..end]).into_owned())
+        Ok(text_decode(&bytes[..end]))
     }
 
     fn skip(&mut self, n: usize) -> Result<(), String> {
@@ -287,6 +287,13 @@ pub fn parse_hello(payload: &[u8]) -> Result<Hello, String> {
         datastreams.push(Datastream { index, name, ty, unit, writable });
     }
     Ok(Hello { firmware, version, pins, modules, datastreams })
+}
+
+/// `new TextDecoder().decode(bytes)`: UTF-8, bad sequences replaced, a leading byte order mark
+/// dropped.
+pub fn text_decode(bytes: &[u8]) -> String {
+    let s = String::from_utf8_lossy(bytes);
+    s.strip_prefix('\u{FEFF}').unwrap_or(&s).to_owned()
 }
 
 #[cfg(test)]

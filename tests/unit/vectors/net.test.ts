@@ -114,6 +114,7 @@ describe.skipIf(!recorder)('network stories', () => {
       const boardId = `${nodeId}-board`
       if (conduyt) __setFlowsForTest({ activeFlowId: 'F', flows: [{ id: 'F', nodes: [{ id: nodeId }, { id: boardId }] }] })
       let boardChosen = false
+      let nodeThrew = false
       try {
         for (const [f, step] of stories[i].entries()) {
           const t = step.t ?? 1 + f * 0.1
@@ -136,7 +137,9 @@ describe.skipIf(!recorder)('network stories', () => {
             const run = conduyt ? settled(paired) : paired
             fake.framing = true
             try {
+              nodeThrew = true
               await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow: step.perfNow, nodeId, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
+              nodeThrew = false
             } finally {
               fake.framing = false
             }
@@ -144,8 +147,11 @@ describe.skipIf(!recorder)('network stories', () => {
             clock.mockRestore()
           }
         }
-      } catch {
-        // Recorded as an error frame; the native side must fail the same frame.
+      } catch (e) {
+        // The node threw: recorded as an error frame, which the native side must fail the same way.
+        // Anything else (a story that goes back in time, a bad script event) is the story's own
+        // mistake, and would otherwise cut it short without a word.
+        if (!nodeThrew) throw e
       } finally {
         resetNodeState()
         vi.useRealTimers()

@@ -934,6 +934,11 @@ fn encode_ds_value(index: usize, v: &Value) -> Result<Vec<u8>, JsErr> {
             p.extend_from_slice(b);
             p
         }
+        Value::Bytes(b) => {
+            let mut p = vec![i];
+            p.extend_from_slice(b);
+            p
+        }
         _ => return Err(JsErr::Plain("Unsupported datastream value type".into())),
     })
 }
@@ -966,7 +971,7 @@ impl Node for DatastreamNode {
                 let (b, nodes) = c.board_and_nodes(id).unwrap();
                 if !w.is_nullish() && ds.writable && changed_for(b, &o, "write", &w) {
                     let v = match &w {
-                        Value::Bool(_) | Value::Num(_) | Value::Str(_) => Ok(w.clone()),
+                        Value::Bool(_) | Value::Num(_) | Value::Str(_) | Value::Bytes(_) => Ok(w.clone()),
                         other => latch_value::json::stringify(other).map(Value::Str).ok_or(()),
                     };
                     let index = ds.index;

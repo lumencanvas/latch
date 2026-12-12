@@ -4,6 +4,8 @@ import { f32le, plugged, story } from '../../../../../tests/helpers/conduytStori
 
 const STREAMS = { datastreams: [{ name: 'temp', type: 7, unit: 'C' }, { name: 'led', type: 1, writable: true }, { name: 'label', type: 8, writable: true }] }
 
+const BYTES = { datastreams: [{ name: 'raw', type: 9, writable: true }, { name: 'note', type: 8 }] }
+
 export default defineVectors({
   net: [
     // No name; a name the firmware lacks (its streams listed); read 10 times a second; pushed
@@ -29,6 +31,18 @@ export default defineVectors({
       { controls: { name: 'label' }, net: [{ conduytPush: [0xd1, 2, 2, 0, 0x6f, 0x6b] }] },
       { controls: { name: 'label' } },
       { unwired: true, controls: { name: 'label' } },
+    ]),
+    // Bytes read, pushed and written (a Uint8Array as is, the same bytes again not resent); a
+    // string with a byte order mark (dropped).
+    story({ name: 'raw' }, [
+      { net: [...plugged([], BYTES), { conduytStream: 0, data: [9, 8, 7] }, { conduytStream: 1, data: [0xef, 0xbb, 0xbf, 0x68, 0x69] }] },
+      {},
+      { controls: { name: 'raw' } },
+      { controls: { name: 'raw' }, net: [{ conduytPush: [0xd1, 0, 0, 1, 2] }] },
+      { controls: { name: 'raw' }, inputs: { value: new Uint8Array([4, 5, 250]) } },
+      { controls: { name: 'raw' }, inputs: { value: new Uint8Array([4, 5, 250]) } },
+      { controls: { name: 'note' } },
+      { controls: { name: 'note' }, t: 1.75 },
     ]),
   ],
 })

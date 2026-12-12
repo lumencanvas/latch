@@ -200,7 +200,13 @@ pub fn decode_datastream(ty: u8, index: usize, payload: &[u8]) -> Value {
     let raw = if strip { &payload[1..] } else { payload };
     let need = size.unwrap_or(0);
     if raw.len() < need {
-        return bytes_value(raw);
+        return match ty {
+            // `raw[0]` past the end is undefined, not a throw: `undefined !== 0`, and undefined.
+            1 => Value::Bool(true),
+            3 => Value::Undefined,
+            // A DataView read past the end throws: the bytes are shown.
+            _ => bytes_value(raw),
+        };
     }
     match ty {
         1 => Value::Bool(raw[0] != 0),
@@ -210,14 +216,15 @@ pub fn decode_datastream(ty: u8, index: usize, payload: &[u8]) -> Value {
         5 => Value::Num(f64::from(u16::from_le_bytes([raw[0], raw[1]]))),
         6 => Value::Num(f64::from(i32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))),
         7 => Value::Num(f64::from(f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))),
-        8 => Value::Str(String::from_utf8_lossy(raw).into_owned()),
+        8 => Value::Str(wire::text_decode(raw)),
         _ => bytes_value(raw),
     }
 }
 
 /// `decodePushedDatastream`: firmware 1.0 sends 8- and 16-bit integers as int32.
 pub fn decode_pushed_datastream(ty: u8, index: usize, payload: &[u8]) -> Value {
-    let raw = &payload[1..];
+    // `payload.subarray(1)`: empty for an empty payload.
+    let raw = payload.get(1..).unwrap_or(&[]);
     if (2..=6).contains(&ty) && raw.len() == 4 {
         return Value::Num(f64::from(i32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]])));
     }
@@ -284,3 +291,27 @@ pub fn colors_value(colors: &[[f64; 3]]) -> Value {
 }
 
 pub const NODES: &[&[Ported]] = &[board_node::NODES, capability::NODES];
+
+#[cfg(test)]
+mod decode_tests {
+    use super::*;
+
+    /// `decodeDatastream` / `decodePushedDatastream` where the value is missing or odd.
+    #[test]
+    fn datastream_values_decode_as_the_browser_does() {
+        // An empty bool or uint8: `raw[0]` is undefined (`undefined !== 0` is true).
+        assert_eq!(decode_datastream(1, 0, &[]), Value::Bool(true));
+        assert_eq!(decode_datastream(3, 0, &[]), Value::Undefined);
+        // An empty int8 or int16: DataView throws, the bytes are shown.
+        assert_eq!(decode_datastream(2, 0, &[]), Value::bytes(vec![]));
+        assert_eq!(decode_datastream(4, 0, &[5]), Value::bytes(vec![5]));
+        // A pushed event of one byte: not `size + 1` long, so nothing is stripped. Nothing at all.
+        assert_eq!(decode_pushed_datastream(1, 0, &[0]), Value::Bool(false));
+        assert_eq!(decode_pushed_datastream(5, 0, &[]), Value::bytes(vec![]));
+        // TextDecoder drops a leading byte order mark, and only that one.
+        assert_eq!(decode_datastream(8, 9, &[0xef, 0xbb, 0xbf, b'h', b'i']), Value::from("hi"));
+        assert_eq!(decode_datastream(8, 9, &[b'h', 0xef, 0xbb, 0xbf]), Value::from("h\u{feff}"));
+        // Bytes are a copy of the value, past the index.
+        assert_eq!(decode_datastream(9, 2, &[2, 7, 8]), Value::bytes(vec![7, 8]));
+    }
+}
