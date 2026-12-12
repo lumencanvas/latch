@@ -1,0 +1,20 @@
+[package]
+name = "latch-nodes"
+description = "Every native LATCH node, gathered from the node crates, and the replay that keeps them the TypeScript's behaviour"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-core.workspace = true
+latch-nodes-pure = { path = "../latch-nodes-pure" }
+latch-net = { path = "../latch-net" }
+latch-code = { path = "../latch-code" }
+
+[dev-dependencies]
+libm.workspace = true
+latch-value.workspace = true
+latch-defs.workspace = true
+serde_json.workspace = true

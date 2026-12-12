@@ -1,0 +1,257 @@
+/**
+ * The vector grid (N0 of docs/agents/plans/RUST_REWORK_PLAN_2026-12.md, §4.1): runs each recorded
+ * node (native/ported.json, or LATCH_VECTORS_NODES) over generated cases, so every native port is
+ * checked against more than its hand-written tests. Only runs with LATCH_VECTORS=<dir>; the
+ * recorder (tests/helpers/vectorRecorder.ts) writes the frames.
+ *
+ * Cases, all deterministic:
+ * - defaults, 3 frames;
+ * - each input over the value set for its port type (others unset), 3 frames, present on the
+ *   first two;
+ * - each pair of inputs over smaller value sets for their types, crossed (one frame each): the
+ *   mixed cases (`'3abc'` beside `0.5`, NaN beside `'3'`) one input at a time never reaches;
+ * - each control over its default, min, max and off-type values, with typical inputs;
+ * - a 12-frame sequence with uneven (zero, negative, large) deltaTime, toggling triggers and
+ *   changing values, once with defaults and once per option of each select control.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import type { NodeSpec } from '@/engine/defineNode'
+import type { NodeDefinition } from '@/stores/nodes'
+import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
+import { installFakeNet } from '../../helpers/fakeNet'
+import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
+// Loaded up front: a lazily imported module draws random numbers and reads the clocks as it
+// evaluates, and the first case to load it would record those as the node's.
+import '@/engine/executors/clasp'
+
+// The connections panel, empty: a node looking up a connection finds none (with no store at all it
+// throws, and the console line it logs reads the clock).
+const net = vi.hoisted(() => ({ store: undefined as unknown }))
+vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
+
+const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
+
+const NUM: unknown[] = [0, 1, -1, 0.5, 2.5, 100, 1e21, 1e-7, -0, NaN, Infinity, -Infinity, '', '3abc', ' 4 ', 'x', '0x10', '1e3', '-0', true, false, null, undefined, [], [5], [1, 2], {}]
+const STR: unknown[] = ['', 'a', 'Hello, World', '3', '{"a":1}', '$&', '$1', 'ünï 😀', 42, -0, 0.1, 1e21, 1e-7, NaN, Infinity, true, null, undefined, [1, 2], [], [null, undefined, 'x'], [NaN, -0, [3]], { a: 1 }, { b: [1, { c: 'd' }], u: undefined }, { $k: 1, '2': 'two', '1': 'one' }]
+const BOOL: unknown[] = [true, false, 1, 0, -1, 2, 0.5, 'true', '1', '', 'false', null, undefined, NaN]
+const ANY: unknown[] = [0, 1, -0, NaN, 3.25, '', 'a', '3', true, false, null, undefined, [1, 2], [], { a: 1 }, { $k: [true] }]
+
+/** Smaller sets for crossing two inputs: the values most likely to mix badly. */
+const PAIR_NUM: unknown[] = [0, -0, 2.5, -1, NaN, Infinity, '3abc', ' 4 ', '', true, null, undefined, [5]]
+const PAIR_STR: unknown[] = ['', 'a', '3', '$&', 42, -0, NaN, null, undefined, [1, 2], { a: 1 }]
+const PAIR_BOOL: unknown[] = [true, false, 1, 0, 'true', '', null, undefined, NaN]
+const PAIR_ANY: unknown[] = [0, -0, NaN, '', 'a', '3', true, null, undefined, [1, 2], { a: 1 }]
+
+function pairSet(type: string): unknown[] {
+  if (type === 'number') return PAIR_NUM
+  if (type === 'string') return PAIR_STR
+  if (type === 'boolean' || type === 'trigger') return PAIR_BOOL
+  return PAIR_ANY
+}
+
+function inputSet(type: string): unknown[] {
+  if (type === 'number') return NUM
+  if (type === 'string') return STR
+  if (type === 'boolean' || type === 'trigger') return BOOL
+  return ANY
+}
+
+function typicalInput(type: string): unknown {
+  if (type === 'number') return 0.37
+  if (type === 'string') return 'abc'
+  if (type === 'boolean') return true
+  if (type === 'trigger') return 0
+  return 'A'
+}
+
+type Control = NonNullable<NodeDefinition['controls']>[number]
+
+function optionValues(c: Control): unknown[] {
+  const opts = (c.props as { options?: unknown[] } | undefined)?.options ?? []
+  return opts.map((o) => (o !== null && typeof o === 'object' && 'value' in o ? (o as { value: unknown }).value : o))
+}
+
+function controlSet(c: Control): unknown[] {
+  const props = (c.props ?? {}) as { min?: unknown; max?: unknown }
+  const out: unknown[] = [c.default]
+  switch (c.type) {
+    case 'number':
+    case 'slider':
+      out.push(props.min, props.max, 0, -1, 0.5, 1e21, -0, NaN, '', '2', '3abc', ' 4 ', null, true, 'x')
+      break
+    case 'select':
+      out.push(...optionValues(c), 'bogus', '', null, 0)
+      break
+    case 'text':
+    case 'textarea':
+    case 'code':
+      out.push('', 'x', '{a}', 'Hello {a}, {b}, {c}, {d}!', '{{a}}', '{e}{A}{ a}', '$&{a}$1', 5, null, true, [])
+      // Patterns, separators and JSON, for the regex, split and parse controls.
+      out.push('(b)', '[a-c]+', 'a|', '[', ',', '\\n', 'b', 'gi', 'y', 'x', '{"a":1}', '[1,2]', '42', 'a.b')
+      break
+    case 'data':
+      out.push('[]', '[{"operator":">","value":"0.5"},{"operator":"otherwise"}]', '[{"operator":"matches regex","value":"^a"}]', '[{"operator":"==","value":5}]', '[null]', 'null', '5', '"abc"', '{"length":2,"0":{"operator":"is true"}}', 'not json', [], {}, null)
+      break
+    case 'toggle':
+    case 'checkbox':
+    case 'boolean':
+      out.push(true, false, 1, 0, 'true', null)
+      break
+    default:
+      out.push(null)
+  }
+  return out.filter((v, i) => v !== undefined || i === 0)
+}
+
+const SEQ_DT = [1 / 60, 0.1, 0, 0.5, -0.016, 1 / 30, 0.25, 1 / 60, 2, 1 / 120, 0.05, 1 / 60]
+const SEQ_NUM: unknown[] = [0, 0.25, 1, -3, '2', NaN, 7.5, 7.5, undefined, 1e21, ' 4 ', -0.5]
+const SEQ_TRIG: unknown[] = [0, 1, 1, 0, 1, 0, 0, 1, true, false, 2, 0]
+const SEQ_ANY: unknown[] = [1, 'a', { a: 1 }, undefined, null, [1], 2, 2, 'b', -0, NaN, 'end']
+const SEQ_STR: unknown[] = ['a', '', 'b{a}', 3, null, undefined, 'c', 'c', [1], { x: 1 }, 'd', '$&']
+
+function seqValue(type: string, f: number): unknown {
+  if (type === 'number') return SEQ_NUM[f]
+  if (type === 'boolean' || type === 'trigger') return SEQ_TRIG[f]
+  if (type === 'string') return SEQ_STR[f]
+  return SEQ_ANY[f]
+}
+
+type Frame = Omit<RunNodeOptions, 'nodeId'>
+
+/** Each node's own scenarios (`node.vectors.ts` beside its `node.ts`), by node id. */
+const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
+  Object.entries(import.meta.glob<{ default: NodeVectors }>('/src/renderer/registry/**/node.vectors.ts', { eager: true })).map(
+    ([file, m]) => [file.split('/').at(-2) ?? '', m.default],
+  ),
+)
+
+function sequenceCases(id: string): Frame[][] {
+  return (VECTORS[id]?.sequences ?? []).map((frames) =>
+    frames.map(({ inputs, controls, dt, t, frame, perfNow }, f) => ({
+      inputs,
+      controls,
+      deltaTime: dt ?? 0.1,
+      totalTime: t ?? 1 + f * 0.1,
+      frameCount: frame ?? f,
+      perfNow,
+    })),
+  )
+}
+
+function extraCases(id: string): Frame[][] {
+  return (VECTORS[id]?.extra ?? []).map(({ inputs, controls }) => [
+    { inputs, controls, deltaTime: 1 / 60, totalTime: 1, frameCount: 1 },
+    { inputs, controls, deltaTime: 1 / 60, totalTime: 1.02, frameCount: 2 },
+  ])
+}
+
+function gridCases(def: NodeDefinition): Frame[][] {
+  const inputs = def.inputs ?? []
+  const controls = def.controls ?? []
+  const defaults: Record<string, unknown> = Object.fromEntries(controls.map((c) => [c.id, c.default]))
+  const typical: Record<string, unknown> = Object.fromEntries(inputs.map((p) => [p.id, typicalInput(p.type)]))
+  const three = (ins: Record<string, unknown>, ctl: Record<string, unknown>): Frame[] => {
+    const dts = [1 / 60, 0.05, 0.016]
+    let t = 0
+    return dts.map((dt, f) => {
+      t += dt
+      return { inputs: f < 2 ? ins : {}, controls: ctl, deltaTime: dt, totalTime: t, frameCount: f }
+    })
+  }
+  const sequence = (ctl: Record<string, unknown>): Frame[] => {
+    let t = 3.7
+    return SEQ_DT.map((dt, f) => {
+      t += dt
+      return {
+        inputs: Object.fromEntries(inputs.map((p) => [p.id, seqValue(p.type, f)])),
+        controls: ctl,
+        deltaTime: dt,
+        totalTime: t,
+        frameCount: 100 + f,
+      }
+    })
+  }
+
+  const cases: Frame[][] = [three({}, defaults)]
+  for (const p of inputs) for (const v of inputSet(p.type)) cases.push(three({ [p.id]: v }, defaults))
+  const one = (ins: Record<string, unknown>): Frame[] => [{ inputs: ins, controls: defaults, deltaTime: 1 / 60, totalTime: 1 / 60, frameCount: 0 }]
+  for (let i = 0; i < inputs.length; i++) {
+    for (let j = i + 1; j < inputs.length; j++) {
+      const [p, q] = [inputs[i], inputs[j]]
+      for (const v of pairSet(p.type)) for (const w of pairSet(q.type)) cases.push(one({ [p.id]: v, [q.id]: w }))
+    }
+  }
+  for (const c of controls) for (const v of controlSet(c)) cases.push(three(typical, { ...defaults, [c.id]: v }))
+  cases.push(sequence(defaults))
+  for (const c of controls) {
+    if (c.type === 'select') for (const v of optionValues(c)) cases.push(sequence({ ...defaults, [c.id]: v }))
+  }
+  return cases
+}
+
+const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/node.ts')
+
+// Always runs: a misspelled node, input or control id in a node.vectors.ts would run nothing (an
+// unknown input is never read, an unknown control is never looked at) and pass. Private keys
+// (`_expandError`, `_dynamicOutputs`) are the engine's and aren't declared.
+describe('vector grid tables', () => {
+  it('name real nodes, inputs and controls', async () => {
+    const byId = new Map(Object.keys(mods).map((file) => [file.split('/').at(-2) ?? '', file]))
+    const problems: string[] = []
+    // Wired on purpose though undeclared (a file can wire any port id): template's built-in
+    // {{time}} and {{frame}} win over inputs of those names.
+    const undeclared: Record<string, string[]> = { template: ['time', 'frame'] }
+    const tables: Array<[string, Step[]]> = Object.entries(VECTORS).map(([id, v]) => [id, [...(v.extra ?? []), ...(v.sequences ?? []).flat(), ...(v.net ?? []).flat()]])
+    for (const [id, frames] of tables) {
+      const file = byId.get(id)
+      if (!file) {
+        problems.push(`${id}: no such node`)
+        continue
+      }
+      const def = (await mods[file]()).default.definition
+      const inputs = new Set((def.inputs ?? []).map((p) => p.id))
+      const controls = new Set((def.controls ?? []).map((c) => c.id))
+      for (const f of frames) {
+        for (const k of Object.keys(f.inputs ?? {})) if (!inputs.has(k) && !k.startsWith('_') && !undeclared[id]?.includes(k)) problems.push(`${id}: no input ${k}`)
+        for (const k of Object.keys(f.controls ?? {})) if (!controls.has(k) && !k.startsWith('_')) problems.push(`${id}: no control ${k}`)
+      }
+    }
+    expect([...new Set(problems)]).toEqual([])
+    // It imports every ported node's module: slow under a full run's load.
+  }, 60_000)
+})
+
+/**
+ * Nodes left to their stories: CLASP Connection dials on its own and waits for the relay within
+ * the frame, so every grid case would sit out its ten-second connect on a socket that never opens.
+ */
+const NO_GRID = new Set(['clasp-connection'])
+
+describe.skipIf(!recorder)('vector grid', () => {
+  // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
+  // grid stays off the real network, and the replay sees the same dials.
+  const fake = installFakeNet()
+  net.store = fake.store
+  vi.stubGlobal('WebSocket', fake.WebSocket)
+  const ids = Object.keys(mods)
+    .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
+    .filter(({ id }) => recorder?.wants(id) && !NO_GRID.has(id))
+
+  it.each(ids)('$id', async ({ file, id }) => {
+    const spec = (await mods[file]()).default
+    if (spec.definition.id !== id) throw new Error(`${file} defines ${spec.definition.id}, not ${id}`)
+    const cases = [...gridCases(spec.definition), ...extraCases(id), ...sequenceCases(id)]
+    for (let i = 0; i < cases.length; i++) {
+      resetNodeState()
+      fake.reset()
+      try {
+        for (const frame of cases[i]) await runNode(spec, { ...frame, nodeId: `grid-${i}` })
+      } catch {
+        // Recorded as an error frame; the native side must fail the same frame.
+      }
+    }
+    resetNodeState()
+    fake.reset()
+    // A node whose file imports its editor component (Function's) takes a while to load.
+  }, 60_000)
+})

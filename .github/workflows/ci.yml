@@ -63,6 +63,61 @@ jobs:
 
       - name: Run tests
         run: npm run test:unit
+        env:
+          # Also records replay vectors for the native port (tests/helpers/vectorRecorder.ts).
+          LATCH_VECTORS: ${{ github.workspace }}/native/vectors
+
+      - name: Upload vectors
+        uses: actions/upload-artifact@v7
+        with:
+          name: vectors
+          path: native/vectors
+          retention-days: 7
+          if-no-files-found: error
+
+  # The Rust executors replay what the TypeScript ones did in the tests above, frame by frame
+  # (docs/agents/plans/RUST_REWORK_PLAN_2026-12.md §4). A behaviour change on one side fails here.
+  native:
+    name: Native Replay (Rust)
+    runs-on: ubuntu-latest
+    needs: [test]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download vectors
+        uses: actions/download-artifact@v8
+        with:
+          name: vectors
+          path: native/vectors
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}
+
+      # MIDI's live host (midir) builds against ALSA on Linux.
+      - name: ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+
+      # rustup reads native/rust-toolchain.toml and installs the pinned toolchain.
+      - name: Format
+        working-directory: native
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: native
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Replay vectors
+        working-directory: native
+        run: cargo test --locked -- --nocapture
 
   build-web:
     name: Build Web

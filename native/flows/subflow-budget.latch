@@ -1,0 +1,211 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "activeFlowId": "main",
+  "exportedFlows": [
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "main",
+        "name": "Budget",
+        "kind": "main",
+        "nodes": [
+          {
+            "id": "c",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "big",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-many",
+              "count": 64,
+              "_dynamicOutputs": [
+                {
+                  "id": "sums"
+                }
+              ]
+            }
+          },
+          {
+            "id": "after",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-copy"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "big:sums",
+            "to": "after:v"
+          }
+        ]
+      },
+      "layout": {
+        "nodes": {}
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "sf-many",
+        "name": "Many",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-copy",
+              "count": 64,
+              "spread": true,
+              "_dynamicOutputs": [
+                {
+                  "id": "sum"
+                }
+              ]
+            }
+          },
+          {
+            "id": "out",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "sums"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "rep:sum",
+            "to": "out:value"
+          }
+        ],
+        "ports": {
+          "inputs": [],
+          "outputs": [
+            {
+              "id": "sums",
+              "nodeId": "out",
+              "name": "sums",
+              "type": "array"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "nodes": {}
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "sf-copy",
+        "name": "Copy",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "ci",
+            "type": "copy-index",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "in_v",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portName": "v",
+              "portType": "any",
+              "defaultValue": ""
+            }
+          },
+          {
+            "id": "add",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "out",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "sum"
+            }
+          },
+          {
+            "id": "out_f",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "frac"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "ci:index",
+            "to": "add:a"
+          },
+          {
+            "id": "e1",
+            "from": "in_v:value",
+            "to": "add:b"
+          },
+          {
+            "id": "e2",
+            "from": "add:result",
+            "to": "out:value"
+          },
+          {
+            "id": "e3",
+            "from": "ci:fraction",
+            "to": "out_f:value"
+          }
+        ],
+        "ports": {
+          "inputs": [
+            {
+              "id": "v",
+              "nodeId": "in_v",
+              "name": "v",
+              "type": "any"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "sum",
+              "nodeId": "out",
+              "name": "sum",
+              "type": "any"
+            },
+            {
+              "id": "frac",
+              "nodeId": "out_f",
+              "name": "frac",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "nodes": {}
+      }
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+/**
+ * The files the vector recorders write and native/ replays: the TypeScript half of that contract,
+ * types only. tests/helpers/vectorRecorder.ts writes node files; tests/unit/vectors/flows.test.ts
+ * writes flow files. Their readers are native/crates/latch-nodes-pure/tests/vectors.rs and
+ * flows.rs. Values in them are tagged JSON (`encodeValue`).
+ */
+
+/** `<LATCH_VECTORS>/<node type>/<test file>.json`: every case one test file ran on one type. */
+export interface NodeVectorFile {
+  format: number
+  node: string
+  source: string
+  cases: VectorCase[]
+}
+
+/** The frames one node id got between two `resetNodeState()` calls (see vectorRecorder.ts). */
+export interface VectorCase {
+  test: string
+  nodeId: string
+  /** Another node type used the id first in that span: the replay skips the case. */
+  dirty: boolean
+  /** A value couldn't be written as JSON: the replay skips the case. */
+  opaque: boolean
+  frames: VectorFrame[]
+}
+
+export interface VectorFrame {
+  inputs: Record<string, unknown>
+  controls: Record<string, unknown>
+  dt: unknown
+  t: unknown
+  frame: unknown
+  /** The outputs, or the error the executor threw (its message). */
+  out?: Record<string, unknown>
+  error?: string
+  /** What `Math.random()`, `Date.now()` and `performance.now()` returned, in order. */
+  random?: number[]
+  dateNow?: number[]
+  perfNow?: number[]
+  /** `errorEvents.ts`, while it holds anything. */
+  errors?: ErrorSnapshot
+  /** Network traffic (tests/helpers/fakeNet.ts), when there was any. */
+  net?: NetRecord
+}
+
+/**
+ * Something that happened to the network before a frame, in a story (`node.vectors.ts`, `net`):
+ * - `conn`: connection `conn` exists, with these fields changed (a new one is an MQTT connection,
+ *   disconnected, that can take a dial);
+ * - `drop`: the connection is gone;
+ * - `arrive`: a message arrived on the connection, for every listener it has;
+ * - `settle`: the case's `settle`-th publish (from 0) settled, refused with `error` if given.
+ */
+export type NetEvent =
+  | { conn: string; protocol?: string; status?: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; canConnect?: boolean; config?: Record<string, unknown> }
+  | { drop: string }
+  | { arrive: string; topic?: string; data: unknown }
+  | { settle: number; error?: string }
+  /** Fetch n answers: a status, a content type (none when unset) and a body. */
+  | { respond: number; status: number; contentType?: string; body: string }
+  /** Fetch n rejects, with this message. */
+  | { fail: number; error: string }
+  /** Fetch n was aborted: its node's timeout fired. Logged by the fake, never scripted. */
+  | { abort: number }
+  /** A request through an HTTP connection's handle answers with data, or refuses. */
+  | { answer: number; data: unknown }
+  | { refuse: number; error: string }
+  /** A node's own WebSocket n (`new WebSocket(url)`): opens, gets a binary message, errs, closes. */
+  | { sockOpen: number }
+  | { sockMessage: number; bytes: number[] }
+  | { sockError: number }
+  | { sockClose: number }
+  /**
+   * When socket n is made (during a frame, or by a node's timer between frames), these happen
+   * at once: a handshake a frame waits on (CLASP's `connect()`), a reconnect's answer.
+   */
+  | { when: number; then: NetEvent[] }
+  /**
+   * `Date.now()` read while the network acted between frames (a CLASP client taking a WELCOME):
+   * logged by the fake where it happened, never scripted.
+   */
+  | { dateNow: number }
+  /** `performance.now()` read between frames (MIDI access refused): logged, never scripted. */
+  | { perfNow: number }
+  /**
+   * Web MIDI. A port plugged in (or again) and unplugged, a message arriving at an input; the
+   * story sets whether access requests are refused (an error name) or granted (null).
+   */
+  | { midiPlug: string; name: string; kind: 'input' | 'output' }
+  | { midiUnplug: string }
+  | { midiIn: string; bytes: number[]; timeStamp?: number }
+  | { midiRefuse: string | null }
+  /** The page's MIDI request settled (at the start of the frame after it): logged, never scripted. */
+  | { midiReady: true }
+  /** Web MIDI exists on this page: the stories' fake (logged at a story's start, never scripted). */
+  | { midiOn: true }
+  | { midiRefused: string; message: string }
+  /**
+   * Web Serial. Whether the user picks a port at the next chooser (else it's cancelled), whether
+   * the next opens and writes fail (with this message); bytes arriving on the open port, and its
+   * stream ending (done when `serialEnd` is null, else a read failing with an error of that name).
+   */
+  /** Web Serial exists on this page: the stories' fake (logged at a story's start, never scripted). */
+  | { serialOn: true }
+  | { serialPick: boolean }
+  | { serialOpenFail: string | null }
+  | { serialWriteFail: string | null }
+  | { serialData: number[] }
+  | { serialEnd: string | null; message?: string }
+
+/**
+ * Something a node did with a connection during a frame. Listeners and publishes are numbered from
+ * 0 in each case, in the order they were made.
+ */
+export type NetCall =
+  | ['dial', string]
+  | ['subscribe', string, unknown, unknown]
+  | ['unsubscribe', string, unknown]
+  | ['listen', string, number]
+  | ['unlisten', string, number]
+  | ['publish', string, unknown, unknown, unknown, number]
+  /** A WebSocket handle's `send(data)`. */
+  | ['send', string, unknown]
+  /**
+   * `new WebSocket(url)` by a node itself (OSC, CLASP); such sockets number apart. The
+   * subprotocols, when the node asks for any (CLASP: `"clasp"`), come fourth.
+   */
+  | ['socket', string, number]
+  | ['socket', string, number, unknown]
+  /** A binary frame sent on socket n, as bytes. */
+  | ['socketSend', number, number[]]
+  /** Socket n closed by its node (handlers removed first). */
+  | ['socketClose', number]
+  /** `fetch(url, init)`: url, method, headers and body as fetch got them; fetches number apart. */
+  | ['fetch', unknown, unknown, unknown, unknown, number]
+  /** An HTTP handle's `request(method, path, headers, body)`; handle requests number apart. */
+  | ['request', string, unknown, unknown, unknown, unknown, number]
+  /** An HTTP handle's `executeTemplate(templateId, params, opts)`. */
+  | ['template', string, unknown, unknown, unknown, number]
+  /** `navigator.requestMIDIAccess()`: once per page, unless refused. */
+  | ['midiAccess']
+  /** `output.send(bytes, at)` on the port with this id (sent only when it's plugged in). */
+  | ['midiSend', string, number[]]
+  | ['midiSend', string, number[], number]
+  /** `navigator.serial.requestPort()`: the chooser. */
+  | ['serialRequest']
+  /** `port.open({ baudRate })`, as given. */
+  | ['serialOpen', unknown]
+  /** A writer's `write(bytes)`. */
+  | ['serialWrite', number[]]
+  /** The port's reader cancelled (the node let go of the port). */
+  | ['serialClose']
+
+/** A frame's traffic, values tagged: what happened before it, and what the node did. */
+export interface NetRecord {
+  before?: NetEvent[]
+  calls?: NetCall[]
+}
+
+/** What `errorEvents.ts` holds: the run start, the recent events and the current errors. */
+export interface ErrorSnapshot {
+  runStart: number
+  recent: Array<{ seq: number; nodeId: string; node: string; type: string; message: string | null }>
+  current: Array<[string, { message: string; node: string; type: string }]>
+}
+
+/** `<LATCH_VECTORS>/_flows/<name>.json`: one flow run frame by frame through the engine. */
+export interface FlowVectorFile {
+  format: number
+  name: string
+  source: string
+  /** The flow file as loaded, its `testScript` included. */
+  doc: unknown
+  frames: FlowFrame[]
+}
+
+export interface FlowFrame {
+  /** The clock reading the frame ran at, in ms. */
+  now: number
+  /** Each recorded node's outputs (tagged), or null for none yet. */
+  outputs: Record<string, Record<string, unknown> | null>
+  /** Each recorded node's error badge, where it has one. */
+  errors?: Record<string, string>
+  /** Every `Math.random()` of the frame, in the order nodes drew them. */
+  random?: number[]
+  /** The script steps applied before the frame. */
+  script?: RecordedStep[]
+}
+
+/**
+ * A `testScript` step in a flow file: before frame `frame`, set an override, clear one or a node's,
+ * clear them all, Stop and Play, or edit the running flow (its nodes and edges replaced, as the
+ * editor's updateGraph does).
+ */
+export type ScriptStep =
+  | { frame: number; set: [string, string, unknown] }
+  | { frame: number; clear: [string] | [string, string] }
+  | { frame: number; clearAll: true }
+  | { frame: number; restart: true }
+  | { frame: number; graph: { nodes: unknown[]; edges: unknown[] } }
+
+/**
+ * A step as the record keeps it: the script's shape without its frame, a set value tagged, an
+ * edit's graph as the load normalized it (the whole document).
+ */
+export type RecordedStep =
+  | { set: [string, string, unknown] }
+  | { clear: [string] | [string, string] }
+  | { clearAll: true }
+  | { restart: true }
+  | { graph: unknown }
+
+/** How a scripted `fetch` answers in an adapter case. */
+export type AdapterReply =
+  | { status: number; contentType?: string; body: string }
+  | { fail: string }
+  | { timeout: true }
+
+/** One call into a connection adapter, as `<Adapter>.vectors.ts` gives it. */
+export interface AdapterCase {
+  /** The connection's saved config. */
+  config: Record<string, unknown>
+  /** Whether it is connected when called (default true). */
+  connected?: boolean
+  /** `request(options)`, or `executeTemplate(templateId, params, overrides)`. */
+  call: { request: Record<string, unknown> } | { template: [unknown, unknown?, unknown?] }
+  /** How fetch answers, if the call gets that far (default: 200, empty text). */
+  reply?: AdapterReply
+}
+
+/**
+ * `<LATCH_VECTORS>/_adapters/<protocol>.json`: each case with what the adapter did, values tagged.
+ * `fetch` is null when the adapter threw before fetching; `timeout` is what it gave
+ * `AbortSignal.timeout`.
+ */
+export interface AdapterVectorFile {
+  format: number
+  protocol: string
+  cases: Array<{
+    config: unknown
+    connected: boolean
+    call: ['request', unknown] | ['template', unknown, unknown, unknown]
+    reply?: AdapterReply
+    fetch: { url: unknown; method: unknown; headers: unknown; body: unknown; timeout: unknown } | null
+    result: { ok: unknown } | { err: string }
+  }>
+}

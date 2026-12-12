@@ -1,0 +1,38 @@
+//! Native executors for LATCH's network nodes. Each module mirrors one TypeScript executor file
+//! line for line, as `latch-nodes-pure`'s do; what the network does reaches them through the
+//! host's [`latch_core::net::Net`], so a replay can play recorded traffic and a live host real
+//! connections.
+//!
+//! Adding a node: as in `latch-nodes-pure` (its crate docs), with the file declared below.
+
+use latch_core::registry::{Ported, Registry};
+
+pub mod clasp;
+pub mod http;
+pub mod http_conn;
+pub mod midi;
+pub mod mqtt;
+pub mod osc;
+pub mod serial;
+pub mod websocket;
+
+/// Real connections for a host (the `live` feature).
+#[cfg(feature = "live")]
+pub mod live;
+#[cfg(feature = "live")]
+mod live_midi;
+#[cfg(feature = "live")]
+mod live_serial;
+
+/// This crate's nodes, file by file (MIDI's, a directory of them, apart).
+pub const NODES: &[&[Ported]] = &[clasp::NODES, http::NODES, mqtt::NODES, osc::NODES, serial::NODES, websocket::NODES];
+
+/// Every ported node of this crate.
+pub fn ported() -> impl Iterator<Item = &'static Ported> {
+    NODES.iter().chain(midi::NODES).flat_map(|f| f.iter())
+}
+
+/// Add every node of this crate to a host's registry.
+pub fn register(r: &mut Registry) {
+    r.add_ported(ported());
+}

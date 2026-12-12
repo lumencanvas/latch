@@ -1,0 +1,506 @@
+//! The connections a host gives nodes: src/renderer/engine/connection.ts, and the handles of
+//! services/connections/ConnectionHandle.ts.
+//!
+//! In the TypeScript a node asks `ctx.connection()` for a handle onto an adapter the connections
+//! store holds, and the adapter pushes: it calls the node's listener when a message arrives, and
+//! settles a publish's promise later. Here the host is a [`Net`] and the node pulls: each frame
+//! it takes what its listener kept and asks which of its publishes settled, before it does
+//! anything else, so it sees what the TypeScript listener had received by then. A recorded host
+//! (the replay) delivers what arrived between two frames before the second; a live one, whatever
+//! arrived since the node last took.
+//!
+//! The capability gate of `resolveConnectionHandle` is left out: it gates community nodes, and
+//! only built-in nodes run natively.
+
+use std::collections::HashMap;
+
+use latch_value::Value;
+
+use crate::shared::Shared;
+
+/// `ConnectionStatus`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Disconnected,
+    Connecting,
+    Connected,
+    Reconnecting,
+    Error,
+}
+
+/// The host's connections: the connections store, and what nodes hold onto through it.
+///
+/// Listeners and publishes are numbered by the host, across all its connections. A TypeScript
+/// listener or publish is a closure over the handle it was made with, so it outlives its
+/// connection: [`Net::listener_connection`] is that handle, even after the host dropped or
+/// replaced the connection.
+pub trait Net: Send {
+    /// Connection `id` (`store.getAdapter(id)`), if the host has one by that id now.
+    fn connection(&mut self, id: &str) -> Option<&mut dyn Connection>;
+    /// The connection `listener` was made on, as it was.
+    fn listener_connection(&mut self, listener: Listener) -> Option<&mut dyn Connection>;
+    /// What `listener` kept since it was last asked, in order of arrival. A connection the host
+    /// dropped or replaced brings its listeners nothing more.
+    fn take(&mut self, listener: Listener) -> Vec<Message>;
+    /// The function `onMessage` returned: the listener keeps nothing more.
+    fn unlisten(&mut self, listener: Listener);
+    /// Whether publish `ticket` has settled. It says so once; then the host may forget the
+    /// ticket.
+    fn settled(&mut self, ticket: Ticket) -> Option<Settled>;
+
+    /// `fetch(url, init)`, sent in the background; [`Net::fetched`] says later how it ended.
+    /// Fetches are numbered apart from publishes.
+    fn fetch(&mut self, request: Request) -> Ticket;
+    /// How fetch `ticket` ended, once (then the host may forget it).
+    fn fetched(&mut self, ticket: Ticket) -> Option<Fetched>;
+    /// Abort fetch `ticket` (Stop, the node deleted): it ends unreported.
+    fn cancel(&mut self, ticket: Ticket);
+    /// How a request through an [`Http`] handle ended, once: the response's data, or the error's
+    /// message. Numbered apart from fetches and publishes.
+    fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>>;
+
+    /// `new WebSocket(url, protocol)` (binary as bytes), a socket the node owns rather than a
+    /// connection's: the node checked the URL. `protocol`: the subprotocol it asks for, if any
+    /// (CLASP's `"clasp"`). Numbered apart from everything else.
+    fn socket_open(&mut self, url: &str, protocol: Option<&str>) -> Ticket;
+    /// What happened on `socket` since the node last asked, in order.
+    fn socket_events(&mut self, socket: Ticket) -> Vec<SocketEvent>;
+    /// [`Net::socket_events`], but waiting up to `timeout_ms` for something to happen: for a frame
+    /// that awaits a handshake (CLASP's `connect()`). Nothing back means nothing came in time. A
+    /// recording has no time to wait: it gives what it has.
+    fn socket_wait(&mut self, socket: Ticket, timeout_ms: f64) -> Vec<SocketEvent> {
+        let _ = timeout_ms;
+        self.socket_events(socket)
+    }
+    /// A `Date.now()` the browser read while the network acted between frames (a CLASP client
+    /// taking a WELCOME), which the node does at the start of its frame instead: the recording's
+    /// readings, in order. A live host has none (the node reads its clock).
+    fn clock_between_frames(&mut self) -> Option<f64> {
+        None
+    }
+    /// `ws.send(bytes)` (a binary frame).
+    fn socket_send(&mut self, socket: Ticket, bytes: &[u8]);
+    /// `ws.close()` with its handlers removed first: nothing more is reported.
+    fn socket_close(&mut self, socket: Ticket);
+
+    /// The engine is about to run the frame at `now_ms`, its `performance.now()` reading: what a
+    /// MIDI send's `at` is measured against.
+    fn frame(&mut self, _now_ms: f64) {}
+
+    // ── Web MIDI (services/midi/midi.ts): the page's access and its ports ───────────────────
+    // Each listener and sender a node holds subscribes to what happens to the ports, from the
+    // ports as they are when it subscribes; it plays the events at the start of its node's frame,
+    // as the browser's handlers ran between frames. A host without MIDI has none of it.
+
+    /// Whether the page has Web MIDI at all (`midiSupported()`).
+    fn midi_supported(&self) -> bool {
+        false
+    }
+    /// `navigator.requestMIDIAccess()`: the answer comes later, as [`MidiEvent::Ready`] or
+    /// [`MidiEvent::Refused`] to every subscriber.
+    fn midi_request(&mut self) {}
+    /// A new subscriber: its number, and the ports now (inputs then outputs, each in the order
+    /// first plugged in).
+    fn midi_subscribe(&mut self) -> (Ticket, Vec<MidiPort>) {
+        (0, Vec::new())
+    }
+    /// What happened since `sub` last asked, in order.
+    fn midi_events(&mut self, _sub: Ticket) -> Vec<MidiEvent> {
+        Vec::new()
+    }
+    fn midi_unsubscribe(&mut self, _sub: Ticket) {}
+    /// `output.send(bytes, at)` on the plugged-in output `id`; `at` on the `performance.now()`
+    /// clock.
+    fn midi_send(&mut self, _id: &str, _bytes: &[u8], _at: Option<f64>) {}
+    /// `output.clear()`, where the port has it (false where it hasn't: Chrome, the stories' fake).
+    fn midi_clear(&mut self, _id: &str) -> bool {
+        false
+    }
+    /// A `performance.now()` the browser read between frames (MIDI access refused, noting when):
+    /// the recording's readings, in order. A live host has none (the node reads its clock).
+    fn perf_between_frames(&mut self) -> Option<f64> {
+        None
+    }
+
+    // ── Web Serial (registry/connectivity/serial) ───────────────────────────────────────────────
+
+    /// Whether the page has Web Serial (`'serial' in navigator`).
+    fn serial_supported(&self) -> bool {
+        false
+    }
+    /// `requestPort()` then `port.open({ baudRate })`, `baud` as the node holds it: the port, or
+    /// the message of the error either threw (the chooser cancelled: "No port selected by the
+    /// user.").
+    fn serial_open(&mut self, _baud: &Value) -> Result<Ticket, String> {
+        Err("Web Serial API not supported".into())
+    }
+    /// What the port's read loop got since the last call, in order.
+    fn serial_read(&mut self, _port: Ticket) -> Vec<SerialEvent> {
+        Vec::new()
+    }
+    /// A writer's `write(bytes)`: the message of its error, if it threw.
+    fn serial_write(&mut self, _port: Ticket, _bytes: &[u8]) -> Result<(), String> {
+        Err("not open".into())
+    }
+    /// Let go of the port (its reader cancelled, then closed).
+    fn serial_close(&mut self, _port: Ticket) {}
+}
+
+/// What a serial port's read loop got.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SerialEvent {
+    Data(Vec<u8>),
+    /// The stream ended: done (`None`), or a read threw an error (its name and message).
+    End(Option<(String, String)>),
+}
+
+/// A MIDI port as the page sees it. `serial` tells two pluggings of one id apart: a port
+/// unplugged and plugged in again is a new `MIDIPort` (as the stories' fake makes it).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MidiPort {
+    pub id: String,
+    pub name: String,
+    pub input: bool,
+    pub connected: bool,
+    pub serial: u64,
+}
+
+/// What happens to the page's MIDI.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MidiEvent {
+    /// A port plugged in (`statechange`): new, or a new `MIDIPort` for an id seen before, which
+    /// keeps that id's place in the list.
+    Plug(MidiPort),
+    /// The port with this id unplugged (`statechange`).
+    Unplug(String),
+    /// A message at the input with this id, and its `timeStamp`.
+    Message { id: String, bytes: Vec<u8>, time_stamp: f64 },
+    /// The page's access request was granted.
+    Ready,
+    /// It was refused: the error's name and message.
+    Refused { name: String, message: String },
+}
+
+/// What happens on a node's own socket: its handlers' events.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SocketEvent {
+    Open,
+    /// A binary message's bytes.
+    Message(Vec<u8>),
+    Error,
+    Close,
+}
+
+/// A host with no connections: every lookup finds none, as in a flow without any.
+#[derive(Debug, Default)]
+pub struct NoNet;
+
+impl Net for NoNet {
+    fn connection(&mut self, _id: &str) -> Option<&mut dyn Connection> {
+        None
+    }
+    fn listener_connection(&mut self, _listener: Listener) -> Option<&mut dyn Connection> {
+        None
+    }
+    fn take(&mut self, _listener: Listener) -> Vec<Message> {
+        Vec::new()
+    }
+    fn unlisten(&mut self, _listener: Listener) {}
+    fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
+        None
+    }
+    fn fetch(&mut self, _request: Request) -> Ticket {
+        0
+    }
+    fn fetched(&mut self, _ticket: Ticket) -> Option<Fetched> {
+        None
+    }
+    fn cancel(&mut self, _ticket: Ticket) {}
+    fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+        None
+    }
+    fn socket_open(&mut self, _url: &str, _protocol: Option<&str>) -> Ticket {
+        0
+    }
+    fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
+        Vec::new()
+    }
+    fn socket_send(&mut self, _socket: Ticket, _bytes: &[u8]) {}
+    fn socket_close(&mut self, _socket: Ticket) {}
+}
+
+/// One connection: an adapter, as its handle shows it.
+pub trait Connection {
+    /// `adapter.protocol`: `"mqtt"`, `"websocket"`, `"http"`…
+    fn protocol(&self) -> &str;
+    fn status(&self) -> Status;
+    /// `adapter.canConnect?.() ?? true`: false while it is dialling or reconnecting on its own.
+    fn can_connect(&self) -> bool;
+    /// `store.connect(id)`, which carries on in the background.
+    fn dial(&mut self);
+    /// The config the store lists for it (`ConnectionConfig`: `url`, `name`…), for nodes that make
+    /// their own client from it (CLASP). `Undefined` when the host keeps none.
+    fn config(&self) -> Value {
+        Value::Undefined
+    }
+    /// Its MQTT handle, if it is an MQTT connection.
+    fn mqtt(&mut self) -> Option<&mut dyn Mqtt> {
+        None
+    }
+    /// Its HTTP handle, if it is an HTTP connection.
+    fn http(&mut self) -> Option<&mut dyn Http> {
+        None
+    }
+    /// Its WebSocket handle, if it is a WebSocket connection.
+    fn socket(&mut self) -> Option<&mut dyn Socket> {
+        None
+    }
+}
+
+/// A listener a node registered (`onMessage`), numbered by the host.
+pub type Listener = u64;
+/// A publish, numbered by the host.
+pub type Ticket = u64;
+
+/// A message as an adapter hands it to a listener: `{ topic?, data }`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Message {
+    pub topic: Option<String>,
+    pub data: Value,
+}
+
+/// How a publish settled: when, among everything the host settled (`seq`), and whether it was sent
+/// or refused with the error's message.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Settled {
+    pub seq: u64,
+    pub result: Result<(), String>,
+}
+
+/// `MqttHandle`. Topics and QoS travel as the node read them, for the host to read: the
+/// TypeScript passes them on unchecked.
+pub trait Mqtt {
+    fn subscribe(&mut self, topic: &Value, qos: &Value);
+    fn unsubscribe(&mut self, topic: &Value);
+    /// `onMessage(cb)`: from now on, each message that arrives is kept for the listener.
+    fn listen(&mut self) -> Listener;
+    /// `publish(topic, data, { qos })`; [`Net::settled`] says later how it went.
+    fn publish(&mut self, topic: &Value, data: &Value, qos: &Value) -> Ticket;
+}
+
+/// `WebSocketHandle`: one duplex channel, no topics. Messages come with no topic.
+pub trait Socket {
+    /// `onMessage(cb)`: from now on, each message that arrives is kept for the listener.
+    fn listen(&mut self) -> Listener;
+    /// `send(data)`: a string as it is, anything else as JSON. The node never learns how it went.
+    fn send(&mut self, data: &Value);
+}
+
+/// A request a node hands the host to send: `fetch(url, init)` as the node built it. The node
+/// keeps the decisions (headers, body, reading the reply); the host only carries it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Request {
+    pub url: String,
+    /// `init.method`, as the node read it.
+    pub method: Value,
+    /// `init.headers`: an object, its values as given (fetch makes them strings).
+    pub headers: Value,
+    /// `init.body`, when it has one.
+    pub body: Option<String>,
+    /// The node's timeout in ms, as it read it (`setTimeout` coerces it).
+    pub timeout: Value,
+}
+
+/// How a fetch ended.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fetched {
+    /// A response: its status, its `content-type` header (`""` when none) and its body as text.
+    Response { status: f64, content_type: String, text: String },
+    /// `fetch` rejected, with this message.
+    Failed(String),
+    /// The node's timeout came first.
+    TimedOut,
+}
+
+/// `HttpHandle`: requests through a connection, which holds the base URL and credentials.
+/// Arguments travel as the node read them.
+pub trait Http {
+    /// `request({ method, path, headers, body })`; [`Net::answered`] says later how it went.
+    fn request(&mut self, method: &Value, path: &Value, headers: &Value, body: &Value) -> Ticket;
+    /// `executeTemplate(templateId, params, opts)`.
+    fn execute_template(&mut self, template: &Value, params: &Value, opts: &Value) -> Ticket;
+}
+
+/// A dial at most this often per connection (`RECONNECT_THROTTLE_MS`).
+pub const RECONNECT_THROTTLE_MS: f64 = 2000.0;
+
+/// When each connection was last dialled (`lastConnectAttempt`): shared by every node, and never
+/// cleared, as the TypeScript module's map isn't.
+#[derive(Debug, Default)]
+pub struct DialThrottle {
+    last: HashMap<String, f64>,
+}
+
+impl Shared for DialThrottle {}
+
+impl DialThrottle {
+    /// `resolveConnectionHandle`'s auto-connect: a connection that isn't connected and can take a
+    /// dial is dialled, at most every [`RECONNECT_THROTTLE_MS`]; a connected one forgets its last
+    /// attempt. `now` reads `Date.now()` only when it is needed, as the TypeScript does.
+    pub fn visit(&mut self, id: &str, conn: &mut dyn Connection, now: impl FnOnce() -> f64) {
+        if conn.status() != Status::Connected && conn.can_connect() {
+            let now = now();
+            if now - self.last.get(id).copied().unwrap_or(0.0) >= RECONNECT_THROTTLE_MS {
+                self.last.insert(id.to_owned(), now);
+                conn.dial();
+            }
+        } else {
+            self.last.remove(id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fake {
+        status: Status,
+        can: bool,
+        dials: u32,
+    }
+
+    impl Connection for Fake {
+        fn protocol(&self) -> &str {
+            "mqtt"
+        }
+        fn status(&self) -> Status {
+            self.status
+        }
+        fn can_connect(&self) -> bool {
+            self.can
+        }
+        fn dial(&mut self) {
+            self.dials += 1;
+        }
+    }
+
+    #[test]
+    fn dials_at_most_every_two_seconds_and_forgets_once_connected() {
+        let mut t = DialThrottle::default();
+        let mut c = Fake { status: Status::Disconnected, can: true, dials: 0 };
+        for now in [5_000.0, 6_999.0, 7_000.0] {
+            t.visit("b", &mut c, || now);
+        }
+        assert_eq!(c.dials, 2);
+        c.status = Status::Connected;
+        t.visit("b", &mut c, || panic!("a connected connection reads no clock"));
+        c.status = Status::Error;
+        t.visit("b", &mut c, || 7_001.0); // forgotten: dials at once
+        assert_eq!(c.dials, 3);
+    }
+
+    #[test]
+    fn a_first_dial_waits_until_two_seconds_after_the_epoch() {
+        // `lastConnectAttempt.get(id) ?? 0`: a clock reading under 2000 ms never dials.
+        let mut t = DialThrottle::default();
+        let mut c = Fake { status: Status::Disconnected, can: true, dials: 0 };
+        t.visit("b", &mut c, || 1_999.0);
+        assert_eq!(c.dials, 0);
+    }
+
+    struct Host(Fake);
+
+    impl Net for Host {
+        fn connection(&mut self, id: &str) -> Option<&mut dyn Connection> {
+            (id == "broker").then_some(&mut self.0 as &mut dyn Connection)
+        }
+        fn listener_connection(&mut self, _listener: Listener) -> Option<&mut dyn Connection> {
+            None
+        }
+        fn take(&mut self, _listener: Listener) -> Vec<Message> {
+            Vec::new()
+        }
+        fn unlisten(&mut self, _listener: Listener) {}
+        fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
+            None
+        }
+        fn fetch(&mut self, _request: Request) -> Ticket {
+            0
+        }
+        fn fetched(&mut self, _ticket: Ticket) -> Option<Fetched> {
+            None
+        }
+        fn cancel(&mut self, _ticket: Ticket) {}
+        fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+            None
+        }
+        fn socket_open(&mut self, _url: &str, _protocol: Option<&str>) -> Ticket {
+            0
+        }
+        fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
+            Vec::new()
+        }
+        fn socket_send(&mut self, _socket: Ticket, _bytes: &[u8]) {}
+        fn socket_close(&mut self, _socket: Ticket) {}
+    }
+
+    struct At(f64);
+
+    impl crate::Clock for At {
+        fn date_now(&mut self) -> f64 {
+            self.0
+        }
+        fn performance_now(&mut self) -> f64 {
+            self.0
+        }
+    }
+
+    /// `ctx.connection(protocol)` for a node whose `connectionId` input is `id`.
+    fn lookup(
+        host: &mut Host,
+        shared: &mut crate::shared::SharedState,
+        id: Value,
+        protocol: Option<&str>,
+    ) -> Option<Status> {
+        let inputs = latch_value::Map::from_iter([("connectionId".to_owned(), id)]);
+        let controls = latch_value::Map::new();
+        let (mut edges, mut random, mut clock) = (crate::EdgeState::default(), crate::Rng::new(0), At(10_000.0));
+        let errors = crate::errors::ErrorEvents::new();
+        let env = crate::Env {
+            delta_time: 0.0,
+            total_time: 0.0,
+            frame_count: 0.0,
+            random: &mut random,
+            clock: &mut clock,
+            errors: &errors,
+            shared,
+            net: host,
+        };
+        let mut ctx = crate::Ctx::running("n", &inputs, &controls, None, &mut edges, env);
+        ctx.connection(protocol).map(|c| c.status())
+    }
+
+    #[test]
+    fn ctx_connection_finds_the_named_connection_of_the_protocol_and_dials_it() {
+        let mut host = Host(Fake { status: Status::Disconnected, can: true, dials: 0 });
+        let mut shared = crate::shared::SharedState::new();
+        let broker = || Value::Str("broker".into());
+        assert_eq!(lookup(&mut host, &mut shared, broker(), Some("mqtt")), Some(Status::Disconnected));
+        assert_eq!(lookup(&mut host, &mut shared, broker(), None), Some(Status::Disconnected));
+        assert_eq!(host.0.dials, 1, "the second lookup in the same two seconds doesn't dial");
+        assert_eq!(lookup(&mut host, &mut shared, broker(), Some("websocket")), None);
+        for id in [Value::Str("other".into()), Value::Str(String::new()), Value::Num(1.0), Value::Null] {
+            assert_eq!(lookup(&mut host, &mut shared, id, None), None);
+        }
+        assert_eq!(host.0.dials, 1);
+    }
+
+    #[test]
+    fn a_connection_dialling_on_its_own_is_left_alone() {
+        let mut t = DialThrottle::default();
+        let mut c = Fake { status: Status::Reconnecting, can: false, dials: 0 };
+        t.visit("b", &mut c, || panic!("no clock read"));
+        assert_eq!(c.dials, 0);
+    }
+}

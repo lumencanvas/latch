@@ -1,0 +1,288 @@
+/**
+ * Replay vectors for the native (Rust) port: N0 of docs/agents/plans/RUST_REWORK_PLAN_2026-12.md §4.
+ *
+ * With `LATCH_VECTORS=<dir>`, tests/setup.ts installs this recorder and every `runNode` /
+ * `runFrames` call (tests/helpers/testNode.ts) records its inputs, controls, timing and outputs.
+ * Each test file writes `<dir>/<node id>/<test file>.json` when it finishes; `native/` replays them
+ * with `cargo test`. Without the variable nothing here runs.
+ *
+ * Which nodes are recorded: the ids in `native/ported.json` (the nodes that have a Rust executor),
+ * or every node with `LATCH_VECTORS_NODES=all`, or a comma-separated list.
+ *
+ * A case is the run of frames one node id gets between two `resetNodeState()` calls, because node
+ * state is keyed by node id and lives until a reset. A case is marked:
+ * - `dirty` when another node type used the same node id first in that span (they share the
+ *   rising-edge store, so state can leak between them);
+ * - `opaque` when a value can't be written as JSON (a Map, a texture, a function).
+ * The Rust side skips marked cases and counts them.
+ *
+ * A frame whose executor called `Math.random()` keeps the numbers it got, in order (`random`), and
+ * the replay hands the native node the same ones. Clock readings are kept the same way:
+ * `Date.now()` in `dateNow`, `performance.now()` in `perfNow`. While the engine's error events
+ * (`engine/errorEvents.ts`) hold anything, a frame also keeps them (`errors`), for Catch Errors.
+ * While a scripted network is installed (tests/helpers/fakeNet.ts), a frame keeps its traffic
+ * (`net`): what happened before it, and what the node did.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterAll, expect } from 'vitest'
+import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/errorEvents'
+import type { ErrorSnapshot, NetCall, NetEvent, NetRecord, NodeVectorFile, VectorCase as Case, VectorFrame as Frame } from './vectorFormat'
+
+export const VECTOR_FORMAT = 1
+
+class Opaque extends Error {}
+
+/**
+ * JSON with tags for what JSON can't hold: `{"$undef":true}`, `{"$num":"NaN"|"Infinity"|
+ * "-Infinity"|"-0"}`, and `{"$obj":[[key, value], ...]}` for an object with a key starting `$`.
+ * Throws for values the native side can't replay.
+ */
+/**
+ * A string as the native side holds it: a lone surrogate (half an emoji, from a slice) becomes
+ * U+FFFD, as `toWellFormed()` and every UTF-8 exit of a browser make it. Rust strings can't hold
+ * one, and neither can the vector files' JSON readers.
+ */
+export function wellFormed(s: string): string {
+  return (s as unknown as { toWellFormed(): string }).toWellFormed()
+}
+
+export function encodeValue(v: unknown, depth = 0): unknown {
+  if (v === undefined) return { $undef: true }
+  if (typeof v === 'string') return wellFormed(v)
+  if (v === null || typeof v === 'boolean') return v
+  if (typeof v === 'number') {
+    if (Number.isNaN(v)) return { $num: 'NaN' }
+    if (v === Infinity) return { $num: 'Infinity' }
+    if (v === -Infinity) return { $num: '-Infinity' }
+    if (Object.is(v, -0)) return { $num: '-0' }
+    return v
+  }
+  if (typeof v !== 'object') throw new Opaque(typeof v)
+  if (depth > 32) throw new Opaque('deep')
+  if (Array.isArray(v)) {
+    if (Object.getPrototypeOf(v) !== Array.prototype) throw new Opaque('array subclass')
+    // Holes and named properties: native arrays have neither, and copying would hide them.
+    const keys = Object.keys(v)
+    if (keys.length !== v.length || keys.some((k, i) => k !== String(i))) throw new Opaque('array with holes or properties')
+    const out: unknown[] = []
+    for (let i = 0; i < v.length; i++) out.push(encodeValue(v[i], depth + 1))
+    return out
+  }
+  const proto = Object.getPrototypeOf(v)
+  if (proto !== Object.prototype && proto !== null) {
+    throw new Opaque((v as { constructor?: { name?: string } }).constructor?.name ?? 'object')
+  }
+  const keys = Object.keys(v)
+  const rec = v as Record<string, unknown>
+  // `$…` keys would read as tags; `__proto__` assigned into `out` would set its prototype and vanish.
+  if (keys.some((k) => k.startsWith('$') || k === '__proto__')) return { $obj: keys.map((k) => [wellFormed(k), encodeValue(rec[k], depth + 1)]) }
+  const out: Record<string, unknown> = {}
+  for (const k of keys) out[wellFormed(k)] = encodeValue(rec[k], depth + 1)
+  return out
+}
+
+function encodeRecord(r: Record<string, unknown> | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(r ?? {})) out[k] = encodeValue(v)
+  return out
+}
+
+export interface RecordedRun {
+  inputs?: Record<string, unknown>
+  controls?: Record<string, unknown>
+  deltaTime: number
+  totalTime: number
+  frameCount: number
+  outputs?: Map<string, unknown>
+  error?: unknown
+  /** What `Math.random()` returned during the call, in order. */
+  draws?: number[]
+  /** What `Date.now()` and `performance.now()` returned during the call, in order. */
+  dateNow?: number[]
+  perfNow?: number[]
+}
+
+/** The scripted network's traffic since the last frame, values tagged; none, without one. */
+function netRecord(): NetRecord | undefined {
+  const net = (globalThis as { __latchNet?: { take(): { before: NetEvent[]; calls: NetCall[] } } }).__latchNet
+  if (!net) return undefined
+  const { before, calls } = net.take()
+  const out: NetRecord = {}
+  if (before.length) {
+    const tag = (e: NetEvent): NetEvent =>
+      'arrive' in e || 'answer' in e
+        ? { ...e, data: encodeValue(e.data) }
+        : 'when' in e
+          ? { ...e, then: e.then.map(tag) }
+          : 'conn' in e && e.config
+            ? { ...e, config: encodeValue(e.config) as Record<string, unknown> }
+            : e
+    out.before = before.map(tag)
+  }
+  if (calls.length) out.calls = calls.map((c) => c.map((v) => encodeValue(v)) as NetCall)
+  return out.before || out.calls ? out : undefined
+}
+
+function errorSnapshot(): ErrorSnapshot | undefined {
+  const runStart = errorRunStartSeq()
+  const recent = errorEventsSince(0).map(({ seq, nodeId, node, type, message }) => ({ seq, nodeId, node, type, message }))
+  const current = [...currentNodeErrors()].map(([id, { message, node, type }]) => [id, { message, node, type }] as [string, { message: string; node: string; type: string }])
+  return runStart || recent.length || current.length ? { runStart, recent, current } : undefined
+}
+
+/** What testNode.ts calls. Kept on globalThis so testNode.ts needs no Node imports. */
+/** What an executor read from Math.random and the clocks during one call, in order. */
+export interface Readings {
+  draws: number[]
+  dateNow: number[]
+  perfNow: number[]
+}
+
+export interface VectorRecorder {
+  wants(nodeType: string): boolean
+  /** Run `fn`, noting what Math.random and the clocks gave it. */
+  watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & Readings>
+  record(nodeType: string, nodeId: string, run: RecordedRun): void
+  reset(): void
+  /** Record nothing from this test file: it mocks what the executors call, so its runs aren't the node's. */
+  skipFile(): void
+}
+
+function wantedNodes(): ((id: string) => boolean) {
+  const sel = process.env.LATCH_VECTORS_NODES
+  if (sel === 'all') return () => true
+  const ids = sel
+    ? sel.split(',').map((s) => s.trim()).filter(Boolean)
+    : (JSON.parse(fs.readFileSync(path.resolve('native/ported.json'), 'utf8')) as string[])
+  const set = new Set(ids)
+  return (id) => set.has(id)
+}
+
+export function installVectorRecorder(dir: string): void {
+  const wants = wantedNodes()
+  // node type → cases, in the order they started
+  const byType = new Map<string, Case[]>()
+  // node id → the open case for it and the node type that owns it
+  const open = new Map<string, { type: string; c: Case }>()
+  let testFile = ''
+  let skipped = false
+
+  const recorder: VectorRecorder = {
+    wants,
+    async watch(fn) {
+      const readings: Readings = { draws: [], dateNow: [], perfNow: [] }
+      const random = Math.random
+      const dateNow = Date.now
+      const perf = globalThis.performance
+      const perfNow = perf?.now
+      Math.random = () => {
+        const d = random()
+        readings.draws.push(d)
+        return d
+      }
+      Date.now = () => {
+        const t = dateNow()
+        readings.dateNow.push(t)
+        return t
+      }
+      // Quiet while it runs: vitest stamps each console line with Date.now(), which would be
+      // recorded as the node's reading (a browser's console reads no clock the page can see).
+      const quiet = (['log', 'info', 'warn', 'error', 'debug'] as const).map((k) => {
+        const f = console[k]
+        console[k] = () => {}
+        return [k, f] as const
+      })
+      if (perf && perfNow) {
+        perf.now = () => {
+          const t = perfNow.call(perf)
+          readings.perfNow.push(t)
+          return t
+        }
+      }
+      try {
+        const value = await fn()
+        return { value, ...readings }
+      } catch (error) {
+        return { error, ...readings }
+      } finally {
+        Math.random = random
+        Date.now = dateNow
+        for (const [k, f] of quiet) console[k] = f
+        if (perf && perfNow) perf.now = perfNow
+      }
+    },
+    skipFile() {
+      skipped = true
+    },
+    record(type, nodeId, run) {
+      if (skipped || !wants(type)) return
+      const state = expect.getState()
+      testFile ||= path.relative(process.cwd(), state.testPath ?? 'unknown')
+      let entry = open.get(nodeId)
+      if (!entry || entry.type !== type) {
+        const c: Case = {
+          test: state.currentTestName ?? '',
+          nodeId,
+          dirty: entry !== undefined,
+          opaque: false,
+          frames: [],
+        }
+        entry = { type, c }
+        open.set(nodeId, entry)
+        const list = byType.get(type) ?? []
+        list.push(c)
+        byType.set(type, list)
+      }
+      const c = entry.c
+      let frame: Frame
+      try {
+        frame = {
+          inputs: encodeRecord(run.inputs),
+          controls: encodeRecord(run.controls),
+          dt: encodeValue(run.deltaTime),
+          t: encodeValue(run.totalTime),
+          frame: encodeValue(run.frameCount),
+        }
+        if (run.draws?.length) frame.random = run.draws
+        if (run.dateNow?.length) frame.dateNow = run.dateNow
+        if (run.perfNow?.length) frame.perfNow = run.perfNow
+        const errors = errorSnapshot()
+        if (errors) frame.errors = errors
+        const net = netRecord()
+        if (net) frame.net = net
+        if ('error' in run) {
+          frame.error = String((run.error as Error)?.message ?? run.error)
+        } else if (run.outputs instanceof Map) {
+          const out: Record<string, unknown> = {}
+          for (const [k, v] of run.outputs) out[k] = encodeValue(v)
+          frame.out = out
+        } else {
+          throw new Opaque('no output Map')
+        }
+      } catch (e) {
+        if (!(e instanceof Opaque)) throw e
+        c.opaque = true
+        frame = { inputs: {}, controls: {}, dt: 0, t: 0, frame: 0, error: `opaque: ${e.message}` }
+      }
+      c.frames.push(frame)
+    },
+    reset() {
+      open.clear()
+    },
+  }
+  ;(globalThis as { __latchVectors?: VectorRecorder }).__latchVectors = recorder
+
+  afterAll(() => {
+    if (byType.size === 0) return
+    const slug = testFile.replace(/[\\/]/g, '__')
+    for (const [type, cases] of byType) {
+      const out = path.join(dir, type)
+      fs.mkdirSync(out, { recursive: true })
+      fs.writeFileSync(
+        path.join(out, `${slug}.json`),
+        JSON.stringify({ format: VECTOR_FORMAT, node: type, source: testFile, cases } satisfies NodeVectorFile),
+      )
+    }
+  })
+}

@@ -6,6 +6,686 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-11 (late night): MIDI and serial natively (branch `rust-rework`)
+
+- **What runs:** `midi-input`, `midi-output`, `midi-clock` (`latch-net/src/midi/`) and `serial`
+  (`latch-net/src/serial.rs`): 150 nodes ported. **681 MIDI Clock and 290 Serial Port frames, all
+  exact**, besides MIDI In/Out's below.
+- **MIDI Clock:** `clock.ts` ported as is (ticks 150 ms ahead with their times, beats as those
+  times pass, tempo from the ticks' spacing). It reads `performance.now()` again when it stops,
+  as the TypeScript does. The engine-awake hold has no native counterpart (a run never pauses).
+- **Serial Port:** on `Net` too (`serial_open/read/write/close`): the host opens and writes at
+  once and keeps what the port said for the node's next frame. The fake (`fakeSerial.ts`)
+  scripts the chooser, failing opens and writes, bytes and the stream's end. Natively a streaming
+  UTF-8 decoder (WHATWG replacement) and the 64 KiB caps; the one documented difference is a
+  surrogate pair split by that cap. Live: `serialport` 4.10 without libudev, a read thread per
+  port; `latch run --serial <path>` is the port every Serial Port node's chooser picks (his
+  devices-file call still stands). On macOS a pseudo-terminal refuses the speed ioctl, so the
+  host opens it without one; writes aren't drained (`flush` is `tcdrain` and deadlocked the
+  test). `latch-cli/tests/live_serial.rs` plays a board on a pty pair. Both live tests read
+  `latch run`'s lines through a channel with a deadline, so a stalled run fails, not hangs.
+- **Not yet:** midi-file-player and midi-file-recorder need assets (a `.mid` from the asset
+  store, a recording saved into it); the native side has no asset contract, and N4's images,
+  audio and video need the same one, so it should be designed once, there or before.
+- **MIDI In and MIDI Out:** 148 nodes at that commit.
+  `midi.ts` ported whole: parse and encode, bend conversions, the page's access, listeners and
+  senders choosing ports by name.
+  - MIDI is part of `Net` (defaulted off), not a separate devices trait: it reuses the network's
+    recording. Each listener and sender subscribes to the host's MIDI events and plays them at
+    its node's frame start, as midi.ts's handlers had run between frames. A port is
+    `(id, serial)`, so a replugged device is a new port, as in the browser.
+- **Replay:** the fake network now stands in for Web MIDI (stories plug and unplug ports, play
+  messages, refuse access; it logs access requests, sends with their `at`, and how each request
+  ended). Stories in both nodes' `node.vectors.ts`. **214 MIDI In and 3,728 MIDI Out frames, all
+  exact.**
+- **Live:** `live_midi.rs` on `midir` 0.11. Access opens the system's MIDI at the next frame;
+  ports are rescanned every 500 ms; every input is opened (sysex ignored, as Web MIDI without
+  sysex); sends go through one thread holding the outputs, so a note's end `at` waits there.
+  `Net::frame` (new) gives it the frame clock. `latch-cli/tests/live_midi.rs` opens two virtual
+  ports and checks a note heard and a note played and released after its Length; it skips where
+  the system has no MIDI. CI installs `libasound2-dev` for the build.
+- **Harness:** the grid's table check got a 60 s timeout too (it imports every ported node).
+  CI failed `a24c9a7b` on MIDI In's own `node.test.ts`: CI records every test file, and the device
+  nodes' unit tests mock Web MIDI / Web Serial outside the scripted network, so their frames carry
+  no traffic to replay. They call `skipFile()` now. **Check a new device node by recording the
+  whole unit suite for it** (`LATCH_VECTORS_NODES=<id> npm run test:unit`), not just the stories.
+- **Next:** CONDUYT on serial (twelve nodes, his `conduyt` crate, recorded at the transport), then
+  BLE; the asset contract for the MIDI file nodes (and N4).
+
+## 2026-12-11 (night): Function and Expression run natively in QuickJS (branch `rust-rework`)
+
+- **What runs:** `function` and `expression` in a new crate, `latch-code` (rquickjs 0.15,
+  quickjs-ng; not for wasm32). 146 nodes ported.
+  - Each node gets its own QuickJS runtime, which runs the TypeScript executor's body nearly
+    verbatim (`glue.js`): the same `with (ctx)`, preamble, state and output spreading. Rust does
+    the trust flag, `code.trim` on non-text (V8's message) and the marshalling, as the recorder
+    writes values (plain data as data; anything else opaque under its constructor's name).
+  - `Math`'s transcendental functions are `latch_value::math` (same bits on every platform);
+    `Math.random`, `Date.now` and `performance.now` read the frame's source and clock, lent to
+    QuickJS by `host.rs`, a scoped thread-local pointer: the native code's only `unsafe`.
+  - **Limits the browser lacks:** 64 MiB heap per node, 1 s per frame. A runaway loop puts
+    "Stopped: …" on the error output and the node runs again next frame; its own try/catch can't
+    hold it.
+- **Replay:** `Ported::messages` names outputs holding an engine's error message; the node and
+  flow replays compare them for being a message, not for the text (QuickJS's wording differs).
+  Scenarios in each node's `node.vectors.ts` (number formatting, strings, sort, JSON, regex, key
+  order, state across frames, recompiles, errors). **1,076 Function and 1,479 Expression frames,
+  all exact** (no ulp needed even for `Math`).
+- **Known differences, documented in the crate:** no `Intl`, `structuredClone`, `TextEncoder`;
+  `localeCompare` compares code units; `toLocaleString` doesn't group; `Date#toString` has no
+  zone name; `new Date()` reads the system clock. Locale waits on the ICU question.
+- **Harness:** the grid's per-node timeout is 60 s (Function's file imports its editor
+  component). With `LATCH_VECTORS_NODES` naming no network node, `net.test.ts` has no tests and
+  vitest calls the file failed; harmless.
+- **Codec cases (from the mutants):** estimate edges above the floor, the 65,535-byte frame and one
+  byte more, partial ANNOUNCE/SUBSCRIBE fields, two more MessagePack headers, and a Rust test for
+  bytes as a map's `__proto__` (the replay's bytes stand-in can't show it). 159 encodes, 127
+  decodes, none differ.
+- **Next:** devices, scoped in `plans/N3_DEVICES_2026-12.md`: MIDI first (a fake exists, ports by
+  name, a live loopback over virtual ports), then serial, CONDUYT (his `conduyt` crate), BLE.
+
+## 2026-12-11 (evening): CLASP natively (branch `rust-rework`)
+
+- **What runs:** the eight CLASP signal nodes (Connection, Subscribe, Set, Emit, Get, Stream,
+  Bundle, Gesture), in `latch-net/src/clasp/`. Video send/receive wait for N4. 144 nodes ported.
+  - `codec.rs`: `@clasp-to/core` 4.3.2's encoder and decoder, byte for byte, quirks included: the
+    buffer sized from its estimate (strings counted in UTF-16 units but written as UTF-8, a
+    bundle sized as if empty), BigInt timestamps with V8's errors, and the decoder's bounds.
+    `codec.vectors.ts` records 151 encodes and 122 decodes into `_adapters/clasp-codec.json`. All
+    replay; the only exceptions are 2 legacy MessagePack frames, which aren't ported (no 4.x relay
+    sends them).
+  - `client.rs`: the JS `Clasp` class as the nodes use it. It covers the handshake, the parameter
+    cache, subscriptions in `Map` order, `get`, `time()` and PONG. Callbacks come back as notes
+    in the order the library calls them; a callback that throws ends that message's handling.
+  - `mod.rs`: the pool from `connections.ts`. It holds connections by id, reconnects with
+    backoff, keeps per-node state and does gc. Timers fire at the start of the first CLASP node's
+    frame, then socket events are handled; a connect the browser awaits in-frame blocks here, up
+    to ten seconds.
+- **Host:** `socket_open` takes a subprotocol ("clasp"); `socket_wait` blocks for events;
+  `clock_between_frames` returns Date.now readings taken between frames; `Connection::config`
+  returns the panel's settings. The live host reads CLASP connections from the connections file.
+- **Recording:** stories in each node's `node.vectors.ts` use `tests/helpers/claspStory.ts`:
+  - real frames from the JS encoder;
+  - `when` plans that answer a socket when it is made;
+  - the fake now reports a throwing handler as a browser would, without passing the error on.
+  - Recording fixes:
+    - the console is muted while a node runs, because vitest stamps every line with Date.now()
+      and that was recorded as a reading by the node;
+    - the CLASP module is imported up front, because its evaluation drew random numbers into
+      the first case;
+    - the grid gets an empty connections store;
+    - the wiring test, which mocks the executors, opts out (`skipFile()`).
+  - Not recorded:
+    - CLASP Connection has no grid (every case would wait out a ten-second connect);
+    - gallery flows with a node that dials a server itself (`DIALS` in `flows.test.ts`): the
+      loopback flow had reached the public relay from the test run.
+  - **Result:** 5,177 CLASP frames, none differ.
+- **Live:** `latch-cli/tests/live_clasp.rs` runs `clasp-router` 4.5 in the test process (it and
+  tokio are dev-only). The binary dials it once from a Connection node and once from the
+  connections file, then sets, subscribes and gets.
+- **Findings in CLASP itself (not changed):**
+  - JS `matchPattern` builds a regex without escaping, so `.` matches anything, and a `(` throws
+    and drops the rest of the message.
+  - A long non-ASCII string can overflow the encoder's buffer estimate ("Offset is outside the
+    bounds of the DataView").
+  - The Rust `clasp-client` 4.5 drops a gesture's phase and gestureId.
+  - Under vitest fake timers a connect timeout says "Connection timeout" (the executor's own
+    timer); in a browser the client's "Connection timeout after 10000ms" wins. The port follows
+    the browser, and no story records a timeout.
+- **Mutants (codec):** first run 291 caught, 32 missed. The estimate edges all sat under the
+  4,096-byte floor; no frame hit the 65,535-byte limit; decode cases set every optional
+  ANNOUNCE/SUBSCRIBE field at once. Fixed with more cases (see the next entry); the rerun on the
+  missed functions leaves 2, both without an observable effect.
+
+## 2026-12-11 (small hours, later still): TLS natively (branch `rust-rework`)
+
+- **What runs:** MQTT over `mqtts` and `wss` (all four of the app's transports now), `wss://`
+  WebSocket connections, `https://` fetches. OSC always dials `ws://`, as the TypeScript does.
+- **One trust rule for all of them** (`live.rs`):
+  - `native_roots` are the system's certificates, read by `rustls-native-certs`. It honours
+    `SSL_CERT_FILE` and `SSL_CERT_DIR`, so a private CA works without a new flag.
+  - `tls()` builds one rustls client config with the provider named outright (`aws-lc-rs`, already
+    in the build through rumqttc), so rustls can't panic over more than one provider.
+  - `fetch_tls` gives ureq the same roots; it brought Mozilla's own before.
+- **Crates:** no new runtime crate. These features were turned on: rumqttc
+  `use-rustls-no-provider`, tungstenite `rustls-tls-native-roots`, rustls and
+  rustls-native-certs directly. Dev-only: `rcgen` 0.13 (aws-lc).
+- **Tests:** `latch-cli/tests/common/tls.rs` makes a CA at test time (no key in the repo) and a
+  TLS-terminating proxy in front of the plain in-process servers. The binary gets
+  `SSL_CERT_FILE` pointed at the test CA.
+  - New live cases: `mqtts` and MQTT over `wss` (by IP), `wss://localhost` (by name), and
+    `https://localhost`.
+  - Each fails as it should when broken: without the CA, `UnknownIssuer` (MQTT, WebSocket);
+    without `fetch_tls`, "Failed to fetch".
+  - All four live-test files passed five runs in a row.
+  - cargo-mutants on the TLS code (`native_roots`, `fetch_tls`, `tls`, `open_ws`, MQTT
+    `options`): 9 caught, 3 unviable, 1 missed. The miss was older code: a username never
+    reaching the broker. A unit test now checks the login goes in, and fails on that mutant.
+- **CI fix:** c1782f88's Native Replay failed. PR #35's `osc/node.test.ts` drove OSC with its own
+  fake socket, and CI records every `runFrames` of a ported node, traffic it couldn't see
+  included. On this branch that test now uses the shared fake network, so its cases record with
+  their traffic and replay (OSC: 3 files, 1,476 frames, none differ). The fake gained `history()`
+  and `openedSocket(n)` for tests' own checks. Lesson: re-record everything (`LATCH_VECTORS_NODES=<id>
+  npx vitest run`, not just net/grid) after merging main-side tests of a ported node.
+- **Next:** CLASP, then QuickJS and devices.
+
+---
+
+## 2026-12-11 (small hours, later): fixes for main (PRs #35, #36), followed on the rework
+
+He asked for the fixes found while porting to go to `main`. Each is its own branch from `main` and
+its own PR (not merged: his call), merged into `rust-rework` as #34 was. Worktree:
+`latch-worktrees/fix`.
+- **PR #35 `fix-osc-messages`:** OSC no longer hangs the tab. The decoder's scans are bounded,
+  and what it can't read is dropped. No type tags means no arguments, and text frames are
+  skipped. Every standard type is read (`b d h t c r m S N I`, `[ ]`), so arguments after a blob
+  aren't misread. Its DataView has a length. Bundles are unpacked, eight deep at most. A `null`
+  on Send isn't sent every frame. Integers past int32 go as floats.
+  - Tests: 12 cases in `osc/node.test.ts`, each failing on the old code (the decoding cases hang
+    it).
+  - Checked live: Chrome on a dev server at :5181, against a local `ws` bridge sending every bad
+    frame, then a bundle and a message. The tab kept 60 fps, and Every delivered `/a`, `/b`,
+    `/fader` in order.
+- **PR #36 `fix-saved-wires`:** the wire drop's cause, traced. Vue Flow runs the canvas's
+  `isValidConnection` on every edge it's given (`createGraphEdges`, `EDGE_INVALID`), and
+  `v-model:edges` writes the drop back. Now an edge already in the flow (it has an id; a drag
+  doesn't) passes. A second commit lets number, string and boolean connect to data, with the LLM
+  reference regenerated.
+  - Checked live: the drop reproduced on `main`'s code, and with the fix the wire stayed, drew,
+    and survived a reload.
+- **Receive** (plan §7): only a frame late; `changed` does fire, through `receiveLastSeen`. Not
+  changed on `main`. My earlier summary to him wrongly said it never fires.
+- **Rust:** `osc.rs` follows #35: the codec line for line (`decode`, `decode_packet`, an `Open`
+  stack for arrays) and the null rule. A new story sends every formerly-hanging frame, every
+  type, and bundles (nested, too deep, cut short). 1,457 OSC frames, none differ.
+  cargo-mutants on `osc.rs`: 138 caught, 5 unviable, 5 timeouts (they make closing arrays loop
+  for ever, so the tests hang: caught), 1 missed: a stray `]` with no `[` open. A unit test and a
+  story case now cover it, and fail on that mutant.
+- **Next:** TLS (`mqtts`, `wss`). `aws-lc-rs` is already the crypto provider in the live build,
+  through rumqttc's WebSocket support, so TLS adds no heavy crate.
+
+---
+
+## 2026-12-11 (small hours): OSC runs natively; the live host stops piling up (branch `rust-rework`)
+
+- **CI** for d0337efa: everything green, mac-arm64 included.
+- **Node-owned sockets** in `latch_core::net` (`socket_open/events/send/close`, `SocketEvent`): OSC
+  dials its own `ws://host:port` rather than a connection. `latch-net/src/osc.rs` is the node with
+  the OSC codec from `connectivity/shared.ts`, line for line (int32 wrap, float32, BOM-stripping
+  TextDecoder, unknown tags skipped without reading data).
+- **Recording:** the fake network has a `WebSocket` class (Chrome's error for a URL that doesn't
+  parse); the grid installs it too, so OSC's default dial is recorded instead of reaching
+  Node's real WebSocket. Fixed on the way: `net.test.ts` unstubbed `fetch` after its first node,
+  so nodes after it would have met the real one. 6 OSC stories (dial throttle, open/error/close,
+  send-on-change, host and port changes, bad URLs, Connect off and on, decoding, Every): 1,433
+  frames with the grid's, none differ. `net_stop.rs` checks its dispose.
+- **Live:** `live_osc.rs` runs the binary against an OSC-over-WebSocket bridge in the test process
+  (ticks arrive decoded; the node's value is echoed back); fails with sends broken. Text frames
+  are skipped (the node reads binary).
+- **TypeScript findings, for him** (plan §7): `decodeOSCMessage` hangs the tab on a message with no
+  NUL after the address, no type tags (old-style OSC), a string cut short, an empty one, or any
+  text frame; OSC resends a `null` every frame. Not fixed here (main's code); the native decoder
+  drops what would hang and skips text frames.
+- **Audit:** the live host kept an entry for every fetch, request, publish and OSC socket for the
+  whole run (a slow leak over weeks; a publish to a broker that's down never even settles). Now a
+  ticket table forgets each once it's done (`Tickets` in `live.rs`, with tests). Stale docs fixed:
+  the CLI's header and skip message, `latch-net`'s feature comment, the fake network's header.
+- **Checked:** 136 nodes, 72,905 frames, none differ; 21 flows; TS suite 570 files, 5,860 tests;
+  cargo-mutants on `osc.rs`: 71 caught, 4 unviable, none missed; the four live tests (MQTT, HTTP,
+  WebSocket, OSC) passed every repeat.
+- **Next:** TLS (`mqtts`, `wss`: many hosted brokers need it), then CLASP, then QuickJS and devices;
+  then N4 graphics.
+
+---
+
+## 2026-12-11 (late night): HTTP connections and WebSocket run natively (branch `rust-rework`)
+
+- **HTTP connections:** `latch-net/src/http_conn.rs` is `HttpAdapter` (`request`,
+  `executeTemplate`) as functions: base URL joining, the connection's headers only to its own
+  origin, `{{placeholders}}` (inherited `Object.prototype` members included), template bodies,
+  Content-Type, and every early error with the adapter's message. Recorded from the real adapter
+  on a scripted `fetch` (`tests/unit/vectors/adapters.test.ts`; cases in `HttpAdapter.vectors.ts`
+  beside it) into `_adapters/http.json`; `latch-nodes`' `tests/adapters.rs` replays it: 71 cases,
+  none differ. Breaking the origin check fails 46 of them and the live test.
+- **WebSocket:** `latch-net/src/websocket.rs` from `executors/websocket.ts` (a `Socket` handle in
+  `latch_core::net`: listen, send), 6 stories (lookups, dial throttle, messages and the pulse,
+  Every and overflow, sends on the rising edge only, changing and dropped connections): 599
+  frames, none differ. `tests/net_stop.rs` checks its dispose.
+- **Live:** the connections file takes `http` and `websocket` connections as the app exports them.
+  HTTP dials with the adapter's HEAD check and is connected however it ends (a press before that
+  is refused "Not connected", as in the app). WebSocket (`tungstenite`, `ws://` only; binary
+  frames skipped, they're a `Blob` in the browser) reconnects as `scheduleReconnect` does.
+  `live_http.rs` (now with a connection: base URL, auth, a template) and `live_websocket.rs` run
+  the binary against servers in the test process; each fails when its send is broken.
+- **Checked:** 135 nodes, 71,472 frames: 71,463 exact, 9 within tolerance, none differ; TS suite
+  re-recorded (570 files, 5,858 tests). cargo-mutants on `http_conn.rs` found 10 gaps (single
+  braces in placeholders, `AbortSignal.timeout`'s range, a config with no templates); each now has
+  a test or a recorded case. A second run over `http_conn.rs` and `websocket.rs`: 74 caught, 1
+  timeout (a mutant that loops for ever), 1 missed (a template ending in `{`; now tested). The range check's message is Chrome's and has no vector (the recorder
+  runs in Node, which words it differently).
+- **CI:** the run for eef7bfae passed everything; its mac-arm64 Electron build was cancelled
+  waiting for a runner, not failed.
+- **Open:** TLS (`mqtts`, `wss`; ureq already does `https`), OSC, CLASP; devices; QuickJS.
+
+---
+
+## 2026-12-11 (night): HTTP Request runs natively (branch `rust-rework`)
+
+- **Merged PR #34's fix into the rework** (fire-and-latch `http.ts`), so the port follows the
+  behaviour main will ship. PR #34 itself stays unmerged.
+- **Host (`latch_core::net`):** `fetch`/`fetched`/`cancel` for direct URLs (the node builds the
+  request, the host only carries it) and an `Http` handle (`request`, `execute_template`,
+  `answered`) for connections. **`latch-net/src/http.rs`**: line for line from `http.ts`, and
+  `dispose` aborts a request in flight.
+- **Recording:** the fake gains `fetch` (respond / fail; aborts it logs itself) and HTTP handles
+  (answer / refuse); `net.test.ts` fakes timers and moves them to each frame's time, so timeouts
+  land on a known frame. 6 HTTP stories: edges and the in-flight lock, JSON/text/non-2xx,
+  failures and bad JSON, timeouts (number and string), what is sent (header order, bodies by
+  method), the connection modes and their errors, a non-string URL throwing.
+- **Live:** any `--realtime` run gets the live host (direct URLs need no connections file);
+  ureq, one thread per request, 4xx/5xx as responses. `tests/live_http.rs` runs the binary
+  against an in-process server (JSON, a 404 page, a POST echo, a timeout); checked by breaking
+  the method and the timeout.
+- **Checked:** 134 nodes, 70,873 frames: 70,864 exact, 9 within tolerance, none differ; full TS
+  suite re-recorded (569 files, 5,855 tests). cargo-mutants on `http.rs`: 40 caught, 2 timeouts
+  (mutants that loop for ever), 5 unviable, 1 missed: `dispose`, against a tree copied before
+  its test existed (`net_stop.rs` now fails when `dispose` does nothing).
+- **bellows:** he says it now has a full C++ wasm build. Read its latest before N6 (audio); the
+  FFI notes in plan §1.6 predate it.
+- **Housekeeping:** the CLI tests leaked a temp file or folder on every failed run (about 60
+  had piled up); they clean up on drop now. Old spike builds and review copies cleared from
+  the scratchpad, and `native/target` cleaned (it had grown to 4.4 GB).
+- **Open:** HTTP connections natively (templates, base URL, auth: `HttpAdapter`), then
+  WebSocket, OSC, CLASP.
+
+---
+
+## 2026-12-11 (evening): N3 starts: MQTT runs natively, on a host's connections (branch `rust-rework`)
+
+- **Host side (`latch_core`):** `inbox` is `engine/inbox.ts`; `net` is the connections a host
+  gives nodes. A node pulls at the start of its frame (messages its listeners kept, publishes that
+  settled, in settle order) where the TypeScript adapter pushes; `ctx.connection()` with the
+  shared dial throttle. `Node::dispose` now gets the host, so a node lets go of what it holds.
+- **`latch-net`** with `mqtt`, line for line from `engine/executors/mqtt.ts`.
+- **Recording traffic:** a node's `node.vectors.ts` can tell network stories (`net`);
+  `tests/unit/vectors/net.test.ts` plays them on a fake connections store
+  (`tests/helpers/fakeNet.ts`) that logs both what happened before each frame and what the node
+  did. The replay plays the first into a recorded host and checks the second. 8 MQTT stories:
+  lookups, dial throttle, Latest/Every and overflow, wildcards, topic and connection changes,
+  publishes and refusals, going offline.
+- **`latch-nodes`** (new): every native node gathered for a host (`latch-cli` uses it); the
+  replay and registry tests moved here from `latch-nodes-pure`.
+- **Undid `node_files!`** (from this morning): cargo-mutants and rustfmt both find files by
+  walking `mod` declarations and can't see into a macro, so every node file had dropped out of
+  mutation testing and `cargo fmt --check`. Categories are plain `pub mod` lines plus a `NODES`
+  list again; the registry test catches a module left off the list. The ~120 node files
+  rustfmt hadn't seen since are reformatted (import order only).
+- **Checked:** 133 nodes, 67,743 frames, none differ; 21 flows (gallery mqtt-listener replays,
+  though with no broker it only waits for its connection). cargo-mutants on `mqtt.rs` and `net.rs`:
+  48 caught; the misses were an unused function (removed), a default no host used (now
+  required), two equivalent mutants, and `dispose`, which no vector exercised (now
+  `tests/net_stop.rs`, checked by breaking it). `eslint .` ignores `native/target` (rustdoc output).
+- **Local mutants:** set `RUSTDOC=$(rustup which rustdoc)` as well as `RUSTC`, or the baseline's
+  doctests fail (Homebrew rustdoc, rustup rlibs).
+- **Live MQTT (`latch_net::live`, feature `live`):** `latch run --connections <file>` takes the
+  app's connection configs (`MqttConnectionConfig`, its defaults) and runs in real time
+  (`--frames 0`: until stopped). rumqttc over TCP or WebSocket; one thread per connection files
+  messages, settlements and status for the node to take next frame. `tests/live_mqtt.rs` runs the
+  binary against rumqttd in the test process over both transports (breaking payload parsing
+  fails it; five runs clean).
+- **Browser ↔ binary, by hand:** the app (worktree dev server, Chrome) and `latch run` on one local
+  broker (`--example broker`), each publishing to the other over WebSocket; the binary's
+  connections file was the app's `exportConnections()` output as is. Found on the way: the editor
+  drops a Number→Data wire after import that both engines run (plan §7).
+- **Next:** HTTP after PR #34.
+
+---
+
+## 2026-12-11: nodes register where they're written; HTTP stops blocking; what testing the whole thing takes
+
+- **Registration (rust-rework, 7b6ce90f):** each Rust node file ends in its own `NODES` entry, as
+  a `node.ts` ends in `defineNode`; categories gather their files with `latch_core::node_files!`;
+  `Ported`, `Parity` and `BusEnd` live in `latch_core::registry`. A test refuses an executor not in
+  its file's entry, a file its category doesn't list, a category the crate doesn't list, and a
+  duplicate id (each broken on purpose and caught).
+- **HTTP (app fix, branch `fix-http-no-block` from main, PR #34, not merged):** the request runs in
+  the background as gltf-loader's loads do; Loading shows; Stop or deleting the node aborts it and
+  drops a late result. Built-in `defineNode({ deferred })` now reaches the engine (it only did for
+  custom nodes). Worktree `latch-worktrees/http` (its `node_modules` is an APFS clone of def's: a
+  symlink makes Vite refuse files outside the root).
+- **Measured:** 3 of the 107 shipped flows run natively; graphics and audio block the rest
+  (`main-output` 49, 3D 24, `audio-output` 22, `webcam` 19). The core builds for wasm32. Plan
+  §5.1 sets out running the editor on the core first (TypeScript executors bridged for unported
+  nodes) as the quickest way to test the whole app on Rust; his call (§8.7).
+- **Toolchain:** Homebrew's `cargo`/`rustc` come before rustup's on `PATH` here, so
+  `rust-toolchain.toml` was never applied locally (both are 1.95.0, so nothing differed). Use
+  `RUSTC=$(rustup which rustc) ~/.cargo/bin/cargo` for wasm32.
+
+---
+
+## 2026-12-11: a maintainability review, and the engine split (branch `rust-rework`)
+
+A third independent review, for structure rather than bugs: ten findings, eight acted on. The
+full list, with commits, is the last section of `docs/agents/AUDIT_2026-12-10_rust-rework.md`
+(now frozen; open items live in `RUST_REWORK_PLAN_2026-12.md` §7).
+
+- **Engine:** `graph.rs` is the flow as it runs, built without side effects; each node's
+  `NodeState` moves whole across an edit; engine-wide state is never rebuilt. Contexts come from
+  one `Env` the engine and the replay both fill.
+- **Bugs:** a top-level id equal to an expanded one (`i1/mul` beside instance `i1`) misrouted
+  wires and panicked on the first edit; now refused at load. Object Set on `__lookupSetter__.0`
+  built an array, not `{"0": 5}`; fixed, with a recorded case the old code fails.
+- **Rules in one place:** SameValueZero and `Object.prototype`'s members in `latch-value`,
+  `isHigh` in `latch_core::trigger`, each node's parity rule on its `NODES` entry,
+  `clippy.toml` refusing platform math.
+- **Harness:** script steps recorded in the `testScript` shape and parsed strictly; record shapes
+  typed in `tests/helpers/vectorFormat.ts`; each node's grid scenarios in `node.vectors.ts`
+  beside its `node.ts` (re-recorded byte-identical); `runNode` takes `perfNow`.
+- **Replay:** 66,561 frames over 132 nodes, 66,552 exact and 9 within tolerance; 20 flows; TS
+  suite 5,841 tests.
+
+**Next:** N3: `engine/inbox.ts` in `latch-core`, a pull-model host interface for connections with
+recorded traffic, MQTT first. **His calls:** HTTP blocking vs the deferred path (deferred
+recommended); the event clock; ICU4X; JS parser libraries; which bellows N6 links; archiving old
+HANDOFF entries.
+
+## 2026-12-10 (late night): a review of the rework, its fixes, and a live engine
+
+On `rust-rework` (draft PR #33). He asked for a whole review of the direction, the organisation
+and the code, then to carry on. The review is in `AUDIT_2026-12-10_rust-rework.md`: an
+independent reviewer read `native/` against the TypeScript, `cargo-mutants` ran over the core,
+and I went over direction and layout.
+
+**Verdict:** the direction holds, and the core matched the TypeScript where it was read line by
+line. The weak spot was the harness, where three rules could let a real difference pass.
+
+**Fixed** (`ecc16ab3`, `c7371103`, `cf302036`, `f19676f2`):
+- **Comparison:**
+  - one node with an ulp allowance used to loosen its whole flow, strings included; now it
+    loosens only what its wires reach;
+  - text that only looks numeric must match exactly, and a zero keeps its sign.
+- **Missing vectors** fail the replay (`LATCH_VECTORS_SKIP=1` skips). Before, they passed, which
+  made cargo-mutants' first runs meaningless.
+- **Restart:** a `testScript` step can Stop and Play, which showed native `stop()` dropping badges
+  the runtime store keeps.
+- **Loading:** saved controls are read as plain JSON, not the vectors' tagged form, and any
+  numeric `formatVersion` loads.
+- **Lookups:** an id index ends quadratic lookups (8,000 nodes: 20.7 s to 3.6 s).
+- **`Send`:** `Node`, `Clock` and `RandomSource` are `Send`.
+- **Shared values:** arrays and objects are `Arc`-shared, so a wire no longer deep-copies and
+  `===` identity is back. A 10,000-item array through 200 Monitors took ~220 ms a frame; 60 frames
+  now take 0.18 s.
+- **Grid:**
+  - every pair of inputs is crossed (66,151 frames, all matching);
+  - error messages are compared (dispatch's one inexact message fixed);
+  - skips are capped at 50‰ a node;
+  - the hand-written tables' ids are checked against the definitions.
+
+**Live engine** (`3e75d384`): `Engine::update_graph` is `updateGraph`.
+- Everything kept per node id survives an edit for the ids still there: state (same type only),
+  overrides, trigger edges, badges and outputs.
+- Removed ids are disposed. An id added back shows its old outputs until it runs, as
+  `nodeOutputs` keeps them.
+- A `testScript` `graph` step edits the running flow; `live-edits.latch` covers it.
+- Of 9 breaks, 8 fail the replay. The ninth can't be seen: a running node resets its badge in
+  the frame it runs.
+- New engine unit tests cover what no flow reaches: multiple inputs, portless wires, empty soft
+  errors, saved versions, and a host's clock.
+
+**Mutation testing:**
+- **Setup:** `native/README.md` says how. Point `LATCH_VECTORS` at the vectors and pass
+  `--test-workspace=true`; otherwise every mutant "survives".
+- **First valid run** over `engine.rs`/`expand.rs`: 133 caught, 0 missed, 55 timed out at 20 s.
+- **Rerun with a 150 s limit:** 16 missed.
+- **Run over the live engine** (`engine.rs`, `expand.rs`, `errors.rs`): 225 mutants, 192 caught,
+  20 missed, 12 unviable, 1 timed out.
+- Every survivor of both now fails a unit test (`326754f8`, `e76ed7f4`, `cbcd7c22`), except six
+  that no test can tell from the correct code:
+  - the 0.25 s delta clamp at exactly 0.25;
+  - instance outputs carried across an edit, which the next fold rewrites;
+  - `expand`'s two flat-graph shortcuts;
+  - the ids of expanded wires, which nothing reads.
+
+**Also done:**
+- **Registry** (`aa8c36da`): crates add node types to `latch_core::registry::Registry`, with
+  closures that can carry host services. `LATCH_WRITE_PORTED=1` writes `ported.json`.
+- **Load errors** (`e76ed7f4`): typed as `flow::LoadError`.
+- **Ports** (`0242a21f`): a wire's port definition is found once.
+- **Layout** (`ebbdde30`): one Rust file per TypeScript source file, now the README's rule. The
+  shared executor files (`input.ts`, `debug.ts`, `signal.ts`) keep one Rust file each; the
+  subflow nodes and `spring` were the only exceptions and are split.
+- **Registry check** (`e70075ff`): a test fails for any `impl Node` missing from `REGISTRY`. This
+  does what generating the table would, with no build script. Ulp allowances stay in the
+  registry, as the planner (N5) needs to know which nodes aren't bit-exact.
+- **CI:** the skip cap failed on `cf302036` (subflow: 1 dirty case of 8). Up to two skips are now
+  allowed outright (`c4e05fef`).
+  - Lesson: re-record the whole suite before pushing harness changes; the grid alone
+    missed it.
+
+**State at `e70075ff`** (CI green): 130 nodes. The grid replays 66,161 frames: 66,152 exact,
+9 within ulps, 0 differ. The 13 flows replay 54,676 node outputs: 54,638 exact, 38 within
+tolerance (downstream of an `lfo`, `random` or other node with an allowance), 0 differ; every error badge matches.
+
+**Open** (ranked in the audit):
+- the rest of a live engine: presses, frame hooks and `connectedOutputs`, which come with
+  their nodes;
+- per-frame map allocation, the main cost now (~3.3 µs per node per frame);
+- per-node vector stories beside each `node.ts` (`grid.test.ts`'s hand tables are 534 lines);
+- the default clock panics on `wasm32-unknown-unknown` (N7): the host must supply one, and
+  this Mac has no wasm target to test it;
+- slimming the docs: the plan's status log, and HANDOFF before 2026-12, which would move to
+  `archive/` if he agrees.
+
+**Second pass, later that night** (`e3fb0e81`, `78dfac12`, `ef718409`; details in the audit's
+last two sections):
+- **Audit:** nothing unpushed or lost (the local-only branches are squash/rebase leftovers);
+  the plan's stale figures corrected; `CLAUDE.md` points at `native/`.
+- **Shared state** (`latch_core::shared`), with `defineLifecycle`'s hooks, and Send and Receive
+  on it (132 nodes). This is N3's groundwork.
+- **Second independent review:** six confirmed differences, all fixed:
+  - identity in Json Parse, Join, Batch and To Array;
+  - outputs lost when an instance turned into a node;
+  - state lost on a type change and back;
+  - overrides for absent ids;
+  - files with lone surrogates;
+  - Object Set's array copy.
+  Each now has a flow (`identity`, `edit-*`) that fails on the old behaviour. The recorder's graph
+  step now keeps unchanged references, as the editor does.
+- **Found in the TypeScript:**
+  - HTTP Request blocks the whole flow while it waits (the `deferred` path was never turned
+    on). How native HTTP should behave is his call before N3 ports network nodes.
+  - Receive sees a change a frame late, always: its change flag is dead.
+
+**His calls:**
+- HTTP: block as now, or turn on `deferred` in the browser first;
+- the event clock and control tree;
+- ICU4X;
+- the JS parser libraries;
+- which bellows (C or C++) N6 links, now that he is bringing the C version to parity.
+
+---
+
+## 2026-12-10 (night): subflows, overrides, and the first gallery flows run natively (130 nodes)
+
+On `rust-rework` (draft PR #33). Nothing touches bellows or bellowsjs; he's doing bellows' C parity.
+
+- **Expansion:** `native/crates/latch-core/src/expand.rs` ports `engine/expandGraph.ts` line for
+  line, with the same node and wire order, ids, budget, depth checks, messages and private keys.
+  `Engine::with_subflows(flow, subflows, make)` expands before sorting (`Engine::new` runs none).
+  The engine folds each visible instance's outputs and its first inner error after every frame
+  (`foldSubflowInstances`), and a Replicator gets only the error.
+- **Files:** `Flow::from_file` reads multi-flow files (`exportedFlows`, `activeFlowId`). Port
+  records are normalized as `normalizeV2Doc` does them. `latch check`/`run` take such files.
+- **Nodes:** subflow, subflow-input (`subflow_default`), subflow-output, replicator and
+  copy-index in `latch-nodes-pure/src/subflows/`. 126 ported.
+- **Error badges:** native `last_error` used to keep only thrown errors. It now follows the
+  runtime store's `lastError`: thrown, else soft (`error`, then `_error`), else the loop message.
+  The flow recorder now:
+  - records every node's badge;
+  - records the nodes subflows expand into (only the Subflow and Replicator ones past 1,000);
+  - loads files through `migrateToExport`, as the app does.
+
+  The replay compares the badges too.
+- **Flows:**
+  - `subflows.latch`: instances, Replicators, nesting, self-containment, missing subflows;
+  - `subflow-ports.latch`: typed Defaults, own values, wires beating them, split lists,
+    repeated or malformed port records;
+  - `subflow-budget.latch`: nested Replicators running out;
+  - `subflow-budget-edge.latch` and `subflow-budget-copies.latch`, which put the 5,000-node
+    budget exactly on its boundary.
+
+  25 deliberate breaks, all caught after two rounds. The first round missed every budget
+  off-by-one, because no flow sat on the boundary.
+- **Debounce and throttle:** both read `ctx.totalTime`, not the clock as the plan said, so they
+  were ready once stories could set time per frame. Stories put the 125 ms boundaries exactly on
+  frames (dt 1/16 s). 15 breaks: 11 caught. Of the other four, three can't be told apart from
+  the original (a negative delay or interval acts as 0; a throttle's pending value is always its
+  last input). The fourth, plain `!=` in place of `sameValue`, was caught once the story held a
+  repeated NaN.
+- **Overrides:** the engine now has runtime overrides, the layer MIDI bindings, scene morphs and
+  recorded motion write to (`engine/overrides.ts`). Each run lays them over the controls, skipping
+  blank numbers; an unset one does set, unlike a saved value. The readers rank them above a wired
+  input. A file's `testScript` sets and clears them by frame (`native/flows/overrides.latch`).
+  6 deliberate breaks, all caught after moving clear-one onto a node whose fallback differs.
+- **Special outputs** (`_controlUpdates` etc.) write back to the document. Only shader, bellows,
+  eeg-classify and mouth-calibrate emit them, so they wait for those nodes.
+- **First gallery flows:** porting `monitor` and `oscilloscope` makes lfo-scope, ramp-laps and
+  value-threshold all-native. Gallery snippets now record for 600 frames, the N1 exit test's
+  length, and all three match. The oscilloscope's audio input needs the audio engine and errors
+  natively.
+- **Not done, and why:**
+  - **Migrations:** no ported node is past data version 1.
+  - **Event clock:** there's nothing in TS to match; it's a server-runtime design and his call.
+  - **Schedule:** needs time zones, `croner` and `suncalc`.
+- **Numbers:** 39,971 grid frames over 130 nodes, 39,962 bit-exact, 9 within ulps. Twelve flows
+  match, outputs and badges.
+- **Still open in N1:** event-clock and async nodes, migrations.
+  Also open: the ICU decision (array-sort, format-number) and schedule's time zones.
+
+## 2026-12-10 (evening): N2 begins: math, logic, string and most of data run natively (121 nodes)
+
+All on `rust-rework` (draft PR #33). He's working on bellows' C parity separately, so nothing here
+touches bellows or bellowsjs.
+
+- **58 more nodes** (`554f095b`, `fd8f78a3`): all of math but `random`, all of logic but `chance`
+  and `catch-errors`, all of string. Each mirrors the TypeScript line by line, raw control reads
+  and throws included.
+- **JavaScript in Rust** (`native/crates/latch-value`): comparisons and `==`, `JSON.parse` with
+  V8's key order, `toFixed`, UTF-16 string operations, regular expressions on the `regress` crate.
+  Each is checked against tables recorded from V8; none differ. The README lists the modules and
+  the known differences.
+- **Recorder fixes:** a `__proto__` key set the copy's prototype instead of being written, and a
+  lone surrogate made a vector file unreadable. It's now written as U+FFFD, which is what the
+  native side and any UTF-8 exit of a browser hold.
+- **Grid:** wider text/data values and a per-node table of control combinations (`EXTRA` in
+  `grid.test.ts`).
+- **Random numbers:** `random` and `chance` too. The recorder keeps each frame's `Math.random()`
+  draws and the replay hands them back through `ctx.random()`. A flow's draws are kept in run
+  order, so `native/flows/dice.latch` checks the engine's order. Live runs use a seeded generator
+  (`latch run --seed`, 0 by default). An injected double draw failed both replays.
+- **Error events in the engine** (N1): every node's error after it runs (thrown, soft or on a
+  loop), under its label, only changes as events. `catch-errors` reads them. Native defs now
+  carry each node's name, for labels.
+- **Code:** counter, template, toggle, value-delay (the plain four; function and expression
+  run user code and wait).
+- **Inputs and time:** constant, slider, knob, textbox, trigger, xy-pad, keyboard, time. Clock
+  readings are now recorded per frame and replayed like random draws, so a node that reads
+  `Date.now()` (trigger's timestamp) is checked rather than skipped.
+- **Timing:** start, interval, delay, timer, metronome, step-sequencer, euclidean, tap-tempo,
+  ramp, timeline, cue-list, repeat. Stories can now set their own frame step, time, frame
+  number and `performance.now()`; ten
+  deliberate breaks (one per node, two for metronome) were each caught, after six stories
+  were sharpened because their first version missed.
+- **Data, 31 of 42** (`6bdafefe`, `8c90427f` and the sequence commit): arrays, objects (path
+  get/set with JavaScript's corners), conversions, JSON, router, to-array, batch/join/split.
+  The grid's new `SEQUENCES` stories check stateful nodes; each was proven by breaking the port
+  on purpose and seeing replay fail. `JSON.parse` fails with V8's exact messages
+  (json-parse outputs them), and `parseInt` rounds as V8 does per radix.
+- **Finding:** V8's own `parseInt` gives different answers above 2^53 on arm64 and x86-64,
+  because one C++ line compiles to a fused multiply-add on arm64 only. The native side follows
+  its CPU. CI confirmed the x86-64 branch.
+- **Replay:** 121 nodes, 38,500 frames: 38,491 bit-exact, 9 within tolerance, none differ.
+  `JSON.parse`'s 78 error messages match Node 22 locally and Node 24 in CI. CI was
+  green on every job for each batch.
+
+**Next:** N1's subflows,
+event-clock and async nodes, overrides and migrations. Waiting on a decision: ICU (ICU4X) for
+`array-sort` and `format-number`. No gallery snippet runs fully native yet. The
+nearest need output nodes (`monitor`, `main-output`; `trigger` is native now), so the N1 exit test needs a
+decision on what those mean headless.
+
+---
+
+## 2026-12-10 (later): N1 started: whole flows run natively; `latch run`
+
+All on `rust-rework` (draft PR #33).
+
+- **CI was red** on the N0 push. The defs drift check failed because wavetable's default is a table of `Math.sin` values,
+  and CI's Node 24 computes `sin` one bit differently from Node 22. The check now keeps the committed
+  number when the fresh one is within 1e-12 (`eb19a638`).
+- **Graph core** (`native/crates/latch-core/src/{flow,engine}.rs`): reads a v2 document and runs it
+  frame by frame the way `ExecutionEngine` does: order, wires, coercion, defaults and blank
+  controls, delta clamp, errors keeping outputs, loops. `RUST_REWORK_PLAN_2026-12.md` (N1 so far)
+  lists the rules.
+- **Flow parity:** `tests/unit/vectors/flows.test.ts` records `native/flows/*.latch` through the
+  real engine on a mocked clock, and the Rust replay compares every node every frame. Both flows
+  match (one exactly, the other within 1e-12 where `sin`'s last bit spreads).
+- **`latch` binary** (`native/crates/latch-cli`): `latch check <flow>` and `latch run <flow>`,
+  which prints JSON lines on a simulated clock.
+- **Math from the `libm` crate:** `f64::sin` calls the platform libm, so results differed by OS.
+  `libm` is the same everywhere. It beat Apple's libm at matching V8 in 21 of 22 functions, and
+  glibc in 15 of 22 (glibc ahead in `tanh`, `log10` and `pow`). CI's replay passed on Linux
+  against Node 24's vectors. All N0 frames are
+  now bit-exact against Node 22.
+
+**Next:** the rest of N1 (subflows, event-clock and async nodes, overrides, migrations), and N2 a
+class at a time, moving each class's executor tests onto `runNode` so they record.
+
+---
+
+## 2026-12-10: everything before Rust is live; the rework starts on `rust-rework` (N0 built)
+
+He asked for all prior work to be committed and live before the rewrite, and for the rewrite to
+happen on its own branch.
+
+**Audit (all checked, not assumed):**
+- **The app is live:** latch.design serves 1.20.1 (its `version` chunk). `main` equals tag
+  v1.20.1, the GitHub release has all 9 assets, and CI on `main` is green.
+- **Branches:** every local and remote branch's commits are in `main`, through a squash-merged PR
+  or an identical commit subject. The two exceptions hold nothing that isn't shipped:
+  - `spike-g1` has the G1 prototype, superseded by the shipped GPU Particles / Points 3D;
+  - `hotfix-1.7.2` has a version bump that was never released (its fix is in `main`).
+- **No stashes.** The main checkout is clean, but parked on the old `release-1.12` branch
+  (1.10-era code; all of it is in `main`). Its dev server shows old code until it moves to `main`.
+  Left alone: it's his checkout.
+- **Lost:** the 2026-12-08 five-node Rust spike lived only in a scratchpad and is gone. N0 rebuilt
+  it properly. The 2026-12-09 spike sources match their copies in `docs/agents/spikes/`.
+- **Stale tag:** the local tag `v0.2.0` points at a different January commit from the remote
+  one. Both commits are in `main`. Harmless, left as is.
+
+**Done:**
+- PR #32 (the spike docs) squash-merged as `5eb37a58`.
+- `rust-rework` branched from that commit and pushed. Draft PR #33 makes CI run on it; it isn't
+  for merging.
+- **N0, the parity harness** (`RUST_REWORK_PLAN_2026-12.md` §5, `native/README.md`):
+  - with `LATCH_VECTORS=<dir>` the unit tests record vectors, and a grid adds awkward values,
+    control ranges and uneven-frame sequences;
+  - `native/` holds `latch-value`, `latch-core`, `latch-defs`, and `latch-nodes-pure` with the
+    five nodes;
+  - 1,311 frames replay: all bit-exact except one LFO frame, 1 ulp off through `sin`. 1,532
+    conversion checks are exact;
+  - `native/defs/nodes.json` comes from `npm run docs:native`, with a drift test;
+  - CI: Unit Tests uploads the vectors, and a Native Replay job runs fmt, clippy and the replay.
+
+**Next on the branch:**
+- N1: the graph core and `latch run` for pure-node flows, compared with a browser run over 600
+  frames.
+- With it, N2 a class at a time, moving each class's `tests/unit/executors` tests onto `runNode`
+  so they record too.
+- Merge `main` into `rust-rework` whenever `main` moves.
+
+---
+
 ## 2026-12-09 (late): Rust spikes — shader pixels, bellows FFI, three.c on wgpu-native
 
 He confirmed the YHK D346 prints with 1.20.1. Then the next Rust spike, which needed no download:

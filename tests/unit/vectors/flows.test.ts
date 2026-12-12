@@ -1,0 +1,224 @@
+/**
+ * Whole-flow vectors for the native core (N1 of docs/agents/plans/RUST_REWORK_PLAN_2026-12.md §5):
+ * each flow in `native/flows/`, and each gallery flow whose node types are all ported, runs through
+ * the real ExecutionEngine (every built-in executor, every definition registered) on a mocked
+ * clock. Every node's outputs and error badge (`lastError`) are recorded each frame, with the clock
+ * reading, into `<LATCH_VECTORS>/_flows/<name>.json` together with the document that ran.
+ * `latch-core`'s engine replays them. Only runs with LATCH_VECTORS=<dir>.
+ *
+ * A file may hold several flows (`exportedFlows`, as a flow that runs subflows is saved): it loads
+ * as the app imports it (`migrateToExport`), the flow named by `activeFlowId` runs, and its Subflow
+ * and Replicator nodes run the file's subflows. The nodes they expand into are recorded too, under
+ * their expanded ids; past EXPANDED_IN_FULL nodes, only the Subflow and Replicator ones (what
+ * reports the expansion's errors), to keep the file small.
+ *
+ * A file's top-level `testScript` sets and clears runtime overrides (`engine/overrides.ts`, as a
+ * MIDI binding or a scene morph would) before given frames; each frame's record lists what was
+ * applied, so the native replay applies the same. `{ "$undef": true }` stands for undefined. A
+ * `restart` step stops the engine and starts it again (Stop then Play) before its frame; a `graph`
+ * step replaces the running flow's nodes and edges (an edit in the editor: `updateGraph`), and the
+ * record holds the edited document.
+ */
+import { describe, it, vi } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import { setActivePinia, createPinia } from 'pinia'
+// Components before '@/registry' (circular-init hazard, see nodeRegistry.test.ts).
+import '@/registry/components'
+import { allNodes } from '@/registry'
+import { nodeSpecs } from '@/registry/nodeRegistry'
+import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { builtinExecutors } from '@/engine/executors'
+import { collectedLifecycles } from '@/engine/nodeState'
+import { useNodesStore } from '@/stores/nodes'
+import { useRuntimeStore } from '@/stores/runtime'
+import { expandGraph } from '@/engine/expandGraph'
+import { setOverride, clearOverride, clearAllOverrides } from '@/engine/overrides'
+import { docToFlowState } from '@/services/flowDoc'
+import { flowSnippets } from '@/data/flow-snippets'
+import { snippetToDoc } from '@/utils/llmReference'
+import { FORMAT_VERSION, migrateToExport, type LatchFlowDoc } from '@/services/fileFormat'
+import type { FlowState } from '@/stores/flows'
+import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
+import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
+
+const dir = process.env.LATCH_VECTORS
+const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
+
+const FRAMES = 120
+/** A gallery snippet runs as long as the N1 exit test asks (RUST_REWORK_PLAN §5). */
+const GALLERY_FRAMES = 600
+/** Milliseconds between frames, cycled: steady, uneven, a stall (clamped to 0.25 s) and a repeat. */
+const STEPS = [16, 16, 17, 33, 16, 300, 0, 16, 8, 50]
+/** Up to this many expanded nodes, every one is recorded. */
+const EXPANDED_IN_FULL = 1000
+
+interface ScriptHost {
+  restart(): void
+  /** Run the edited graph; returns the edited document as a load normalizes it. */
+  regraph(graph: { nodes: unknown[]; edges: unknown[] }): unknown
+}
+
+/** A single document, or several in one file with the one to run named. */
+type FlowFile = (LatchFlowDoc | { activeFlowId?: string; exportedFlows: LatchFlowDoc[] }) & { testScript?: ScriptStep[] }
+
+const UNDEF = (v: unknown) => (v && typeof v === 'object' && (v as { $undef?: unknown }).$undef === true ? undefined : v)
+
+/** Apply a frame's script steps; returns them as the record lists them. */
+function applyScript(script: ScriptStep[] | undefined, frame: number, host: ScriptHost): RecordedStep[] {
+  const applied: RecordedStep[] = []
+  for (const step of script ?? []) {
+    if (step.frame !== frame) continue
+    if ('set' in step) {
+      const [node, control, value] = step.set
+      setOverride(node, control, UNDEF(value))
+      applied.push({ set: [node, control, encodeValue(UNDEF(value))] })
+    } else if ('clear' in step) {
+      clearOverride(step.clear[0], step.clear[1])
+      applied.push({ clear: step.clear })
+    } else if ('restart' in step) {
+      host.restart()
+      applied.push({ restart: true })
+    } else if ('graph' in step) {
+      applied.push({ graph: host.regraph(step.graph) })
+    } else {
+      clearAllOverrides()
+      applied.push({ clearAll: true })
+    }
+  }
+  return applied
+}
+
+/**
+ * Types that dial a server of their own accord (a URL in the node, not a connection the panel
+ * holds): a gallery flow with one would reach the real relay from the test run. Their stories on
+ * the scripted network (`node.vectors.ts`) cover them.
+ */
+const DIALS = new Set(['clasp-connection'])
+
+function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; frames: number }> {
+  const out: Array<{ name: string; source: string; doc: FlowFile; frames: number }> = []
+  const native = path.resolve('native/flows')
+  for (const file of fs.readdirSync(native).filter((f) => f.endsWith('.latch')).sort()) {
+    out.push({ name: file.replace(/\.latch$/, ''), source: `native/flows/${file}`, doc: JSON.parse(fs.readFileSync(path.join(native, file), 'utf8')), frames: FRAMES })
+  }
+  for (const s of flowSnippets) {
+    // snippetToDoc builds the same document an export writes; its return type is a plain record.
+    const doc = snippetToDoc(s, FORMAT_VERSION, (t) => nodeSpecs[t]?.version ?? 1) as unknown as LatchFlowDoc
+    if (doc.flow.nodes.length && doc.flow.nodes.every((n) => recorder?.wants(n.type) && !DIALS.has(n.type))) {
+      out.push({ name: `gallery-${s.id}`, source: `gallery: ${s.id}`, doc, frames: GALLERY_FRAMES })
+    }
+  }
+  return out
+}
+
+describe.skipIf(!dir || !recorder)('flow vectors', () => {
+  it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
+    setActivePinia(createPinia())
+    const store = useNodesStore()
+    for (const d of allNodes) store.register(d)
+    const file = migrateToExport(doc)
+    const flows: FlowState[] = file.exportedFlows.map((d) => {
+      const { flow: f, errors } = docToFlowState(d, (t) => store.getDefinition(t))
+      if (errors.length) throw new Error(`${source}: ${errors.join('; ')}`)
+      return f
+    })
+    let flow = flows.find((f) => f.id === file.activeFlowId) ?? flows[0]
+    // Only subflows, as the app's resolver allows.
+    const resolve = (id: string) => {
+      const f = flows.find((x) => x.id === id)
+      return f?.isSubflow ? f : undefined
+    }
+    const recordedIds = (f: FlowState): string[] => {
+      const visible = new Set(f.nodes.map((n) => n.id))
+      const expanded = expandGraph(f.nodes, f.edges, resolve).nodes.filter((n) => !visible.has(n.id))
+      return [
+        ...visible,
+        ...(expanded.length <= EXPANDED_IN_FULL ? expanded : expanded.filter((n) => n.data?.nodeType === 'subflow' || n.data?.nodeType === 'replicator')).map((n) => n.id),
+      ]
+    }
+    let recorded = recordedIds(flow)
+    const activeDoc = file.exportedFlows.find((d) => d.flow.id === flow.id) ?? file.exportedFlows[0]
+
+    let clock = 1000
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    // Every Math.random() of a frame, in the order nodes drew them: the native engine is handed
+    // the same numbers.
+    const random = Math.random
+    let draws: number[] = []
+    const randomSpy = vi.spyOn(Math, 'random').mockImplementation(() => {
+      const d = random()
+      draws.push(d)
+      return d
+    })
+    // A restart step calls start(), which would schedule the requestAnimationFrame loop.
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const engine = new ExecutionEngine()
+    engine.setSubflowResolver(resolve)
+    const runtime = useRuntimeStore()
+    try {
+      for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
+      engine.registerLifecycles(collectedLifecycles())
+      engine.updateGraph(flow.nodes, flow.edges)
+      const frames: FlowFrame[] = []
+      for (let f = 0; f < frameCount; f++) {
+        clock += STEPS[f % STEPS.length]
+        draws = []
+        const script = applyScript(doc.testScript, f, {
+          restart: () => {
+            engine.stop()
+            engine.start() // its frame loop is stubbed out: the test drives the frames
+          },
+          regraph: (graph) => {
+            const edited = migrateToExport({ ...activeDoc, flow: { ...activeDoc.flow, ...graph } }).exportedFlows[0]
+            const { flow: next, errors } = docToFlowState(edited, (t) => store.getDefinition(t))
+            if (errors.length) throw new Error(`${source} frame ${f}: ${errors.join('; ')}`)
+            // The editor keeps what an edit didn't change: untouched nodes are the same objects and
+            // an edited node's data is spread from its old data (stores/flows.ts applyNodeData), so a
+            // value that didn't change stays the same reference (a Constant's list stays === itself).
+            const before = new Map(flow.nodes.map((n) => [n.id, n]))
+            for (const n of next.nodes) {
+              const old = before.get(n.id)?.data as Record<string, unknown> | undefined
+              const data = n.data as Record<string, unknown>
+              if (!old) continue
+              for (const key of Object.keys(data)) {
+                if (key in old && isDeepStrictEqual(old[key], data[key])) data[key] = old[key]
+              }
+            }
+            flow = next
+            recorded = recordedIds(flow)
+            engine.updateGraph(flow.nodes, flow.edges)
+            return edited
+          },
+        })
+        await engine.executeFrame()
+        const outputs: FlowFrame['outputs'] = {}
+        const errors: Record<string, string> = {}
+        for (const id of recorded) {
+          const o = engine.getNodeOutputs(id)
+          outputs[id] = o ? Object.fromEntries([...o].map(([k, v]) => [k, encodeValue(v)])) : null
+          const e = runtime.getNodeMetrics(id)?.lastError
+          if (e != null) errors[id] = e
+        }
+        frames.push({
+          now: clock,
+          outputs,
+          ...(Object.keys(errors).length ? { errors } : {}),
+          ...(draws.length ? { random: draws } : {}),
+          ...(script.length ? { script } : {}),
+        })
+      }
+      const out = path.join(dir!, '_flows')
+      fs.mkdirSync(out, { recursive: true })
+      fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, frames } satisfies FlowVectorFile))
+    } finally {
+      engine.stop()
+      clearAllOverrides()
+      spy.mockRestore()
+      randomSpy.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  }, 120_000) // the node-budget flow runs ~5,000 nodes a frame
+})

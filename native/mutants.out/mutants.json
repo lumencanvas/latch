@@ -1,0 +1,898 @@
+[
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Deliver::from_control -> Deliver with Default::default()\n@@ -24,20 +24,17 @@\n     Latest,\n     Every,\n }\n \n impl Deliver {\n     /// The Deliver control's value. Only `\"every\"` queues: inbox.ts tests `mode === 'every'`, so\n     /// anything else, unset included, is Latest.\n     pub fn from_control(v: &Value) -> Deliver {\n-        match v {\n-            Value::Str(s) if s == \"every\" => Deliver::Every,\n-            _ => Deliver::Latest,\n-        }\n+        Default::default() /* ~ changed by cargo-mutants ~ */\n     }\n }\n \n /// One node's messages: those that arrived since its last frame, and its queue (Every message).\n #[derive(Debug, Clone)]\n pub struct Inbox<T> {\n     arrived: VecDeque<T>,\n     queue: VecDeque<T>,\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Deliver::from_control",
+      "return_type": "-> Deliver",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 36
+        },
+        "start": {
+          "column": 5,
+          "line": 29
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:32:9: replace Deliver::from_control -> Deliver with Default::default()",
+    "package": "latch-core",
+    "replacement": "Default::default()",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 35
+      },
+      "start": {
+        "column": 9,
+        "line": 32
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace match guard s == \"every\" with true in Deliver::from_control\n@@ -25,17 +25,17 @@\n     Every,\n }\n \n impl Deliver {\n     /// The Deliver control's value. Only `\"every\"` queues: inbox.ts tests `mode === 'every'`, so\n     /// anything else, unset included, is Latest.\n     pub fn from_control(v: &Value) -> Deliver {\n         match v {\n-            Value::Str(s) if s == \"every\" => Deliver::Every,\n+            Value::Str(s) if true /* ~ changed by cargo-mutants ~ */ => Deliver::Every,\n             _ => Deliver::Latest,\n         }\n     }\n }\n \n /// One node's messages: those that arrived since its last frame, and its queue (Every message).\n #[derive(Debug, Clone)]\n pub struct Inbox<T> {\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Deliver::from_control",
+      "return_type": "-> Deliver",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 36
+        },
+        "start": {
+          "column": 5,
+          "line": 29
+        }
+      }
+    },
+    "genre": "MatchArmGuard",
+    "name": "crates/latch-core/src/inbox.rs:33:30: replace match guard s == \"every\" with true in Deliver::from_control",
+    "package": "latch-core",
+    "replacement": "true",
+    "span": {
+      "end": {
+        "column": 42,
+        "line": 33
+      },
+      "start": {
+        "column": 30,
+        "line": 33
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace match guard s == \"every\" with false in Deliver::from_control\n@@ -25,17 +25,17 @@\n     Every,\n }\n \n impl Deliver {\n     /// The Deliver control's value. Only `\"every\"` queues: inbox.ts tests `mode === 'every'`, so\n     /// anything else, unset included, is Latest.\n     pub fn from_control(v: &Value) -> Deliver {\n         match v {\n-            Value::Str(s) if s == \"every\" => Deliver::Every,\n+            Value::Str(s) if false /* ~ changed by cargo-mutants ~ */ => Deliver::Every,\n             _ => Deliver::Latest,\n         }\n     }\n }\n \n /// One node's messages: those that arrived since its last frame, and its queue (Every message).\n #[derive(Debug, Clone)]\n pub struct Inbox<T> {\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Deliver::from_control",
+      "return_type": "-> Deliver",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 36
+        },
+        "start": {
+          "column": 5,
+          "line": 29
+        }
+      }
+    },
+    "genre": "MatchArmGuard",
+    "name": "crates/latch-core/src/inbox.rs:33:30: replace match guard s == \"every\" with false in Deliver::from_control",
+    "package": "latch-core",
+    "replacement": "false",
+    "span": {
+      "end": {
+        "column": 42,
+        "line": 33
+      },
+      "start": {
+        "column": 30,
+        "line": 33
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace == with != in Deliver::from_control\n@@ -25,17 +25,17 @@\n     Every,\n }\n \n impl Deliver {\n     /// The Deliver control's value. Only `\"every\"` queues: inbox.ts tests `mode === 'every'`, so\n     /// anything else, unset included, is Latest.\n     pub fn from_control(v: &Value) -> Deliver {\n         match v {\n-            Value::Str(s) if s == \"every\" => Deliver::Every,\n+            Value::Str(s) if s != /* ~ changed by cargo-mutants ~ */ \"every\" => Deliver::Every,\n             _ => Deliver::Latest,\n         }\n     }\n }\n \n /// One node's messages: those that arrived since its last frame, and its queue (Every message).\n #[derive(Debug, Clone)]\n pub struct Inbox<T> {\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Deliver::from_control",
+      "return_type": "-> Deliver",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 36
+        },
+        "start": {
+          "column": 5,
+          "line": 29
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:33:32: replace == with != in Deliver::from_control",
+    "package": "latch-core",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 34,
+        "line": 33
+      },
+      "start": {
+        "column": 32,
+        "line": 33
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Inbox<T>::receive with ()\n@@ -66,21 +66,17 @@\n     /// Still waiting in the queue (Every message).\n     pub waiting: usize,\n }\n \n impl<T: Clone> Inbox<T> {\n     /// A message arrived. Nothing takes messages while the flow is stopped or the node isn't\n     /// running, so past [`INBOX_MAX`] the oldest goes.\n     pub fn receive(&mut self, item: T) {\n-        self.arrived.push_back(item);\n-        if self.arrived.len() > INBOX_MAX {\n-            self.arrived.pop_front();\n-            self.dropped += 1;\n-        }\n+        () /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n         self.dropped\n     }\n \n     /// Messages that arrived and haven't been taken yet.\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::receive",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 79
+        },
+        "start": {
+          "column": 5,
+          "line": 71
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:74:9: replace Inbox<T>::receive with ()",
+    "package": "latch-core",
+    "replacement": "()",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 78
+      },
+      "start": {
+        "column": 9,
+        "line": 74
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace > with == in Inbox<T>::receive\n@@ -67,17 +67,17 @@\n     pub waiting: usize,\n }\n \n impl<T: Clone> Inbox<T> {\n     /// A message arrived. Nothing takes messages while the flow is stopped or the node isn't\n     /// running, so past [`INBOX_MAX`] the oldest goes.\n     pub fn receive(&mut self, item: T) {\n         self.arrived.push_back(item);\n-        if self.arrived.len() > INBOX_MAX {\n+        if self.arrived.len() == /* ~ changed by cargo-mutants ~ */ INBOX_MAX {\n             self.arrived.pop_front();\n             self.dropped += 1;\n         }\n     }\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n         self.dropped\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::receive",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 79
+        },
+        "start": {
+          "column": 5,
+          "line": 71
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:75:31: replace > with == in Inbox<T>::receive",
+    "package": "latch-core",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 32,
+        "line": 75
+      },
+      "start": {
+        "column": 31,
+        "line": 75
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace > with < in Inbox<T>::receive\n@@ -67,17 +67,17 @@\n     pub waiting: usize,\n }\n \n impl<T: Clone> Inbox<T> {\n     /// A message arrived. Nothing takes messages while the flow is stopped or the node isn't\n     /// running, so past [`INBOX_MAX`] the oldest goes.\n     pub fn receive(&mut self, item: T) {\n         self.arrived.push_back(item);\n-        if self.arrived.len() > INBOX_MAX {\n+        if self.arrived.len() < /* ~ changed by cargo-mutants ~ */ INBOX_MAX {\n             self.arrived.pop_front();\n             self.dropped += 1;\n         }\n     }\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n         self.dropped\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::receive",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 79
+        },
+        "start": {
+          "column": 5,
+          "line": 71
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:75:31: replace > with < in Inbox<T>::receive",
+    "package": "latch-core",
+    "replacement": "<",
+    "span": {
+      "end": {
+        "column": 32,
+        "line": 75
+      },
+      "start": {
+        "column": 31,
+        "line": 75
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace > with >= in Inbox<T>::receive\n@@ -67,17 +67,17 @@\n     pub waiting: usize,\n }\n \n impl<T: Clone> Inbox<T> {\n     /// A message arrived. Nothing takes messages while the flow is stopped or the node isn't\n     /// running, so past [`INBOX_MAX`] the oldest goes.\n     pub fn receive(&mut self, item: T) {\n         self.arrived.push_back(item);\n-        if self.arrived.len() > INBOX_MAX {\n+        if self.arrived.len() >= /* ~ changed by cargo-mutants ~ */ INBOX_MAX {\n             self.arrived.pop_front();\n             self.dropped += 1;\n         }\n     }\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n         self.dropped\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::receive",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 79
+        },
+        "start": {
+          "column": 5,
+          "line": 71
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:75:31: replace > with >= in Inbox<T>::receive",
+    "package": "latch-core",
+    "replacement": ">=",
+    "span": {
+      "end": {
+        "column": 32,
+        "line": 75
+      },
+      "start": {
+        "column": 31,
+        "line": 75
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace += with -= in Inbox<T>::receive\n@@ -69,17 +69,17 @@\n \n impl<T: Clone> Inbox<T> {\n     /// A message arrived. Nothing takes messages while the flow is stopped or the node isn't\n     /// running, so past [`INBOX_MAX`] the oldest goes.\n     pub fn receive(&mut self, item: T) {\n         self.arrived.push_back(item);\n         if self.arrived.len() > INBOX_MAX {\n             self.arrived.pop_front();\n-            self.dropped += 1;\n+            self.dropped -= /* ~ changed by cargo-mutants ~ */ 1;\n         }\n     }\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n         self.dropped\n     }\n \n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::receive",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 79
+        },
+        "start": {
+          "column": 5,
+          "line": 71
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:77:26: replace += with -= in Inbox<T>::receive",
+    "package": "latch-core",
+    "replacement": "-=",
+    "span": {
+      "end": {
+        "column": 28,
+        "line": 77
+      },
+      "start": {
+        "column": 26,
+        "line": 77
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace += with *= in Inbox<T>::receive\n@@ -69,17 +69,17 @@\n \n impl<T: Clone> Inbox<T> {\n     /// A message arrived. Nothing takes messages while the flow is stopped or the node isn't\n     /// running, so past [`INBOX_MAX`] the oldest goes.\n     pub fn receive(&mut self, item: T) {\n         self.arrived.push_back(item);\n         if self.arrived.len() > INBOX_MAX {\n             self.arrived.pop_front();\n-            self.dropped += 1;\n+            self.dropped *= /* ~ changed by cargo-mutants ~ */ 1;\n         }\n     }\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n         self.dropped\n     }\n \n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::receive",
+      "return_type": "",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 79
+        },
+        "start": {
+          "column": 5,
+          "line": 71
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:77:26: replace += with *= in Inbox<T>::receive",
+    "package": "latch-core",
+    "replacement": "*=",
+    "span": {
+      "end": {
+        "column": 28,
+        "line": 77
+      },
+      "start": {
+        "column": 26,
+        "line": 77
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Inbox<T>::dropped -> u64 with 0\n@@ -75,17 +75,17 @@\n         if self.arrived.len() > INBOX_MAX {\n             self.arrived.pop_front();\n             self.dropped += 1;\n         }\n     }\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n-        self.dropped\n+        0 /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Messages that arrived and haven't been taken yet.\n     pub fn arrived(&self) -> usize {\n         self.arrived.len()\n     }\n \n     /// Once a frame: what the node outputs.\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::dropped",
+      "return_type": "-> u64",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 84
+        },
+        "start": {
+          "column": 5,
+          "line": 81
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:83:9: replace Inbox<T>::dropped -> u64 with 0",
+    "package": "latch-core",
+    "replacement": "0",
+    "span": {
+      "end": {
+        "column": 21,
+        "line": 83
+      },
+      "start": {
+        "column": 9,
+        "line": 83
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Inbox<T>::dropped -> u64 with 1\n@@ -75,17 +75,17 @@\n         if self.arrived.len() > INBOX_MAX {\n             self.arrived.pop_front();\n             self.dropped += 1;\n         }\n     }\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n-        self.dropped\n+        1 /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Messages that arrived and haven't been taken yet.\n     pub fn arrived(&self) -> usize {\n         self.arrived.len()\n     }\n \n     /// Once a frame: what the node outputs.\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::dropped",
+      "return_type": "-> u64",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 84
+        },
+        "start": {
+          "column": 5,
+          "line": 81
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:83:9: replace Inbox<T>::dropped -> u64 with 1",
+    "package": "latch-core",
+    "replacement": "1",
+    "span": {
+      "end": {
+        "column": 21,
+        "line": 83
+      },
+      "start": {
+        "column": 9,
+        "line": 83
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Inbox<T>::arrived -> usize with 0\n@@ -80,17 +80,17 @@\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n         self.dropped\n     }\n \n     /// Messages that arrived and haven't been taken yet.\n     pub fn arrived(&self) -> usize {\n-        self.arrived.len()\n+        0 /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Once a frame: what the node outputs.\n     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {\n         if self.pulsed {\n             self.pulsed = false;\n             let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::arrived",
+      "return_type": "-> usize",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 89
+        },
+        "start": {
+          "column": 5,
+          "line": 86
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:88:9: replace Inbox<T>::arrived -> usize with 0",
+    "package": "latch-core",
+    "replacement": "0",
+    "span": {
+      "end": {
+        "column": 27,
+        "line": 88
+      },
+      "start": {
+        "column": 9,
+        "line": 88
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Inbox<T>::arrived -> usize with 1\n@@ -80,17 +80,17 @@\n \n     /// Messages dropped so far.\n     pub fn dropped(&self) -> u64 {\n         self.dropped\n     }\n \n     /// Messages that arrived and haven't been taken yet.\n     pub fn arrived(&self) -> usize {\n-        self.arrived.len()\n+        1 /* ~ changed by cargo-mutants ~ */\n     }\n \n     /// Once a frame: what the node outputs.\n     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {\n         if self.pulsed {\n             self.pulsed = false;\n             let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::arrived",
+      "return_type": "-> usize",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 89
+        },
+        "start": {
+          "column": 5,
+          "line": 86
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:88:9: replace Inbox<T>::arrived -> usize with 1",
+    "package": "latch-core",
+    "replacement": "1",
+    "span": {
+      "end": {
+        "column": 27,
+        "line": 88
+      },
+      "start": {
+        "column": 9,
+        "line": 88
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Inbox<T>::deliver -> Delivery<T> with Delivery::new()\n@@ -85,41 +85,17 @@\n \n     /// Messages that arrived and haven't been taken yet.\n     pub fn arrived(&self) -> usize {\n         self.arrived.len()\n     }\n \n     /// Once a frame: what the node outputs.\n     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {\n-        if self.pulsed {\n-            self.pulsed = false;\n-            let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n-            return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n-        }\n-        // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n-        // objects: a `Value` clone shares its array or object.\n-        let batch: Vec<T> = self.arrived.drain(..).collect();\n-        if mode == Deliver::Every {\n-            self.queue.extend(batch.iter().cloned());\n-            let over = self.queue.len().saturating_sub(INBOX_MAX);\n-            if over > 0 {\n-                self.queue.drain(..over);\n-                self.dropped += over as u64;\n-            }\n-            let item = self.queue.pop_front();\n-            let received = item.is_some();\n-            self.pulsed = received;\n-            return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n-        }\n-        // Switching back to Latest lets the backlog go.\n-        self.queue.clear();\n-        let received = !batch.is_empty();\n-        self.pulsed = received;\n-        Delivery { received, item: batch.last().cloned(), batch, dropped: self.dropped, waiting: 0 }\n+        Delivery::new() /* ~ changed by cargo-mutants ~ */\n     }\n }\n \n /// inbox.test.ts, case for case.\n #[cfg(test)]\n mod tests {\n     use super::*;\n     use crate::trigger::EdgeState;\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::new()",
+    "package": "latch-core",
+    "replacement": "Delivery::new()",
+    "span": {
+      "end": {
+        "column": 101,
+        "line": 117
+      },
+      "start": {
+        "column": 9,
+        "line": 93
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Inbox<T>::deliver -> Delivery<T> with Delivery::from_iter([Default::default()])\n@@ -85,41 +85,17 @@\n \n     /// Messages that arrived and haven't been taken yet.\n     pub fn arrived(&self) -> usize {\n         self.arrived.len()\n     }\n \n     /// Once a frame: what the node outputs.\n     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {\n-        if self.pulsed {\n-            self.pulsed = false;\n-            let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n-            return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n-        }\n-        // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n-        // objects: a `Value` clone shares its array or object.\n-        let batch: Vec<T> = self.arrived.drain(..).collect();\n-        if mode == Deliver::Every {\n-            self.queue.extend(batch.iter().cloned());\n-            let over = self.queue.len().saturating_sub(INBOX_MAX);\n-            if over > 0 {\n-                self.queue.drain(..over);\n-                self.dropped += over as u64;\n-            }\n-            let item = self.queue.pop_front();\n-            let received = item.is_some();\n-            self.pulsed = received;\n-            return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n-        }\n-        // Switching back to Latest lets the backlog go.\n-        self.queue.clear();\n-        let received = !batch.is_empty();\n-        self.pulsed = received;\n-        Delivery { received, item: batch.last().cloned(), batch, dropped: self.dropped, waiting: 0 }\n+        Delivery::from_iter([Default::default()]) /* ~ changed by cargo-mutants ~ */\n     }\n }\n \n /// inbox.test.ts, case for case.\n #[cfg(test)]\n mod tests {\n     use super::*;\n     use crate::trigger::EdgeState;\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::from_iter([Default::default()])",
+    "package": "latch-core",
+    "replacement": "Delivery::from_iter([Default::default()])",
+    "span": {
+      "end": {
+        "column": 101,
+        "line": 117
+      },
+      "start": {
+        "column": 9,
+        "line": 93
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Inbox<T>::deliver -> Delivery<T> with Delivery::new(Default::default())\n@@ -85,41 +85,17 @@\n \n     /// Messages that arrived and haven't been taken yet.\n     pub fn arrived(&self) -> usize {\n         self.arrived.len()\n     }\n \n     /// Once a frame: what the node outputs.\n     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {\n-        if self.pulsed {\n-            self.pulsed = false;\n-            let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n-            return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n-        }\n-        // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n-        // objects: a `Value` clone shares its array or object.\n-        let batch: Vec<T> = self.arrived.drain(..).collect();\n-        if mode == Deliver::Every {\n-            self.queue.extend(batch.iter().cloned());\n-            let over = self.queue.len().saturating_sub(INBOX_MAX);\n-            if over > 0 {\n-                self.queue.drain(..over);\n-                self.dropped += over as u64;\n-            }\n-            let item = self.queue.pop_front();\n-            let received = item.is_some();\n-            self.pulsed = received;\n-            return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n-        }\n-        // Switching back to Latest lets the backlog go.\n-        self.queue.clear();\n-        let received = !batch.is_empty();\n-        self.pulsed = received;\n-        Delivery { received, item: batch.last().cloned(), batch, dropped: self.dropped, waiting: 0 }\n+        Delivery::new(Default::default()) /* ~ changed by cargo-mutants ~ */\n     }\n }\n \n /// inbox.test.ts, case for case.\n #[cfg(test)]\n mod tests {\n     use super::*;\n     use crate::trigger::EdgeState;\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::new(Default::default())",
+    "package": "latch-core",
+    "replacement": "Delivery::new(Default::default())",
+    "span": {
+      "end": {
+        "column": 101,
+        "line": 117
+      },
+      "start": {
+        "column": 9,
+        "line": 93
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace Inbox<T>::deliver -> Delivery<T> with Delivery::from(Default::default())\n@@ -85,41 +85,17 @@\n \n     /// Messages that arrived and haven't been taken yet.\n     pub fn arrived(&self) -> usize {\n         self.arrived.len()\n     }\n \n     /// Once a frame: what the node outputs.\n     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {\n-        if self.pulsed {\n-            self.pulsed = false;\n-            let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n-            return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n-        }\n-        // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n-        // objects: a `Value` clone shares its array or object.\n-        let batch: Vec<T> = self.arrived.drain(..).collect();\n-        if mode == Deliver::Every {\n-            self.queue.extend(batch.iter().cloned());\n-            let over = self.queue.len().saturating_sub(INBOX_MAX);\n-            if over > 0 {\n-                self.queue.drain(..over);\n-                self.dropped += over as u64;\n-            }\n-            let item = self.queue.pop_front();\n-            let received = item.is_some();\n-            self.pulsed = received;\n-            return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n-        }\n-        // Switching back to Latest lets the backlog go.\n-        self.queue.clear();\n-        let received = !batch.is_empty();\n-        self.pulsed = received;\n-        Delivery { received, item: batch.last().cloned(), batch, dropped: self.dropped, waiting: 0 }\n+        Delivery::from(Default::default()) /* ~ changed by cargo-mutants ~ */\n     }\n }\n \n /// inbox.test.ts, case for case.\n #[cfg(test)]\n mod tests {\n     use super::*;\n     use crate::trigger::EdgeState;\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::from(Default::default())",
+    "package": "latch-core",
+    "replacement": "Delivery::from(Default::default())",
+    "span": {
+      "end": {
+        "column": 101,
+        "line": 117
+      },
+      "start": {
+        "column": 9,
+        "line": 93
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace == with != in Inbox<T>::deliver\n@@ -87,17 +87,17 @@\n     pub fn arrived(&self) -> usize {\n         self.arrived.len()\n     }\n \n     /// Once a frame: what the node outputs.\n     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {\n         if self.pulsed {\n             self.pulsed = false;\n-            let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n+            let waiting = if mode != /* ~ changed by cargo-mutants ~ */ Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n         }\n         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n         // objects: a `Value` clone shares its array or object.\n         let batch: Vec<T> = self.arrived.drain(..).collect();\n         if mode == Deliver::Every {\n             self.queue.extend(batch.iter().cloned());\n             let over = self.queue.len().saturating_sub(INBOX_MAX);\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:95:35: replace == with != in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 37,
+        "line": 95
+      },
+      "start": {
+        "column": 35,
+        "line": 95
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace + with - in Inbox<T>::deliver\n@@ -87,17 +87,17 @@\n     pub fn arrived(&self) -> usize {\n         self.arrived.len()\n     }\n \n     /// Once a frame: what the node outputs.\n     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {\n         if self.pulsed {\n             self.pulsed = false;\n-            let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n+            let waiting = if mode == Deliver::Every { self.queue.len() - /* ~ changed by cargo-mutants ~ */ self.arrived.len() } else { 0 };\n             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n         }\n         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n         // objects: a `Value` clone shares its array or object.\n         let batch: Vec<T> = self.arrived.drain(..).collect();\n         if mode == Deliver::Every {\n             self.queue.extend(batch.iter().cloned());\n             let over = self.queue.len().saturating_sub(INBOX_MAX);\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:95:72: replace + with - in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": "-",
+    "span": {
+      "end": {
+        "column": 73,
+        "line": 95
+      },
+      "start": {
+        "column": 72,
+        "line": 95
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace + with * in Inbox<T>::deliver\n@@ -87,17 +87,17 @@\n     pub fn arrived(&self) -> usize {\n         self.arrived.len()\n     }\n \n     /// Once a frame: what the node outputs.\n     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {\n         if self.pulsed {\n             self.pulsed = false;\n-            let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n+            let waiting = if mode == Deliver::Every { self.queue.len() * /* ~ changed by cargo-mutants ~ */ self.arrived.len() } else { 0 };\n             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n         }\n         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n         // objects: a `Value` clone shares its array or object.\n         let batch: Vec<T> = self.arrived.drain(..).collect();\n         if mode == Deliver::Every {\n             self.queue.extend(batch.iter().cloned());\n             let over = self.queue.len().saturating_sub(INBOX_MAX);\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:95:72: replace + with * in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": "*",
+    "span": {
+      "end": {
+        "column": 73,
+        "line": 95
+      },
+      "start": {
+        "column": 72,
+        "line": 95
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace == with != in Inbox<T>::deliver\n@@ -93,17 +93,17 @@\n         if self.pulsed {\n             self.pulsed = false;\n             let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };\n             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n         }\n         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n         // objects: a `Value` clone shares its array or object.\n         let batch: Vec<T> = self.arrived.drain(..).collect();\n-        if mode == Deliver::Every {\n+        if mode != /* ~ changed by cargo-mutants ~ */ Deliver::Every {\n             self.queue.extend(batch.iter().cloned());\n             let over = self.queue.len().saturating_sub(INBOX_MAX);\n             if over > 0 {\n                 self.queue.drain(..over);\n                 self.dropped += over as u64;\n             }\n             let item = self.queue.pop_front();\n             let received = item.is_some();\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:101:17: replace == with != in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 19,
+        "line": 101
+      },
+      "start": {
+        "column": 17,
+        "line": 101
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace > with == in Inbox<T>::deliver\n@@ -96,17 +96,17 @@\n             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n         }\n         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n         // objects: a `Value` clone shares its array or object.\n         let batch: Vec<T> = self.arrived.drain(..).collect();\n         if mode == Deliver::Every {\n             self.queue.extend(batch.iter().cloned());\n             let over = self.queue.len().saturating_sub(INBOX_MAX);\n-            if over > 0 {\n+            if over == /* ~ changed by cargo-mutants ~ */ 0 {\n                 self.queue.drain(..over);\n                 self.dropped += over as u64;\n             }\n             let item = self.queue.pop_front();\n             let received = item.is_some();\n             self.pulsed = received;\n             return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n         }\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:104:21: replace > with == in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 22,
+        "line": 104
+      },
+      "start": {
+        "column": 21,
+        "line": 104
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace > with < in Inbox<T>::deliver\n@@ -96,17 +96,17 @@\n             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n         }\n         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n         // objects: a `Value` clone shares its array or object.\n         let batch: Vec<T> = self.arrived.drain(..).collect();\n         if mode == Deliver::Every {\n             self.queue.extend(batch.iter().cloned());\n             let over = self.queue.len().saturating_sub(INBOX_MAX);\n-            if over > 0 {\n+            if over < /* ~ changed by cargo-mutants ~ */ 0 {\n                 self.queue.drain(..over);\n                 self.dropped += over as u64;\n             }\n             let item = self.queue.pop_front();\n             let received = item.is_some();\n             self.pulsed = received;\n             return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n         }\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:104:21: replace > with < in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": "<",
+    "span": {
+      "end": {
+        "column": 22,
+        "line": 104
+      },
+      "start": {
+        "column": 21,
+        "line": 104
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace > with >= in Inbox<T>::deliver\n@@ -96,17 +96,17 @@\n             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };\n         }\n         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n         // objects: a `Value` clone shares its array or object.\n         let batch: Vec<T> = self.arrived.drain(..).collect();\n         if mode == Deliver::Every {\n             self.queue.extend(batch.iter().cloned());\n             let over = self.queue.len().saturating_sub(INBOX_MAX);\n-            if over > 0 {\n+            if over >= /* ~ changed by cargo-mutants ~ */ 0 {\n                 self.queue.drain(..over);\n                 self.dropped += over as u64;\n             }\n             let item = self.queue.pop_front();\n             let received = item.is_some();\n             self.pulsed = received;\n             return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n         }\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:104:21: replace > with >= in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": ">=",
+    "span": {
+      "end": {
+        "column": 22,
+        "line": 104
+      },
+      "start": {
+        "column": 21,
+        "line": 104
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace += with -= in Inbox<T>::deliver\n@@ -98,17 +98,17 @@\n         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n         // objects: a `Value` clone shares its array or object.\n         let batch: Vec<T> = self.arrived.drain(..).collect();\n         if mode == Deliver::Every {\n             self.queue.extend(batch.iter().cloned());\n             let over = self.queue.len().saturating_sub(INBOX_MAX);\n             if over > 0 {\n                 self.queue.drain(..over);\n-                self.dropped += over as u64;\n+                self.dropped -= /* ~ changed by cargo-mutants ~ */ over as u64;\n             }\n             let item = self.queue.pop_front();\n             let received = item.is_some();\n             self.pulsed = received;\n             return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n         }\n         // Switching back to Latest lets the backlog go.\n         self.queue.clear();\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:106:30: replace += with -= in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": "-=",
+    "span": {
+      "end": {
+        "column": 32,
+        "line": 106
+      },
+      "start": {
+        "column": 30,
+        "line": 106
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ replace += with *= in Inbox<T>::deliver\n@@ -98,17 +98,17 @@\n         // The batch and the queue hold the same items, as the TypeScript's arrays hold the same\n         // objects: a `Value` clone shares its array or object.\n         let batch: Vec<T> = self.arrived.drain(..).collect();\n         if mode == Deliver::Every {\n             self.queue.extend(batch.iter().cloned());\n             let over = self.queue.len().saturating_sub(INBOX_MAX);\n             if over > 0 {\n                 self.queue.drain(..over);\n-                self.dropped += over as u64;\n+                self.dropped *= /* ~ changed by cargo-mutants ~ */ over as u64;\n             }\n             let item = self.queue.pop_front();\n             let received = item.is_some();\n             self.pulsed = received;\n             return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n         }\n         // Switching back to Latest lets the backlog go.\n         self.queue.clear();\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:106:30: replace += with *= in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": "*=",
+    "span": {
+      "end": {
+        "column": 32,
+        "line": 106
+      },
+      "start": {
+        "column": 30,
+        "line": 106
+      }
+    }
+  },
+  {
+    "diff": "--- crates/latch-core/src/inbox.rs\n+++ delete ! in Inbox<T>::deliver\n@@ -107,17 +107,17 @@\n             }\n             let item = self.queue.pop_front();\n             let received = item.is_some();\n             self.pulsed = received;\n             return Delivery { received, item, batch, dropped: self.dropped, waiting: self.queue.len() };\n         }\n         // Switching back to Latest lets the backlog go.\n         self.queue.clear();\n-        let received = !batch.is_empty();\n+        let received =  /* ~ changed by cargo-mutants ~ */batch.is_empty();\n         self.pulsed = received;\n         Delivery { received, item: batch.last().cloned(), batch, dropped: self.dropped, waiting: 0 }\n     }\n }\n \n /// inbox.test.ts, case for case.\n #[cfg(test)]\n mod tests {\n",
+    "file": "crates/latch-core/src/inbox.rs",
+    "function": {
+      "function_name": "Inbox<T>::deliver",
+      "return_type": "-> Delivery<T>",
+      "span": {
+        "end": {
+          "column": 6,
+          "line": 118
+        },
+        "start": {
+          "column": 5,
+          "line": 91
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "crates/latch-core/src/inbox.rs:115:24: delete ! in Inbox<T>::deliver",
+    "package": "latch-core",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 25,
+        "line": 115
+      },
+      "start": {
+        "column": 24,
+        "line": 115
+      }
+    }
+  }
+]

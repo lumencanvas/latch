@@ -1,0 +1,37 @@
+[package]
+name = "latch-cli"
+description = "Run LATCH flows without a browser (docs/agents/plans/RUST_REWORK_PLAN_2026-12.md, N1)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "latch"
+path = "src/main.rs"
+
+[dependencies]
+latch-core.workspace = true
+latch-value.workspace = true
+latch-defs.workspace = true
+latch-nodes = { path = "../latch-nodes" }
+latch-net = { path = "../latch-net", features = ["live"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+# An MQTT broker in the test process, and a client to talk to the binary through it.
+rumqttd = { version = "0.20", default-features = false, features = ["websocket"] }
+rumqttc = { version = "0.25", default-features = false, features = ["websocket"] }
+# A WebSocket server in the test process.
+tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
+# A test-only CA, made at test time, and a TLS server in front of the plain ones.
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# A CLASP router in the test process (LumenCanvas's own), and the runtime it serves on.
+clasp-router = { version = "4.5", default-features = false, features = ["websocket"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
+# Virtual MIDI ports in the test process (CoreMIDI, ALSA).
+midir = "0.11"
+# A pseudo-terminal pair standing in for a board on a serial port.
+serialport = { version = "4.10", default-features = false }

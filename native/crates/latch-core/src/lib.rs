@@ -1,0 +1,328 @@
+//! The executor contract (RUST_REWORK_PLAN_2026-12.md §3.2): what a node gets each frame and what
+//! it returns, mirroring `src/renderer/engine/context.ts`.
+//!
+//! State lives in the node value (`&mut self`), not in a module-level map keyed by node id as
+//! `defineNodeState` does; one instance per node in the graph. Rising-edge state is per instance
+//! too, in [`EdgeState`], shared by every input of that node as `engine/trigger.ts` keys it by
+//! `(nodeId, key)`.
+
+pub mod clock;
+pub mod engine;
+pub mod errors;
+mod expand;
+pub mod flow;
+mod graph;
+pub mod inbox;
+pub mod net;
+pub mod random;
+pub mod registry;
+pub mod shared;
+pub mod trigger;
+
+pub use clock::{Clock, SystemClock};
+pub use random::{RandomSource, Rng};
+pub use trigger::{EdgeState, is_high};
+
+use latch_value::number::{number_to_string, parse_float};
+use latch_value::{Map, UNDEFINED, Value};
+
+/// A node's outputs, by port id, in insertion order (the executor's `Map`).
+pub type Outputs = Map;
+
+/// An executor threw, with the message its error badge shows (the replays compare it).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeError(pub String);
+
+impl NodeError {
+    pub fn new(msg: impl Into<String>) -> Self {
+        NodeError(msg.into())
+    }
+}
+
+/// One node's executor and state.
+pub trait Node: Send {
+    /// One frame (or one event): the TypeScript executor's body.
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError>;
+    /// `defineNodeState`'s dispose: runs on Stop and on delete. What the node holds through the
+    /// host (listeners, subscriptions) it lets go of through `net`.
+    fn dispose(&mut self, _net: &mut dyn net::Net) {}
+}
+
+/// What a runner gives every node it runs, besides the node's own inputs, controls and state:
+/// the frame's timing and the sources of everything outside the node. The engine and the
+/// recorded-case replay both build each context from one (see [`Ctx::running`]), so a field added
+/// here must be given by both.
+pub struct Env<'a> {
+    /// Seconds since the last frame, clamped (`deltaTime`).
+    pub delta_time: f64,
+    /// Seconds since Play (`totalTime`).
+    pub total_time: f64,
+    pub frame_count: f64,
+    /// `Math.random()`.
+    pub random: &'a mut dyn RandomSource,
+    /// `Date.now()` and `performance.now()`.
+    pub clock: &'a mut dyn Clock,
+    /// `errorEvents.ts`, for nodes that read it (Catch Errors).
+    pub errors: &'a errors::ErrorEvents,
+    /// What nodes share (the message bus).
+    pub shared: &'a mut shared::SharedState,
+    /// The host's connections ([`net::NoNet`] for none).
+    pub net: &'a mut dyn net::Net,
+}
+
+/// What an executor gets: `ExecutionContext` in `engine/context.ts`.
+pub struct Ctx<'a> {
+    pub inputs: &'a Map,
+    pub controls: &'a Map,
+    /// Runtime overrides (scene morphs, MIDI CC). They outrank a wired input.
+    pub overrides: Option<&'a Map>,
+    pub delta_time: f64,
+    pub total_time: f64,
+    pub frame_count: f64,
+    edges: &'a mut EdgeState,
+    random: Option<&'a mut dyn RandomSource>,
+    clock: Option<&'a mut dyn Clock>,
+    /// The running node's id (`ctx.nodeId`).
+    pub node_id: &'a str,
+    errors: Option<&'a errors::ErrorEvents>,
+    /// The engine's shared state, else this context's own (a node run alone shares with no one).
+    shared: Option<&'a mut shared::SharedState>,
+    own_shared: shared::SharedState,
+    net: Option<&'a mut dyn net::Net>,
+}
+
+static NO_ERRORS: errors::ErrorEvents = errors::ErrorEvents::new();
+
+impl<'a> Ctx<'a> {
+    /// The context a runner gives node `node_id` this frame: its inputs, its controls (overrides
+    /// already laid on top) and the overrides themselves, its trigger edges, and the runner's
+    /// [`Env`].
+    pub fn running(
+        node_id: &'a str,
+        inputs: &'a Map,
+        controls: &'a Map,
+        overrides: Option<&'a Map>,
+        edges: &'a mut EdgeState,
+        env: Env<'a>,
+    ) -> Self {
+        let Env { delta_time, total_time, frame_count, random, clock, errors, shared, net } = env;
+        Ctx {
+            inputs,
+            controls,
+            overrides,
+            delta_time,
+            total_time,
+            frame_count,
+            edges,
+            random: Some(random),
+            clock: Some(clock),
+            node_id,
+            errors: Some(errors),
+            shared: Some(shared),
+            own_shared: shared::SharedState::new(),
+            net: Some(net),
+        }
+    }
+
+    /// A context outside any runner, for a test: no clock (reading one panics), no random source,
+    /// no error events, no connections, its own shared state, the first frame's timing.
+    pub fn new(inputs: &'a Map, controls: &'a Map, edges: &'a mut EdgeState) -> Self {
+        Ctx {
+            inputs,
+            controls,
+            overrides: None,
+            delta_time: 1.0 / 60.0,
+            total_time: 0.0,
+            frame_count: 0.0,
+            edges,
+            random: None,
+            clock: None,
+            node_id: "",
+            errors: None,
+            shared: None,
+            own_shared: shared::SharedState::new(),
+            net: None,
+        }
+    }
+
+    /// `errorEvents.ts` as this node sees it: none, unless the runner gave them.
+    pub fn errors(&self) -> &errors::ErrorEvents {
+        self.errors.unwrap_or(&NO_ERRORS)
+    }
+
+    /// The shared `T` (a module-level singleton in TypeScript), made on first use.
+    pub fn shared<T: shared::Shared + Default>(&mut self) -> &mut T {
+        match self.shared.as_deref_mut() {
+            Some(s) => s.get::<T>(),
+            None => self.own_shared.get::<T>(),
+        }
+    }
+
+    /// The shared `T`, the host's connections and the clock at once: for shared state that talks
+    /// to the network itself (CLASP's connection pool). The connections are `None` outside a
+    /// runner, the clock without one.
+    pub fn shared_net<T: shared::Shared + Default>(
+        &mut self,
+    ) -> (&mut T, Option<&mut dyn net::Net>, Option<&mut dyn Clock>) {
+        let Ctx { net, clock, shared, own_shared, .. } = self;
+        let s = match shared.as_deref_mut() {
+            Some(s) => s.get::<T>(),
+            None => own_shared.get::<T>(),
+        };
+        (s, net.as_deref_mut().map(|n| n as &mut dyn net::Net), clock.as_deref_mut().map(|c| c as &mut dyn Clock))
+    }
+
+    /// `ctx.connection({ protocol })`: the connection the node's `connectionId` names
+    /// (`input ?? control`, an override first), if the host has it and it speaks `protocol`.
+    /// One that isn't connected is dialled, at most every two seconds ([`net::DialThrottle`]).
+    pub fn connection(&mut self, protocol: Option<&str>) -> Option<&mut dyn net::Connection> {
+        self.connection_from("connectionId", protocol)
+    }
+
+    /// The host's connections themselves, for what a node holds onto across frames (its
+    /// listeners and publishes). `None` outside a runner.
+    pub fn net(&mut self) -> Option<&mut dyn net::Net> {
+        self.net.as_deref_mut().map(|n| n as &mut dyn net::Net)
+    }
+
+    /// [`Ctx::connection`] with the id in another control (`controlId`).
+    ///
+    /// # Panics
+    /// When the connection isn't connected and the context has no clock to time a dial by.
+    pub fn connection_from(&mut self, control_id: &str, protocol: Option<&str>) -> Option<&mut dyn net::Connection> {
+        // `(read(id) as string) || ''`, then a lookup in a map keyed by string: anything but a
+        // non-empty string finds nothing.
+        let id = match self.read(control_id) {
+            Value::Str(s) if !s.is_empty() => s.as_str(),
+            _ => return None,
+        };
+        let Ctx { net, clock, shared, own_shared, .. } = self;
+        let conn = net.as_deref_mut()?.connection(id)?;
+        if protocol.is_some_and(|p| conn.protocol() != p) {
+            return None;
+        }
+        let throttle = match shared.as_deref_mut() {
+            Some(s) => s.get::<net::DialThrottle>(),
+            None => own_shared.get::<net::DialThrottle>(),
+        };
+        throttle.visit(id, conn, || {
+            clock.as_deref_mut().expect("Ctx has no clock (a runner gives one through Env)").date_now()
+        });
+        Some(conn)
+    }
+
+    fn clock(&mut self) -> &mut dyn Clock {
+        self.clock.as_deref_mut().expect("Ctx has no clock (a runner gives one through Env)")
+    }
+
+    /// `Date.now()`.
+    ///
+    /// # Panics
+    /// When the context was built without a clock: whoever runs a node that reads one must give
+    /// it one (the engine always does).
+    pub fn date_now(&mut self) -> f64 {
+        self.clock().date_now()
+    }
+
+    /// `performance.now()`.
+    ///
+    /// # Panics
+    /// As [`Ctx::date_now`].
+    pub fn performance_now(&mut self) -> f64 {
+        self.clock().performance_now()
+    }
+
+    /// `Math.random()`.
+    ///
+    /// # Panics
+    /// When the context was built without a source: whoever runs a node that draws must give it
+    /// one (the engine always does).
+    pub fn random(&mut self) -> f64 {
+        self.random.as_deref_mut().expect("Ctx has no random source (a runner gives one through Env)").next_f64()
+    }
+
+    /// `input ?? control` for `id`, with an override first: what the typed accessors read.
+    pub fn read(&self, id: &str) -> &'a Value {
+        if let Some(v) = self.overrides.and_then(|o| o.get(id)) {
+            return v;
+        }
+        match self.inputs.get(id) {
+            Some(v) if !v.is_nullish() => v,
+            _ => self.controls.get(id).unwrap_or(&UNDEFINED),
+        }
+    }
+
+    /// `ctx.inputs.get(id)`.
+    pub fn input(&self, id: &str) -> &'a Value {
+        self.inputs.get(id).unwrap_or(&UNDEFINED)
+    }
+
+    /// `ctx.controls.get(id)`.
+    pub fn control(&self, id: &str) -> &'a Value {
+        self.controls.get(id).unwrap_or(&UNDEFINED)
+    }
+
+    /// `(ctx.controls.get(id) as T) ?? fallback`: the raw control, which may be any type. The
+    /// TypeScript cast checks nothing, so arithmetic on it is JavaScript's.
+    pub fn control_or(&self, id: &str, fallback: Value) -> Value {
+        match self.controls.get(id) {
+            Some(v) if !v.is_nullish() => v.clone(),
+            _ => fallback,
+        }
+    }
+
+    /// `ctx.num`: a number, a boolean as 0/1, a string through `parseFloat`; anything not finite
+    /// gives `fallback`.
+    pub fn num(&self, id: &str, fallback: f64) -> f64 {
+        let n = match self.read(id) {
+            Value::Num(n) => *n,
+            Value::Bool(b) => f64::from(u8::from(*b)),
+            Value::Str(s) => parse_float(s),
+            _ => f64::NAN,
+        };
+        if n.is_finite() { n } else { fallback }
+    }
+
+    /// `ctx.bool`: strings count only as `'true'` or `'1'`.
+    pub fn bool(&self, id: &str, fallback: bool) -> bool {
+        match self.read(id) {
+            Value::Undefined | Value::Null => fallback,
+            Value::Bool(b) => *b,
+            Value::Num(n) => *n != 0.0,
+            Value::Str(s) => s == "true" || s == "1",
+            other => other.truthy(),
+        }
+    }
+
+    /// `ctx.str`: strings, and numbers and booleans as `String(v)`; anything else is `fallback`.
+    pub fn str(&self, id: &str, fallback: &str) -> String {
+        match self.read(id) {
+            Value::Str(s) => s.clone(),
+            Value::Num(n) => number_to_string(*n),
+            Value::Bool(b) => b.to_string(),
+            _ => fallback.to_owned(),
+        }
+    }
+
+    /// `ctx.level`: whether the input or control is high now.
+    pub fn level(&self, id: &str) -> bool {
+        is_high(self.read(id))
+    }
+
+    /// `ctx.trig`: the rising edge of the input or control. (A node's own button presses,
+    /// `takePress`, aren't native yet.)
+    pub fn trig(&mut self, id: &str) -> bool {
+        let v = self.read(id);
+        self.rising_edge(id, v)
+    }
+
+    /// `risingEdge(nodeId, key, value)`: true only on a low → high change for `key`.
+    pub fn rising_edge(&mut self, key: &str, value: &Value) -> bool {
+        self.edges.rising(key, value)
+    }
+}
+
+/// Build an [`Outputs`] map from `(port, value)` pairs, in order.
+pub fn outputs<const N: usize>(pairs: [(&str, Value); N]) -> Outputs {
+    pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
+}

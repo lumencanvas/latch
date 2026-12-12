@@ -10,6 +10,12 @@ the TypeScript executors by generated vectors. It ships first as a `latch run` t
 audio, AI and devices follow class by class. The editor keeps running TypeScript until native
 coverage makes a switch worth it.
 
+**Where it stands (2026-12-10):** the work happens on the long-lived branch `rust-rework` (draft
+PR #33), started from `main` once everything before it was merged and live (1.20.1 on
+latch.design, the spikes in #32). `main` stays the shipping TypeScript app and gets merged into the
+branch as it moves. N0 is built (§5): `native/` replays vectors recorded from the TypeScript tests,
+in CI.
+
 ---
 
 ## 1. Evidence gathered today
@@ -17,7 +23,8 @@ coverage makes a switch worth it.
 ### 1.1 Porting pure nodes is mechanical; JS semantics are the real work
 
 **Spike:** `map-range`, `smooth`, `lfo`, `sample-hold` and `string-template` were ported to Rust
-(scratchpad `latch-core-spike/`, not in the repo).
+(scratchpad `latch-core-spike/`, never committed and since lost with that scratchpad; N0 rebuilt
+the same five properly in `native/`, §5).
 - A temporary vitest file ran the real TypeScript executors over case grids. Inputs covered
   `'3abc'`, `' 4 '`, `''`, `NaN`, `±Infinity`, `-0`, `1e21`, `5e-324`, `null`, `undefined`,
   objects, arrays and `"$&"`; the stateful nodes ran over 9–40 frames with uneven `deltaTime`
@@ -273,9 +280,10 @@ device, then runs three.c's own bench scenes (`bench/scenes.c`) headless and rea
 | `latch-value` | `Value` (JS-shaped: undefined, null, bool, f64, string, array, ordered object, plus typed handles for textures, audio, buffers, devices), the JS coercions, `Number#toString`, `JSON.stringify`, `parseFloat`, `isHigh` | `ryu-js`, `indexmap` |
 | `latch-defs` | Node definitions **as data**: generated JSON from the TypeScript definitions (§3.3); port types, coercion matrix, defaults, `version`/`migrate` table | `serde` |
 | `latch-core` | Graph from the v2 document, expand subflows, topological order, frame clock and event clock, `Ctx`, `NodeState`, triggers and edges, overrides, errors, metrics sink, the control tree `/latch/<flow>/<node>/<control>` | `latch-value`, `latch-defs` |
-| `latch-host` | The `EngineHost` / services traits from R1 and R4: storage, clock, logger, connections, devices, GPU, audio | — |
+| host traits | The `EngineHost` / services traits from R1 and R4: storage, clock, logger, connections, devices, GPU, audio. In `latch-core`, each as it arrives (clock and random with N1, `net` for connections with N3), not a `latch-host` crate: every node crate already depends on core | — |
 | `latch-nodes-pure` | The ~150 pure nodes (math, logic, string, data, timing, subflows) | core |
 | `latch-net` | HTTP in/out, WebSocket, MQTT, OSC/UDP, CLASP (the CLASP router is Rust; check whether its crates include a client) | `reqwest`/`hyper`, `rumqttc`, `rosc`, CLASP crate |
+| `latch-nodes` | Every native node, gathered from the node crates for a host; its tests are the replay and the registry checks | the node crates |
 | `latch-devices` | serial, MIDI, BLE, HID, camera | `serialport`, `midir`, `btleplug`, `hidapi`, `nokhwa` |
 | `latch-gfx` | three.c through `bindgen` (`three-sys` and a safe wrapper), the raw shader pass (wgpu, or GL; GLSL through `naga`), the 2D canvas (tiny-skia first), texture handles shared by all three | three.c, wgpu/naga, tiny-skia |
 | `latch-audio` | bellows through FFI to `bellows-embedded` (C++17), output through `cpal`; audio-rate graph separate from the frame graph | bellows C++, cpal |
@@ -385,9 +393,9 @@ estimates, not a schedule.
 
 | Phase | What | Exit test | Size |
 |---|---|---|---|
-| **N0 Harness** | Vector export (§4), the `native/` workspace, `latch-value`, `latch-defs` generation and its drift test, CI job | the five spike nodes pass in CI from vectors the tests produced | 1–1.5 wk |
-| **N1 Core** | `latch-core`: v2 document → graph, subflow expansion (`expandGraph.ts` port), order, frame and event clocks, triggers, overrides, errors, control tree; `latch run` for a flow of pure nodes, headless | every example flow made only of pure nodes runs, and outputs match a browser run of the same flow over 600 frames | 2–3 wk |
-| **N2 Pure nodes** | the 155 pure nodes (§1.4: data 40, math 30, logic 23, inputs 14, timing 14, string 12, subflows 5, others 17), class by class; all vector files green | coverage report: 100% of pure nodes native, exact or within ulps | 3 wk |
+| **N0 Harness** ✅ 2026-12-10 | Vector export (§4), the `native/` workspace, `latch-value`, `latch-defs` generation and its drift test, CI job | the five spike nodes pass in CI from vectors the tests produced | 1–1.5 wk |
+| **N1 Core** 🟡 started 2026-12-10 | `latch-core`: v2 document → graph, subflow expansion (`expandGraph.ts` port), order, frame and event clocks, triggers, overrides, errors, control tree; `latch run` for a flow of pure nodes, headless | every example flow made only of pure nodes runs, and outputs match a browser run of the same flow over 600 frames | 2–3 wk |
+| **N2 Pure nodes** 🟡 started 2026-12-10 | the 155 pure nodes (§1.4: data 40, math 30, logic 23, inputs 14, timing 14, string 12, subflows 5, others 17), class by class; all vector files green | coverage report: 100% of pure nodes native, exact or within ulps | 3 wk |
 | **N3 Net and devices** | HTTP, WebSocket, MQTT, OSC, CLASP; serial, MIDI, HID, BLE; a CONDUYT board over serial; QuickJS code nodes | an IoT flow (sensor → logic → MQTT → CLASP) runs on a Pi as one binary | 3–4 wk |
 | **N4 Graphics I** | `three-sys`, the Mac (Dawn) and Linux (EGL) builds, a 3D scene node set, PNG/MJPEG out; raw shader pass; 2D canvas basics | three of LATCH's 3D examples render headless; pixel diff against Chrome within the parity tool's threshold | 4–6 wk |
 | **N5 Planner hookup** | R0 capabilities read the coverage report; R5 places nodes native or in the browser; CLASP between the parts | a mixed flow runs split: native core plus browser face, wired by CLASP | 2–3 wk |
@@ -395,6 +403,70 @@ estimates, not a schedule.
 | **N7 AI** | `ort` plus ONNX exports for the most-used models; endpoint LLMs | object detection and an endpoint LLM in a headless flow | 3–4 wk |
 | **N8 WASM** | `latch-wasm` for serverless (event clock) | an HTTP-in flow as a Worker under 128 MB | 1–2 wk |
 | later | Graphics II (the rest of 3D, more 2D), audio route A if chosen, the editor running the WASM core | — | — |
+
+**Status (2026-12-11, branch `rust-rework`).** What holds now; how it got here is in
+`docs/agents/HANDOFF.md` and the git log. `native/README.md` documents how it works.
+
+| Phase | Built | Left |
+|---|---|---|
+| N0 ✅ | The recorder (`tests/helpers/vectorRecorder.ts`; record shapes in `vectorFormat.ts`), the generated grid with each node's own scenarios (`node.vectors.ts`), V8 tables for the value layer, flows recorded through the real engine, CI (Unit Tests records, Native Replay replays on Rust 1.95.0) | — |
+| N1 🟡 | Loading v2 documents and multi-flow files; subflow expansion line for line; the run order, input reading and coercion, controls and blank numbers; error badges and events; overrides; live edits (state carried by id, dormant state across a type change, stale outputs); shared state with the lifecycle hooks (begin/end frame, start, gc, Stop); the `latch` CLI (`check`, `run`) | The event clock (his call); migrations, with the first ported node past data version 1; special outputs (`_controlUpdates` and the like), with shader and the others that emit them; button presses and control writes between frames |
+| N3 🟡 | `latch_core::inbox` (`engine/inbox.ts`); `latch_core::net`, the host's connections, which a node pulls from at the start of its frame (messages its listeners kept, publishes that settled), with the shared dial throttle; `latch-net` with `mqtt`, `http-request` (the host's `fetch`, and requests through an HTTP connection's handle), `websocket` and `osc` (its own socket, through the host's node-owned sockets; the grid records its dials on the fake too); `http_conn`, `HttpAdapter` as functions, replayed from recordings of the real adapter (`_adapters/http.json`). Network stories (`net` in `node.vectors.ts`) run on a scripted fake (`tests/helpers/fakeNet.ts`) that logs both sides; the replay plays what happened before each frame and checks the node's calls. A live host (`latch_net::live`, `rumqttc`, TCP and WebSocket): `latch run --connections <file>` with the app's connection configs, tested end to end against an in-process broker; HTTP Request's direct URLs on any `--realtime` run (ureq, one thread per request), tested against an in-process server; HTTP and WebSocket connections from the connections file, tested the same way; TLS for `mqtts`, `wss` and `https`, on the system's certificates or `SSL_CERT_FILE`, tested through a TLS proxy with a CA made at test time; CLASP: the `@clasp-to/core` codec byte for byte (`_adapters/clasp-codec.json`), its client, the pool and eight signal nodes, replayed from stories on a scripted relay and run live against `clasp-router`; Function and Expression in QuickJS (`latch-code`), with memory and time limits | CLASP video (N4); devices, scoped in `N3_DEVICES_2026-12.md` (MIDI, serial, CONDUYT, BLE in that order) |
+| N2 🟡 | 132 nodes: math, logic and string (all), data (33 of 42), code's counter, template, toggle and value-delay, the control-only inputs, timing's clocks and sequencers, the five subflow nodes, monitor, oscilloscope, send and receive | data's 9: `array-sort` and `format-number` (ICU, his call), `csv`, `xml`, `yaml` and `html-select` (parsers matching `services/data/formats`), `store`, `scene-morph`, `texture-to-data` (services, textures); timing's `schedule` (time zones); browser-backed inputs; the census's mis-bucketed service nodes, which belong to N3 |
+
+**Replay** (2026-12-11, evening): 67,743 frames over the 133 nodes, 67,734 bit-exact and 9
+within tolerance, none differing; 21 flows. That is every recorded frame of every ported node, and every
+recorded flow, outputs and error badges. Nodes through `sin`, `pow` and the like may differ by a few ulps
+(`Parity::Ulps`), `random`'s seeded hash by a relative 1e-9, and a flow downstream of either by
+1e-12; nothing else may differ at all. Each engine rule was checked by breaking it on purpose and
+watching a flow fail (`docs/agents/AUDIT_2026-12-10_rust-rework.md`).
+
+**The N1 exit test** grows with N2: the gallery snippets made only of ported nodes (three so far:
+lfo-scope, ramp-laps, value-threshold; and mqtt-listener, though with no broker in the test
+process it only shows the node waiting for its connection) match the browser over 600 frames. The next nearest need an
+output node with a headless meaning (`main-output`, `audio-output`) or a service node (shader,
+synth, http-request, mqtt, midi-input).
+
+**Checked by hand (2026-12-11):** the app in Chrome and `latch run` on one local broker
+(`cargo run -p latch-cli --example broker`), each publishing to the other over WebSocket, both
+ways, with the binary's connections file being the app's own `exportConnections()` output.
+
+**Next:** HTTP, once PR
+#34 is in main and main is merged here: the node asks the host to start a request and polls it
+each frame, as MQTT polls its publishes, so a replay records the frame a response lands on.
+
+### 5.1 What it takes to test the whole thing (measured 2026-12-11)
+
+Of the 107 flows LATCH ships (gallery and starters, `data/flow-snippets*.ts`), **3 run natively
+today** (4 with mqtt-listener, which needs a live MQTT host to do anything). What blocks the rest is graphics and audio, not network: `main-output` is in 49 of them,
+`render-3d`/`scene-3d`/`camera-3d` in 24, `audio-output` in 22, `webcam` in 19. N3 as planned
+unblocks about 3 (mqtt-listener, github-stars, llm-poem). In the order above, the native `latch
+run` can't play most of LATCH's own flows until N4 and N6, four to six months out.
+
+Two orders:
+
+- **Native first (the plan above; his choice, 2026-12-11).** N3, N4, N6 grow `latch run` until it plays real flows. The
+  whole thing is testable only headless, and only once graphics and audio are ported.
+- **Editor on the core first** (recommended, not chosen: §8.7). Build N8's `latch-wasm` now and run the editor's
+  frames on it: the Rust core does the graph, order, coercion, subflows, overrides and the
+  ported nodes, and calls back into TypeScript for every node it doesn't have yet (graphics,
+  audio, AI, devices stay as they are). Every flow keeps working from the first day, so the whole
+  app is testable on the Rust core; each node then moves from the bridge into Rust with its
+  vectors, and N3/N4/N6 grow the headless binary from the same crates. It also ends the two-engine
+  period sooner: the TypeScript `ExecutionEngine` stops being the thing to keep in step.
+
+  Its exit test: every shipped flow the test process can host (its nodes run under happy-dom)
+  runs on both engines in that process, frame by frame, outputs equal, with the TypeScript
+  executors bridged; the flows that need a GPU, camera or sound are checked in Chrome with the
+  core switched on, against the same flows on the TypeScript engine.
+
+  What it needs, from reading the code: the core already builds for `wasm32-unknown-unknown`
+  (with rustup's toolchain; Homebrew's `rustc` comes first on this machine's `PATH` and has no
+  wasm32 std); `Value::Opaque` carries only a constructor name, so it needs a handle into a
+  JavaScript-side table to carry a texture or an AudioNode through the core untouched; a clock from
+  the host (the open item below); and the N1 items the editor relies on: special outputs
+  (`_controlUpdates`), button presses and control writes between frames, deferred results
+  (`engine/inbox.ts`).
 
 **Totals:**
 - **N0–N3:** about 9–12 weeks. This gives a useful native `latch run` for compute, network,
@@ -424,7 +496,49 @@ certain, because of the raw-pass and Mac questions in §1.3.
 | MediaPipe | N7 | ONNX equivalents; otherwise browser only |
 | Native packaging (code signing, notarizing, Pi builds) | N1+ | `cargo-dist` or plain cross builds; the desktop app already signs and notarizes |
 
-## 7. Next spikes, in order (each S, outside the app)
+## 7. Next steps
+
+On `rust-rework`: **N3** next (§5, Status), N2's remaining nodes as their decisions land. The
+spikes below can run alongside.
+
+### Open items
+
+Carried from the reviews (`docs/agents/AUDIT_2026-12-10_rust-rework.md`, now frozen):
+- **The WASM clock:** `SystemClock` reads `SystemTime::now()`, which panics on
+  `wasm32-unknown-unknown`. N8 needs a clock from the host; `cargo check` won't catch it.
+- **Node errors are strings** (`NodeError(String)`; soft errors are `error`/`_error` outputs, as
+  in the TypeScript). Type them when a host needs to tell kinds apart. Load errors are typed.
+- **Port types are compared as strings** on every input read (`coerce_to_port_type`). Resolve them
+  to an enum when the graph is built, if a profile ever shows it.
+- **TypeScript findings, for him.** Fixes for `main` are on their own branches, opened as PRs and
+  merged into this branch (the Rust follows the fixed behaviour); he merges them to `main`:
+  - **PR #34** (`fix-http-no-block`): HTTP Request stopped the whole flow while it waited.
+  - **PR #35** (`fix-osc-messages`): OSC's decoder (`connectivity/shared.ts`) scanned for NULs
+    with no bound, so a message with no NUL after the address, no type tags, a string cut short,
+    an empty one, or any text frame froze the tab. Also: types it didn't know (the blob `b`,
+    `d`, `h`, `t`...) were skipped without moving past their data, so later arguments were
+    misread; its DataView had no length; bundles came out as one message named `#bundle`; a
+    `null` on Send went out every frame; integers past int32 wrapped.
+  - **PR #36** (`fix-saved-wires`): Vue Flow checks every edge it's given against the canvas's
+    `isValidConnection` and drops what fails, and `v-model:edges` writes that back, so a saved
+    wire the type table refuses (Constant's Number into OSC's or MQTT's Data input) vanished
+    within two seconds of the flow opening, though the engine runs it. Second commit: number,
+    string and boolean may connect to data.
+  - **Receive is a frame late, and that's all.** A Receive has no inputs, so it runs before any
+    Send that sends; its `changed` fires the next frame through `receiveLastSeen`, for each new
+    value. The same-frame flag machinery is dead code, not a bug users see; reordering the
+    engine for one frame isn't worth the risk on `main`.
+- **Not done on purpose:** reading documents once through `latch_value::json` instead of
+  `serde_json` then a fallback.
+- **Category modules are plain `pub mod` lines plus a `NODES` list**, not a macro: cargo-mutants
+  finds files by walking `mod` declarations and can't see into a macro, so a macro that declared
+  them (`node_files!`, 2026-12-11 morning to evening) hid every node file from mutation testing.
+- **An MQTT node subscribed before its connection was removed and added again under the same id**
+  (undo, a re-import) hears nothing until its topic or connection changes: the TypeScript keeps
+  the old listener, on the old adapter. Editing a connection keeps its adapter, so this is rare;
+  recorded as it is.
+
+### Spikes left (each S, outside the app)
 
 Done 2026-12-09: the census and grid (§1.4, was spike 3), naga over the shaders and the wgpu pixel
 diff (§1.5), bellows units through FFI (§1.6), three.c on wgpu-native from source (§1.7).
@@ -432,20 +546,20 @@ diff (§1.5), bellows units through FFI (§1.6), three.c on wgpu-native from sou
 1. **three.c vs three.js, pixels:** the bench scenes on wgpu-native (§1.7) against
    `test/scenes/*.js` in Chrome, as §1.5 did for the shaders. Then one LATCH shader rendered by
    the naga pass on the same wgpu-native device and sampled by a three.c material.
-2. **N0 for real:** the grid from §1.4 behind `LATCH_VECTORS`, plus `runNode` recording, writing
-   tagged vectors; a Rust replay for the five §1.1 nodes in CI.
+2. ~~**N0 for real**~~: built 2026-12-10 (§5).
 3. **bellows' kernel through FFI with cpal:** one patch out of the speakers, from the `bw_k_*`
    layer (§1.6 did the units).
 
 ## 8. Decisions that are his
 
-1. **Start the Rust core now (N0–N1), or after R1's TypeScript extraction?** I recommend now, in
-   parallel: N0 is small and makes R1 safer, because it records vectors from the TypeScript
-   engine.
+1. ~~**Start the Rust core now (N0–N1), or after R1's TypeScript extraction?**~~ Now: he
+   committed to the rewrite path on 2026-12-10, with all of it on its own branch.
 2. **Audio route A (bellows only) or B (Tone stays in the browser)?** I recommend B first.
 3. **Is three.c a dependency?** It would be pinned and vendored under `native/third_party`.
 4. ~~**Where is the Rust bellows?**~~ Answered by reading bellowsjs (§1.6): there is none, and
    FFI to the C++ is bit-exact. Settled unless he has one elsewhere.
-5. **Does the `native/` workspace live in this repo or its own?** I recommend this repo, so
-   one CI and one definition source.
+5. ~~**Does the `native/` workspace live in this repo or its own?**~~ This repo, on the
+   `rust-rework` branch (2026-12-10).
 6. **Licence for the native packages and any hosted runtime** (targets plan §12.1).
+7. ~~**Which order (§5.1): native first, or the editor on the core first?**~~ Native first, the
+   order above (his answer, 2026-12-11). I had recommended the editor first.

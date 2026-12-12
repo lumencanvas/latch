@@ -1,0 +1,22 @@
+crates/latch-core/src/inbox.rs:33:30: replace match guard s == "every" with true in Deliver::from_control
+crates/latch-core/src/inbox.rs:33:30: replace match guard s == "every" with false in Deliver::from_control
+crates/latch-core/src/inbox.rs:33:32: replace == with != in Deliver::from_control
+crates/latch-core/src/inbox.rs:74:9: replace Inbox<T>::receive with ()
+crates/latch-core/src/inbox.rs:75:31: replace > with == in Inbox<T>::receive
+crates/latch-core/src/inbox.rs:75:31: replace > with < in Inbox<T>::receive
+crates/latch-core/src/inbox.rs:75:31: replace > with >= in Inbox<T>::receive
+crates/latch-core/src/inbox.rs:77:26: replace += with -= in Inbox<T>::receive
+crates/latch-core/src/inbox.rs:77:26: replace += with *= in Inbox<T>::receive
+crates/latch-core/src/inbox.rs:83:9: replace Inbox<T>::dropped -> u64 with 0
+crates/latch-core/src/inbox.rs:83:9: replace Inbox<T>::dropped -> u64 with 1
+crates/latch-core/src/inbox.rs:88:9: replace Inbox<T>::arrived -> usize with 0
+crates/latch-core/src/inbox.rs:88:9: replace Inbox<T>::arrived -> usize with 1
+crates/latch-core/src/inbox.rs:95:35: replace == with != in Inbox<T>::deliver
+crates/latch-core/src/inbox.rs:95:72: replace + with - in Inbox<T>::deliver
+crates/latch-core/src/inbox.rs:95:72: replace + with * in Inbox<T>::deliver
+crates/latch-core/src/inbox.rs:101:17: replace == with != in Inbox<T>::deliver
+crates/latch-core/src/inbox.rs:104:21: replace > with == in Inbox<T>::deliver
+crates/latch-core/src/inbox.rs:104:21: replace > with < in Inbox<T>::deliver
+crates/latch-core/src/inbox.rs:106:30: replace += with -= in Inbox<T>::deliver
+crates/latch-core/src/inbox.rs:106:30: replace += with *= in Inbox<T>::deliver
+crates/latch-core/src/inbox.rs:115:24: delete ! in Inbox<T>::deliver

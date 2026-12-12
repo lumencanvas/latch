@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
 import { collectedLifecycles } from '@/engine/nodeState'
 import type { NodeSpec } from '@/engine/defineNode'
@@ -22,20 +23,73 @@ export interface RunNodeOptions {
   deltaTime?: number
   totalTime?: number
   frameCount?: number
+  /** What `performance.now()` reads during the call; unset, the real clock. */
+  perfNow?: number
 }
 
-/** Run `spec.executor` once and return its output Map. Handles sync and async executors. */
+/**
+ * The vector recorder (tests/helpers/vectorRecorder.ts), present only when tests run with
+ * `LATCH_VECTORS=<dir>`. Typed here so this file needs no Node imports (it's type-checked with src).
+ */
+interface VectorRecorderHook {
+  wants(nodeType: string): boolean
+  watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & { draws: number[]; dateNow: number[]; perfNow: number[] }>
+  record(nodeType: string, nodeId: string, run: {
+    inputs?: Record<string, unknown>
+    controls?: Record<string, unknown>
+    deltaTime: number
+    totalTime: number
+    frameCount: number
+    outputs?: Map<string, unknown>
+    error?: unknown
+    draws?: number[]
+    dateNow?: number[]
+    perfNow?: number[]
+  }): void
+  reset(): void
+}
+const vectors = (): VectorRecorderHook | undefined =>
+  (globalThis as { __latchVectors?: VectorRecorderHook }).__latchVectors
+
+/**
+ * Run `spec.executor` once and return its output Map. Handles sync and async executors. With
+ * `perfNow`, `performance.now()` reads that during the call.
+ */
 export async function runNode(spec: NodeSpec, opts: RunNodeOptions = {}): Promise<Map<string, unknown>> {
+  if (opts.perfNow === undefined) return runOnce(spec, opts)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(opts.perfNow)
+  try {
+    return await runOnce(spec, opts)
+  } finally {
+    clock.mockRestore()
+  }
+}
+
+async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string, unknown>> {
+  const nodeId = opts.nodeId ?? 'test-node'
+  const deltaTime = opts.deltaTime ?? 1 / 60
+  const totalTime = opts.totalTime ?? 0
+  const frameCount = opts.frameCount ?? 0
   const ctx: ExecutionContext = createExecutionContext({
-    nodeId: opts.nodeId ?? 'test-node',
+    nodeId,
     inputs: new Map(Object.entries(opts.inputs ?? {})),
     controls: new Map(Object.entries(opts.controls ?? {})),
     definition: spec.definition,
-    deltaTime: opts.deltaTime ?? 1 / 60,
-    totalTime: opts.totalTime ?? 0,
-    frameCount: opts.frameCount ?? 0,
+    deltaTime,
+    totalTime,
+    frameCount,
   })
-  return (await spec.executor(ctx)) as Map<string, unknown>
+  const rec = vectors()
+  if (!rec?.wants(spec.definition.id)) return (await spec.executor(ctx)) as Map<string, unknown>
+  // Recording: the same call, watched for clock readings and Math.random draws, then written as a frame.
+  const r = await rec.watch(() => spec.executor(ctx))
+  const base = { inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow }
+  if ('error' in r) {
+    rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
+    throw r.error
+  }
+  rec.record(spec.definition.id, nodeId, { ...base, outputs: r.value as Map<string, unknown> })
+  return r.value as Map<string, unknown>
 }
 
 /**
@@ -58,4 +112,5 @@ export async function runFrames(
  */
 export function resetNodeState(): void {
   for (const l of collectedLifecycles()) l.disposeAll()
+  vectors()?.reset()
 }

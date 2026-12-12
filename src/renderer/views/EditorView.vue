@@ -26,7 +26,7 @@ import WireSuggestionPopover from '@/components/canvas/WireSuggestionPopover.vue
 import SubflowBreadcrumb from '@/components/canvas/SubflowBreadcrumb.vue'
 import SnippetSteps from '@/components/canvas/SnippetSteps.vue'
 import SubflowNameDialog from '@/components/canvas/SubflowNameDialog.vue'
-import { validateConnection } from '@/utils/connections'
+import { isWireInFlow, validateConnection } from '@/utils/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { useGraphEdits } from '@/composables/useGraphEdits'
 import { useClipboardActions } from '@/composables/useClipboardActions'
@@ -143,8 +143,9 @@ onMounted(async () => {
   isInitializing.value = false
 })
 
-// Connection validation
+// Connection validation, for new wires: one already in the flow stays (see isWireInFlow).
 function isValidConnection(connection: Connection): boolean {
+  if (isWireInFlow(connection, flowsStore.activeFlow?.edges ?? [])) return true
   const result = validateConnection(
     connection,
     (nodeType) => nodesStore.getDefinition(nodeType),

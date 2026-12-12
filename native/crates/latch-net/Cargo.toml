@@ -1,0 +1,33 @@
+[package]
+name = "latch-net"
+description = "Native executors for LATCH's network nodes (MQTT first), on a host's connections"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+latch-core.workspace = true
+indexmap.workspace = true
+# HTTP connections: whether a URL is the connection's own origin (WHATWG URL parsing).
+url = "2"
+serde_json = { workspace = true, optional = true }
+rumqttc = { version = "0.25", default-features = false, features = ["websocket", "use-rustls-no-provider"], optional = true }
+# HTTP Request's direct URLs.
+ureq = { version = "3", optional = true }
+# WebSocket connections (ws://).
+tungstenite = { version = "0.26", default-features = false, features = ["handshake", "rustls-tls-native-roots"], optional = true }
+# TLS (mqtts, wss): one client config on the system's trusted certificates (or SSL_CERT_FILE).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"], optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
+# Web MIDI's ports (CoreMIDI, ALSA, WinMM).
+midir = { version = "0.11", optional = true }
+# Serial ports (no libudev: opening by path needs none).
+serialport = { version = "4.10", default-features = false, optional = true }
+
+[features]
+# The real network for a host (latch-cli): MQTT (TCP, WebSocket), HTTP (fetch, connections),
+# WebSocket connections, nodes' own sockets (OSC); TLS for mqtts and wss. Off for wasm32.
+live = ["dep:midir", "dep:serialport", "dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs"]

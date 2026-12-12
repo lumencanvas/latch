@@ -1,0 +1,506 @@
+//! A recorded network for the replay: tests/helpers/fakeNet.ts, played back. Before each frame it
+//! applies what the recording says happened (a connection's state, messages arriving, publishes
+//! settling); during the frame it logs what the node did, as the fake logged it, for the replay
+//! to compare with the recorded calls.
+
+use latch_core::net::{
+    Connection, Fetched, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Request, SerialEvent, Settled,
+    Socket, SocketEvent, Status, Ticket,
+};
+use latch_value::Value;
+use latch_value::tagged::decode;
+use serde_json::Value as J;
+use std::collections::HashMap;
+
+struct Conn {
+    id: String,
+    protocol: String,
+    status: Status,
+    can_connect: bool,
+    /// What the store lists besides id and protocol (`config` in the recording).
+    config: Value,
+}
+
+struct Listening {
+    /// Its connection's index in `conns`: the adapter its handle closed over.
+    conn: usize,
+    live: bool,
+    kept: Vec<Message>,
+}
+
+/// One case's network. As in the fake, a connection dropped and declared again is a new one, and
+/// listeners and publishes are numbered from 0 across all connections.
+///
+/// A lookup selects a connection and hands out the network itself, which answers for the
+/// selected one: the borrow means a node holds one connection at a time.
+#[derive(Default)]
+pub struct RecordedNet {
+    /// Every connection the case declared, dropped ones too (their handles still reach them).
+    conns: Vec<Conn>,
+    /// Each id's connection now.
+    current: HashMap<String, usize>,
+    listeners: Vec<Listening>,
+    publishes: Vec<Option<Settled>>,
+    settled: u64,
+    /// Each fetch's end, once recorded.
+    fetches: Vec<Option<Fetched>>,
+    /// Each handle request's end, once recorded.
+    answers: Vec<Option<Result<Value, String>>>,
+    /// The fetches a node cancelled (dispose), which no recording shows.
+    pub cancelled: Vec<Ticket>,
+    /// Nodes' own sockets: what happened on each since the node asked, and whether it closed it.
+    sockets: Vec<(Vec<SocketEvent>, bool)>,
+    /// Events for sockets the node hasn't made yet: a `when` plan, or what happened to a socket
+    /// the browser made before the frame (a reconnect's timer) and the node makes at its start.
+    held: HashMap<usize, Vec<J>>,
+    /// `Date.now()` readings the browser took between frames (`{ dateNow }`), in order.
+    clock: std::collections::VecDeque<f64>,
+    selected: usize,
+    calls: Vec<Value>,
+    /// Web MIDI (`midiOn`): the page's ports (inputs, then outputs, each in first-plugged order),
+    /// and each subscriber's events, `None` once it unsubscribed.
+    midi_on: bool,
+    midi_ports: Vec<MidiPort>,
+    midi_serial: u64,
+    midi_subs: Vec<Option<Vec<MidiEvent>>>,
+    /// `performance.now()` readings the browser took between frames (`{ perfNow }`).
+    perf: std::collections::VecDeque<f64>,
+    /// Web Serial (`serialOn`): the story's settings, and each port's read-loop events.
+    serial_on: bool,
+    serial_pick: bool,
+    serial_open_fail: Option<String>,
+    serial_write_fail: Option<String>,
+    serial_ports: Vec<Vec<SerialEvent>>,
+}
+
+/// A recorded `ConnectionStatus`.
+fn status(s: &str) -> Status {
+    match s {
+        "disconnected" => Status::Disconnected,
+        "connecting" => Status::Connecting,
+        "connected" => Status::Connected,
+        "reconnecting" => Status::Reconnecting,
+        "error" => Status::Error,
+        _ => panic!("status {s}"),
+    }
+}
+
+impl RecordedNet {
+    /// An event on socket `n`; its node hears nothing once it closed the socket.
+    fn socket_event(&mut self, n: usize, e: SocketEvent) {
+        let (events, closed) = &mut self.sockets[n];
+        if !*closed {
+            events.push(e);
+        }
+    }
+}
+
+fn index(j: &J) -> usize {
+    j.as_u64().unwrap_or_else(|| panic!("expected an index, got {j}")) as usize
+}
+
+fn text(j: &J) -> String {
+    j.as_str().unwrap_or_else(|| panic!("expected a string, got {j}")).to_owned()
+}
+
+impl RecordedNet {
+    /// Apply a frame's `net.before` (none when it has no `net`).
+    pub fn apply(&mut self, frame: &J) {
+        let Some(events) = frame["net"]["before"].as_array() else { return };
+        self.apply_events(events);
+    }
+
+    fn apply_events(&mut self, events: &[J]) {
+        for e in events {
+            if let Some(id) = e.get("conn") {
+                let id = text(id);
+                let at = match self.current.get(&id) {
+                    Some(&at) => at,
+                    None => {
+                        self.conns.push(Conn {
+                            id: id.clone(),
+                            protocol: "mqtt".into(),
+                            status: Status::Disconnected,
+                            can_connect: true,
+                            config: Value::Undefined,
+                        });
+                        self.current.insert(id, self.conns.len() - 1);
+                        self.conns.len() - 1
+                    }
+                };
+                let c = &mut self.conns[at];
+                if let Some(p) = e.get("protocol") {
+                    c.protocol = text(p);
+                }
+                if let Some(s) = e.get("status") {
+                    c.status = status(&text(s));
+                }
+                if let Some(b) = e.get("canConnect") {
+                    c.can_connect = b.as_bool().unwrap();
+                }
+                if let Some(config) = e.get("config") {
+                    c.config = decode(config).unwrap();
+                }
+            } else if let Some(id) = e.get("drop") {
+                self.current.remove(&text(id));
+            } else if let Some(id) = e.get("arrive") {
+                let at = self.current[&text(id)];
+                let message = Message { topic: e.get("topic").map(text), data: decode(&e["data"]).unwrap() };
+                for l in self.listeners.iter_mut().filter(|l| l.live && l.conn == at) {
+                    l.kept.push(message.clone());
+                }
+            } else if let Some(n) = e.get("settle") {
+                let n = n.as_u64().unwrap() as usize;
+                let result = match e.get("error") {
+                    Some(err) => Err(text(err)),
+                    None => Ok(()),
+                };
+                self.publishes[n] = Some(Settled { seq: self.settled, result });
+                self.settled += 1;
+            } else if let Some(n) = e.get("respond") {
+                self.fetches[index(n)] = Some(Fetched::Response {
+                    status: e["status"].as_f64().unwrap(),
+                    content_type: e.get("contentType").map(text).unwrap_or_default(),
+                    text: text(&e["body"]),
+                });
+            } else if let Some(n) = e.get("fail") {
+                self.fetches[index(n)] = Some(Fetched::Failed(text(&e["error"])));
+            } else if let Some(n) = e.get("abort") {
+                self.fetches[index(n)] = Some(Fetched::TimedOut);
+            } else if let Some(n) = e.get("when") {
+                self.held.entry(index(n)).or_default().extend(e["then"].as_array().unwrap().iter().cloned());
+            } else if e.get("midiOn").is_some() {
+                self.midi_on = true;
+            } else if e.get("midiRefuse").is_some() {
+                // The story's setting for the fake; what it led to is logged as `midiRefused`.
+            } else if let Some(id) = e.get("midiPlug") {
+                let input = e["kind"] == "input";
+                self.midi_serial += 1;
+                let port =
+                    MidiPort { id: text(id), name: text(&e["name"]), input, connected: true, serial: self.midi_serial };
+                match self.midi_ports.iter().position(|p| p.id == port.id && p.input == input) {
+                    Some(i) => self.midi_ports[i] = port.clone(),
+                    None => {
+                        // Inputs before outputs, as a subscriber lists them.
+                        let at = if input {
+                            self.midi_ports.iter().filter(|p| p.input).count()
+                        } else {
+                            self.midi_ports.len()
+                        };
+                        self.midi_ports.insert(at, port.clone());
+                    }
+                }
+                self.midi_event(MidiEvent::Plug(port));
+            } else if let Some(id) = e.get("midiUnplug") {
+                let id = text(id);
+                let i = self.midi_ports.iter().position(|p| p.id == id && p.input);
+                let i = i.or_else(|| self.midi_ports.iter().position(|p| p.id == id)).expect("unplugged port");
+                self.midi_ports[i].connected = false;
+                self.midi_event(MidiEvent::Unplug(id));
+            } else if let Some(id) = e.get("midiIn") {
+                let bytes = e["bytes"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
+                let time_stamp = e.get("timeStamp").and_then(J::as_f64).unwrap_or(0.0);
+                self.midi_event(MidiEvent::Message { id: text(id), bytes, time_stamp });
+            } else if e.get("midiReady").is_some() {
+                self.midi_event(MidiEvent::Ready);
+            } else if let Some(name) = e.get("midiRefused") {
+                self.midi_event(MidiEvent::Refused { name: text(name), message: text(&e["message"]) });
+            } else if e.get("serialOn").is_some() {
+                self.serial_on = true;
+            } else if let Some(v) = e.get("serialPick") {
+                self.serial_pick = v.as_bool().unwrap();
+            } else if let Some(v) = e.get("serialOpenFail") {
+                self.serial_open_fail = v.as_str().map(str::to_owned);
+            } else if let Some(v) = e.get("serialWriteFail") {
+                self.serial_write_fail = v.as_str().map(str::to_owned);
+            } else if let Some(v) = e.get("serialData") {
+                let bytes = v.as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
+                self.serial_ports.last_mut().expect("an open serial port").push(SerialEvent::Data(bytes));
+            } else if let Some(v) = e.get("serialEnd") {
+                let error = v.as_str().map(|name| (name.to_owned(), e.get("message").map(text).unwrap_or_default()));
+                self.serial_ports.last_mut().expect("an open serial port").push(SerialEvent::End(error));
+            } else if let Some(t) = e.get("perfNow") {
+                self.perf.push_back(t.as_f64().unwrap());
+            } else if let Some(t) = e.get("dateNow") {
+                self.clock.push_back(t.as_f64().unwrap());
+            } else if let Some(n) = ["sockOpen", "sockMessage", "sockError", "sockClose"]
+                .iter()
+                .find_map(|k| e.get(*k))
+                .filter(|n| index(n) >= self.sockets.len())
+            {
+                self.held.entry(index(n)).or_default().push(e.clone());
+            } else if let Some(n) = e.get("sockOpen") {
+                self.socket_event(index(n), SocketEvent::Open);
+            } else if let Some(n) = e.get("sockMessage") {
+                let bytes = e["bytes"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
+                self.socket_event(index(n), SocketEvent::Message(bytes));
+            } else if let Some(n) = e.get("sockError") {
+                self.socket_event(index(n), SocketEvent::Error);
+            } else if let Some(n) = e.get("sockClose") {
+                self.socket_event(index(n), SocketEvent::Close);
+            } else if let Some(n) = e.get("answer") {
+                self.answers[index(n)] = Some(Ok(decode(&e["data"]).unwrap()));
+            } else if let Some(n) = e.get("refuse") {
+                self.answers[index(n)] = Some(Err(text(&e["error"])));
+            } else {
+                panic!("unknown net event {e}");
+            }
+        }
+    }
+
+    /// What the node did this frame, against the frame's `net.calls`: `None` when they agree.
+    pub fn mismatch(&mut self, frame: &J) -> Option<String> {
+        let got = std::mem::take(&mut self.calls);
+        let expected: Vec<Value> = frame["net"]["calls"]
+            .as_array()
+            .map(|calls| calls.iter().map(|c| decode(c).unwrap()).collect())
+            .unwrap_or_default();
+        let same = expected.len() == got.len()
+            && expected.iter().zip(&got).all(|(e, g)| matches!(super::compare(e, g, 0), super::Cmp::Exact));
+        (!same).then(|| format!("network calls: expected {expected:?}, got {got:?}"))
+    }
+
+    /// To every subscriber still listening.
+    fn midi_event(&mut self, e: MidiEvent) {
+        for events in self.midi_subs.iter_mut().flatten() {
+            events.push(e.clone());
+        }
+    }
+
+    /// A call of no connection's.
+    fn call(&mut self, call: &str, rest: impl IntoIterator<Item = Value>) {
+        let items = std::iter::once(Value::Str(call.into())).chain(rest).collect();
+        self.calls.push(Value::array(items));
+    }
+
+    fn log(&mut self, call: &str, rest: impl IntoIterator<Item = Value>) {
+        let id = self.conns[self.selected].id.clone();
+        let items = [Value::Str(call.into()), Value::Str(id)].into_iter().chain(rest).collect();
+        self.calls.push(Value::array(items));
+    }
+}
+
+impl Net for RecordedNet {
+    fn connection(&mut self, id: &str) -> Option<&mut dyn Connection> {
+        self.selected = *self.current.get(id)?;
+        Some(self)
+    }
+
+    fn listener_connection(&mut self, listener: Listener) -> Option<&mut dyn Connection> {
+        self.selected = self.listeners.get(listener as usize)?.conn;
+        Some(self)
+    }
+
+    fn take(&mut self, listener: Listener) -> Vec<Message> {
+        self.listeners.get_mut(listener as usize).map(|l| std::mem::take(&mut l.kept)).unwrap_or_default()
+    }
+
+    fn unlisten(&mut self, listener: Listener) {
+        let Some(l) = self.listeners.get_mut(listener as usize) else { return };
+        l.live = false;
+        self.selected = l.conn;
+        self.log("unlisten", [Value::Num(listener as f64)]);
+    }
+
+    fn settled(&mut self, ticket: Ticket) -> Option<Settled> {
+        self.publishes.get_mut(ticket as usize).and_then(Option::take)
+    }
+
+    fn fetch(&mut self, r: Request) -> Ticket {
+        let n = self.fetches.len();
+        self.fetches.push(None);
+        let body = r.body.map_or(Value::Undefined, Value::Str);
+        let items =
+            vec![Value::Str("fetch".into()), Value::Str(r.url), r.method, r.headers, body, Value::Num(n as f64)];
+        self.calls.push(Value::array(items));
+        n as Ticket
+    }
+
+    fn fetched(&mut self, ticket: Ticket) -> Option<Fetched> {
+        self.fetches.get_mut(ticket as usize).and_then(Option::take)
+    }
+
+    fn cancel(&mut self, ticket: Ticket) {
+        self.cancelled.push(ticket);
+    }
+
+    fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        self.answers.get_mut(ticket as usize).and_then(Option::take)
+    }
+
+    fn socket_open(&mut self, url: &str, protocol: Option<&str>) -> Ticket {
+        let n = self.sockets.len();
+        self.sockets.push((Vec::new(), false));
+        let mut call = vec![Value::Str("socket".into()), Value::Str(url.into()), Value::Num(n as f64)];
+        call.extend(protocol.map(|p| Value::Str(p.into())));
+        self.calls.push(Value::array(call));
+        if let Some(events) = self.held.remove(&n) {
+            self.apply_events(&events);
+        }
+        n as Ticket
+    }
+
+    fn clock_between_frames(&mut self) -> Option<f64> {
+        self.clock.pop_front()
+    }
+
+    fn socket_events(&mut self, socket: Ticket) -> Vec<SocketEvent> {
+        self.sockets.get_mut(socket as usize).map(|(e, _)| std::mem::take(e)).unwrap_or_default()
+    }
+
+    fn socket_send(&mut self, socket: Ticket, bytes: &[u8]) {
+        let bytes = bytes.iter().map(|&b| Value::Num(f64::from(b))).collect();
+        self.calls.push(Value::array(vec![
+            Value::Str("socketSend".into()),
+            Value::Num(socket as f64),
+            Value::array(bytes),
+        ]));
+    }
+
+    fn socket_close(&mut self, socket: Ticket) {
+        if let Some((events, closed)) = self.sockets.get_mut(socket as usize) {
+            events.clear();
+            *closed = true;
+        }
+        self.calls.push(Value::array(vec![Value::Str("socketClose".into()), Value::Num(socket as f64)]));
+    }
+
+    fn midi_supported(&self) -> bool {
+        self.midi_on
+    }
+
+    fn midi_request(&mut self) {
+        self.calls.push(Value::array(vec![Value::Str("midiAccess".into())]));
+    }
+
+    fn midi_subscribe(&mut self) -> (Ticket, Vec<MidiPort>) {
+        self.midi_subs.push(Some(Vec::new()));
+        ((self.midi_subs.len() - 1) as Ticket, self.midi_ports.clone())
+    }
+
+    fn midi_events(&mut self, sub: Ticket) -> Vec<MidiEvent> {
+        self.midi_subs.get_mut(sub as usize).and_then(Option::as_mut).map(std::mem::take).unwrap_or_default()
+    }
+
+    fn midi_unsubscribe(&mut self, sub: Ticket) {
+        if let Some(s) = self.midi_subs.get_mut(sub as usize) {
+            *s = None;
+        }
+    }
+
+    fn midi_send(&mut self, id: &str, bytes: &[u8], at: Option<f64>) {
+        let mut call = vec![
+            Value::Str("midiSend".into()),
+            Value::Str(id.into()),
+            Value::array(bytes.iter().map(|b| Value::Num(f64::from(*b))).collect()),
+        ];
+        call.extend(at.map(Value::Num));
+        self.calls.push(Value::array(call));
+    }
+
+    fn perf_between_frames(&mut self) -> Option<f64> {
+        self.perf.pop_front()
+    }
+
+    fn serial_supported(&self) -> bool {
+        self.serial_on
+    }
+
+    fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {
+        self.call("serialRequest", []);
+        if !self.serial_pick {
+            return Err("No port selected by the user.".into());
+        }
+        self.serial_ports.push(Vec::new());
+        self.call("serialOpen", [baud.clone()]);
+        match &self.serial_open_fail {
+            Some(message) => Err(message.clone()),
+            None => Ok((self.serial_ports.len() - 1) as Ticket),
+        }
+    }
+
+    fn serial_read(&mut self, port: Ticket) -> Vec<SerialEvent> {
+        self.serial_ports.get_mut(port as usize).map(std::mem::take).unwrap_or_default()
+    }
+
+    fn serial_write(&mut self, _port: Ticket, bytes: &[u8]) -> Result<(), String> {
+        self.call("serialWrite", [Value::array(bytes.iter().map(|b| Value::Num(f64::from(*b))).collect())]);
+        self.serial_write_fail.clone().map_or(Ok(()), Err)
+    }
+
+    fn serial_close(&mut self, _port: Ticket) {
+        self.call("serialClose", []);
+    }
+}
+
+impl Http for RecordedNet {
+    fn request(&mut self, method: &Value, path: &Value, headers: &Value, body: &Value) -> Ticket {
+        let n = self.answers.len();
+        self.answers.push(None);
+        self.log("request", [method.clone(), path.clone(), headers.clone(), body.clone(), Value::Num(n as f64)]);
+        n as Ticket
+    }
+    fn execute_template(&mut self, template: &Value, params: &Value, opts: &Value) -> Ticket {
+        let n = self.answers.len();
+        self.answers.push(None);
+        self.log("template", [template.clone(), params.clone(), opts.clone(), Value::Num(n as f64)]);
+        n as Ticket
+    }
+}
+
+impl Connection for RecordedNet {
+    fn protocol(&self) -> &str {
+        &self.conns[self.selected].protocol
+    }
+    fn status(&self) -> Status {
+        self.conns[self.selected].status
+    }
+    fn can_connect(&self) -> bool {
+        self.conns[self.selected].can_connect
+    }
+    fn dial(&mut self) {
+        self.log("dial", []);
+    }
+    fn config(&self) -> Value {
+        self.conns[self.selected].config.clone()
+    }
+    fn mqtt(&mut self) -> Option<&mut dyn Mqtt> {
+        Some(self)
+    }
+    fn http(&mut self) -> Option<&mut dyn Http> {
+        Some(self)
+    }
+    fn socket(&mut self) -> Option<&mut dyn Socket> {
+        Some(self)
+    }
+}
+
+impl Socket for RecordedNet {
+    fn listen(&mut self) -> Listener {
+        Mqtt::listen(self)
+    }
+    fn send(&mut self, data: &Value) {
+        self.log("send", [data.clone()]);
+    }
+}
+
+impl Mqtt for RecordedNet {
+    fn subscribe(&mut self, topic: &Value, qos: &Value) {
+        self.log("subscribe", [topic.clone(), qos.clone()]);
+    }
+    fn unsubscribe(&mut self, topic: &Value) {
+        self.log("unsubscribe", [topic.clone()]);
+    }
+    fn listen(&mut self) -> Listener {
+        let n = self.listeners.len();
+        self.listeners.push(Listening { conn: self.selected, live: true, kept: Vec::new() });
+        self.log("listen", [Value::Num(n as f64)]);
+        n as Listener
+    }
+    fn publish(&mut self, topic: &Value, data: &Value, qos: &Value) -> Ticket {
+        let n = self.publishes.len();
+        self.publishes.push(None);
+        self.log("publish", [topic.clone(), data.clone(), qos.clone(), Value::Num(n as f64)]);
+        n as Ticket
+    }
+}

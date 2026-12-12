@@ -1,0 +1,88 @@
+import { describe, it, expect } from 'vitest'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+// Components before '@/registry' (circular-init hazard, see nodeRegistry.test.ts).
+import '@/registry/components'
+import { allNodes } from '@/registry'
+import { nodeSpecs } from '@/registry/nodeRegistry'
+import type { ControlDefinition, PortDefinition } from '@/stores/nodes'
+import { encodeValue } from '../../helpers/vectorRecorder'
+
+/**
+ * Node definitions as data for the native core (docs/agents/plans/RUST_REWORK_PLAN_2026-12.md
+ * §3.3): ids, port types, controls with defaults, ranges and options, and data versions.
+ * `native/crates/latch-defs` embeds the file, so definitions stay written once, in TypeScript.
+ * A failure here means a definition changed without it: run `npm run docs:native` and commit.
+ * One node per line, sorted by id, so a diff shows which nodes changed.
+ */
+const ROOT = resolve(__dirname, '../../..')
+
+/** The vectors' tagged JSON; a default JSON can't hold (a function, a class instance) is marked. */
+function tagged(v: unknown): unknown {
+  try {
+    return encodeValue(v)
+  } catch (e) {
+    return { $opaque: (e as Error).message }
+  }
+}
+
+/** A port's id and type, plus `multiple` (collects every wire) and `feedback` (read a frame late). */
+function port(p: PortDefinition): Record<string, unknown> {
+  return { id: p.id, type: p.type, ...(p.multiple ? { multiple: true } : {}), ...(p.feedback ? { feedback: true } : {}) }
+}
+
+function control(c: ControlDefinition): Record<string, unknown> {
+  const props = (c.props ?? {}) as Record<string, unknown>
+  const out: Record<string, unknown> = { id: c.id, type: c.type }
+  if (c.default !== undefined) out.default = tagged(c.default)
+  for (const k of ['min', 'max', 'step']) if (typeof props[k] === 'number') out[k] = tagged(props[k])
+  if (Array.isArray(props.options)) {
+    out.options = props.options.map((o: unknown) =>
+      tagged(o !== null && typeof o === 'object' && 'value' in o ? (o as { value: unknown }).value : o))
+  }
+  return out
+}
+
+const nodes = [...allNodes]
+  .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  .map((d) => {
+    const spec = nodeSpecs[d.id]
+    return {
+      id: d.id,
+      name: d.name,
+      category: d.category,
+      dataVersion: spec?.version ?? 1,
+      ...(spec?.requires?.length ? { requires: spec.requires } : {}),
+      inputs: d.inputs.map(port),
+      outputs: d.outputs.map(port),
+      controls: d.controls.map(control),
+    }
+  })
+
+/**
+ * Keep the committed number wherever a fresh one differs only in its last bits. Wavetable's default
+ * is a table of `Math.sin` values, and V8's `sin` changed between Node 22 and Node 24 in the last
+ * bit, so the file would otherwise depend on which Node wrote it. Real changes still differ.
+ */
+function settle(fresh: unknown, committed: unknown): unknown {
+  if (typeof fresh === 'number' && typeof committed === 'number') {
+    return Math.abs(fresh - committed) <= 1e-12 * Math.max(1, Math.abs(fresh)) ? committed : fresh
+  }
+  if (Array.isArray(fresh)) return Array.isArray(committed) ? fresh.map((v, i) => settle(v, committed[i])) : fresh
+  if (fresh !== null && typeof fresh === 'object' && committed !== null && typeof committed === 'object' && !Array.isArray(committed)) {
+    const c = committed as Record<string, unknown>
+    return Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, settle(v, c[k])]))
+  }
+  return fresh
+}
+
+describe('native node definitions (npm run docs:native)', () => {
+  it('native/defs/nodes.json', async () => {
+    const file = resolve(ROOT, 'native/defs/nodes.json')
+    const committed = new Map<string, unknown>(
+      existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Array<{ id: string }>).map((n) => [n.id, n]) : [],
+    )
+    const text = `[\n${nodes.map((n) => JSON.stringify(settle(n, committed.get(n.id)))).join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(file)
+  })
+})

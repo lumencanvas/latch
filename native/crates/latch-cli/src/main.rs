@@ -1,0 +1,230 @@
+//! `latch`: run a LATCH flow headless.
+//!
+//! ```text
+//! latch check <flow.latch>                     what would run, what can't, and why
+//! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
+//!                         [--realtime] [--connections <file>] [--serial <port>]
+//! ```
+//!
+//! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
+//! values written as `JSON.stringify` would write them, plus `"errors":{node:message}` for nodes
+//! that threw that frame. The clock is simulated (frame k runs at k/fps seconds) and random nodes
+//! draw from a generator seeded with `--seed` (0 by default), so a run is reproducible. Only
+//! natively ported nodes run; `--allow-missing` runs a flow anyway, with the
+//! other nodes producing nothing (as a node with no executor does in the app).
+//!
+//! `--realtime` runs frames at `--fps` on the wall clock instead (`--frames 0`: until stopped),
+//! on the real network: HTTP Request fetches its direct URLs, OSC dials its own WebSocket bridge.
+//! `--connections` gives the flow its connections, as the app's connections panel does: a JSON
+//! list of connection configs in the app's shape (`services/connections/types.ts`), as the app
+//! exports them. MQTT, HTTP and WebSocket connections run so far. It implies `--realtime`.
+//!
+//! `--serial` is the port a Serial Port node opens (`/dev/ttyUSB0`, `COM3`): in the app the
+//! browser asks which; here every Serial Port node gets this one. It implies `--realtime`. MIDI
+//! nodes find their ports by the name they saved, as in the app.
+//!
+//! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
+
+use latch_core::Rng;
+use latch_core::engine::Engine;
+use latch_core::flow::Flow;
+use latch_net::live;
+use latch_value::{Map, Value, json};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+const USAGE: &str = "usage:
+  latch check <flow.latch>
+  latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
+                         [--realtime] [--connections <file>] [--serial <port>]";
+
+struct RunArgs {
+    frames: u64,
+    fps: f64,
+    seed: u64,
+    only: Option<Vec<String>>,
+    allow_missing: bool,
+    realtime: bool,
+    connections: Option<String>,
+    serial: Option<String>,
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run_cli(&args) {
+        Ok(code) => code,
+        Err(msg) => {
+            eprintln!("latch: {msg}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run_cli(args: &[String]) -> Result<ExitCode, String> {
+    let (Some(cmd), Some(path)) = (args.first(), args.get(1)) else {
+        return Err(USAGE.into());
+    };
+    let (flow, subflows) = load(path)?;
+    match cmd.as_str() {
+        "check" => Ok(check(&flow, &subflows)),
+        "run" => run(&flow, &subflows, &parse_run_args(&args[2..])?),
+        _ => Err(USAGE.into()),
+    }
+}
+
+/// The flow to run and the subflows saved with it.
+fn load(path: &str) -> Result<(Flow, Vec<Flow>), String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let doc = Flow::parse_text(&text).map_err(|e| format!("{path}: {e}"))?;
+    Flow::from_file(&doc).map_err(|e| format!("{path}: {e}"))
+}
+
+fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
+    let mut out = RunArgs {
+        frames: 60,
+        fps: 60.0,
+        seed: 0,
+        only: None,
+        allow_missing: false,
+        realtime: false,
+        connections: None,
+        serial: None,
+    };
+    let mut it = rest.iter();
+    while let Some(flag) = it.next() {
+        let mut value = || it.next().ok_or_else(|| format!("{flag} needs a value"));
+        match flag.as_str() {
+            "--frames" => out.frames = value()?.parse().map_err(|_| "--frames takes a whole number")?,
+            "--fps" => {
+                out.fps = value()?.parse().map_err(|_| "--fps takes a number")?;
+                if !(out.fps.is_finite() && out.fps > 0.0) {
+                    return Err("--fps must be above 0".into());
+                }
+            }
+            "--seed" => out.seed = value()?.parse().map_err(|_| "--seed takes a whole number")?,
+            "--only" => out.only = Some(value()?.split(',').map(str::to_owned).collect()),
+            "--allow-missing" => out.allow_missing = true,
+            "--realtime" => out.realtime = true,
+            "--connections" => {
+                out.connections = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--serial" => {
+                out.serial = Some(value()?.clone());
+                out.realtime = true;
+            }
+            other => return Err(format!("unknown option {other}\n{USAGE}")),
+        }
+    }
+    if out.frames == 0 && !out.realtime {
+        return Err("--frames 0 (until stopped) needs --realtime".into());
+    }
+    Ok(out)
+}
+
+fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
+    println!("{} ({}): {} nodes, {} wires", flow.name, flow.id, flow.nodes.len(), flow.edges.len());
+    for s in subflows {
+        println!("  subflow {} ({}): {} nodes, {} wires", s.name, s.id, s.nodes.len(), s.edges.len());
+    }
+    if !flow.dropped_edges.is_empty() {
+        println!("  dropped wires (an end names no node): {}", flow.dropped_edges.join(", "));
+    }
+    let unknown: Vec<&str> = flow.node_types().into_iter().filter(|t| latch_defs::get(t).is_none()).collect();
+    if !unknown.is_empty() {
+        println!("  unknown node types: {}", unknown.join(", "));
+    }
+    let engine = match Engine::with_subflows(flow, subflows, latch_nodes::registry()) {
+        Ok(e) => e,
+        Err(e) => {
+            println!("  can't run: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let missing = engine.missing_executors();
+    let looped = engine.on_a_loop();
+    if !looped.is_empty() {
+        println!("  never run (on a wiring loop, or after one): {}", looped.join(", "));
+    }
+    if missing.is_empty() {
+        println!("  every node type runs natively");
+        ExitCode::SUCCESS
+    } else {
+        println!("  not ported yet: {}", missing.join(", "));
+        ExitCode::FAILURE
+    }
+}
+
+fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
+    let mut engine = Engine::with_subflows(flow, subflows, latch_nodes::registry())?;
+    engine.set_random(Box::new(Rng::new(args.seed)));
+    // On the wall clock the flow talks to the real network (direct URLs need no connections file);
+    // frame by frame it stays offline, so a run is the same every time.
+    if args.realtime {
+        let mut configs = Vec::new();
+        if let Some(path) = &args.connections {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            let skipped;
+            (configs, skipped) = live::read_connections(&text).map_err(|e| format!("{path}: {e}"))?;
+            if !skipped.is_empty() {
+                eprintln!(
+                    "latch: only MQTT, HTTP and WebSocket connections run natively so far; skipped {}",
+                    skipped.join(", ")
+                );
+            }
+        }
+        engine.set_net(Box::new(live::LiveNet::new(configs).with_serial(args.serial.clone())));
+    }
+    let missing = engine.missing_executors();
+    if !missing.is_empty() && !args.allow_missing {
+        return Err(format!(
+            "these node types aren't ported yet: {} (--allow-missing runs the rest)",
+            missing.join(", ")
+        ));
+    }
+    if let Some(only) = &args.only {
+        if let Some(bad) = only.iter().find(|id| engine.visible().all(|n| n != id.as_str())) {
+            return Err(format!("--only: no node {bad} in the flow"));
+        }
+    }
+    let ids: Vec<String> =
+        engine.visible().map(str::to_owned).filter(|id| args.only.as_ref().is_none_or(|o| o.contains(id))).collect();
+    let mut stdout = std::io::stdout().lock();
+    engine.start(0.0);
+    let began = Instant::now();
+    let period = Duration::from_secs_f64(1.0 / args.fps);
+    for k in (1..).take_while(|&k| args.frames == 0 || k <= args.frames) {
+        let now_ms = if args.realtime {
+            if let Some(wait) = (began + period.mul_f64(k as f64)).checked_duration_since(Instant::now()) {
+                std::thread::sleep(wait);
+            }
+            began.elapsed().as_secs_f64() * 1000.0
+        } else {
+            k as f64 * 1000.0 / args.fps
+        };
+        engine.frame(now_ms);
+        let mut outputs = Map::new();
+        let mut errors = Map::new();
+        for id in &ids {
+            if let Some(o) = engine.outputs(id) {
+                outputs.insert(id.clone(), Value::object(o.clone()));
+            }
+            if let Some(e) = engine.last_error(id) {
+                errors.insert(id.clone(), Value::from(e));
+            }
+        }
+        let mut line = Map::new();
+        line.insert("frame".into(), Value::Num(k as f64));
+        line.insert("t".into(), Value::Num(now_ms / 1000.0));
+        line.insert("outputs".into(), Value::object(outputs));
+        if !errors.is_empty() {
+            line.insert("errors".into(), Value::object(errors));
+        }
+        let text = json::stringify(&Value::object(line)).expect("an object always stringifies");
+        use std::io::Write;
+        if writeln!(stdout, "{text}").is_err() {
+            break; // the reader went away (`| head`)
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}

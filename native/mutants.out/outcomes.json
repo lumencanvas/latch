@@ -1,0 +1,1807 @@
+{
+  "outcomes": [
+    {
+      "scenario": "Baseline",
+      "summary": "Success",
+      "log_path": "log/baseline.log",
+      "diff_path": null,
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 22.264163958,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 1.9757138749999998,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:32:9: replace Deliver::from_control -> Deliver with Default::default()",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Deliver::from_control",
+            "return_type": "-> Deliver",
+            "span": {
+              "start": {
+                "line": 29,
+                "column": 5
+              },
+              "end": {
+                "line": 36,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 32,
+              "column": 9
+            },
+            "end": {
+              "line": 35,
+              "column": 10
+            }
+          },
+          "replacement": "Default::default()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_32_col_9.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_32_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 10.904268917,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:33:30: replace match guard s == \"every\" with true in Deliver::from_control",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Deliver::from_control",
+            "return_type": "-> Deliver",
+            "span": {
+              "start": {
+                "line": 29,
+                "column": 5
+              },
+              "end": {
+                "line": 36,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 33,
+              "column": 30
+            },
+            "end": {
+              "line": 33,
+              "column": 42
+            }
+          },
+          "replacement": "true",
+          "genre": "MatchArmGuard"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_33_col_30.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_33_col_30.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.913820833,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.904150292,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:33:30: replace match guard s == \"every\" with false in Deliver::from_control",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Deliver::from_control",
+            "return_type": "-> Deliver",
+            "span": {
+              "start": {
+                "line": 29,
+                "column": 5
+              },
+              "end": {
+                "line": 36,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 33,
+              "column": 30
+            },
+            "end": {
+              "line": 33,
+              "column": 42
+            }
+          },
+          "replacement": "false",
+          "genre": "MatchArmGuard"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_33_col_30_001.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_33_col_30_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 11.255450834,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 10.653222417,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:33:32: replace == with != in Deliver::from_control",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Deliver::from_control",
+            "return_type": "-> Deliver",
+            "span": {
+              "start": {
+                "line": 29,
+                "column": 5
+              },
+              "end": {
+                "line": 36,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 33,
+              "column": 32
+            },
+            "end": {
+              "line": 33,
+              "column": 34
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_33_col_32.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_33_col_32.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.43535225,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 2.195193042,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:74:9: replace Inbox<T>::receive with ()",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::receive",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 71,
+                "column": 5
+              },
+              "end": {
+                "line": 79,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 74,
+              "column": 9
+            },
+            "end": {
+              "line": 78,
+              "column": 10
+            }
+          },
+          "replacement": "()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_74_col_9.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_74_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.496748083,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 3.163666083,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:75:31: replace > with == in Inbox<T>::receive",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::receive",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 71,
+                "column": 5
+              },
+              "end": {
+                "line": 79,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 75,
+              "column": 31
+            },
+            "end": {
+              "line": 75,
+              "column": 32
+            }
+          },
+          "replacement": "==",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_75_col_31.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_75_col_31.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 2.039469708,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 1.289530125,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:75:31: replace > with < in Inbox<T>::receive",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::receive",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 71,
+                "column": 5
+              },
+              "end": {
+                "line": 79,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 75,
+              "column": 31
+            },
+            "end": {
+              "line": 75,
+              "column": 32
+            }
+          },
+          "replacement": "<",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_75_col_31_001.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_75_col_31_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.494645625,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.696898458,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:75:31: replace > with >= in Inbox<T>::receive",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::receive",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 71,
+                "column": 5
+              },
+              "end": {
+                "line": 79,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 75,
+              "column": 31
+            },
+            "end": {
+              "line": 75,
+              "column": 32
+            }
+          },
+          "replacement": ">=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_75_col_31_002.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_75_col_31_002.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.5035265,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.714306375,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:77:26: replace += with -= in Inbox<T>::receive",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::receive",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 71,
+                "column": 5
+              },
+              "end": {
+                "line": 79,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 77,
+              "column": 26
+            },
+            "end": {
+              "line": 77,
+              "column": 28
+            }
+          },
+          "replacement": "-=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_77_col_26.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_77_col_26.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 2.260462166,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.864688667,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:77:26: replace += with *= in Inbox<T>::receive",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::receive",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 71,
+                "column": 5
+              },
+              "end": {
+                "line": 79,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 77,
+              "column": 26
+            },
+            "end": {
+              "line": 77,
+              "column": 28
+            }
+          },
+          "replacement": "*=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_77_col_26_001.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_77_col_26_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.9443307079999999,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.724136,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:83:9: replace Inbox<T>::dropped -> u64 with 0",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::dropped",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 81,
+                "column": 5
+              },
+              "end": {
+                "line": 84,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 83,
+              "column": 9
+            },
+            "end": {
+              "line": 83,
+              "column": 21
+            }
+          },
+          "replacement": "0",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_83_col_9.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_83_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 8.719040041,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.758573125,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:83:9: replace Inbox<T>::dropped -> u64 with 1",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::dropped",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 81,
+                "column": 5
+              },
+              "end": {
+                "line": 84,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 83,
+              "column": 9
+            },
+            "end": {
+              "line": 83,
+              "column": 21
+            }
+          },
+          "replacement": "1",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_83_col_9_001.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_83_col_9_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.118321291,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.651616458,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:88:9: replace Inbox<T>::arrived -> usize with 0",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::arrived",
+            "return_type": "-> usize",
+            "span": {
+              "start": {
+                "line": 86,
+                "column": 5
+              },
+              "end": {
+                "line": 89,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 88,
+              "column": 9
+            },
+            "end": {
+              "line": 88,
+              "column": 27
+            }
+          },
+          "replacement": "0",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_88_col_9.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_88_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.956919458,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.643225875,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:88:9: replace Inbox<T>::arrived -> usize with 1",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::arrived",
+            "return_type": "-> usize",
+            "span": {
+              "start": {
+                "line": 86,
+                "column": 5
+              },
+              "end": {
+                "line": 89,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 88,
+              "column": 9
+            },
+            "end": {
+              "line": 88,
+              "column": 27
+            }
+          },
+          "replacement": "1",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_88_col_9_001.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_88_col_9_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.958343875,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.637413208,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::new()",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 93,
+              "column": 9
+            },
+            "end": {
+              "line": 117,
+              "column": 101
+            }
+          },
+          "replacement": "Delivery::new()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_93_col_9.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_93_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.581359584,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::from_iter([Default::default()])",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 93,
+              "column": 9
+            },
+            "end": {
+              "line": 117,
+              "column": 101
+            }
+          },
+          "replacement": "Delivery::from_iter([Default::default()])",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_93_col_9_001.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_93_col_9_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.536198541,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::new(Default::default())",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 93,
+              "column": 9
+            },
+            "end": {
+              "line": 117,
+              "column": 101
+            }
+          },
+          "replacement": "Delivery::new(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_93_col_9_002.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_93_col_9_002.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.530356375,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:93:9: replace Inbox<T>::deliver -> Delivery<T> with Delivery::from(Default::default())",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 93,
+              "column": 9
+            },
+            "end": {
+              "line": 117,
+              "column": 101
+            }
+          },
+          "replacement": "Delivery::from(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_93_col_9_003.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_93_col_9_003.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.530975166,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:95:35: replace == with != in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 95,
+              "column": 35
+            },
+            "end": {
+              "line": 95,
+              "column": 37
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_95_col_35.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_95_col_35.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.962133334,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.63540575,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:95:72: replace + with - in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 95,
+              "column": 72
+            },
+            "end": {
+              "line": 95,
+              "column": 73
+            }
+          },
+          "replacement": "-",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_95_col_72.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_95_col_72.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.912141625,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.642669917,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:95:72: replace + with * in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 95,
+              "column": 72
+            },
+            "end": {
+              "line": 95,
+              "column": 73
+            }
+          },
+          "replacement": "*",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_95_col_72_001.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_95_col_72_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.964248875,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.644004417,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:101:17: replace == with != in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 101,
+              "column": 17
+            },
+            "end": {
+              "line": 101,
+              "column": 19
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_101_col_17.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_101_col_17.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.012447,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.6369835,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:104:21: replace > with == in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 104,
+              "column": 21
+            },
+            "end": {
+              "line": 104,
+              "column": 22
+            }
+          },
+          "replacement": "==",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_104_col_21.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_104_col_21.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.95293075,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.591167875,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:104:21: replace > with < in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 104,
+              "column": 21
+            },
+            "end": {
+              "line": 104,
+              "column": 22
+            }
+          },
+          "replacement": "<",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_104_col_21_001.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_104_col_21_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.075452666,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.654602083,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:104:21: replace > with >= in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 104,
+              "column": 21
+            },
+            "end": {
+              "line": 104,
+              "column": 22
+            }
+          },
+          "replacement": ">=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "MissedMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_104_col_21_002.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_104_col_21_002.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.2904152500000001,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 1.570140917,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:106:30: replace += with -= in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 106,
+              "column": 30
+            },
+            "end": {
+              "line": 106,
+              "column": 32
+            }
+          },
+          "replacement": "-=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_106_col_30.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_106_col_30.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.075200083,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.645657041,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:106:30: replace += with *= in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 106,
+              "column": 30
+            },
+            "end": {
+              "line": 106,
+              "column": 32
+            }
+          },
+          "replacement": "*=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_106_col_30_001.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_106_col_30_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.040051959,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.649624167,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "crates/latch-core/src/inbox.rs:115:24: delete ! in Inbox<T>::deliver",
+          "package": "latch-core",
+          "file": "crates/latch-core/src/inbox.rs",
+          "function": {
+            "function_name": "Inbox<T>::deliver",
+            "return_type": "-> Delivery<T>",
+            "span": {
+              "start": {
+                "line": 91,
+                "column": 5
+              },
+              "end": {
+                "line": 118,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 115,
+              "column": 24
+            },
+            "end": {
+              "line": 115,
+              "column": 25
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/crates__latch-core__src__inbox.rs_line_115_col_24.log",
+      "diff_path": "diff/crates__latch-core__src__inbox.rs_line_115_col_24.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.966007583,
+          "process_status": "Success",
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.648431083,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/opt/homebrew/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=latch-core@0.0.0"
+          ]
+        }
+      ]
+    }
+  ],
+  "total_mutants": 28,
+  "missed": 1,
+  "caught": 22,
+  "timeout": 0,
+  "unviable": 5,
+  "success": 0,
+  "start_time": "2026-12-11T19:38:42.973307Z",
+  "end_time": "2026-12-11T19:40:39.286278Z",
+  "cargo_mutants_version": "27.1.0"
+}

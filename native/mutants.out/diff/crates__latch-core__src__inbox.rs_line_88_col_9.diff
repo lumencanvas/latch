@@ -1,0 +1,21 @@
+--- crates/latch-core/src/inbox.rs
++++ replace Inbox<T>::arrived -> usize with 0
+@@ -80,17 +80,17 @@
+ 
+     /// Messages dropped so far.
+     pub fn dropped(&self) -> u64 {
+         self.dropped
+     }
+ 
+     /// Messages that arrived and haven't been taken yet.
+     pub fn arrived(&self) -> usize {
+-        self.arrived.len()
++        0 /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Once a frame: what the node outputs.
+     pub fn deliver(&mut self, mode: Deliver) -> Delivery<T> {
+         if self.pulsed {
+             self.pulsed = false;
+             let waiting = if mode == Deliver::Every { self.queue.len() + self.arrived.len() } else { 0 };
+             return Delivery { received: false, item: None, batch: Vec::new(), dropped: self.dropped, waiting };

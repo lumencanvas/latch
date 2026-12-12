@@ -56,6 +56,9 @@ export function encodeOSCString(str: string): Uint8Array<ArrayBuffer> {
   return padded
 }
 
+/** An int32 sends as 'i'; any other number as 'f' (an integer past int32 used to wrap). */
+const isInt32 = (n: number) => Number.isInteger(n) && n >= -0x80000000 && n <= 0x7fffffff
+
 export function encodeOSCMessage(address: string, args: unknown[]): Uint8Array<ArrayBuffer> {
   const addressBytes = encodeOSCString(address)
 
@@ -63,7 +66,7 @@ export function encodeOSCMessage(address: string, args: unknown[]): Uint8Array<A
   let typeTag = ','
   for (const arg of args) {
     if (typeof arg === 'number') {
-      typeTag += Number.isInteger(arg) ? 'i' : 'f'
+      typeTag += isInt32(arg) ? 'i' : 'f'
     } else if (typeof arg === 'string') {
       typeTag += 's'
     } else if (typeof arg === 'boolean') {
@@ -78,7 +81,7 @@ export function encodeOSCMessage(address: string, args: unknown[]): Uint8Array<A
     if (typeof arg === 'number') {
       const buffer = new ArrayBuffer(4)
       const view = new DataView(buffer)
-      if (Number.isInteger(arg)) {
+      if (isInt32(arg)) {
         view.setInt32(0, arg, false)
       } else {
         view.setFloat32(0, arg, false)
@@ -106,49 +109,118 @@ export function encodeOSCMessage(address: string, args: unknown[]): Uint8Array<A
   return message
 }
 
-export function decodeOSCMessage(data: Uint8Array): { address: string; args: unknown[] } | null {
+export interface OSCMessage {
+  address: string
+  args: unknown[]
+}
+
+/** Past a NUL-terminated string that ends at `end`, padded to four bytes. */
+const afterString = (end: number) => Math.ceil((end + 1) / 4) * 4
+
+/**
+ * Decode one OSC message, or null if it can't be read: no NUL after the address or a string, or
+ * an argument running past the end. (Each of these used to scan past the end for ever and hang
+ * the tab.) A message with no type tag string (older OSC) has no arguments. Every standard type
+ * is read, so nothing after a blob or a double is misread: i f s S b h t d c r m T F N I, with
+ * [ ] as nested arrays. Blobs, colours and MIDI come as arrays of bytes, a time tag as NTP
+ * seconds. An unknown type ends the arguments, since its size can't be known.
+ */
+export function decodeOSCMessage(data: Uint8Array): OSCMessage | null {
   try {
-    let offset = 0
+    const text = (from: number, to: number) => new TextDecoder().decode(data.subarray(from, to))
 
     // Read address
-    let addressEnd = offset
-    while (data[addressEnd] !== 0) addressEnd++
-    const address = new TextDecoder().decode(data.slice(offset, addressEnd))
-    offset = Math.ceil((addressEnd + 1) / 4) * 4
+    const addressEnd = data.indexOf(0)
+    if (addressEnd < 0) return null
+    const address = text(0, addressEnd)
+    let offset = afterString(addressEnd)
 
     // Read type tag
-    let typeTagEnd = offset
-    while (data[typeTagEnd] !== 0) typeTagEnd++
-    const typeTag = new TextDecoder().decode(data.slice(offset + 1, typeTagEnd)) // Skip ','
-    offset = Math.ceil((typeTagEnd + 1) / 4) * 4
+    if (data[offset] !== 0x2c) return { address, args: [] } // no ',': no type tags
+    const typeTagEnd = data.indexOf(0, offset)
+    if (typeTagEnd < 0) return null
+    const typeTag = text(offset + 1, typeTagEnd)
+    offset = afterString(typeTagEnd)
 
-    // Read arguments
+    // Read arguments (a read past the end throws a RangeError: the message is dropped)
     const args: unknown[] = []
-    const view = new DataView(data.buffer, data.byteOffset)
+    const open: unknown[][] = [args]
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+    const bytes = (n: number) => {
+      if (offset + n > data.length) throw new RangeError('OSC argument past the end')
+      const b = Array.from(data.subarray(offset, offset + n))
+      offset += n
+      return b
+    }
 
     for (const type of typeTag) {
+      const into = open[open.length - 1]
       switch (type) {
         case 'i':
-          args.push(view.getInt32(offset, false))
+          into.push(view.getInt32(offset, false))
           offset += 4
           break
         case 'f':
-          args.push(view.getFloat32(offset, false))
+          into.push(view.getFloat32(offset, false))
           offset += 4
           break
-        case 's': {
-          let strEnd = offset
-          while (data[strEnd] !== 0) strEnd++
-          args.push(new TextDecoder().decode(data.slice(offset, strEnd)))
-          offset = Math.ceil((strEnd + 1) / 4) * 4
+        case 'h':
+          into.push(view.getInt32(offset, false) * 2 ** 32 + view.getUint32(offset + 4, false))
+          offset += 8
+          break
+        case 'd':
+          into.push(view.getFloat64(offset, false))
+          offset += 8
+          break
+        case 't':
+          into.push(view.getUint32(offset, false) + view.getUint32(offset + 4, false) / 2 ** 32)
+          offset += 8
+          break
+        case 's':
+        case 'S': {
+          const strEnd = data.indexOf(0, offset)
+          if (strEnd < 0) return null
+          into.push(text(offset, strEnd))
+          offset = afterString(strEnd)
           break
         }
+        case 'b': {
+          const size = view.getInt32(offset, false)
+          offset += 4
+          if (size < 0) return null
+          into.push(bytes(size))
+          offset = Math.ceil(offset / 4) * 4
+          break
+        }
+        case 'c':
+          into.push(String.fromCharCode(view.getUint8(offset + 3)))
+          offset += 4
+          break
+        case 'r':
+        case 'm':
+          into.push(bytes(4))
+          break
         case 'T':
-          args.push(true)
+        case 'I':
+          into.push(true)
           break
         case 'F':
-          args.push(false)
+          into.push(false)
           break
+        case 'N':
+          into.push(null)
+          break
+        case '[': {
+          const array: unknown[] = []
+          into.push(array)
+          open.push(array)
+          break
+        }
+        case ']':
+          if (open.length > 1) open.pop()
+          break
+        default:
+          return { address, args }
       }
     }
 
@@ -156,6 +228,32 @@ export function decodeOSCMessage(data: Uint8Array): { address: string; args: unk
   } catch {
     return null
   }
+}
+
+const BUNDLE = [0x23, 0x62, 0x75, 0x6e, 0x64, 0x6c, 0x65, 0] // "#bundle\0"
+
+/**
+ * The messages in one OSC packet: a message, or a bundle of them (nested bundles included, a
+ * few deep), in order. Time tags aren't waited for: everything is delivered as it arrives. An
+ * element that runs past the end ends the bundle; a message that can't be read is skipped.
+ */
+export function decodeOSCPacket(data: Uint8Array, depth = 0): OSCMessage[] {
+  if (!BUNDLE.every((b, i) => data[i] === b)) {
+    const message = decodeOSCMessage(data)
+    return message ? [message] : []
+  }
+  if (depth >= 8) return []
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  const messages: OSCMessage[] = []
+  let offset = 16 // past "#bundle" and the time tag
+  while (offset + 4 <= data.length) {
+    const size = view.getInt32(offset, false)
+    offset += 4
+    if (size <= 0 || offset + size > data.length) break
+    messages.push(...decodeOSCPacket(data.subarray(offset, offset + size), depth + 1))
+    offset += size
+  }
+  return messages
 }
 
 // ============================================================================

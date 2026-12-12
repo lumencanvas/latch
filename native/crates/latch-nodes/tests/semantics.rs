@@ -1,0 +1,231 @@
+//! Replay the JavaScript value-semantics table (tests/unit/vectors/semantics.test.ts) through
+//! latch-value and the context accessors: `Number(v)`, `parseFloat`, `String(v)`,
+//! `JSON.stringify`, `+`, `ctx.num/bool/str`, `isHigh`, `toStr`. All exact.
+
+mod common;
+
+use common::{Cmp, compare, vectors_dir};
+use latch_core::is_high;
+use latch_core::{Ctx, EdgeState};
+use latch_nodes_pure::string::str_helpers::to_str;
+use latch_value::json::stringify;
+use latch_value::number::{parse_float, to_js_string, to_number};
+use latch_value::tagged::decode;
+use latch_value::{Map, Value, js_add, js_le, js_lt, loose_eq};
+use serde_json::Value as J;
+use std::fs;
+
+#[test]
+fn value_semantics() {
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/values.json");
+    let doc: J =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap();
+    let rows = doc["rows"].as_array().unwrap();
+    let mut failures = Vec::new();
+    let mut checks = 0;
+    for row in rows {
+        let v = decode(&row["v"]).unwrap();
+        let mut check = |what: &str, expected: Value, got: Value| {
+            checks += 1;
+            if !matches!(compare(&expected, &got, 0), Cmp::Exact) {
+                failures.push(format!("{what}({v:?}): expected {expected:?}, got {got:?}"));
+            }
+        };
+        let d = |k: &str| decode(&row[k]).unwrap();
+        check("Number", d("num"), Value::Num(to_number(&v)));
+        if let (Some(_), Value::Str(s)) = (row.get("parseFloat"), &v) {
+            check("parseFloat", d("parseFloat"), Value::Num(parse_float(s)));
+        }
+        check("String", d("str"), Value::Str(to_js_string(&v)));
+        check("JSON.stringify", d("json"), stringify(&v).map_or(Value::Undefined, Value::Str));
+        check("v + 1", d("add1"), js_add(&v, &Value::Num(1.0)));
+        check("1 + v", d("oneAdd"), js_add(&Value::Num(1.0), &v));
+        check("v + 'x'", d("addS"), js_add(&v, &Value::from("x")));
+        check("toStr", d("toStr"), Value::Str(to_str(&v)));
+        check("isHigh", d("high"), Value::Bool(is_high(&v)));
+
+        let mut inputs = Map::new();
+        inputs.insert("v".into(), v.clone());
+        let controls = Map::new();
+        let mut edges = EdgeState::default();
+        let ctx = Ctx::new(&inputs, &controls, &mut edges);
+        check("ctx.num", d("ctxNum"), Value::Num(ctx.num("v", 7.0)));
+        check("ctx.bool", d("ctxBool"), Value::Bool(ctx.bool("v", true)));
+        check("ctx.str", d("ctxStr"), Value::Str(ctx.str("v", "fb")));
+    }
+    println!("value semantics: {} rows, {checks} checks, {} differ", rows.len(), failures.len());
+    assert!(failures.is_empty(), "{} differ from JavaScript:\n{}", failures.len(), failures.join("\n"));
+}
+
+/// `==`, `<`, `<=` over every pair of a value set, and `JSON.parse` over valid and invalid texts
+/// (`_semantics/compare.json`).
+#[test]
+fn comparison_and_json() {
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/compare.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        assert!(common::skip_allowed(), "{} missing", path.display());
+        return;
+    };
+    let doc: J = serde_json::from_str(&text).unwrap();
+    let mut failures = Vec::new();
+    let pairs = doc["pairs"].as_array().unwrap();
+    for p in pairs {
+        let (a, b) = (decode(&p["a"]).unwrap(), decode(&p["b"]).unwrap());
+        for (what, got) in [("==", loose_eq(&a, &b)), ("<", js_lt(&a, &b)), ("<=", js_le(&a, &b))] {
+            let key = match what {
+                "==" => "loose",
+                "<" => "lt",
+                _ => "le",
+            };
+            if p[key].as_bool() != Some(got) {
+                failures.push(format!("{a:?} {what} {b:?}: expected {}, got {got}", p[key]));
+            }
+        }
+    }
+    let texts = doc["json"].as_array().unwrap();
+    for t in texts {
+        let text = t["text"].as_str().unwrap();
+        match (t["ok"].as_bool().unwrap(), latch_value::json::parse(text)) {
+            (true, Ok(v)) => {
+                let want = decode(&t["value"]).unwrap();
+                let same = matches!(compare(&want, &v, 0), Cmp::Exact)
+                    && stringify(&want) == stringify(&v)
+                    && format!("{want:?}") == format!("{v:?}");
+                if !same {
+                    failures.push(format!("JSON.parse({text:?}): expected {want:?}, got {v:?}"));
+                }
+            }
+            (false, Err(_)) => {}
+            (ok, got) => failures.push(format!("JSON.parse({text:?}): JavaScript ok={ok}, got {got:?}")),
+        }
+    }
+    println!("comparisons: {} pairs, JSON.parse: {} texts, {} differ", pairs.len(), texts.len(), failures.len());
+    assert!(failures.is_empty(), "{} differ from JavaScript:\n{}", failures.len(), failures.join("\n"));
+}
+
+/// Regular expressions against V8 (`_semantics/regexp.json`): which patterns and flags construct,
+/// `exec` (index and groups), `replace` with every kind of substitution, and `split`.
+#[test]
+fn regular_expressions() {
+    use latch_value::jsstr::units;
+    use latch_value::regexp::RegExp;
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/regexp.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        assert!(common::skip_allowed(), "{} missing", path.display());
+        return;
+    };
+    let doc: J = serde_json::from_str(&text).unwrap();
+    let replacements: Vec<&str> = doc["replacements"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect();
+    let rows = doc["rows"].as_array().unwrap();
+    let mut failures = Vec::new();
+    let opt = |v: Option<String>| v.map_or(J::Null, J::String);
+    for row in rows {
+        let (pattern, flags) = (row["pattern"].as_str().unwrap(), row["flags"].as_str().unwrap());
+        let re = RegExp::new(pattern, flags);
+        let ok = row["ok"].as_bool().unwrap();
+        let re = match (ok, re) {
+            (true, Ok(re)) => re,
+            (false, Err(_)) => continue,
+            (ok, got) => {
+                failures.push(format!("new RegExp({pattern:?}, {flags:?}): JavaScript ok={ok}, got {:?}", got.err()));
+                continue;
+            }
+        };
+        let input = row["input"].as_str().unwrap();
+        let su = units(input);
+        let exec = re.exec(&su).map(|m| {
+            let groups: Vec<J> = (0..=m.captures.len()).map(|i| opt(m.group(&su, i))).collect();
+            serde_json::json!({"index": m.start, "groups": groups})
+        });
+        let exec = exec.unwrap_or(J::Null);
+        if exec != row["exec"] {
+            failures.push(format!("/{pattern}/{flags}.exec({input:?}): expected {}, got {exec}", row["exec"]));
+        }
+        for (i, r) in replacements.iter().enumerate() {
+            let got = re.replace(input, r);
+            if row["replaced"][i].as_str() != Some(got.as_str()) {
+                failures.push(format!(
+                    "{input:?}.replace(/{pattern}/{flags}, {r:?}): expected {}, got {got:?}",
+                    row["replaced"][i]
+                ));
+            }
+        }
+        for (key, limit) in [("split", None), ("split2", Some(2))] {
+            let got = J::Array(re.split(input, limit).into_iter().map(opt).collect());
+            if got != row[key] {
+                failures
+                    .push(format!("{input:?}.split(/{pattern}/{flags}, {limit:?}): expected {}, got {got}", row[key]));
+            }
+        }
+    }
+    println!("regexp: {} rows, {} differ", rows.len(), failures.len());
+    assert!(
+        failures.is_empty(),
+        "{} differ from V8:\n{}",
+        failures.len(),
+        failures.iter().take(40).cloned().collect::<Vec<_>>().join("\n")
+    );
+}
+
+/// `parseInt` against V8 (`_semantics/parseint.json`): every text in every radix, including long
+/// digit strings, where V8 rounds differently per radix.
+#[test]
+fn parse_int_table() {
+    use latch_value::number::parse_int;
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/parseint.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        assert!(common::skip_allowed(), "{} missing", path.display());
+        return;
+    };
+    let doc: J = serde_json::from_str(&text).unwrap();
+    let radices: Vec<f64> = doc["radices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| match decode(r).unwrap() {
+            latch_value::Value::Num(n) => n,
+            _ => f64::NAN, // undefined: ToInt32 gives 0, as NaN does
+        })
+        .collect();
+    let mut failures = Vec::new();
+    let rows = doc["rows"].as_array().unwrap();
+    for row in rows {
+        let text = row["text"].as_str().unwrap();
+        for (r, expected) in radices.iter().zip(row["results"].as_array().unwrap()) {
+            let latch_value::Value::Num(e) = decode(expected).unwrap() else { panic!("a number") };
+            let got = parse_int(text, *r);
+            if got.to_bits() != e.to_bits() && !(got.is_nan() && e.is_nan()) {
+                failures.push(format!("parseInt({text:?}, {r}): expected {e}, got {got}"));
+            }
+        }
+    }
+    println!("parseInt: {} texts x {} radices, {} differ", rows.len(), radices.len(), failures.len());
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// `JSON.parse` failures against V8 (`_semantics/json-errors.json`): the same message for each.
+#[test]
+fn json_parse_errors() {
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/json-errors.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        assert!(common::skip_allowed(), "{} missing", path.display());
+        return;
+    };
+    let doc: J = serde_json::from_str(&text).unwrap();
+    let rows = doc["rows"].as_array().unwrap();
+    let mut failures = Vec::new();
+    for row in rows {
+        let text = row["text"].as_str().unwrap();
+        let got = latch_value::json::parse(text).err();
+        if got.as_deref() != row["message"].as_str() {
+            failures.push(format!("JSON.parse({text:?}):\n  V8:   {}\n  here: {got:?}", row["message"]));
+        }
+    }
+    println!("JSON.parse errors: {} texts, {} differ", rows.len(), failures.len());
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

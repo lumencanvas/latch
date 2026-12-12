@@ -88,9 +88,9 @@ Rules:
 | Output type | Also connects to (besides the same type) |
 |---|---|
 | `trigger` | `any` |
-| `number` | `string`, `boolean`, `any` |
-| `string` | `any` |
-| `boolean` | `number`, `string`, `any` |
+| `number` | `string`, `boolean`, `data`, `any` |
+| `string` | `data`, `any` |
+| `boolean` | `number`, `string`, `data`, `any` |
 | `audio` | `any` |
 | `video` | `any` |
 | `texture` | `any` |
@@ -8777,7 +8777,7 @@ Needs a Bluetooth device and a browser with Web Bluetooth (Chrome, Edge).
 
 ### `http-request` (HTTP Request)
 
-Makes HTTP and REST API requests with support for all standard methods and optional request templates. You can use a shared connection for base URL and authentication, or specify a full URL directly. Responses are output as parsed data along with the status code.
+Makes HTTP and REST API requests with support for all standard methods and optional request templates. You can use a shared connection for base URL and authentication, or specify a full URL directly. Responses are output as parsed data along with the status code. A request runs in the background, so the flow keeps running while it waits: Loading is on until the response arrives, the last response stays on the outputs meanwhile, and a Fetch while a request is in flight is ignored. Stop cancels a request in flight.
 
 - Inputs:
   - `connectionId` string

@@ -1,0 +1,295 @@
+# native/: LATCH's Rust core
+
+The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
+(N0), the graph core (subflows and overrides included) and a headless runner (N1), and 132 nodes
+so far (N2): all of math, logic and string, 33 of data's 42, code's counter, template, toggle and
+value-delay, the inputs that read only their own controls (constant, slider, knob, textbox,
+trigger, xy-pad, keyboard), timing's clocks and sequencers (start, interval, delay, timer,
+metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), the
+five subflow nodes, monitor and oscilloscope (what they give their views), send and receive
+(the message bus), and the network nodes MQTT, HTTP Request, WebSocket, OSC and the eight CLASP
+signal nodes (Connection, Subscribe, Set, Emit, Get, Stream, Bundle, Gesture) (N3). Three gallery
+snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match the browser over
+600 frames. Nothing in the app uses it yet.
+
+## How the two sides stay one behaviour
+
+1. **TypeScript records.** With `LATCH_VECTORS=<dir>`, every `runNode` / `runFrames` call in the
+   unit tests records its inputs, controls, timing and outputs (`tests/helpers/vectorRecorder.ts`).
+   `tests/unit/vectors/grid.test.ts` adds a generated grid per node: each input over awkward values
+   (`'3abc'`, `' 4 '`, `NaN`, `-0`, `1e21`, `null`, arrays, objects), each control over its range
+   and off-type values, and 12-frame sequences with uneven `deltaTime` and toggling triggers.
+   What generated cases miss, a node keeps in `node.vectors.ts` beside its `node.ts` (control
+   combinations, multi-frame stories; `tests/helpers/vectorScenarios.ts`).
+   `tests/unit/vectors/semantics.test.ts` writes a table of JavaScript conversions (`Number(v)`,
+   `parseFloat`, `String(v)`, `JSON.stringify`, `+`, `ctx.num/bool/str`).
+   `tests/unit/vectors/flows.test.ts` runs whole flows (`native/flows/*.latch`, and any gallery
+   snippet made only of ported nodes) through the real `ExecutionEngine` on a mocked clock and
+   records every node's outputs and error badge (the runtime store's `lastError`) each frame,
+   the nodes subflows expand into included: 120 frames for `native/flows`, 600 for a gallery
+   snippet (the N1 exit test).
+2. **Rust replays.** `cargo test` runs every recorded frame through the native executor, and every
+   recorded flow through `latch_core::engine::Engine` on the same clock readings. Numbers must
+   match bit for bit, except where a node passes through `sin`, `pow` and the like: V8 isn't
+   correctly rounded and changes between versions, so those nodes allow a few ulps (`Parity::Ulps`
+   on the node's `NODES` entry), and a flow containing one compares within 1e-12, since a last-bit difference
+   spreads downstream. Strings and structures must be equal.
+3. **CI does both.** The Unit Tests job records, and the Native Replay job replays. Changing a
+   ported node's TypeScript behaviour fails the replay until the Rust side matches.
+
+A network node is recorded against a scripted network. Its `node.vectors.ts` tells stories
+(`net`): each frame says what happened before it (a connection's state, messages arriving,
+publishes settling, fetches answering or failing), and `tests/unit/vectors/net.test.ts` plays
+them on a fake connections store and a fake `fetch` (`tests/helpers/fakeNet.ts`) that log what the
+node did in return (dials, subscribes, listeners, publishes, fetches, requests through an HTTP
+connection). Timers are fake too, moved to each frame's time, so a request's timeout fires on the
+frame the story's clock says. The replay plays the same events into a recorded host (`latch-nodes`'
+`tests/common/net.rs`) and checks the node made the same calls. Natively a node pulls from the
+host at the start of its frame (`latch_core::net`); in the browser the adapter pushes as things
+arrive, and the recording places each arrival before the frame that sees it.
+
+Only nodes listed in `ported.json` are recorded. A test asserts the list equals the Rust registry.
+The record files' shapes are typed in `tests/helpers/vectorFormat.ts`.
+
+## Run it
+
+```bash
+LATCH_VECTORS=$PWD/native/vectors npm run test:unit        # or just the grid:
+LATCH_VECTORS=$PWD/native/vectors npx vitest run tests/unit/vectors
+cd native && cargo test -- --nocapture                     # prints the coverage table
+```
+
+The replay writes `vectors/coverage.json`: per node, the frames that were exact, within ulps, or
+different, and the cases it skipped. A case is skipped when another node type used the same node id
+first (`dirty`), or when a value can't be written as JSON (`opaque`). `LATCH_VECTORS_NODES=all` records every node, ported or not.
+
+With no vectors the replay fails rather than pass on nothing; `LATCH_VECTORS_SKIP=1` lets it skip.
+
+Mutation testing (does the replay notice a broken engine?), with `cargo install cargo-mutants`:
+
+```bash
+cd native && LATCH_VECTORS=$PWD/vectors cargo mutants --test-workspace=true --timeout 150 \
+  -f crates/latch-core/src/engine.rs -o /tmp/mutants
+```
+
+Both settings matter: cargo-mutants builds a copy of the tree, which has no (gitignored) vectors,
+and by default runs only the mutated crate's tests, while the replay lives in `latch-nodes`.
+
+## Run a flow
+
+```bash
+cd native && cargo build --release
+./target/release/latch check flows/oscillators.latch     # what runs, what's on a loop, what isn't ported
+./target/release/latch run flows/oscillators.latch --frames 120 --fps 60 --only st,mr
+```
+
+`run` prints one JSON line per frame (`{"frame":1,"t":…,"outputs":{node:{port:value}}}`, plus
+`errors` for nodes that threw). The clock is simulated and random nodes draw from a generator
+seeded by `--seed` (0 by default), so runs are reproducible. A flow using a node that isn't ported
+is refused unless `--allow-missing`, which runs it with those nodes silent.
+
+### On the real network
+
+`--realtime` runs frames on the wall clock, on the real network: OSC dials its WebSocket bridge
+(`ws://host:port`, binary OSC; `live_osc.rs` tests it against a bridge in the test process), HTTP
+Request fetches its direct URLs (`http://`, `https://`), with the node's timeout, and reads the reply as the app does (JSON
+when the content type says so, text otherwise; a status outside 2xx is an error).
+`crates/latch-cli/tests/live_http.rs` runs the binary against a small server in the test process.
+CLASP nodes speak the wire format of `@clasp-to/core` 4.3.2 (`latch_net::clasp::codec`, byte for
+byte, replayed from `_adapters/clasp-codec.json`) through a port of its client
+(`clasp::client`) on a socket the node owns; `live_clasp.rs` runs them against `clasp-router` in
+the test process, from a CLASP Connection node and from a connection in the connections file.
+Not ported: decoding the legacy MessagePack frames (no 4.x relay sends them), video send/receive
+(N4).
+Function and Expression run their code in QuickJS (`latch-code`), one runtime per node with a
+64 MiB heap and a second per frame; the executor's body runs as the TypeScript has it, and only
+the error output's wording (QuickJS's, not V8's) is compared loosely. The crate docs list what
+QuickJS lacks (`Intl`, locale-aware comparison and formatting).
+MIDI In and MIDI Out use the system's MIDI (CoreMIDI, ALSA, WinMM) in a `--realtime` run,
+choosing ports by the name saved in the node, as in the browser; on Linux the build needs
+`libasound2-dev`. A Serial Port node opens the port given by `--serial <path>` (in the app the
+browser asks which).
+A run that isn't `--realtime` stays offline, so it is the same every time.
+
+### With real connections
+
+A flow file doesn't carry its connections (the app keeps them in its connections panel), so give
+them in a file: a JSON list of connection configs in the app's shape (`services/connections/types.ts`:
+`MqttConnectionConfig`, `HttpConnectionConfig`, `WebSocketConnectionConfig`), with the app's
+defaults for what's left out. The app's own export (`exportConnections()`) works as it is.
+
+```json
+[
+  { "id": "broker", "protocol": "mqtt", "transport": "ws", "host": "localhost", "port": 8083, "path": "/mqtt" },
+  { "id": "api", "protocol": "http", "baseUrl": "https://api.example.com", "headers": { "Authorization": "Bearer …" },
+    "templates": [{ "id": "getUser", "method": "GET", "path": "/users/{{id}}" }] },
+  { "id": "feed", "protocol": "websocket", "url": "ws://localhost:8080" }
+]
+```
+
+```bash
+./target/release/latch run my-flow.latch --connections connections.json --frames 0 --only mqtt-in
+```
+
+`--connections` runs frames on the wall clock (`--realtime`; `--frames 0` runs until stopped).
+MQTT works over all four of the app's transports, `mqtt` (TCP), `mqtts`, `ws` and `wss`. Payloads
+are read and written as the app's adapter does (text, parsed as JSON when it is JSON; non-strings
+sent as JSON). The test `crates/latch-cli/tests/live_mqtt.rs` runs the binary against a broker in
+its own process (rumqttd) over all four.
+
+TLS (`mqtts`, `wss`, `wss://` WebSocket connections, `https://` fetches) trusts the system's
+certificates, as the browser does. For a broker or server with a private CA, point
+`SSL_CERT_FILE` at its PEM (or `SSL_CERT_DIR` at a directory): those are trusted instead. The live
+tests do just that with a CA made at test time (`tests/common/tls.rs`, a TLS proxy in front of the
+plain servers). To try a flow against the app, `cargo run -p latch-cli --example
+broker` serves MQTT on 1883 and MQTT over WebSocket on 8083 (the app's default MQTT connection).
+
+An HTTP connection is `HttpAdapter` ported as functions (`latch-net/src/http_conn.rs`): the base
+URL, the connection's headers (sent only to its own origin), templates with `{{placeholders}}`.
+`tests/unit/vectors/adapters.test.ts` records the real adapter on a scripted `fetch` (cases in
+`HttpAdapter.vectors.ts`, beside it) into `_adapters/http.json`, and `latch-nodes`'
+`tests/adapters.rs` replays it. A WebSocket connection is `ws://` only so far; text messages are
+read as the adapter reads them, and binary ones (a `Blob` in the browser) are skipped. The live
+tests `live_http.rs` and `live_websocket.rs` run the binary against servers in the test process.
+
+## Math
+
+Node math comes from `latch_value::math` (the `libm` crate), never `f64::sin` and friends: those
+call the platform's libm, so results would differ between macOS, Linux and Windows. `libm` gives
+the same bits everywhere, and `clippy.toml` refuses the platform's. Against V8 it does better than the platform's libm almost everywhere:
+- on macOS (Node 22) it beat Apple's libm in 21 of 22 functions, with `sqrt` tied;
+- on Linux (Node 24, in CI) it beat glibc in 15, tied in 4, and trailed in 3: `tanh`, `log10` and
+  `pow`, where glibc matches V8 on every input.
+
+V8's own results also change between versions. So nodes that use these functions keep a small ulp
+allowance. `tests/math_survey.rs` prints the counts from `_semantics/math.json`.
+
+## Random numbers
+
+A node's `Math.random()` is `ctx.random()`. When recording, each frame keeps the numbers its
+executor drew (`random` in the vector file; for a flow, every node's in run order), and the replay
+hands the native node the same ones, failing if it draws more or fewer. When running, the engine
+draws from `latch_core::Rng` (xoshiro256**), seeded by `latch run --seed`.
+
+Clock readings work the same way. `Date.now()` is `ctx.date_now()` and `performance.now()` is
+`ctx.performance_now()`; each frame keeps what its executor read (`dateNow`, `perfNow`), and the
+replay hands them back, failing if a node reads more or fewer. When running, the engine's
+`SystemClock` gives the wall clock for `Date.now()` and the frame's own reading for
+`performance.now()`, so a simulated run (the CLI's) reads the time its frames carry.
+
+`random`'s seeded Uniform hashes with `sin`, which magnifies `sin`'s last bit, so that node is
+compared within a relative 1e-9 (`Parity::Relative`; its `NODES` entry explains the figure)
+instead of in ulps.
+
+## Error events
+
+The engine reports every node's error after it runs, as `engine/errorEvents.ts` does: a throw
+(its message), a soft error (a non-empty `error` output, else `_error`), or none. A node on a
+wiring loop reports one when the engine is built. Only changes become events. They're kept under
+the node's label: the layout's, else the definition's name. `Engine::error_events()` reads them,
+and so does Catch Errors through `ctx.errors()`. A recorded frame keeps the browser's error state
+whenever there is any, so Catch Errors' own tests replay too.
+
+## Shared state
+
+What nodes share, a module-level singleton in TypeScript (the message bus), is a
+`latch_core::shared::Shared` value: one of each type per engine, made when a node first asks
+(`ctx.shared::<T>()`). The engine calls its hooks where `ExecutionEngine` runs `defineLifecycle`'s:
+- `on_start` on Play;
+- `begin_frame` and `end_frame` around the nodes, before subflow instances fold;
+- `gc` after an edit that removed an id;
+- `dispose_all` on Stop.
+
+A value made mid-run missed the hooks before it, so its `Default` must be what they would have
+left. A grid case gets its own, with no frame hooks, as `resetNodeState()` and direct executor
+calls give the TypeScript. `messaging/` (Send, Receive) is the first user.
+
+## JavaScript semantics
+
+Nodes read raw values and lean on JavaScript's rules, so `latch-value` carries them, each checked
+against tables recorded from V8 (`tests/unit/vectors/semantics.test.ts`, replayed by
+`tests/semantics.rs`):
+
+| Module | What |
+|---|---|
+| `number` | ToNumber, `parseFloat`, `parseInt` (V8's per-radix rounding), `Number#toString`, `toFixed`, `toExponential`, `Math.round`, ToInt32/ToUint32 |
+| `lib` | `==` and `<` `<=` `>` `>=` over any values, truthiness, `typeof` |
+| `json` | `JSON.stringify` (with `space`), and `JSON.parse` with -0, overflow to Infinity, V8's key order and V8's error messages |
+| `object` | V8's key order (array-index keys first, ascending) and property reads on objects, arrays and strings |
+| `jsstr` | String operations by UTF-16 code unit: `slice`, `split`, `indexOf`, `padStart`/`padEnd`, trims, case |
+| `regexp` | `new RegExp`, `exec`, `replace` with `$` substitutions, `split`, on the `regress` crate |
+
+`parseInt` in radixes other than 2, 4, 8, 10, 16 and 32 depends on the CPU above 2^53. V8 folds
+digits in with `result * multiplier + part`, and its arm64 builds compile that to one fused
+multiply-add while its x86-64 builds don't, so the native side does the same on each. The tables
+pass both ways: arm64 against Node 22, x86-64 in CI against Node 24.
+
+Known differences, all documented where they live:
+- A lone surrogate (half of an emoji, from a slice) is U+FFFD natively. The recorder writes it the
+  same way, as does every UTF-8 exit of a browser.
+- Arrays and objects are shared (`Arc`), so passing one down a wire copies nothing and one shared
+  value is `===` itself, as a JavaScript reference is; mutation copies on write
+  (`Arc::make_mut`). A port must keep a reference wherever the browser does (a cached output, a
+  list held until the next, an array passed on) and copy wherever it copies (`[...obj]`):
+  Cue List's Go To and Changed compare with `!==`, so a copy each frame pins a playhead or fires
+  every frame. `identity.latch` puts such nodes in front of Cue List.
+- Inherited properties (`toString`, `constructor`) read as undefined, except in the nodes that
+  look them up (a path walk, a template's `{{toString}}`), which use `object::inherited`.
+- Arrays have no holes and no named properties. The recorder marks such arrays opaque rather than
+  record what native arrays can't be.
+- Duplicate named groups (`(?<n>a)|(?<n>b)`) construct natively, as in V8 12.5+ (Node 24, current
+  Chrome), but not in Node 22.
+
+## Port a node
+
+1. Write `crates/latch-nodes-pure/src/<category>/<id_with_underscores>.rs` from the node's
+   `node.ts`, line for line. The rule is one Rust file per TypeScript source file: a node whose
+   executor lives in a shared file (`engine/executors/input.ts`, `debug.ts`, `signal.ts`) joins
+   that file's Rust counterpart (`inputs/mod.rs`, `debug/mod.rs`, `math/signal.rs`). Use `ctx.num/bool/str/trig` where the TypeScript does, and
+   `ctx.control_or` / `latch_value` for raw `(ctx.controls.get(x) as number) ?? d` reads, so a
+   string control takes part in JavaScript's `-` and `+` as it does in the browser.
+2. End the file with its registration, as a `node.ts` ends in `defineNode`:
+   `pub const NODES: &[Ported] = &[Ported::new::<T>("id")];`, with `.parity(..)` if it may differ
+   in the last bits, `.bus(..)` if it is a message-bus end, and `.no_outputs(why)` if its
+   definition declares no outputs. Declare the file in its category's `mod.rs` (`pub mod`, and
+   its `NODES` in the category's list); a test fails for an executor registered nowhere. Then run
+   `LATCH_WRITE_PORTED=1 cargo test -p latch-nodes --test registry ported_json` to list it in
+   `ported.json`.
+3. If the generated grid can't reach a behaviour (options that only matter together, state over
+   many frames), add `node.vectors.ts` beside its `node.ts`.
+4. Record and replay. Fix differences on the Rust side; a difference that looks like a TypeScript
+   bug gets fixed there first, with a test, and recorded again.
+
+## Layout
+
+| Crate | Holds |
+|---|---|
+| `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
+| `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
+| `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
+| `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus |
+| `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
+| `latch-code` | The code nodes, Function and Expression, in QuickJS (`rquickjs`) with memory and time limits; not for wasm32 |
+| `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
+| `latch-cli` | The `latch` binary: `check` and `run` |
+
+`flows/` holds hand-written flows that exercise the engine's rules (wire order, coercion, blank
+controls, loops, a node that throws, a wire to a missing node) and subflow expansion:
+`subflows.latch` (instances, Replicators with Copy Index and split lists, nesting, a subflow
+that contains itself, missing ones), `subflow-ports.latch` (typed Defaults, an instance's own
+values, repeated and malformed port records) and three budget flows, two of which put the
+5,000-node expansion budget exactly on its boundary.
+
+A file's top-level `testScript` acts before given frames:
+- sets and clears runtime overrides (`overrides.latch`);
+- Stops and Plays (`restart`);
+- edits the running graph (`graph`: new nodes and edges, as the editor's `updateGraph`;
+  `live-edits.latch`, and the `edit-*.latch` flows: a type changed and changed back, an
+  override set before its node exists, instances turning into nodes and back, a Replicator's
+  count). As in the editor, a value an edit didn't change keeps its reference.
+
+The recorder writes each frame's steps into the record (`script`, in the same shape, with an
+edit's normalized document). The replay parses each strictly and applies it with `Engine::set_override`, `clear_override`,
+`clear_all_overrides`, `stop`/`start` and `update_graph`.
+
+The toolchain is pinned in `rust-toolchain.toml`.
