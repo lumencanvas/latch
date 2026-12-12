@@ -88,6 +88,14 @@ frame.
   `services/hardware/conduyt.ts`'s queue ported on that codec over `Net`'s serial: a command
   written, its reply parsed from what the port said at a later frame, one in flight, newest per
   channel. The replay then checks the written bytes against the JS SDK's, byte for byte.
+- **As built (2026-12-12, `b474f17c`):** the codec is ported from `conduyt-js` itself
+  (`latch-net/src/conduyt/wire.rs`: COBS, CRC-8 0x31, packets, HELLO parsing with V8's error
+  wording), not taken from the `conduyt` crate, because the replay compares the browser's bytes and
+  messages; the crate is not a dependency. The port is asked for at the Board's first frame
+  (`Net::serial_request`, standing in for Choose board… / `--serial`). Stop drops the transport
+  without the close's 1.5 s drain. Recording: the Board's `node.test.ts` mocks `conduyt-js` and
+  skips recording; its `node.vectors.ts` stories run the real SDK on the scripted board. Pin and
+  module nodes record with a `board` companion step, the Board run first in each frame.
 - Board sharing (one Board node, many module nodes) is shared state keyed by the Board node, as
   `openBoard` keys it; `--serial` gives its port until the devices file is decided.
 
@@ -96,7 +104,7 @@ frame.
 1. **MIDI**: three device nodes plus the two file nodes, a fake already there, ports by name, and a
    live loopback through virtual ports. First, and the template for the rest.
 2. **Serial**: one node, the line inbox, a live test over a pty pair.
-3. **CONDUYT** on serial: twelve nodes, the board's command queue, the `conduyt` crate; the N3
+3. **CONDUYT** on serial: twelve nodes, the board's command queue, the codec ported from `conduyt-js`; the N3
    exit test ("sensor → logic → MQTT → CLASP on a Pi") needs it.
 4. **BLE**: the adapter and profiles; generic `ble`/`ble-characteristic` first, then Muse, Buzz
    and the printer, each checked on his hardware.
