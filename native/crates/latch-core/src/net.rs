@@ -134,6 +134,16 @@ pub trait Net: Send {
     fn serial_open(&mut self, _baud: &Value) -> Result<Ticket, String> {
         Err("Web Serial API not supported".into())
     }
+    /// `requestPort()` alone, for a port chosen once and opened many times (a CONDUYT board): the
+    /// port chosen, or the message of the chooser's error.
+    fn serial_request(&mut self) -> Result<u64, String> {
+        Err("Web Serial API not supported".into())
+    }
+    /// `port.open({ baudRate })` on a port [`Net::serial_request`] gave: the open port, read and
+    /// written as [`Net::serial_open`]'s, or the message of the error the open threw.
+    fn serial_open_port(&mut self, _port: u64, _baud: &Value) -> Result<Ticket, String> {
+        Err("Web Serial API not supported".into())
+    }
     /// What the port's read loop got since the last call, in order.
     fn serial_read(&mut self, _port: Ticket) -> Vec<SerialEvent> {
         Vec::new()

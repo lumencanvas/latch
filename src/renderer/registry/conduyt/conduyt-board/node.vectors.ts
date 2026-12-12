@@ -92,5 +92,42 @@ export default defineVectors({
       { t: 13.6, controls: { baudRate: 57600 } },
       { t: 13.7, controls: { baudRate: 57600 } },
     ]),
+    // The poll's pace, frames 10 ms apart and one answer per frame: a read every 25 ms while
+    // one is answered, the newest waiting.
+    story({ baudRate: 115200, legacyPins: true, inPin: 'A1' }, [
+      { choose: true, net: [PICK, BOARD, { conduytPin: 1, value: 300 }] },
+      ...Array.from({ length: 14 }, (_, i) => ({ t: 1.1 + i * 0.01, net: i === 0 ? [{ conduytRounds: 1 }] : [] })),
+      { t: 1.25, net: [{ conduytPin: 1, value: 301 }, { conduytRounds: null }] },
+      { t: 1.26 },
+    ]),
+    // A firmware without a servo or strip module; a write the port refuses; the board
+    // unplugged (the read loop ends): every command after fails as the SDK says.
+    story({ baudRate: 115200, ...LEGACY }, [
+      { choose: true, net: [PICK, { conduyt: { firmware: 'Bare', pins: UNO } }] },
+      {},
+      { controls: { servoPin: 9 }, inputs: { angle: 30 } },
+      { controls: { servoPin: 9 }, inputs: { angle: 30 } },
+      { controls: { pixelPin: 6 }, inputs: { colors: '#102030' } },
+      { controls: { pixelPin: 6 }, inputs: { colors: '#102030' } },
+      { inputs: { out: 1 }, net: [{ serialWriteFail: 'The device has been lost.' }] },
+      { inputs: { out: 0 } },
+      { inputs: { out: 0 }, net: [{ serialWriteFail: null }] },
+      { inputs: { out: 1 }, net: [{ serialEnd: 'NetworkError', message: 'The device has been lost.' }] },
+      { inputs: { out: 0 } },
+      { inputs: { out: 1 } },
+    ]),
+    // A close while a command waits on a silent board: the port closes when the queue runs dry
+    // (the command times out) or 1.5 s on, whichever is first; then the new rate opens.
+    story({ baudRate: 115200, ...LEGACY }, [
+      { choose: true, net: [PICK, BOARD] },
+      {},
+      { inputs: { out: 1 }, net: [{ conduytSilent: true }] },
+      { t: 1.4, controls: { baudRate: 9600 }, inputs: { out: 0 } },
+      { t: 1.5, controls: { baudRate: 9600 } },
+      { t: 2.8, controls: { baudRate: 9600 } },
+      { t: 3, controls: { baudRate: 9600 }, net: [{ conduytSilent: false }] },
+      { t: 3.1, controls: { baudRate: 9600 } },
+      { t: 3.2, controls: { baudRate: 9600 } },
+    ]),
   ],
 })

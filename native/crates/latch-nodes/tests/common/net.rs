@@ -70,7 +70,11 @@ pub struct RecordedNet {
     serial_pick: bool,
     serial_open_fail: Option<String>,
     serial_write_fail: Option<String>,
-    serial_ports: Vec<Vec<SerialEvent>>,
+    /// What arrived on the port chosen last, for whichever open of it is the latest (the fake has
+    /// one port object: a CONDUYT board's reopen, between frames here, reads what the fake sent
+    /// after it), and how many opens there have been.
+    serial_heard: Vec<SerialEvent>,
+    serial_opens: u64,
 }
 
 /// A recorded `ConnectionStatus`.
@@ -215,10 +219,12 @@ impl RecordedNet {
                 self.serial_write_fail = v.as_str().map(str::to_owned);
             } else if let Some(v) = e.get("serialData") {
                 let bytes = v.as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
-                self.serial_ports.last_mut().expect("an open serial port").push(SerialEvent::Data(bytes));
+                assert!(self.serial_opens > 0, "serial data with no port open");
+                self.serial_heard.push(SerialEvent::Data(bytes));
             } else if let Some(v) = e.get("serialEnd") {
                 let error = v.as_str().map(|name| (name.to_owned(), e.get("message").map(text).unwrap_or_default()));
-                self.serial_ports.last_mut().expect("an open serial port").push(SerialEvent::End(error));
+                assert!(self.serial_opens > 0, "a serial end with no port open");
+                self.serial_heard.push(SerialEvent::End(error));
             } else if let Some(t) = e.get("perfNow") {
                 self.perf.push_back(t.as_f64().unwrap());
             } else if let Some(t) = e.get("dateNow") {
@@ -407,20 +413,31 @@ impl Net for RecordedNet {
     }
 
     fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {
+        let port = self.serial_request()?;
+        self.serial_open_port(port, baud)
+    }
+
+    fn serial_request(&mut self) -> Result<u64, String> {
         self.call("serialRequest", []);
         if !self.serial_pick {
             return Err("No port selected by the user.".into());
         }
-        self.serial_ports.push(Vec::new());
+        Ok(0)
+    }
+
+    fn serial_open_port(&mut self, _port: u64, baud: &Value) -> Result<Ticket, String> {
         self.call("serialOpen", [baud.clone()]);
-        match &self.serial_open_fail {
-            Some(message) => Err(message.clone()),
-            None => Ok((self.serial_ports.len() - 1) as Ticket),
+        if let Some(message) = &self.serial_open_fail {
+            return Err(message.clone());
         }
+        // What the fake sent before this open was for it: a CONDUYT board reopens between
+        // frames, after the frame's events are played here.
+        self.serial_opens += 1;
+        Ok(self.serial_opens)
     }
 
     fn serial_read(&mut self, port: Ticket) -> Vec<SerialEvent> {
-        self.serial_ports.get_mut(port as usize).map(std::mem::take).unwrap_or_default()
+        if port == self.serial_opens { std::mem::take(&mut self.serial_heard) } else { Vec::new() }
     }
 
     fn serial_write(&mut self, _port: Ticket, bytes: &[u8]) -> Result<(), String> {

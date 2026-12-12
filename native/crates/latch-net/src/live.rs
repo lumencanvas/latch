@@ -621,6 +621,17 @@ impl Net for LiveNet {
         self.serial.open(latch_value::number::to_number(baud))
     }
 
+    fn serial_request(&mut self) -> Result<u64, String> {
+        match self.serial.path {
+            Some(_) => Ok(0),
+            None => Err("No port selected by the user.".into()),
+        }
+    }
+
+    fn serial_open_port(&mut self, _port: u64, baud: &Value) -> Result<Ticket, String> {
+        self.serial.open(latch_value::number::to_number(baud))
+    }
+
     fn serial_read(&mut self, port: Ticket) -> Vec<latch_core::net::SerialEvent> {
         self.serial.read(port)
     }

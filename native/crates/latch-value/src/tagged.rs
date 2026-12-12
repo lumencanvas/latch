@@ -1,6 +1,7 @@
 //! The replay vectors' JSON (tests/helpers/vectorRecorder.ts `encodeValue`): plain JSON plus
 //! `{"$undef":true}`, `{"$num":"NaN"|"Infinity"|"-Infinity"|"-0"}`, `{"$obj":[[key, value], ...]}`
-//! for objects with a key starting `$`, and `{"$opaque":"Ctor"}`.
+//! for objects with a key starting `$`, `{"$opaque":"Ctor"}`, and `{"$handle":"kind"}` (read as an
+//! opaque `handle:kind`; a native handle adds `#id`).
 
 use crate::{Map, Value};
 use serde_json::Value as J;
@@ -37,6 +38,8 @@ pub fn decode(j: &J) -> Result<Value, String> {
                         return Ok(Value::object(map));
                     }
                     ("$opaque", J::String(s)) => return Ok(Value::Opaque(s.clone())),
+                    // A live object a native runtime holds as a handle (a CONDUYT board): its kind.
+                    ("$handle", J::String(s)) => return Ok(Value::Opaque(format!("handle:{s}"))),
                     _ => {}
                 }
             }

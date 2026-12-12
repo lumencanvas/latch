@@ -151,15 +151,47 @@ fn replay() {
                 let mut shared = SharedState::new();
                 // And a fresh network: net.test.ts resets its fake for each story.
                 let mut net = RecordedNet::default();
+                // A node that runs first in each frame, feeding this one (a CONDUYT Board).
+                let mut companion: Option<(Box<dyn latch_core::Node>, EdgeState)> = None;
                 for (fi, frame) in case["frames"].as_array().unwrap().iter().enumerate() {
                     st.frames += 1;
-                    let inputs = decode_map(&frame["inputs"]).unwrap();
+                    let mut inputs = decode_map(&frame["inputs"]).unwrap();
                     let controls = decode_map(&frame["controls"]).unwrap();
                     let mut draws = RecordedDraws::new(&frame["random"]);
                     let mut clock = RecordedClock::new(frame);
                     let errors = recorded_errors(&frame["errors"]);
                     let node_id = case["nodeId"].as_str().unwrap_or("");
                     net.apply(frame);
+                    let mut fed: Option<String> = None;
+                    if let Some(c) = frame.get("companion") {
+                        let ty = c["node"].as_str().unwrap();
+                        let (node, edges) = companion.get_or_insert_with(|| {
+                            ((find(ty).unwrap_or_else(|| panic!("{ty} isn't ported")).create)(), EdgeState::default())
+                        });
+                        let none = latch_value::Map::new();
+                        let ccontrols = decode_map(&c["controls"]).unwrap();
+                        let env = Env {
+                            delta_time: num(&frame["dt"]),
+                            total_time: num(&frame["t"]),
+                            frame_count: num(&frame["frame"]),
+                            random: &mut draws,
+                            clock: &mut clock,
+                            errors: &errors,
+                            shared: &mut shared,
+                            net: &mut net,
+                        };
+                        let mut ctx = Ctx::running(c["id"].as_str().unwrap(), &none, &ccontrols, None, edges, env);
+                        let device = match node.run(&mut ctx) {
+                            Ok(out) => out.get("device").cloned().unwrap_or(Value::Undefined),
+                            Err(e) => panic!("{ty} (companion) failed: {e:?}"),
+                        };
+                        // The input as recorded: a handle of the same kind, or null.
+                        let recorded = inputs.get("board").cloned().unwrap_or(Value::Undefined);
+                        if matches!(compare(&recorded, &device, 0), Cmp::Diff) {
+                            fed = Some(format!("the companion gave {device:?}, recorded {recorded:?}"));
+                        }
+                        inputs.insert("board".into(), device);
+                    }
                     let env = Env {
                         delta_time: num(&frame["dt"]),
                         total_time: num(&frame["t"]),
@@ -188,7 +220,11 @@ fn replay() {
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
                         (None, Ok(out)) => compare_outputs(&frame["out"], out, p),
                     };
-                    let outcome = match draws.mismatch().or_else(|| clock.mismatch()).or_else(|| net.mismatch(frame)) {
+                    let outcome = match fed
+                        .or_else(|| draws.mismatch())
+                        .or_else(|| clock.mismatch())
+                        .or_else(|| net.mismatch(frame))
+                    {
                         Some(m) => Err(m),
                         None => outcome,
                     };
@@ -253,6 +289,14 @@ fn replay() {
         println!("{unported} frames recorded for nodes with no native executor yet");
     }
 
+    if !failures.is_empty() {
+        let shown: Vec<&String> = failures.iter().take(30).collect();
+        panic!(
+            "{} frames differ from TypeScript:\n{}",
+            failures.len(),
+            shown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
+        );
+    }
     for p in ported() {
         let replayed = stats.get(p.id).map_or(0, |s| s.frames);
         assert!(replayed > 0, "no vectors replayed for {}: is it in native/ported.json?", p.id);
@@ -268,13 +312,5 @@ fn replay() {
                 s.skipped_opaque
             );
         }
-    }
-    if !failures.is_empty() {
-        let shown: Vec<&String> = failures.iter().take(30).collect();
-        panic!(
-            "{} frames differ from TypeScript:\n{}",
-            failures.len(),
-            shown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
-        );
     }
 }

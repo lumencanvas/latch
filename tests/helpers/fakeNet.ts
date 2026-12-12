@@ -10,6 +10,7 @@
  *
  * Kept on globalThis (`__latchNet`) while installed, so the recorder needs no import of it.
  */
+import { vi } from 'vitest'
 import type { NetCall, NetEvent } from './vectorFormat'
 import { FakeAccess, FakePort } from './fakeMidi'
 import { FakeSerialPort } from './fakeSerial'
@@ -42,10 +43,14 @@ export interface FakeSocket {
 
 /**
  * Let everything waiting settle: promises, and what they wait on that isn't a timer (a dynamic
- * import, a write). Timers are the story's, fake, so this never runs one.
+ * import, which in vitest goes through the module runner, a write). Timers are the story's,
+ * fake, so this never runs one.
  */
 export async function settle(): Promise<void> {
-  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r))
+  for (let round = 0; round < 3; round++) {
+    await vi.dynamicImportSettled()
+    for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r))
+  }
 }
 
 /** An event handler, as the browser runs one: what it throws is reported, not passed on. */

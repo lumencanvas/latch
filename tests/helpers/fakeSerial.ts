@@ -10,13 +10,33 @@ export class FakeSerialPort {
   private waiting: Array<Read | Error> = []
   /** The stream ended (done, an error, or the reader cancelled): nothing more arrives. */
   ended = false
+  /**
+   * It ended in a fatal error (NetworkError: the device is gone), so `readable` is null, as Web
+   * Serial makes it; after any other end, the next `getReader()` gets a new stream.
+   */
+  private fatal = false
   writeError: string | null = null
 
   /** `openError`: what an open throws at the time (null: it opens). */
   constructor(private readonly log: (call: ['serialOpen', unknown] | ['serialWrite', number[]] | ['serialClose']) => void, private readonly openError: () => string | null) {}
 
-  readonly readable = {
-    getReader: () => ({
+  get readable() {
+    return this.fatal ? null : this.stream
+  }
+
+  private readonly stream = {
+    getReader: () => {
+      if (this.ended) {
+        this.ended = false
+        this.reads = []
+        this.waiting = []
+      }
+      return this.reader()
+    },
+  }
+
+  private reader() {
+    return {
       read: (): Promise<Read> => {
         const next = this.waiting.shift()
         if (next instanceof Error) return Promise.reject(next)
@@ -28,7 +48,7 @@ export class FakeSerialPort {
         this.finish({ done: true })
       },
       releaseLock: () => {},
-    }),
+    }
   }
 
   readonly writable = {
@@ -51,6 +71,7 @@ export class FakeSerialPort {
     if (error !== null) throw new Error(error)
     // Opened again after a close: new streams.
     this.ended = false
+    this.fatal = false
     this.reads = []
     this.waiting = []
   }
@@ -70,6 +91,7 @@ export class FakeSerialPort {
     else {
       const e = new Error(message)
       e.name = name
+      this.fatal = name === 'NetworkError'
       this.finish(e)
     }
   }

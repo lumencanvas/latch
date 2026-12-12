@@ -13,8 +13,9 @@
  * request timeout fires on the frame the story's clock says, every run.
  *
  * A story with a CONDUYT board (tests/helpers/fakeConduyt.ts) runs in a flow (the board's port is
- * kept per flow and node) and lets everything settle after each frame, on the frame's clock, so what the host writes lands in the frame that caused it, whatever the
- * SDK's promise depth. A pin or module node's story runs a Board node first each frame (`board`).
+ * kept per flow and node) and lets everything settle at the end of each frame, on the frame's
+ * clock, so what the host writes lands in the frame that caused it, whatever the SDK's promise
+ * depth. A pin or module node's story runs a Board node first each frame (`board`).
  */
 import { describe, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
@@ -46,6 +47,21 @@ const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
 const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/node.ts')
 
 const usesConduyt = (story: Step[]): boolean => story.some((s) => s.choose || s.board || s.net?.some((e) => 'conduyt' in e))
+
+/**
+ * `spec`, with what its frame set going settled before the frame is recorded: what the host
+ * writes lands in the frame that caused it (the native port settles at the end of a node's run).
+ */
+function settled(spec: NodeSpec): NodeSpec {
+  return {
+    ...spec,
+    executor: async (ctx) => {
+      const out = await spec.executor(ctx)
+      await settle()
+      return out
+    },
+  }
+}
 
 /** `spec` with a CONDUYT Board run first on `controls`, its Board output into `board`. */
 function withBoard(spec: NodeSpec, boardId: string, controls: Record<string, unknown>, step: { inputs: Record<string, unknown>; dt: number; t: number; frame: number }): NodeSpec {
@@ -94,7 +110,9 @@ describe.skipIf(!recorder)('network stories', () => {
       try {
         for (const [f, step] of stories[i].entries()) {
           const t = step.t ?? 1 + f * 0.1
-          if (timersAt !== undefined) vi.advanceTimersByTime(t * 1000 - timersAt)
+          // To the nanosecond: the fake clock floors whole milliseconds, so a step of 1.22 → 1.23 s
+          // (9.999999999999773 ms) would leave it a millisecond behind from then on.
+          if (timersAt !== undefined) vi.advanceTimersByTime(Math.round((t * 1000 - timersAt) * 1e6) / 1e6)
           timersAt = t * 1000
           const clock = vi.spyOn(Date, 'now').mockReturnValue(epoch + t * 1000)
           const dt = step.dt ?? 0.1
@@ -107,14 +125,14 @@ describe.skipIf(!recorder)('network stories', () => {
               await boardSpec.actions?.choose?.(boardId, {})
             }
             const inputs = { ...step.inputs }
-            const run = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
+            const paired = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
+            const run = conduyt ? settled(paired) : paired
             fake.framing = true
             try {
               await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow: step.perfNow, nodeId, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
             } finally {
               fake.framing = false
             }
-            if (conduyt) await settle()
           } finally {
             clock.mockRestore()
           }
