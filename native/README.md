@@ -107,7 +107,8 @@ the error output's wording (QuickJS's, not V8's) is compared loosely. The crate 
 QuickJS lacks (`Intl`, locale-aware comparison and formatting).
 MIDI In and MIDI Out use the system's MIDI (CoreMIDI, ALSA, WinMM) in a `--realtime` run,
 choosing ports by the name saved in the node, as in the browser; on Linux the build needs
-`libasound2-dev`.
+`libasound2-dev`. A Serial Port node opens the port given by `--serial <path>` (in the app the
+browser asks which).
 A run that isn't `--realtime` stays offline, so it is the same every time.
 
 ### With real connections
@@ -267,7 +268,7 @@ Known differences, all documented where they live:
 | `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus |
-| `latch-net` | The network and MIDI nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network and MIDI (`midir`) |
+| `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
 | `latch-code` | The code nodes, Function and Expression, in QuickJS (`rquickjs`) with memory and time limits; not for wasm32 |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |

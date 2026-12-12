@@ -24,8 +24,10 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 rustls-native-certs = { version = "0.8", optional = true }
 # Web MIDI's ports (CoreMIDI, ALSA, WinMM).
 midir = { version = "0.11", optional = true }
+# Serial ports (no libudev: opening by path needs none).
+serialport = { version = "4.10", default-features = false, optional = true }
 
 [features]
 # The real network for a host (latch-cli): MQTT (TCP, WebSocket), HTTP (fetch, connections),
 # WebSocket connections, nodes' own sockets (OSC); TLS for mqtts and wss. Off for wasm32.
-live = ["dep:midir", "dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs"]
+live = ["dep:midir", "dep:serialport", "dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs"]

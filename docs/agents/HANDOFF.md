@@ -6,9 +6,28 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-11 (late night): MIDI In and MIDI Out natively (branch `rust-rework`)
+## 2026-12-11 (late night): MIDI and serial natively (branch `rust-rework`)
 
-- **What runs:** `midi-input` and `midi-output` (`latch-net/src/midi/`), 148 nodes ported.
+- **What runs:** `midi-input`, `midi-output`, `midi-clock` (`latch-net/src/midi/`) and `serial`
+  (`latch-net/src/serial.rs`): 150 nodes ported. **681 MIDI Clock and 290 Serial Port frames, all
+  exact**, besides MIDI In/Out's below.
+- **MIDI Clock:** `clock.ts` ported as is (ticks 150 ms ahead with their times, beats as those
+  times pass, tempo from the ticks' spacing). It reads `performance.now()` again when it stops,
+  as the TypeScript does. The engine-awake hold has no native counterpart (a run never pauses).
+- **Serial Port:** on `Net` too (`serial_open/read/write/close`): the host opens and writes at
+  once and keeps what the port said for the node's next frame. The fake (`fakeSerial.ts`)
+  scripts the chooser, failing opens and writes, bytes and the stream's end. Natively a streaming
+  UTF-8 decoder (WHATWG replacement) and the 64 KiB caps; the one documented difference is a
+  surrogate pair split by that cap. Live: `serialport` 4.10 without libudev, a read thread per
+  port; `latch run --serial <path>` is the port every Serial Port node's chooser picks (his
+  devices-file call still stands). On macOS a pseudo-terminal refuses the speed ioctl, so the
+  host opens it without one; writes aren't drained (`flush` is `tcdrain` and deadlocked the
+  test). `latch-cli/tests/live_serial.rs` plays a board on a pty pair. Both live tests read
+  `latch run`'s lines through a channel with a deadline, so a stalled run fails, not hangs.
+- **Not yet:** midi-file-player and midi-file-recorder need assets (a `.mid` from the asset
+  store, a recording saved into it); the native side has no asset contract, and N4's images,
+  audio and video need the same one, so it should be designed once, there or before.
+- **MIDI In and MIDI Out:** 148 nodes at that commit.
   `midi.ts` ported whole: parse and encode, bend conversions, the page's access, listeners and
   senders choosing ports by name.
   - MIDI is part of `Net` (defaulted off), not a separate devices trait: it reuses the network's
@@ -26,7 +45,12 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   ports and checks a note heard and a note played and released after its Length; it skips where
   the system has no MIDI. CI installs `libasound2-dev` for the build.
 - **Harness:** the grid's table check got a 60 s timeout too (it imports every ported node).
-- **Next:** midi-clock (`services/midi/clock.ts`), midi-file-player and -recorder; then serial.
+  CI failed `a24c9a7b` on MIDI In's own `node.test.ts`: CI records every test file, and the device
+  nodes' unit tests mock Web MIDI / Web Serial outside the scripted network, so their frames carry
+  no traffic to replay. They call `skipFile()` now. **Check a new device node by recording the
+  whole unit suite for it** (`LATCH_VECTORS_NODES=<id> npm run test:unit`), not just the stories.
+- **Next:** CONDUYT on serial (twelve nodes, his `conduyt` crate, recorded at the transport), then
+  BLE; the asset contract for the MIDI file nodes (and N4).
 
 ## 2026-12-11 (night): Function and Expression run natively in QuickJS (branch `rust-rework`)
 

@@ -3,7 +3,7 @@
 //! ```text
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
-//!                         [--realtime] [--connections <file>]
+//!                         [--realtime] [--connections <file>] [--serial <port>]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -19,6 +19,10 @@
 //! list of connection configs in the app's shape (`services/connections/types.ts`), as the app
 //! exports them. MQTT, HTTP and WebSocket connections run so far. It implies `--realtime`.
 //!
+//! `--serial` is the port a Serial Port node opens (`/dev/ttyUSB0`, `COM3`): in the app the
+//! browser asks which; here every Serial Port node gets this one. It implies `--realtime`. MIDI
+//! nodes find their ports by the name they saved, as in the app.
+//!
 //! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
 
 use latch_core::Rng;
@@ -32,7 +36,7 @@ use std::time::{Duration, Instant};
 const USAGE: &str = "usage:
   latch check <flow.latch>
   latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
-                         [--realtime] [--connections <file>]";
+                         [--realtime] [--connections <file>] [--serial <port>]";
 
 struct RunArgs {
     frames: u64,
@@ -42,6 +46,7 @@ struct RunArgs {
     allow_missing: bool,
     realtime: bool,
     connections: Option<String>,
+    serial: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -83,6 +88,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         allow_missing: false,
         realtime: false,
         connections: None,
+        serial: None,
     };
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
@@ -101,6 +107,10 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
             "--realtime" => out.realtime = true,
             "--connections" => {
                 out.connections = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--serial" => {
+                out.serial = Some(value()?.clone());
                 out.realtime = true;
             }
             other => return Err(format!("unknown option {other}\n{USAGE}")),
@@ -163,7 +173,7 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
                 );
             }
         }
-        engine.set_net(Box::new(live::LiveNet::new(configs)));
+        engine.set_net(Box::new(live::LiveNet::new(configs).with_serial(args.serial.clone())));
     }
     let missing = engine.missing_executors();
     if !missing.is_empty() && !args.allow_missing {

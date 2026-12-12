@@ -239,6 +239,7 @@ pub struct LiveNet {
     answers: Tickets<Slot<Result<Value, String>>>,
     selected: usize,
     midi: crate::live_midi::LiveMidi,
+    serial: crate::live_serial::LiveSerial,
 }
 
 impl LiveNet {
@@ -254,6 +255,7 @@ impl LiveNet {
             own_sockets: Tickets::default(),
             selected: 0,
             midi: crate::live_midi::LiveMidi::default(),
+            serial: crate::live_serial::LiveSerial::default(),
         };
         for config in configs {
             net.current.insert(config.id().to_owned(), net.conns.len());
@@ -267,6 +269,12 @@ impl LiveNet {
             });
         }
         net
+    }
+
+    /// The serial port every Serial Port node's chooser picks (the browser asks the user).
+    pub fn with_serial(mut self, path: Option<String>) -> LiveNet {
+        self.serial.path = path;
+        self
     }
 
     fn conn(&mut self) -> &mut LiveConn {
@@ -603,6 +611,26 @@ impl Net for LiveNet {
 
     fn midi_send(&mut self, id: &str, bytes: &[u8], at: Option<f64>) {
         self.midi.send(id, bytes, at);
+    }
+
+    fn serial_supported(&self) -> bool {
+        true
+    }
+
+    fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {
+        self.serial.open(latch_value::number::to_number(baud))
+    }
+
+    fn serial_read(&mut self, port: Ticket) -> Vec<latch_core::net::SerialEvent> {
+        self.serial.read(port)
+    }
+
+    fn serial_write(&mut self, port: Ticket, bytes: &[u8]) -> Result<(), String> {
+        self.serial.write(port, bytes)
+    }
+
+    fn serial_close(&mut self, port: Ticket) {
+        self.serial.close(port);
     }
 }
 

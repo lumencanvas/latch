@@ -21,6 +21,8 @@ pub mod websocket;
 pub mod live;
 #[cfg(feature = "live")]
 mod live_midi;
+#[cfg(feature = "live")]
+mod live_serial;
 
 /// This crate's nodes, file by file (MIDI's, a directory of them, apart).
 pub const NODES: &[&[Ported]] = &[clasp::NODES, http::NODES, mqtt::NODES, osc::NODES, serial::NODES, websocket::NODES];

@@ -33,3 +33,5 @@ clasp-router = { version = "4.5", default-features = false, features = ["websock
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
 # Virtual MIDI ports in the test process (CoreMIDI, ALSA).
 midir = "0.11"
+# A pseudo-terminal pair standing in for a board on a serial port.
+serialport = { version = "4.10", default-features = false }

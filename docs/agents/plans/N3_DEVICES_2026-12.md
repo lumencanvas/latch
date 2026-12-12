@@ -39,8 +39,10 @@ host to act; a replay plays recorded events, a live host does it for real.
   ended) and plays them at the start of its node's frame; the page's access (asked once,
   refusals retried after 5 s) is shared state. A port is `(id, serial)`: replugged, it's a new
   `MIDIPort`. The live host is `latch-net/src/live_midi.rs` on `midir`.
-- **Still planned, as below for serial and BLE** (they may follow MIDI onto `Net`):
-  `serial_open(choice, baud)`,
+- **Serial (2026-12-11)** followed MIDI onto `Net`: `serial_open(baud)` (chooser and open),
+  `serial_read` (what the read loop got), `serial_write`, `serial_close`; live on `serialport`,
+  the port given by `latch run --serial <path>` until the devices file is decided.
+- **Still planned, for BLE** (likely onto `Net` too):
   `serial_read` (bytes since last frame), `serial_write`, `serial_close`; BLE later. Off-thread
   readers (midir callbacks, a serial read thread) queue into the host; the node drains at frame
   start, as the browser's read loop fills the inbox between frames.
@@ -63,7 +65,11 @@ frame.
 - MIDI (done): `fakeNet.ts` drives `fakeMidi.ts`'s access and ports from the stories' `net`
   events (`midiPlug`, `midiUnplug`, `midiIn`, `midiRefuse`) and logs `midiAccess` and
   `midiSend` calls and how each request ended.
-- Serial: lift the test's `FakePort` into `tests/helpers/fakeSerial.ts`.
+- Serial (done): `tests/helpers/fakeSerial.ts`, driven by the stories' `serialPick`,
+  `serialOpenFail`, `serialWriteFail`, `serialData` and `serialEnd`; it logs the chooser, opens,
+  writes and closes.
+- MIDI files: midi-file-player and midi-file-recorder wait for an asset contract (shared with
+  N4's images, audio and video).
 - CONDUYT: record at the transport (bytes over the fake serial port), not the mocked SDK, so
   the Rust SDK is checked against the JS one byte for byte. That needs the real `conduyt-js`
   running on the fake port in the recorder, not `vi.mock`.

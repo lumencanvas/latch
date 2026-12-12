@@ -71,6 +71,9 @@ export default defineVectors({
       { net: [hear('a'.repeat(40_000))] },
       { net: [hear('b'.repeat(30_000))] },
       { net: [hear('c\n')] },
+      // The cut lands inside an emoji (each is two UTF-16 units): half of one is left at the front.
+      { net: [hear('d' + '😀'.repeat(32_768) + 'x')] },
+      { net: [hear('e\n')] },
     ]),
   ],
 })

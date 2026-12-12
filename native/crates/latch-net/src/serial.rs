@@ -5,9 +5,10 @@
 //! ([`Net::serial_open`], [`Net::serial_write`]) and keeps what the port said for the node's next
 //! frame ([`Net::serial_read`]), which plays it as the read loop would have.
 //!
-//! One difference: Raw Data and the unfinished line keep their newest 65,536 UTF-16 units, as the
-//! TypeScript does, but where that cut splits a surrogate pair the TypeScript keeps half of it; a
-//! Rust string can't, so the half is dropped.
+//! Raw Data and the unfinished line keep their newest 65,536 UTF-16 units, as the TypeScript does.
+//! Where that cut splits a surrogate pair the TypeScript keeps a lone half, which no Rust string
+//! can hold; it is kept as U+FFFD, what the browser makes of it on the way out (one unit either
+//! way, so later cuts agree).
 
 use latch_core::inbox::{Deliver, Inbox};
 use latch_core::net::{Net, SerialEvent, Ticket};
@@ -58,16 +59,18 @@ impl Utf8Stream {
     }
 }
 
-/// `s.slice(-n)` on a JavaScript string: its last `n` UTF-16 units (whole characters only).
-fn last_units(s: &str, n: usize) -> &str {
+/// `s.slice(-n)` on a JavaScript string: its last `n` UTF-16 units, a pair cut in half kept as
+/// U+FFFD.
+fn last_units(s: &str, n: usize) -> String {
     let mut units = 0;
     for (i, c) in s.char_indices().rev() {
         units += c.len_utf16();
         if units > n {
-            return &s[i + c.len_utf8()..];
+            let rest = &s[i + c.len_utf8()..];
+            return if units - n == 1 && c.len_utf16() == 2 { format!("\u{fffd}{rest}") } else { rest.to_owned() };
         }
     }
-    s
+    s.to_owned()
 }
 
 fn utf16_len(s: &str) -> usize {
@@ -110,11 +113,11 @@ impl Serial {
                     let mut data = self.data.take().unwrap_or_default();
                     data.push_str(&text);
                     if utf16_len(&data) > MAX_BUFFER_SIZE {
-                        data = last_units(&data, MAX_BUFFER_SIZE).to_owned();
+                        data = last_units(&data, MAX_BUFFER_SIZE);
                     }
                     self.data = Some(data);
                     let (lines, rest) = take_lines(&(std::mem::take(&mut self.partial) + &text));
-                    self.partial = last_units(&rest, MAX_BUFFER_SIZE).to_owned();
+                    self.partial = last_units(&rest, MAX_BUFFER_SIZE);
                     for line in lines {
                         self.inbox.receive(line);
                     }
@@ -243,7 +246,8 @@ mod tests {
     fn the_last_units_count_utf16() {
         assert_eq!(last_units("abc", 2), "bc");
         assert_eq!(last_units("a😀", 2), "😀");
-        assert_eq!(last_units("a😀", 1), "");
+        assert_eq!(last_units("a😀", 1), "\u{fffd}");
+        assert_eq!(last_units("😀b", 2), "\u{fffd}b");
         assert_eq!(take_lines("a\r\nb\n\rc"), (vec!["a".into(), "b".into()], "\rc".into()));
     }
 }

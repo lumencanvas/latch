@@ -72,8 +72,18 @@ fn latch_run_hears_and_plays_midi_through_virtual_ports() {
     );
     let deadline = Instant::now() + Duration::from_secs(20);
     let (mut heard, mut last) = (false, J::Null);
-    for line in BufReader::new(child.0.stdout.take().unwrap()).lines() {
-        let frame: J = serde_json::from_str(&line.unwrap()).unwrap();
+    // Lines through a channel, so a stalled run fails the test instead of hanging it.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let stdout = child.0.stdout.take().unwrap();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    while let Ok(line) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        let frame: J = serde_json::from_str(&line).unwrap();
         let o = &frame["outputs"];
         // Play into the source until MIDI In has it (it attaches once access is granted).
         if o["in"]["connected"] == json!(true) && !heard {
