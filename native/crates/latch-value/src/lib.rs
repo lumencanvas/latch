@@ -48,6 +48,10 @@ pub enum Value {
     /// Something the native side can't represent (a texture, a function, a Map). Carries the
     /// constructor name.
     Opaque(String),
+    /// A `Uint8Array` (BLE values, serial and CLASP bytes): its bytes. Shared like [`Value::Array`].
+    /// An object to JavaScript: `String()` joins the bytes with commas and `JSON.stringify` writes
+    /// it as `{"0":…}`, as a `Uint8Array` does.
+    Bytes(Arc<Vec<u8>>),
 }
 
 /// `undefined`, for returning by reference.
@@ -64,12 +68,18 @@ impl Value {
         Value::Object(Arc::new(map))
     }
 
+    /// A `Uint8Array` value.
+    pub fn bytes(bytes: Vec<u8>) -> Value {
+        Value::Bytes(Arc::new(bytes))
+    }
+
     /// The same array or object (JavaScript's `===` on two objects): both hold one allocation.
     /// False for everything else, primitives included; compare those by value.
     pub fn same_ref(&self, other: &Value) -> bool {
         match (self, other) {
             (Value::Array(a), Value::Array(b)) => Arc::ptr_eq(a, b),
             (Value::Object(a), Value::Object(b)) => Arc::ptr_eq(a, b),
+            (Value::Bytes(a), Value::Bytes(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -83,7 +93,7 @@ impl Value {
     pub fn type_of(&self) -> &'static str {
         match self {
             Value::Undefined => "undefined",
-            Value::Null | Value::Array(_) | Value::Object(_) | Value::Opaque(_) => "object",
+            Value::Null | Value::Array(_) | Value::Object(_) | Value::Opaque(_) | Value::Bytes(_) => "object",
             Value::Bool(_) => "boolean",
             Value::Num(_) => "number",
             Value::Str(_) => "string",
@@ -110,7 +120,7 @@ impl Value {
             Value::Bool(b) => *b,
             Value::Num(n) => *n != 0.0 && !n.is_nan(),
             Value::Str(s) => !s.is_empty(),
-            Value::Array(_) | Value::Object(_) | Value::Opaque(_) => true,
+            Value::Array(_) | Value::Object(_) | Value::Opaque(_) | Value::Bytes(_) => true,
         }
     }
 }
@@ -175,7 +185,7 @@ pub fn js_add(a: &Value, b: &Value) -> Value {
 /// can't show, so two of them are never equal here.
 pub fn loose_eq(a: &Value, b: &Value) -> bool {
     use Value::*;
-    let is_obj = |v: &Value| matches!(v, Array(_) | Object(_) | Opaque(_));
+    let is_obj = |v: &Value| matches!(v, Array(_) | Object(_) | Opaque(_) | Bytes(_));
     match (a, b) {
         (Undefined | Null, Undefined | Null) => true,
         (Undefined | Null, _) | (_, Undefined | Null) => false,

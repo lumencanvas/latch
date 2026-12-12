@@ -22,7 +22,7 @@ impl Node for ArrayJoin {
             .iter()
             .map(|v| match v {
                 Value::Null | Value::Undefined => String::new(),
-                Value::Array(_) | Value::Object(_) | Value::Opaque(_) => to_str(v),
+                Value::Array(_) | Value::Object(_) | Value::Opaque(_) | Value::Bytes(_) => to_str(v),
                 other => to_js_string(other),
             })
             .collect();

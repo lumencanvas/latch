@@ -1,7 +1,7 @@
 //! The replay vectors' JSON (tests/helpers/vectorRecorder.ts `encodeValue`): plain JSON plus
 //! `{"$undef":true}`, `{"$num":"NaN"|"Infinity"|"-Infinity"|"-0"}`, `{"$obj":[[key, value], ...]}`
 //! for objects with a key starting `$`, `{"$opaque":"Ctor"}`, and `{"$handle":"kind"}` (read as an
-//! opaque `handle:kind`; a native handle adds `#id`).
+//! opaque `handle:kind`; a native handle adds `#id`), and `{"$bytes":[…]}` for a `Uint8Array`.
 
 use crate::{Map, Value};
 use serde_json::Value as J;
@@ -40,6 +40,15 @@ pub fn decode(j: &J) -> Result<Value, String> {
                     ("$opaque", J::String(s)) => return Ok(Value::Opaque(s.clone())),
                     // A live object a native runtime holds as a handle (a CONDUYT board): its kind.
                     ("$handle", J::String(s)) => return Ok(Value::Opaque(format!("handle:{s}"))),
+                    ("$bytes", J::Array(items)) => {
+                        let mut out = Vec::with_capacity(items.len());
+                        for n in items {
+                            out.push(
+                                n.as_u64().and_then(|n| u8::try_from(n).ok()).ok_or_else(|| format!("$bytes {n}"))?,
+                            );
+                        }
+                        return Ok(Value::bytes(out));
+                    }
                     _ => {}
                 }
             }
@@ -57,5 +66,30 @@ pub fn decode_map(j: &J) -> Result<Map, String> {
     match decode(j)? {
         Value::Object(m) => Ok(std::sync::Arc::unwrap_or_clone(m)),
         other => Err(format!("expected an object, got {other:?}")),
+    }
+}
+
+#[cfg(test)]
+mod bytes_tests {
+    use super::*;
+    use crate::{json, number, object};
+
+    /// A `Uint8Array` as JavaScript reads it: `String(u8)`, `Number(u8)`, `JSON.stringify(u8)`,
+    /// `u8[i]`, `u8.length`.
+    #[test]
+    fn bytes_read_as_a_uint8array() {
+        let b = decode(&serde_json::json!({ "$bytes": [1, 200, 3] })).unwrap();
+        assert_eq!(b, Value::bytes(vec![1, 200, 3]));
+        assert_eq!(number::to_js_string(&b), "1,200,3");
+        assert!(number::to_number(&b).is_nan());
+        assert_eq!(number::to_number(&Value::bytes(vec![7])), 7.0);
+        assert_eq!(number::to_number(&Value::bytes(vec![])), 0.0);
+        assert_eq!(json::stringify(&b).as_deref(), Some(r#"{"0":1,"1":200,"2":3}"#));
+        assert_eq!(object::get(&b, "1").into_owned(), Value::Num(200.0));
+        assert_eq!(object::get(&b, "length").into_owned(), Value::Num(3.0));
+        assert_eq!(object::get(&b, "3").into_owned(), Value::Undefined);
+        assert_eq!(b.type_of(), "object");
+        assert!(Value::bytes(vec![]).truthy());
+        assert!(decode(&serde_json::json!({ "$bytes": [256] })).is_err());
     }
 }

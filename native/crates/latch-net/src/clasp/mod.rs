@@ -721,7 +721,7 @@ fn obj(pairs: Vec<(&str, Value)>) -> Value {
 /// The Gesture node's callback.
 fn gesture_heard(gestures: &mut [(String, GestureState)], node: &str, value: &Value) {
     let Some((_, g)) = gestures.iter_mut().find(|(n, _)| n == node) else { return };
-    if !value.truthy() || !matches!(value, Value::Object(_) | Value::Array(_) | Value::Opaque(_)) {
+    if !value.truthy() || !matches!(value, Value::Object(_) | Value::Array(_) | Value::Opaque(_) | Value::Bytes(_)) {
         return;
     }
     let get = |k: &str| object::get(value, k).into_owned();

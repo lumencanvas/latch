@@ -187,6 +187,9 @@ fn to_js<'js>(js: &Js<'js>, glue: &Object<'js>, v: &Value) -> rquickjs::Result<r
         }
         Value::Object(map) => glue.get::<_, Function>("fromEntries")?.call((pairs(js, glue, map.iter())?,))?,
         Value::Opaque(name) => glue.get::<_, Function>("opaque")?.call((name.as_str(),))?,
+        Value::Bytes(b) => {
+            glue.get::<_, Function>("bytes")?.call((b.iter().map(|n| u32::from(*n)).collect::<Vec<_>>(),))?
+        }
     })
 }
 
@@ -238,6 +241,10 @@ fn from_js<'js>(glue: &Object<'js>, v: rquickjs::Value<'js>, depth: usize) -> rq
                         map.insert(pair.get(0)?, from_js(glue, pair.get(1)?, depth + 1)?);
                     }
                     Value::Object(Arc::new(map))
+                }
+                "bytes" => {
+                    let list: Vec<u8> = glue.get::<_, Function>("byteList")?.call((v,))?;
+                    Value::bytes(list)
                 }
                 _ => Value::Opaque(kind),
             }

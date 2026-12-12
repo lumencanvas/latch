@@ -14,6 +14,7 @@
  * - `dirty` when another node type used the same node id first in that span (they share the
  *   rising-edge store, so state can leak between them);
  * - `opaque` when a value can't be written as JSON (a Map, a texture, a function).
+ * - `{ $bytes: [...] }` for a `Uint8Array`.
  * The Rust side skips marked cases and counts them.
  *
  * A frame whose executor called `Math.random()` keeps the numbers it got, in order (`random`), and
@@ -73,6 +74,8 @@ export function encodeValue(v: unknown, depth = 0): unknown {
   const handle = (v as Record<symbol, unknown>)[Symbol.for('latch.handle')]
   if (typeof handle === 'string') return { $handle: handle }
   const proto = Object.getPrototypeOf(v)
+  // A Uint8Array itself (not a subclass such as Buffer, not another typed array): its bytes.
+  if (proto === Uint8Array.prototype) return { $bytes: [...(v as Uint8Array)] }
   if (proto !== Object.prototype && proto !== null) {
     throw new Opaque((v as { constructor?: { name?: string } }).constructor?.name ?? 'object')
   }

@@ -142,6 +142,7 @@ const VAL_NULL: u8 = 0;
 const VAL_BOOL: u8 = 1;
 const VAL_F64: u8 = 7;
 const VAL_STRING: u8 = 8;
+const VAL_BYTES: u8 = 9;
 const VAL_ARRAY: u8 = 10;
 const VAL_MAP: u8 = 11;
 
@@ -151,6 +152,7 @@ fn value_type(v: &Value) -> u8 {
         Value::Bool(_) => VAL_BOOL,
         Value::Num(_) => VAL_F64,
         Value::Str(_) => VAL_STRING,
+        Value::Bytes(_) => VAL_BYTES,
         Value::Array(_) => VAL_ARRAY,
         Value::Object(_) | Value::Opaque(_) => VAL_MAP,
     }
@@ -162,6 +164,10 @@ fn value_data(w: &mut Writer, v: &Value) -> Result<(), String> {
         Value::Bool(b) => w.u8(u8::from(*b)),
         Value::Num(n) => w.f64(*n),
         Value::Str(_) => w.str(v),
+        Value::Bytes(b) => {
+            w.u16(b.len() as u16)?;
+            w.copy(b)
+        }
         Value::Array(items) => {
             w.u16(items.len() as u16)?;
             for item in items.iter() {
@@ -191,6 +197,7 @@ fn value_size(v: &Value) -> usize {
         Value::Bool(_) => 2,
         Value::Num(_) => 9,
         Value::Str(s) => jsstr::len(s) + 4,
+        Value::Bytes(b) => b.len() + 4,
         Value::Array(items) => 4 + items.iter().map(|i| value_size(i) + 1).sum::<usize>(),
         Value::Object(map) => 4 + map.iter().map(|(k, i)| jsstr::len(k) + 4 + value_size(i) + 1).sum::<usize>(),
         Value::Opaque(_) => 4,
@@ -484,7 +491,7 @@ impl Built {
             match &v {
                 Value::Null => self.proto = Some("object".into()),
                 Value::Array(_) => self.proto = Some("Array".into()),
-                Value::Object(_) | Value::Opaque(_) => self.proto = Some(constructor_name(&v)),
+                Value::Object(_) | Value::Opaque(_) | Value::Bytes(_) => self.proto = Some(constructor_name(&v)),
                 _ => {}
             }
             return;
@@ -514,6 +521,7 @@ fn constructor_name(proto: &Value) -> String {
             Some(_) => "object".into(),
         },
         Value::Opaque(name) => name.clone(),
+        Value::Bytes(_) => "Uint8Array".into(),
         _ => "object".into(),
     }
 }
@@ -845,13 +853,13 @@ fn message(r: &mut Reader) -> Result<Value, String> {
     })
 }
 
-/// Bytes values as the native side holds a `Uint8Array`: something it can't represent.
-pub fn bytes_opaque(_: &[u8]) -> Value {
-    Value::Opaque("Uint8Array".into())
+/// A bytes value: `new Uint8Array(bytes)`, a copy.
+pub fn bytes_value(b: &[u8]) -> Value {
+    Value::bytes(b.to_vec())
 }
 
 /// `decode(frame)`: the message the client would act on, or why it couldn't be read (the client
-/// only logs that). `bytes` builds a bytes value ([`bytes_opaque`] for the nodes).
+/// only logs that). `bytes` builds a bytes value ([`bytes_value`] for the nodes).
 pub fn decode_with(data: &[u8], bytes: &dyn Fn(&[u8]) -> Value) -> Result<Value, String> {
     if data.len() < 4 {
         return Err("Frame too small".into());
@@ -872,9 +880,9 @@ pub fn decode_with(data: &[u8], bytes: &dyn Fn(&[u8]) -> Value) -> Result<Value,
     message(&mut Reader { buf: body, start: 0, end: body.len(), at: 0, bytes })
 }
 
-/// [`decode_with`], bytes as [`bytes_opaque`].
+/// [`decode_with`], bytes as [`bytes_value`].
 pub fn decode(data: &[u8]) -> Result<Value, String> {
-    decode_with(data, &bytes_opaque)
+    decode_with(data, &bytes_value)
 }
 
 #[cfg(test)]
@@ -907,15 +915,26 @@ mod tests {
         );
     }
 
-    /// The replay's bytes stand-in hides this: JS makes the map an empty `Uint8Array`.
+    /// JS makes the map an empty object of `Uint8Array`'s class, not a `Uint8Array`.
     #[test]
     fn bytes_as_a_prototype_name_the_map_uint8array() {
         let payload =
             [33, 11, 0, 2, b'/', b'v', 0, 1, 0, 9, b'_', b'_', b'p', b'r', b'o', b't', b'o', b'_', b'_', 9, 0, 2, 7, 8];
         let mut frame = vec![MAGIC, 0, 0, payload.len() as u8];
         frame.extend_from_slice(&payload);
-        let m = decode_with(&frame, &bytes_opaque).unwrap();
+        let m = decode_with(&frame, &bytes_value).unwrap();
         assert_eq!(object::get(&m, "value").into_owned(), Value::Opaque("Uint8Array".into()));
+    }
+
+    /// `encodeValueData` / `decodeValue` for a `Uint8Array`: BYTES, a u16 length, the bytes.
+    #[test]
+    fn bytes_go_out_and_come_back_as_bytes() {
+        let frame = encode(&Out::Set { address: st("/b"), value: Value::bytes(vec![1, 2, 250]) }, 1).unwrap();
+        // SET: the type beside the message type, the data after the address.
+        assert_eq!(frame[4..6], [0x21, VAL_BYTES]);
+        assert!(frame.ends_with(&[0, 3, 1, 2, 250]), "{frame:?}");
+        let m = decode(&frame).unwrap();
+        assert_eq!(object::get(&m, "value").into_owned(), Value::bytes(vec![1, 2, 250]));
     }
 
     #[test]

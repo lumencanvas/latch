@@ -59,8 +59,14 @@ fn write_pretty(v: &Value, gap: &str, indent: &str, out: &mut String) -> bool {
             out.push('}');
             true
         }
+        Value::Bytes(b) => write_pretty(&bytes_object(b), gap, indent, out),
         other => write(other, out),
     }
+}
+
+/// What `JSON.stringify` sees of a `Uint8Array`: `{"0": byte, …}`.
+fn bytes_object(b: &[u8]) -> Value {
+    Value::object(b.iter().enumerate().map(|(i, n)| (i.to_string(), Value::Num(f64::from(*n)))).collect())
 }
 
 fn write(v: &Value, out: &mut String) -> bool {
@@ -76,6 +82,7 @@ fn write(v: &Value, out: &mut String) -> bool {
             }
         }
         Value::Str(s) => quote(s, out),
+        Value::Bytes(b) => return write(&bytes_object(b), out),
         Value::Array(items) => {
             out.push('[');
             for (i, item) in items.iter().enumerate() {

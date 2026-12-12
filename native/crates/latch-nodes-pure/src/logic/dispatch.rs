@@ -18,7 +18,9 @@ fn get_nested(obj: &Value, path: &str) -> Value {
             return Value::Undefined;
         }
         match &current {
-            Value::Array(_) | Value::Object(_) | Value::Opaque(_) => current = object::get(&current, part).into_owned(),
+            Value::Array(_) | Value::Object(_) | Value::Opaque(_) | Value::Bytes(_) => {
+                current = object::get(&current, part).into_owned()
+            }
             _ => return Value::Undefined,
         }
     }

@@ -185,9 +185,9 @@ fn ds_size(ty: u8) -> Option<usize> {
     }
 }
 
-/// A `Uint8Array` as the nodes would output one (the replay can't write it as JSON).
-fn bytes_value(_b: &[u8]) -> Value {
-    Value::Opaque("Uint8Array".into())
+/// `new Uint8Array(raw)`: a copy.
+fn bytes_value(b: &[u8]) -> Value {
+    Value::bytes(b.to_vec())
 }
 
 /// `decodeDatastream`.

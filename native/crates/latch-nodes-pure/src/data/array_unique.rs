@@ -41,11 +41,20 @@ impl Node for ArrayUnique {
         // their own. Opaque values are only ever equal to themselves, which can't be told here.
         let mut seen_prim: HashSet<Prim> = HashSet::new();
         let mut seen_json: HashSet<String> = HashSet::new();
+        // A Uint8Array isn't plain data: one is a duplicate only of itself (the same allocation).
+        let mut seen_bytes: Vec<&std::sync::Arc<Vec<u8>>> = Vec::new();
         let result: Vec<Value> = items
             .iter()
             .filter(|item| match item {
                 Value::Array(_) | Value::Object(_) => seen_json.insert(stringify(item).unwrap_or_default()),
                 Value::Opaque(_) => true,
+                Value::Bytes(b) => {
+                    let dup = seen_bytes.iter().any(|s| std::sync::Arc::ptr_eq(s, b));
+                    if !dup {
+                        seen_bytes.push(b);
+                    }
+                    !dup
+                }
                 other => seen_prim.insert(Prim::of(other)),
             })
             .cloned()
