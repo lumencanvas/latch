@@ -5,6 +5,7 @@
  * flows.rs. Values in them are tagged JSON (`encodeValue`).
  */
 import type { ConduytConfig, ConduytRule } from './fakeConduyt'
+import type { BleDeviceScript, BleOp } from './fakeBluetooth'
 
 /** `<LATCH_VECTORS>/<node type>/<test file>.json`: every case one test file ran on one type. */
 export interface NodeVectorFile {
@@ -121,6 +122,18 @@ export type NetEvent =
    * pin's value, what a module's read answers, an event it sends unasked (`[type, ...payload]`), and
    * how many rounds of answers it gives before a frame (unset: until the host stops writing).
    */
+  /**
+   * Web Bluetooth. Scripted and not logged (their effects are, in the calls' outcomes): a device in
+   * range, what the next chooser picks (null: cancelled), calls of one kind failing from now on
+   * (null: working again). Logged: Web Bluetooth exists on this page (at a story's start), a
+   * notification arriving, a link dropping.
+   */
+  | { bleDevice: BleDeviceScript }
+  | { blePick: string | null }
+  | { bleFail: BleOp; error: [string, string] | null }
+  | { bleOn: true }
+  | { bleNotify: string; char: string; bytes: number[] }
+  | { bleDrop: string }
   | { conduyt: ConduytConfig }
   | { conduytSilent: boolean }
   | { conduytRule: ConduytRule | null }
@@ -172,6 +185,23 @@ export type NetCall =
   | ['serialWrite', number[]]
   /** The port's reader cancelled (the node let go of the port). */
   | ['serialClose']
+  /**
+   * Web Bluetooth (tests/helpers/fakeBluetooth.ts): each promise with how it settled, last
+   * (`{ ok: value }` or `{ error: [name, message] }`), so the replay answers native calls with it.
+   */
+  | ['bleRequest', unknown, unknown]
+  | ['bleGetDevices', unknown]
+  | ['bleForget', string, unknown]
+  | ['bleConnect', string, unknown]
+  /** `gatt.disconnect()` (no promise). */
+  | ['bleDisconnect', string]
+  | ['bleService', string, unknown, unknown]
+  | ['bleServices', string, unknown]
+  | ['bleCharacteristic', string, string, unknown, unknown]
+  | ['bleCharacteristics', string, string, unknown]
+  | ['bleRead', string, string, string, unknown]
+  | ['bleWrite' | 'bleWriteNoResponse', string, string, string, number[], unknown]
+  | ['bleNotifyStart' | 'bleNotifyStop', string, string, string, unknown]
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */
 export interface NetRecord {

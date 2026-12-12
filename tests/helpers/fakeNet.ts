@@ -15,6 +15,7 @@ import type { NetCall, NetEvent } from './vectorFormat'
 import { FakeAccess, FakePort } from './fakeMidi'
 import { FakeSerialPort } from './fakeSerial'
 import { FakeConduytBoard } from './fakeConduyt'
+import { FakeBluetooth } from './fakeBluetooth'
 
 type Status = NonNullable<Extract<NetEvent, { conn: string }>['status']>
 type Listener = (message: { topic?: string; data: unknown }) => void
@@ -90,6 +91,8 @@ export class FakeNet {
   private serialOpenFail: string | null = null
   private serialWriteFail: string | null = null
   private serialPort: FakeSerialPort | null = null
+  /** Web Bluetooth: the devices in range, the chooser and failures, as the story scripts them. */
+  readonly bluetooth = new FakeBluetooth((call) => this.calls.push(call as NetCall))
   /** A CONDUYT board behind the serial ports (`conduyt` events), and its rounds of answers per frame. */
   private conduyt: FakeConduytBoard | null = null
   private conduytRounds: number | null = null
@@ -123,6 +126,11 @@ export class FakeNet {
       return port
     },
   }))(this)
+
+  /** Web Bluetooth on from here (the stories install it). */
+  bleOn(): void {
+    this.before.push({ bleOn: true })
+  }
 
   /** Web MIDI on from here (the stories install it): the replay must know the page has it. */
   midiOn(): void {
@@ -165,12 +173,21 @@ export class FakeNet {
     }
     for (const e of events) {
       if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
-      if (this.scriptConduyt(e)) continue
+      if (this.scriptConduyt(e) || this.scriptBluetooth(e)) continue
       this.before.push(e)
       this.clocked(() => this.act(e))
     }
     for (let i = 0; i < 50; i++) await Promise.resolve()
     await this.answerConduyt()
+  }
+
+  /** A Web Bluetooth script event (not logged: the calls' outcomes are). False for any other event. */
+  private scriptBluetooth(e: NetEvent): boolean {
+    if ('bleDevice' in e) this.bluetooth.script(e.bleDevice)
+    else if ('blePick' in e) this.bluetooth.pick = e.blePick
+    else if ('bleFail' in e) this.bluetooth.fail(e.bleFail, e.error)
+    else return false
+    return true
   }
 
   /** A CONDUYT script event (not logged: only the board's bytes are). False for any other event. */
@@ -256,7 +273,11 @@ export class FakeNet {
       this.pendingAnswer(e.answer).resolve(e.data)
     } else if ('refuse' in e) {
       this.pendingAnswer(e.refuse).reject(new Error(e.error))
-    } else if ('dateNow' in e || 'perfNow' in e || 'midiReady' in e || 'midiRefused' in e || 'midiOn' in e || 'serialOn' in e) {
+    } else if ('bleNotify' in e) {
+      this.bluetooth.notify(e.bleNotify, e.char, e.bytes)
+    } else if ('bleDrop' in e) {
+      this.bluetooth.drop(e.bleDrop)
+    } else if ('dateNow' in e || 'perfNow' in e || 'midiReady' in e || 'midiRefused' in e || 'midiOn' in e || 'serialOn' in e || 'bleOn' in e) {
       throw new Error('story: readings and MIDI answers are logged by the fake, not scripted')
     } else if ('midiPlug' in e) {
       const ports = e.kind === 'input' ? this.midi.inputs : this.midi.outputs
@@ -468,6 +489,7 @@ export class FakeNet {
     this.serialPort = null
     this.conduyt = null
     this.conduytRounds = null
+    this.bluetooth.reset()
   }
 
   private upsert(e: Extract<NetEvent, { conn: string }>): void {
