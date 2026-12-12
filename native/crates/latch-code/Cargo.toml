@@ -1,0 +1,15 @@
+[package]
+name = "latch-code"
+description = "Native executors for LATCH's code nodes (Function, Expression): their JavaScript in QuickJS, with memory and time limits"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+latch-core.workspace = true
+# QuickJS (the quickjs-ng fork), built from C by its -sys crate. Not for wasm32: the browser
+# runs this code in its own engine.
+rquickjs = { version = "0.15", default-features = false, features = ["std", "parallel"] }

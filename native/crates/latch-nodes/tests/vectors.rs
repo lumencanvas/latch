@@ -12,7 +12,7 @@ use common::{Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, 
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
 use latch_core::shared::SharedState;
 use latch_core::{Ctx, EdgeState, Env, Outputs};
-use latch_nodes::{Parity, find, ported};
+use latch_nodes::{Parity, Ported, find, ported};
 use latch_value::Value;
 use latch_value::tagged::{decode, decode_map};
 use serde_json::{Value as J, json};
@@ -78,7 +78,8 @@ fn recorded_errors(j: &J) -> ErrorEvents {
     ErrorEvents::from_parts(j["runStart"].as_u64().unwrap(), recent, current)
 }
 
-fn compare_outputs(expected: &J, got: &Outputs, parity: Parity) -> Result<Cmp, String> {
+fn compare_outputs(expected: &J, got: &Outputs, p: &Ported) -> Result<Cmp, String> {
+    let parity = p.parity;
     let expected = decode_map(expected)?;
     let mut keys_e: Vec<&String> = expected.keys().collect();
     let mut keys_g: Vec<&String> = got.keys().collect();
@@ -90,6 +91,11 @@ fn compare_outputs(expected: &J, got: &Outputs, parity: Parity) -> Result<Cmp, S
     let mut diffs = Vec::new();
     let cmp = merge(expected.iter().map(|(k, e)| {
         let c = match parity {
+            // An engine's error message: V8's and QuickJS's wording differ, so only whether
+            // there is one counts.
+            _ if p.messages.contains(&k.as_str()) && matches!((e, &got[k]), (Value::Str(_), Value::Str(_))) => {
+                Cmp::Exact
+            }
             Parity::Relative(t) => compare_within(e, &got[k], t),
             _ => compare(e, &got[k], parity.ulps()),
         };
@@ -180,7 +186,7 @@ fn replay() {
                         (Some(e), Err(g)) => Err(format!("expected the error {e}, got {:?}", g.0)),
                         (Some(e), Ok(out)) => Err(format!("expected an error ({e}), got {out:?}")),
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
-                        (None, Ok(out)) => compare_outputs(&frame["out"], out, p.parity),
+                        (None, Ok(out)) => compare_outputs(&frame["out"], out, p),
                     };
                     let outcome = match draws.mismatch().or_else(|| clock.mismatch()).or_else(|| net.mismatch(frame)) {
                         Some(m) => Err(m),

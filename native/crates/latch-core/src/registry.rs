@@ -69,6 +69,9 @@ pub struct Ported {
     pub bus: Option<BusEnd>,
     /// Why it declares no outputs, for a node whose values leave some other way.
     pub no_outputs: Option<&'static str>,
+    /// Outputs whose text is a JavaScript engine's error message (a code node's `error`): the
+    /// replay compares them for being a message or not, as V8's and QuickJS's wording differ.
+    pub messages: &'static [&'static str],
 }
 
 fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
@@ -78,7 +81,7 @@ fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
 impl Ported {
     /// Node type `id`, run by a fresh `T` each time one is needed, compared exactly.
     pub const fn new<T: Node + Default + 'static>(id: &'static str) -> Ported {
-        Ported { id, create: make::<T>, parity: Parity::Exact, bus: None, no_outputs: None }
+        Ported { id, create: make::<T>, parity: Parity::Exact, bus: None, no_outputs: None, messages: &[] }
     }
 
     /// Compared other than exactly (see [`Parity`]).
@@ -90,6 +93,12 @@ impl Ported {
     /// One end of the message bus.
     pub const fn bus(mut self, end: BusEnd) -> Ported {
         self.bus = Some(end);
+        self
+    }
+
+    /// Outputs that carry an engine's error message (see [`Ported::messages`]).
+    pub const fn messages(mut self, ports: &'static [&'static str]) -> Ported {
+        self.messages = ports;
         self
     }
 

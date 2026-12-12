@@ -251,5 +251,6 @@ describe.skipIf(!recorder)('vector grid', () => {
     }
     resetNodeState()
     fake.reset()
-  })
+    // A node whose file imports its editor component (Function's) takes a while to load.
+  }, 60_000)
 })

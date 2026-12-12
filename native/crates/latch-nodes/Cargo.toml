@@ -11,6 +11,7 @@ publish.workspace = true
 latch-core.workspace = true
 latch-nodes-pure = { path = "../latch-nodes-pure" }
 latch-net = { path = "../latch-net" }
+latch-code = { path = "../latch-code" }
 
 [dev-dependencies]
 libm.workspace = true

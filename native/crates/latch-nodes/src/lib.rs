@@ -11,7 +11,7 @@ pub use latch_core::registry::{BusEnd, Parity, Ported};
 
 /// Every ported node, crate by crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {
-    latch_nodes_pure::ported().chain(latch_net::ported())
+    latch_nodes_pure::ported().chain(latch_net::ported()).chain(latch_code::ported())
 }
 
 pub fn find(id: &str) -> Option<&'static Ported> {
