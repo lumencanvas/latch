@@ -171,6 +171,11 @@ pub trait Net: Send {
     fn ble_request(&mut self, _options: &Value) -> Result<BleDevice, DomError> {
         Err(DomError::new("NotSupportedError", "Web Bluetooth API not supported"))
     }
+    /// `navigator.bluetooth.getDevices()`: the devices this origin was granted, this visit or an
+    /// earlier one.
+    fn ble_get_devices(&mut self) -> Result<Vec<BleDevice>, DomError> {
+        Ok(Vec::new())
+    }
     /// `device.gatt.connect()`.
     fn ble_connect(&mut self, _device: &str) -> Result<(), DomError> {
         Err(DomError::new("NetworkError", "Bluetooth adapter not available."))

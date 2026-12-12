@@ -29,6 +29,8 @@ export interface BleDeviceScript {
   id: string
   name?: string
   services: Array<{ uuid: string; characteristics: BleCharacteristicScript[] }>
+  /** Granted on an earlier visit: `getDevices()` lists it before any chooser. */
+  granted?: boolean
 }
 
 type Call = [string, ...unknown[]]
@@ -160,7 +162,7 @@ export class FakeBluetooth {
         return d
       }, (d) => ({ id: d.id, name: d.name ?? null })),
     getDevices: () =>
-      this.call('request', ['bleGetDevices'], () => [...this.devices.values()].filter((d) => d.granted), (ds) => ds.map((d) => d.id)),
+      this.call('request', ['bleGetDevices'], () => [...this.devices.values()].filter((d) => d.granted), (ds) => ds.map((d) => ({ id: d.id, name: d.name ?? null }))),
   }
 
   /** A notification from `char` of device `id` (delivered only while notifications are on). */
@@ -186,6 +188,7 @@ export class FakeDevice extends Listeners {
     this.id = d.id
     this.gatt = new FakeServer(this)
     Object.defineProperty(this, Symbol.for('latch.handle'), { value: 'ble-device' })
+    this.granted = d.granted ?? false
     this.update(d)
   }
 

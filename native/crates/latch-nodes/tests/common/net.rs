@@ -497,6 +497,21 @@ impl Net for RecordedNet {
         })
     }
 
+    fn ble_get_devices(&mut self) -> Result<Vec<BleDevice>, DomError> {
+        let list = self.ble_answer(vec![Value::from("bleGetDevices")])?;
+        let Value::Array(items) = list else { return Ok(Vec::new()) };
+        Ok(items
+            .iter()
+            .map(|d| BleDevice {
+                id: latch_value::number::to_js_string(&latch_value::object::get(d, "id")),
+                name: match latch_value::object::get(d, "name").into_owned() {
+                    Value::Str(s) => Some(s),
+                    _ => None,
+                },
+            })
+            .collect())
+    }
+
     fn ble_connect(&mut self, device: &str) -> Result<(), DomError> {
         self.ble_answer(vec![Value::from("bleConnect"), Value::from(device)])?;
         self.ble_connected.insert(device.to_owned());

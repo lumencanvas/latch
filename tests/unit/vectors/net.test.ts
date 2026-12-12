@@ -18,6 +18,7 @@
  * depth. A pin or module node's story runs a Board node first each frame (`board`).
  */
 import { describe, it, vi } from 'vitest'
+import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
 import { runNode, resetNodeState } from '../../helpers/testNode'
 import { installFakeNet, settle } from '../../helpers/fakeNet'
@@ -108,6 +109,7 @@ describe.skipIf(!recorder)('network stories', () => {
       fake.midiOn()
       fake.serialOn()
       fake.bleOn()
+      BleAdapter.resetForTest()
       epoch += 10_000_000
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
