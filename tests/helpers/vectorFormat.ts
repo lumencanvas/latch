@@ -200,7 +200,8 @@ export type NetCall =
   | ['bleCharacteristic', string, string, unknown, unknown]
   | ['bleCharacteristics', string, string, unknown]
   | ['bleRead', string, string, string, unknown]
-  | ['bleWrite' | 'bleWriteNoResponse', string, string, string, number[], unknown]
+  /** `writeValue` (any write the characteristic has), `…WithResponse`, `…WithoutResponse`. */
+  | ['bleWrite' | 'bleWriteWithResponse' | 'bleWriteNoResponse', string, string, string, number[], unknown]
   | ['bleNotifyStart' | 'bleNotifyStop', string, string, string, unknown]
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */

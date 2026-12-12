@@ -319,6 +319,10 @@ class FakeCharacteristic extends Listeners {
   private write(kind: string, v: BufferSource): Promise<void> {
     return this.bt.call('write', [kind, ...this.where(), bytesOf(v)], () => {
       if (!this.service.device.gatt.connected) throw domError('NetworkError', 'GATT Server is disconnected. Cannot perform GATT operations. (Re)connect first with `device.gatt.connect`.')
+      // writeValue takes whichever write the characteristic has; the others need theirs.
+      const p = this.properties
+      const allowed = kind === 'bleWriteNoResponse' ? p.writeWithoutResponse : p.write || (kind === 'bleWrite' && p.writeWithoutResponse)
+      if (!allowed) throw domError('NotSupportedError', 'GATT operation not permitted.')
     })
   }
 
@@ -327,7 +331,7 @@ class FakeCharacteristic extends Listeners {
   }
 
   writeValueWithResponse(v: BufferSource): Promise<void> {
-    return this.write('bleWrite', v)
+    return this.write('bleWriteWithResponse', v)
   }
 
   writeValueWithoutResponse(v: BufferSource): Promise<void> {

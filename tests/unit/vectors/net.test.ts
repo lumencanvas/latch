@@ -94,6 +94,7 @@ describe.skipIf(!recorder)('network stories', () => {
     vi.stubGlobal('fetch', fake.fetch)
     vi.stubGlobal('WebSocket', fake.WebSocket)
     Object.defineProperty(navigator, 'serial', { value: fake.serial, configurable: true })
+    Object.defineProperty(navigator, 'bluetooth', { value: fake.bluetooth.api, configurable: true })
     const spec = (await mods[file]()).default
     const stories = VECTORS[id].net ?? []
     for (let i = 0; i < stories.length; i++) {
@@ -106,6 +107,7 @@ describe.skipIf(!recorder)('network stories', () => {
       __setMidiAccessForTest(() => fake.requestMidi() as never)
       fake.midiOn()
       fake.serialOn()
+      fake.bleOn()
       epoch += 10_000_000
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
@@ -161,6 +163,7 @@ describe.skipIf(!recorder)('network stories', () => {
     __setFlowsForTest(null)
     __setMidiAccessForTest(null)
     delete (navigator as { serial?: unknown }).serial
+    delete (navigator as { bluetooth?: unknown }).bluetooth
     vi.unstubAllGlobals()
   })
 })
