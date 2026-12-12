@@ -99,6 +99,31 @@ frame.
 - Board sharing (one Board node, many module nodes) is shared state keyed by the Board node, as
   `openBoard` keys it; `--serial` gives its port until the devices file is decided.
 
+### BLE design (2026-12-12, before building)
+
+- **What the browser does:** the BLE nodes `await` Web Bluetooth inside their executors
+  (`requestDevice`, `gatt.connect`, service discovery, `writeValue`), so the frame waits for each
+  call, as HTTP Request did before PR #34. Notifications and `gattserverdisconnected` arrive
+  between frames. `BleAdapter` (911 lines) on `BaseAdapter` (548) and `ConnectionStateMachine`
+  (266) adds reconnect timers, GATT reference counts and the `deviceId` handoff
+  (`getDeviceById`, the Add Bluetooth Device panel's grants).
+- **Host contract:** `Net`'s `ble_*` methods, defaulted off, as MIDI and serial. Devices are host
+  handles. The awaited calls are synchronous host calls returning what the promise settled to
+  (a value or the `DOMException`'s name and message), so the frame waits natively too.
+  Notifications and disconnects queue in the host and are pulled at the node's frame start.
+- **Recording:** a fake `navigator.bluetooth` in `fakeNet` (`fakeBluetooth.ts`): scripted devices
+  (id, name, GATT tree with properties, read values), the chooser picking or cancelling, failing
+  connects, reads and writes, notifications and drops as `before` events. Every call is logged,
+  so the replay checks what was asked of the device, byte for byte. The nodes' own `node.test.ts`
+  mock the adapter and skip recording.
+- **Native:** `BaseAdapter`'s state machine and reconnect timers (on the frame clock, as CONDUYT's
+  timers), `BleAdapter`, then the nodes in order: `ble`, `ble-scanner`, `ble-device`,
+  `ble-characteristic` (with `BleProfileRegistry`), then `muse-eeg` and `neosensory-buzz`.
+  `thermal-printer` waits for N4: it rasterizes text and textures through a canvas.
+- **Live:** `btleplug` behind a `ble` feature; `latch run --ble <name or address>` answers the
+  chooser and `getDevices` until the devices file is decided. No loopback exists, so live BLE is
+  checked on his hardware (Muse, Buzz) and stays out of CI unless he wants `libdbus-1-dev` there.
+
 ## 5. Order
 
 1. **MIDI**: three device nodes plus the two file nodes, a fake already there, ports by name, and a
