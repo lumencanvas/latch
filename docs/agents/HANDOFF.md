@@ -33,8 +33,11 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   matches the web.
 - **Differences:** Stop drops the port at once natively; the web drains queued cleanup for up to
   1.5 s first. No recording covers Stop.
-- **Next:** a live CONDUYT test on a pty pair (a Rust stand-in board answering HELLO), then BLE,
-  then gamepad. Still waiting on him: PRs #35 and #36, the devices file, ICU.
+- **Live (`d64e16a7`):** `latch-cli/tests/live_conduyt.rs` runs Board, Digital Out and Analog In
+  under `latch run --serial` against a stand-in board on a pty pair. Boards saved before data
+  version 2 get `fixLegacyNodeData`'s `legacyPins` as the file loads (`flow.rs`), the first
+  load-time migration native has.
+- **Next:** BLE, then gamepad. Still waiting on him: PRs #35 and #36, the devices file, ICU.
 
 ## 2026-12-11 (late night): MIDI and serial natively (branch `rust-rework`)
 
