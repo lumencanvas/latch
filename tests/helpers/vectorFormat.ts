@@ -95,6 +95,18 @@ export type NetEvent =
   /** Web MIDI exists on this page: the stories' fake (logged at a story's start, never scripted). */
   | { midiOn: true }
   | { midiRefused: string; message: string }
+  /**
+   * Web Serial. Whether the user picks a port at the next chooser (else it's cancelled), whether
+   * the next opens and writes fail (with this message); bytes arriving on the open port, and its
+   * stream ending (done when `serialEnd` is null, else a read failing with an error of that name).
+   */
+  /** Web Serial exists on this page: the stories' fake (logged at a story's start, never scripted). */
+  | { serialOn: true }
+  | { serialPick: boolean }
+  | { serialOpenFail: string | null }
+  | { serialWriteFail: string | null }
+  | { serialData: number[] }
+  | { serialEnd: string | null; message?: string }
 
 /**
  * Something a node did with a connection during a frame. Listeners and publishes are numbered from
@@ -130,6 +142,14 @@ export type NetCall =
   /** `output.send(bytes, at)` on the port with this id (sent only when it's plugged in). */
   | ['midiSend', string, number[]]
   | ['midiSend', string, number[], number]
+  /** `navigator.serial.requestPort()`: the chooser. */
+  | ['serialRequest']
+  /** `port.open({ baudRate })`, as given. */
+  | ['serialOpen', unknown]
+  /** A writer's `write(bytes)`. */
+  | ['serialWrite', number[]]
+  /** The port's reader cancelled (the node let go of the port). */
+  | ['serialClose']
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */
 export interface NetRecord {

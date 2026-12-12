@@ -44,6 +44,7 @@ describe.skipIf(!recorder)('network stories', () => {
   it.each(ids)('$id', async ({ file, id }) => {
     vi.stubGlobal('fetch', fake.fetch)
     vi.stubGlobal('WebSocket', fake.WebSocket)
+    Object.defineProperty(navigator, 'serial', { value: fake.serial, configurable: true })
     const spec = (await mods[file]()).default
     const stories = VECTORS[id].net ?? []
     for (let i = 0; i < stories.length; i++) {
@@ -52,6 +53,7 @@ describe.skipIf(!recorder)('network stories', () => {
       // Web MIDI is the fake's, a fresh page's access each story.
       __setMidiAccessForTest(() => fake.requestMidi() as never)
       fake.midiOn()
+      fake.serialOn()
       epoch += 10_000_000
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
@@ -79,6 +81,7 @@ describe.skipIf(!recorder)('network stories', () => {
     }
     fake.reset()
     __setMidiAccessForTest(null)
+    delete (navigator as { serial?: unknown }).serial
     vi.unstubAllGlobals()
   })
 })

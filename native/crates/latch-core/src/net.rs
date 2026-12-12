@@ -121,6 +121,37 @@ pub trait Net: Send {
     fn perf_between_frames(&mut self) -> Option<f64> {
         None
     }
+
+    // ── Web Serial (registry/connectivity/serial) ───────────────────────────────────────────────
+
+    /// Whether the page has Web Serial (`'serial' in navigator`).
+    fn serial_supported(&self) -> bool {
+        false
+    }
+    /// `requestPort()` then `port.open({ baudRate })`, `baud` as the node holds it: the port, or
+    /// the message of the error either threw (the chooser cancelled: "No port selected by the
+    /// user.").
+    fn serial_open(&mut self, _baud: &Value) -> Result<Ticket, String> {
+        Err("Web Serial API not supported".into())
+    }
+    /// What the port's read loop got since the last call, in order.
+    fn serial_read(&mut self, _port: Ticket) -> Vec<SerialEvent> {
+        Vec::new()
+    }
+    /// A writer's `write(bytes)`: the message of its error, if it threw.
+    fn serial_write(&mut self, _port: Ticket, _bytes: &[u8]) -> Result<(), String> {
+        Err("not open".into())
+    }
+    /// Let go of the port (its reader cancelled, then closed).
+    fn serial_close(&mut self, _port: Ticket) {}
+}
+
+/// What a serial port's read loop got.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SerialEvent {
+    Data(Vec<u8>),
+    /// The stream ended: done (`None`), or a read threw an error (its name and message).
+    End(Option<(String, String)>),
 }
 
 /// A MIDI port as the page sees it. `serial` tells two pluggings of one id apart: a port

@@ -4,8 +4,8 @@
 //! to compare with the recorded calls.
 
 use latch_core::net::{
-    Connection, Fetched, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Request, Settled, Socket,
-    SocketEvent, Status, Ticket,
+    Connection, Fetched, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Request, SerialEvent, Settled,
+    Socket, SocketEvent, Status, Ticket,
 };
 use latch_value::Value;
 use latch_value::tagged::decode;
@@ -65,6 +65,12 @@ pub struct RecordedNet {
     midi_subs: Vec<Option<Vec<MidiEvent>>>,
     /// `performance.now()` readings the browser took between frames (`{ perfNow }`).
     perf: std::collections::VecDeque<f64>,
+    /// Web Serial (`serialOn`): the story's settings, and each port's read-loop events.
+    serial_on: bool,
+    serial_pick: bool,
+    serial_open_fail: Option<String>,
+    serial_write_fail: Option<String>,
+    serial_ports: Vec<Vec<SerialEvent>>,
 }
 
 /// A recorded `ConnectionStatus`.
@@ -199,6 +205,20 @@ impl RecordedNet {
                 self.midi_event(MidiEvent::Ready);
             } else if let Some(name) = e.get("midiRefused") {
                 self.midi_event(MidiEvent::Refused { name: text(name), message: text(&e["message"]) });
+            } else if e.get("serialOn").is_some() {
+                self.serial_on = true;
+            } else if let Some(v) = e.get("serialPick") {
+                self.serial_pick = v.as_bool().unwrap();
+            } else if let Some(v) = e.get("serialOpenFail") {
+                self.serial_open_fail = v.as_str().map(str::to_owned);
+            } else if let Some(v) = e.get("serialWriteFail") {
+                self.serial_write_fail = v.as_str().map(str::to_owned);
+            } else if let Some(v) = e.get("serialData") {
+                let bytes = v.as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
+                self.serial_ports.last_mut().expect("an open serial port").push(SerialEvent::Data(bytes));
+            } else if let Some(v) = e.get("serialEnd") {
+                let error = v.as_str().map(|name| (name.to_owned(), e.get("message").map(text).unwrap_or_default()));
+                self.serial_ports.last_mut().expect("an open serial port").push(SerialEvent::End(error));
             } else if let Some(t) = e.get("perfNow") {
                 self.perf.push_back(t.as_f64().unwrap());
             } else if let Some(t) = e.get("dateNow") {
@@ -245,6 +265,12 @@ impl RecordedNet {
         for events in self.midi_subs.iter_mut().flatten() {
             events.push(e.clone());
         }
+    }
+
+    /// A call of no connection's.
+    fn call(&mut self, call: &str, rest: impl IntoIterator<Item = Value>) {
+        let items = std::iter::once(Value::Str(call.into())).chain(rest).collect();
+        self.calls.push(Value::array(items));
     }
 
     fn log(&mut self, call: &str, rest: impl IntoIterator<Item = Value>) {
@@ -374,6 +400,36 @@ impl Net for RecordedNet {
 
     fn perf_between_frames(&mut self) -> Option<f64> {
         self.perf.pop_front()
+    }
+
+    fn serial_supported(&self) -> bool {
+        self.serial_on
+    }
+
+    fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {
+        self.call("serialRequest", []);
+        if !self.serial_pick {
+            return Err("No port selected by the user.".into());
+        }
+        self.serial_ports.push(Vec::new());
+        self.call("serialOpen", [baud.clone()]);
+        match &self.serial_open_fail {
+            Some(message) => Err(message.clone()),
+            None => Ok((self.serial_ports.len() - 1) as Ticket),
+        }
+    }
+
+    fn serial_read(&mut self, port: Ticket) -> Vec<SerialEvent> {
+        self.serial_ports.get_mut(port as usize).map(std::mem::take).unwrap_or_default()
+    }
+
+    fn serial_write(&mut self, _port: Ticket, bytes: &[u8]) -> Result<(), String> {
+        self.call("serialWrite", [Value::array(bytes.iter().map(|b| Value::Num(f64::from(*b))).collect())]);
+        self.serial_write_fail.clone().map_or(Ok(()), Err)
+    }
+
+    fn serial_close(&mut self, _port: Ticket) {
+        self.call("serialClose", []);
     }
 }
 

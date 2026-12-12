@@ -13,6 +13,7 @@ pub mod http_conn;
 pub mod midi;
 pub mod mqtt;
 pub mod osc;
+pub mod serial;
 pub mod websocket;
 
 /// Real connections for a host (the `live` feature).
@@ -22,7 +23,7 @@ pub mod live;
 mod live_midi;
 
 /// This crate's nodes, file by file (MIDI's, a directory of them, apart).
-pub const NODES: &[&[Ported]] = &[clasp::NODES, http::NODES, mqtt::NODES, osc::NODES, websocket::NODES];
+pub const NODES: &[&[Ported]] = &[clasp::NODES, http::NODES, mqtt::NODES, osc::NODES, serial::NODES, websocket::NODES];
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {

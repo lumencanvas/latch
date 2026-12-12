@@ -12,6 +12,7 @@
  */
 import type { NetCall, NetEvent } from './vectorFormat'
 import { FakeAccess, FakePort } from './fakeMidi'
+import { FakeSerialPort } from './fakeSerial'
 
 type Status = NonNullable<Extract<NetEvent, { conn: string }>['status']>
 type Listener = (message: { topic?: string; data: unknown }) => void
@@ -70,6 +71,32 @@ export class FakeNet {
   /** Requests waiting for the next frame's events; refused with this error name when set. */
   private midiAsks: Array<{ resolve: (a: FakeAccess) => void; reject: (e: Error) => void }> = []
   private midiRefusal: string | null = null
+  /** Web Serial: the story's settings for the chooser, opens and writes, and the port opened last. */
+  private serialPick = false
+  private serialOpenFail: string | null = null
+  private serialWriteFail: string | null = null
+  private serialPort: FakeSerialPort | null = null
+
+  /** Web Serial on from here (the stories install it). */
+  serialOn(): void {
+    this.before.push({ serialOn: true })
+  }
+
+  /** What `navigator.serial` is while the fake is installed. */
+  readonly serial = ((net: FakeNet) => ({
+    requestPort: async () => {
+      net.calls.push(['serialRequest'])
+      if (!net.serialPick) {
+        const e = new Error('No port selected by the user.')
+        e.name = 'NotFoundError'
+        throw e
+      }
+      const port = new FakeSerialPort((call) => net.calls.push(call), net.serialOpenFail)
+      port.writeError = net.serialWriteFail
+      net.serialPort = port
+      return port
+    },
+  }))(this)
 
   /** Web MIDI on from here (the stories install it): the replay must know the page has it. */
   midiOn(): void {
@@ -161,7 +188,7 @@ export class FakeNet {
       this.pendingAnswer(e.answer).resolve(e.data)
     } else if ('refuse' in e) {
       this.pendingAnswer(e.refuse).reject(new Error(e.error))
-    } else if ('dateNow' in e || 'perfNow' in e || 'midiReady' in e || 'midiRefused' in e || 'midiOn' in e) {
+    } else if ('dateNow' in e || 'perfNow' in e || 'midiReady' in e || 'midiRefused' in e || 'midiOn' in e || 'serialOn' in e) {
       throw new Error('story: readings and MIDI answers are logged by the fake, not scripted')
     } else if ('midiPlug' in e) {
       const ports = e.kind === 'input' ? this.midi.inputs : this.midi.outputs
@@ -185,6 +212,19 @@ export class FakeNet {
       port.receive(e.bytes, e.timeStamp ?? 0)
     } else if ('midiRefuse' in e) {
       this.midiRefusal = e.midiRefuse
+    } else if ('serialPick' in e) {
+      this.serialPick = e.serialPick
+    } else if ('serialOpenFail' in e) {
+      this.serialOpenFail = e.serialOpenFail
+    } else if ('serialWriteFail' in e) {
+      this.serialWriteFail = e.serialWriteFail
+      if (this.serialPort) this.serialPort.writeError = e.serialWriteFail
+    } else if ('serialData' in e) {
+      if (!this.serialPort) throw new Error('story: no serial port is open')
+      this.serialPort.data(e.serialData)
+    } else if ('serialEnd' in e) {
+      if (!this.serialPort) throw new Error('story: no serial port is open')
+      this.serialPort.end(e.serialEnd, e.message)
     } else {
       const p = this.publishes[e.settle]
       if (!p) throw new Error(`story: no publish ${e.settle}`)
@@ -352,6 +392,10 @@ export class FakeNet {
     this.midi = new FakeAccess()
     this.midiAsks = []
     this.midiRefusal = null
+    this.serialPick = false
+    this.serialOpenFail = null
+    this.serialWriteFail = null
+    this.serialPort = null
   }
 
   private upsert(e: Extract<NetEvent, { conn: string }>): void {

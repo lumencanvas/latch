@@ -101,6 +101,7 @@
   "sample-hold",
   "select",
   "send",
+  "serial",
   "slew-limiter",
   "slider",
   "smooth",
