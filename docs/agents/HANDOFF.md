@@ -6,6 +6,36 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-12: CONDUYT natively (branch `rust-rework`)
+
+- **What runs:** all twelve CONDUYT nodes (`latch-net/src/conduyt/`): the Board (`board.rs`,
+  `board_node.rs`) and the eleven pin and module nodes (`capability.rs`). That makes 162 ported
+  nodes. Every recorded frame replays exactly: 1,244 for the Board and about 160 for the rest
+  across their stories. Commits: `b474f17c`, `f622f92d`, `04d95e0d`. CI was green on `b474f17c`.
+- **How:** the codec is ported from conduyt-js (`wire.rs`), not taken from the `conduyt` crate,
+  because the replay compares the browser's bytes and error wording. The queue, the 25 ms pin
+  poll, the HELLO timeout, retry from error, the close's 1.5 s drain and the legacy pins follow
+  `services/hardware/conduyt.ts`. Timers fire in the frame's pump at their own due times. The
+  port is asked for at the Board's first frame (`Net::serial_request`; live, `--serial`).
+- **Recording:** the real conduyt-js runs against a scripted board (`fakeConduyt.ts`). Pin and
+  module stories carry a `board` companion: the Board runs first in each frame and its handle is
+  fed in (`$handle` in the JSON, `handle:conduyt-board#id` natively, compared without the `#id`).
+  The nodes' own `node.test.ts` mock the SDK or feed a stand-in board, so they skip recording.
+  Breaking the poll period, the drain, a fatal read end, a strip fill, a datastream encoding or
+  the OLED's line fitting each fails the replay.
+- **Harness fixes:** sinon's fake clock floors whole milliseconds, so the net stories now advance
+  it to the nanosecond (a 9.99999 ms step had left it 1 ms behind). The fake serial port nulls
+  `readable` only after a fatal NetworkError, as Web Serial does. Stories settle the last story's
+  Stop before the next begins, and every conduyt-js module is imported up front.
+- **For main (not fixed, his call):** `shared.ts` says a capability node's cleanup runs when the
+  node "moves to another board", but no node passes `attach` its cleanup. Unwiring a servo,
+  strip, screen or stepper leaves it as it was; cleanup runs only on delete and Stop. Native
+  matches the web.
+- **Differences:** Stop drops the port at once natively; the web drains queued cleanup for up to
+  1.5 s first. No recording covers Stop.
+- **Next:** a live CONDUYT test on a pty pair (a Rust stand-in board answering HELLO), then BLE,
+  then gamepad. Still waiting on him: PRs #35 and #36, the devices file, ICU.
+
 ## 2026-12-11 (late night): MIDI and serial natively (branch `rust-rework`)
 
 - **What runs:** `midi-input`, `midi-output`, `midi-clock` (`latch-net/src/midi/`) and `serial`
