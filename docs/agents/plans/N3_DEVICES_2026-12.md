@@ -1,0 +1,80 @@
+# N3 devices: serial, MIDI, HID, BLE natively (scope, 2026-12-11)
+
+The last N3 item in `RUST_REWORK_PLAN_2026-12.md`. Everything stays on `rust-rework`. This doc says
+what there is, how each family reaches its device in the browser, what replaces that natively,
+how it gets recorded and replayed, and the order to build in.
+
+## 1. What there is
+
+| Family | Nodes | How the browser reaches the device | Test fake today |
+|---|---|---|---|
+| MIDI | `midi-input` (153 lines), `midi-output` (189), `midi-clock` (208), `midi-file-player` (309), `midi-file-recorder` (244) | `services/midi/midi.ts` (285): `requestMIDIAccess`, ports **by name** (`listenMidi(device)`, `midiSender(device)`); `parseMidi`/`encodeMidi` | `tests/helpers/fakeMidi.ts` behind `__setMidiAccessForTest` |
+| Serial | `serial` (219) | `navigator.serial.requestPort()` (a picker), `open({ baudRate })`, a read loop splitting lines into an inbox | a `FakePort`/`FakeReader` inside `serial/node.test.ts` |
+| CONDUYT | 12 nodes under `registry/conduyt/` (41–143 lines each) + `services/hardware/conduyt.ts` (553) | `conduyt-js` 1.0 over `WebSerialTransport`; the port picked from the node's button, kept per flow + node (`resourceKey`); a command queue, writes only on change | `vi.mock('conduyt-js')` in each test |
+| BLE | `ble` (215), `ble-device` (200), `ble-characteristic` (380), `ble-scanner` (212), `muse-eeg` (224), `neosensory-buzz` (223), `thermal-printer` (359) | `requestDevice` (a picker) then `getDevices`/`deviceId` handoff; `BleAdapter` (911), device profiles (`services/ble/`, ~950), Muse/Buzz/ESC-POS adapters | per-test fakes; adapters mocked |
+| HID | `stream-deck` (inputs) | `@elgato-stream-deck/webhid`; button images come from textures (`probeTexture`) | `vi.mock` of the library |
+| Gamepad | `gamepad`, `gamepad-visual` (inputs) | `navigator.getGamepads()` polled each frame (`executors/gamepad.ts`) | — |
+
+25 MIDI/serial/CONDUYT/BLE nodes, plus stream-deck and the two gamepad nodes.
+
+## 2. Crates (crates.io, checked 2026-12-11)
+
+| Need | Crate | Notes |
+|---|---|---|
+| Serial | `serialport` 4.10 (23M downloads) | Linux enumeration wants `libudev` (a default feature; can be turned off and ports named by path). `TTYPort::pair()` gives a pty pair on Unix: a **live test without hardware**. |
+| MIDI | `midir` 0.11 | CoreMIDI, ALSA, WinMM. Virtual ports on macOS and Linux: a **live test without hardware** (ALSA needs `libasound2-dev` on CI). |
+| CONDUYT | `conduyt` 1.0.0 (his, same repo as `conduyt-js` 1.0.0) | No transport dependencies: we give it the serial bytes. Use it as published; don't change it without asking him. |
+| BLE | `btleplug` 0.13 | CoreBluetooth, BlueZ (D-Bus: `libdbus-1-dev` on CI), WinRT. No loopback, so BLE is checked on his hardware (Muse, Buzz, the printers). On macOS the binary's terminal gets the Bluetooth permission prompt: his to answer, not ours. |
+| HID | `hidapi` 2.6 (C, bundled) or `nusb` 0.2 (pure Rust, USB) | Only stream-deck uses HID, and its images are textures, so it waits for N4. |
+| Gamepad | `gilrs` | An input, not N3 proper; small, after the rest. |
+
+## 3. The host contract
+
+`latch_core::net` is the model: a node pulls what happened at the start of its frame and asks the
+host to act; a replay plays recorded events, a live host does it for real.
+
+- **`latch_core::devices`** (new): `midi_ports(kind)`, `midi_listen(name)` → events since last
+  frame with their timestamps, `midi_send(name, bytes)`; `serial_open(choice, baud)`,
+  `serial_read` (bytes since last frame), `serial_write`, `serial_close`; BLE later. Off-thread
+  readers (midir callbacks, a serial read thread) queue into the host; the node drains at frame
+  start, as the browser's read loop fills the inbox between frames.
+- **Choosing a device without a picker.** The browser asks with a picker and remembers the choice
+  per flow + node. Natively the choice comes from a **devices file** beside the connections
+  file (`latch run --devices <file>`): per node id (or per node type), a serial path or a
+  name/VID:PID match, a MIDI port name, a BLE name or address. MIDI needs nothing: its nodes
+  already save a port name. Nothing in the flow file changes, so no node version bumps and
+  nothing for `main`.
+- `latch devices` lists what's attached (serial ports, MIDI in/out, BLE in range), to fill the
+  file in.
+
+## 4. Recording and replay
+
+As for the network: a scripted fake per family that logs both sides (what the node asked, what
+the device said, and when), with stories in each node's `node.vectors.ts` (a `devices` key, run
+by a `devices.test.ts` beside `net.test.ts`), and the replay checks the node's calls frame by
+frame.
+
+- MIDI: `fakeMidi.ts` already exists; it needs the logging.
+- Serial: lift the test's `FakePort` into `tests/helpers/fakeSerial.ts`.
+- CONDUYT: record at the transport (bytes over the fake serial port), not the mocked SDK, so
+  the Rust SDK is checked against the JS one byte for byte. That needs the real `conduyt-js`
+  running on the fake port in the recorder, not `vi.mock`.
+- BLE: at the adapter's GATT calls (connect, read, write, notify).
+
+## 5. Order
+
+1. **MIDI**: three device nodes plus the two file nodes, a fake already there, ports by name, and a
+   live loopback through virtual ports. First, and the template for the rest.
+2. **Serial**: one node, the line inbox, a live test over a pty pair.
+3. **CONDUYT** on serial: twelve nodes, the board's command queue, the `conduyt` crate; the N3
+   exit test ("sensor → logic → MQTT → CLASP on a Pi") needs it.
+4. **BLE**: the adapter and profiles; generic `ble`/`ble-characteristic` first, then Muse, Buzz
+   and the printer, each checked on his hardware.
+5. Gamepad (`gilrs`). stream-deck goes to N4 with textures.
+
+## 6. His calls
+
+- The devices file, as above, or a native-only control saved in the flow.
+- Whether CI installs `libasound2-dev`/`libudev-dev`/`libdbus-1-dev` for the live tests, or the
+  live device features stay off in CI and their tests run locally.
+- BLE checks on his hardware, when it gets there.

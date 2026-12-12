@@ -35,7 +35,8 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   byte more, partial ANNOUNCE/SUBSCRIBE fields, two more MessagePack headers, and a Rust test for
   bytes as a map's `__proto__` (the replay's bytes stand-in can't show it). 159 encodes, 127
   decodes, none differ.
-- **Next:** devices (serial, MIDI, HID, BLE).
+- **Next:** devices, scoped in `plans/N3_DEVICES_2026-12.md`: MIDI first (a fake exists, ports by
+  name, a live loopback over virtual ports), then serial, CONDUYT (his `conduyt` crate), BLE.
 
 ## 2026-12-11 (evening): CLASP natively (branch `rust-rework`)
 
