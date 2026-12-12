@@ -75,6 +75,22 @@ frame.
   running on the fake port in the recorder, not `vi.mock`.
 - BLE: at the adapter's GATT calls (connect, read, write, notify).
 
+### CONDUYT design (2026-12-11, before building)
+
+- **Recording:** the real `conduyt-js` runs in the recorder on `FakeSerialPort` (its
+  `WebSerialTransport` takes any port-shaped object). A small scripted board in the fake (a
+  `fakeConduyt.ts` that decodes the host's packets and answers HELLO, pin and module commands as
+  the story says) answers **between frames**, as `serialData` before the next frame, so every
+  byte both ways is in the recording and a reply lands where the browser's would: in the next
+  frame's microtasks.
+- **Native:** `conduyt` 1.0.0's `Device` blocks on each reply, which doesn't fit frames; its codec
+  (`wire`, `cobs`, `crc8`, `constants`) is public and transport-free. The native board is
+  `services/hardware/conduyt.ts`'s queue ported on that codec over `Net`'s serial: a command
+  written, its reply parsed from what the port said at a later frame, one in flight, newest per
+  channel. The replay then checks the written bytes against the JS SDK's, byte for byte.
+- Board sharing (one Board node, many module nodes) is shared state keyed by the Board node, as
+  `openBoard` keys it; `--serial` gives its port until the devices file is decided.
+
 ## 5. Order
 
 1. **MIDI**: three device nodes plus the two file nodes, a fake already there, ports by name, and a
