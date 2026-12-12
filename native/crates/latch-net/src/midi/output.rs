@@ -118,32 +118,24 @@ impl Node for MidiOutput {
                 }
                 self.gate = gate;
             }
-            "cc" => {
-                if !matches!(value_in, Value::Undefined) {
-                    let v = b7(to_number(&value_in) * 127.0, 0.0);
-                    changed(self, net, format!("cc:{channel}:{controller}"), v, cc(channel, controller, v));
-                }
+            "cc" if !matches!(value_in, Value::Undefined) => {
+                let v = b7(to_number(&value_in) * 127.0, 0.0);
+                changed(self, net, format!("cc:{channel}:{controller}"), v, cc(channel, controller, v));
             }
-            "bend" => {
-                if !matches!(bend_in, Value::Undefined) {
-                    let v = unit_to_bend(to_number(&bend_in));
-                    changed(self, net, format!("bend:{channel}"), v, bend(channel, v));
-                }
+            "bend" if !matches!(bend_in, Value::Undefined) => {
+                let v = unit_to_bend(to_number(&bend_in));
+                changed(self, net, format!("bend:{channel}"), v, bend(channel, v));
             }
-            "program" => {
-                if !matches!(program_in, Value::Undefined) {
-                    let p = b7(to_number(&program_in), 0.0);
-                    if rising {
-                        self.last.remove(&format!("program:{channel}"));
-                    }
-                    changed(self, net, format!("program:{channel}"), p, program(channel, p));
+            "program" if !matches!(program_in, Value::Undefined) => {
+                let p = b7(to_number(&program_in), 0.0);
+                if rising {
+                    self.last.remove(&format!("program:{channel}"));
                 }
+                changed(self, net, format!("program:{channel}"), p, program(channel, p));
             }
-            "pressure" => {
-                if !matches!(value_in, Value::Undefined) {
-                    let v = b7(to_number(&value_in) * 127.0, 0.0);
-                    changed(self, net, format!("pressure:{channel}"), v, pressure(channel, v));
-                }
+            "pressure" if !matches!(value_in, Value::Undefined) => {
+                let v = b7(to_number(&value_in) * 127.0, 0.0);
+                changed(self, net, format!("pressure:{channel}"), v, pressure(channel, v));
             }
             _ => {}
         }
