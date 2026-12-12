@@ -30,6 +30,11 @@ fn fixed(s: &str, n: usize) -> Vec<u8> {
 /// A HELLO reply: firmware "LiveBoard" 2.0.1, an Uno's 20 pins (14–19 analog), no modules or
 /// datastreams.
 fn hello() -> Vec<u8> {
+    hello_with(&[])
+}
+
+/// [`hello`] with these modules (id, name), each on no pins.
+fn hello_with(modules: &[(u8, &str)]) -> Vec<u8> {
     let (d, a) = (0b0011u8, 0b1011u8);
     let pins: Vec<u8> = (0..20).map(|i| if i >= 14 { a } else { d }).collect();
     let mut p = fixed("LiveBoard", 16);
@@ -38,7 +43,14 @@ fn hello() -> Vec<u8> {
     p.push(0); // OTA
     p.push(pins.len() as u8);
     p.extend(&pins);
-    p.extend([1, 1, 1, 0x00, 0x02, 0, 0]); // I2C, SPI, UART; max payload 512; 0 modules, 0 datastreams
+    p.extend([1, 1, 1, 0x00, 0x02]); // I2C, SPI, UART; max payload 512
+    p.push(modules.len() as u8);
+    for (id, name) in modules {
+        p.push(*id);
+        p.extend(fixed(name, 8));
+        p.extend([1, 0, 0]); // version 1.0, no pins
+    }
+    p.push(0); // datastreams
     p
 }
 
@@ -148,4 +160,69 @@ fn replies_are_handled_between_frames() {
     let (last, _) = run_board("2");
     assert_eq!(last["outputs"]["knob"]["raw"], json!(700), "{last}");
     assert!(last["frame"].as_f64().unwrap() <= 3.0, "the knob read only at {last}");
+}
+
+/// The run ends (Stop): the Servo's cleanup, a detach, reaches the board before the port closes,
+/// as the editor's Stop sends it.
+#[test]
+fn stop_sends_the_cleanup_before_the_port_closes() {
+    let (mut board, end) = TTYPort::pair().expect("a pseudo-terminal pair");
+    let path = end.name().expect("the pair's port has a name");
+    drop(end);
+    board.set_timeout(Duration::from_millis(10)).unwrap();
+    let flow = json!({ "format": "latch-flow", "formatVersion": 2, "flow": {
+        "id": "conduyt", "name": "conduyt", "kind": "main",
+        "nodes": [
+            { "id": "board", "type": "conduyt-board", "version": 2, "controls": { "baudRate": 115200 } },
+            { "id": "arm", "type": "conduyt-servo", "version": 1, "controls": { "pin": 9, "angle": 45 } }
+        ],
+        "edges": [{ "id": "a", "from": "board:device", "to": "arm:board" }]
+    } });
+    let dir = std::env::temp_dir().join(format!("latch-live-conduyt-stop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("flow.latch");
+    std::fs::write(&file, flow.to_string()).unwrap();
+    let mut child = Running(
+        Command::new(env!("CARGO_BIN_EXE_latch"))
+            .args(["run", file.to_str().unwrap(), "--serial", &path, "--frames", "30", "--fps", "60"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stopped = stop.clone();
+    let player = std::thread::spawn(move || {
+        let mut rx = Receiver::default();
+        let mut buf = [0u8; 256];
+        let mut heard = Vec::new();
+        while !stopped.load(std::sync::atomic::Ordering::Relaxed) {
+            let Ok(n) = board.read(&mut buf) else { continue };
+            for p in rx.feed(&buf[..n]) {
+                let reply = match p.ty {
+                    cmd::HELLO => wire::frame(evt::HELLO_RESP, p.seq, &hello_with(&[(0, "servo")])),
+                    _ => wire::frame(evt::ACK, p.seq, &[]),
+                };
+                let _ = board.write_all(&reply);
+                heard.push((p.ty, p.payload));
+            }
+        }
+        heard
+    });
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let status = loop {
+        if let Some(s) = child.0.try_wait().unwrap() {
+            break s;
+        }
+        assert!(Instant::now() < deadline, "the run didn't end");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let heard = player.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(status.success());
+    let mods: Vec<&Vec<u8>> = heard.iter().filter(|(t, _)| *t == cmd::MOD_CMD).map(|(_, p)| p).collect();
+    // Attached, turned to 45°, and detached last.
+    assert_eq!(mods.first().map(|p| p[1]), Some(0x01), "{heard:?}");
+    assert!(mods.iter().any(|p| p[..2] == [0, 0x02]), "{heard:?}");
+    assert_eq!(mods.last(), Some(&&vec![0, 0x04]), "{heard:?}");
 }

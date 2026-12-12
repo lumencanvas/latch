@@ -29,6 +29,11 @@ pub trait Shared: Any + Send {
     /// frames (a port's replies, its timers). `now_ms` is on the clock nodes see as total time.
     /// Replays never call it: what happened between frames is played at the next one.
     fn between_frames(&mut self, _net: &mut dyn Net, _now_ms: f64) {}
+    /// Work Stop set going is still running (a board's cleanup draining before its port
+    /// closes): a live host keeps calling [`Shared::between_frames`] until it isn't.
+    fn busy(&self) -> bool {
+        false
+    }
 }
 
 /// An engine's shared state: one value per type, in the order first used (the order hooks run).
@@ -78,6 +83,10 @@ impl SharedState {
 
     pub fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
         self.items.iter_mut().for_each(|(_, s)| s.between_frames(net, now_ms));
+    }
+
+    pub fn busy(&self) -> bool {
+        self.items.iter().any(|(_, s)| s.busy())
     }
 }
 

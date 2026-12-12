@@ -253,13 +253,16 @@ impl Engine {
         self.dormant.clear();
     }
 
-    /// A live host waiting for the next frame, at clock reading `now_ms`: shared state handles what
-    /// arrived (see [`Shared::between_frames`]). Nothing before the first frame.
+    /// A live host waiting for the next frame (or, after Stop, for [`Engine::busy`] work to end),
+    /// at clock reading `now_ms`: shared state handles what arrived (see
+    /// [`crate::shared::Shared::between_frames`]).
     pub fn between_frames(&mut self, now_ms: f64) {
-        if self.frame_count == 0.0 {
-            return;
-        }
         self.shared.between_frames(self.net.as_mut(), now_ms - self.start_ms);
+    }
+
+    /// Work Stop set going is still running (a CONDUYT board's cleanup draining).
+    pub fn busy(&self) -> bool {
+        self.shared.busy()
     }
 
     /// One frame at clock reading `now_ms` (`executeFrame`): delta from the last frame, clamped;

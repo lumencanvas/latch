@@ -1035,17 +1035,14 @@ impl Board {
         }
     }
 
-    /// Let go of everything at once (Stop, or the Board node deleted): no cleanup is sent.
-    fn drop_now(&mut self, net: &mut dyn Net) {
-        self.closed = true;
-        self.status = Status::Closed;
-        self.jobs.clear();
-        self.running = None;
-        self.waiting.clear();
-        self.watches.clear();
-        self.timers.clear();
-        self.drop_transport(net);
-        self.close_done = true;
+    /// The clock went back to `now` (Play after Stop): its timers and close deadline move with it.
+    fn rebase(&mut self, now: f64) {
+        let by = now - self.now;
+        for t in &mut self.timers {
+            t.due += by;
+        }
+        self.deadline += by;
+        self.now = now;
     }
 }
 
@@ -1101,16 +1098,37 @@ pub struct Conduyt {
     pub nodes: Nodes,
     /// The frame last pumped.
     frame: Option<(u64, u64)>,
+    /// The last clock reading seen (where Stop's closes start from).
+    now: f64,
 }
 
 impl Shared for Conduyt {
+    /// Stop: each capability node's dispose queues its cleanup on a connected board (stepper
+    /// stop, servo detach, strip off, display clear), then each Board's `close()` lets the queue
+    /// run dry (at most [`CLOSE_DRAIN_MS`]) before the port closes. That goes on after Stop: a live
+    /// host keeps calling [`Shared::between_frames`] while [`Shared::busy`].
     fn dispose_all(&mut self, net: &mut dyn Net) {
-        for b in self.boards.values_mut() {
-            b.drop_now(net);
+        let now = self.now;
+        for (owner, st) in std::mem::take(&mut self.nodes) {
+            if let Some(b) = st.board.and_then(|id| self.boards.get_mut(&id)) {
+                if b.status == Status::Connected {
+                    super::capability::cleanup(&st, b);
+                }
+                super::capability::release_from(b, &owner);
+            }
         }
-        self.boards.clear();
-        self.nodes.clear();
+        for b in self.boards.values_mut() {
+            if !b.closed {
+                b.now = now;
+                b.close();
+            }
+        }
         self.frame = None;
+        self.settle(net, now);
+    }
+
+    fn busy(&self) -> bool {
+        self.boards.values().any(|b| !b.close_done)
     }
 
     /// The browser's read loop takes each reply as it comes, so the next command goes out at once,
@@ -1122,9 +1140,12 @@ impl Shared for Conduyt {
     }
 
     fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
+        // A Board node deleted closes as on Stop: its queue runs dry first.
+        let now = self.now;
         for b in self.boards.values_mut() {
-            if !valid(&b.key) {
-                b.drop_now(net);
+            if !valid(&b.key) && !b.closed {
+                b.now = now;
+                b.close();
             }
         }
         self.boards.retain(|_, b| !b.close_done || valid(&b.key));
@@ -1140,6 +1161,7 @@ impl Shared for Conduyt {
                 super::capability::release_from(b, &owner);
             }
         }
+        self.settle(net, now);
     }
 }
 
@@ -1188,6 +1210,7 @@ impl Conduyt {
 
     /// The timers due by `now`, then each read of the port, each with what it set going.
     fn run_due(&mut self, net: &mut dyn Net, now: f64) {
+        self.now = now;
         // Timers, earliest first (ties by when they were set).
         loop {
             let next = self
@@ -1230,6 +1253,13 @@ impl Conduyt {
     /// Run what can run (the microtasks after a node's executor, or after an event): every
     /// board, until none moves.
     pub fn settle(&mut self, net: &mut dyn Net, now: f64) {
+        self.now = now;
+        // Play again after Stop restarts the clock: a board still closing keeps its waits.
+        for b in self.boards.values_mut() {
+            if now < b.now {
+                b.rebase(now);
+            }
+        }
         loop {
             let mut progress = false;
             let ids: Vec<u64> = self.boards.keys().copied().collect();

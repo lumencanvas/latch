@@ -230,5 +230,15 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
             break; // the reader went away (`| head`)
         }
     }
+    // Stop, as the editor's Stop button: hardware gets its cleanup (a stepper stopped, a strip
+    // switched off) before the ports close.
+    engine.stop();
+    if args.realtime {
+        let until = Instant::now() + Duration::from_secs(3);
+        while engine.busy() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+            engine.between_frames(began.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
     Ok(ExitCode::SUCCESS)
 }
