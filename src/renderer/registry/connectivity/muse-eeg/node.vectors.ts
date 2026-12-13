@@ -150,5 +150,35 @@ export default defineVectors({
       { t: 5.9, controls: { deviceId: 7 }, net: [{ bleFail: 'notify', error: null }, { bleDevice: { id: '7', name: 'Seven', granted: true, services: [] } }] },
       { t: 6 },
     ]),
+    // A slow link, each GATT operation taking 10 ms: the connect runs off the frame a step a
+    // frame (the link, the Muse service and its characteristics, five subscriptions, h / preset /
+    // s / d), 'connecting' meanwhile; then the stream. The band drops; tried again 2 s on, it
+    // drops with a subscription in flight, which fails when it lands, and the connect with it.
+    story([
+      { net: [headband('muse'), { bleLatency: 10 }], t: 1 },
+      { t: 1.05 },
+      { t: 1.1 },
+      { t: 1.15 },
+      { t: 1.2 },
+      { t: 1.25 },
+      { t: 1.3 },
+      { t: 1.35 },
+      { t: 1.4 },
+      { t: 1.45 },
+      { t: 1.5 },
+      { t: 1.55 },
+      { t: 1.6 },
+      { t: 1.65, net: burst('muse', 20) },
+      { t: 1.7, net: burst('muse', 20) },
+      { t: 1.75, net: [{ bleDrop: 'muse' }] },
+      { t: 3 },
+      { t: 3.05 },
+      { t: 3.1 },
+      { t: 3.15 },
+      { t: 3.2 },
+      { t: 3.205, net: [{ bleDrop: 'muse' }] },
+      { t: 3.25 },
+      { t: 3.3 },
+    ]),
   ],
 })
