@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-12 (later): BLE Scanner and BLE Device native (branch `rust-rework`)
+## 2026-12-12 (later): BLE Scanner, Device and Characteristic native (branch `rust-rework`)
 
 - **`ble-scanner`** (`dde41867`): the chooser on the trigger's rising edge (filters as the TS
   builds them), and a bound device id found again every 2 s (by `Date.now`): granted this
@@ -31,9 +31,19 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **Tried and reverted:** draining promise reactions after each fake-timer advance, as a browser
   does after a timer task. It moved a CONDUYT board's close-and-reopen a frame earlier than the
   native model has it. The runner is unchanged; worth revisiting with CONDUYT's close timing.
-- **Next:** `ble-characteristic` (needs the profile parsers from `BleProfileRegistry.ts`, the
-  adapter's read/write/subscribe, and off-frame connects), then `muse-eeg`, `neosensory-buzz`;
-  then live btleplug.
+- **`ble-characteristic`** (`b8b640b1`): the profile parsers (`ble/profiles.rs`), reads, writes in
+  every format, notification handlers, a bound id. 1271/1271 frames; sabotages (read result
+  before the outputs, float32 as float64, the handler's format check, the subscribe throttle) fail.
+  - It connects and reads off the frame (`.then`). BLE stories now settle after each frame, as
+    CONDUYT stories do, so those calls are logged in the frame that began them whatever their
+    promise depth. Without it, the connect's discovery calls landed a frame late but a read's
+    second `getCharacteristic` didn't. Natively the chain runs at once and its result applies
+    after the outputs (`After` in `characteristic.rs`).
+  - A handler parses with the format it subscribed with, not the current control: changing
+    Data Format later doesn't apply until it resubscribes. Mirrored; worth a note for main.
+  - The fake reports a listener's exception (as a browser does) instead of throwing into the
+    story, and logs `[uuid, properties]` for `getCharacteristic`.
+- **Next:** `muse-eeg`, `neosensory-buzz`; then live btleplug.
 
 ## 2026-12-12: CONDUYT audit fixes, native bytes, BLE groundwork (branch `rust-rework`)
 
