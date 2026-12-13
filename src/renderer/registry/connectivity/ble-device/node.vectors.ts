@@ -94,5 +94,26 @@ export default defineVectors({
       { controls: { autoConnect: false, autoReconnect: true, serviceUUID: '' }, inputs: { device: ENV, disconnect: true }, t: 3.4, net: [{ bleFail: 'characteristics', error: null }] },
       { controls: { autoConnect: false, autoReconnect: true, serviceUUID: '' }, inputs: { device: ENV, connect: true, disconnect: false }, t: 3.5 },
     ]),
+    // A slow link, each GATT operation taking 20 ms. The executor awaits the connect and the
+    // listing (services, then each one's characteristics) and the disconnect, so those hold the
+    // frame. A drop's reconnect is a timer's, not awaited: its answer lands a frame later, then
+    // one that fails when it lands (the next scheduled from then). A reconnect still in flight
+    // when the device is swapped lands on a disposed adapter, which lets the link go.
+    frames([
+      { controls: manual, net: [strap, env, { bleLatency: 20 }], inputs: { device: HRM, connect: false }, t: 1 },
+      { controls: manual, inputs: { device: HRM, connect: true }, t: 1.2 },
+      { controls: manual, inputs: { device: HRM }, t: 1.4, net: [{ bleDrop: 'dev-hrm' }] },
+      { controls: manual, inputs: { device: HRM }, t: 2.4 },
+      { controls: manual, inputs: { device: HRM }, t: 2.5 },
+      { controls: manual, inputs: { device: HRM, disconnect: true }, t: 2.6 },
+      { controls: manual, inputs: { device: HRM, connect: true, disconnect: false }, t: 2.8 },
+      { controls: manual, inputs: { device: HRM, connect: false }, t: 3, net: [{ bleDrop: 'dev-hrm' }] },
+      { controls: manual, inputs: { device: HRM }, t: 4, net: [{ bleFail: 'connect', error: ['NetworkError', 'Connection failed for unknown reason.'] }] },
+      { controls: manual, inputs: { device: HRM }, t: 4.1 },
+      { controls: manual, inputs: { device: HRM }, t: 6.1, net: [{ bleFail: 'connect', error: null }] },
+      { controls: manual, inputs: { device: ENV }, t: 6.11 },
+      { controls: manual, inputs: { device: ENV }, t: 6.2 },
+      { controls: manual, inputs: { device: ENV, connect: true }, t: 6.4 },
+    ]),
   ],
 })
