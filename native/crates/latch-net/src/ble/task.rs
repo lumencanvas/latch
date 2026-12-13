@@ -223,9 +223,21 @@ impl Tasks {
     }
 
     /// Whether any chain is still going.
-    #[cfg(test)]
-    fn busy(&self) -> bool {
+    pub fn busy(&self) -> bool {
         !self.list.is_empty()
+    }
+
+    /// The node is going (Stop, deleted): its chains still parked run on with the host, as the
+    /// browser's do after their node is gone (see [`Net::linger`]).
+    pub fn linger(&mut self, net: &mut dyn Net) {
+        if !self.busy() {
+            return;
+        }
+        let mut tasks = std::mem::take(self);
+        net.linger(Box::new(move |net, now| {
+            tasks.run(net, now);
+            tasks.busy()
+        }));
     }
 
     /// The answers chains wait for.
@@ -281,6 +293,7 @@ mod tests {
         asked: Vec<String>,
         landed: Vec<(Ticket, Result<BleValue, DomError>)>,
         next: Ticket,
+        lingering: Vec<latch_core::net::Lingering>,
     }
 
     impl Net for Slow {
@@ -330,6 +343,10 @@ mod tests {
         fn ble_wait(&mut self, tickets: &[Ticket]) -> Option<(Ticket, Result<BleValue, DomError>)> {
             let i = self.landed.iter().position(|(t, _)| tickets.contains(t))?;
             Some(self.landed.remove(i))
+        }
+
+        fn linger(&mut self, work: latch_core::net::Lingering) {
+            self.lingering.push(work);
         }
     }
 
@@ -395,5 +412,29 @@ mod tests {
         assert_eq!(got, Some(true));
         assert_eq!(*log.lock().unwrap(), ["off done", "held again done"]);
         assert!(!tasks.busy());
+    }
+
+    #[test]
+    fn a_gone_nodes_chains_run_on_with_the_host() {
+        let mut net = Slow::default();
+        let mut tasks = Tasks::default();
+        tasks.linger(&mut net);
+        assert!(net.lingering.is_empty(), "nothing in flight: nothing to hand on");
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let l = log.clone();
+        tasks.spawn(&mut net, 0.0, |io| async move {
+            let a = write(&io, "late").await;
+            io.sleep(30.0).await;
+            l.lock().unwrap().push(format!("late {} at {}", a.is_ok(), io.now()));
+        });
+        tasks.linger(&mut net);
+        assert!(!tasks.busy(), "handed on, not kept");
+        let mut work = std::mem::take(&mut net.lingering);
+        assert_eq!(work.len(), 1);
+        assert!(work[0](&mut net, 16.0), "its answer hasn't landed");
+        net.landed.push((1, Ok(BleValue::Done)));
+        assert!(work[0](&mut net, 32.0), "asleep until 62");
+        assert!(!work[0](&mut net, 64.0));
+        assert_eq!(*log.lock().unwrap(), ["late true at 64"]);
     }
 }

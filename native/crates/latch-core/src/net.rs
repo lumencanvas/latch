@@ -254,7 +254,24 @@ pub trait Net: Send {
     fn ble_wait(&mut self, _tickets: &[Ticket]) -> Option<(Ticket, Result<BleValue, DomError>)> {
         None
     }
+
+    /// A node gone (Stop, deleted) with work still in flight: the browser runs a promise chain
+    /// on after its node is gone (a connect landing after dispose lets its link go). A live host
+    /// keeps running `work` between frames until it's done. Replays drop it: nothing after a
+    /// story's last frame is compared.
+    fn linger(&mut self, _work: Lingering) {}
+    /// A live host between frames (or after Stop, while [`Net::busy`]), at `now_ms` on the clock
+    /// nodes see as total time: lingering work goes on.
+    fn between_frames(&mut self, _now_ms: f64) {}
+    /// Whether lingering work is still going.
+    fn busy(&self) -> bool {
+        false
+    }
 }
+
+/// Work a gone node left going (see [`Net::linger`]): run with the network and the time (ms, on
+/// the nodes' total-time clock), it says whether there is more to do.
+pub type Lingering = Box<dyn FnMut(&mut dyn Net, f64) -> bool + Send>;
 
 /// How a Web Bluetooth promise settled when it was asked: at once, or not yet, its answer then
 /// coming from [`Net::ble_answer`] with this ticket.

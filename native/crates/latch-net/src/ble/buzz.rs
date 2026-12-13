@@ -602,6 +602,7 @@ impl Node for Buzz {
 
     fn dispose(&mut self, net: &mut dyn Net) {
         self.dispose_band(net);
+        self.tasks.linger(net);
     }
 }
 

@@ -11,6 +11,10 @@ publish.workspace = true
 name = "latch"
 path = "src/main.rs"
 
+[features]
+# `--ble`: Bluetooth LE on the system's radio (see latch-net's `ble`; on Linux it needs libdbus).
+ble = ["latch-net/ble"]
+
 [dependencies]
 latch-core.workspace = true
 latch-value.workspace = true

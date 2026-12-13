@@ -295,6 +295,7 @@ impl Node for Characteristic {
         if let Some(a) = self.adapter.take() {
             lock(&a).dispose(net);
         }
+        self.tasks.linger(net);
     }
 }
 

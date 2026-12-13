@@ -26,8 +26,15 @@ rustls-native-certs = { version = "0.8", optional = true }
 midir = { version = "0.11", optional = true }
 # Serial ports (no libudev: opening by path needs none).
 serialport = { version = "4.10", default-features = false, optional = true }
+# Bluetooth LE (`ble`): CoreBluetooth, WinRT, BlueZ over D-Bus; its runtime, and its streams.
+btleplug = { version = "0.13", optional = true }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time"], optional = true }
+futures = { version = "0.3", optional = true }
 
 [features]
 # The real network for a host (latch-cli): MQTT (TCP, WebSocket), HTTP (fetch, connections),
 # WebSocket connections, nodes' own sockets (OSC); TLS for mqtts and wss. Off for wasm32.
 live = ["dep:midir", "dep:serialport", "dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs"]
+# Bluetooth for a host (`latch run --ble`). Off by default: on Linux btleplug reaches BlueZ over
+# D-Bus, which needs libdbus (and pkg-config) to build.
+ble = ["live", "dep:btleplug", "dep:tokio", "dep:futures"]

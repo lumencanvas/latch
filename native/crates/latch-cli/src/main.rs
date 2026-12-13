@@ -3,7 +3,7 @@
 //! ```text
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
-//!                         [--realtime] [--connections <file>] [--serial <port>]
+//!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -23,6 +23,12 @@
 //! browser asks which; here every Serial Port node gets this one. It implies `--realtime`. MIDI
 //! nodes find their ports by the name they saved, as in the app.
 //!
+//! `--ble` is the Bluetooth device the app's chooser would be asked for, by its name, id or
+//! address: the radio scans from the start, every chooser picks it once seen (if the node's
+//! filters would show it), and it counts as paired, so a node bound to its id finds it. Ids are
+//! the system's (printed when the device is first seen), not the browser's. It implies
+//! `--realtime`, and needs a `latch` built with `--features ble`.
+//!
 //! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
 
 use latch_core::Rng;
@@ -36,7 +42,7 @@ use std::time::{Duration, Instant};
 const USAGE: &str = "usage:
   latch check <flow.latch>
   latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
-                         [--realtime] [--connections <file>] [--serial <port>]";
+                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]";
 
 struct RunArgs {
     frames: u64,
@@ -47,6 +53,7 @@ struct RunArgs {
     realtime: bool,
     connections: Option<String>,
     serial: Option<String>,
+    ble: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -89,6 +96,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         realtime: false,
         connections: None,
         serial: None,
+        ble: None,
     };
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
@@ -111,6 +119,13 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
             }
             "--serial" => {
                 out.serial = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--ble" => {
+                if !cfg!(feature = "ble") {
+                    return Err("--ble needs a latch built with Bluetooth (cargo build --features ble)".into());
+                }
+                out.ble = Some(value()?.clone());
                 out.realtime = true;
             }
             other => return Err(format!("unknown option {other}\n{USAGE}")),
@@ -173,7 +188,10 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
                 );
             }
         }
-        engine.set_net(Box::new(live::LiveNet::new(configs).with_serial(args.serial.clone())));
+        let net = live::LiveNet::new(configs).with_serial(args.serial.clone());
+        #[cfg(feature = "ble")]
+        let net = net.with_ble(args.ble.clone());
+        engine.set_net(Box::new(net));
     }
     let missing = engine.missing_executors();
     if !missing.is_empty() && !args.allow_missing {

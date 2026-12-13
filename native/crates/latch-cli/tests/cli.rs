@@ -79,6 +79,16 @@ fn bad_arguments_exit_2() {
 }
 
 #[test]
+fn ble_needs_a_latch_built_with_bluetooth() {
+    let (code, _, err) = latch(&["run", &flow("oscillators.latch"), "--ble", "Buzz", "--frames", "1"]);
+    if cfg!(feature = "ble") {
+        return; // built with it: the radio's part is checked by hand (docs/agents/plans/BLE_ASYNC_GATT.md)
+    }
+    assert_eq!(code, 2);
+    assert!(err.contains("--ble needs a latch built with Bluetooth"), "{err}");
+}
+
+#[test]
 fn seed_picks_the_random_numbers() {
     let dice = flow("dice.latch");
     let run = |seed: &str| latch(&["run", &dice, "--frames", "20", "--only", "any,walk", "--seed", seed]).1;

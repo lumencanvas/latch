@@ -240,6 +240,10 @@ pub struct LiveNet {
     selected: usize,
     midi: crate::live_midi::LiveMidi,
     serial: crate::live_serial::LiveSerial,
+    #[cfg(feature = "ble")]
+    ble: crate::live_ble::LiveBle,
+    /// Work gone nodes left going (a Bluetooth chain), run on between frames.
+    lingering: Vec<latch_core::net::Lingering>,
 }
 
 impl LiveNet {
@@ -256,6 +260,9 @@ impl LiveNet {
             selected: 0,
             midi: crate::live_midi::LiveMidi::default(),
             serial: crate::live_serial::LiveSerial::default(),
+            #[cfg(feature = "ble")]
+            ble: crate::live_ble::LiveBle::default(),
+            lingering: Vec::new(),
         };
         for config in configs {
             net.current.insert(config.id().to_owned(), net.conns.len());
@@ -274,6 +281,14 @@ impl LiveNet {
     /// The serial port every Serial Port node's chooser picks (the browser asks the user).
     pub fn with_serial(mut self, path: Option<String>) -> LiveNet {
         self.serial.path = path;
+        self
+    }
+
+    /// The Bluetooth device every chooser picks (the browser asks the user), by name, id or
+    /// address: with one, the radio starts scanning now.
+    #[cfg(feature = "ble")]
+    pub fn with_ble(mut self, want: Option<String>) -> LiveNet {
+        self.ble = crate::live_ble::LiveBle::new(want);
         self
     }
 
@@ -642,6 +657,136 @@ impl Net for LiveNet {
 
     fn serial_close(&mut self, port: Ticket) {
         self.serial.close(port);
+    }
+
+    fn linger(&mut self, work: latch_core::net::Lingering) {
+        self.lingering.push(work);
+    }
+
+    fn between_frames(&mut self, now_ms: f64) {
+        let mut work = std::mem::take(&mut self.lingering);
+        work.retain_mut(|w| w(self, now_ms));
+        work.append(&mut self.lingering);
+        self.lingering = work;
+    }
+
+    fn busy(&self) -> bool {
+        !self.lingering.is_empty()
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_supported(&self) -> bool {
+        true
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_request(&mut self, options: &Value) -> Result<latch_core::net::BleDevice, latch_core::net::DomError> {
+        self.ble.request(options)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_get_devices(&mut self) -> Result<Vec<latch_core::net::BleDevice>, latch_core::net::DomError> {
+        Ok(self.ble.get_devices())
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_device_name(&self, device: &str) -> Option<String> {
+        self.ble.device_name(device)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_connect(&mut self, device: &str) -> latch_core::net::Reply<()> {
+        self.ble.connect(device)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_disconnect(&mut self, device: &str) {
+        self.ble.disconnect(device);
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_service(&mut self, device: &str, name: &Value) -> latch_core::net::Reply<String> {
+        self.ble.service(device, name)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_services(&mut self, device: &str) -> latch_core::net::Reply<Vec<String>> {
+        self.ble.services(device)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_characteristics(
+        &mut self,
+        device: &str,
+        service: &str,
+    ) -> latch_core::net::Reply<Vec<(String, Vec<String>)>> {
+        self.ble.characteristics(device, service)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_characteristic(
+        &mut self,
+        device: &str,
+        service: &str,
+        name: &Value,
+    ) -> latch_core::net::Reply<(String, Vec<String>)> {
+        self.ble.characteristic(device, service, name)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_notify(
+        &mut self,
+        device: &str,
+        service: &str,
+        characteristic: &str,
+        on: bool,
+    ) -> latch_core::net::Reply<()> {
+        self.ble.notify(device, service, characteristic, on)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_write(
+        &mut self,
+        device: &str,
+        service: &str,
+        characteristic: &str,
+        bytes: &[u8],
+        kind: latch_core::net::BleWrite,
+    ) -> latch_core::net::Reply<()> {
+        self.ble.write(device, service, characteristic, bytes, kind)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_read(&mut self, device: &str, service: &str, characteristic: &str) -> latch_core::net::Reply<Vec<u8>> {
+        self.ble.read(device, service, characteristic)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_listen(&mut self, device: &str) -> Ticket {
+        self.ble.listen(device)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_heard(&mut self, listener: Ticket) -> Vec<latch_core::net::BleEvent> {
+        self.ble.heard(listener)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_unlisten(&mut self, listener: Ticket) {
+        self.ble.unlisten(listener);
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_answer(&mut self, ticket: Ticket) -> Option<Result<latch_core::net::BleValue, latch_core::net::DomError>> {
+        self.ble.answer(ticket)
+    }
+
+    #[cfg(feature = "ble")]
+    fn ble_wait(
+        &mut self,
+        tickets: &[Ticket],
+    ) -> Option<(Ticket, Result<latch_core::net::BleValue, latch_core::net::DomError>)> {
+        self.ble.wait(tickets)
     }
 }
 
@@ -1105,6 +1250,24 @@ mod tests {
         let login = config("ada").credentials().unwrap();
         assert_eq!((login.username.as_str(), login.password.as_str()), ("ada", "pw"));
         assert!(config("").credentials().is_none());
+    }
+
+    #[test]
+    fn lingering_work_runs_between_frames_until_done() {
+        let mut net = LiveNet::new(Vec::new());
+        assert!(!net.busy());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let s = seen.clone();
+        net.linger(Box::new(move |_, now| {
+            s.lock().unwrap().push(now);
+            now < 32.0
+        }));
+        assert!(net.busy(), "a Stop's drain waits for it");
+        net.between_frames(16.0);
+        net.between_frames(32.0);
+        assert!(!net.busy());
+        net.between_frames(48.0);
+        assert_eq!(*seen.lock().unwrap(), [16.0, 32.0], "done: not run again");
     }
 
     #[test]

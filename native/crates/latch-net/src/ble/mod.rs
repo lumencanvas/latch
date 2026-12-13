@@ -12,10 +12,15 @@ mod characteristic;
 mod device;
 mod dsp;
 mod generic;
+// A live host's side: the runtime's bookkeeping, and names resolved as `BluetoothUUID` does.
+#[cfg(any(test, feature = "ble"))]
+pub(crate) mod host;
 mod muse;
 mod profiles;
 mod scanner;
 mod task;
+#[cfg(any(test, feature = "ble"))]
+pub(crate) mod uuid;
 
 use indexmap::IndexMap;
 use latch_core::net::{BleDevice, DomError, Net};

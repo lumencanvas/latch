@@ -21,6 +21,8 @@ pub mod websocket;
 /// Real connections for a host (the `live` feature).
 #[cfg(feature = "live")]
 pub mod live;
+#[cfg(feature = "ble")]
+mod live_ble;
 #[cfg(feature = "live")]
 mod live_midi;
 #[cfg(feature = "live")]
