@@ -9,6 +9,11 @@
  * needs simulating natively. Notifications and drops are logged as they happen (`bleNotify`,
  * `bleDrop`, in a frame's `before`).
  *
+ * With a latency (`{ bleLatency: ms }`), a GATT operation settles that long after it is asked, as
+ * on a real link: logged when asked with the number of its answer (`[…call, { later: n }]`), and
+ * its outcome, decided when it lands, as `['bleAnswer', n, { ok } | { error }]` in the frame it
+ * lands in, ahead of whatever that answer sets going.
+ *
  * Names resolve as Chrome's `BluetoothUUID` does (native/crates/latch-net/src/ble/gatt_names.txt):
  * a lowercase 128-bit UUID as is, a number as a 16-bit alias, a standard name from the table, else
  * a TypeError.
@@ -112,6 +117,10 @@ export class FakeBluetooth {
   /** The device the next chooser picks (null: cancelled). */
   pick: string | null = null
   private fails = new Map<BleOp, [string, string]>()
+  /** How long a GATT operation takes to settle (null: at once). The chooser and getDevices() don't wait. */
+  latency: number | null = null
+  /** Late answers so far: each one's number. */
+  private late = 0
 
   constructor(readonly log: (call: Call) => void) {}
 
@@ -119,6 +128,8 @@ export class FakeBluetooth {
     this.devices.clear()
     this.pick = null
     this.fails.clear()
+    this.latency = null
+    this.late = 0
   }
 
   /** A device in range (scripted again: its GATT tree replaced, its link kept). */
@@ -140,8 +151,20 @@ export class FakeBluetooth {
     return d
   }
 
-  /** A promise from Web Bluetooth: logged with how it settled. */
-  async call<T>(op: BleOp, call: Call, run: () => T, shown: (t: T) => unknown = () => null): Promise<T> {
+  /** A promise from Web Bluetooth: logged with how it settled, or with when it will. */
+  call<T>(op: BleOp, call: Call, run: () => T, shown: (t: T) => unknown = () => null): Promise<T> {
+    if (this.latency === null || op === 'request') return this.settle(op, call, run, shown)
+    const n = this.late++
+    this.log([...call, { later: n }])
+    // Settled in the timer itself (`settle` logs before its first await), so every answer landing
+    // before a frame is logged ahead of what any of them sets going.
+    return new Promise<T>((resolve, reject) => {
+      setTimeout(() => this.settle(op, ['bleAnswer', n], run, shown).then(resolve, reject), this.latency ?? 0)
+    })
+  }
+
+  /** Decide how `call` settles, now, and log it. */
+  private async settle<T>(op: BleOp, call: Call, run: () => T, shown: (t: T) => unknown): Promise<T> {
     const failure = this.fails.get(op)
     try {
       if (failure) throw domError(failure[0], failure[1])

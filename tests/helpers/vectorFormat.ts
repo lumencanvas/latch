@@ -131,6 +131,8 @@ export type NetEvent =
   | { bleDevice: BleDeviceScript }
   | { blePick: string | null }
   | { bleFail: BleOp; error: [string, string] | null }
+  /** GATT operations settle this many ms after they're asked (null: at once). */
+  | { bleLatency: number | null }
   | { bleOn: true }
   /** A device handed to the node on a wire (`$bleDevice`): what the host knows of it. */
   | { bleKnown: { id: string; name: string | null } }
@@ -205,6 +207,8 @@ export type NetCall =
   /** `writeValue` (any write the characteristic has), `…WithResponse`, `…WithoutResponse`. */
   | ['bleWrite' | 'bleWriteWithResponse' | 'bleWriteNoResponse', string, string, string, number[], unknown]
   | ['bleNotifyStart' | 'bleNotifyStop', string, string, string, unknown]
+  /** A GATT operation logged `{ later: n }` settling: in the frame it lands in, ahead of the rest. */
+  | ['bleAnswer', number, unknown]
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */
 export interface NetRecord {

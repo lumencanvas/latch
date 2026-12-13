@@ -352,7 +352,7 @@ impl Adapter {
         // Every node here hands the adapter its device; with none, the TypeScript would open the
         // chooser.
         let Some(id) = self.device.clone() else { return Err("No device selected".into()) };
-        net.ble_connect(&id).map_err(|e| e.message)?;
+        net.ble_connect(&id).now().map_err(|e| e.message)?;
         self.link = true;
         self.acquire_ref(&id);
         if self.config.service_uuid.truthy() {
@@ -372,9 +372,9 @@ impl Adapter {
                 Value::Str(s) => Value::Str(normalize_uuid(s)),
                 other => other.clone(),
             };
-            vec![net.ble_service(&id, &name).map_err(|e: DomError| e.message)?]
+            vec![net.ble_service(&id, &name).now().map_err(|e: DomError| e.message)?]
         } else {
-            net.ble_services(&id).map_err(|e| e.message)?
+            net.ble_services(&id).now().map_err(|e| e.message)?
         };
         let mut infos = Vec::new();
         for service in services {
@@ -382,7 +382,7 @@ impl Adapter {
                 self.services.push(service.clone());
             }
             // One whose characteristics can't be listed is left out.
-            let Ok(chars) = net.ble_characteristics(&id, &service) else { continue };
+            let Ok(chars) = net.ble_characteristics(&id, &service).now() else { continue };
             let chars: Vec<CharInfo> =
                 chars.into_iter().map(|(uuid, properties)| CharInfo { uuid, properties }).collect();
             for c in &chars {
@@ -569,7 +569,7 @@ impl Adapter {
         }
         let id = self.device.clone().unwrap_or_default();
         for service in self.services.clone() {
-            match net.ble_characteristic(&id, &service, &Value::from(uuid)) {
+            match net.ble_characteristic(&id, &service, &Value::from(uuid)).now() {
                 Ok((actual, properties)) => {
                     let found = (service, CharInfo { uuid: actual, properties });
                     self.characteristics.insert(uuid.to_owned(), found.clone());
@@ -593,7 +593,7 @@ impl Adapter {
             return Err(format!("Characteristic {uuid} does not support read"));
         }
         let id = self.device.clone().unwrap_or_default();
-        net.ble_read(&id, &service, &c.uuid).map_err(|e| e.message)
+        net.ble_read(&id, &service, &c.uuid).now().map_err(|e| e.message)
     }
 
     /// `writeCharacteristic(uuid, data, format, withResponse)`: `writeValue` when a response is
@@ -616,7 +616,7 @@ impl Adapter {
             return Err(format!("Characteristic {uuid} does not support write"));
         };
         let id = self.device.clone().unwrap_or_default();
-        net.ble_write(&id, &service, &c.uuid, &bytes, kind).map_err(|e| e.message)
+        net.ble_write(&id, &service, &c.uuid, &bytes, kind).now().map_err(|e| e.message)
     }
 
     /// `subscribeToNotifications(uuid, callback, format)`: the handler stays on even when starting
@@ -628,7 +628,7 @@ impl Adapter {
         }
         self.handlers.insert(uuid.to_owned(), format.to_owned());
         let id = self.device.clone().unwrap_or_default();
-        net.ble_notify(&id, &service, &c.uuid, true).map_err(|e| e.message)
+        net.ble_notify(&id, &service, &c.uuid, true).now().map_err(|e| e.message)
     }
 
     /// `unsubscribeFromNotifications(uuid)`: the handler off, then notifications stopped.

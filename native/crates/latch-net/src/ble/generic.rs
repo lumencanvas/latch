@@ -124,7 +124,8 @@ impl Node for Ble {
             services.insert("services".into(), Value::array(vec![service.clone()]));
             let mut options = Map::new();
             options.insert("filters".into(), Value::array(vec![Value::object(services)]));
-            let linked = net.ble_request(&Value::object(options)).and_then(|d| net.ble_connect(&d.id).map(|()| d));
+            let linked =
+                net.ble_request(&Value::object(options)).and_then(|d| net.ble_connect(&d.id).now().map(|()| d));
             match linked {
                 Ok(device) => {
                     let listener = net.ble_listen(&device.id);
@@ -134,9 +135,9 @@ impl Node for Ble {
                     self.error = Some(Value::Null);
                     self.last_send = None;
                     if characteristic.truthy() {
-                        let set_up = net.ble_service(&device.id, &service).and_then(|s| {
-                            let (c, _) = net.ble_characteristic(&device.id, &s, &characteristic)?;
-                            net.ble_notify(&device.id, &s, &c, true)?;
+                        let set_up = net.ble_service(&device.id, &service).now().and_then(|s| {
+                            let (c, _) = net.ble_characteristic(&device.id, &s, &characteristic).now()?;
+                            net.ble_notify(&device.id, &s, &c, true).now()?;
                             Ok((s, c))
                         });
                         match set_up {
@@ -176,9 +177,9 @@ impl Node for Ble {
         {
             self.last_send = Some(sig);
             let device = link.device.clone();
-            let wrote = net.ble_service(&device, &service).and_then(|s| {
-                let (c, _) = net.ble_characteristic(&device, &s, &characteristic)?;
-                net.ble_write(&device, &s, &c, bytes, BleWrite::Default)
+            let wrote = net.ble_service(&device, &service).now().and_then(|s| {
+                let (c, _) = net.ble_characteristic(&device, &s, &characteristic).now()?;
+                net.ble_write(&device, &s, &c, bytes, BleWrite::Default).now()
             });
             self.error = Some(match wrote {
                 Ok(()) => Value::Null,

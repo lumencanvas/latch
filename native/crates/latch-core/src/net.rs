@@ -161,6 +161,10 @@ pub trait Net: Send {
     // error's name and message (a `DOMException`'s, or the `TypeError` for a name Chrome doesn't
     // know). Names, aliases and UUIDs go in as the node holds them; the host resolves them as
     // `BluetoothUUID` does. Devices are known by their id.
+    //
+    // A GATT operation goes over the link, so its [`Reply`] may come [`Reply::Later`]: the node
+    // carries on in a later frame, once [`Net::ble_answer`] has the answer. The chooser and
+    // `getDevices()` answer at once.
 
     /// Whether the page has Web Bluetooth (`'bluetooth' in navigator`).
     fn ble_supported(&self) -> bool {
@@ -182,38 +186,33 @@ pub trait Net: Send {
         None
     }
     /// `device.gatt.connect()`.
-    fn ble_connect(&mut self, _device: &str) -> Result<(), DomError> {
-        Err(DomError::new("NetworkError", "Bluetooth adapter not available."))
+    fn ble_connect(&mut self, _device: &str) -> Reply<()> {
+        Reply::err(DomError::new("NetworkError", "Bluetooth adapter not available."))
     }
     /// `device.gatt.disconnect()`. Listeners hear the device drop, as `gattserverdisconnected`
     /// fires.
     fn ble_disconnect(&mut self, _device: &str) {}
     /// `server.getPrimaryService(name)`: the service's UUID.
-    fn ble_service(&mut self, _device: &str, _name: &Value) -> Result<String, DomError> {
-        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    fn ble_service(&mut self, _device: &str, _name: &Value) -> Reply<String> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
     /// `server.getPrimaryServices()`: their UUIDs.
-    fn ble_services(&mut self, _device: &str) -> Result<Vec<String>, DomError> {
-        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    fn ble_services(&mut self, _device: &str) -> Reply<Vec<String>> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
     /// `service.getCharacteristics()` on the service with this UUID: each one's UUID and the
     /// properties it has (`read`, `write`, `notify`, …).
-    fn ble_characteristics(&mut self, _device: &str, _service: &str) -> Result<Vec<(String, Vec<String>)>, DomError> {
-        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    fn ble_characteristics(&mut self, _device: &str, _service: &str) -> Reply<Vec<(String, Vec<String>)>> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
     /// `service.getCharacteristic(name)` on the service with this UUID: the characteristic's UUID
     /// and its properties.
-    fn ble_characteristic(
-        &mut self,
-        _device: &str,
-        _service: &str,
-        _name: &Value,
-    ) -> Result<(String, Vec<String>), DomError> {
-        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    fn ble_characteristic(&mut self, _device: &str, _service: &str, _name: &Value) -> Reply<(String, Vec<String>)> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
     /// `characteristic.startNotifications()` (`on`) or `stopNotifications()`.
-    fn ble_notify(&mut self, _device: &str, _service: &str, _characteristic: &str, _on: bool) -> Result<(), DomError> {
-        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    fn ble_notify(&mut self, _device: &str, _service: &str, _characteristic: &str, _on: bool) -> Reply<()> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
     /// `characteristic.writeValue…(bytes)`, the kind of write as the node chose it.
     fn ble_write(
@@ -223,12 +222,12 @@ pub trait Net: Send {
         _characteristic: &str,
         _bytes: &[u8],
         _kind: BleWrite,
-    ) -> Result<(), DomError> {
-        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    ) -> Reply<()> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
     /// `characteristic.readValue()`: the bytes.
-    fn ble_read(&mut self, _device: &str, _service: &str, _characteristic: &str) -> Result<Vec<u8>, DomError> {
-        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    fn ble_read(&mut self, _device: &str, _service: &str, _characteristic: &str) -> Reply<Vec<u8>> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
     /// Start hearing a device: its notifications (from characteristics notifying) and its link
     /// dropping, as event listeners on it would.
@@ -241,6 +240,103 @@ pub trait Net: Send {
     }
     /// Stop hearing (the listeners removed).
     fn ble_unlisten(&mut self, _listener: Ticket) {}
+    /// How the operation answered [`Reply::Later`] with `ticket` settled, once it has (then the
+    /// host forgets the ticket).
+    fn ble_answer(&mut self, _ticket: Ticket) -> Option<Result<BleValue, DomError>> {
+        None
+    }
+}
+
+/// How a Web Bluetooth promise settled when it was asked: at once, or not yet, its answer then
+/// coming from [`Net::ble_answer`] with this ticket.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reply<T> {
+    Now(Result<T, DomError>),
+    Later(Ticket),
+}
+
+impl<T> Reply<T> {
+    /// A rejection at once.
+    pub fn err(e: DomError) -> Reply<T> {
+        Reply::Now(Err(e))
+    }
+
+    /// The answer, for a caller that can't wait for one yet: a later answer is an error.
+    pub fn now(self) -> Result<T, DomError> {
+        match self {
+            Reply::Now(r) => r,
+            Reply::Later(_) => {
+                Err(DomError::new("NotSupportedError", "a later GATT answer, which this node can't wait for"))
+            }
+        }
+    }
+
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Reply<U> {
+        match self {
+            Reply::Now(r) => Reply::Now(r.map(f)),
+            Reply::Later(t) => Reply::Later(t),
+        }
+    }
+}
+
+/// What a later GATT answer carries: what the operation it answers gives.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BleValue {
+    /// Connecting, notifications on or off, a write.
+    Done,
+    /// `getPrimaryService`: the UUID.
+    Service(String),
+    /// `getPrimaryServices`.
+    Services(Vec<String>),
+    /// `getCharacteristic`: the UUID and properties.
+    Characteristic(String, Vec<String>),
+    /// `getCharacteristics`.
+    Characteristics(Vec<(String, Vec<String>)>),
+    /// `readValue`.
+    Bytes(Vec<u8>),
+}
+
+// What an answer carries, for the operation that asked (another kind is the host's bug: nothing).
+impl BleValue {
+    pub fn service(self) -> String {
+        match self {
+            BleValue::Service(s) => s,
+            v => mismatched(v),
+        }
+    }
+
+    pub fn services(self) -> Vec<String> {
+        match self {
+            BleValue::Services(s) => s,
+            v => mismatched(v),
+        }
+    }
+
+    pub fn characteristic(self) -> (String, Vec<String>) {
+        match self {
+            BleValue::Characteristic(uuid, props) => (uuid, props),
+            v => mismatched(v),
+        }
+    }
+
+    pub fn characteristics(self) -> Vec<(String, Vec<String>)> {
+        match self {
+            BleValue::Characteristics(c) => c,
+            v => mismatched(v),
+        }
+    }
+
+    pub fn bytes(self) -> Vec<u8> {
+        match self {
+            BleValue::Bytes(b) => b,
+            v => mismatched(v),
+        }
+    }
+}
+
+fn mismatched<T: Default>(v: BleValue) -> T {
+    debug_assert!(false, "a GATT answer of the wrong kind: {v:?}");
+    T::default()
 }
 
 /// An error a Web API's promise rejected with: its `name` and `message`.

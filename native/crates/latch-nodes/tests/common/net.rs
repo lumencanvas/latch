@@ -4,8 +4,8 @@
 //! to compare with the recorded calls.
 
 use latch_core::net::{
-    BleDevice, BleEvent, BleWrite, Connection, DomError, Fetched, Http, Listener, Message, MidiEvent, MidiPort, Mqtt,
-    Net, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
+    BleDevice, BleEvent, BleValue, BleWrite, Connection, DomError, Fetched, Http, Listener, Message, MidiEvent,
+    MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
 };
 use latch_value::Value;
 use latch_value::tagged::decode;
@@ -86,6 +86,24 @@ pub struct RecordedNet {
     ble_names: HashMap<String, Option<String>>,
     ble_notifying: HashSet<(String, String)>,
     ble_listeners: Vec<Option<(String, Vec<BleEvent>)>>,
+    /// GATT operations answered later (`{ later: n }`), by `n`: what each was, until it lands.
+    ble_late: HashMap<Ticket, GattOp>,
+    /// Late answers landed and not yet taken.
+    ble_landed: HashMap<Ticket, Result<BleValue, DomError>>,
+}
+
+/// A GATT operation, for reading its answer and doing what it does to the fake's state (a link
+/// up, a characteristic notifying), now or when it lands.
+#[derive(Clone)]
+enum GattOp {
+    Connect(String),
+    Service,
+    Services,
+    Characteristic,
+    Characteristics,
+    Notify { device: String, characteristic: String, on: bool },
+    Write,
+    Read,
 }
 
 /// A recorded `ConnectionStatus`.
@@ -110,6 +128,17 @@ impl RecordedNet {
     }
 }
 
+/// A recorded outcome: `{ ok: value }` or `{ error: [name, message] }`.
+fn settled(outcome: &Value) -> Result<Value, DomError> {
+    match latch_value::object::get(outcome, "error").into_owned() {
+        Value::Array(e) => Err(DomError {
+            name: latch_value::number::to_js_string(&e[0]),
+            message: latch_value::number::to_js_string(&e[1]),
+        }),
+        _ => Ok(latch_value::object::get(outcome, "ok").into_owned()),
+    }
+}
+
 fn index(j: &J) -> usize {
     j.as_u64().unwrap_or_else(|| panic!("expected an index, got {j}")) as usize
 }
@@ -124,13 +153,82 @@ impl RecordedNet {
         let calls = frame["net"]["calls"].as_array().map(Vec::as_slice).unwrap_or_default();
         self.ble_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
+        // Late answers land first: the fake's timers settle them before the frame's events.
+        while self.ble_expected.front().is_some_and(|c| c[0] == "bleAnswer") {
+            let c = self.ble_expected.pop_front().unwrap();
+            let n = c[1].as_u64().expect("an answer's number");
+            let op = self.ble_late.remove(&n).unwrap_or_else(|| panic!("answer {n} to no operation"));
+            let outcome = decode(&c[2]).expect("an answer");
+            self.calls.push(Value::array(vec![Value::from("bleAnswer"), Value::Num(n as f64), outcome.clone()]));
+            let landed = self.gatt_outcome(&op, &outcome);
+            self.ble_landed.insert(n, landed);
+        }
         let Some(events) = frame["net"]["before"].as_array() else { return };
         self.apply_events(events);
     }
 
+    /// A GATT operation's recorded answer, now or later.
+    fn gatt(&mut self, op: GattOp, call: Vec<Value>) -> Reply<BleValue> {
+        let answer = match self.recorded(call) {
+            Ok(a) => a,
+            Err(e) => return Reply::err(e),
+        };
+        match latch_value::object::get(&answer, "later").into_owned() {
+            Value::Num(n) => {
+                self.ble_late.insert(n as Ticket, op);
+                Reply::Later(n as Ticket)
+            }
+            _ => Reply::Now(self.gatt_outcome(&op, &answer)),
+        }
+    }
+
+    /// How a GATT operation settled (`{ ok }` or `{ error }`), and what it did to the fake.
+    fn gatt_outcome(&mut self, op: &GattOp, outcome: &Value) -> Result<BleValue, DomError> {
+        let v = settled(outcome)?;
+        Ok(match op {
+            GattOp::Connect(device) => {
+                self.ble_connected.insert(device.clone());
+                BleValue::Done
+            }
+            GattOp::Service => BleValue::Service(latch_value::number::to_js_string(&v)),
+            GattOp::Services => BleValue::Services(match v {
+                Value::Array(items) => items.iter().map(latch_value::number::to_js_string).collect(),
+                _ => Vec::new(),
+            }),
+            GattOp::Characteristic => {
+                let (uuid, props) = uuid_and_properties(&v);
+                BleValue::Characteristic(uuid, props)
+            }
+            GattOp::Characteristics => BleValue::Characteristics(match v {
+                Value::Array(items) => items.iter().map(uuid_and_properties).collect(),
+                _ => Vec::new(),
+            }),
+            GattOp::Notify { device, characteristic, on } => {
+                let key = (device.clone(), characteristic.clone());
+                if *on {
+                    self.ble_notifying.insert(key);
+                } else {
+                    self.ble_notifying.remove(&key);
+                }
+                BleValue::Done
+            }
+            GattOp::Write => BleValue::Done,
+            GattOp::Read => BleValue::Bytes(match v {
+                Value::Array(items) => items.iter().map(|b| latch_value::number::to_number(b) as u8).collect(),
+                _ => Vec::new(),
+            }),
+        })
+    }
+
+    /// The recorded answer to this Web Bluetooth call, settled now.
+    fn ble_now(&mut self, call: Vec<Value>) -> Result<Value, DomError> {
+        let answer = self.recorded(call)?;
+        settled(&answer)
+    }
+
     /// The recorded answer to this Web Bluetooth call: the next one recorded, if it is the same
     /// call (then logged with its answer); otherwise an error the call comparison reports.
-    fn ble_answer(&mut self, call: Vec<Value>) -> Result<Value, DomError> {
+    fn recorded(&mut self, call: Vec<Value>) -> Result<Value, DomError> {
         let recorded = self.ble_expected.pop_front();
         let parts: Option<Vec<Value>> = recorded
             .as_ref()
@@ -149,13 +247,7 @@ impl RecordedNet {
         let mut logged = call;
         logged.push(answer.clone());
         self.calls.push(Value::array(logged));
-        match latch_value::object::get(&answer, "error").into_owned() {
-            Value::Array(e) => Err(DomError {
-                name: latch_value::number::to_js_string(&e[0]),
-                message: latch_value::number::to_js_string(&e[1]),
-            }),
-            _ => Ok(latch_value::object::get(&answer, "ok").into_owned()),
-        }
+        Ok(answer)
     }
 
     /// Every listener on `device` hears `e`.
@@ -490,7 +582,7 @@ impl Net for RecordedNet {
     }
 
     fn ble_request(&mut self, options: &Value) -> Result<BleDevice, DomError> {
-        let d = self.ble_answer(vec![Value::from("bleRequest"), options.clone()])?;
+        let d = self.ble_now(vec![Value::from("bleRequest"), options.clone()])?;
         let get = |k: &str| latch_value::object::get(&d, k).into_owned();
         let d = BleDevice {
             id: latch_value::number::to_js_string(&get("id")),
@@ -504,7 +596,7 @@ impl Net for RecordedNet {
     }
 
     fn ble_get_devices(&mut self) -> Result<Vec<BleDevice>, DomError> {
-        let list = self.ble_answer(vec![Value::from("bleGetDevices")])?;
+        let list = self.ble_now(vec![Value::from("bleGetDevices")])?;
         let Value::Array(items) = list else { return Ok(Vec::new()) };
         let found: Vec<BleDevice> = items
             .iter()
@@ -526,22 +618,17 @@ impl Net for RecordedNet {
         self.ble_names.get(device).cloned().flatten()
     }
 
-    fn ble_services(&mut self, device: &str) -> Result<Vec<String>, DomError> {
-        let v = self.ble_answer(vec![Value::from("bleServices"), Value::from(device)])?;
-        let Value::Array(items) = v else { return Ok(Vec::new()) };
-        Ok(items.iter().map(latch_value::number::to_js_string).collect())
+    fn ble_services(&mut self, device: &str) -> Reply<Vec<String>> {
+        self.gatt(GattOp::Services, vec![Value::from("bleServices"), Value::from(device)]).map(BleValue::services)
     }
 
-    fn ble_characteristics(&mut self, device: &str, service: &str) -> Result<Vec<(String, Vec<String>)>, DomError> {
-        let v = self.ble_answer(vec![Value::from("bleCharacteristics"), Value::from(device), Value::from(service)])?;
-        let Value::Array(items) = v else { return Ok(Vec::new()) };
-        Ok(items.iter().map(uuid_and_properties).collect())
+    fn ble_characteristics(&mut self, device: &str, service: &str) -> Reply<Vec<(String, Vec<String>)>> {
+        let call = vec![Value::from("bleCharacteristics"), Value::from(device), Value::from(service)];
+        self.gatt(GattOp::Characteristics, call).map(BleValue::characteristics)
     }
 
-    fn ble_connect(&mut self, device: &str) -> Result<(), DomError> {
-        self.ble_answer(vec![Value::from("bleConnect"), Value::from(device)])?;
-        self.ble_connected.insert(device.to_owned());
-        Ok(())
+    fn ble_connect(&mut self, device: &str) -> Reply<()> {
+        self.gatt(GattOp::Connect(device.to_owned()), vec![Value::from("bleConnect"), Value::from(device)]).map(|_| ())
     }
 
     fn ble_disconnect(&mut self, device: &str) {
@@ -552,41 +639,21 @@ impl Net for RecordedNet {
         self.ble_down(device);
     }
 
-    fn ble_service(&mut self, device: &str, name: &Value) -> Result<String, DomError> {
-        let v = self.ble_answer(vec![Value::from("bleService"), Value::from(device), name.clone()])?;
-        Ok(latch_value::number::to_js_string(&v))
+    fn ble_service(&mut self, device: &str, name: &Value) -> Reply<String> {
+        let call = vec![Value::from("bleService"), Value::from(device), name.clone()];
+        self.gatt(GattOp::Service, call).map(BleValue::service)
     }
 
-    fn ble_characteristic(
-        &mut self,
-        device: &str,
-        service: &str,
-        name: &Value,
-    ) -> Result<(String, Vec<String>), DomError> {
-        let v = self.ble_answer(vec![
-            Value::from("bleCharacteristic"),
-            Value::from(device),
-            Value::from(service),
-            name.clone(),
-        ])?;
-        Ok(uuid_and_properties(&v))
+    fn ble_characteristic(&mut self, device: &str, service: &str, name: &Value) -> Reply<(String, Vec<String>)> {
+        let call = vec![Value::from("bleCharacteristic"), Value::from(device), Value::from(service), name.clone()];
+        self.gatt(GattOp::Characteristic, call).map(BleValue::characteristic)
     }
 
-    fn ble_notify(&mut self, device: &str, service: &str, characteristic: &str, on: bool) -> Result<(), DomError> {
+    fn ble_notify(&mut self, device: &str, service: &str, characteristic: &str, on: bool) -> Reply<()> {
         let call = if on { "bleNotifyStart" } else { "bleNotifyStop" };
-        self.ble_answer(vec![
-            Value::from(call),
-            Value::from(device),
-            Value::from(service),
-            Value::from(characteristic),
-        ])?;
-        let key = (device.to_owned(), characteristic.to_owned());
-        if on {
-            self.ble_notifying.insert(key);
-        } else {
-            self.ble_notifying.remove(&key);
-        }
-        Ok(())
+        let call = vec![Value::from(call), Value::from(device), Value::from(service), Value::from(characteristic)];
+        let op = GattOp::Notify { device: device.to_owned(), characteristic: characteristic.to_owned(), on };
+        self.gatt(op, call).map(|_| ())
     }
 
     fn ble_write(
@@ -596,32 +663,21 @@ impl Net for RecordedNet {
         characteristic: &str,
         bytes: &[u8],
         kind: BleWrite,
-    ) -> Result<(), DomError> {
+    ) -> Reply<()> {
         let call = match kind {
             BleWrite::Default => "bleWrite",
             BleWrite::WithResponse => "bleWriteWithResponse",
             BleWrite::WithoutResponse => "bleWriteNoResponse",
         };
         let bytes = Value::array(bytes.iter().map(|b| Value::Num(f64::from(*b))).collect());
-        self.ble_answer(vec![
-            Value::from(call),
-            Value::from(device),
-            Value::from(service),
-            Value::from(characteristic),
-            bytes,
-        ])?;
-        Ok(())
+        let call =
+            vec![Value::from(call), Value::from(device), Value::from(service), Value::from(characteristic), bytes];
+        self.gatt(GattOp::Write, call).map(|_| ())
     }
 
-    fn ble_read(&mut self, device: &str, service: &str, characteristic: &str) -> Result<Vec<u8>, DomError> {
-        let v = self.ble_answer(vec![
-            Value::from("bleRead"),
-            Value::from(device),
-            Value::from(service),
-            Value::from(characteristic),
-        ])?;
-        let Value::Array(items) = v else { return Ok(Vec::new()) };
-        Ok(items.iter().map(|b| latch_value::number::to_number(b) as u8).collect())
+    fn ble_read(&mut self, device: &str, service: &str, characteristic: &str) -> Reply<Vec<u8>> {
+        let call = vec![Value::from("bleRead"), Value::from(device), Value::from(service), Value::from(characteristic)];
+        self.gatt(GattOp::Read, call).map(BleValue::bytes)
     }
 
     fn ble_listen(&mut self, device: &str) -> Ticket {
@@ -641,6 +697,10 @@ impl Net for RecordedNet {
         if let Some(l) = self.ble_listeners.get_mut(listener as usize) {
             *l = None;
         }
+    }
+
+    fn ble_answer(&mut self, ticket: Ticket) -> Option<Result<BleValue, DomError>> {
+        self.ble_landed.remove(&ticket)
     }
 
     fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {

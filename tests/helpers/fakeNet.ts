@@ -193,6 +193,7 @@ export class FakeNet {
     if ('bleDevice' in e) this.bluetooth.script(e.bleDevice)
     else if ('blePick' in e) this.bluetooth.pick = e.blePick
     else if ('bleFail' in e) this.bluetooth.fail(e.bleFail, e.error)
+    else if ('bleLatency' in e) this.bluetooth.latency = e.bleLatency
     else return false
     return true
   }
