@@ -6,6 +6,38 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-13: Gamepad and Visual Gamepad native (branch `rust-rework`)
+
+f31f708a (the port) and 007209cc (live). 170 nodes.
+
+- **Contract:**
+  - `Net::gamepads()` is `navigator.getGamepads()`: a slot per entry, each a `Gamepad { id,
+    connected, buttons, axes }` or empty.
+  - Stories script the pads (`{ gamepads: [...] }`, `{ gamepadsFail: [name, message] }`).
+  - The fake logs each call with the list it gave, or what it threw (`['getGamepads', { ok } |
+    { error }]`), and RecordedNet serves that list back.
+  - The grid installs the fake too, so its generated cases list none, not the test DOM's.
+- **`latch-net/src/gamepad.rs`:**
+  - Both nodes, ported from `executors/gamepad.ts` and `services/input/controllerState.ts`.
+  - The slot pick follows `pads[Number(sel)]`, so `''` and `-0` pick slot 0.
+  - The deadzone keeps `Math.min`/`Math.max` NaN semantics.
+  - The Visual Gamepad keeps raw values (an axis given as text stays text; `connected` is
+    whatever `||` handed back).
+  - Its `interactive` control is undeclared (the component writes `node.data.interactive`), so
+    the grid's id check allows it by name.
+- **Checks:**
+  - Replays exact: gamepad 181/181, gamepad-visual 79/79, including cases from
+    `off-type-inputs.test.ts`, found by recording the whole suite.
+  - Sabotages caught: the tie rule, `||` coerced, `f64::min` for `Math.min`.
+- **Live (`--features gamepad` on latch-cli, off by default; on Linux gilrs needs libudev):**
+  - A thread owns gilrs and keeps the list: the Standard Gamepad layout, Chrome's id form
+    (`<name> (STANDARD GAMEPAD Vendor: vvvv Product: pppp)`), stick y flipped to the Web's
+    down-positive (gilrs normalizes to up), and the slot rule tested.
+  - A smoke run here with no controller attached: it starts, lists none, exits clean.
+  - A build without the feature says so once.
+  - Still to do on his side: a real controller, to check the button order and the trigger
+    values.
+
 ## 2026-12-13: live Bluetooth on btleplug (branch `rust-rework`)
 
 Step 4 of `docs/agents/plans/BLE_ASYNC_GATT.md` (353b7302).
