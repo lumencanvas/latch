@@ -4,6 +4,7 @@
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
+//!                         [--png <dir>]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -32,6 +33,11 @@
 //! On the wall clock, Gamepad nodes read the system's controllers in a `latch` built with
 //! `--features gamepad` (frame by frame, or without it, they see none).
 //!
+//! A `latch` built with `--features gpu` draws visual nodes on the GPU (Metal, Vulkan, GL or
+//! DX12), frame by frame or on the wall clock; without it they draw nothing, as after a lost
+//! context. A texture prints as nothing in the JSON lines. `--png <dir>` writes every texture
+//! output of the last frame as `<dir>/<node>.<port>.png`.
+//!
 //! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
 
 use latch_core::Rng;
@@ -40,12 +46,16 @@ use latch_core::flow::Flow;
 use latch_net::live;
 use latch_value::{Map, Value, json};
 use std::process::ExitCode;
+
+#[cfg(feature = "gpu")]
+mod png;
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage:
   latch check <flow.latch>
   latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
-                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]";
+                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
+                         [--png <dir>]";
 
 struct RunArgs {
     frames: u64,
@@ -57,6 +67,7 @@ struct RunArgs {
     connections: Option<String>,
     serial: Option<String>,
     ble: Option<String>,
+    png: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -100,6 +111,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         connections: None,
         serial: None,
         ble: None,
+        png: None,
     };
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
@@ -131,6 +143,12 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                 out.ble = Some(value()?.clone());
                 out.realtime = true;
             }
+            "--png" => {
+                if !cfg!(feature = "gpu") {
+                    return Err("--png needs a latch built to draw (cargo build --features gpu)".into());
+                }
+                out.png = Some(value()?.clone());
+            }
             other => return Err(format!("unknown option {other}\n{USAGE}")),
         }
     }
@@ -138,6 +156,28 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         return Err("--frames 0 (until stopped) needs --realtime".into());
     }
     Ok(out)
+}
+
+/// Every texture among `ids`' outputs, as `<dir>/<node>.<port>.png`.
+#[cfg(feature = "gpu")]
+fn write_pngs(engine: &mut Engine, ids: &[String], dir: &str) -> Result<(), String> {
+    let safe = |s: &str| {
+        s.chars().map(|c| if c.is_ascii_alphanumeric() || "-_".contains(c) { c } else { '_' }).collect::<String>()
+    };
+    std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
+    for id in ids {
+        let Some(outputs) = engine.outputs(id).cloned() else { continue };
+        for (port, v) in outputs.iter() {
+            if latch_core::gfx::texture_name(v).is_none() {
+                continue;
+            }
+            let Some(px) = engine.net().gfx().and_then(|g| g.pixels(v)) else { continue };
+            let path = std::path::Path::new(dir).join(format!("{}.{}.png", safe(id), safe(port)));
+            std::fs::write(&path, png::encode(&px)).map_err(|e| format!("{}: {e}", path.display()))?;
+            eprintln!("latch: wrote {} ({}×{})", path.display(), px.width, px.height);
+        }
+    }
+    Ok(())
 }
 
 fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
@@ -176,6 +216,11 @@ fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
 fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
     let mut engine = Engine::with_subflows(flow, subflows, latch_nodes::registry())?;
     engine.set_random(Box::new(Rng::new(args.seed)));
+    // The GPU opens when a node first compiles a shader.
+    #[cfg(feature = "gpu")]
+    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = Some(Box::new(latch_gfx::gpu::Renderer::default()));
+    #[cfg(not(feature = "gpu"))]
+    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = None;
     // On the wall clock the flow talks to the real network (direct URLs need no connections file);
     // frame by frame it stays offline, so a run is the same every time.
     if args.realtime {
@@ -191,10 +236,12 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
                 );
             }
         }
-        let net = live::LiveNet::new(configs).with_serial(args.serial.clone());
+        let net = live::LiveNet::new(configs).with_serial(args.serial.clone()).with_gfx(gfx);
         #[cfg(feature = "ble")]
         let net = net.with_ble(args.ble.clone());
         engine.set_net(Box::new(net));
+    } else if let Some(gfx) = gfx {
+        engine.set_net(Box::new(latch_core::net::Offline(gfx)));
     }
     let missing = engine.missing_executors();
     if !missing.is_empty() && !args.allow_missing {
@@ -250,6 +297,11 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
         if writeln!(stdout, "{text}").is_err() {
             break; // the reader went away (`| head`)
         }
+    }
+    // Before Stop, which frees the render targets.
+    #[cfg(feature = "gpu")]
+    if let Some(dir) = &args.png {
+        write_pngs(&mut engine, &ids, dir)?;
     }
     // Stop, as the editor's Stop button: hardware gets its cleanup (a stepper stopped, a strip
     // switched off) before the ports close.

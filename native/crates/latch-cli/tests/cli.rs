@@ -105,3 +105,38 @@ fn run_shows_a_subflow_instance_as_the_canvas_does() {
     let line: serde_json::Value = serde_json::from_str(out.lines().next().unwrap()).unwrap();
     assert!(line["outputs"]["i1"].is_object(), "{out}");
 }
+
+/// Noise drawn at 64×32 and glowed, both written out (a `latch` built with `--features gpu`).
+#[cfg(feature = "gpu")]
+#[test]
+fn png_writes_every_texture_the_last_frame_drew() {
+    let doc = r#"{"format":"latch-flow","formatVersion":2,"flow":{"id":"v","name":"visual","nodes":[
+        {"id":"n","type":"noise-texture","version":1,"controls":{"width":64,"height":32}},
+        {"id":"g","type":"image-fx-glow","version":1,"controls":{}}],
+        "edges":[{"id":"e1","from":"n:texture","to":"g:source"}]}}"#;
+    let file = TempFile(std::env::temp_dir().join(format!("latch-cli-visual-{}.latch", std::process::id())));
+    std::fs::write(&file.0, doc).unwrap();
+    let dir = std::env::temp_dir().join(format!("latch-cli-png-{}", std::process::id()));
+    let (code, out, err) = latch(&["run", file.0.to_str().unwrap(), "--frames", "3", "--png", dir.to_str().unwrap()]);
+    let pngs: Vec<_> = ["n.texture.png", "g.texture.png"].iter().map(|f| std::fs::read(dir.join(f))).collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    if err.contains("no GPU adapter") {
+        eprintln!("no GPU adapter: skipped");
+        return;
+    }
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out.lines().count(), 3);
+    assert!(!out.contains("errors"), "{out}");
+    for png in pngs {
+        let png = png.expect("written");
+        assert_eq!(&png[12..24], b"IHDR\0\0\0\x40\0\0\0\x20", "64×32");
+    }
+}
+
+#[cfg(not(feature = "gpu"))]
+#[test]
+fn png_needs_a_latch_that_draws() {
+    let (code, _, err) = latch(&["run", &flow("oscillators.latch"), "--png", "x"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("--features gpu"), "{err}");
+}

@@ -129,6 +129,11 @@ impl Engine {
         self.net = net;
     }
 
+    /// The host's side of [`Engine::set_net`]'s net, as nodes see it (a texture's pixels).
+    pub fn net(&mut self) -> &mut dyn Net {
+        self.net.as_mut()
+    }
+
     /// `start()`: time counts from `now_ms`, the frame count restarts and old outputs go.
     pub fn start(&mut self, now_ms: f64) {
         self.start_ms = now_ms;

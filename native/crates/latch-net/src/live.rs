@@ -246,6 +246,8 @@ pub struct LiveNet {
     gamepads: crate::live_gamepad::LiveGamepads,
     /// Work gone nodes left going (a Bluetooth chain), run on between frames.
     lingering: Vec<latch_core::net::Lingering>,
+    /// The shader renderer, if the host gave one.
+    gfx: Option<Box<dyn latch_core::gfx::Gfx>>,
 }
 
 impl LiveNet {
@@ -267,6 +269,7 @@ impl LiveNet {
             #[cfg(feature = "gamepad")]
             gamepads: crate::live_gamepad::LiveGamepads::default(),
             lingering: Vec::new(),
+            gfx: None,
         };
         for config in configs {
             net.current.insert(config.id().to_owned(), net.conns.len());
@@ -285,6 +288,12 @@ impl LiveNet {
     /// The serial port every Serial Port node's chooser picks (the browser asks the user).
     pub fn with_serial(mut self, path: Option<String>) -> LiveNet {
         self.serial.path = path;
+        self
+    }
+
+    /// The shader renderer visual nodes draw with (none: they draw nothing).
+    pub fn with_gfx(mut self, gfx: Option<Box<dyn latch_core::gfx::Gfx>>) -> LiveNet {
+        self.gfx = gfx;
         self
     }
 
@@ -672,6 +681,13 @@ impl Net for LiveNet {
         work.retain_mut(|w| w(self, now_ms));
         work.append(&mut self.lingering);
         self.lingering = work;
+    }
+
+    fn gfx(&mut self) -> Option<&mut dyn latch_core::gfx::Gfx> {
+        match &mut self.gfx {
+            Some(g) => Some(g.as_mut()),
+            None => None,
+        }
     }
 
     fn busy(&self) -> bool {

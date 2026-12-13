@@ -16,6 +16,8 @@ path = "src/main.rs"
 ble = ["latch-net/ble"]
 # Gamepad nodes read the system's controllers (see latch-net's `gamepad`; on Linux it needs libudev).
 gamepad = ["latch-net/gamepad"]
+# Visual nodes draw on the GPU (latch-gfx's `gpu`: wgpu), and `--png` writes what they drew.
+gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:flate2"]
 
 [dependencies]
 latch-core.workspace = true
@@ -24,6 +26,8 @@ latch-defs.workspace = true
 latch-nodes = { path = "../latch-nodes" }
 latch-net = { path = "../latch-net", features = ["live"] }
 serde_json.workspace = true
+latch-gfx = { path = "../latch-gfx", optional = true }
+flate2 = { version = "1.1", optional = true }
 
 [dev-dependencies]
 # An MQTT broker in the test process, and a client to talk to the binary through it.

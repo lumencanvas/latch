@@ -42,12 +42,20 @@ pub struct UniformDef {
     pub count: Option<f64>,
 }
 
+/// A texture's pixels: RGBA8, rows bottom first (as WebGL's `readPixels` gives them).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pixels {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
 /// A compiled shader (the material), as the host knows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Shader(pub u64);
 
-/// The renderer's calls the effect nodes make.
-pub trait Gfx {
+/// The renderer's calls the effect nodes make, and the host's own.
+pub trait Gfx: Send {
     /// `setTime(t)`: the time `iTime` reads.
     fn set_time(&mut self, t: f64);
     /// `compileShader(code, undefined, true, defs)`: a Shadertoy-mode fragment shader, its
@@ -67,6 +75,11 @@ pub trait Gfx {
     fn texture_size(&self, v: &Value) -> Option<(f64, f64)>;
     /// `gcRenderTargets(isOwned)`: free the targets of render ids no longer owned.
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool);
+    /// A texture's pixels, for the host (a picture written out, a window), not the nodes. `None`
+    /// for a texture it doesn't hold, or a renderer that can't read back.
+    fn pixels(&mut self, _texture: &Value) -> Option<Pixels> {
+        None
+    }
 }
 
 /// A texture's handle.

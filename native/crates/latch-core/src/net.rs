@@ -518,38 +518,55 @@ pub enum SocketEvent {
 #[derive(Debug, Default)]
 pub struct NoNet;
 
+/// [`NoNet`]'s answers, for every host without connections.
+macro_rules! no_connections {
+    () => {
+        fn connection(&mut self, _id: &str) -> Option<&mut dyn Connection> {
+            None
+        }
+        fn listener_connection(&mut self, _listener: Listener) -> Option<&mut dyn Connection> {
+            None
+        }
+        fn take(&mut self, _listener: Listener) -> Vec<Message> {
+            Vec::new()
+        }
+        fn unlisten(&mut self, _listener: Listener) {}
+        fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
+            None
+        }
+        fn fetch(&mut self, _request: Request) -> Ticket {
+            0
+        }
+        fn fetched(&mut self, _ticket: Ticket) -> Option<Fetched> {
+            None
+        }
+        fn cancel(&mut self, _ticket: Ticket) {}
+        fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+            None
+        }
+        fn socket_open(&mut self, _url: &str, _protocol: Option<&str>) -> Ticket {
+            0
+        }
+        fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
+            Vec::new()
+        }
+        fn socket_send(&mut self, _socket: Ticket, _bytes: &[u8]) {}
+        fn socket_close(&mut self, _socket: Ticket) {}
+    };
+}
+
 impl Net for NoNet {
-    fn connection(&mut self, _id: &str) -> Option<&mut dyn Connection> {
-        None
+    no_connections!();
+}
+
+/// No connections, but a shader renderer: a run offline still draws.
+pub struct Offline(pub Box<dyn crate::gfx::Gfx>);
+
+impl Net for Offline {
+    no_connections!();
+    fn gfx(&mut self) -> Option<&mut dyn crate::gfx::Gfx> {
+        Some(self.0.as_mut())
     }
-    fn listener_connection(&mut self, _listener: Listener) -> Option<&mut dyn Connection> {
-        None
-    }
-    fn take(&mut self, _listener: Listener) -> Vec<Message> {
-        Vec::new()
-    }
-    fn unlisten(&mut self, _listener: Listener) {}
-    fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
-        None
-    }
-    fn fetch(&mut self, _request: Request) -> Ticket {
-        0
-    }
-    fn fetched(&mut self, _ticket: Ticket) -> Option<Fetched> {
-        None
-    }
-    fn cancel(&mut self, _ticket: Ticket) {}
-    fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
-        None
-    }
-    fn socket_open(&mut self, _url: &str, _protocol: Option<&str>) -> Ticket {
-        0
-    }
-    fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
-        Vec::new()
-    }
-    fn socket_send(&mut self, _socket: Ticket, _bytes: &[u8]) {}
-    fn socket_close(&mut self, _socket: Ticket) {}
 }
 
 /// One connection: an adapter, as its handle shows it.

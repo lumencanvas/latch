@@ -11,7 +11,9 @@
 //! the device's limit renders nothing (WebGL would fail its own way).
 
 use crate::glsl::{to_vulkan, wrap};
-use latch_core::gfx::{DEFAULT_SIZE, Gfx, Shader, Targets, Uniform, UniformDef, UniformValue, texture, texture_name};
+use latch_core::gfx::{
+    DEFAULT_SIZE, Gfx, Pixels, Shader, Targets, Uniform, UniformDef, UniformValue, texture, texture_name,
+};
 use latch_value::Value;
 use latch_value::number::to_int32;
 use std::collections::HashMap;
@@ -514,6 +516,11 @@ impl Gfx for Renderer {
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool) {
         self.targets.gc(owned);
         self.prune();
+    }
+
+    fn pixels(&mut self, texture: &Value) -> Option<Pixels> {
+        let (width, height, rgba) = self.read(texture)?;
+        Some(Pixels { width, height, rgba })
     }
 }
 
