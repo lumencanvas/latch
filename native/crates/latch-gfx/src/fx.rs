@@ -131,7 +131,7 @@ pub fn fx_uniform_values(uniforms: &[UniformDefinition], read: impl Fn(&str) -> 
 }
 
 /// `img?.videoWidth || img?.width || 512`.
-fn or_512(x: f64) -> f64 {
+pub(crate) fn or_512(x: f64) -> f64 {
     if x == 0.0 || x.is_nan() { 512.0 } else { x }
 }
 

@@ -169,9 +169,21 @@ Steps 1–4 are built (2026-12-12, commits 648225e6 → ccf0e109); step 5 is nex
 4. **Output:** `latch run --png <dir>` writes every texture output of the last frame as
    `<node>.<port>.png`. A sequence (every frame) and Main Output come with the output surface.
 5. **Then the rest of `visual`:**
-   - first, the fake renderer takes the browser's size fallback: `render` with no size uses
-     `u_texture`'s image size. No preset reads `u_texture`, so the effect nodes never hit it, but
-     `shader` and the effects below do; the fake's `width ?? 512` would record the wrong size;
+   - **Effect materials (built 2026-12-12):** `blur`, `blend`, `color-correction`, `displacement`
+     and `transform-2d` draw with `compileEffectShader` materials, shared by every node under a
+     key (`_blur`…) and kept for the session; nodes write uniforms onto them raw.
+     - The fake logs `gfxEffect` once per key and, at each render, the material's uniforms as
+       WebGL takes them by declared type (float `Number(v)`, int `Number(v) | 0`, vector
+       components, sampler texture or `null`). That is all the pixels depend on, and a function
+       value (`modeMap['toString']`) can't break the recording.
+     - The fake and both native hosts take the browser's size fallback: no size given means
+       `u_texture`'s (the material's, before the render's own uniforms; the blank texture is 1×1,
+       a `null` none).
+     - Native: `Gfx::effect`/`set_uniform`, state in `latch_core::gfx::Effects` (shared by the
+       replay and wgpu), sources in `native/defs/effects.json` with a drift test.
+     - Gap: for compiled (`compileShader`) materials the fallback still reads nothing, since no
+       preset declares `u_texture`. The `shader` node's materials will need their state tracked
+       the same way;
    - `shader` (user GLSL, which needs a corpus to see what the rewrite misses);
    - `blend`, `blur`, `color-correction`, `displacement`, `transform-2d`;
    - `feedback` and `frame-delay` (targets kept across frames);

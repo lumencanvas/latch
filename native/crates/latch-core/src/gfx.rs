@@ -75,6 +75,13 @@ pub trait Gfx: Send {
     fn texture_size(&self, v: &Value) -> Option<(f64, f64)>;
     /// `gcRenderTargets(isOwned)`: free the targets of render ids no longer owned.
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool);
+    /// `getEffectShader(key) ?? compileEffectShader(code, key)`: the effect material every node
+    /// shares under `key`, made from `code` on first use and kept for the session ([`Effects`]).
+    fn effect(&mut self, key: &str, code: &str) -> Result<Shader, String>;
+    /// On an effect material: `uniforms[name].value = v` (one value), or
+    /// `uniforms[name].value.set(...v)` (a vector's components). The `TypeError` the browser throws
+    /// when the material has no `name`.
+    fn set_uniform(&mut self, shader: Shader, name: &str, v: &[Value]) -> Result<(), String>;
     /// A texture's pixels, for the host (a picture written out, a window), not the nodes. `None`
     /// for a texture it doesn't hold, or a renderer that can't read back.
     fn pixels(&mut self, _texture: &Value) -> Option<Pixels> {
@@ -164,6 +171,163 @@ impl Targets {
     }
 }
 
+/// The size `render` picks when a side isn't given: `u_texture`'s, if the material has one with
+/// both sides (`image.width || …`, so not 0 or NaN), else 512 a side. `u_texture` is its size as the
+/// material holds it before this render's own uniforms (the blank texture is 1×1).
+pub fn render_size(width: Option<f64>, height: Option<f64>, u_texture: Option<(f64, f64)>) -> (f64, f64) {
+    let truthy = |x: f64| x != 0.0 && !x.is_nan();
+    match (width, height, u_texture) {
+        (Some(w), Some(h), _) => (w, h),
+        (w, h, Some((sw, sh))) if truthy(sw) && truthy(sh) => (w.unwrap_or(sw), h.unwrap_or(sh)),
+        (w, h, _) => (w.unwrap_or(DEFAULT_SIZE), h.unwrap_or(DEFAULT_SIZE)),
+    }
+}
+
+/// One uniform of an effect material: its declared type and the value WebGL takes for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectUniform {
+    pub name: String,
+    pub ty: String,
+    pub value: UniformValue,
+}
+
+/// The effect materials (`compileEffectShader`): one per key for the session, every node's, with
+/// their uniforms as the last node to touch them left them. Each value is kept as WebGL will take
+/// it, by the declared type: a float through `Number`, an int through ToInt32, a vector's
+/// components through `Number`. A sampler keeps what was set (`Some`, which binds as the blank
+/// texture unless it's a texture) or the blank texture it started with (`None`): the two differ in
+/// the size a render falls back to.
+#[derive(Debug, Default)]
+pub struct Effects {
+    keys: HashMap<String, Shader>,
+    materials: HashMap<Shader, Vec<EffectUniform>>,
+}
+
+impl Effects {
+    pub fn get(&self, key: &str) -> Option<Shader> {
+        self.keys.get(key).copied()
+    }
+
+    /// The uniforms `compileEffectShader` makes for `code`: each `uniform <type> <name>;` (the
+    /// regular expression `/uniform\s+(\w+)\s+(\w+)\s*;/g`) of a float, int, vecN or sampler2D,
+    /// zeroed. A name declared again keeps its place and takes the new type.
+    pub fn parse(code: &str) -> Vec<EffectUniform> {
+        let word = |s: &str| s.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(s.len());
+        let space = |s: &str| s.len() - s.trim_start_matches(latch_value::number::is_js_space).len();
+        let mut out: Vec<EffectUniform> = Vec::new();
+        let mut at = 0;
+        while let Some(i) = code[at..].find("uniform") {
+            let start = at + i + "uniform".len();
+            at += i + 1;
+            let mut rest = &code[start..];
+            let s1 = space(rest);
+            if s1 == 0 {
+                continue;
+            }
+            rest = &rest[s1..];
+            let t = word(rest);
+            let ty = &rest[..t];
+            rest = &rest[t..];
+            let s2 = space(rest);
+            if t == 0 || s2 == 0 {
+                continue;
+            }
+            rest = &rest[s2..];
+            let n = word(rest);
+            let name = &rest[..n];
+            rest = &rest[n..];
+            rest = &rest[space(rest)..];
+            if n == 0 || !rest.starts_with(';') {
+                continue;
+            }
+            at = code.len() - rest.len() + 1;
+            let value = match ty {
+                "sampler2D" => UniformValue::Texture(None),
+                "float" | "int" => UniformValue::Num(0.0),
+                "vec2" => UniformValue::Nums(vec![0.0; 2]),
+                "vec3" => UniformValue::Nums(vec![0.0; 3]),
+                "vec4" => UniformValue::Nums(vec![0.0; 4]),
+                _ => continue,
+            };
+            let u = EffectUniform { name: name.to_owned(), ty: ty.to_owned(), value };
+            match out.iter_mut().find(|x| x.name == name) {
+                Some(x) => *x = u,
+                None => out.push(u),
+            }
+        }
+        out
+    }
+
+    pub fn insert(&mut self, key: &str, shader: Shader, uniforms: Vec<EffectUniform>) {
+        self.keys.insert(key.to_owned(), shader);
+        self.materials.insert(shader, uniforms);
+    }
+
+    /// An effect material's uniforms, in the order the source declares them; `None` for a shader
+    /// that isn't one.
+    pub fn uniforms(&self, shader: Shader) -> Option<&[EffectUniform]> {
+        self.materials.get(&shader).map(Vec::as_slice)
+    }
+
+    /// [`Gfx::set_uniform`].
+    pub fn set(&mut self, shader: Shader, name: &str, v: &[Value]) -> Result<(), String> {
+        use latch_value::number::{to_int32, to_number};
+        let u = self
+            .materials
+            .get_mut(&shader)
+            .and_then(|m| m.iter_mut().find(|u| u.name == name))
+            .ok_or_else(|| "Cannot set properties of undefined (setting 'value')".to_owned())?;
+        u.value = match (u.ty.as_str(), v) {
+            ("sampler2D", [t]) => UniformValue::Texture(Some(t.clone())),
+            ("float", [x]) => UniformValue::Num(to_number(x)),
+            ("int", [x]) => UniformValue::Num(f64::from(to_int32(to_number(x)))),
+            (ty, xs) if ty.starts_with("vec") => {
+                let n = ty[3..].parse::<usize>().unwrap_or(0);
+                UniformValue::Nums((0..n).map(|i| xs.get(i).map_or(f64::NAN, to_number)).collect())
+            }
+            (ty, _) => return Err(format!("a {ty} uniform set with {} values", v.len())),
+        };
+        Ok(())
+    }
+
+    /// What `render` sets on a material that declares them: the time, `iFrame`, the size, the
+    /// pointer, and every `iChannel` back to the blank texture.
+    pub fn set_builtins(&mut self, shader: Shader, time: f64, frame: f64, w: f64, h: f64, mouse: [f64; 4]) {
+        let Some(m) = self.materials.get_mut(&shader) else { return };
+        for u in m.iter_mut() {
+            u.value = match (u.name.as_str(), &u.value) {
+                ("iTime" | "u_time", UniformValue::Num(_)) => UniformValue::Num(time),
+                ("iFrame" | "u_frame", UniformValue::Num(_)) => UniformValue::Num(if u.ty == "int" {
+                    f64::from(latch_value::number::to_int32(frame))
+                } else {
+                    frame
+                }),
+                ("iResolution" | "u_resolution", UniformValue::Nums(c)) if c.len() >= 2 => {
+                    let mut c = c.clone();
+                    c[0] = w;
+                    c[1] = h;
+                    UniformValue::Nums(c)
+                }
+                ("iMouse" | "u_mouse", UniformValue::Nums(c)) if c.len() == 4 => UniformValue::Nums(mouse.to_vec()),
+                ("iChannel0" | "iChannel1" | "iChannel2" | "iChannel3", UniformValue::Texture(_)) => {
+                    UniformValue::Texture(None)
+                }
+                _ => continue,
+            };
+        }
+    }
+
+    /// The size of the material's `u_texture`, as `render` reads it: the blank texture's 1×1, a
+    /// texture's own, or none (no `u_texture`, or something other than a texture in it).
+    pub fn u_texture_size(&self, shader: Shader, size: impl Fn(&Value) -> Option<(f64, f64)>) -> Option<(f64, f64)> {
+        match &self.uniforms(shader)?.iter().find(|u| u.name == "u_texture")?.value {
+            UniformValue::Texture(None) => Some((1.0, 1.0)),
+            UniformValue::Texture(Some(t)) => size(t),
+            _ => None,
+        }
+    }
+}
+
 /// `shaderCacheKeyOwned(key, validNodeIds)`: `key` is a live node's id, or starts with one and `_`
 /// (a node's own passes, `${id}_p0`). Asked of `valid` for each prefix ending before a `_`.
 pub fn render_id_owned(key: &str, valid: &dyn Fn(&str) -> bool) -> bool {
@@ -187,6 +351,48 @@ mod tests {
         t.target("b", 1.0, 1.0);
         assert_eq!(t.gc(&|id| id == "b"), ["a", "a_p0"]);
         assert!(!t.target("b", 1.0, 1.0).1, "b kept its target");
+    }
+
+    #[test]
+    fn a_size_not_given_is_u_textures() {
+        assert_eq!(render_size(Some(3.0), Some(4.0), Some((9.0, 9.0))), (3.0, 4.0));
+        assert_eq!(render_size(None, Some(4.0), Some((9.0, 8.0))), (9.0, 4.0));
+        assert_eq!(render_size(None, None, Some((0.0, 8.0))), (512.0, 512.0), "a side of 0 is no size");
+        assert_eq!(render_size(None, None, None), (512.0, 512.0));
+    }
+
+    #[test]
+    fn effect_uniforms_parse_as_the_regular_expression_reads_them() {
+        let u = Effects::parse(
+            "uniform sampler2D u_t;\nuniform  vec2 u_r ;\nuniform bool u_b;\nuniform float u_a[2];\nmyuniform int u_i;uniform float u_t;\nuniform\u{feff}vec3 u_c;",
+        );
+        let names: Vec<(&str, &str)> = u.iter().map(|u| (u.name.as_str(), u.ty.as_str())).collect();
+        // A bool makes no uniform, an array doesn't match, `myuniform` does (no word boundary), a
+        // second u_t keeps the first's place, and U+FEFF is whitespace to a JavaScript `\s`.
+        assert_eq!(names, [("u_t", "float"), ("u_r", "vec2"), ("u_i", "int"), ("u_c", "vec3")]);
+    }
+
+    #[test]
+    fn a_set_value_is_what_webgl_takes() {
+        let mut e = Effects::default();
+        let s = Shader(7);
+        e.insert("_k", s, Effects::parse("uniform float f; uniform int i; uniform vec2 v; uniform sampler2D t;"));
+        e.set(s, "f", &[Value::Str("0.5".into())]).unwrap();
+        e.set(s, "i", &[Value::Num(-2.7)]).unwrap();
+        e.set(s, "v", &[Value::Num(1.0), Value::Null]).unwrap();
+        e.set(s, "t", &[Value::Num(3.0)]).unwrap();
+        let vals: Vec<&UniformValue> = e.uniforms(s).unwrap().iter().map(|u| &u.value).collect();
+        assert_eq!(
+            vals,
+            [
+                &UniformValue::Num(0.5),
+                &UniformValue::Num(-2.0),
+                &UniformValue::Nums(vec![1.0, 0.0]),
+                &UniformValue::Texture(Some(Value::Num(3.0)))
+            ]
+        );
+        assert!(e.set(s, "nope", &[Value::Num(1.0)]).unwrap_err().starts_with("Cannot set properties of undefined"));
+        assert_eq!(e.get("_k"), Some(s));
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! settling); during the frame it logs what the node did, as the fake logged it, for the replay
 //! to compare with the recorded calls.
 
-use latch_core::gfx::{Gfx, Shader, Targets, Uniform, UniformDef, UniformValue};
+use latch_core::gfx::{Effects, Gfx, Shader, Targets, Uniform, UniformDef, UniformValue, render_size};
 use latch_core::net::{
     BleDevice, BleEvent, BleValue, BleWrite, Connection, DomError, Fetched, Gamepad, Http, Listener, Message,
     MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
@@ -99,6 +99,7 @@ pub struct RecordedNet {
     gfx_expected: VecDeque<J>,
     gfx: Targets,
     shaders: u64,
+    effects: Effects,
 }
 
 /// A GATT operation, for reading its answer and doing what it does to the fake's state (a link
@@ -899,15 +900,21 @@ fn uuid_and_properties(c: &Value) -> (String, Vec<String>) {
     (latch_value::number::to_js_string(&latch_value::object::get(c, "0")), props)
 }
 
-/// A uniform as the fake logs it: `[name, type, value]`, a sampler's value its texture or `null`.
-fn logged(u: &Uniform) -> Value {
-    let value = match &u.value {
+/// A uniform's value as the fake logs it, a sampler's its texture or `null`.
+fn logged_value(v: &UniformValue) -> Value {
+    match v {
         UniformValue::Num(n) => Value::Num(*n),
         UniformValue::Bool(b) => Value::Bool(*b),
         UniformValue::Nums(ns) => Value::array(ns.iter().map(|n| Value::Num(*n)).collect()),
-        UniformValue::Texture(t) => t.clone().unwrap_or(Value::Null),
-    };
-    Value::array(vec![u.name.as_str().into(), u.ty.into(), value])
+        UniformValue::Texture(t) => {
+            t.clone().filter(|t| latch_core::gfx::texture_name(t).is_some()).unwrap_or(Value::Null)
+        }
+    }
+}
+
+/// A uniform as the fake logs it: `[name, type, value]`.
+fn logged(u: &Uniform) -> Value {
+    Value::array(vec![u.name.as_str().into(), u.ty.into(), logged_value(&u.value)])
 }
 
 fn obj(pairs: Vec<(&str, Value)>) -> Value {
@@ -942,16 +949,37 @@ impl Gfx for RecordedNet {
 
     fn render(
         &mut self,
-        _shader: Shader,
+        shader: Shader,
         uniforms: &[Uniform],
         id: &str,
         width: Option<f64>,
         height: Option<f64>,
     ) -> Option<Value> {
-        let (w, h) = (width.unwrap_or(latch_core::gfx::DEFAULT_SIZE), height.unwrap_or(latch_core::gfx::DEFAULT_SIZE));
+        let gfx = &self.gfx;
+        let (w, h) = render_size(width, height, self.effects.u_texture_size(shader, |t| gfx.size(t)));
         let recorded = self.gfx_expected.front().filter(|c| c[0] == "gfxRender").cloned();
         if recorded.is_some() {
             self.gfx_expected.pop_front();
+        }
+        // An effect material: its uniforms as they stand, the built-ins it declares set first.
+        if self.effects.uniforms(shader).is_some() {
+            let material = |e: &Effects| {
+                Value::object(
+                    e.uniforms(shader).unwrap().iter().map(|u| (u.name.clone(), logged_value(&u.value))).collect(),
+                )
+            };
+            if recorded.is_some_and(|c| c[3].is_null()) {
+                let details =
+                    obj(vec![("w", Value::Num(w)), ("h", Value::Num(h)), ("material", material(&self.effects))]);
+                self.calls.push(Value::array(vec!["gfxRender".into(), id.into(), details, Value::Null]));
+                return None;
+            }
+            let (texture, _) = self.gfx.target(id, w, h);
+            self.effects.set_builtins(shader, self.gfx.time, self.gfx.frame, w, h, [0.0; 4]);
+            let details = obj(vec![("w", Value::Num(w)), ("h", Value::Num(h)), ("material", material(&self.effects))]);
+            self.calls.push(Value::array(vec!["gfxRender".into(), id.into(), details, texture.clone()]));
+            self.gfx.frame += 1.0;
+            return Some(texture);
         }
         let uniforms = Value::array(uniforms.iter().map(logged).collect());
         // A lost context: the fake answered null.
@@ -983,5 +1011,30 @@ impl Gfx for RecordedNet {
         for id in self.gfx.gc(owned) {
             self.calls.push(Value::array(vec!["gfxFree".into(), id.into()]));
         }
+    }
+
+    fn effect(&mut self, key: &str, code: &str) -> Result<Shader, String> {
+        if let Some(s) = self.effects.get(key) {
+            return Ok(s);
+        }
+        let hash = latch_gfx::presets::source_hash(code);
+        let recorded = self.gfx_expected.front().filter(|c| c[0] == "gfxEffect").cloned();
+        let error = recorded.and_then(|c| {
+            self.gfx_expected.pop_front();
+            c[3].as_str().map(str::to_owned)
+        });
+        let logged_error = error.clone().map_or(Value::Null, Value::from);
+        self.calls.push(Value::array(vec!["gfxEffect".into(), key.into(), hash.into(), logged_error]));
+        if let Some(e) = error {
+            return Err(e);
+        }
+        self.shaders += 1;
+        let s = Shader(self.shaders);
+        self.effects.insert(key, s, Effects::parse(code));
+        Ok(s)
+    }
+
+    fn set_uniform(&mut self, shader: Shader, name: &str, v: &[Value]) -> Result<(), String> {
+        self.effects.set(shader, name, v)
     }
 }

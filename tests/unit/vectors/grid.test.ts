@@ -220,8 +220,9 @@ describe('vector grid tables', () => {
     // {{time}} and {{frame}} win over inputs of those names.
     const undeclared: Record<string, string[]> = { template: ['time', 'frame'] }
     // Read though undeclared (the engine hands an executor all of a node's data): Visual
-    // Gamepad's touches, which its component writes to `node.data.interactive`.
-    const undeclaredControls: Record<string, string[]> = { 'gamepad-visual': ['interactive'] }
+    // Gamepad's touches, which its component writes to `node.data.interactive`; Transform 2D's
+    // pivot, which it reads but declares no control for (so only saved data can set it).
+    const undeclaredControls: Record<string, string[]> = { 'gamepad-visual': ['interactive'], 'transform-2d': ['pivotX', 'pivotY'] }
     const tables: Array<[string, Step[]]> = Object.entries(VECTORS).map(([id, v]) => [id, [...(v.extra ?? []), ...(v.sequences ?? []).flat(), ...(v.net ?? []).flat()]])
     for (const [id, frames] of tables) {
       const file = byId.get(id)

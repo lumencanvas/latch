@@ -10,6 +10,12 @@
  * A texture is a `THREE.Texture` with its size on `image`, named for the native side: a render's
  * output `texture#<render id>/<n>` (the n-th target made for that id), a story's own (`{ texture:
  * [name, w, h] }`, an upstream node's output) `texture#<name>`.
+ *
+ * Effect shaders (`compileEffectShader`: Blur, Blend…) are materials every node shares under a key,
+ * kept for the session; nodes write their uniforms onto them. A render of one logs the material's
+ * uniforms as WebGL takes them (by the type declared: a float through `Number`, an int through
+ * ToInt32, a vector's components, a sampler's texture or `null` for the blank one), which is all
+ * the picture can depend on, and which a function value can't break.
  */
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
@@ -19,7 +25,12 @@ const HANDLE = Symbol.for('latch.handle')
 const DEFAULT_SIZE = 512
 
 type Uniform = { name: string; type: string; value: unknown }
-type Material = { material: { dispose(): void; needsUpdate?: boolean }; uniforms: Record<string, { value: unknown }> }
+type Material = {
+  material: { dispose(): void; needsUpdate?: boolean }
+  uniforms: Record<string, { value: unknown }>
+  /** An effect material's declared uniforms, `[name, type]` in the order the source declares them. */
+  declared?: [string, string][]
+}
 
 /** FNV-1a (32-bit) over the UTF-8 bytes, as 8 hex digits: a shader's source in the log. */
 export function sourceHash(text: string): string {
@@ -42,6 +53,9 @@ function named(name: string, width: number, height: number): THREE.Texture {
   return t
 }
 
+/** `compileEffectShader`'s uniforms: every `uniform <type> <name>;` the source declares. */
+const EFFECT_UNIFORM = /uniform\s+(\w+)\s+(\w+)\s*;/g
+
 export class FakeGfx {
   private time = 0
   private frame = 0
@@ -53,6 +67,13 @@ export class FakeGfx {
   private keyOf = new Map<string, string>()
   private made = new Map<string, number>()
   private stories = new Map<string, THREE.Texture>()
+  /** Effect materials by key (`_blur`…), and the blank texture an unset sampler holds (1×1). */
+  private effects = new Map<string, Material>()
+  private readonly blank = (() => {
+    const t = Object.create(THREE.Texture.prototype) as THREE.Texture
+    Object.defineProperty(t, 'image', { value: { width: 1, height: 1 } })
+    return t
+  })()
 
   constructor(private readonly log: (call: NetCall) => void) {}
 
@@ -66,6 +87,16 @@ export class FakeGfx {
     this.keyOf.clear()
     this.made.clear()
     this.stories.clear()
+    this.effects.clear()
+  }
+
+  /** A uniform's value as WebGL takes it, by its declared type. */
+  private glValue(type: string, v: unknown): unknown {
+    if (type === 'sampler2D') return v instanceof THREE.Texture && v !== this.blank ? v : null
+    if (type === 'float') return Number(v)
+    if (type === 'int') return Number(v) | 0
+    const vec = v as Record<string, unknown>
+    return ['x', 'y', 'z', 'w'].slice(0, Number(type.slice(3))).map((c) => Number(vec[c]))
   }
 
   /** A script event for the renderer. `texture` events are facts the replay needs (kept `before`). */
@@ -99,14 +130,56 @@ export class FakeGfx {
       if (error !== null) return { error }
       return { material: { dispose: () => {} }, uniforms: {} }
     },
-    render: (_shader: Material, user: Uniform[], id: string, width?: number, height?: number): THREE.Texture | null => {
-      // The real renderer falls back to `u_texture`'s size when a size is missing; no preset has one.
-      const w = width ?? DEFAULT_SIZE
-      const h = height ?? DEFAULT_SIZE
+    /** `compileEffectShader(code, key)`: the shared material, made once per key. */
+    compileEffectShader: (code: string, key: string): Material | { error: string } => {
+      const cached = this.effects.get(key)
+      if (cached) return cached
+      const error = this.compileFail
+      this.compileFail = null
+      this.log(['gfxEffect', key, sourceHash(code), error])
+      if (error !== null) return { error }
+      const uniforms: Record<string, { value: unknown }> = {}
+      const declared: [string, string][] = []
+      for (const [, type, name] of code.matchAll(EFFECT_UNIFORM)) {
+        const value =
+          type === 'sampler2D' ? this.blank
+          : type === 'float' || type === 'int' ? 0
+          : type === 'vec2' ? new THREE.Vector2()
+          : type === 'vec3' ? new THREE.Vector3()
+          : type === 'vec4' ? new THREE.Vector4()
+          : undefined
+        if (value === undefined) continue
+        if (!(name in uniforms)) declared.push([name, type])
+        else declared.splice(declared.findIndex(([n]) => n === name), 1, [name, type])
+        uniforms[name] = { value }
+      }
+      const material = { material: { dispose: () => {} }, uniforms, declared }
+      this.effects.set(key, material)
+      return material
+    },
+    getEffectShader: (key: string): Material | null => this.effects.get(key) ?? null,
+    render: (shader: Material, user: Uniform[], id: string, width?: number, height?: number): THREE.Texture | null => {
+      // A size not given is `u_texture`'s (the material's, as it stands before this render's own
+      // uniforms), when it has one with both sides; else 512.
+      let w = width ?? DEFAULT_SIZE
+      let h = height ?? DEFAULT_SIZE
+      if (width === undefined || height === undefined) {
+        const img = (shader.uniforms.u_texture?.value as THREE.Texture | undefined)?.image as { width?: number; height?: number; videoWidth?: number; videoHeight?: number } | undefined
+        const sw = img?.videoWidth || img?.width
+        const sh = img?.videoHeight || img?.height
+        if (sw && sh) {
+          w = width ?? sw
+          h = height ?? sh
+        }
+      }
       const uniforms = user.map((u) => [u.name, u.type, u.type === 'sampler2D' ? (u.value instanceof THREE.Texture ? u.value : null) : u.value])
+      // An effect material: the built-ins it declares are set as on any material, and its uniforms
+      // are logged as they stand.
+      const effect = shader.declared
+      const material = () => Object.fromEntries(effect!.map(([n, t]) => [n, this.glValue(t, shader.uniforms[n].value)]))
       if (this.lost) {
         // A lost context renders nothing and sets nothing; what the node asked for is still logged.
-        this.log(['gfxRender', id, { w, h, uniforms }, null])
+        this.log(['gfxRender', id, effect ? { w, h, material: material() } : { w, h, uniforms }, null])
         return null
       }
       const key = `${id}_${w}_${h}`
@@ -121,7 +194,19 @@ export class FakeGfx {
         this.keyOf.set(id, key)
       }
       const mouse = shadertoyMouse(getPointer(), this.clicked, w, h)
-      this.log(['gfxRender', id, { w, h, time: this.time, frame: this.frame, mouse, uniforms }, target])
+      if (effect) {
+        const set = (n: string, v: unknown) => {
+          if (shader.uniforms[n]) shader.uniforms[n].value = v
+        }
+        for (const n of ['iTime', 'u_time']) set(n, this.time)
+        for (const n of ['iFrame', 'u_frame']) set(n, this.frame)
+        for (const n of ['iResolution', 'u_resolution']) (shader.uniforms[n]?.value as THREE.Vector2 | undefined)?.set(w, h)
+        for (const n of ['iMouse', 'u_mouse']) (shader.uniforms[n]?.value as THREE.Vector4 | undefined)?.set(...mouse)
+        for (const n of ['iChannel0', 'iChannel1', 'iChannel2', 'iChannel3']) set(n, this.blank)
+        this.log(['gfxRender', id, { w, h, material: material() }, target])
+      } else {
+        this.log(['gfxRender', id, { w, h, time: this.time, frame: this.frame, mouse, uniforms }, target])
+      }
       this.frame++
       return target
     },

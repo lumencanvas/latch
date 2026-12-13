@@ -7,7 +7,8 @@
 
 use latch_core::gfx::{Gfx, Uniform, UniformValue};
 use latch_gfx::gpu::Renderer;
-use latch_gfx::presets;
+use latch_gfx::{effects, presets};
+use latch_value::Value;
 use serde_json::Value as J;
 use std::{fs, path::PathBuf};
 
@@ -88,7 +89,54 @@ fn every_preset_stage_matches_chrome() {
             }
         }
     }
+    // The effect materials, each case as the browser set it.
+    let src2 = r.upload("picture2", w, h, &fs::read(dir.join("input2.rgba")).expect("input2.rgba"));
+    let mut cases: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|f| f.strip_prefix("effect.")?.strip_suffix(".json").map(str::to_owned))
+        .collect();
+    cases.sort();
+    let mut effects_seen = 0;
+    for case in cases {
+        let name = format!("effect.{case}");
+        let expected = fs::read(dir.join(format!("{name}.rgba"))).unwrap();
+        let spec: J = serde_json::from_slice(&fs::read(dir.join(format!("{name}.json"))).unwrap()).unwrap();
+        let key = spec["key"].as_str().unwrap();
+        let shader = match r.effect(key, effects::source_of(key)) {
+            Ok(s) => s,
+            Err(e) => {
+                failed.push(format!("{name}: {e}"));
+                continue;
+            }
+        };
+        for (u, v) in spec["uniforms"].as_object().unwrap() {
+            let vals: Vec<Value> = match v {
+                J::String(p) if p == "input" => vec![src.clone()],
+                J::String(_) => vec![src2.clone()],
+                J::Array(a) => a.iter().map(|x| Value::Num(x.as_f64().unwrap())).collect(),
+                x => vec![Value::Num(x.as_f64().unwrap())],
+            };
+            r.set_uniform(shader, u, &vals).unwrap();
+        }
+        let out = r.render(shader, &[], &name, Some(f64::from(w)), Some(f64::from(h)));
+        let Some((_, _, got)) = out.and_then(|t| r.read(&t)) else {
+            failed.push(format!("{name}: rendered nothing"));
+            continue;
+        };
+        effects_seen += 1;
+        let (mut max, mut over) = (0u8, 0usize);
+        for (a, b) in expected.iter().zip(&got) {
+            max = max.max(a.abs_diff(*b));
+            over += usize::from(a.abs_diff(*b) > 1);
+        }
+        rows.push(format!("{name:32} max {max:3}  over 1/255 {over}"));
+        if expected.len() != got.len() || max > 1 {
+            failed.push(format!("{name}: max {max}, {over} channels over 1/255"));
+        }
+    }
     eprintln!("{}", rows.join("\n"));
     assert!(n >= 48, "{n} stages");
+    assert!(effects_seen >= 25, "{effects_seen} effect cases");
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }

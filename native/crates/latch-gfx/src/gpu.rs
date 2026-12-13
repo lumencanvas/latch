@@ -12,7 +12,7 @@
 
 use crate::glsl::{to_vulkan, wrap};
 use latch_core::gfx::{
-    DEFAULT_SIZE, Gfx, Pixels, Shader, Targets, Uniform, UniformDef, UniformValue, texture, texture_name,
+    Effects, Gfx, Pixels, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture, texture_name,
 };
 use latch_value::Value;
 use latch_value::number::to_int32;
@@ -72,6 +72,10 @@ pub struct Renderer {
     targets: Targets,
     shaders: Vec<Compiled>,
     textures: HashMap<String, Tex>,
+    /// The effect materials' state, shared with the replay's bookkeeping.
+    effects: Effects,
+    /// Effect materials made with no GPU, so nodes can still set their uniforms.
+    headless: u64,
 }
 
 /// A failed shader, as ANGLE words one: `ERROR: <message>`.
@@ -226,8 +230,9 @@ impl Renderer {
         self.textures.retain(|name, _| targets.holds(name));
     }
 
-    fn compile_on(gpu: &Gpu, code: &str, defs: &[UniformDef]) -> Result<Compiled, String> {
-        let v = to_vulkan(&wrap(code, true, defs));
+    /// A fragment shader as WebGL would get it (GLSL ES 1.0, wrapped), rewritten and built.
+    fn compile_on(gpu: &Gpu, glsl1: &str, defs: &[UniformDef]) -> Result<Compiled, String> {
+        let v = to_vulkan(glsl1);
         let module = naga::front::glsl::Frontend::default()
             .parse(&naga::front::glsl::Options::from(naga::ShaderStage::Fragment), &v.code)
             .map_err(|e| error(e.emit_to_string(&v.code)))?;
@@ -390,7 +395,7 @@ impl Gfx for Renderer {
 
     fn compile(&mut self, code: &str, defs: &[UniformDef]) -> Result<Shader, String> {
         let Some(gpu) = self.gpu() else { return Ok(Shader(u64::MAX)) };
-        let compiled = Self::compile_on(gpu, code, defs)?;
+        let compiled = Self::compile_on(gpu, &wrap(code, true, defs), defs)?;
         self.shaders.push(compiled);
         Ok(Shader(self.shaders.len() as u64 - 1))
     }
@@ -404,7 +409,8 @@ impl Gfx for Renderer {
         height: Option<f64>,
     ) -> Option<Value> {
         self.gpu()?;
-        let (w, h) = (width.unwrap_or(DEFAULT_SIZE), height.unwrap_or(DEFAULT_SIZE));
+        let targets = &self.targets;
+        let (w, h) = render_size(width, height, self.effects.u_texture_size(shader, |t| targets.size(t)));
         let (tex, created) = self.targets.target(id, w, h);
         let name = texture_name(&tex).expect("a texture").to_owned();
         if created {
@@ -429,24 +435,31 @@ impl Gfx for Renderer {
         let (time, frame) = (self.targets.time, self.targets.frame);
         self.targets.frame += 1.0;
         let Some(c) = self.shaders.get_mut(shader.0 as usize) else { return Some(tex) };
-        // The renderer's own uniforms, then the channels reset to blank, then the node's.
-        for (k, v) in [
-            ("iTime", UniformValue::Num(time)),
-            ("iResolution", UniformValue::Nums(vec![w, h])),
-            ("iMouse", UniformValue::Nums(vec![0.0; 4])),
-            ("iFrame", UniformValue::Num(frame)),
-            ("u_time", UniformValue::Num(time)),
-            ("u_resolution", UniformValue::Nums(vec![w, h])),
-            ("u_mouse", UniformValue::Nums(vec![0.0; 4])),
-            ("u_frame", UniformValue::Num(frame)),
-        ] {
-            c.values.insert(k.to_owned(), v);
-        }
-        for ch in ["iChannel0", "iChannel1", "iChannel2", "iChannel3"] {
-            c.values.insert(ch.to_owned(), UniformValue::Texture(None));
-        }
-        for u in uniforms {
-            c.values.insert(u.name.clone(), u.value.clone());
+        if self.effects.uniforms(shader).is_some() {
+            // An effect material: the built-ins it declares, over what nodes left on it.
+            self.effects.set_builtins(shader, time, frame, w, h, [0.0; 4]);
+            let state = self.effects.uniforms(shader).unwrap_or_default();
+            c.values = state.iter().map(|u| (u.name.clone(), u.value.clone())).collect();
+        } else {
+            // The renderer's own uniforms, then the channels reset to blank, then the node's.
+            for (k, v) in [
+                ("iTime", UniformValue::Num(time)),
+                ("iResolution", UniformValue::Nums(vec![w, h])),
+                ("iMouse", UniformValue::Nums(vec![0.0; 4])),
+                ("iFrame", UniformValue::Num(frame)),
+                ("u_time", UniformValue::Num(time)),
+                ("u_resolution", UniformValue::Nums(vec![w, h])),
+                ("u_mouse", UniformValue::Nums(vec![0.0; 4])),
+                ("u_frame", UniformValue::Num(frame)),
+            ] {
+                c.values.insert(k.to_owned(), v);
+            }
+            for ch in ["iChannel0", "iChannel1", "iChannel2", "iChannel3"] {
+                c.values.insert(ch.to_owned(), UniformValue::Texture(None));
+            }
+            for u in uniforms {
+                c.values.insert(u.name.clone(), u.value.clone());
+            }
         }
         let Some(target) = self.textures.get(&name) else { return Some(tex) };
 
@@ -516,6 +529,30 @@ impl Gfx for Renderer {
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool) {
         self.targets.gc(owned);
         self.prune();
+    }
+
+    fn effect(&mut self, key: &str, code: &str) -> Result<Shader, String> {
+        if let Some(s) = self.effects.get(key) {
+            return Ok(s);
+        }
+        // `EFFECT_FRAGMENT_PREFIX` + the source: GLSL ES 1.0 with its own main.
+        let s = match self.gpu() {
+            Some(gpu) => {
+                let compiled = Self::compile_on(gpu, &format!("\nvarying vec2 vUv;\n{code}"), &[])?;
+                self.shaders.push(compiled);
+                Shader(self.shaders.len() as u64 - 1)
+            }
+            None => {
+                self.headless += 1;
+                Shader(u64::MAX - self.headless)
+            }
+        };
+        self.effects.insert(key, s, Effects::parse(code));
+        Ok(s)
+    }
+
+    fn set_uniform(&mut self, shader: Shader, name: &str, v: &[Value]) -> Result<(), String> {
+        self.effects.set(shader, name, v)
     }
 
     fn pixels(&mut self, texture: &Value) -> Option<Pixels> {

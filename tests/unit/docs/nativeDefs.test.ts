@@ -10,6 +10,13 @@ import { encodeValue } from '../../helpers/vectorRecorder'
 import { SHADER_PRESETS, getPresetById, injectUniformDeclarations } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 import { glslUniformDefs } from '@/services/visual/fxUniforms'
+import {
+  BLEND_FRAGMENT_THREE,
+  BLUR_FRAGMENT_THREE,
+  COLOR_CORRECT_FRAGMENT_THREE,
+  DISPLACEMENT_FRAGMENT_THREE,
+  TRANSFORM_FRAGMENT_THREE,
+} from '@/registry/visual/shared'
 
 /**
  * Node definitions as data for the native core (docs/agents/plans/RUST_REWORK_PLAN_2026-12.md
@@ -111,5 +118,18 @@ describe('native node definitions (npm run docs:native)', () => {
       }))
     const text = `[\n${presets.map((p) => JSON.stringify(p)).join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/presets.json'))
+  })
+
+  it('native/defs/effects.json', async () => {
+    // The effect materials, under the keys their nodes compile them with (`compileEffectShader`).
+    const effects: [string, string][] = [
+      ['_blend', BLEND_FRAGMENT_THREE],
+      ['_blur', BLUR_FRAGMENT_THREE],
+      ['_color_correct', COLOR_CORRECT_FRAGMENT_THREE],
+      ['_displacement', DISPLACEMENT_FRAGMENT_THREE],
+      ['_transform2d', TRANSFORM_FRAGMENT_THREE],
+    ]
+    const text = `[\n${effects.map(([key, code]) => JSON.stringify({ key, code })).join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/effects.json'))
   })
 })

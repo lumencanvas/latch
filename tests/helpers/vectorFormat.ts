@@ -234,10 +234,13 @@ export type NetCall =
   | ['getGamepads', unknown]
   /** A shader compiled: its source's hash (`sourceHash`) and the error it failed with, or `null`. */
   | ['gfxCompile', string, string | null]
+  /** An effect material made (`compileEffectShader`, once per key): the key, the source's hash, the error or `null`. */
+  | ['gfxEffect', string, string, string | null]
   /**
    * A render under a render id: the output size, the renderer's time, `iFrame` and `iMouse` as it
    * set them (all but the size absent while the context is lost), the node's uniforms
    * (`[name, type, value]`, a sampler's value a texture or `null`), and the texture it answered.
+   * For an effect material, the size and `material` instead: its uniforms as WebGL takes them.
    */
   | ['gfxRender', string, unknown, unknown]
   /** A render id's targets freed (`disposeVisualNode`, the visual GC). */

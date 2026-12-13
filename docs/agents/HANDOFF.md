@@ -46,8 +46,20 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   - The fake renderer drops the browser's `u_texture` size fallback. No preset reads
     `u_texture`, but `shader` and the effect nodes do, so the fake must take it first.
   - `iMouse` is 0 natively.
-- **Next:** the rest of `visual` (§5): `shader` with a corpus of user GLSL, then blend, blur,
-  color-correction, displacement, transform-2d, then feedback and frame-delay.
+- **Effect materials (later the same night):** blur, blend, color-correction, displacement and
+  transform-2d are native (205 nodes). They draw with shared `compileEffectShader` materials.
+  - The fake logs each material's uniforms as WebGL takes them; the replay and wgpu share
+    `latch_core::gfx::Effects`; `native/defs/effects.json` is generated, with a drift test.
+  - Every host now takes `u_texture`'s size fallback.
+  - The full suite was recorded and replays exactly.
+  - Sabotages caught: inherited lookup keys, wired null, the size fallback, the passes cap.
+    ToInt32 can't be seen through these nodes, so a unit test covers it.
+  - Pixel check: 26 effect cases (every blend mode and displacement channel) match Chrome, 25
+    exact and one within 1/255.
+  - Transform 2D reads `pivotX`/`pivotY` but declares no controls for them, so only saved data
+    can set them. The grid allows them by name.
+- **Next:** `shader` (user GLSL; its materials need their state tracked for the size fallback,
+  and `has_own_main` needs JavaScript's whitespace), then feedback and frame-delay.
 - **His calls, unchanged:** lavapipe in CI for the pixel check, the sin-free hash, decision 3.
 
 ## 2026-12-12: Gamepad and Visual Gamepad native (branch `rust-rework`)
