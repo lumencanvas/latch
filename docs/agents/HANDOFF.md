@@ -6,6 +6,35 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-12 (night): Neosensory Buzz and Muse EEG native (branch `rust-rework`)
+
+Every Bluetooth node now runs natively: 168 nodes. Commits 44d79fab (Buzz), d6919d04
+(Float32Array values), 342c34cd (Muse). All replay bit-exact: Buzz 4771 frames, Muse 255.
+
+- **neosensory-buzz** (`latch-net/src/ble/buzz.rs`): the CLI over the Nordic UART. Four init
+  commands 30 ms apart, motor frames sent on change and paced to 32 ms, pulses, the LED, and
+  battery/button JSON split across notifications. Unbinding stops the motors before the link
+  goes. A band without the UART falls back to any write characteristic.
+- **muse-eeg** (`ble/muse.rs`, `ble/dsp.rs`): MuseAdapter, museSignal and EegAligner. The FFT
+  and biquads round to f32 wherever the TS stores into a `Float32Array`, so Welch band powers
+  match to the bit. Its biquad Q is the literal 0.7071, not 1/√2 (clippy allowed).
+- **`Value::F32`**: a real `Float32Array` (recorder tag `$f32`; only numbers a float holds
+  decode). CLASP sends one as an index-key map, as @clasp-to/core does; QuickJS gets one both
+  ways. Only muse-eeg produces one today. A full record and replay of every node passed.
+- **Runner changes, Bluetooth stories only:**
+  - After advancing fake timers, settle promise reactions (the Buzz's init resumes from a
+    timer). CONDUYT keeps its old timing.
+  - `performance.now()` reads the frame's time all frame, events included (the Muse's blink
+    refractory stamps notifications with it).
+- **Adapter:** `Adapter::start_connect / connect_done / connect_failed` for adapters with their
+  own doConnect. `write()` takes the response flag.
+- **Sabotage that survives:** Q = 1/√2 (a ~1e-5 change to the filters no story hinges on).
+  The warm-up survived at first and is now pinned by a clench at sample 212 after a reconnect.
+- **Trap:** in a batch of sed-then-restore sabotages, cargo sometimes missed a rebuild and
+  reported survivors. Re-run any survivor alone, with `touch` after the restore.
+
+Next: live btleplug behind a `ble` feature (`latch run --ble`), then gamepad.
+
 ## 2026-12-12 (later): BLE Scanner, Device and Characteristic native (branch `rust-rework`)
 
 - **`ble-scanner`** (`dde41867`): the chooser on the trigger's rising edge (filters as the TS
