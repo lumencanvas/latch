@@ -268,13 +268,15 @@ impl Adapter {
     }
 
     /// `setDevice(device)` on a fresh adapter: listen for the link dropping.
+    ///
+    /// Every node here makes a new adapter for another device, so this only ever sets the first
+    /// one or repeats it (a reconnect). A swap would also have to let the old link go and drop a
+    /// live connection, as `setDevice` does.
     pub fn set_device(&mut self, net: &mut dyn Net, id: &str) {
         if self.device.as_deref() == Some(id) {
             return;
         }
-        if let Some(l) = self.listener.take() {
-            net.ble_unlisten(l);
-        }
+        debug_assert!(self.device.is_none(), "an adapter is made per device");
         self.device = Some(id.to_owned());
         self.listener = Some(net.ble_listen(id));
     }

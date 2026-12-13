@@ -132,7 +132,8 @@ export default defineVectors({
       { t: 5.5 },
     ]),
     // Not paired (asked again 2 s on); a band without the Muse service; control writes failing
-    // (h, the preset and s are let go; d fails the connect).
+    // (h, the preset and s are let go; d fails the connect); a falsy id, a
+    // subscription refused (the connect fails), a numeric id (never paired).
     story([
       { net: [headband('muse'), headband('other', false)], controls: { deviceId: 'ghost' }, t: 1 },
       { t: 1.1 },
@@ -143,6 +144,11 @@ export default defineVectors({
       { t: 3.4 },
       { t: 5.4, net: [{ bleFail: 'write', error: null }] },
       { t: 5.5 },
+      { t: 5.6, controls: { deviceId: 0 } },
+      { t: 5.7, controls: { deviceId: 'muse' }, net: [{ bleFail: 'notify', error: ['NetworkError', 'GATT operation failed for unknown reason.'] }] },
+      { t: 5.8 },
+      { t: 5.9, controls: { deviceId: 7 }, net: [{ bleFail: 'notify', error: null }, { bleDevice: { id: '7', name: 'Seven', granted: true, services: [] } }] },
+      { t: 6 },
     ]),
   ],
 })

@@ -144,7 +144,8 @@ export default defineVectors({
     // A bound device id, granted on an earlier visit: found, connected, subscribed; a notification
     // decoded as UTF-8 (the profile's raw bytes all the same), then as uint32 from two bytes (the
     // handler throws: dropped); a characteristic the device lacks (subscribe and read both fail); a body location the profile doesn't name;
-    // another id, not granted; a wired device whose connect fails, tried again 2 s on.
+    // another id, not granted; a wired device whose connect fails, tried again 2 s on; a
+    // falsy and a numeric bound id.
     story([
       { controls: { deviceId: 'dev-u', characteristicUUID: TX }, net: [uart, sensor], t: 1 },
       { t: 1.1 },
@@ -160,6 +161,10 @@ export default defineVectors({
       { t: 2, inputs: { device: S } },
       { t: 3.9, inputs: { device: S }, net: [{ bleFail: 'connect', error: null }] },
       { t: 4, inputs: { device: S } },
+      // Unwired: a falsy bound id is no binding; a number never matches a device.
+      { t: 4.1, controls: { deviceId: 0 } },
+      { t: 4.2, controls: { deviceId: 7 }, net: [{ bleDevice: { id: '7', name: 'Seven', granted: true, services: [] } }] },
+      { t: 4.3 },
     ]),
   ],
 })

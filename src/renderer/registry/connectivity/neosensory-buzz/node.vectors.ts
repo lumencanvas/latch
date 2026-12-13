@@ -8,10 +8,12 @@ const sig = (n: string) => `0000${n}-0000-1000-8000-00805f9b34fb`
 const band = (id: string, services: Array<{ uuid: string; characteristics: Array<{ uuid: string; properties: string[] }> }>): NetEvent => ({
   bleDevice: { id, name: 'Buzz', granted: true, services },
 })
-const buzz = band('buzz', [
+const nusBand = (id: string) => band(id, [
   { uuid: sig('180f'), characteristics: [{ uuid: sig('2a19'), properties: ['read', 'notify'] }] },
   { uuid: nus('1'), characteristics: [{ uuid: nus('2'), properties: ['write', 'writeWithoutResponse'] }, { uuid: nus('3'), properties: ['notify'] }] },
 ])
+const buzz = nusBand('buzz')
+const seven: NetEvent = { bleDevice: { id: '7', name: 'Seven', granted: true, services: [] } }
 // No Nordic UART: a write-only characteristic elsewhere is used instead; nothing to notify.
 const other = band('other', [{ uuid: sig('1815'), characteristics: [{ uuid: sig('2a56'), properties: ['write'] }] }])
 const mute = band('mute', [{ uuid: sig('180f'), characteristics: [{ uuid: sig('2a19'), properties: ['read'] }] }])
@@ -31,7 +33,8 @@ export default defineVectors({
   net: [
     // Paired on an earlier visit: connected, subscribed, the four init commands one frame apart
     // (30 ms sleeps), then the battery asked for (a frame 10 ms in does nothing). Motors on change only (a frame repeated isn't
-    // sent), from separate inputs and from a list (scaled by Intensity), paced to 32 ms (a change 20 ms after a send waits); a pulse
+    // sent), from separate inputs and from a list (scaled by Intensity; -0, '', true and [0.25] read as
+    // Number() reads them, -0 as 0), paced to 32 ms (a change 20 ms after a send waits); a pulse
     // (held, then over after 180 ms); the LED (once per colour; a bad colour sends nothing);
     // battery and button JSON split across notifications; the link drops and is tried again 2 s
     // after the last try; the device unbound: motors stopped, the link let go.
@@ -45,6 +48,7 @@ export default defineVectors({
       { t: 1.5, inputs: { motor1: 0.5, motor3: '0.25' } },
       { t: 1.6, inputs: { motor1: 0.5, motor3: '0.25' }, net: [say('buzz', '{"batt')] },
       { t: 1.7, inputs: { motors: [1, '0.5', null, 2], intensity: 0.5 }, net: [say('buzz', 'ery_soc": 87.4}{"x":"}"}')] },
+      { t: 1.75, inputs: { motors: [-0, '', true, [0.25]] } },
       { t: 1.8, inputs: { pulse: true, intensity: 0.5 } },
       { t: 1.9, inputs: { pulse: true, intensity: 0.5 } },
       { t: 2, inputs: { pulse: false, intensity: 0.5 } },
@@ -65,7 +69,7 @@ export default defineVectors({
     ]),
     // Not paired (asked again 2 s on); closed-loop and a narrower byte range on a band without
     // the Nordic UART (another write characteristic, nothing to notify); one with nothing to
-    // write to; a write the band refuses during init.
+    // write to; a write the band refuses during init; falsy and numeric ids.
     story([
       { net: [buzz, other, mute], controls: { deviceId: 'ghost' }, t: 1 },
       { t: 1.1 },
@@ -80,6 +84,29 @@ export default defineVectors({
       { t: 3.8 },
       { t: 6, controls: { deviceId: 'buzz' }, net: [{ bleFail: 'write', error: ['NetworkError', 'GATT operation failed for unknown reason.'] }] },
       { t: 6.1 },
+      // A falsy id is no device; a number is never paired, even with a device whose id reads the same.
+      { t: 6.2, controls: { deviceId: 0 } },
+      { t: 6.3, controls: { deviceId: 7 }, net: [seven] },
+      { t: 6.4 },
+    ]),
+    // Mid-init, closed-loop: swapped to another band after two commands (the first stops where it
+    // is), unbound in the last sleep (whatever it would still send goes to a dead adapter), bound
+    // again and the link dropped during init (not noticed until the next command fails).
+    story([
+      { net: [buzz, nusBand('buzz2')], controls: { closedLoop: true }, t: 1 },
+      { t: 1.1 },
+      { t: 1.2, controls: { deviceId: 'buzz2' } },
+      { t: 1.3 },
+      { t: 1.4 },
+      { t: 1.5, controls: { deviceId: '' } },
+      { t: 1.6 },
+      { t: 1.7 },
+      { t: 1.8, controls: { deviceId: 'buzz' } },
+      { t: 1.9, net: [{ bleDrop: 'buzz' }] },
+      { t: 2 },
+      { t: 2.1 },
+      { t: 3.8 },
+      { t: 3.9 },
     ]),
   ],
 })

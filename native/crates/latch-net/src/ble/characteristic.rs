@@ -9,7 +9,7 @@
 //! built ([`After`]).
 
 use super::adapter::{Adapter, Config, ServiceInfo};
-use super::{Bluetooth, device_of, profiles};
+use super::{Bluetooth, bound_id, device_of, profiles};
 use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
@@ -35,7 +35,7 @@ pub struct Characteristic {
     error: Value,
     services: Vec<ServiceInfo>,
     bound_device: Option<String>,
-    bound_attempt: Option<String>,
+    bound_attempt: Option<Value>,
     last_bind: f64,
     last_connect: f64,
     connecting: bool,
@@ -141,7 +141,7 @@ impl Characteristic {
 impl Node for Characteristic {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let input = ctx.inputs.get("device").cloned().unwrap_or(Value::Undefined);
-        let bound_id = text(ctx, "deviceId", "");
+        let bound_id = bound_id(ctx);
         let read_trigger = ctx.inputs.get("read").cloned().unwrap_or(Value::Undefined);
         let write_data = ctx.inputs.get("write").cloned().unwrap_or(Value::Undefined);
         let write_trigger = ctx.inputs.get("writeTrigger").cloned().unwrap_or(Value::Undefined);
@@ -179,8 +179,8 @@ impl Node for Characteristic {
         };
 
         let mut device = if input.truthy() { device_of(&input).map(str::to_owned) } else { None };
-        if !input.truthy() && !bound_id.is_empty() {
-            if self.bound_attempt.as_deref() != Some(bound_id.as_str()) {
+        if !input.truthy() && bound_id.truthy() {
+            if self.bound_attempt.as_ref() != Some(&bound_id) {
                 self.bound_attempt = Some(bound_id.clone());
                 self.last_bind = 0.0;
                 self.bound_device = None;
@@ -188,19 +188,19 @@ impl Node for Characteristic {
             let now = date_now();
             if now - self.last_bind >= 2000.0 {
                 self.last_bind = now;
-                let found = bt.device_by_id(net, &bound_id).map(|d| d.id);
+                let found = bt.device_by_value(net, &bound_id).map(|d| d.id);
                 if found != self.bound_device {
                     self.bound_device = found;
                 }
             }
             device = self.bound_device.clone();
-        } else if bound_id.is_empty() && self.bound_attempt.is_some() {
+        } else if !bound_id.truthy() && self.bound_attempt.is_some() {
             self.bound_attempt = None;
             self.bound_device = None;
         }
 
         if !input.truthy() && device.is_none() {
-            let waiting = !bound_id.is_empty();
+            let waiting = bound_id.truthy();
             self.error = Value::from(if waiting {
                 "Waiting for the paired device… (is it on & in range?)"
             } else {

@@ -9,14 +9,14 @@
 //! its result reaches the node after that frame's outputs; each sleep ends at the next frame,
 //! whose step (and, after the last, `connected`) is done before the frame's events and the node.
 
-use super::Bluetooth;
 use super::adapter::{Adapter, Config, ServiceInfo};
 use super::profiles::normalize_uuid;
+use super::{Bluetooth, bound_id};
 use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::jsstr::{text_decode, trim_end, trim_start};
-use latch_value::number::{js_round, to_js_string, to_number};
+use latch_value::number::{js_round, to_number};
 use latch_value::{Value, json, object};
 
 const NUS_WRITE: &str = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
@@ -152,7 +152,7 @@ fn hex_to_rgb(hex: &str) -> Option<[u8; 3]> {
 /// `NeosensoryBuzzAdapter`.
 struct Band {
     a: Adapter,
-    device_id: String,
+    device_id: Value,
     closed_loop: bool,
     write_char: Option<String>,
     last_frame_key: String,
@@ -177,7 +177,7 @@ impl Band {
 
     /// `doConnect` up to its first sleep.
     fn connect(&mut self, bt: &mut Bluetooth, net: &mut dyn Net, now: f64) -> Result<(), String> {
-        let id = bt.device_by_id(net, &self.device_id).map(|d| d.id).ok_or_else(|| NOT_PAIRED.to_owned())?;
+        let id = bt.device_by_value(net, &self.device_id).map(|d| d.id).ok_or_else(|| NOT_PAIRED.to_owned())?;
         self.a.set_device(net, &id);
         self.a.do_connect(net)?;
         let services = self.a.discover_services(net)?;
@@ -366,10 +366,7 @@ impl Buzz {
 
 impl Node for Buzz {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
-        let device_id = match ctx.control("deviceId") {
-            v if v.is_nullish() => String::new(),
-            v => to_js_string(v),
-        };
+        let device_id = bound_id(ctx);
         let min = clamp01(&or(ctx.control("minIntensity"), Value::Num(0.12)));
         let max = clamp01(&or(ctx.control("maxIntensity"), Value::Num(1.0)));
         let closed_loop = or(ctx.control("closedLoop"), Value::Bool(false)).truthy();
@@ -417,7 +414,7 @@ impl Node for Buzz {
             return Ok(self.emit(false, false));
         };
 
-        if device_id.is_empty() {
+        if !device_id.truthy() {
             if self.band.is_some() {
                 self.dispose_band(net);
                 *self = Buzz::fresh("no device", Value::from(NO_DEVICE));
@@ -471,8 +468,9 @@ impl Node for Buzz {
         let product = |x: &Value| Value::Num(to_number(&clamp01(x)) * to_number(&master));
         let mut frame: [Value; 4] = match &motors_in {
             Value::Array(items) => std::array::from_fn(|i| {
+                // `Number(arr[i]) || 0`: NaN and -0 are both 0.
                 let n = to_number(items.get(i).unwrap_or(&Value::Undefined));
-                product(&Value::Num(if n.is_nan() { 0.0 } else { n }))
+                product(&Value::Num(if n.is_nan() || n == 0.0 { 0.0 } else { n }))
             }),
             _ => std::array::from_fn(|i| product(&or(&motor_in[i], Value::Num(0.0)))),
         };

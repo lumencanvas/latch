@@ -11,9 +11,9 @@
 //! (the frame's time); the connect runs off the frame, its result reaching the node after the
 //! frame's outputs.
 
-use super::Bluetooth;
 use super::adapter::{Adapter, Config};
 use super::dsp::{Biquad, band_power, bandpass, welch_psd};
+use super::{Bluetooth, bound_id};
 use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
@@ -240,7 +240,7 @@ impl Aligner {
 
 struct Headband {
     a: Adapter,
-    device_id: String,
+    device_id: Value,
     preset: Value,
     rings: [Vec<f64>; 4],
     latest: [f64; 4],
@@ -263,7 +263,7 @@ fn blinks(threshold: &Value) -> [Blink; 4] {
 }
 
 impl Headband {
-    fn new(a: Adapter, device_id: String, preset: Value, blink_threshold: Value, clench_factor: f64) -> Self {
+    fn new(a: Adapter, device_id: Value, preset: Value, blink_threshold: Value, clench_factor: f64) -> Self {
         Headband {
             a,
             device_id,
@@ -287,7 +287,7 @@ impl Headband {
 
     /// `doConnect`: the device, the link and the Muse service, then `startMuse`.
     fn connect(&mut self, bt: &mut Bluetooth, net: &mut dyn Net) -> Result<(), String> {
-        let id = bt.device_by_id(net, &self.device_id).map(|d| d.id).ok_or_else(|| NOT_PAIRED.to_owned())?;
+        let id = bt.device_by_value(net, &self.device_id).map(|d| d.id).ok_or_else(|| NOT_PAIRED.to_owned())?;
         self.a.set_device(net, &id);
         self.a.do_connect(net)?;
         // startMuse: fresh detectors, rings and flags per connect.
@@ -490,10 +490,7 @@ impl Muse {
 
 impl Node for Muse {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
-        let device_id = match ctx.control("deviceId") {
-            v if v.is_nullish() => String::new(),
-            v => to_js_string(v),
-        };
+        let device_id = bound_id(ctx);
         let preset = or(ctx.control("preset"), Value::from("p50"));
         let blink_threshold = or(ctx.control("blinkThreshold"), Value::Num(110.0));
         let clench_threshold = to_number(&or(ctx.control("clenchThreshold"), Value::Num(3.0)));
@@ -516,7 +513,7 @@ impl Node for Muse {
             return Ok(emit(&IDLE, relative_mode, "unsupported", Value::from(UNSUPPORTED), false, false, Value::Null));
         };
 
-        if device_id.is_empty() {
+        if !device_id.truthy() {
             if self.band.is_some() {
                 self.dispose_band(net);
                 *self = Muse::default();

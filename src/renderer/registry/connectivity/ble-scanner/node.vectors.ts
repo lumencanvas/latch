@@ -49,6 +49,10 @@ export default defineVectors({
       { controls: { ...any, deviceId: 'dev-old' }, t: 8 },
       { controls: any, t: 8.1 },
       { controls: any, t: 8.2, inputs: { trigger: true }, net: [{ blePick: 'dev-uart' }] },
+      // A falsy id binds nothing; a number never matches, even a device whose id reads the same.
+      { controls: { ...any, deviceId: 0 }, t: 8.3 },
+      { controls: { ...any, deviceId: 7 }, t: 8.4, net: [{ bleDevice: { id: '7', name: 'Seven', granted: true, services: [] } }] },
+      { controls: { ...any, deviceId: 7 }, t: 8.5 },
     ]),
   ],
 })

@@ -73,6 +73,15 @@ pub fn compare(expected: &Value, got: &Value, ulps: u64) -> Cmp {
             }
             merge(xs.values().zip(ys.values()).map(|(x, y)| compare(x, y, ulps)))
         }
+        // Float32Arrays bit for bit, as numbers are: any NaN equals any NaN, -0 is not 0.
+        (Value::F32(xs), Value::F32(ys)) => {
+            let same = |x: &f32, y: &f32| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan());
+            if xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| same(x, y)) {
+                Cmp::Exact
+            } else {
+                Cmp::Diff
+            }
+        }
         // A recorded handle names its kind; a native one adds which (`handle:kind#id`). One the
         // fake names too (a BLE device, by its id) must be that one.
         (Value::Opaque(x), Value::Opaque(y)) if x.starts_with("handle:") => {

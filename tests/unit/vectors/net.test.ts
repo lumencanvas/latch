@@ -128,21 +128,26 @@ describe.skipIf(!recorder)('network stories', () => {
       try {
         for (const [f, step] of stories[i].entries()) {
           const t = step.t ?? 1 + f * 0.1
-          // To the nanosecond: the fake clock floors whole milliseconds, so a step of 1.22 → 1.23 s
-          // (9.999999999999773 ms) would leave it a millisecond behind from then on.
-          if (timersAt !== undefined) vi.advanceTimersByTime(Math.round((t * 1000 - timersAt) * 1e6) / 1e6)
-          // A browser runs a timer's promise reactions before the next event: what a Bluetooth
-          // node's timer resumed (the Buzz's init, a reconnect) is done before the frame's events.
-          if (timersAt !== undefined && bluetooth) await settle()
-          timersAt = t * 1000
-          const clock = vi.spyOn(Date, 'now').mockReturnValue(epoch + t * 1000)
           // A Bluetooth node's handlers stamp what they hear with `performance.now()` (the Muse's
-          // blink refractory): the frame's time all frame, events included, as the native host reads it.
+          // blink refractory), which the native host reads as the frame's time: no story's own.
+          if (bluetooth && step.perfNow !== undefined && step.perfNow !== t * 1000) {
+            throw new Error(`frame ${f}: a Bluetooth story's performance.now() is its frame time`)
+          }
+          // The frame's clock from its timers on, so what a timer's callback or its promise
+          // reactions read is never the wall clock: a recording comes out the same every time.
+          const clock = vi.spyOn(Date, 'now').mockReturnValue(epoch + t * 1000)
           const perfNow = step.perfNow ?? (bluetooth ? t * 1000 : undefined)
           const perf = perfNow === undefined ? undefined : vi.spyOn(performance, 'now').mockReturnValue(perfNow)
           const dt = step.dt ?? 0.1
           const frame = step.frame ?? f
           try {
+            // To the nanosecond: the fake clock floors whole milliseconds, so a step of 1.22 → 1.23 s
+            // (9.999999999999773 ms) would leave it a millisecond behind from then on.
+            if (timersAt !== undefined) vi.advanceTimersByTime(Math.round((t * 1000 - timersAt) * 1e6) / 1e6)
+            // A browser runs a timer's promise reactions before the next event: what a Bluetooth
+            // node's timer resumed (the Buzz's init, a reconnect) is done before the frame's events.
+            if (timersAt !== undefined && bluetooth) await settle()
+            timersAt = t * 1000
             await fake.apply(step.net ?? [])
             if (step.choose) await spec.actions?.choose?.(nodeId, {})
             if (step.board && !boardChosen) {

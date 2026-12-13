@@ -3,7 +3,7 @@
 //! Scans on the trigger's rising edge (the chooser), or keeps re-finding a bound device id every
 //! two seconds without one. Its `device` output is a handle ([`super::device_handle`]).
 
-use super::{Bluetooth, device_handle};
+use super::{Bluetooth, bound_id, device_handle};
 use latch_core::net::BleDevice;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
@@ -15,7 +15,7 @@ pub struct Scanner {
     status: &'static str,
     error: Value,
     /// `boundAttemptId` and `lastBindAttempt`.
-    bound: Option<String>,
+    bound: Option<Value>,
     last_bind: f64,
 }
 
@@ -40,7 +40,7 @@ impl Node for Scanner {
         let filter = text(ctx, "serviceFilter", "any");
         let custom = text(ctx, "customServiceUUID", "");
         let name_filter = text(ctx, "nameFilter", "");
-        let bound_id = text(ctx, "deviceId", "");
+        let bound_id = bound_id(ctx);
 
         let mut out = Outputs::new();
         let (bt, net, clock) = ctx.shared_net::<Bluetooth>();
@@ -54,8 +54,8 @@ impl Node for Scanner {
             return Ok(out);
         };
 
-        if !bound_id.is_empty() {
-            if self.bound.as_deref() != Some(bound_id.as_str()) {
+        if bound_id.truthy() {
+            if self.bound.as_ref() != Some(&bound_id) {
                 self.bound = Some(bound_id.clone());
                 self.last_bind = 0.0;
                 self.device = None;
@@ -63,7 +63,7 @@ impl Node for Scanner {
             let now = clock.map_or(0.0, |c| c.date_now());
             if now - self.last_bind >= 2000.0 {
                 self.last_bind = now;
-                let found = bt.device_by_id(net, &bound_id);
+                let found = bt.device_by_value(net, &bound_id);
                 if found.as_ref().map(|d| &d.id) != self.device.as_ref().map(|d| &d.id) {
                     self.device = found.clone();
                 }

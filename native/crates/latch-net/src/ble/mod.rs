@@ -24,6 +24,16 @@ use latch_value::{Map, Value};
 pub const NODES: &[&[latch_core::registry::Ported]] =
     &[generic::NODES, scanner::NODES, device::NODES, characteristic::NODES, buzz::NODES, muse::NODES];
 
+/// A node's bound `deviceId` control as the TypeScript reads it: `(controls.get('deviceId') as
+/// string) ?? ''`, not converted. Tested for truthiness (`0` and `false` bind nothing), compared
+/// with `!==`, and looked up with [`Bluetooth::device_by_value`].
+pub fn bound_id(ctx: &latch_core::Ctx<'_>) -> Value {
+    match ctx.control("deviceId") {
+        v if v.is_nullish() => Value::from(""),
+        v => v.clone(),
+    }
+}
+
 /// `BleAdapter`'s statics: the devices granted this session. A page's, so Stop keeps them.
 #[derive(Default)]
 pub struct Bluetooth {
@@ -72,6 +82,20 @@ impl Bluetooth {
         let found = net.ble_get_devices().unwrap_or_default().into_iter().find(|d| d.id == id)?;
         self.granted.insert(id.to_owned(), found.clone());
         Some(found)
+    }
+
+    /// `getDeviceById(id)` for whatever a control holds: nothing for a falsy id; a string as
+    /// [`Bluetooth::device_by_id`]; anything else asks `getDevices()` but never matches, the
+    /// ids being strings compared with `===`.
+    pub fn device_by_value(&mut self, net: &mut dyn Net, id: &Value) -> Option<BleDevice> {
+        match id {
+            _ if !id.truthy() => None,
+            Value::Str(s) => self.device_by_id(net, s),
+            _ => {
+                let _ = net.ble_get_devices();
+                None
+            }
+        }
     }
 
     /// `BleAdapter.gattRefs`, which every adapter shares.
