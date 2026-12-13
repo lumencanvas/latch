@@ -87,5 +87,20 @@ export default defineVectors({
       { controls: { serviceUUID: UART, characteristicUUID: '', connect: false } },
       { controls: { serviceUUID: 0xffe0 as unknown as string, characteristicUUID: UART_IO, connect: true }, net: [{ blePick: 'dev-uart' }] },
     ]),
+    // A slow link, each GATT operation taking 20 ms: the executor awaits them, so its frame holds
+    // for the connect and notification set-up (four round trips), and for each write (three), a
+    // failing one failing when its answer lands. Then the link drops, and a fast one again.
+    frames([
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: false }, net: [uart, { blePick: 'dev-uart' }, { bleLatency: 20 }] },
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: true } },
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: true }, net: [{ bleNotify: 'dev-uart', char: UART_IO, bytes: [9] }] },
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: true }, inputs: { send: 'slow' } },
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: true }, inputs: { send: 'fail' }, net: [{ bleFail: 'write', error: ['NetworkError', 'GATT operation failed for unknown reason.'] }] },
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: true }, inputs: { send: 'ok' }, net: [{ bleFail: 'write', error: null }] },
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: true }, net: [{ bleDrop: 'dev-uart' }] },
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: false } },
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: true }, net: [{ bleLatency: null }] },
+      { controls: { serviceUUID: UART, characteristicUUID: UART_IO, connect: true }, inputs: { send: 'fast' } },
+    ]),
   ],
 })

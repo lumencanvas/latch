@@ -154,17 +154,24 @@ impl RecordedNet {
         self.ble_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
         // Late answers land first: the fake's timers settle them before the frame's events.
-        while self.ble_expected.front().is_some_and(|c| c[0] == "bleAnswer") {
-            let c = self.ble_expected.pop_front().unwrap();
-            let n = c[1].as_u64().expect("an answer's number");
-            let op = self.ble_late.remove(&n).unwrap_or_else(|| panic!("answer {n} to no operation"));
-            let outcome = decode(&c[2]).expect("an answer");
-            self.calls.push(Value::array(vec![Value::from("bleAnswer"), Value::Num(n as f64), outcome.clone()]));
-            let landed = self.gatt_outcome(&op, &outcome);
+        while let Some((n, landed)) = self.land() {
             self.ble_landed.insert(n, landed);
         }
         let Some(events) = frame["net"]["before"].as_array() else { return };
         self.apply_events(events);
+    }
+
+    /// The next recorded call, if it's a late answer landing: which, and how it settled.
+    fn land(&mut self) -> Option<(Ticket, Result<BleValue, DomError>)> {
+        if !self.ble_expected.front().is_some_and(|c| c[0] == "bleAnswer") {
+            return None;
+        }
+        let c = self.ble_expected.pop_front().unwrap();
+        let n = c[1].as_u64().expect("an answer's number");
+        let op = self.ble_late.remove(&n).unwrap_or_else(|| panic!("answer {n} to no operation"));
+        let outcome = decode(&c[2]).expect("an answer");
+        self.calls.push(Value::array(vec![Value::from("bleAnswer"), Value::Num(n as f64), outcome.clone()]));
+        Some((n, self.gatt_outcome(&op, &outcome)))
     }
 
     /// A GATT operation's recorded answer, now or later.
@@ -701,6 +708,26 @@ impl Net for RecordedNet {
 
     fn ble_answer(&mut self, ticket: Ticket) -> Option<Result<BleValue, DomError>> {
         self.ble_landed.remove(&ticket)
+    }
+
+    /// The frame held while the browser waited: the next answer recorded, which must be one of
+    /// these (one that landed between frames first).
+    fn ble_wait(&mut self, tickets: &[Ticket]) -> Option<(Ticket, Result<BleValue, DomError>)> {
+        if let Some(&n) = tickets.iter().filter(|n| self.ble_landed.contains_key(n)).min() {
+            return Some((n, self.ble_landed.remove(&n).unwrap()));
+        }
+        match self.land() {
+            Some((n, landed)) if tickets.contains(&n) => Some((n, landed)),
+            Some((n, landed)) => {
+                self.ble_landed.insert(n, landed);
+                self.calls.push(Value::array(vec![Value::from("bleWait"), "(answered another)".into()]));
+                None
+            }
+            None => {
+                self.calls.push(Value::array(vec![Value::from("bleWait"), "(nothing recorded)".into()]));
+                None
+            }
+        }
     }
 
     fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {

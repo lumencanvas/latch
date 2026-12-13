@@ -73,6 +73,41 @@ function settled(spec: NodeSpec): NodeSpec {
   }
 }
 
+/**
+ * `spec` for a Bluetooth story: an executor still awaiting a GATT answer holds the frame, as the
+ * engine's frame loop awaits each executor. The fake's clock runs on a millisecond at a time, each
+ * step's reactions settled, until it returns; `hold.ms` is how long that took.
+ */
+function held(spec: NodeSpec, hold: { ms: number }): NodeSpec {
+  return {
+    ...spec,
+    executor: async (ctx) => {
+      let done = false
+      const out = Promise.resolve(spec.executor(ctx)).finally(() => {
+        done = true
+      })
+      out.catch(() => {})
+      await settle()
+      while (!done) {
+        if (hold.ms >= 10_000) throw new HeldForGood()
+        vi.advanceTimersByTime(1)
+        hold.ms += 1
+        await settle()
+      }
+      const result = await out
+      await settle()
+      return result
+    },
+  }
+}
+
+/** A frame whose executor never returned: the story's mistake, not the node's error. */
+class HeldForGood extends Error {
+  constructor() {
+    super('a frame held for 10 s: its executor awaits what never settles')
+  }
+}
+
 /** `spec` with a CONDUYT Board run first on `controls`, its Board output into `board`. */
 function withBoard(spec: NodeSpec, boardId: string, controls: Record<string, unknown>, step: { inputs: Record<string, unknown>; dt: number; t: number; frame: number }): NodeSpec {
   return {
@@ -143,6 +178,7 @@ describe.skipIf(!recorder)('network stories', () => {
           try {
             // To the nanosecond: the fake clock floors whole milliseconds, so a step of 1.22 → 1.23 s
             // (9.999999999999773 ms) would leave it a millisecond behind from then on.
+            if (timersAt !== undefined && t * 1000 < timersAt) throw new Error(`frame ${f} comes before the last frame's hold ended`)
             if (timersAt !== undefined) vi.advanceTimersByTime(Math.round((t * 1000 - timersAt) * 1e6) / 1e6)
             // A browser runs a timer's promise reactions before the next event: what a Bluetooth
             // node's timer resumed (the Buzz's init, a reconnect) is done before the frame's events.
@@ -160,7 +196,8 @@ describe.skipIf(!recorder)('network stories', () => {
               return [k, id === undefined ? v : fake.bleWired(id)]
             }))
             const paired = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
-            const run = conduyt || bluetooth ? settled(paired) : paired
+            const hold = { ms: 0 }
+            const run = bluetooth ? held(paired, hold) : conduyt ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true
@@ -168,6 +205,7 @@ describe.skipIf(!recorder)('network stories', () => {
               nodeThrew = false
             } finally {
               fake.framing = false
+              timersAt = t * 1000 + hold.ms
             }
           } finally {
             clock.mockRestore()
@@ -178,7 +216,7 @@ describe.skipIf(!recorder)('network stories', () => {
         // The node threw: recorded as an error frame, which the native side must fail the same way.
         // Anything else (a story that goes back in time, a bad script event) is the story's own
         // mistake, and would otherwise cut it short without a word.
-        if (!nodeThrew) throw e
+        if (!nodeThrew || e instanceof HeldForGood) throw e
       } finally {
         resetNodeState()
         vi.useRealTimers()

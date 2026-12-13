@@ -162,9 +162,12 @@ pub trait Net: Send {
     // know). Names, aliases and UUIDs go in as the node holds them; the host resolves them as
     // `BluetoothUUID` does. Devices are known by their id.
     //
-    // A GATT operation goes over the link, so its [`Reply`] may come [`Reply::Later`]: the node
-    // carries on in a later frame, once [`Net::ble_answer`] has the answer. The chooser and
-    // `getDevices()` answer at once.
+    // A GATT operation goes over the link, so its [`Reply`] may come [`Reply::Later`]. What the
+    // node does then is what its TypeScript does: an executor that awaits the promise holds the
+    // frame until it settles ([`Reply::wait`]: the browser's frame loop awaits each executor),
+    // while a chain the executor set going (`.then`, an async call it doesn't await) carries on
+    // in a later frame, once [`Net::ble_answer`] has the answer. The chooser and `getDevices()`
+    // answer at once.
 
     /// Whether the page has Web Bluetooth (`'bluetooth' in navigator`).
     fn ble_supported(&self) -> bool {
@@ -245,6 +248,12 @@ pub trait Net: Send {
     fn ble_answer(&mut self, _ticket: Ticket) -> Option<Result<BleValue, DomError>> {
         None
     }
+    /// The first of these operations to settle, waiting for it: the frame is held until then.
+    /// The others' answers stay for [`Net::ble_answer`] or the next wait. `None`: none of them
+    /// can settle.
+    fn ble_wait(&mut self, _tickets: &[Ticket]) -> Option<(Ticket, Result<BleValue, DomError>)> {
+        None
+    }
 }
 
 /// How a Web Bluetooth promise settled when it was asked: at once, or not yet, its answer then
@@ -261,13 +270,17 @@ impl<T> Reply<T> {
         Reply::Now(Err(e))
     }
 
-    /// The answer, for a caller that can't wait for one yet: a later answer is an error.
-    pub fn now(self) -> Result<T, DomError> {
+    /// The answer, waiting for a later one: an executor awaiting the promise.
+    pub fn wait(self, net: &mut dyn Net) -> Result<T, DomError>
+    where
+        T: FromBle,
+    {
         match self {
             Reply::Now(r) => r,
-            Reply::Later(_) => {
-                Err(DomError::new("NotSupportedError", "a later GATT answer, which this node can't wait for"))
-            }
+            Reply::Later(ticket) => match net.ble_wait(&[ticket]) {
+                Some((_, r)) => r.map(T::from_ble),
+                None => Err(DomError::new("NetworkError", "GATT Server is disconnected.")),
+            },
         }
     }
 
@@ -331,6 +344,45 @@ impl BleValue {
             BleValue::Bytes(b) => b,
             v => mismatched(v),
         }
+    }
+}
+
+/// What a GATT operation gives, read from its later answer.
+pub trait FromBle {
+    fn from_ble(v: BleValue) -> Self;
+}
+
+impl FromBle for () {
+    fn from_ble(_: BleValue) {}
+}
+
+impl FromBle for String {
+    fn from_ble(v: BleValue) -> String {
+        v.service()
+    }
+}
+
+impl FromBle for Vec<String> {
+    fn from_ble(v: BleValue) -> Vec<String> {
+        v.services()
+    }
+}
+
+impl FromBle for (String, Vec<String>) {
+    fn from_ble(v: BleValue) -> (String, Vec<String>) {
+        v.characteristic()
+    }
+}
+
+impl FromBle for Vec<(String, Vec<String>)> {
+    fn from_ble(v: BleValue) -> Vec<(String, Vec<String>)> {
+        v.characteristics()
+    }
+}
+
+impl FromBle for Vec<u8> {
+    fn from_ble(v: BleValue) -> Vec<u8> {
+        v.bytes()
     }
 }
 
