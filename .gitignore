@@ -53,3 +53,4 @@ custom-nodes/*
 # Native (Rust) workspace: build output and the replay vectors the tests write
 native/target/
 native/vectors/
+native/pixels/

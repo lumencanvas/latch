@@ -96,6 +96,7 @@ pub struct Targets {
     /// How many targets each render id has had.
     made: HashMap<String, u64>,
     sizes: HashMap<String, (f64, f64)>,
+    outside: std::collections::HashSet<String>,
 }
 
 /// `renderer.render`'s default output size.
@@ -105,6 +106,12 @@ impl Targets {
     /// A texture from outside the renderer (an upstream node's output in a story), by name.
     pub fn outside(&mut self, name: &str, w: f64, h: f64) {
         self.sizes.insert(name.to_owned(), (w, h));
+        self.outside.insert(name.to_owned());
+    }
+
+    /// Whether texture `name` is still held: a target not yet freed, or one from outside.
+    pub fn holds(&self, name: &str) -> bool {
+        self.outside.contains(name) || self.targets.values().any(|n| n == name)
     }
 
     pub fn size(&self, v: &Value) -> Option<(f64, f64)> {

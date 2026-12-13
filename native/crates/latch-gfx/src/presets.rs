@@ -133,6 +133,11 @@ static PRESETS: LazyLock<Vec<Preset>> = LazyLock::new(|| {
     j.as_array().expect("a list").iter().map(preset).collect()
 });
 
+/// Every preset, by id.
+pub fn all() -> &'static [Preset] {
+    &PRESETS
+}
+
 /// `getPresetById(id)`.
 pub fn get(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|p| p.id == id)

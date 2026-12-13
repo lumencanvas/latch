@@ -1,0 +1,620 @@
+//! The shader renderer on wgpu (feature `gpu`): `ThreeShaderRenderer` for a native host
+//! (docs/agents/plans/N4_GRAPHICS_2026-12.md §4). Metal on a Mac, Vulkan or GL elsewhere.
+//!
+//! A shader is wrapped as the browser wraps it and rewritten for naga ([`crate::glsl`]); its
+//! uniform block is laid out from naga's own reflection. Render targets are RGBA8 with linear
+//! filtering and clamped edges, as three makes them, kept by the bookkeeping every host shares
+//! ([`Targets`]). Texel row 0 is the bottom of the picture, as in GL: the vertex stage flips y, so
+//! a pass reads the one before it the right way up and `gl_FragCoord` counts from the bottom.
+//!
+//! Known differences from the browser: no output-surface pointer, so `iMouse` is 0; a size past
+//! the device's limit renders nothing (WebGL would fail its own way).
+
+use crate::glsl::{to_vulkan, wrap};
+use latch_core::gfx::{DEFAULT_SIZE, Gfx, Shader, Targets, Uniform, UniformDef, UniformValue, texture, texture_name};
+use latch_value::Value;
+use latch_value::number::to_int32;
+use std::collections::HashMap;
+
+const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// One triangle over the target. `uv` is (0, 0) at the bottom left, as on three's plane; y is
+/// flipped so texel row 0 is v = 0.
+const VERTEX: &str = r"
+struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
+@vertex fn main(@builtin(vertex_index) i: u32) -> VOut {
+  var p = array<vec2<f32>, 3>(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  var o: VOut;
+  o.pos = vec4(p[i].x, -p[i].y, 0.0, 1.0);
+  o.uv = (p[i] + 1.0) * 0.5;
+  return o;
+}";
+
+struct Gpu {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    vertex: wgpu::ShaderModule,
+    sampler: wgpu::Sampler,
+    blank: wgpu::TextureView,
+}
+
+/// Where a uniform sits in the block.
+struct Member {
+    offset: u32,
+    kind: naga::ScalarKind,
+    comps: u32,
+    stride: u32,
+    count: u32,
+}
+
+struct Compiled {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    ubo_size: u64,
+    /// By uniform name (a `bool` by its own name, not `<name>_i`).
+    members: HashMap<String, Member>,
+    samplers: Vec<String>,
+    /// The material's uniform values: what the last render set, else the compile's defaults.
+    values: HashMap<String, UniformValue>,
+}
+
+struct Tex {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+
+#[derive(Default)]
+pub struct Renderer {
+    gpu: Option<Gpu>,
+    tried: bool,
+    targets: Targets,
+    shaders: Vec<Compiled>,
+    textures: HashMap<String, Tex>,
+}
+
+/// A failed shader, as ANGLE words one: `ERROR: <message>`.
+fn error(msg: impl std::fmt::Display) -> String {
+    let text = msg.to_string();
+    let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("Shader compilation failed");
+    format!("ERROR: {first}")
+}
+
+/// A uniform's starting value, as `compileShader` gives three's uniforms object.
+fn default_value(d: &UniformDef) -> UniformValue {
+    let nums = |v: &Value| match v {
+        Value::Array(a) => a.iter().map(latch_value::number::to_number).collect(),
+        _ => Vec::new(),
+    };
+    if let Some(count) = d.count {
+        let comps = match d.ty.as_str() {
+            "vec2" => 2.0,
+            "vec4" => 4.0,
+            "vec3" => 3.0,
+            _ => 1.0,
+        };
+        let flat = nums(&d.default);
+        let n = (count * comps).max(0.0) as usize;
+        return UniformValue::Nums(
+            (0..n).map(|i| flat.get(i).copied().filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(0.0)).collect(),
+        );
+    }
+    match d.ty.as_str() {
+        "float" | "int" => UniformValue::Num(match &d.default {
+            Value::Undefined | Value::Null => 0.0,
+            v => latch_value::number::to_number(v),
+        }),
+        "bool" => UniformValue::Bool(matches!(d.default, Value::Bool(true))),
+        "vec2" | "vec3" | "vec4" => {
+            let n = d.ty[3..].parse::<usize>().unwrap_or(4);
+            let given = nums(&d.default);
+            let fallback = if n == 4 { vec![0.0, 0.0, 0.0, 1.0] } else { vec![0.0; n] };
+            UniformValue::Nums(if matches!(d.default, Value::Array(_)) { given } else { fallback })
+        }
+        _ => UniformValue::Texture(None),
+    }
+}
+
+/// A value's numbers, for the block.
+fn numbers(v: &UniformValue) -> Vec<f64> {
+    match v {
+        UniformValue::Num(n) => vec![*n],
+        UniformValue::Bool(b) => vec![if *b { 1.0 } else { 0.0 }],
+        UniformValue::Nums(ns) => ns.clone(),
+        UniformValue::Texture(_) => Vec::new(),
+    }
+}
+
+impl Renderer {
+    /// The device, made on first use; `None` when the machine has none (said once).
+    fn gpu(&mut self) -> Option<&Gpu> {
+        if !self.tried {
+            self.tried = true;
+            self.gpu = pollster::block_on(Self::open());
+            if self.gpu.is_none() {
+                eprintln!("latch: no GPU adapter: visual nodes render nothing");
+            }
+        }
+        self.gpu.as_ref()
+    }
+
+    async fn open() -> Option<Gpu> {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions::default()).await.ok()?;
+        let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default()).await.ok()?;
+        let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("latch fullscreen"),
+            source: wgpu::ShaderSource::Wgsl(VERTEX.into()),
+        });
+        // three's render targets: linear filtering, clamped to the edge, no mipmaps.
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        // The blank texture unbound samplers read: one opaque black texel.
+        let blank = device.create_texture(&texture_desc(
+            1,
+            1,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        ));
+        queue.write_texture(
+            blank.as_image_copy(),
+            &[0, 0, 0, 255],
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: None },
+            wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        );
+        let blank = blank.create_view(&Default::default());
+        Some(Gpu { device, queue, vertex, sampler, blank })
+    }
+
+    /// A texture from outside the renderer (an upstream picture), its rows bottom first.
+    pub fn upload(&mut self, name: &str, w: u32, h: u32, rgba: &[u8]) -> Value {
+        self.targets.outside(name, f64::from(w), f64::from(h));
+        if let Some(gpu) = self.gpu() {
+            let t = gpu.device.create_texture(&texture_desc(
+                w,
+                h,
+                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+            ));
+            gpu.queue.write_texture(
+                t.as_image_copy(),
+                rgba,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: None },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            let view = t.create_view(&Default::default());
+            self.textures.insert(name.to_owned(), Tex { texture: t, view });
+        }
+        texture(name)
+    }
+
+    /// A texture's pixels, RGBA8, rows bottom first (as WebGL's `readPixels` gives them).
+    pub fn read(&mut self, v: &Value) -> Option<(u32, u32, Vec<u8>)> {
+        let name = texture_name(v)?.to_owned();
+        let gpu = self.gpu.as_ref()?;
+        let tex = self.textures.get(&name)?;
+        let (w, h) = (tex.texture.width(), tex.texture.height());
+        let row = (w * 4).div_ceil(256) * 256;
+        let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(row * h),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        enc.copy_texture_to_buffer(
+            tex.texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buf,
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None },
+            },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+        gpu.queue.submit([enc.finish()]);
+        buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        gpu.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+        let data = buf.slice(..).get_mapped_range().ok()?.to_vec();
+        let out = data.chunks(row as usize).flat_map(|r| r[..(w * 4) as usize].iter().copied()).collect();
+        Some((w, h, out))
+    }
+
+    /// Drop the GPU textures of targets the bookkeeping freed.
+    fn prune(&mut self) {
+        let targets = &self.targets;
+        self.textures.retain(|name, _| targets.holds(name));
+    }
+
+    fn compile_on(gpu: &Gpu, code: &str, defs: &[UniformDef]) -> Result<Compiled, String> {
+        let v = to_vulkan(&wrap(code, true, defs));
+        let module = naga::front::glsl::Frontend::default()
+            .parse(&naga::front::glsl::Options::from(naga::ShaderStage::Fragment), &v.code)
+            .map_err(|e| error(e.emit_to_string(&v.code)))?;
+        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::default())
+            .validate(&module)
+            .map_err(|e| error(e.emit_to_string(&v.code)))?;
+
+        // The block's layout, from naga.
+        let mut members = HashMap::new();
+        let mut ubo_size = 0u64;
+        for (_, var) in module.global_variables.iter() {
+            if var.space != naga::AddressSpace::Uniform {
+                continue;
+            }
+            let naga::TypeInner::Struct { members: ms, span } = &module.types[var.ty].inner else { continue };
+            ubo_size = u64::from(*span);
+            for m in ms {
+                let name = m.name.clone().unwrap_or_default();
+                let name = match name.strip_suffix("_i") {
+                    Some(b) if v.bools.iter().any(|x| x == b) => b.to_owned(),
+                    _ => name,
+                };
+                let (kind, comps, stride, count) = match &module.types[m.ty].inner {
+                    naga::TypeInner::Scalar(s) => (s.kind, 1, 4, 1),
+                    naga::TypeInner::Vector { size, scalar } => (scalar.kind, *size as u32, 0, 1),
+                    naga::TypeInner::Array { base, size: naga::ArraySize::Constant(n), stride } => {
+                        match &module.types[*base].inner {
+                            naga::TypeInner::Scalar(s) => (s.kind, 1, *stride, n.get()),
+                            naga::TypeInner::Vector { size, scalar } => (scalar.kind, *size as u32, *stride, n.get()),
+                            t => return Err(error(format!("uniform {name}: an array of {t:?}"))),
+                        }
+                    }
+                    t => return Err(error(format!("uniform {name}: {t:?}"))),
+                };
+                members.insert(name, Member { offset: m.offset, kind, comps, stride, count });
+            }
+        }
+
+        let vis = wgpu::ShaderStages::FRAGMENT;
+        let mut entries = Vec::new();
+        if ubo_size > 0 {
+            entries.push(wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: vis,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            });
+        }
+        for i in 0..v.samplers.len() as u32 {
+            entries.push(wgpu::BindGroupLayoutEntry {
+                binding: 1 + 2 * i,
+                visibility: vis,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            });
+            entries.push(wgpu::BindGroupLayoutEntry {
+                binding: 2 + 2 * i,
+                visibility: vis,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            });
+        }
+        let device = &gpu.device;
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries });
+        let fragment = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: None,
+            source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(module)),
+        });
+        let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: Some(&pl),
+            vertex: wgpu::VertexState {
+                module: &gpu.vertex,
+                entry_point: Some("main"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &fragment,
+                entry_point: Some("main"),
+                targets: &[Some(FORMAT.into())],
+                compilation_options: Default::default(),
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        if let Some(e) = pollster::block_on(scope.pop()) {
+            return Err(error(e));
+        }
+
+        let mut values = HashMap::new();
+        for d in defs {
+            values.insert(d.name.clone(), default_value(d));
+        }
+        Ok(Compiled { pipeline, layout, ubo_size, members, samplers: v.samplers, values })
+    }
+}
+
+fn texture_desc(w: u32, h: u32, usage: wgpu::TextureUsages) -> wgpu::TextureDescriptor<'static> {
+    wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: FORMAT,
+        usage,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    }
+}
+
+/// The block's bytes for these values.
+fn block(c: &Compiled) -> Vec<u8> {
+    let mut ubo = vec![0u8; c.ubo_size as usize];
+    for (name, m) in &c.members {
+        let Some(v) = c.values.get(name) else { continue };
+        let nums = numbers(v);
+        for e in 0..m.count {
+            for k in 0..m.comps {
+                let x = nums.get((e * m.comps + k) as usize).copied().unwrap_or(0.0);
+                let at = (m.offset + e * m.stride + k * 4) as usize;
+                let bytes = match m.kind {
+                    naga::ScalarKind::Float => (x as f32).to_le_bytes(),
+                    naga::ScalarKind::Sint => to_int32(x).to_le_bytes(),
+                    naga::ScalarKind::Uint => (to_int32(x) as u32).to_le_bytes(),
+                    _ => u32::from(x != 0.0 && !x.is_nan()).to_le_bytes(),
+                };
+                if let Some(slot) = ubo.get_mut(at..at + 4) {
+                    slot.copy_from_slice(&bytes);
+                }
+            }
+        }
+    }
+    ubo
+}
+
+impl Gfx for Renderer {
+    fn set_time(&mut self, t: f64) {
+        self.targets.time = t;
+    }
+
+    fn compile(&mut self, code: &str, defs: &[UniformDef]) -> Result<Shader, String> {
+        let Some(gpu) = self.gpu() else { return Ok(Shader(u64::MAX)) };
+        let compiled = Self::compile_on(gpu, code, defs)?;
+        self.shaders.push(compiled);
+        Ok(Shader(self.shaders.len() as u64 - 1))
+    }
+
+    fn render(
+        &mut self,
+        shader: Shader,
+        uniforms: &[Uniform],
+        id: &str,
+        width: Option<f64>,
+        height: Option<f64>,
+    ) -> Option<Value> {
+        self.gpu()?;
+        let (w, h) = (width.unwrap_or(DEFAULT_SIZE), height.unwrap_or(DEFAULT_SIZE));
+        let (tex, created) = self.targets.target(id, w, h);
+        let name = texture_name(&tex).expect("a texture").to_owned();
+        if created {
+            self.prune();
+        }
+        let gpu = self.gpu.as_ref().expect("opened above");
+        let max = f64::from(gpu.device.limits().max_texture_dimension_2d);
+        let drawable = |x: f64| (1.0..=max).contains(&x) && x.fract() == 0.0;
+        if created {
+            if drawable(w) && drawable(h) {
+                let t = gpu.device.create_texture(&texture_desc(
+                    w as u32,
+                    h as u32,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                ));
+                let view = t.create_view(&Default::default());
+                self.textures.insert(name.clone(), Tex { texture: t, view });
+            }
+        }
+        let (time, frame) = (self.targets.time, self.targets.frame);
+        self.targets.frame += 1.0;
+        let Some(c) = self.shaders.get_mut(shader.0 as usize) else { return Some(tex) };
+        // The renderer's own uniforms, then the channels reset to blank, then the node's.
+        for (k, v) in [
+            ("iTime", UniformValue::Num(time)),
+            ("iResolution", UniformValue::Nums(vec![w, h])),
+            ("iMouse", UniformValue::Nums(vec![0.0; 4])),
+            ("iFrame", UniformValue::Num(frame)),
+            ("u_time", UniformValue::Num(time)),
+            ("u_resolution", UniformValue::Nums(vec![w, h])),
+            ("u_mouse", UniformValue::Nums(vec![0.0; 4])),
+            ("u_frame", UniformValue::Num(frame)),
+        ] {
+            c.values.insert(k.to_owned(), v);
+        }
+        for ch in ["iChannel0", "iChannel1", "iChannel2", "iChannel3"] {
+            c.values.insert(ch.to_owned(), UniformValue::Texture(None));
+        }
+        for u in uniforms {
+            c.values.insert(u.name.clone(), u.value.clone());
+        }
+        let Some(target) = self.textures.get(&name) else { return Some(tex) };
+
+        let ubo = block(c);
+        let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: (ubo.len() as u64).max(16),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        gpu.queue.write_buffer(&buf, 0, &ubo);
+        let mut entries = Vec::new();
+        if c.ubo_size > 0 {
+            entries.push(wgpu::BindGroupEntry { binding: 0, resource: buf.as_entire_binding() });
+        }
+        for (i, s) in c.samplers.iter().enumerate() {
+            // A texture bound to the pass writing it would be a feedback loop: blank, as WebGL
+            // refuses to read it.
+            let view = match c.values.get(s) {
+                Some(UniformValue::Texture(Some(v))) => texture_name(v)
+                    .filter(|n| *n != name)
+                    .and_then(|n| self.textures.get(n))
+                    .map_or(&gpu.blank, |t| &t.view),
+                _ => &gpu.blank,
+            };
+            entries.push(wgpu::BindGroupEntry {
+                binding: 1 + 2 * i as u32,
+                resource: wgpu::BindingResource::TextureView(view),
+            });
+            entries.push(wgpu::BindGroupEntry {
+                binding: 2 + 2 * i as u32,
+                resource: wgpu::BindingResource::Sampler(&gpu.sampler),
+            });
+        }
+        let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &c.layout,
+            entries: &entries,
+        });
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target.view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&c.pipeline);
+            pass.set_bind_group(0, &bg, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        gpu.queue.submit([enc.finish()]);
+        Some(tex)
+    }
+
+    fn texture_size(&self, v: &Value) -> Option<(f64, f64)> {
+        self.targets.size(v)
+    }
+
+    fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool) {
+        self.targets.gc(owned);
+        self.prune();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The renderer, or `None` (and a note) on a machine with no GPU adapter.
+    fn renderer() -> Option<Renderer> {
+        let mut r = Renderer::default();
+        if r.gpu().is_none() {
+            eprintln!("no GPU adapter: skipped");
+            return None;
+        }
+        Some(r)
+    }
+
+    fn copy(r: &mut Renderer, src: &Value, id: &str, w: f64, h: f64) -> Value {
+        let s = r
+            .compile("void mainImage(out vec4 c, in vec2 f) { c = texture2D(iChannel0, f / iResolution.xy); }", &[])
+            .unwrap();
+        let u =
+            [Uniform { name: "iChannel0".into(), ty: "sampler2D", value: UniformValue::Texture(Some(src.clone())) }];
+        r.render(s, &u, id, Some(w), Some(h)).unwrap()
+    }
+
+    #[test]
+    fn a_picture_copies_through_unchanged_at_an_odd_size() {
+        let Some(mut r) = renderer() else { return };
+        // 7 wide: 28-byte rows, padded to 256 for the read.
+        let (w, h) = (7u32, 3u32);
+        let px: Vec<u8> = (0..w * h * 4).map(|i| (i * 11 % 251) as u8).collect();
+        let src = r.upload("p", w, h, &px);
+        assert_eq!(r.read(&src).unwrap(), (w, h, px.clone()));
+        let out = copy(&mut r, &src, "c", 7.0, 3.0);
+        assert_eq!(r.read(&out).unwrap(), (w, h, px), "a copy is exact, the right way up");
+    }
+
+    #[test]
+    fn uv_and_frag_coord_count_from_the_bottom_row() {
+        let Some(mut r) = renderer() else { return };
+        let s = r
+            .compile(
+                "void mainImage(out vec4 c, in vec2 f) { c = vec4(vUv.y, gl_FragCoord.y / 4.0, f.y / 4.0, 1.0); }",
+                &[],
+            )
+            .unwrap();
+        let out = r.render(s, &[], "uv", Some(1.0), Some(4.0)).unwrap();
+        let (_, _, px) = r.read(&out).unwrap();
+        // Row 0 (first read, the bottom as readPixels gives it) at y = 0.5 of 4: 0.125 → 32.
+        assert_eq!(&px[..4], &[32, 32, 32, 255]);
+        assert_eq!(&px[12..], &[223, 223, 223, 255]);
+    }
+
+    #[test]
+    fn a_compile_error_reads_as_the_browser_words_one() {
+        let Some(mut r) = renderer() else { return };
+        let e = r.compile("void mainImage(out vec4 c, in vec2 f) { c = nope; }", &[]).unwrap_err();
+        assert!(e.starts_with("ERROR: "), "{e}");
+    }
+
+    #[test]
+    fn uniforms_reach_the_block_by_type() {
+        let Some(mut r) = renderer() else { return };
+        let defs = [
+            UniformDef { name: "u_f".into(), ty: "float".into(), default: Value::Num(0.25), count: None },
+            UniformDef { name: "u_b".into(), ty: "bool".into(), default: Value::Bool(true), count: None },
+            UniformDef { name: "u_i".into(), ty: "int".into(), default: Value::Num(0.0), count: None },
+            UniformDef { name: "u_c".into(), ty: "vec3".into(), default: Value::Undefined, count: Some(2.0) },
+        ];
+        let s = r
+            .compile(
+                "void mainImage(out vec4 c, in vec2 f) { c = vec4(u_f, u_b ? 1.0 : 0.0, float(u_i) / 4.0, u_c[1].y); }",
+                &defs,
+            )
+            .unwrap();
+        // The defaults, then values set: an int, and the second colour of the array.
+        let out = r.render(s, &[], "a", Some(1.0), Some(1.0)).unwrap();
+        let (_, _, px) = r.read(&out).unwrap();
+        assert_eq!(px, [64, 255, 0, 0]);
+        let u = [
+            Uniform { name: "u_i".into(), ty: "int", value: UniformValue::Num(3.0) },
+            Uniform { name: "u_b".into(), ty: "bool", value: UniformValue::Bool(false) },
+            Uniform { name: "u_c".into(), ty: "vec3[]", value: UniformValue::Nums(vec![0.0, 0.0, 0.0, 0.0, 1.0, 0.0]) },
+        ];
+        let out = r.render(s, &u, "a", Some(1.0), Some(1.0)).unwrap();
+        let (_, _, px) = r.read(&out).unwrap();
+        assert_eq!(px, [64, 0, 191, 255], "u_f kept from before");
+    }
+
+    #[test]
+    fn a_new_size_frees_the_old_target() {
+        let Some(mut r) = renderer() else { return };
+        let src = r.upload("p", 1, 1, &[1, 2, 3, 4]);
+        let a = copy(&mut r, &src, "n", 2.0, 2.0);
+        assert!(r.read(&a).is_some());
+        let b = copy(&mut r, &src, "n", 3.0, 2.0);
+        assert!(r.read(&a).is_none(), "the 2×2 target went");
+        assert_eq!(r.read(&b).map(|x| (x.0, x.1)), Some((3, 2)));
+        assert!(r.read(&src).is_some(), "a picture from outside stays");
+        r.gc_render_targets(&|_| false);
+        assert!(r.read(&b).is_none());
+    }
+}

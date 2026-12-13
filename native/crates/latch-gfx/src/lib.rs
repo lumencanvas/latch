@@ -2,6 +2,9 @@
 //! host's shader renderer ([`latch_core::gfx::Gfx`]): first the nodes that render one effect preset.
 
 pub mod fx;
+pub mod glsl;
+#[cfg(feature = "gpu")]
+pub mod gpu;
 pub mod nodes;
 pub mod presets;
 
