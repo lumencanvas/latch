@@ -242,6 +242,8 @@ pub struct LiveNet {
     serial: crate::live_serial::LiveSerial,
     #[cfg(feature = "ble")]
     ble: crate::live_ble::LiveBle,
+    #[cfg(feature = "gamepad")]
+    gamepads: crate::live_gamepad::LiveGamepads,
     /// Work gone nodes left going (a Bluetooth chain), run on between frames.
     lingering: Vec<latch_core::net::Lingering>,
 }
@@ -262,6 +264,8 @@ impl LiveNet {
             serial: crate::live_serial::LiveSerial::default(),
             #[cfg(feature = "ble")]
             ble: crate::live_ble::LiveBle::default(),
+            #[cfg(feature = "gamepad")]
+            gamepads: crate::live_gamepad::LiveGamepads::default(),
             lingering: Vec::new(),
         };
         for config in configs {
@@ -672,6 +676,19 @@ impl Net for LiveNet {
 
     fn busy(&self) -> bool {
         !self.lingering.is_empty()
+    }
+
+    #[cfg(feature = "gamepad")]
+    fn gamepads(&mut self) -> Vec<Option<latch_core::net::Gamepad>> {
+        self.gamepads.list()
+    }
+
+    /// No controllers without the feature (as a page without the Gamepad API), said once.
+    #[cfg(not(feature = "gamepad"))]
+    fn gamepads(&mut self) -> Vec<Option<latch_core::net::Gamepad>> {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| eprintln!("latch: this latch was built without gamepads (cargo build --features gamepad)"));
+        Vec::new()
     }
 
     #[cfg(feature = "ble")]

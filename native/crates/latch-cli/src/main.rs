@@ -29,6 +29,9 @@
 //! the system's (printed when the device is first seen), not the browser's. It implies
 //! `--realtime`, and needs a `latch` built with `--features ble`.
 //!
+//! On the wall clock, Gamepad nodes read the system's controllers in a `latch` built with
+//! `--features gamepad` (frame by frame, or without it, they see none).
+//!
 //! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
 
 use latch_core::Rng;

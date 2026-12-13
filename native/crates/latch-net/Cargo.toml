@@ -30,6 +30,8 @@ serialport = { version = "4.10", default-features = false, optional = true }
 btleplug = { version = "0.13", optional = true }
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time"], optional = true }
 futures = { version = "0.3", optional = true }
+# Game controllers (`gamepad`): IOKit, XInput/WGI, evdev with libudev.
+gilrs = { version = "0.11", optional = true }
 
 [features]
 # The real network for a host (latch-cli): MQTT (TCP, WebSocket), HTTP (fetch, connections),
@@ -38,3 +40,6 @@ live = ["dep:midir", "dep:serialport", "dep:rumqttc", "dep:serde_json", "dep:ure
 # Bluetooth for a host (`latch run --ble`). Off by default: on Linux btleplug reaches BlueZ over
 # D-Bus, which needs libdbus (and pkg-config) to build.
 ble = ["live", "dep:btleplug", "dep:tokio", "dep:futures"]
+# Game controllers for a host's Gamepad nodes. Off by default: on Linux gilrs needs libudev (and
+# pkg-config) to build.
+gamepad = ["live", "dep:gilrs"]
