@@ -168,8 +168,12 @@ impl RecordedNet {
         }
         let c = self.ble_expected.pop_front().unwrap();
         let n = c[1].as_u64().expect("an answer's number");
-        let op = self.ble_late.remove(&n).unwrap_or_else(|| panic!("answer {n} to no operation"));
         let outcome = decode(&c[2]).expect("an answer");
+        let Some(op) = self.ble_late.remove(&n) else {
+            // The node never asked: the call comparison reports it.
+            self.calls.push(Value::array(vec![Value::from("bleAnswer"), Value::Num(n as f64), "(never asked)".into()]));
+            return Some((n, Err(DomError::new("ReplayError", "an answer to nothing asked"))));
+        };
         self.calls.push(Value::array(vec![Value::from("bleAnswer"), Value::Num(n as f64), outcome.clone()]));
         Some((n, self.gatt_outcome(&op, &outcome)))
     }

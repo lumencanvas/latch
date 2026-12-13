@@ -108,5 +108,59 @@ export default defineVectors({
       { t: 3.8 },
       { t: 3.9 },
     ]),
+    // A slow link, each GATT operation taking 10 ms: the connect runs off the frame a step a
+    // frame (the link, services, each one's characteristics, notifications, each init command
+    // and its 30 ms sleep, the battery), 'connecting' meanwhile. Then 100 ms: sends overlap in
+    // flight and settle in order; one refused when it lands shows its error until the next gets
+    // through; a frame that changes nothing settles at once.
+    story([
+      { net: [buzz, { bleLatency: 10 }], t: 1 },
+      { t: 1.05 },
+      { t: 1.1 },
+      { t: 1.15 },
+      { t: 1.2 },
+      { t: 1.25 },
+      { t: 1.3 },
+      { t: 1.35 },
+      { t: 1.4 },
+      { t: 1.45 },
+      { t: 1.5 },
+      { t: 1.55 },
+      { t: 1.6 },
+      { t: 1.65 },
+      { t: 1.7 },
+      { t: 1.75 },
+      { t: 1.8 },
+      { t: 1.9, inputs: { motor1: 0.5 }, net: [{ bleLatency: 100 }] },
+      { t: 1.95, inputs: { motor1: 0.6 } },
+      { t: 2, inputs: { motor1: 0.7 }, net: [{ bleFail: 'write', error: ['NetworkError', 'GATT operation failed for unknown reason.'] }] },
+      { t: 2.05, inputs: { motor1: 0.8 }, net: [{ bleFail: 'write', error: null }] },
+      { t: 2.1, inputs: { motor1: 0.8 } },
+      { t: 2.15, inputs: { motor1: 0.8 } },
+      { t: 2.2, inputs: { motor1: 0.8 } },
+    ]),
+    // On a slow link, the band drops mid-init: the init write in flight fails when it lands, and
+    // the connect with it (tried again 2 s after the last try). Unbound during an init sleep: the
+    // link let go at once; the chain wakes to a disposed adapter and stops there.
+    story([
+      { net: [buzz, { bleLatency: 10 }], t: 1 },
+      { t: 1.05 },
+      { t: 1.1 },
+      { t: 1.15 },
+      { t: 1.2 },
+      { t: 1.25 },
+      { t: 1.255, net: [{ bleDrop: 'buzz' }] },
+      { t: 1.3 },
+      { t: 3 },
+      { t: 3.05 },
+      { t: 3.1 },
+      { t: 3.15 },
+      { t: 3.2 },
+      { t: 3.25 },
+      { t: 3.3 },
+      { t: 3.31, controls: { deviceId: '' } },
+      { t: 3.4 },
+      { t: 3.5 },
+    ]),
   ],
 })
