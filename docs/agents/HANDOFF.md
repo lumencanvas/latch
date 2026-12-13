@@ -6,6 +6,53 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-13: live Bluetooth on btleplug (branch `rust-rework`)
+
+Step 4 of `docs/agents/plans/BLE_ASYNC_GATT.md` (353b7302).
+
+- **Build and run:** `cargo build -p latch-cli --features ble`, then
+  `latch run <flow> --ble <name|id|address>` (it implies `--realtime`).
+  - The feature is off by default: on Linux btleplug reaches BlueZ over D-Bus, which needs
+    libdbus and pkg-config to build. Adding them to CI is his call.
+  - A `latch` built without the feature refuses `--ble` with a hint.
+- **Chooser:**
+  - With `--ble` the radio scans from the start. Every chooser picks the named device once
+    seen, if the node's filters (name, namePrefix, advertised services) would have let Chrome
+    show it; it waits up to 10 s, holding the frame, as an open chooser does.
+  - `getDevices()` lists the device too, so nodes bound to its id find it.
+  - Ids are the system's (CoreBluetooth's UUID, BlueZ's address). The host prints the id when it
+    first sees the device; a flow saved in the browser needs that id in its `deviceId` controls,
+    until the devices file is decided.
+- **`live_ble.rs`:**
+  - Every GATT operation answers `Later`, from a task on a two-thread tokio runtime.
+  - Services are discovered with the connect.
+  - Errors are Chrome's (`bluetooth_error.cc`, read 2026-12-13); btleplug's reason goes to stderr.
+  - Known differences, listed in the module doc: UUID order rather than handle order, no
+    `optionalServices` SecurityError, manufacturer and service data filters not checked, no
+    user-gesture check.
+- **`ble/host.rs` (`Filed`):**
+  - The bookkeeping shared with the engine's thread: tickets, first answer wins, the held-frame
+    wait, listeners.
+  - A dropped link fails the operations in flight on it (not a connect) and is heard once.
+  - Pure std, so its tests run in CI without the feature. So do `ble/uuid.rs`'s
+    (`BluetoothUUID` resolution, ported from the fake).
+- **Lingering:**
+  - A node going (Stop, deleted) hands its parked chains to the host (`Net::linger`).
+  - `LiveNet` runs them between frames, and Stop's drain waits for them (`Net::busy`, at most
+    3 s), as the browser's chains outlive their node. That's how a connect landing after dispose
+    lets its link go.
+  - Replays drop them, as before.
+- **Not done: a real radio.**
+  - Running `--ble` here would raise macOS's Bluetooth permission prompt for the terminal app,
+    and the devices are his.
+  - Checklist for him:
+    1. `latch run flows/<a ble-device flow> --ble <HRM name>`: it connects and lists services;
+       Ctrl-C lets go.
+    2. Buzz: the init commands, then motors from an LFO.
+    3. Muse: EEG at 256 Hz, with no notification loss compared to Chrome.
+    4. Switch a device off mid-run: a drop, then a reconnect 2 s on.
+    5. A name nobody advertises: "no '<name>' seen in 10 s".
+
 ## 2026-12-13: Bluetooth GATT off the frame (branch `rust-rework`)
 
 Phases 1–3 of `docs/agents/plans/BLE_ASYNC_GATT.md` are done (18059af3 … 407c5495).
