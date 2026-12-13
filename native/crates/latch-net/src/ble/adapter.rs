@@ -269,8 +269,30 @@ impl Adapter {
 
     /// `setDevice(device)` on a fresh adapter: listen for the link dropping.
     pub fn set_device(&mut self, net: &mut dyn Net, id: &str) {
+        if self.device.as_deref() == Some(id) {
+            return;
+        }
+        if let Some(l) = self.listener.take() {
+            net.ble_unlisten(l);
+        }
         self.device = Some(id.to_owned());
         self.listener = Some(net.ble_listen(id));
+    }
+
+    /// `connect()` for an adapter that does its own connecting (a subclass's `doConnect`): the
+    /// machine to `connecting`. The caller checked [`Adapter::can_connect`].
+    pub fn start_connect(&mut self) {
+        self.send(Ev::Connect, None);
+    }
+
+    /// The subclass's `doConnect` resolved: `connected`.
+    pub fn connect_done(&mut self) {
+        self.send(Ev::Connected, None);
+    }
+
+    /// The subclass's `doConnect` rejected: `error`.
+    pub fn connect_failed(&mut self, error: &str) {
+        self.send(Ev::Error, Some(error));
     }
 
     fn acquire_ref(&mut self, id: &str) {
@@ -323,7 +345,8 @@ impl Adapter {
         }
     }
 
-    fn do_connect(&mut self, net: &mut dyn Net) -> Result<(), String> {
+    /// `BleAdapter.doConnect` with the device set: the GATT link (and the one service asked for).
+    pub fn do_connect(&mut self, net: &mut dyn Net) -> Result<(), String> {
         // Every node here hands the adapter its device; with none, the TypeScript would open the
         // chooser.
         let Some(id) = self.device.clone() else { return Err("No device selected".into()) };
@@ -571,11 +594,19 @@ impl Adapter {
         net.ble_read(&id, &service, &c.uuid).map_err(|e| e.message)
     }
 
-    /// `writeCharacteristic(uuid, data, format)`, with a response when the characteristic has one.
-    pub fn write(&mut self, net: &mut dyn Net, uuid: &str, data: &Value, format: &str) -> Result<(), String> {
+    /// `writeCharacteristic(uuid, data, format, withResponse)`: `writeValue` when a response is
+    /// wanted and the characteristic has one, else without a response if it can.
+    pub fn write(
+        &mut self,
+        net: &mut dyn Net,
+        uuid: &str,
+        data: &Value,
+        format: &str,
+        with_response: bool,
+    ) -> Result<(), String> {
         let (service, c) = self.found(net, uuid)?;
         let bytes = encode(data, format);
-        let kind = if c.has("write") {
+        let kind = if with_response && c.has("write") {
             BleWrite::Default
         } else if c.has("writeWithoutResponse") {
             BleWrite::WithoutResponse

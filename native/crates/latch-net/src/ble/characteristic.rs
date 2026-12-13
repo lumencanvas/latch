@@ -336,7 +336,7 @@ impl Characteristic {
         }
 
         if f.write_edge && !f.uuid.is_empty() && !matches!(f.write_data, Value::Undefined) {
-            self.error = match a.write(net, &f.uuid, &f.write_data, &format) {
+            self.error = match a.write(net, &f.uuid, &f.write_data, &format, true) {
                 Ok(()) => Value::Null,
                 Err(e) => Value::Str(e),
             };

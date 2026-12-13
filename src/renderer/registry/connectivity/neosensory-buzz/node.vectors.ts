@@ -1,0 +1,85 @@
+/** This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts). */
+import { defineVectors } from '../../../../../tests/helpers/vectorScenarios'
+import type { Step } from '../../../../../tests/helpers/vectorScenarios'
+import type { NetEvent } from '../../../../../tests/helpers/vectorFormat'
+
+const nus = (n: string) => `6e40000${n}-b5a3-f393-e0a9-e50e24dcca9e`
+const sig = (n: string) => `0000${n}-0000-1000-8000-00805f9b34fb`
+const band = (id: string, services: Array<{ uuid: string; characteristics: Array<{ uuid: string; properties: string[] }> }>): NetEvent => ({
+  bleDevice: { id, name: 'Buzz', granted: true, services },
+})
+const buzz = band('buzz', [
+  { uuid: sig('180f'), characteristics: [{ uuid: sig('2a19'), properties: ['read', 'notify'] }] },
+  { uuid: nus('1'), characteristics: [{ uuid: nus('2'), properties: ['write', 'writeWithoutResponse'] }, { uuid: nus('3'), properties: ['notify'] }] },
+])
+// No Nordic UART: a write-only characteristic elsewhere is used instead; nothing to notify.
+const other = band('other', [{ uuid: sig('1815'), characteristics: [{ uuid: sig('2a56'), properties: ['write'] }] }])
+const mute = band('mute', [{ uuid: sig('180f'), characteristics: [{ uuid: sig('2a19'), properties: ['read'] }] }])
+const say = (id: string, text: string): NetEvent => ({ bleNotify: id, char: nus('3'), bytes: [...new TextEncoder().encode(text)] })
+
+type F = Omit<Step, 'inputs' | 'controls'> & { inputs?: Step['inputs']; controls?: Record<string, unknown> }
+const base = { deviceId: 'buzz', minIntensity: 0.12, maxIntensity: 1, closedLoop: false }
+const story = (list: F[]): Step[] => {
+  let controls: Record<string, unknown> = base
+  return list.map((f) => {
+    controls = { ...controls, ...f.controls }
+    return { ...f, inputs: f.inputs ?? {}, controls }
+  })
+}
+
+export default defineVectors({
+  net: [
+    // Paired on an earlier visit: connected, subscribed, the four init commands one frame apart
+    // (30 ms sleeps), then the battery asked for (a frame 10 ms in does nothing). Motors on change only (a frame repeated isn't
+    // sent), from separate inputs and from a list (scaled by Intensity), paced to 32 ms (a change 20 ms after a send waits); a pulse
+    // (held, then over after 180 ms); the LED (once per colour; a bad colour sends nothing);
+    // battery and button JSON split across notifications; the link drops and is tried again 2 s
+    // after the last try; the device unbound: motors stopped, the link let go.
+    story([
+      { net: [buzz], t: 1 },
+      { t: 1.01 },
+      { t: 1.1 },
+      { t: 1.2 },
+      { t: 1.3 },
+      { t: 1.4 },
+      { t: 1.5, inputs: { motor1: 0.5, motor3: '0.25' } },
+      { t: 1.6, inputs: { motor1: 0.5, motor3: '0.25' }, net: [say('buzz', '{"batt')] },
+      { t: 1.7, inputs: { motors: [1, '0.5', null, 2], intensity: 0.5 }, net: [say('buzz', 'ery_soc": 87.4}{"x":"}"}')] },
+      { t: 1.8, inputs: { pulse: true, intensity: 0.5 } },
+      { t: 1.9, inputs: { pulse: true, intensity: 0.5 } },
+      { t: 2, inputs: { pulse: false, intensity: 0.5 } },
+      { t: 2.1, inputs: { led: '#f80' } },
+      { t: 2.2, inputs: { led: '#f80', pulse: 1, intensity: 0 } },
+      { t: 2.21, inputs: { led: 'zz', motor2: 1 }, net: [say('buzz', '{"button":1}{"buttons":0}{"battery":{"percentage":101}}')] },
+      { t: 2.22, inputs: { led: 'zz', motor2: 1, intensity: 0.5 } },
+      { t: 2.3, inputs: { led: 'zz', motor2: 1 } },
+      { t: 2.4, inputs: { motor2: 1 }, net: [{ bleDrop: 'buzz' }] },
+      { t: 2.5, inputs: { motor2: 1 } },
+      { t: 3, inputs: { motor2: 1 } },
+      { t: 3.1, inputs: { motor2: 1 } },
+      { t: 3.2, inputs: { motor2: 1 } },
+      { t: 3.3, inputs: { motor2: 1 } },
+      { t: 3.4, inputs: { motor2: 1 } },
+      { t: 3.5, inputs: { motor2: 1 }, controls: { deviceId: '' } },
+      { t: 3.6, inputs: { motor2: 1 } },
+    ]),
+    // Not paired (asked again 2 s on); closed-loop and a narrower byte range on a band without
+    // the Nordic UART (another write characteristic, nothing to notify); one with nothing to
+    // write to; a write the band refuses during init.
+    story([
+      { net: [buzz, other, mute], controls: { deviceId: 'ghost' }, t: 1 },
+      { t: 1.1 },
+      { t: 3 },
+      { t: 3.1, controls: { deviceId: 'other', closedLoop: true, minIntensity: 0.5, maxIntensity: 0.8 } },
+      { t: 3.2 },
+      { t: 3.3 },
+      { t: 3.4 },
+      { t: 3.5, inputs: { motor4: 0.5 } },
+      { t: 3.6, inputs: { motor4: 1e-9 } },
+      { t: 3.7, controls: { deviceId: 'mute', closedLoop: false } },
+      { t: 3.8 },
+      { t: 6, controls: { deviceId: 'buzz' }, net: [{ bleFail: 'write', error: ['NetworkError', 'GATT operation failed for unknown reason.'] }] },
+      { t: 6.1 },
+    ]),
+  ],
+})

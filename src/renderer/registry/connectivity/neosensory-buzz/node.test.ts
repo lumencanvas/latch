@@ -70,6 +70,10 @@ import spec from './node'
 import { requestTestBuzz } from './buzzState'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its adapter is a mock of its own, not the scripted network: the stories in node.vectors.ts
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 let now = 1_000_000
 const PAIRED = { deviceId: 'buzz-1' }
 /** One frame, `ms` after the last. */

@@ -119,6 +119,7 @@ describe.skipIf(!recorder)('network stories', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
       const conduyt = usesConduyt(stories[i])
+      const bluetooth = usesBluetooth(stories[i])
       const nodeId = `net-${i}`
       const boardId = `${nodeId}-board`
       if (conduyt) __setFlowsForTest({ activeFlowId: 'F', flows: [{ id: 'F', nodes: [{ id: nodeId }, { id: boardId }] }] })
@@ -130,6 +131,9 @@ describe.skipIf(!recorder)('network stories', () => {
           // To the nanosecond: the fake clock floors whole milliseconds, so a step of 1.22 → 1.23 s
           // (9.999999999999773 ms) would leave it a millisecond behind from then on.
           if (timersAt !== undefined) vi.advanceTimersByTime(Math.round((t * 1000 - timersAt) * 1e6) / 1e6)
+          // A browser runs a timer's promise reactions before the next event: what a Bluetooth
+          // node's timer resumed (the Buzz's init, a reconnect) is done before the frame's events.
+          if (timersAt !== undefined && bluetooth) await settle()
           timersAt = t * 1000
           const clock = vi.spyOn(Date, 'now').mockReturnValue(epoch + t * 1000)
           const dt = step.dt ?? 0.1
@@ -147,7 +151,7 @@ describe.skipIf(!recorder)('network stories', () => {
               return [k, id === undefined ? v : fake.bleWired(id)]
             }))
             const paired = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
-            const run = conduyt || usesBluetooth(stories[i]) ? settled(paired) : paired
+            const run = conduyt || bluetooth ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true
