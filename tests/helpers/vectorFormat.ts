@@ -132,6 +132,8 @@ export type NetEvent =
   | { blePick: string | null }
   | { bleFail: BleOp; error: [string, string] | null }
   | { bleOn: true }
+  /** A device handed to the node on a wire (`$bleDevice`): what the host knows of it. */
+  | { bleKnown: { id: string; name: string | null } }
   | { bleNotify: string; char: string; bytes: number[] }
   | { bleDrop: string }
   | { conduyt: ConduytConfig }

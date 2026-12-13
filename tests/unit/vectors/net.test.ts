@@ -136,7 +136,11 @@ describe.skipIf(!recorder)('network stories', () => {
               boardChosen = true
               await boardSpec.actions?.choose?.(boardId, {})
             }
-            const inputs = { ...step.inputs }
+            // `{ $bleDevice: id }`: the scripted device, as a BLE Scanner's output hands it on.
+            const inputs = Object.fromEntries(Object.entries(step.inputs ?? {}).map(([k, v]) => {
+              const id = (v as { $bleDevice?: string } | null)?.$bleDevice
+              return [k, id === undefined ? v : fake.bleWired(id)]
+            }))
             const paired = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
             const run = conduyt ? settled(paired) : paired
             fake.framing = true

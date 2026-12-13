@@ -187,7 +187,8 @@ export class FakeDevice extends Listeners {
     super()
     this.id = d.id
     this.gatt = new FakeServer(this)
-    Object.defineProperty(this, Symbol.for('latch.handle'), { value: 'ble-device' })
+    // Recorded as the handle a native runtime passes down a wire: which device, by id.
+    Object.defineProperty(this, Symbol.for('latch.handle'), { value: `ble-device#${d.id}` })
     this.granted = d.granted ?? false
     this.update(d)
   }

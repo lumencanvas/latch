@@ -128,6 +128,13 @@ export class FakeNet {
   }))(this)
 
   /** Web Bluetooth on from here (the stories install it). */
+  /** Device `id`, wired straight into the node: logged so a replay knows its name. */
+  bleWired(id: string): unknown {
+    const d = this.bluetooth.device(id)
+    this.before.push({ bleKnown: { id, name: d.name ?? null } })
+    return d
+  }
+
   bleOn(): void {
     this.before.push({ bleOn: true })
   }
@@ -277,7 +284,7 @@ export class FakeNet {
       this.bluetooth.notify(e.bleNotify, e.char, e.bytes)
     } else if ('bleDrop' in e) {
       this.bluetooth.drop(e.bleDrop)
-    } else if ('dateNow' in e || 'perfNow' in e || 'midiReady' in e || 'midiRefused' in e || 'midiOn' in e || 'serialOn' in e || 'bleOn' in e) {
+    } else if ('dateNow' in e || 'perfNow' in e || 'midiReady' in e || 'midiRefused' in e || 'midiOn' in e || 'serialOn' in e || 'bleOn' in e || 'bleKnown' in e) {
       throw new Error('story: readings and MIDI answers are logged by the fake, not scripted')
     } else if ('midiPlug' in e) {
       const ports = e.kind === 'input' ? this.midi.inputs : this.midi.outputs

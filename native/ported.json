@@ -16,6 +16,7 @@
   "atan2",
   "batch",
   "ble",
+  "ble-device",
   "ble-scanner",
   "catch-errors",
   "chance",

@@ -73,13 +73,10 @@ pub fn compare(expected: &Value, got: &Value, ulps: u64) -> Cmp {
             }
             merge(xs.values().zip(ys.values()).map(|(x, y)| compare(x, y, ulps)))
         }
-        // A recorded handle names its kind; a native one adds which (`handle:kind#id`).
+        // A recorded handle names its kind; a native one adds which (`handle:kind#id`). One the
+        // fake names too (a BLE device, by its id) must be that one.
         (Value::Opaque(x), Value::Opaque(y)) if x.starts_with("handle:") => {
-            if y.split('#').next() == Some(x.as_str()) {
-                Cmp::Exact
-            } else {
-                Cmp::Diff
-            }
+            if x == y || (!x.contains('#') && y.split('#').next() == Some(x.as_str())) { Cmp::Exact } else { Cmp::Diff }
         }
         (a, b) => {
             if a == b {

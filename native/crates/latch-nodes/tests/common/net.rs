@@ -82,6 +82,8 @@ pub struct RecordedNet {
     /// Devices whose link is up, and characteristics notifying (device, UUID), as in the fake:
     /// a notification or a drop reaches listeners only then.
     ble_connected: HashSet<String>,
+    /// Each device's `name`, as the recorded answers and wired devices (`bleKnown`) gave it.
+    ble_names: HashMap<String, Option<String>>,
     ble_notifying: HashSet<(String, String)>,
     ble_listeners: Vec<Option<(String, Vec<BleEvent>)>>,
 }
@@ -272,6 +274,8 @@ impl RecordedNet {
                 self.serial_on = true;
             } else if e.get("bleOn").is_some() {
                 self.ble_on = true;
+            } else if let Some(d) = e.get("bleKnown") {
+                self.ble_names.insert(text(&d["id"]), d["name"].as_str().map(str::to_owned));
             } else if let Some(device) = e.get("bleNotify") {
                 let (device, characteristic) = (text(device), text(&e["char"]));
                 if self.ble_notifying.contains(&(device.clone(), characteristic.clone())) {
@@ -488,19 +492,21 @@ impl Net for RecordedNet {
     fn ble_request(&mut self, options: &Value) -> Result<BleDevice, DomError> {
         let d = self.ble_answer(vec![Value::from("bleRequest"), options.clone()])?;
         let get = |k: &str| latch_value::object::get(&d, k).into_owned();
-        Ok(BleDevice {
+        let d = BleDevice {
             id: latch_value::number::to_js_string(&get("id")),
             name: match get("name") {
                 Value::Str(s) => Some(s),
                 _ => None,
             },
-        })
+        };
+        self.ble_names.insert(d.id.clone(), d.name.clone());
+        Ok(d)
     }
 
     fn ble_get_devices(&mut self) -> Result<Vec<BleDevice>, DomError> {
         let list = self.ble_answer(vec![Value::from("bleGetDevices")])?;
         let Value::Array(items) = list else { return Ok(Vec::new()) };
-        Ok(items
+        let found: Vec<BleDevice> = items
             .iter()
             .map(|d| BleDevice {
                 id: latch_value::number::to_js_string(&latch_value::object::get(d, "id")),
@@ -508,6 +514,35 @@ impl Net for RecordedNet {
                     Value::Str(s) => Some(s),
                     _ => None,
                 },
+            })
+            .collect();
+        for d in &found {
+            self.ble_names.insert(d.id.clone(), d.name.clone());
+        }
+        Ok(found)
+    }
+
+    fn ble_device_name(&self, device: &str) -> Option<String> {
+        self.ble_names.get(device).cloned().flatten()
+    }
+
+    fn ble_services(&mut self, device: &str) -> Result<Vec<String>, DomError> {
+        let v = self.ble_answer(vec![Value::from("bleServices"), Value::from(device)])?;
+        let Value::Array(items) = v else { return Ok(Vec::new()) };
+        Ok(items.iter().map(latch_value::number::to_js_string).collect())
+    }
+
+    fn ble_characteristics(&mut self, device: &str, service: &str) -> Result<Vec<(String, Vec<String>)>, DomError> {
+        let v = self.ble_answer(vec![Value::from("bleCharacteristics"), Value::from(device), Value::from(service)])?;
+        let Value::Array(items) = v else { return Ok(Vec::new()) };
+        Ok(items
+            .iter()
+            .map(|c| {
+                let props = match latch_value::object::get(c, "1").into_owned() {
+                    Value::Array(p) => p.iter().map(latch_value::number::to_js_string).collect(),
+                    _ => Vec::new(),
+                };
+                (latch_value::number::to_js_string(&latch_value::object::get(c, "0")), props)
             })
             .collect())
     }

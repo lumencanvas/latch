@@ -176,6 +176,11 @@ pub trait Net: Send {
     fn ble_get_devices(&mut self) -> Result<Vec<BleDevice>, DomError> {
         Ok(Vec::new())
     }
+    /// `device.name`: what the host knows of a device a handle names (undefined when it
+    /// advertises none, or the host never saw it).
+    fn ble_device_name(&self, _device: &str) -> Option<String> {
+        None
+    }
     /// `device.gatt.connect()`.
     fn ble_connect(&mut self, _device: &str) -> Result<(), DomError> {
         Err(DomError::new("NetworkError", "Bluetooth adapter not available."))
@@ -185,6 +190,15 @@ pub trait Net: Send {
     fn ble_disconnect(&mut self, _device: &str) {}
     /// `server.getPrimaryService(name)`: the service's UUID.
     fn ble_service(&mut self, _device: &str, _name: &Value) -> Result<String, DomError> {
+        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `server.getPrimaryServices()`: their UUIDs.
+    fn ble_services(&mut self, _device: &str) -> Result<Vec<String>, DomError> {
+        Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `service.getCharacteristics()` on the service with this UUID: each one's UUID and the
+    /// properties it has (`read`, `write`, `notify`, …).
+    fn ble_characteristics(&mut self, _device: &str, _service: &str) -> Result<Vec<(String, Vec<String>)>, DomError> {
         Err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
     /// `service.getCharacteristic(name)` on the service with this UUID: the characteristic's UUID.

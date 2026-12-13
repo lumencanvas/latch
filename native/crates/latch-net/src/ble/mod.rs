@@ -6,7 +6,10 @@
 //! browser's `BluetoothDevice` as `{"$handle":"ble-device"}`); what the page knows of it (its name)
 //! is in [`Bluetooth`].
 
+mod adapter;
+mod device;
 mod generic;
+mod profiles;
 mod scanner;
 
 use indexmap::IndexMap;
@@ -14,12 +17,13 @@ use latch_core::net::{BleDevice, DomError, Net};
 use latch_core::shared::Shared;
 use latch_value::{Map, Value};
 
-pub const NODES: &[&[latch_core::registry::Ported]] = &[generic::NODES, scanner::NODES];
+pub const NODES: &[&[latch_core::registry::Ported]] = &[generic::NODES, scanner::NODES, device::NODES];
 
 /// `BleAdapter`'s statics: the devices granted this session. A page's, so Stop keeps them.
 #[derive(Default)]
 pub struct Bluetooth {
     granted: IndexMap<String, BleDevice>,
+    refs: adapter::GattRefs,
 }
 
 impl Shared for Bluetooth {}
@@ -63,6 +67,11 @@ impl Bluetooth {
         let found = net.ble_get_devices().unwrap_or_default().into_iter().find(|d| d.id == id)?;
         self.granted.insert(id.to_owned(), found.clone());
         Some(found)
+    }
+
+    /// `BleAdapter.gattRefs`, which every adapter shares.
+    pub fn refs(&self) -> adapter::GattRefs {
+        self.refs.clone()
     }
 
     /// What the page knows of a device a handle names.
