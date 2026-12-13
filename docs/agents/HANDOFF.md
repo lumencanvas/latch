@@ -6,6 +6,66 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-13: Bluetooth GATT off the frame (branch `rust-rework`)
+
+Phases 1–3 of `docs/agents/plans/BLE_ASYNC_GATT.md` are done (18059af3 … 407c5495).
+
+- **Harness:**
+  - The fake takes `{ bleLatency: ms }`. A GATT call is logged `{ later: n }` when it's asked,
+    and `['bleAnswer', n, …]` in the frame it lands in.
+  - The runner holds a frame while a Bluetooth executor is still awaiting, running the fake clock
+    on a millisecond at a time, as the engine's frame loop awaits each executor.
+- **Contract:**
+  - GATT calls return `Reply::Now` or `Reply::Later(ticket)`.
+  - `Net::ble_answer(ticket)` gives what landed between frames.
+  - `Net::ble_wait(&tickets)` blocks for the first of a set (a held frame).
+- **Native (`ble/task.rs`):**
+  - Each node owns a `Tasks` executor, and each chain is a Rust future. A chain makes its calls
+    through its `Io`, and the executor makes them with the node's net (no unsafe).
+  - `spawn` is an async call that isn't awaited: it runs at once up to its first late answer or
+    sleep, then on at later frames' starts.
+  - `block_on` is an awaited call: it runs within the frame, other chains going on as their
+    answers land.
+  - The adapter's connect, discovery, find, read, write, subscribe and disconnect are now async,
+    await for await with the TS. That includes `doConnect`'s disposed-mid-connect branch (release
+    and disconnect when the connect lands), which the synchronous port could never reach.
+  - Chains report to their node through an inbox tagged with the adapter (the TS's `live()`).
+    What settled at once is applied after the outputs; what landed during a held call, right
+    after that call.
+- **Stories:** slow-link stories for ble, ble-device, ble-characteristic, Buzz and Muse; all six
+  BLE nodes replay exactly.
+- **Sabotages:**
+  - Caught:
+    - `Reply::wait`.
+    - The disposed-connect release.
+    - The hold-landed inbox.
+    - The Buzz init sleep.
+    - Muse subscribe propagation.
+  - Survived, and accepted as unobservable: the Buzz init loop's `_disposed` check. A disposed
+    adapter's empty maps fail the send before any call, in TS too.
+- **Main-side bug (TS, for him):** no BLE node is `deferred`, so these executors' awaits freeze
+  every frame of the flow until the radio answers:
+  - ble-device: the connect, the listing and disconnect (seconds).
+  - ble-characteristic: subscribe and each write (a round trip).
+  - The generic `ble` node: `requestDevice` (the whole graph stops while the chooser is open),
+    the connect, and three round trips per changed value.
+
+  ble-characteristic's connect and reads were already moved off the frame for this reason;
+  the rest weren't. Native replicates the stall, faithfully.
+- **Accepted approximations:**
+  - Timers step per frame (as before).
+  - In a held frame, a timer scheduled after the hold is scheduled from the frame's time, and a
+    reconnect timer falling due mid-hold fires at the next frame.
+  - Two chains settling in the same millisecond order by ticket, not by microtask depth.
+
+  No story depends on any of these.
+- **Live gap to close with btleplug:** a node disposed with chains parked drops them, so a
+  connect landing afterwards would leave its link up. The live BLE runtime must let go of links
+  nobody holds.
+
+Next: phase 4. btleplug behind a `ble` feature (off by default), a runtime thread filing answers
+and notifications for the next frame, and `latch run --ble <name|address>` in place of the chooser.
+
 ## 2026-12-12 (late night): Bluetooth audit (branch `rust-rework`)
 
 I re-read each TypeScript original line by line against its port (the Buzz adapter and protocol,

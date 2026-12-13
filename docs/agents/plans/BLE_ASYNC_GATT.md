@@ -2,6 +2,11 @@
 
 2026-12-12. Written after the Bluetooth audit, before the live btleplug work.
 
+**Status 2026-12-13:** steps 1–3 are done (see HANDOFF). As built, step 3 differs from what
+follows in two ways. An awaited call holds the frame (`Tasks::block_on`, `Net::ble_wait`),
+because the browser's frame loop awaits each executor. And chains are Rust futures on a
+per-node executor, not hand-written steps. Step 4 is next.
+
 ## Why
 
 The native BLE nodes (`native/crates/latch-net/src/ble/`) treat each Web Bluetooth promise as a
