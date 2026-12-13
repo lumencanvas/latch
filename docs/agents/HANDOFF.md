@@ -6,6 +6,47 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-12 (late night): Bluetooth audit (branch `rust-rework`)
+
+I re-read each TypeScript original line by line against its port (the Buzz adapter and protocol,
+BleAdapter's lifecycle, the bound-id paths), then the F32 value, the runner changes and the replay
+comparison. Fixed in 381e00b8:
+
+- **Bound `deviceId`:** read as the TS reads it (`?? ''`, then truthiness, `!==`,
+  `getDeviceById`'s strict `===`), not stringified. `0` and `false` bind nothing, and a number
+  is never paired. Native had bound `"0"` and would pair `7` with a device whose id is `'7'`.
+  This applied to all four nodes with the control; they now share `ble::bound_id` and
+  `Bluetooth::device_by_value`.
+- **Buzz motors list:** read as `Number(x) || 0`, so `-0` becomes 0.
+- **Replay comparison:** compares `Value::F32` bit for bit. It used to pass -0 as 0 and could
+  never match a NaN sample.
+- **Runner clocks:** the frame's clocks are installed before the timers advance, so a timer's
+  callbacks and reactions never read the wall clock. A Bluetooth story can't set its own
+  `perfNow`, because native stamps notifications with the frame time.
+- **New stories:**
+  - Buzz swapped mid-init, unbound in its last init sleep (the browser sends nothing more; the
+    disposed adapter's maps are empty), and dropped mid-init (`handleBleDisconnect` ignores a
+    drop while connecting; the next write fails).
+  - Muse with a subscription refused.
+  - All four nodes with falsy and numeric ids.
+- **`Adapter::set_device`:** now states its precondition (one adapter per device). The swap
+  handling I'd added was unreachable.
+
+Checked and fine:
+
+- Protocol helpers: `intensityToByte` (no coercion; NaN through the saturating cast),
+  `extractJsonObjects`' rest rule, the `readCliEvent` chain, `hexToRgb`.
+- Muse thresholds: `!==` on NaN resets the detectors each frame, as the TS does.
+- DSP bits are input-independent (fixed angles and coefficients), and CI's Node records the
+  same bits.
+
+Accepted: timers step at frame granularity in both the harness and native. A browser runs a
+30 ms chain between frames, but at 60 fps the difference is under a frame.
+
+**Design finding:** every native GATT call answers within its frame, which live hardware can't
+do without stalling frames. Plan of record: `docs/agents/plans/BLE_ASYNC_GATT.md` (latency in
+the fake, `Reply::Now/Later`, resumable chains, then btleplug). That is next.
+
 ## 2026-12-12 (night): Neosensory Buzz and Muse EEG native (branch `rust-rework`)
 
 Every Bluetooth node now runs natively: 168 nodes. Commits 44d79fab (Buzz), d6919d04
