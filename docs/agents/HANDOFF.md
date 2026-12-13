@@ -6,6 +6,35 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-12 (later): BLE Scanner and BLE Device native (branch `rust-rework`)
+
+- **`ble-scanner`** (`dde41867`): the chooser on the trigger's rising edge (filters as the TS
+  builds them), and a bound device id found again every 2 s (by `Date.now`): granted this
+  session, else via `getDevices()`. The session's grants live in shared `Bluetooth` state that
+  outlasts Stop, as `BleAdapter`'s statics do; `BleAdapter.resetForTest()` clears them per story.
+  482/482 frames.
+- **`ble-device`** (`5766ba01`) on a port of `BleAdapter` + `BaseAdapter` + `ConnectionStateMachine`
+  (`native/crates/latch-net/src/ble/adapter.rs`). Status moves are queued and drained after each
+  call, where the TS listener ran. The reconnect timer fires at the node's first frame at or
+  after its time, before that frame's device events. 478/478 frames. Sabotages
+  (backoff cap, error cleared on reconnecting, no release on dispose) all fail.
+- **Recording changes:** a fake BLE device's handle now carries its id (`ble-device#<id>`), so
+  native compares it exactly. A story can wire a scripted device into an input as
+  `{ $bleDevice: id }`, and the runner logs `bleKnown` with its name. `Net` gains
+  `ble_get_devices`, `ble_services`, `ble_characteristics` and `ble_device_name`.
+- **Main-side bugs the recordings show** (mirrored natively, for main):
+  - The scanner's standard-service choices are bare 16-bit ids (`'180d'`), which
+    `requestDevice` refuses with a TypeError, so filtering by any of them fails.
+  - BLE Device: a device swapped while connected keeps the old `status`; services stay listed
+    after a drop and after a connect whose listing failed; `serviceUUID` is read only when the
+    adapter is made; a connect that fails after `gatt.connect()` keeps the link up.
+- **Tried and reverted:** draining promise reactions after each fake-timer advance, as a browser
+  does after a timer task. It moved a CONDUYT board's close-and-reopen a frame earlier than the
+  native model has it. The runner is unchanged; worth revisiting with CONDUYT's close timing.
+- **Next:** `ble-characteristic` (needs the profile parsers from `BleProfileRegistry.ts`, the
+  adapter's read/write/subscribe, and off-frame connects), then `muse-eeg`, `neosensory-buzz`;
+  then live btleplug.
+
 ## 2026-12-12: CONDUYT audit fixes, native bytes, BLE groundwork (branch `rust-rework`)
 
 - **Audit of the native CONDUYT port** (one review agent, every finding re-checked against the
