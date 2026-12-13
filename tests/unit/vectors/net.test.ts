@@ -41,6 +41,14 @@ import boardSpec from '@/registry/conduyt/conduyt-board/node'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
+// The shader renderer is the fake's (tests/helpers/fakeGfx.ts): no WebGL here, and its log is what
+// the native replay checks a visual node's renders against.
+const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
+vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getThreeShaderRenderer: () => gfx.renderer,
+  peekThreeShaderRenderer: () => gfx.renderer,
+}))
 
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
@@ -126,6 +134,7 @@ function withBoard(spec: NodeSpec, boardId: string, controls: Record<string, unk
 describe.skipIf(!recorder)('network stories', () => {
   const fake = installFakeNet()
   net.store = fake.store
+  gfx.renderer = fake.gfx.renderer
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => VECTORS[id]?.net?.length && recorder?.wants(id))
@@ -192,9 +201,11 @@ describe.skipIf(!recorder)('network stories', () => {
               await boardSpec.actions?.choose?.(boardId, {})
             }
             // `{ $bleDevice: id }`: the scripted device, as a BLE Scanner's output hands it on.
+            // `{ $texture: name }`: a story texture, as an upstream visual node's output.
             const inputs = Object.fromEntries(Object.entries(step.inputs ?? {}).map(([k, v]) => {
               const id = (v as { $bleDevice?: string } | null)?.$bleDevice
-              return [k, id === undefined ? v : fake.bleWired(id)]
+              const tex = (v as { $texture?: string } | null)?.$texture
+              return [k, id !== undefined ? fake.bleWired(id) : tex !== undefined ? fake.gfx.texture(tex) : v]
             }))
             const paired = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
             const hold = { ms: 0 }

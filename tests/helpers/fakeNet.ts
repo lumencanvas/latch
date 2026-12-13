@@ -16,6 +16,7 @@ import { FakeAccess, FakePort } from './fakeMidi'
 import { FakeSerialPort } from './fakeSerial'
 import { FakeConduytBoard } from './fakeConduyt'
 import { FakeBluetooth } from './fakeBluetooth'
+import { FakeGfx } from './fakeGfx'
 
 type Status = NonNullable<Extract<NetEvent, { conn: string }>['status']>
 type Listener = (message: { topic?: string; data: unknown }) => void
@@ -96,6 +97,8 @@ export class FakeNet {
   private padsFail: [string, string] | null = null
   /** Web Bluetooth: the devices in range, the chooser and failures, as the story scripts them. */
   readonly bluetooth = new FakeBluetooth((call) => this.calls.push(call as NetCall))
+  /** The shader renderer (`getThreeShaderRenderer()` while a vector test mocks it in). */
+  readonly gfx = new FakeGfx((call) => this.calls.push(call))
   /** A CONDUYT board behind the serial ports (`conduyt` events), and its rounds of answers per frame. */
   private conduyt: FakeConduytBoard | null = null
   private conduytRounds: number | null = null
@@ -184,6 +187,11 @@ export class FakeNet {
     for (const e of events) {
       if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
       if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e)) continue
+      if (this.gfx.script(e)) {
+        // A story texture's size is a fact the replay needs; the rest show in the calls' outcomes.
+        if ('texture' in e) this.before.push(e)
+        continue
+      }
       this.before.push(e)
       this.clocked(() => this.act(e))
     }
@@ -513,6 +521,7 @@ export class FakeNet {
   reset(): void {
     this.pads = []
     this.padsFail = null
+    this.gfx.reset()
     this.conns.clear()
     this.publishes = []
     this.fetches = []

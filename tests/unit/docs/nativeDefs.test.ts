@@ -7,6 +7,9 @@ import { allNodes } from '@/registry'
 import { nodeSpecs } from '@/registry/nodeRegistry'
 import type { ControlDefinition, PortDefinition } from '@/stores/nodes'
 import { encodeValue } from '../../helpers/vectorRecorder'
+import { SHADER_PRESETS, getPresetById, injectUniformDeclarations } from '@/services/visual/ShaderPresets'
+import { FX_PRESETS } from '@/services/visual/fx'
+import { glslUniformDefs } from '@/services/visual/fxUniforms'
 
 /**
  * Node definitions as data for the native core (docs/agents/plans/RUST_REWORK_PLAN_2026-12.md
@@ -84,5 +87,27 @@ describe('native node definitions (npm run docs:native)', () => {
     )
     const text = `[\n${nodes.map((n) => JSON.stringify(settle(n, committed.get(n.id)))).join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(file)
+  })
+
+  // The effect presets (docs/agents/plans/N4_GRAPHICS_2026-12.md): each stage's GLSL as
+  // `compileFxMaterial` hands it to the renderer (its uniforms declared), with the pass scale, and
+  // the uniforms both as the node reads them and as the renderer declares them.
+  it('native/defs/presets.json', async () => {
+    // By id as `getPresetById` finds them (the built-ins first, then `services/visual/fx/`).
+    const ids = [...new Set([...SHADER_PRESETS, ...FX_PRESETS].map((p) => p.id))].sort()
+    const presets = ids
+      .map((id) => getPresetById(id)!)
+      .map((p) => ({
+        id: p.id,
+        ...(p.generator ? { generator: true } : {}),
+        uniforms: p.uniforms.map((u) => tagged(u)),
+        defs: glslUniformDefs(p.uniforms).map((d) => tagged(d)),
+        stages: [...(p.passes ?? []), { fragmentCode: p.fragmentCode, scale: 1 }].map((st) => ({
+          code: injectUniformDeclarations(st.fragmentCode, p.uniforms),
+          scale: st.scale ?? 1,
+        })),
+      }))
+    const text = `[\n${presets.map((p) => JSON.stringify(p)).join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/presets.json'))
   })
 })

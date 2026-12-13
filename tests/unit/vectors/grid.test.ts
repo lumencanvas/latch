@@ -28,6 +28,14 @@ import '@/engine/executors/clasp'
 // throws, and the console line it logs reads the clock).
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
+// The shader renderer is the fake's (tests/helpers/fakeGfx.ts): no WebGL here, and its log is what
+// the native replay checks a visual node's renders against.
+const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
+vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getThreeShaderRenderer: () => gfx.renderer,
+  peekThreeShaderRenderer: () => gfx.renderer,
+}))
 
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
@@ -235,6 +243,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   // grid stays off the real network, and the replay sees the same dials.
   const fake = installFakeNet()
   net.store = fake.store
+  gfx.renderer = fake.gfx.renderer
   vi.stubGlobal('WebSocket', fake.WebSocket)
   // The Gamepad node lists the scripted pads (none here), not whatever the test DOM has.
   Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })

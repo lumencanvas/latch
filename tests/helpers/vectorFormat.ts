@@ -148,6 +148,12 @@ export type NetEvent =
   | { gamepads: Array<GamepadScript | null> }
   /** `getGamepads()` throwing from here (a page whose permissions policy forbids it), or not. */
   | { gamepadsFail: [string, string] | null }
+  /** A texture from upstream (a Webcam's output, say), `[name, width, height]`: `{ $texture: name }` in inputs. */
+  | { texture: [string, number, number] }
+  /** The renderer's next shader compile fails with this message (or doesn't, `null`). */
+  | { gfxCompileFail: string | null }
+  /** The renderer's GL context lost from here (renders answer `null`), or back. */
+  | { gfxLost: boolean }
   | { bleOn: true }
   /** A device handed to the node on a wire (`$bleDevice`): what the host knows of it. */
   | { bleKnown: { id: string; name: string | null } }
@@ -226,6 +232,16 @@ export type NetCall =
   | ['bleAnswer', number, unknown]
   /** `navigator.getGamepads()`: the list it gave (`{ ok }`) or what it threw (`{ error }`). */
   | ['getGamepads', unknown]
+  /** A shader compiled: its source's hash (`sourceHash`) and the error it failed with, or `null`. */
+  | ['gfxCompile', string, string | null]
+  /**
+   * A render under a render id: the output size, the renderer's time, `iFrame` and `iMouse` as it
+   * set them (all but the size absent while the context is lost), the node's uniforms
+   * (`[name, type, value]`, a sampler's value a texture or `null`), and the texture it answered.
+   */
+  | ['gfxRender', string, unknown, unknown]
+  /** A render id's targets freed (`disposeVisualNode`, the visual GC). */
+  | ['gfxFree', string]
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */
 export interface NetRecord {
