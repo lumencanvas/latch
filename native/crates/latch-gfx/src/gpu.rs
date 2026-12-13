@@ -411,18 +411,18 @@ impl Gfx for Renderer {
         let gpu = self.gpu.as_ref().expect("opened above");
         let max = f64::from(gpu.device.limits().max_texture_dimension_2d);
         let drawable = |x: f64| (1.0..=max).contains(&x) && x.fract() == 0.0;
-        if created {
-            if drawable(w) && drawable(h) {
-                let t = gpu.device.create_texture(&texture_desc(
-                    w as u32,
-                    h as u32,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::COPY_SRC,
-                ));
-                let view = t.create_view(&Default::default());
-                self.textures.insert(name.clone(), Tex { texture: t, view });
-            }
+        // runImageFx rounds every size to a whole number of at least 1; past the device's limit
+        // there's no target, and the render draws nothing.
+        if created && drawable(w) && drawable(h) {
+            let t = gpu.device.create_texture(&texture_desc(
+                w as u32,
+                h as u32,
+                wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+            ));
+            let view = t.create_view(&Default::default());
+            self.textures.insert(name.clone(), Tex { texture: t, view });
         }
         let (time, frame) = (self.targets.time, self.targets.frame);
         self.targets.frame += 1.0;

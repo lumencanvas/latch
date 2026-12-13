@@ -82,7 +82,7 @@ fn every_preset_stage_matches_chrome() {
             }
             let mean = sum as f64 / expected.len() as f64;
             rows.push(format!("{name:32} max {max:3}  mean {mean:.3}  over 1/255 {over}"));
-            let ok = if HASHED.contains(&name.as_str()) { mean < 2.0 } else { max <= 1 };
+            let ok = if HASHED.contains(&name.as_str()) { mean < 0.5 } else { max <= 1 };
             if expected.len() != got.len() || !ok {
                 failed.push(format!("{name}: max {max}, mean {mean:.3}, {over} channels over 1/255"));
             }
