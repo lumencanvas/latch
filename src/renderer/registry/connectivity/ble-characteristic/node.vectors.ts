@@ -49,7 +49,12 @@ const uart: NetEvent = {
     ],
   },
 }
+/** One service, so connecting and discovering take a frame each on a slow link. */
+const slow: NetEvent = {
+  bleDevice: { id: 'dev-l', name: 'Slow', services: [{ uuid: nus('1'), characteristics: [{ uuid: CTL, properties: ['read', 'write', 'notify'], value: [5] }] }] },
+}
 const S = { $bleDevice: 'dev-s' }
+const L = { $bleDevice: 'dev-l' }
 const note = (char: string, bytes: number[]): NetEvent => ({ bleNotify: 'dev-s', char, bytes })
 
 type F = Omit<Step, 'inputs' | 'controls'> & { inputs?: Step['inputs']; controls?: Record<string, unknown> }
@@ -165,6 +170,29 @@ export default defineVectors({
       { t: 4.1, controls: { deviceId: 0 } },
       { t: 4.2, controls: { deviceId: 7 }, net: [{ bleDevice: { id: '7', name: 'Seven', granted: true, services: [] } }] },
       { t: 4.3 },
+    ]),
+    // A slow link, each GATT operation taking 20 ms. The connect and discovery run off the frame,
+    // a step a frame ('connecting' meanwhile); subscribing and writing are awaited, so they hold
+    // the frame. A read set going in one frame lands while the next frame's write holds it, and
+    // reaches the outputs there. A read in flight when the link drops fails when it lands; the
+    // node connects again 2 s after its last try.
+    story([
+      { controls: { characteristicUUID: CTL }, net: [slow, { bleLatency: 20 }], t: 1 },
+      { inputs: { device: L }, t: 1.1 },
+      { inputs: { device: L }, t: 1.2 },
+      { inputs: { device: L }, t: 1.3 },
+      { inputs: { device: L }, t: 1.4 },
+      { inputs: { device: L }, t: 1.5, net: [{ bleNotify: 'dev-l', char: CTL, bytes: [7] }] },
+      { inputs: { device: L, read: true }, t: 1.6 },
+      { inputs: { device: L, read: false, write: 'go', writeTrigger: true }, t: 1.61 },
+      { inputs: { device: L, write: 'go', writeTrigger: false }, t: 1.7 },
+      { inputs: { device: L, read: true }, t: 1.8 },
+      { inputs: { device: L, read: false }, t: 1.81, net: [{ bleDrop: 'dev-l' }] },
+      { inputs: { device: L }, t: 1.9 },
+      { inputs: { device: L }, t: 3.1 },
+      { inputs: { device: L }, t: 3.2 },
+      { inputs: { device: L }, t: 3.3 },
+      { inputs: { device: L }, t: 3.4 },
     ]),
   ],
 })
