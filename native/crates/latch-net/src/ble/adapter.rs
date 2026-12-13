@@ -12,7 +12,8 @@
 
 use super::profiles::normalize_uuid;
 use indexmap::IndexMap;
-use latch_core::net::{BleEvent, DomError, Net, Ticket};
+use latch_core::net::{BleEvent, BleWrite, DomError, Net, Ticket};
+use latch_value::number::{to_number, to_uint32};
 use latch_value::{Map, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -170,10 +171,48 @@ pub struct Adapter {
     /// `this.server?.connected`: the link is up and held.
     link: bool,
     gatt_ref: Option<String>,
-    /// `this.characteristics`: by UUID, with the service it was found in.
+    /// `this.characteristics`: by the UUID asked for, with the service it was found in.
     characteristics: IndexMap<String, (String, CharInfo)>,
+    /// `this.services`: the UUIDs of those discovered.
+    services: Vec<String>,
+    /// `notificationHandlers`: by the UUID subscribed with, the format its handler parses with.
+    handlers: IndexMap<String, String>,
     /// Status moves not yet told to the node.
     pub changes: Vec<Change>,
+    /// Notifications that reached the node's callback (the handler's own parse passed): the UUID
+    /// it subscribed with, and the bytes.
+    pub notes: Vec<(String, Vec<u8>)>,
+}
+
+/// `parseValue(value, format)` throws only on a value too short for the format.
+fn fits(format: &str, len: usize) -> bool {
+    len >= match format {
+        "uint8" | "int8" => 1,
+        "uint16" | "int16" => 2,
+        "uint32" | "int32" | "float32" => 4,
+        "float64" => 8,
+        _ => 0,
+    }
+}
+
+/// `encodeValue(data, format)`: bytes and strings as they are; anything else as a number
+/// (`DataView` setters' conversions), one byte when the format is none of the numeric ones.
+pub fn encode(data: &Value, format: &str) -> Vec<u8> {
+    match data {
+        Value::Bytes(b) => b.to_vec(),
+        Value::Str(s) => s.as_bytes().to_vec(),
+        other => {
+            let n = to_number(other);
+            let bits = to_uint32(n);
+            match format {
+                "uint16" | "int16" => (bits as u16).to_le_bytes().to_vec(),
+                "uint32" | "int32" => bits.to_le_bytes().to_vec(),
+                "float32" => (n as f32).to_le_bytes().to_vec(),
+                "float64" => n.to_le_bytes().to_vec(),
+                _ => vec![bits as u8],
+            }
+        }
+    }
 }
 
 impl Adapter {
@@ -191,7 +230,10 @@ impl Adapter {
             link: false,
             gatt_ref: None,
             characteristics: IndexMap::new(),
+            services: Vec::new(),
+            handlers: IndexMap::new(),
             changes: Vec::new(),
+            notes: Vec::new(),
         }
     }
 
@@ -311,6 +353,9 @@ impl Adapter {
         };
         let mut infos = Vec::new();
         for service in services {
+            if !self.services.contains(&service) {
+                self.services.push(service.clone());
+            }
             // One whose characteristics can't be listed is left out.
             let Ok(chars) = net.ble_characteristics(&id, &service) else { continue };
             let chars: Vec<CharInfo> =
@@ -335,6 +380,14 @@ impl Adapter {
     }
 
     fn do_disconnect(&mut self, net: &mut dyn Net) {
+        let id = self.device.clone().unwrap_or_default();
+        for (key, (service, c)) in &self.characteristics {
+            if self.handlers.contains_key(key) {
+                let _ = net.ble_notify(&id, service, &c.uuid, false);
+            }
+        }
+        self.handlers.clear();
+        self.services.clear();
         self.characteristics.clear();
         if self.release_ref() && self.link {
             self.drop_link(net);
@@ -398,6 +451,8 @@ impl Adapter {
             return;
         }
         self.characteristics.clear();
+        self.services.clear();
+        self.handlers.clear();
         self.handle_unexpected_disconnect(Some("BLE GATT server disconnected"), now);
     }
 
@@ -412,8 +467,20 @@ impl Adapter {
         }
         let Some(l) = self.listener else { return };
         for e in net.ble_heard(l) {
-            if let BleEvent::Drop = e {
-                self.handle_ble_disconnect(now);
+            match e {
+                BleEvent::Drop => self.handle_ble_disconnect(now),
+                BleEvent::Notify { characteristic, bytes } => {
+                    // The handler on that characteristic, if it still has one.
+                    let key = self.handlers.iter().find_map(|(key, format)| {
+                        let actual = self.characteristics.get(key).map(|(_, c)| c.uuid.as_str());
+                        (actual == Some(characteristic.as_str())).then(|| (key.clone(), format.clone()))
+                    });
+                    if let Some((key, format)) = key {
+                        if fits(&format, bytes.len()) {
+                            self.notes.push((key, bytes));
+                        }
+                    }
+                }
             }
         }
     }
@@ -424,11 +491,25 @@ impl Adapter {
         if let Some(l) = self.listener.take() {
             net.ble_unlisten(l);
         }
-        if self.release_ref() && self.link {
-            if let Some(id) = self.device.clone() {
+        let id = self.device.clone().unwrap_or_default();
+        let subscribed: Vec<(String, String)> = self
+            .characteristics
+            .iter()
+            .filter(|(key, _)| self.handlers.contains_key(*key))
+            .map(|(_, (service, c))| (service.clone(), c.uuid.clone()))
+            .collect();
+        if self.release_ref() {
+            if self.link {
                 net.ble_disconnect(&id);
             }
+        } else if self.link {
+            // A sibling still holds the link: stop only this adapter's notifications.
+            for (service, c) in subscribed {
+                let _ = net.ble_notify(&id, &service, &c, false);
+            }
         }
+        self.handlers.clear();
+        self.services.clear();
         self.link = false;
         self.characteristics.clear();
         // `super.dispose()`: the link already let go, its disconnect only moves the machine.
@@ -440,5 +521,90 @@ impl Adapter {
         self.send(Ev::Reset, None);
         self.changes.clear();
         self.device = None;
+    }
+}
+
+/// Reads, writes and notifications on one characteristic.
+impl Adapter {
+    /// `isConnected()`.
+    pub fn is_connected(&self) -> bool {
+        self.link
+    }
+
+    /// `getCharacteristicProperties(uuid)`: of one already found.
+    pub fn properties(&self, uuid: &str) -> Option<Value> {
+        self.characteristics.get(uuid).map(|(_, c)| c.properties_value())
+    }
+
+    /// The characteristic asked for: found already, else `getCharacteristic` on each service
+    /// discovered (one that hasn't it is skipped).
+    fn find(&mut self, net: &mut dyn Net, uuid: &str) -> Result<Option<(String, CharInfo)>, String> {
+        if let Some(found) = self.characteristics.get(uuid) {
+            return Ok(Some(found.clone()));
+        }
+        let id = self.device.clone().unwrap_or_default();
+        for service in self.services.clone() {
+            match net.ble_characteristic(&id, &service, &Value::from(uuid)) {
+                Ok((actual, properties)) => {
+                    let found = (service, CharInfo { uuid: actual, properties });
+                    self.characteristics.insert(uuid.to_owned(), found.clone());
+                    return Ok(Some(found));
+                }
+                Err(e) if e.name == "NotFoundError" => {}
+                Err(e) => return Err(e.message),
+            }
+        }
+        Ok(None)
+    }
+
+    fn found(&mut self, net: &mut dyn Net, uuid: &str) -> Result<(String, CharInfo), String> {
+        self.find(net, uuid)?.ok_or_else(|| format!("Characteristic {uuid} not found"))
+    }
+
+    /// `readCharacteristicRaw(uuid)`.
+    pub fn read_raw(&mut self, net: &mut dyn Net, uuid: &str) -> Result<Vec<u8>, String> {
+        let (service, c) = self.found(net, uuid)?;
+        if !c.has("read") {
+            return Err(format!("Characteristic {uuid} does not support read"));
+        }
+        let id = self.device.clone().unwrap_or_default();
+        net.ble_read(&id, &service, &c.uuid).map_err(|e| e.message)
+    }
+
+    /// `writeCharacteristic(uuid, data, format)`, with a response when the characteristic has one.
+    pub fn write(&mut self, net: &mut dyn Net, uuid: &str, data: &Value, format: &str) -> Result<(), String> {
+        let (service, c) = self.found(net, uuid)?;
+        let bytes = encode(data, format);
+        let kind = if c.has("write") {
+            BleWrite::Default
+        } else if c.has("writeWithoutResponse") {
+            BleWrite::WithoutResponse
+        } else {
+            return Err(format!("Characteristic {uuid} does not support write"));
+        };
+        let id = self.device.clone().unwrap_or_default();
+        net.ble_write(&id, &service, &c.uuid, &bytes, kind).map_err(|e| e.message)
+    }
+
+    /// `subscribeToNotifications(uuid, callback, format)`: the handler stays on even when starting
+    /// notifications fails.
+    pub fn subscribe(&mut self, net: &mut dyn Net, uuid: &str, format: &str) -> Result<(), String> {
+        let (service, c) = self.found(net, uuid)?;
+        if !c.has("notify") && !c.has("indicate") {
+            return Err(format!("Characteristic {uuid} does not support notifications"));
+        }
+        self.handlers.insert(uuid.to_owned(), format.to_owned());
+        let id = self.device.clone().unwrap_or_default();
+        net.ble_notify(&id, &service, &c.uuid, true).map_err(|e| e.message)
+    }
+
+    /// `unsubscribeFromNotifications(uuid)`: the handler off, then notifications stopped.
+    pub fn unsubscribe(&mut self, net: &mut dyn Net, uuid: &str) {
+        let Some((service, c)) = self.characteristics.get(uuid).cloned() else { return };
+        if self.handlers.shift_remove(uuid).is_none() {
+            return;
+        }
+        let id = self.device.clone().unwrap_or_default();
+        let _ = net.ble_notify(&id, &service, &c.uuid, false);
     }
 }

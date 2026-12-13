@@ -535,16 +535,7 @@ impl Net for RecordedNet {
     fn ble_characteristics(&mut self, device: &str, service: &str) -> Result<Vec<(String, Vec<String>)>, DomError> {
         let v = self.ble_answer(vec![Value::from("bleCharacteristics"), Value::from(device), Value::from(service)])?;
         let Value::Array(items) = v else { return Ok(Vec::new()) };
-        Ok(items
-            .iter()
-            .map(|c| {
-                let props = match latch_value::object::get(c, "1").into_owned() {
-                    Value::Array(p) => p.iter().map(latch_value::number::to_js_string).collect(),
-                    _ => Vec::new(),
-                };
-                (latch_value::number::to_js_string(&latch_value::object::get(c, "0")), props)
-            })
-            .collect())
+        Ok(items.iter().map(uuid_and_properties).collect())
     }
 
     fn ble_connect(&mut self, device: &str) -> Result<(), DomError> {
@@ -566,14 +557,19 @@ impl Net for RecordedNet {
         Ok(latch_value::number::to_js_string(&v))
     }
 
-    fn ble_characteristic(&mut self, device: &str, service: &str, name: &Value) -> Result<String, DomError> {
+    fn ble_characteristic(
+        &mut self,
+        device: &str,
+        service: &str,
+        name: &Value,
+    ) -> Result<(String, Vec<String>), DomError> {
         let v = self.ble_answer(vec![
             Value::from("bleCharacteristic"),
             Value::from(device),
             Value::from(service),
             name.clone(),
         ])?;
-        Ok(latch_value::number::to_js_string(&v))
+        Ok(uuid_and_properties(&v))
     }
 
     fn ble_notify(&mut self, device: &str, service: &str, characteristic: &str, on: bool) -> Result<(), DomError> {
@@ -755,4 +751,13 @@ impl Mqtt for RecordedNet {
         self.log("publish", [topic.clone(), data.clone(), qos.clone(), Value::Num(n as f64)]);
         n as Ticket
     }
+}
+
+/// A recorded characteristic: `[uuid, [property, …]]`.
+fn uuid_and_properties(c: &Value) -> (String, Vec<String>) {
+    let props = match latch_value::object::get(c, "1").into_owned() {
+        Value::Array(p) => p.iter().map(latch_value::number::to_js_string).collect(),
+        _ => Vec::new(),
+    };
+    (latch_value::number::to_js_string(&latch_value::object::get(c, "0")), props)
 }

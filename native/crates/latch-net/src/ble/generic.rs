@@ -135,7 +135,7 @@ impl Node for Ble {
                     self.last_send = None;
                     if characteristic.truthy() {
                         let set_up = net.ble_service(&device.id, &service).and_then(|s| {
-                            let c = net.ble_characteristic(&device.id, &s, &characteristic)?;
+                            let (c, _) = net.ble_characteristic(&device.id, &s, &characteristic)?;
                             net.ble_notify(&device.id, &s, &c, true)?;
                             Ok((s, c))
                         });
@@ -177,7 +177,7 @@ impl Node for Ble {
             self.last_send = Some(sig);
             let device = link.device.clone();
             let wrote = net.ble_service(&device, &service).and_then(|s| {
-                let c = net.ble_characteristic(&device, &s, &characteristic)?;
+                let (c, _) = net.ble_characteristic(&device, &s, &characteristic)?;
                 net.ble_write(&device, &s, &c, bytes, BleWrite::Default)
             });
             self.error = Some(match wrote {

@@ -201,8 +201,14 @@ pub trait Net: Send {
     fn ble_characteristics(&mut self, _device: &str, _service: &str) -> Result<Vec<(String, Vec<String>)>, DomError> {
         Err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
-    /// `service.getCharacteristic(name)` on the service with this UUID: the characteristic's UUID.
-    fn ble_characteristic(&mut self, _device: &str, _service: &str, _name: &Value) -> Result<String, DomError> {
+    /// `service.getCharacteristic(name)` on the service with this UUID: the characteristic's UUID
+    /// and its properties.
+    fn ble_characteristic(
+        &mut self,
+        _device: &str,
+        _service: &str,
+        _name: &Value,
+    ) -> Result<(String, Vec<String>), DomError> {
         Err(DomError::new("NetworkError", "GATT Server is disconnected."))
     }
     /// `characteristic.startNotifications()` (`on`) or `stopNotifications()`.

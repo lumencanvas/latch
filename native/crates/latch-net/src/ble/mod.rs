@@ -7,6 +7,7 @@
 //! is in [`Bluetooth`].
 
 mod adapter;
+mod characteristic;
 mod device;
 mod generic;
 mod profiles;
@@ -17,7 +18,8 @@ use latch_core::net::{BleDevice, DomError, Net};
 use latch_core::shared::Shared;
 use latch_value::{Map, Value};
 
-pub const NODES: &[&[latch_core::registry::Ported]] = &[generic::NODES, scanner::NODES, device::NODES];
+pub const NODES: &[&[latch_core::registry::Ported]] =
+    &[generic::NODES, scanner::NODES, device::NODES, characteristic::NODES];
 
 /// `BleAdapter`'s statics: the devices granted this session. A page's, so Stop keeps them.
 #[derive(Default)]

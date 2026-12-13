@@ -52,6 +52,11 @@ const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
 const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/node.ts')
 
 const usesConduyt = (story: Step[]): boolean => story.some((s) => s.choose || s.board || s.net?.some((e) => 'conduyt' in e))
+/** A Web Bluetooth story: a node may leave a GATT call chain running past its frame (BLE
+ *  Characteristic connects and reads off the frame). The fake answers at once, so in a browser
+ *  the chain is done before the next frame; settling logs its calls in the frame that began it,
+ *  whatever its promise depth. */
+const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**
  * `spec`, with what its frame set going settled before the frame is recorded: what the host
@@ -142,7 +147,7 @@ describe.skipIf(!recorder)('network stories', () => {
               return [k, id === undefined ? v : fake.bleWired(id)]
             }))
             const paired = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
-            const run = conduyt ? settled(paired) : paired
+            const run = conduyt || usesBluetooth(stories[i]) ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true

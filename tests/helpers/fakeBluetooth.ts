@@ -97,7 +97,13 @@ class Listeners {
   }
   protected dispatch(type: string): void {
     const event = { type, target: this } as unknown as Event
-    for (const fn of [...(this.map.get(type) ?? [])]) fn(event)
+    for (const fn of [...(this.map.get(type) ?? [])]) {
+      try {
+        fn(event)
+      } catch {
+        // The browser reports a listener's exception and goes on to the next listener.
+      }
+    }
   }
 }
 
@@ -275,7 +281,7 @@ class FakeService {
       const c = this.chars.find((x) => x.uuid === uuid)
       if (!c) throw domError('NotFoundError', `No Characteristics matching UUID ${uuid} found in Service with UUID ${this.uuid}.`)
       return c
-    }, (c) => c.uuid)
+    }, (c) => [c.uuid, c.propertyList])
   }
 
   getCharacteristics(): Promise<FakeCharacteristic[]> {
