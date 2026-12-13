@@ -6,7 +6,51 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-13: Gamepad and Visual Gamepad native (branch `rust-rework`)
+## 2026-12-12: N4 effect pass: 30 visual nodes native, drawn on wgpu (branch `rust-rework`)
+
+648225e6 (the logic), fb12d186 and b79c485b (the renderer and the pixel check), ccf0e109
+(`latch run` draws; `--png`). 200 nodes. Plan: `plans/N4_GRAPHICS_2026-12.md`, steps 1–4 built.
+
+- **Logic, replayed exactly:**
+  - Every node that renders one preset goes through `runImageFx`, now native in the new
+    `latch-gfx` crate. That covers source sizing, generator sizes, uniform coercion per type,
+    passes and their scales, compile errors and a lost context.
+  - Nodes reach the renderer through `Net::gfx()`. `latch-core/src/gfx.rs` has the `Gfx` trait
+    and `Targets`, the bookkeeping every host shares: a target per (id, w, h), a new size frees
+    the old, `iFrame` per render, texture names `handle:texture#<id>/<n>`.
+  - TS side: `tests/helpers/fakeGfx.ts` logs `gfxCompile`, `gfxRender` and `gfxFree`; stories can
+    script `texture`, `gfxCompileFail` and `gfxLost`. The fake's textures are made with
+    `Object.create`, since three's constructor draws `Math.random` for a uuid.
+  - The grid now gives a texture input a 320×240 texture, so every effect renders under its
+    control sweep. Selects also get 2, 99, -1 and 1.5.
+  - `native/defs/presets.json` (43 presets, 48 stages) is generated, with a drift test.
+  - The full suite was recorded and replayed with nothing differing; 15+ sabotages were caught.
+- **Renderer (`latch-gfx --features gpu`, off by default):**
+  - wgpu (Metal, Vulkan, GL, DX12). A stage is wrapped as the browser wraps it, then rewritten
+    from GLSL ES to Vulkan GLSL for naga (`glsl.rs`: the uniform block, bools as ints, split
+    samplers). The block is laid out from naga's reflection.
+  - Texel row 0 is the bottom, as in GL, so passes chain and `gl_FragCoord` matches.
+  - Every preset stage goes through naga's parser and validator in the default `cargo test`, so
+    CI checks the rewrite without a GPU.
+- **Pixel check:** `tests/pixels/chrome.ts` in the app's console writes Chrome's renders to
+  `native/pixels/` (gitignored); `cargo test -p latch-gfx --features gpu --test pixels` diffs.
+  - Result: 46 of 48 stages exact or within 1/255. Film Grain and Watercolor differ, as the
+    spike found (their sin hash differs between ANGLE and Metal).
+  - Sabotages caught: no y flip, nearest sampling, ints packed as floats.
+- **`latch run`:** built with `--features gpu`, visual nodes draw frame by frame
+  (`net::Offline`) or on the wall clock (`LiveNet::with_gfx`). `--png <dir>` writes every texture
+  output of the last frame. A test pattern and noise through glow were checked by eye.
+- **Gaps, recorded in the plan:**
+  - Compiled shaders are never freed natively (fine for one `latch run`; an editor host needs a
+    `free`).
+  - The fake renderer drops the browser's `u_texture` size fallback. No preset reads
+    `u_texture`, but `shader` and the effect nodes do, so the fake must take it first.
+  - `iMouse` is 0 natively.
+- **Next:** the rest of `visual` (§5): `shader` with a corpus of user GLSL, then blend, blur,
+  color-correction, displacement, transform-2d, then feedback and frame-delay.
+- **His calls, unchanged:** lavapipe in CI for the pixel check, the sin-free hash, decision 3.
+
+## 2026-12-12: Gamepad and Visual Gamepad native (branch `rust-rework`)
 
 f31f708a (the port) and 007209cc (live). 170 nodes.
 

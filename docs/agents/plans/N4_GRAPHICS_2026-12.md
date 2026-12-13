@@ -84,8 +84,14 @@ A node's behaviour here is two things, checked two ways.
    out. This is diffed **per stage against Chrome**, locally: it needs a GPU and Chrome.
    - This is the spike's harness (`spikes/rust-2026-12-09/parity/`, 46 of 48 stages exact or
      within 1/255), turned into a repeatable check:
-     - the app's own renderer in Chrome writes `vectors/_pixels/<stage>/…`;
-     - `cargo test --features gpu` renders the same stages natively and diffs them.
+     - the app's own renderer in Chrome writes `native/pixels/` (`tests/pixels/chrome.ts`, through
+       `tests/pixels/receiver.mjs`; gitignored, and kept apart from `native/vectors/`, which a
+       recording replaces wholesale);
+     - `LATCH_PIXELS=$PWD/pixels cargo test -p latch-gfx --features gpu --test pixels` renders the
+       same stages natively and diffs them.
+   - **Result (2026-12-12, Metal vs Chrome on the same Mac, 250×140):** 46 of 48 stages exact or
+     within 1/255; Film Grain max 30 / mean 0.11, Watercolor max 121 / mean 0.09 (held to a mean
+     under 0.5). Sabotaged: no y flip, nearest sampling and ints packed as floats are each caught.
    - **Thresholds:** exact or ≤1/255 per channel. Film Grain and Watercolor are listed
      exceptions, because their `fract(sin(x) * 43758.5)` hash differs between ANGLE and Metal.
      Replacing that hash with a sin-free one is a change to `main` for him to take or leave.
@@ -111,13 +117,17 @@ A node's behaviour here is two things, checked two ways.
   browser does with a lost context).
   - That keeps one call log, in order, for a frame that both publishes and renders.
   - It needs no second `&mut` threaded through the engine.
-- **The surface the effect pass needs** (three.c's scene calls come later, on the same trait):
+- **The surface the effect pass needs** (three.c's scene calls come later, on the same trait). As
+  built (`latch-core/src/gfx.rs`):
   - `set_time(t)`;
-  - `compile(key, stage: &Stage) -> Result<(), String>`;
-  - `render(key, uniforms: &[(String, Uniform)], w, h) -> Option<Texture>`;
-  - `size(&Texture) -> (u32, u32)`;
-  - `free(key)`, called by the visual GC and dispose (`disposeVisualNode`, `gcVisualState`'s
-    prefix rule).
+  - `compile(code, defs) -> Result<Shader, String>`;
+  - `render(shader, uniforms, id, w, h) -> Option<texture>`;
+  - `texture_size(&texture)`;
+  - `gc_render_targets(owned)`, called by the visual GC (`gcVisualState`'s prefix rule);
+  - `pixels(&texture)`, for the host only (`--png`, later a window).
+  - `Targets` holds the bookkeeping every host shares: targets per (id, w, h), names, `iFrame`.
+  - **Gap:** compiled shaders are never freed natively. A `latch run` starts once, so nothing
+    piles up, but an editor host with Stop and Play needs a `free` (the browser's `disposeAll`).
 - **Hosts:**
   - **`RecordedNet`** replays the calls.
   - **`latch-gfx`** (new crate, feature `gpu`, off by default) is the real renderer:
@@ -128,7 +138,8 @@ A node's behaviour here is two things, checked two ways.
     - render targets by key and size;
     - a blank texture;
     - `iFrame` counted per render.
-  - `LiveNet` gets it with `--features gpu`.
+  - `latch-cli --features gpu` builds it and hands it to `LiveNet::with_gfx` (wall clock) or
+    `net::Offline` (frame by frame); `latch-net` doesn't depend on wgpu.
 - **Shader sources:** the presets' GLSL and uniform lists come over the way the node definitions
   do, generated to `native/` (`latch-defs`, `presets.json`), with a drift test.
 
@@ -138,6 +149,8 @@ A node's behaviour here is two things, checked two ways.
 - The `Gfx` trait keeps that a change inside `latch-gfx`.
 
 ## 5. Order
+
+Steps 1–4 are built (2026-12-12, commits 648225e6 → ccf0e109); step 5 is next.
 
 1. **TypeScript:**
    - the fake renderer and the texture handle in recordings;
@@ -153,9 +166,12 @@ A node's behaviour here is two things, checked two ways.
    - the rewrite and the wgpu renderer;
    - the pixel check against Chrome for every preset stage;
    - `latch run --features gpu`.
-4. **Output:** `latch run --png <dir>` writes a chosen node's texture each frame. Main Output
-   comes with the output surface.
+4. **Output:** `latch run --png <dir>` writes every texture output of the last frame as
+   `<node>.<port>.png`. A sequence (every frame) and Main Output come with the output surface.
 5. **Then the rest of `visual`:**
+   - first, the fake renderer takes the browser's size fallback: `render` with no size uses
+     `u_texture`'s image size. No preset reads `u_texture`, so the effect nodes never hit it, but
+     `shader` and the effects below do; the fake's `width ?? 512` would record the wrong size;
    - `shader` (user GLSL, which needs a corpus to see what the rewrite misses);
    - `blend`, `blur`, `color-correction`, `displacement`, `transform-2d`;
    - `feedback` and `frame-delay` (targets kept across frames);
