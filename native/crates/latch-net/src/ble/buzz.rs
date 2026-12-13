@@ -9,8 +9,9 @@
 //! its result reaches the node after that frame's outputs; each sleep ends at the next frame,
 //! whose step (and, after the last, `connected`) is done before the frame's events and the node.
 
-use super::adapter::{Adapter, Config, ServiceInfo};
+use super::adapter::{self, Adapter, Config, ServiceInfo, Shared, lock};
 use super::profiles::normalize_uuid;
+use super::task::{Io, Tasks};
 use super::{Bluetooth, bound_id};
 use latch_core::net::Net;
 use latch_core::registry::Ported;
@@ -18,6 +19,7 @@ use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::jsstr::{text_decode, trim_end, trim_start};
 use latch_value::number::{js_round, to_number};
 use latch_value::{Value, json, object};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 const NUS_WRITE: &str = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 const NUS_NOTIFY: &str = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
@@ -149,74 +151,30 @@ fn hex_to_rgb(hex: &str) -> Option<[u8; 3]> {
 
 // ── The adapter ─────────────────────────────────────────────────────────────────────────────────
 
-/// `NeosensoryBuzzAdapter`.
+/// `NeosensoryBuzzAdapter`: its `BleAdapter`, and what the band's own code keeps, which its
+/// chains share.
 struct Band {
-    a: Adapter,
+    a: Shared,
+    s: Arc<Mutex<BandState>>,
     device_id: Value,
     closed_loop: bool,
+}
+
+#[derive(Default)]
+struct BandState {
     write_char: Option<String>,
     last_frame_key: String,
     cli: Vec<u16>,
     battery: Option<f64>,
     buttons: u32,
     last_led_key: String,
-    /// The init command to send next, and when its sleep ends.
-    init: Option<(usize, f64)>,
 }
 
-impl Band {
-    fn ready(&self) -> bool {
-        self.a.status() == "connected" && self.write_char.is_some()
-    }
+fn st(s: &Arc<Mutex<BandState>>) -> MutexGuard<'_, BandState> {
+    s.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
-    fn send(&mut self, net: &mut dyn Net, cmd: &str) -> Result<(), String> {
-        let Some(ch) = self.write_char.clone() else { return Err("Buzz not ready".into()) };
-        let without_response = self.a.properties(&ch).is_none_or(|p| object::get(&p, "writeWithoutResponse").truthy());
-        self.a.write(net, &ch, &Value::Str(format!("{cmd}\n")), "raw", !without_response)
-    }
-
-    /// `doConnect` up to its first sleep.
-    fn connect(&mut self, bt: &mut Bluetooth, net: &mut dyn Net, now: f64) -> Result<(), String> {
-        let id = bt.device_by_value(net, &self.device_id).map(|d| d.id).ok_or_else(|| NOT_PAIRED.to_owned())?;
-        self.a.set_device(net, &id);
-        self.a.do_connect(net)?;
-        let services = self.a.discover_services(net)?;
-        self.write_char = resolve(&services, &["write", "writeWithoutResponse"], NUS_WRITE);
-        if self.write_char.is_none() {
-            return Err("No Nordic-UART write characteristic found on this device".into());
-        }
-        if let Some(n) = resolve(&services, &["notify", "indicate"], NUS_NOTIFY) {
-            // Notifications are a nice-to-have.
-            let _ = self.a.subscribe(net, &n, "raw");
-        }
-        self.send(net, INIT[0])?;
-        self.init = Some((1, now + SLEEP_MS));
-        Ok(())
-    }
-
-    /// The step after a sleep: the next init command, or the rest of `doConnect` (`Some` when it
-    /// has settled).
-    fn resume(&mut self, net: &mut dyn Net, now: f64) -> Option<Result<(), String>> {
-        let (next, due) = self.init?;
-        if due > now + 1e-6 {
-            return None;
-        }
-        self.init = None;
-        if next < INIT.len() {
-            if let Err(e) = self.send(net, INIT[next]) {
-                return Some(Err(e));
-            }
-            self.init = Some((next + 1, now + SLEEP_MS));
-            return None;
-        }
-        if self.closed_loop {
-            let _ = self.send(net, "motors config_lra_mode 1");
-        }
-        self.last_frame_key.clear();
-        let _ = self.send(net, "device battery_soc");
-        Some(Ok(()))
-    }
-
+impl BandState {
     fn on_notify(&mut self, bytes: &[u8]) {
         self.cli.extend(text_decode(bytes).encode_utf16());
         if self.cli.len() > 4096 {
@@ -234,38 +192,122 @@ impl Band {
             }
         }
     }
+}
 
-    fn vibrate(&mut self, net: &mut dyn Net, frame: &[Value; 4], min_byte: f64, max_byte: f64) -> Result<(), String> {
+/// The band's chains: its adapter and state.
+#[derive(Clone)]
+struct Link {
+    a: Shared,
+    s: Arc<Mutex<BandState>>,
+}
+
+impl Link {
+    fn of(b: &Band) -> Link {
+        Link { a: b.a.clone(), s: b.s.clone() }
+    }
+
+    /// `ready`.
+    fn ready(&self) -> bool {
+        lock(&self.a).status() == "connected" && st(&self.s).write_char.is_some()
+    }
+
+    fn disposed(&self) -> bool {
+        lock(&self.a).disposed()
+    }
+
+    /// `sendCommand(cmd)`.
+    async fn send(&self, io: &Io, cmd: String) -> Result<(), String> {
+        let Some(ch) = st(&self.s).write_char.clone() else { return Err("Buzz not ready".into()) };
+        let without_response =
+            lock(&self.a).properties(&ch).is_none_or(|p| object::get(&p, "writeWithoutResponse").truthy());
+        adapter::write(self.a.clone(), io.clone(), ch, Value::Str(format!("{cmd}\n")), "raw".into(), !without_response)
+            .await
+    }
+
+    /// `doConnect`, with what `getDeviceById` found (it answers at once).
+    async fn connect(self, io: Io, device: Option<String>, closed_loop: bool) -> Result<(), String> {
+        if self.disposed() {
+            return Ok(());
+        }
+        let Some(id) = device else { return Err(NOT_PAIRED.to_owned()) };
+        let a = self.a.clone();
+        io.net(move |net| lock(&a).set_device(net, &id)).await;
+        adapter::do_connect(self.a.clone(), io.clone()).await?;
+        if self.disposed() {
+            return Ok(());
+        }
+        let services = adapter::discover_services(self.a.clone(), io.clone()).await?;
+        if self.disposed() {
+            return Ok(());
+        }
+        let write_char = resolve(&services, &["write", "writeWithoutResponse"], NUS_WRITE);
+        st(&self.s).write_char = write_char.clone();
+        if write_char.is_none() {
+            return Err("No Nordic-UART write characteristic found on this device".into());
+        }
+        if let Some(n) = resolve(&services, &["notify", "indicate"], NUS_NOTIFY) {
+            // Notifications are a nice-to-have.
+            let _ = adapter::subscribe(self.a.clone(), io.clone(), n, "raw".into()).await;
+        }
+        if self.disposed() {
+            return Ok(());
+        }
+        // The developer handshake, paced for the band's small buffer.
+        for cmd in INIT {
+            if self.disposed() {
+                return Ok(());
+            }
+            self.send(&io, cmd.into()).await?;
+            io.sleep(SLEEP_MS).await;
+        }
+        if closed_loop {
+            let _ = self.send(&io, "motors config_lra_mode 1".into()).await;
+        }
+        st(&self.s).last_frame_key.clear();
+        let _ = self.send(&io, "device battery_soc".into()).await;
+        Ok(())
+    }
+
+    /// `vibrate(frame, minByte, maxByte)`.
+    async fn vibrate(&self, io: &Io, frame: [Value; 4], min_byte: f64, max_byte: f64) -> Result<(), String> {
         if !self.ready() {
             return Ok(());
         }
         let bytes: Vec<u8> = frame.iter().map(|v| intensity_to_byte(v, min_byte, max_byte)).collect();
         let key = bytes.iter().map(u8::to_string).collect::<Vec<_>>().join(",");
-        if key == self.last_frame_key {
-            return Ok(());
+        {
+            let mut s = st(&self.s);
+            if key == s.last_frame_key {
+                return Ok(());
+            }
+            s.last_frame_key = key;
         }
-        self.last_frame_key = key;
-        self.send(net, &format!("motors vibrate {}", base64(&bytes)))
+        self.send(io, format!("motors vibrate {}", base64(&bytes))).await
     }
 
-    fn set_led(&mut self, net: &mut dyn Net, hex: &str) {
+    /// `setLed(hex)`: what goes wrong is let go.
+    async fn set_led(&self, io: &Io, hex: String) {
         if !self.ready() {
             return;
         }
-        let Some([r, g, b]) = hex_to_rgb(hex) else { return };
+        let Some([r, g, b]) = hex_to_rgb(&hex) else { return };
         let key = format!("{r},{g},{b}");
-        if key == self.last_led_key {
-            return;
+        {
+            let mut s = st(&self.s);
+            if key == s.last_led_key {
+                return;
+            }
+            s.last_led_key = key;
         }
-        self.last_led_key = key;
-        let _ = self.send(net, &format!("leds set [[{r},{g},{b}],[{r},{g},{b}],[{r},{g},{b}]] [25,25,25]"));
+        let _ = self.send(io, format!("leds set [[{r},{g},{b}],[{r},{g},{b}],[{r},{g},{b}]] [25,25,25]")).await;
     }
 
-    fn stop_motors(&mut self, net: &mut dyn Net) {
-        self.last_frame_key.clear();
+    /// `stopMotors()`.
+    async fn stop_motors(&self, io: &Io) {
+        st(&self.s).last_frame_key.clear();
         if self.ready() {
             let zero = Value::Num(0.0);
-            let _ = self.vibrate(net, &[zero.clone(), zero.clone(), zero.clone(), zero], 30.0, 255.0);
+            let _ = self.vibrate(io, [zero.clone(), zero.clone(), zero.clone(), zero], 30.0, 255.0).await;
         }
     }
 }
@@ -278,8 +320,16 @@ fn resolve(services: &[ServiceInfo], props: &[&str], nus: &str) -> Option<String
 
 // ── The node ────────────────────────────────────────────────────────────────────────────────────
 
+/// How the connects and sends the executor set going settled (their `.then`), each with its
+/// adapter: one for an adapter since replaced changes nothing.
+type Inbox = Arc<Mutex<Vec<(Shared, Result<(), String>)>>>;
+
 pub struct Buzz {
     band: Option<Band>,
+    tasks: Tasks,
+    inbox: Inbox,
+    /// The last frame's time, for what disposing sets going.
+    now: f64,
     last_connect: f64,
     last_send: f64,
     motors: [Value; 4],
@@ -321,6 +371,9 @@ impl Buzz {
     fn fresh(status: &str, error: Value) -> Self {
         Buzz {
             band: None,
+            tasks: Tasks::default(),
+            inbox: Inbox::default(),
+            now: 0.0,
             last_connect: 0.0,
             last_send: 0.0,
             motors: zeros(),
@@ -347,20 +400,41 @@ impl Buzz {
         out
     }
 
-    /// `disposeBuzz`: motors stopped, the link let go.
+    /// `disposeBuzz`: motors stopped, the link let go. The chains run on, as promises do.
     fn dispose_band(&mut self, net: &mut dyn Net) {
-        if let Some(mut b) = self.band.take() {
-            b.stop_motors(net);
-            b.a.dispose(net);
+        if let Some(b) = self.band.take() {
+            let link = Link::of(&b);
+            self.tasks.spawn(net, self.now, move |io| async move { link.stop_motors(&io).await });
+            lock(&b.a).dispose(net);
         }
     }
 
-    /// How a connect settled, as its `.then` reports it.
-    fn settled(&mut self, r: Result<(), String>) {
-        self.error = match r {
-            Ok(()) => Value::Null,
-            Err(e) => Value::Str(e),
-        };
+    /// The chains' `.then`s, for this band's adapter.
+    fn take_inbox(&mut self) {
+        let done = std::mem::take(&mut *self.inbox.lock().unwrap_or_else(PoisonError::into_inner));
+        for (a, r) in done {
+            if self.band.as_ref().is_some_and(|b| Arc::ptr_eq(&a, &b.a)) {
+                self.error = match r {
+                    Ok(()) => Value::Null,
+                    Err(e) => Value::Str(e),
+                };
+            }
+        }
+    }
+
+    /// A chain whose `.then` reports to the inbox.
+    fn spawn_reported<F>(&mut self, net: &mut dyn Net, a: &Shared, chain: impl FnOnce(Io) -> F)
+    where
+        F: std::future::Future<Output = Result<(), String>> + Send + 'static,
+    {
+        let (a, inbox) = (a.clone(), self.inbox.clone());
+        self.tasks.spawn(net, self.now, move |io| {
+            let settled = chain(io);
+            async move {
+                let r = settled.await;
+                inbox.lock().unwrap_or_else(PoisonError::into_inner).push((a, r));
+            }
+        });
     }
 }
 
@@ -379,24 +453,26 @@ impl Node for Buzz {
         let min_byte = js_round(to_number(&min) * 255.0);
         let max_byte = js_round(to_number(&max) * 255.0);
         let timers_now = ctx.total_time * 1000.0;
+        self.now = timers_now;
 
         let (bt, mut net, clock) = ctx.shared_net::<Bluetooth>();
 
-        // Between frames: a sleep that ended (its step done first), then the band's events.
-        if let (Some(net), Some(mut b)) = (net.as_deref_mut(), self.band.take()) {
-            if let Some(r) = b.resume(net, timers_now) {
-                match &r {
-                    Ok(()) => b.a.connect_done(),
-                    Err(e) => b.a.connect_failed(e),
+        // Between frames: the chains whose sleeps ended or answers landed, then the band's events.
+        if let Some(net) = net.as_deref_mut() {
+            self.tasks.run(net, timers_now);
+            self.take_inbox();
+            if let Some(b) = &self.band {
+                let notes = {
+                    let mut ad = lock(&b.a);
+                    ad.events(net, timers_now);
+                    ad.changes.clear();
+                    std::mem::take(&mut ad.notes)
+                };
+                let mut s = st(&b.s);
+                for (_, bytes) in notes {
+                    s.on_notify(&bytes);
                 }
-                self.settled(r);
             }
-            b.a.tick(net, timers_now);
-            b.a.changes.clear();
-            for (_, bytes) in std::mem::take(&mut b.a.notes) {
-                b.on_notify(&bytes);
-            }
-            self.band = Some(b);
         }
 
         let pulse_high = match pulse {
@@ -417,7 +493,9 @@ impl Node for Buzz {
         if !device_id.truthy() {
             if self.band.is_some() {
                 self.dispose_band(net);
+                let (tasks, inbox) = (std::mem::take(&mut self.tasks), self.inbox.clone());
                 *self = Buzz::fresh("no device", Value::from(NO_DEVICE));
+                (self.tasks, self.inbox, self.now) = (tasks, inbox, timers_now);
                 self.last_pulse_high = pulse_high;
             } else {
                 self.status = "no device".into();
@@ -428,8 +506,8 @@ impl Node for Buzz {
         }
 
         if self.band.as_ref().is_none_or(|b| b.device_id != device_id || b.closed_loop != closed_loop) {
-            if let Some(mut old) = self.band.take() {
-                old.a.dispose(net);
+            if let Some(old) = self.band.take() {
+                lock(&old.a).dispose(net);
             }
             let config = Config {
                 service_uuid: Value::from(""),
@@ -438,32 +516,27 @@ impl Node for Buzz {
                 max_reconnect_attempts: 0,
             };
             self.band = Some(Band {
-                a: Adapter::new(config, bt.refs()),
+                a: adapter::shared(Adapter::new(config, bt.refs())),
+                s: Arc::default(),
                 device_id: device_id.clone(),
                 closed_loop,
-                write_char: None,
-                last_frame_key: String::new(),
-                cli: Vec::new(),
-                battery: None,
-                buttons: 0,
-                last_led_key: String::new(),
-                init: None,
             });
             self.last_connect = 0.0;
             self.last_led.clear();
             self.error = Value::Null;
         }
-        let mut b = self.band.take().expect("a band");
+        let link = Link::of(self.band.as_ref().expect("a band"));
         let now = clock.map_or(0.0, |c| c.date_now());
         let mut starting = false;
-        if b.a.can_connect() && now - self.last_connect >= 2000.0 {
+        if lock(&link.a).can_connect() && now - self.last_connect >= 2000.0 {
             self.last_connect = now;
-            b.a.start_connect();
+            lock(&link.a).start_connect();
             starting = true;
         }
-        let connected = b.a.status() == "connected";
-        self.status = b.a.status().into();
-        self.battery = b.battery.map_or(Value::Null, Value::Num);
+        let status = lock(&link.a).status();
+        let connected = status == "connected";
+        self.status = status.into();
+        self.battery = st(&link.s).battery.map_or(Value::Null, Value::Num);
 
         let product = |x: &Value| Value::Num(to_number(&clamp01(x)) * to_number(&master));
         let mut frame: [Value; 4] = match &motors_in {
@@ -483,18 +556,23 @@ impl Node for Buzz {
         }
 
         let mut button = false;
-        let mut sent = None;
         if connected {
             self.motors = frame.clone();
-            button = std::mem::take(&mut b.buttons) > 0;
+            button = std::mem::take(&mut st(&link.s).buttons) > 0;
             if now - self.last_send >= PACE_MS {
                 self.last_send = now;
-                sent = Some(b.vibrate(net, &frame, min_byte, max_byte));
+                let l = link.clone();
+                self.spawn_reported(
+                    net,
+                    &link.a,
+                    move |io| async move { l.vibrate(&io, frame, min_byte, max_byte).await },
+                );
             }
             if let Value::Str(hex) = &led {
                 if !hex.is_empty() && *hex != self.last_led {
                     self.last_led = hex.clone();
-                    b.set_led(net, hex);
+                    let (l, hex) = (link.clone(), hex.clone());
+                    self.tasks.spawn(net, timers_now, move |io| async move { l.set_led(&io, hex).await });
                 }
             }
         } else {
@@ -502,19 +580,23 @@ impl Node for Buzz {
         }
         let out = self.emit(connected, button);
 
-        // Off the frame: the connect up to its first sleep, and the send's outcome.
+        // `a.connect()` past its first step (getDeviceById, which answers at once): the rest of
+        // `doConnect` and how it settles.
         if starting {
-            if let Err(e) = b.connect(bt, net, timers_now) {
-                b.init = None;
-                b.a.connect_failed(&e);
-                self.settled(Err(e));
-            }
+            let found = bt.device_by_value(net, &device_id).map(|d| d.id);
+            let l = link.clone();
+            self.spawn_reported(net, &link.a, move |io| async move {
+                let a = l.a.clone();
+                let r = l.connect(io, found, closed_loop).await;
+                match &r {
+                    Ok(()) => lock(&a).connect_done(),
+                    Err(e) => lock(&a).connect_failed(e),
+                }
+                r
+            });
         }
-        if let Some(r) = sent {
-            self.settled(r);
-        }
-        b.a.changes.clear();
-        self.band = Some(b);
+        self.take_inbox();
+        lock(&link.a).changes.clear();
         Ok(out)
     }
 

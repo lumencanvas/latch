@@ -11,12 +11,13 @@
 //! before the frame's events land. A reconnect that fails schedules the next from the frame's time.
 
 use super::profiles::normalize_uuid;
+use super::task::{Io, Tasks};
 use indexmap::IndexMap;
 use latch_core::net::{BleEvent, BleWrite, DomError, Net, Ticket};
 use latch_value::number::{to_number, to_uint32};
 use latch_value::{Map, Value};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// `BleAdapter.gattRefs`: how many adapters hold each device's shared GATT link.
 pub type GattRefs = Arc<Mutex<HashMap<String, usize>>>;
@@ -262,6 +263,11 @@ impl Adapter {
         next(self.state, Ev::Connect).is_some()
     }
 
+    /// `_disposed`.
+    pub fn disposed(&self) -> bool {
+        self.disposed
+    }
+
     /// `getDeviceInfo()?.id`.
     pub fn device(&self) -> Option<&str> {
         self.device.as_deref()
@@ -319,119 +325,6 @@ impl Adapter {
         }
     }
 
-    /// `connect()`.
-    pub fn connect(&mut self, net: &mut dyn Net) -> Result<(), String> {
-        if self.disposed {
-            return Err("Adapter has been disposed".into());
-        }
-        if !self.can_connect() {
-            if self.state == State::Connected {
-                return Ok(());
-            }
-            return Err(format!("Cannot connect from state: {}", state_name(self.state)));
-        }
-        self.send(Ev::Connect, None);
-        self.perform_connect(net)
-    }
-
-    fn perform_connect(&mut self, net: &mut dyn Net) -> Result<(), String> {
-        match self.do_connect(net) {
-            Ok(()) => {
-                self.send(Ev::Connected, None);
-                Ok(())
-            }
-            Err(msg) => {
-                self.send(Ev::Error, Some(&msg));
-                Err(msg)
-            }
-        }
-    }
-
-    /// `BleAdapter.doConnect` with the device set: the GATT link (and the one service asked for).
-    pub fn do_connect(&mut self, net: &mut dyn Net) -> Result<(), String> {
-        // Every node here hands the adapter its device; with none, the TypeScript would open the
-        // chooser.
-        let Some(id) = self.device.clone() else { return Err("No device selected".into()) };
-        net.ble_connect(&id).wait(net).map_err(|e| e.message)?;
-        self.link = true;
-        self.acquire_ref(&id);
-        if self.config.service_uuid.truthy() {
-            self.discover_services(net)?;
-        }
-        Ok(())
-    }
-
-    /// `discoverServices()` (and `getServices()`).
-    pub fn discover_services(&mut self, net: &mut dyn Net) -> Result<Vec<ServiceInfo>, String> {
-        if !self.link {
-            return Err("Not connected".into());
-        }
-        let id = self.device.clone().unwrap_or_default();
-        let services = if self.config.service_uuid.truthy() {
-            let name = match &self.config.service_uuid {
-                Value::Str(s) => Value::Str(normalize_uuid(s)),
-                other => other.clone(),
-            };
-            vec![net.ble_service(&id, &name).wait(net).map_err(|e: DomError| e.message)?]
-        } else {
-            net.ble_services(&id).wait(net).map_err(|e| e.message)?
-        };
-        let mut infos = Vec::new();
-        for service in services {
-            if !self.services.contains(&service) {
-                self.services.push(service.clone());
-            }
-            // One whose characteristics can't be listed is left out.
-            let Ok(chars) = net.ble_characteristics(&id, &service).wait(net) else { continue };
-            let chars: Vec<CharInfo> =
-                chars.into_iter().map(|(uuid, properties)| CharInfo { uuid, properties }).collect();
-            for c in &chars {
-                self.characteristics.insert(c.uuid.clone(), (service.clone(), c.clone()));
-            }
-            infos.push(ServiceInfo { uuid: service, characteristics: chars });
-        }
-        Ok(infos)
-    }
-
-    /// `disconnect()`.
-    pub fn disconnect(&mut self, net: &mut dyn Net) {
-        self.reconnect_at = None;
-        if next(self.state, Ev::Disconnect).is_none() && matches!(self.state, State::Disconnected | State::Idle) {
-            return;
-        }
-        self.send(Ev::Disconnect, None);
-        self.do_disconnect(net);
-        self.send(Ev::Disconnected, None);
-    }
-
-    fn do_disconnect(&mut self, net: &mut dyn Net) {
-        let id = self.device.clone().unwrap_or_default();
-        for (key, (service, c)) in &self.characteristics {
-            if self.handlers.contains_key(key) {
-                let _ = net.ble_notify(&id, service, &c.uuid, false);
-            }
-        }
-        self.handlers.clear();
-        self.services.clear();
-        self.characteristics.clear();
-        if self.release_ref() && self.link {
-            self.drop_link(net);
-        }
-        self.link = false;
-    }
-
-    /// `server.disconnect()`: the listener hears it at once (and, the machine having moved, does
-    /// nothing with it).
-    fn drop_link(&mut self, net: &mut dyn Net) {
-        if let Some(id) = self.device.clone() {
-            net.ble_disconnect(&id);
-        }
-        self.link = false;
-        if let Some(l) = self.listener {
-            net.ble_heard(l);
-        }
-    }
-
     fn schedule_reconnect(&mut self, now: f64) {
         if self.disposed || !self.config.auto_reconnect {
             return;
@@ -481,15 +374,8 @@ impl Adapter {
         self.handle_unexpected_disconnect(Some("BLE GATT server disconnected"), now);
     }
 
-    /// What happened since the node's last frame: the reconnect timer, if due, then the device's
-    /// events.
-    pub fn tick(&mut self, net: &mut dyn Net, now: f64) {
-        if self.reconnect_at.is_some_and(|at| at <= now + 1e-6) {
-            self.reconnect_at = None;
-            if !self.disposed && self.send(Ev::ReconnectStart, None) && self.perform_connect(net).is_err() {
-                self.schedule_reconnect(now);
-            }
-        }
+    /// The device's events since the node's last frame: notifications and the link dropping.
+    pub fn events(&mut self, net: &mut dyn Net, now: f64) {
         let Some(l) = self.listener else { return };
         for e in net.ble_heard(l) {
             match e {
@@ -541,7 +427,9 @@ impl Adapter {
         self.disposed = true;
         self.reconnect_at = None;
         if matches!(self.state, State::Connected | State::Connecting) {
-            self.disconnect(net);
+            // Its `doDisconnect` finds nothing left to stop or let go.
+            self.send(Ev::Disconnect, None);
+            self.send(Ev::Disconnected, None);
         }
         self.send(Ev::Reset, None);
         self.changes.clear();
@@ -561,76 +449,6 @@ impl Adapter {
         self.characteristics.get(uuid).map(|(_, c)| c.properties_value())
     }
 
-    /// The characteristic asked for: found already, else `getCharacteristic` on each service
-    /// discovered (one that hasn't it is skipped).
-    fn find(&mut self, net: &mut dyn Net, uuid: &str) -> Result<Option<(String, CharInfo)>, String> {
-        if let Some(found) = self.characteristics.get(uuid) {
-            return Ok(Some(found.clone()));
-        }
-        let id = self.device.clone().unwrap_or_default();
-        for service in self.services.clone() {
-            match net.ble_characteristic(&id, &service, &Value::from(uuid)).wait(net) {
-                Ok((actual, properties)) => {
-                    let found = (service, CharInfo { uuid: actual, properties });
-                    self.characteristics.insert(uuid.to_owned(), found.clone());
-                    return Ok(Some(found));
-                }
-                Err(e) if e.name == "NotFoundError" => {}
-                Err(e) => return Err(e.message),
-            }
-        }
-        Ok(None)
-    }
-
-    fn found(&mut self, net: &mut dyn Net, uuid: &str) -> Result<(String, CharInfo), String> {
-        self.find(net, uuid)?.ok_or_else(|| format!("Characteristic {uuid} not found"))
-    }
-
-    /// `readCharacteristicRaw(uuid)`.
-    pub fn read_raw(&mut self, net: &mut dyn Net, uuid: &str) -> Result<Vec<u8>, String> {
-        let (service, c) = self.found(net, uuid)?;
-        if !c.has("read") {
-            return Err(format!("Characteristic {uuid} does not support read"));
-        }
-        let id = self.device.clone().unwrap_or_default();
-        net.ble_read(&id, &service, &c.uuid).wait(net).map_err(|e| e.message)
-    }
-
-    /// `writeCharacteristic(uuid, data, format, withResponse)`: `writeValue` when a response is
-    /// wanted and the characteristic has one, else without a response if it can.
-    pub fn write(
-        &mut self,
-        net: &mut dyn Net,
-        uuid: &str,
-        data: &Value,
-        format: &str,
-        with_response: bool,
-    ) -> Result<(), String> {
-        let (service, c) = self.found(net, uuid)?;
-        let bytes = encode(data, format);
-        let kind = if with_response && c.has("write") {
-            BleWrite::Default
-        } else if c.has("writeWithoutResponse") {
-            BleWrite::WithoutResponse
-        } else {
-            return Err(format!("Characteristic {uuid} does not support write"));
-        };
-        let id = self.device.clone().unwrap_or_default();
-        net.ble_write(&id, &service, &c.uuid, &bytes, kind).wait(net).map_err(|e| e.message)
-    }
-
-    /// `subscribeToNotifications(uuid, callback, format)`: the handler stays on even when starting
-    /// notifications fails.
-    pub fn subscribe(&mut self, net: &mut dyn Net, uuid: &str, format: &str) -> Result<(), String> {
-        let (service, c) = self.found(net, uuid)?;
-        if !c.has("notify") && !c.has("indicate") {
-            return Err(format!("Characteristic {uuid} does not support notifications"));
-        }
-        self.handlers.insert(uuid.to_owned(), format.to_owned());
-        let id = self.device.clone().unwrap_or_default();
-        net.ble_notify(&id, &service, &c.uuid, true).wait(net).map_err(|e| e.message)
-    }
-
     /// `unsubscribeFromNotifications(uuid)`: the handler off, then notifications stopped.
     pub fn unsubscribe(&mut self, net: &mut dyn Net, uuid: &str) {
         let Some((service, c)) = self.characteristics.get(uuid).cloned() else { return };
@@ -640,4 +458,273 @@ impl Adapter {
         let id = self.device.clone().unwrap_or_default();
         let _ = net.ble_notify(&id, &service, &c.uuid, false);
     }
+}
+
+/// An adapter its node and its chains share.
+pub type Shared = Arc<Mutex<Adapter>>;
+
+pub fn shared(a: Adapter) -> Shared {
+    Arc::new(Mutex::new(a))
+}
+
+pub fn lock(a: &Shared) -> MutexGuard<'_, Adapter> {
+    a.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The reconnect timer, if due: its callback starts a chain (the reconnect isn't awaited).
+pub fn timers(a: &Shared, tasks: &mut Tasks, net: &mut dyn Net, now: f64) {
+    let start = {
+        let mut ad = lock(a);
+        if ad.reconnect_at.is_some_and(|at| at <= now + 1e-6) {
+            ad.reconnect_at = None;
+            !ad.disposed && ad.send(Ev::ReconnectStart, None)
+        } else {
+            false
+        }
+    };
+    if start {
+        let a = a.clone();
+        tasks.spawn(net, now, move |io| async move {
+            if perform_connect(a.clone(), io.clone()).await.is_err() {
+                let now = io.now();
+                lock(&a).schedule_reconnect(now);
+            }
+        });
+    }
+}
+
+/// `connect()`.
+pub async fn connect(a: Shared, io: Io) -> Result<(), String> {
+    {
+        let mut ad = lock(&a);
+        if ad.disposed {
+            return Err("Adapter has been disposed".into());
+        }
+        if !ad.can_connect() {
+            if ad.state == State::Connected {
+                return Ok(());
+            }
+            return Err(format!("Cannot connect from state: {}", state_name(ad.state)));
+        }
+        ad.send(Ev::Connect, None);
+    }
+    perform_connect(a, io).await
+}
+
+/// `performConnect()`: the machine already `connecting`.
+async fn perform_connect(a: Shared, io: Io) -> Result<(), String> {
+    match do_connect(a.clone(), io).await {
+        Ok(()) => {
+            lock(&a).send(Ev::Connected, None);
+            Ok(())
+        }
+        Err(msg) => {
+            lock(&a).send(Ev::Error, Some(&msg));
+            Err(msg)
+        }
+    }
+}
+
+/// `BleAdapter.doConnect` with the device set: the GATT link (and the one service asked for).
+pub async fn do_connect(a: Shared, io: Io) -> Result<(), String> {
+    // Every node here hands the adapter its device; with none, the TypeScript would open the
+    // chooser.
+    let Some(id) = lock(&a).device.clone() else { return Err("No device selected".into()) };
+    let device = id.clone();
+    io.gatt(move |net| net.ble_connect(&device)).await.map_err(|e| e.message)?;
+    let disposed = {
+        let mut ad = lock(&a);
+        ad.link = true;
+        ad.acquire_ref(&id);
+        // Disposed while connecting: let the hold go, and the link with it if it was the last.
+        ad.disposed.then(|| {
+            let drop = ad.release_ref() && ad.link;
+            ad.link = false;
+            drop
+        })
+    };
+    if let Some(drop) = disposed {
+        if drop {
+            io.net(move |net| net.ble_disconnect(&id)).await;
+        }
+        return Ok(());
+    }
+    let discover = lock(&a).config.service_uuid.truthy();
+    if discover {
+        discover_services(a, io).await?;
+    }
+    Ok(())
+}
+
+/// `discoverServices()` (and `getServices()`).
+pub async fn discover_services(a: Shared, io: Io) -> Result<Vec<ServiceInfo>, String> {
+    let (id, wanted) = {
+        let ad = lock(&a);
+        if !ad.link {
+            return Err("Not connected".into());
+        }
+        (ad.device.clone().unwrap_or_default(), ad.config.service_uuid.clone())
+    };
+    let device = id.clone();
+    let services = if wanted.truthy() {
+        let name = match &wanted {
+            Value::Str(s) => Value::Str(normalize_uuid(s)),
+            other => other.clone(),
+        };
+        vec![io.gatt(move |net| net.ble_service(&device, &name)).await.map_err(|e: DomError| e.message)?]
+    } else {
+        io.gatt(move |net| net.ble_services(&device)).await.map_err(|e| e.message)?
+    };
+    let mut infos = Vec::new();
+    for service in services {
+        {
+            let mut ad = lock(&a);
+            if !ad.services.contains(&service) {
+                ad.services.push(service.clone());
+            }
+        }
+        // One whose characteristics can't be listed is left out.
+        let (device, s) = (id.clone(), service.clone());
+        let Ok(chars) = io.gatt(move |net| net.ble_characteristics(&device, &s)).await else { continue };
+        let chars: Vec<CharInfo> = chars.into_iter().map(|(uuid, properties)| CharInfo { uuid, properties }).collect();
+        {
+            let mut ad = lock(&a);
+            for c in &chars {
+                ad.characteristics.insert(c.uuid.clone(), (service.clone(), c.clone()));
+            }
+        }
+        infos.push(ServiceInfo { uuid: service, characteristics: chars });
+    }
+    Ok(infos)
+}
+
+/// `disconnect()`.
+pub async fn disconnect(a: Shared, io: Io) {
+    {
+        let mut ad = lock(&a);
+        ad.reconnect_at = None;
+        if next(ad.state, Ev::Disconnect).is_none() && matches!(ad.state, State::Disconnected | State::Idle) {
+            return;
+        }
+        ad.send(Ev::Disconnect, None);
+    }
+    do_disconnect(&a, &io).await;
+    lock(&a).send(Ev::Disconnected, None);
+}
+
+/// `doDisconnect()`: each subscribed characteristic stopped in turn (while the map lasts), the
+/// hold let go, the link dropped by its last holder.
+async fn do_disconnect(a: &Shared, io: &Io) {
+    let id = lock(a).device.clone().unwrap_or_default();
+    let mut at = 0;
+    loop {
+        let stop = {
+            let ad = lock(a);
+            let Some((_, (service, c))) = ad.characteristics.get_index(at) else { break };
+            let key = ad.characteristics.get_index(at).map(|(k, _)| k.clone()).unwrap_or_default();
+            ad.handlers.contains_key(&key).then(|| (service.clone(), c.uuid.clone()))
+        };
+        at += 1;
+        if let Some((service, c)) = stop {
+            let device = id.clone();
+            let _ = io.gatt(move |net| net.ble_notify(&device, &service, &c, false)).await;
+        }
+    }
+    let (drop, listener) = {
+        let mut ad = lock(a);
+        ad.handlers.clear();
+        ad.services.clear();
+        ad.characteristics.clear();
+        let drop = ad.release_ref() && ad.link;
+        ad.link = false;
+        (drop, ad.listener)
+    };
+    if drop {
+        // `server.disconnect()`: the listener hears it at once (and, the machine having moved,
+        // does nothing with it).
+        io.net(move |net| {
+            net.ble_disconnect(&id);
+            if let Some(l) = listener {
+                net.ble_heard(l);
+            }
+        })
+        .await;
+    }
+}
+
+/// The characteristic asked for: found already, else `getCharacteristic` on each service
+/// discovered (one that hasn't it is skipped).
+async fn find(a: &Shared, io: &Io, uuid: &str) -> Result<Option<(String, CharInfo)>, String> {
+    let (id, services) = {
+        let ad = lock(a);
+        if let Some(found) = ad.characteristics.get(uuid) {
+            return Ok(Some(found.clone()));
+        }
+        (ad.device.clone().unwrap_or_default(), ad.services.clone())
+    };
+    for service in services {
+        let (device, s, name) = (id.clone(), service.clone(), Value::from(uuid));
+        match io.gatt(move |net| net.ble_characteristic(&device, &s, &name)).await {
+            Ok((actual, properties)) => {
+                let found = (service, CharInfo { uuid: actual, properties });
+                lock(a).characteristics.insert(uuid.to_owned(), found.clone());
+                return Ok(Some(found));
+            }
+            Err(e) if e.name == "NotFoundError" => {}
+            Err(e) => return Err(e.message),
+        }
+    }
+    Ok(None)
+}
+
+async fn found(a: &Shared, io: &Io, uuid: &str) -> Result<(String, CharInfo), String> {
+    find(a, io, uuid).await?.ok_or_else(|| format!("Characteristic {uuid} not found"))
+}
+
+/// `readCharacteristicRaw(uuid)`.
+pub async fn read_raw(a: Shared, io: Io, uuid: String) -> Result<Vec<u8>, String> {
+    let (service, c) = found(&a, &io, &uuid).await?;
+    if !c.has("read") {
+        return Err(format!("Characteristic {uuid} does not support read"));
+    }
+    let id = lock(&a).device.clone().unwrap_or_default();
+    io.gatt(move |net| net.ble_read(&id, &service, &c.uuid)).await.map_err(|e| e.message)
+}
+
+/// `writeCharacteristic(uuid, data, format, withResponse)`: `writeValue` when a response is
+/// wanted and the characteristic has one, else without a response if it can.
+pub async fn write(
+    a: Shared,
+    io: Io,
+    uuid: String,
+    data: Value,
+    format: String,
+    with_response: bool,
+) -> Result<(), String> {
+    let (service, c) = found(&a, &io, &uuid).await?;
+    let bytes = encode(&data, &format);
+    let kind = if with_response && c.has("write") {
+        BleWrite::Default
+    } else if c.has("writeWithoutResponse") {
+        BleWrite::WithoutResponse
+    } else {
+        return Err(format!("Characteristic {uuid} does not support write"));
+    };
+    let id = lock(&a).device.clone().unwrap_or_default();
+    io.gatt(move |net| net.ble_write(&id, &service, &c.uuid, &bytes, kind)).await.map_err(|e| e.message)
+}
+
+/// `subscribeToNotifications(uuid, callback, format)`: the handler stays on even when starting
+/// notifications fails.
+pub async fn subscribe(a: Shared, io: Io, uuid: String, format: String) -> Result<(), String> {
+    let (service, c) = found(&a, &io, &uuid).await?;
+    if !c.has("notify") && !c.has("indicate") {
+        return Err(format!("Characteristic {uuid} does not support notifications"));
+    }
+    let id = {
+        let mut ad = lock(&a);
+        ad.handlers.insert(uuid, format);
+        ad.device.clone().unwrap_or_default()
+    };
+    io.gatt(move |net| net.ble_notify(&id, &service, &c.uuid, true)).await.map_err(|e| e.message)
 }

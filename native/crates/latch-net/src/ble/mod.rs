@@ -15,6 +15,7 @@ mod generic;
 mod muse;
 mod profiles;
 mod scanner;
+mod task;
 
 use indexmap::IndexMap;
 use latch_core::net::{BleDevice, DomError, Net};

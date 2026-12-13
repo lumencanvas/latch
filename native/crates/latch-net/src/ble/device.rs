@@ -4,15 +4,18 @@
 //! the trigger's rising edge or once with Auto Connect, and lists the services and
 //! characteristics found. The adapter reconnects a dropped link on its own.
 
-use super::adapter::{Adapter, Change, Config, ServiceInfo};
+use super::adapter::{self, Adapter, Change, Config, ServiceInfo, Shared, lock};
 use super::profiles::{characteristic_name, service_name};
+use super::task::Tasks;
 use super::{Bluetooth, device_of};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::{Map, Value};
 
 pub struct Device {
-    adapter: Option<Adapter>,
+    adapter: Option<Shared>,
+    /// The adapter's reconnects, which the executor doesn't await.
+    tasks: Tasks,
     services: Vec<ServiceInfo>,
     connected: bool,
     status: String,
@@ -24,6 +27,7 @@ impl Default for Device {
     fn default() -> Self {
         Device {
             adapter: None,
+            tasks: Tasks::default(),
             services: Vec::new(),
             connected: false,
             status: "idle".into(),
@@ -35,8 +39,8 @@ impl Default for Device {
 
 impl Device {
     /// The adapter's status listener.
-    fn heard(&mut self, a: &mut Adapter) {
-        let changes: Vec<Change> = std::mem::take(&mut a.changes);
+    fn heard(&mut self, a: &Shared) {
+        let changes: Vec<Change> = std::mem::take(&mut lock(a).changes);
         for c in changes {
             self.connected = c.status == "connected";
             self.status = c.status.into();
@@ -69,18 +73,21 @@ impl Node for Device {
         let mut out = Outputs::new();
         let (bt, mut net, _) = ctx.shared_net::<Bluetooth>();
         if let Some(net) = net.as_deref_mut() {
-            if let Some(mut a) = self.adapter.take() {
-                a.tick(net, now);
-                self.heard(&mut a);
-                self.adapter = Some(a);
+            if let Some(a) = self.adapter.clone() {
+                adapter::timers(&a, &mut self.tasks, net, now);
+            }
+            self.tasks.run(net, now);
+            if let Some(a) = self.adapter.clone() {
+                lock(&a).events(net, now);
+                self.heard(&a);
             }
         }
 
         // Anything else truthy on the wire isn't a device: the adapter made for it throws on
         // `device.addEventListener`, the last one disposed first.
         if input.truthy() && device_of(&input).is_none() {
-            if let (Some(mut old), Some(net)) = (self.adapter.take(), net) {
-                old.dispose(net);
+            if let (Some(old), Some(net)) = (self.adapter.take(), net) {
+                lock(&old).dispose(net);
             }
             return Err(NodeError::new("device.addEventListener is not a function"));
         }
@@ -96,22 +103,24 @@ impl Node for Device {
         };
         let id = id.to_owned();
 
-        if self.adapter.as_ref().and_then(Adapter::device) != Some(id.as_str()) {
-            if let Some(mut old) = self.adapter.take() {
-                old.dispose(net);
+        if self.adapter.as_ref().is_none_or(|a| lock(a).device() != Some(id.as_str())) {
+            if let Some(old) = self.adapter.take() {
+                lock(&old).dispose(net);
             }
             let config = Config { service_uuid, auto_reconnect, reconnect_delay: 1000.0, max_reconnect_attempts: 5 };
             let mut a = Adapter::new(config, bt.refs());
             a.set_device(net, &id);
-            self.adapter = Some(a);
+            self.adapter = Some(adapter::shared(a));
             self.auto_fired = false;
             self.connected = false;
         }
 
-        let mut a = self.adapter.take().expect("an adapter");
+        let a = self.adapter.clone().expect("an adapter");
+        // What the executor awaits holds the frame.
         if disconnect_edge && self.connected {
-            a.disconnect(net);
-            self.heard(&mut a);
+            let b = a.clone();
+            self.tasks.block_on(net, now, |io| adapter::disconnect(b, io));
+            self.heard(&a);
             self.connected = false;
             self.status = "disconnected".into();
             self.services.clear();
@@ -119,15 +128,22 @@ impl Node for Device {
             if auto_connect {
                 self.auto_fired = true;
             }
-            if a.can_connect() {
+            let can = lock(&a).can_connect();
+            if can {
                 self.status = "connecting".into();
-                let connected = a.connect(net);
-                self.heard(&mut a);
+                let b = a.clone();
+                let connected = self.tasks.block_on(net, now, |io| adapter::connect(b, io)).unwrap_or_else(never);
+                self.heard(&a);
                 match connected {
                     Ok(()) => {
                         self.connected = true;
                         self.status = "connected".into();
-                        match a.discover_services(net) {
+                        let b = a.clone();
+                        match self
+                            .tasks
+                            .block_on(net, now, |io| adapter::discover_services(b, io))
+                            .unwrap_or_else(never)
+                        {
                             Ok(s) => self.services = s,
                             Err(e) => {
                                 self.error = Value::Str(e);
@@ -142,7 +158,6 @@ impl Node for Device {
                 }
             }
         }
-        self.adapter = Some(a);
 
         let mut chars = Vec::new();
         for s in &self.services {
@@ -167,10 +182,16 @@ impl Node for Device {
     }
 
     fn dispose(&mut self, net: &mut dyn latch_core::net::Net) {
-        if let Some(mut a) = self.adapter.take() {
-            a.dispose(net);
+        if let Some(a) = self.adapter.take() {
+            lock(&a).dispose(net);
         }
     }
+}
+
+/// What an awaited chain gives when the network can never answer it: the browser's frame would
+/// hold for good.
+fn never<T>() -> Result<T, String> {
+    Err("Bluetooth never answered".into())
 }
 
 pub const NODES: &[Ported] = &[Ported::new::<Device>("ble-device")];

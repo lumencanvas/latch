@@ -11,14 +11,16 @@
 //! (the frame's time); the connect runs off the frame, its result reaching the node after the
 //! frame's outputs.
 
-use super::adapter::{Adapter, Config};
+use super::adapter::{self, Adapter, Config, Shared, lock};
 use super::dsp::{Biquad, band_power, bandpass, welch_psd};
+use super::task::{Io, Tasks};
 use super::{Bluetooth, bound_id};
 use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Map, Value};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 const SERVICE: &str = "0000fe8d-0000-1000-8000-00805f9b34fb";
 const CHANNELS: [&str; 4] = ["TP9", "AF7", "AF8", "TP10"];
@@ -239,7 +241,7 @@ impl Aligner {
 // ── MuseAdapter ─────────────────────────────────────────────────────────────────────────────────
 
 struct Headband {
-    a: Adapter,
+    a: Shared,
     device_id: Value,
     preset: Value,
     rings: [Vec<f64>; 4],
@@ -263,7 +265,7 @@ fn blinks(threshold: &Value) -> [Blink; 4] {
 }
 
 impl Headband {
-    fn new(a: Adapter, device_id: Value, preset: Value, blink_threshold: Value, clench_factor: f64) -> Self {
+    fn new(a: Shared, device_id: Value, preset: Value, blink_threshold: Value, clench_factor: f64) -> Self {
         Headband {
             a,
             device_id,
@@ -285,12 +287,8 @@ impl Headband {
         }
     }
 
-    /// `doConnect`: the device, the link and the Muse service, then `startMuse`.
-    fn connect(&mut self, bt: &mut Bluetooth, net: &mut dyn Net) -> Result<(), String> {
-        let id = bt.device_by_value(net, &self.device_id).map(|d| d.id).ok_or_else(|| NOT_PAIRED.to_owned())?;
-        self.a.set_device(net, &id);
-        self.a.do_connect(net)?;
-        // startMuse: fresh detectors, rings and flags per connect.
+    /// `resetStreamState()`: fresh detectors, rings and flags per connect.
+    fn reset_stream(&mut self) {
         self.blink_flag = false;
         self.clench_flag = false;
         self.aligner.reset();
@@ -301,24 +299,6 @@ impl Headband {
         }
         self.blink = blinks(&self.blink_threshold);
         self.clench = std::array::from_fn(|_| Clench::new());
-        for ch in 0..4 {
-            self.a.subscribe(net, &eeg_char(ch), "raw")?;
-        }
-        self.a.subscribe(net, &telemetry(), "raw")?;
-        let preset = if self.preset.truthy() { to_js_string(&self.preset) } else { "p50".into() };
-        for cmd in ["h", &preset, "s"] {
-            // A refused control write is let go.
-            let _ = self.command(net, cmd);
-        }
-        self.command(net, "d")
-    }
-
-    /// `frameMuseCommand(cmd)` written to the control characteristic.
-    fn command(&mut self, net: &mut dyn Net, cmd: &str) -> Result<(), String> {
-        let body = format!("{cmd}\n").into_bytes();
-        let mut framed = vec![body.len() as u8];
-        framed.extend(body);
-        self.a.write(net, &ctrl(), &Value::bytes(framed), "raw", true)
     }
 
     fn on_note(&mut self, uuid: &str, raw: &[u8], now: f64) {
@@ -467,11 +447,61 @@ fn emit(
     out
 }
 
+type SharedBand = Arc<Mutex<Headband>>;
+
+fn hb(b: &SharedBand) -> MutexGuard<'_, Headband> {
+    b.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `doConnect`, with what `getDeviceById` found (it answers at once): the link and the Muse
+/// service, then `startMuse`.
+async fn connect(b: SharedBand, a: Shared, io: Io, device: Option<String>) -> Result<(), String> {
+    if lock(&a).disposed() {
+        return Ok(());
+    }
+    let Some(id) = device else { return Err(NOT_PAIRED.to_owned()) };
+    let l = a.clone();
+    io.net(move |net| lock(&l).set_device(net, &id)).await;
+    adapter::do_connect(a.clone(), io.clone()).await?;
+    if lock(&a).disposed() {
+        return Ok(());
+    }
+    // startMuse.
+    let preset = {
+        let mut band = hb(&b);
+        band.reset_stream();
+        if band.preset.truthy() { to_js_string(&band.preset) } else { "p50".into() }
+    };
+    for ch in 0..4 {
+        adapter::subscribe(a.clone(), io.clone(), eeg_char(ch), "raw".into()).await?;
+    }
+    adapter::subscribe(a.clone(), io.clone(), telemetry(), "raw".into()).await?;
+    for cmd in ["h", &preset, "s"] {
+        // A refused control write is let go.
+        let _ = command(&a, &io, cmd).await;
+    }
+    command(&a, &io, "d").await
+}
+
+/// `frameMuseCommand(cmd)` written to the control characteristic.
+async fn command(a: &Shared, io: &Io, cmd: &str) -> Result<(), String> {
+    let body = format!("{cmd}\n").into_bytes();
+    let mut framed = vec![body.len() as u8];
+    framed.extend(body);
+    adapter::write(a.clone(), io.clone(), ctrl(), Value::bytes(framed), "raw".into(), true).await
+}
+
 // ── The node ────────────────────────────────────────────────────────────────────────────────────
+
+/// How the connects the executor set going failed (their `.catch`), each with its adapter: one
+/// for an adapter since replaced changes nothing.
+type Inbox = Arc<Mutex<Vec<(Shared, String)>>>;
 
 #[derive(Default)]
 pub struct Muse {
-    band: Option<Headband>,
+    band: Option<SharedBand>,
+    tasks: Tasks,
+    inbox: Inbox,
     last_connect: f64,
     error: Option<String>,
 }
@@ -482,8 +512,24 @@ fn or(v: &Value, default: Value) -> Value {
 
 impl Muse {
     fn dispose_band(&mut self, net: &mut dyn Net) {
-        if let Some(mut b) = self.band.take() {
-            b.a.dispose(net);
+        if let Some(b) = self.band.take() {
+            let a = hb(&b).a.clone();
+            lock(&a).dispose(net);
+        }
+    }
+
+    fn adapter(&self) -> Option<Shared> {
+        self.band.as_ref().map(|b| hb(b).a.clone())
+    }
+
+    /// The chains' `.catch`es, for this headband's adapter.
+    fn take_inbox(&mut self) {
+        let done = std::mem::take(&mut *self.inbox.lock().unwrap_or_else(PoisonError::into_inner));
+        let current = self.adapter();
+        for (a, e) in done {
+            if current.as_ref().is_some_and(|c| Arc::ptr_eq(c, &a)) {
+                self.error = Some(e);
+            }
         }
     }
 }
@@ -499,14 +545,24 @@ impl Node for Muse {
 
         let (bt, mut net, mut clock) = ctx.shared_net::<Bluetooth>();
 
-        // Between frames: the headband's link and what it sent, stamped with this frame's time.
-        if let (Some(net), Some(mut b)) = (net.as_deref_mut(), self.band.take()) {
-            b.a.tick(net, timers_now);
-            b.a.changes.clear();
-            for (uuid, bytes) in std::mem::take(&mut b.a.notes) {
-                b.on_note(&uuid, &bytes, timers_now);
+        // Between frames: the chains whose answers landed, then the headband's link and what it
+        // sent, stamped with this frame's time.
+        if let Some(net) = net.as_deref_mut() {
+            self.tasks.run(net, timers_now);
+            self.take_inbox();
+            if let Some(b) = self.band.clone() {
+                let a = hb(&b).a.clone();
+                let notes = {
+                    let mut ad = lock(&a);
+                    ad.events(net, timers_now);
+                    ad.changes.clear();
+                    std::mem::take(&mut ad.notes)
+                };
+                let mut band = hb(&b);
+                for (uuid, bytes) in notes {
+                    band.on_note(&uuid, &bytes, timers_now);
+                }
             }
-            self.band = Some(b);
         }
 
         let Some(net) = net.filter(|n| n.ble_supported()) else {
@@ -516,12 +572,17 @@ impl Node for Muse {
         if !device_id.truthy() {
             if self.band.is_some() {
                 self.dispose_band(net);
+                let (tasks, inbox) = (std::mem::take(&mut self.tasks), self.inbox.clone());
                 *self = Muse::default();
+                (self.tasks, self.inbox) = (tasks, inbox);
             }
             return Ok(emit(&IDLE, relative_mode, "no device", Value::from(NO_DEVICE), false, false, Value::Null));
         }
 
-        if self.band.as_ref().is_none_or(|b| b.device_id != device_id || b.preset != preset) {
+        if self.band.as_ref().is_none_or(|b| {
+            let band = hb(b);
+            band.device_id != device_id || band.preset != preset
+        }) {
             self.dispose_band(net);
             let config = Config {
                 service_uuid: Value::from(SERVICE),
@@ -529,57 +590,72 @@ impl Node for Muse {
                 reconnect_delay: 2000.0,
                 max_reconnect_attempts: 0,
             };
-            self.band = Some(Headband::new(
-                Adapter::new(config, bt.refs()),
+            self.band = Some(Arc::new(Mutex::new(Headband::new(
+                adapter::shared(Adapter::new(config, bt.refs())),
                 device_id.clone(),
                 preset.clone(),
                 blink_threshold.clone(),
                 clench_threshold,
-            ));
+            ))));
             self.last_connect = 0.0;
             self.error = None;
         }
-        let mut b = self.band.take().expect("a headband");
-        b.set_thresholds(&blink_threshold, clench_threshold);
+        let b = self.band.clone().expect("a headband");
+        let a = hb(&b).a.clone();
+        hb(&b).set_thresholds(&blink_threshold, clench_threshold);
         let now = clock.as_mut().map_or(0.0, |c| c.date_now());
-        let starting = b.a.can_connect() && now - self.last_connect >= 2000.0;
+        let starting = lock(&a).can_connect() && now - self.last_connect >= 2000.0;
         if starting {
             self.last_connect = now;
-            b.a.start_connect();
+            lock(&a).start_connect();
         }
 
-        let out = if b.a.status() != "connected" {
-            b.blink_flag = false;
-            b.clench_flag = false;
-            b.aligner.take();
+        let status = lock(&a).status();
+        let out = if status != "connected" {
+            let mut band = hb(&b);
+            band.blink_flag = false;
+            band.clench_flag = false;
+            band.aligner.take();
             let error = self.error.clone().map_or(Value::Null, Value::Str);
-            emit(&IDLE, relative_mode, b.a.status(), error, false, false, Value::Null)
+            emit(&IDLE, relative_mode, status, error, false, false, Value::Null)
         } else {
             self.error = None;
             let perf = clock.as_mut().map_or(0.0, |c| c.performance_now());
-            let snapshot = b.snapshot(perf);
+            let mut band = hb(&b);
+            let snapshot = band.snapshot(perf);
             let mut eeg = Map::new();
             eeg.insert("kind".into(), Value::from("eeg"));
             eeg.insert("fs".into(), Value::Num(FS));
             eeg.insert("channels".into(), Value::array(CHANNELS.iter().map(|c| Value::from(*c)).collect()));
-            eeg.insert("data".into(), Value::array(b.aligner.take()));
-            let blink = std::mem::take(&mut b.blink_flag);
-            let clench = std::mem::take(&mut b.clench_flag);
+            eeg.insert("data".into(), Value::array(band.aligner.take()));
+            let blink = std::mem::take(&mut band.blink_flag);
+            let clench = std::mem::take(&mut band.clench_flag);
             emit(&snapshot, relative_mode, "connected", Value::Null, blink, clench, Value::object(eeg))
         };
 
-        // Off the frame: the connect, and how it settled.
+        // `a.connect()` past its first step (getDeviceById, which answers at once): the rest of
+        // `doConnect` and how it settles.
         if starting {
-            match b.connect(bt, net) {
-                Ok(()) => b.a.connect_done(),
-                Err(e) => {
-                    b.a.connect_failed(&e);
-                    self.error = Some(e);
+            let found = {
+                let id = hb(&b).device_id.clone();
+                bt.device_by_value(net, &id).map(|d| d.id)
+            };
+            let (band, inbox) = (b.clone(), self.inbox.clone());
+            self.tasks.spawn(net, timers_now, move |io| async move {
+                let r = connect(band, a.clone(), io, found).await;
+                match r {
+                    Ok(()) => lock(&a).connect_done(),
+                    Err(e) => {
+                        lock(&a).connect_failed(&e);
+                        inbox.lock().unwrap_or_else(PoisonError::into_inner).push((a, e));
+                    }
                 }
-            }
+            });
         }
-        b.a.changes.clear();
-        self.band = Some(b);
+        self.take_inbox();
+        if let Some(a) = self.adapter() {
+            lock(&a).changes.clear();
+        }
         Ok(out)
     }
 

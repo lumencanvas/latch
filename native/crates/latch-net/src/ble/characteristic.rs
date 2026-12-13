@@ -4,17 +4,22 @@
 //! standard profiles, reads on a trigger or every frame, writes on a trigger.
 //!
 //! The TypeScript connects and reads off the frame (`.then`, not awaited): the calls go out in the
-//! frame that starts them, and what they settle to reaches the node's state after that frame's
-//! outputs are made. Here each runs at once and its result is applied after the outputs are
-//! built ([`After`]).
+//! frame that starts them, and what they settle to reaches the node's state once they settle:
+//! after that frame's outputs are made when the answers come at once, else at the start of the
+//! frame they land in. Here each is a chain whose end goes to the node's inbox ([`After`]),
+//! applied at those two points, and after an awaited call for a chain whose answer landed while
+//! the frame held.
+//! Subscribing and writing are awaited: they hold the frame.
 
-use super::adapter::{Adapter, Config, ServiceInfo};
+use super::adapter::{self, Adapter, Config, ServiceInfo, Shared, lock};
+use super::task::Tasks;
 use super::{Bluetooth, bound_id, device_of, profiles};
 use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::to_js_string;
 use latch_value::{Value, json};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// What an off-frame chain settled to, applied once the frame's outputs are made.
 enum After {
@@ -22,8 +27,14 @@ enum After {
     Read(String, Result<Vec<u8>, String>),
 }
 
+/// Chains' ends, each with the adapter it ran on (the TypeScript's `live()`: one for an adapter
+/// since replaced changes nothing).
+type Inbox = Arc<Mutex<Vec<(Shared, After)>>>;
+
 pub struct Characteristic {
-    adapter: Option<Adapter>,
+    adapter: Option<Shared>,
+    tasks: Tasks,
+    inbox: Inbox,
     subscribed: bool,
     subscribed_char: String,
     value: Value,
@@ -47,6 +58,8 @@ impl Default for Characteristic {
     fn default() -> Self {
         Characteristic {
             adapter: None,
+            tasks: Tasks::default(),
+            inbox: Inbox::default(),
             subscribed: false,
             subscribed_char: String::new(),
             value: Value::Null,
@@ -119,6 +132,27 @@ impl Characteristic {
         }
     }
 
+    /// What chains ended with, for this adapter.
+    fn take_inbox(&mut self) {
+        self.take_inbox_since(0);
+    }
+
+    /// How far the inbox has filled.
+    fn inbox_mark(&self) -> usize {
+        self.inbox.lock().unwrap_or_else(PoisonError::into_inner).len()
+    }
+
+    /// What chains ended with since `mark`. What ended before it stays: a chain that settled at
+    /// once, in this frame, reaches the node only after the executor returns.
+    fn take_inbox_since(&mut self, mark: usize) {
+        let done = self.inbox.lock().unwrap_or_else(PoisonError::into_inner).split_off(mark);
+        for (a, after) in done {
+            if self.adapter.as_ref().is_some_and(|b| Arc::ptr_eq(&a, b)) {
+                self.apply(after);
+            }
+        }
+    }
+
     fn emit(&self, status: &str, notified: bool) -> Outputs {
         let mut out = Outputs::new();
         let formatted = Value::Str(self.formatted.clone());
@@ -157,16 +191,26 @@ impl Node for Characteristic {
         let mut date_now = || clock.as_deref_mut().map_or(0.0, |c| c.date_now());
 
         // Between frames: the device's notifications and drops.
-        if let (Some(net), Some(mut a)) = (net.as_deref_mut(), self.adapter.take()) {
-            a.tick(net, now_ms);
-            a.changes.clear();
-            for (key, bytes) in std::mem::take(&mut a.notes) {
-                // A parser that throws leaves everything as it was (the browser reports it).
-                if self.decoded(&key, &bytes).is_ok() {
-                    self.notified = true;
+        if let Some(net) = net.as_deref_mut() {
+            if let Some(a) = self.adapter.clone() {
+                adapter::timers(&a, &mut self.tasks, net, now_ms);
+            }
+            self.tasks.run(net, now_ms);
+            self.take_inbox();
+            if let Some(a) = self.adapter.clone() {
+                let notes = {
+                    let mut ad = lock(&a);
+                    ad.events(net, now_ms);
+                    ad.changes.clear();
+                    std::mem::take(&mut ad.notes)
+                };
+                for (key, bytes) in notes {
+                    // A parser that throws leaves everything as it was (the browser reports it).
+                    if self.decoded(&key, &bytes).is_ok() {
+                        self.notified = true;
+                    }
                 }
             }
-            self.adapter = Some(a);
         }
 
         // Latch-and-clear.
@@ -211,15 +255,15 @@ impl Node for Characteristic {
         // Anything else truthy on the wire isn't a device: the adapter made for it throws on
         // `device.addEventListener`, the last one disposed first.
         let Some(id) = device else {
-            if let Some(mut old) = self.adapter.take() {
-                old.dispose(net);
+            if let Some(old) = self.adapter.take() {
+                lock(&old).dispose(net);
             }
             return Err(NodeError::new("device.addEventListener is not a function"));
         };
 
-        if self.adapter.as_ref().and_then(Adapter::device) != Some(id.as_str()) {
-            if let Some(mut old) = self.adapter.take() {
-                old.dispose(net);
+        if self.adapter.as_ref().is_none_or(|a| lock(a).device() != Some(id.as_str())) {
+            if let Some(old) = self.adapter.take() {
+                lock(&old).dispose(net);
             }
             // autoReconnect off: the throttled connect below owns reconnecting, and rediscovers.
             let config = Config {
@@ -230,7 +274,7 @@ impl Node for Characteristic {
             };
             let mut a = Adapter::new(config, bt.refs());
             a.set_device(net, &id);
-            self.adapter = Some(a);
+            self.adapter = Some(adapter::shared(a));
             self.subscribed = false;
             self.subscribed_char.clear();
             self.services.clear();
@@ -239,23 +283,17 @@ impl Node for Characteristic {
             self.reading = false;
             self.last_subscribe = 0.0;
         }
-        let mut a = self.adapter.take().expect("an adapter");
-        let (out, after) = self.frame(
-            &mut a,
-            net,
-            &mut date_now,
-            Frame { uuid, data_format, notifications, continuous, read_edge, write_edge, write_data, notified },
-        );
-        self.adapter = Some(a);
-        if let Some(after) = after {
-            self.apply(after);
-        }
+        let a = self.adapter.clone().expect("an adapter");
+        let frame = Frame { uuid, data_format, notifications, continuous, read_edge, write_edge, write_data, notified };
+        let out = self.frame(&a, net, now_ms, &mut date_now, frame);
+        // What settled at once lands after the outputs: the browser runs it after the executor.
+        self.take_inbox();
         Ok(out)
     }
 
     fn dispose(&mut self, net: &mut dyn Net) {
-        if let Some(mut a) = self.adapter.take() {
-            a.dispose(net);
+        if let Some(a) = self.adapter.take() {
+            lock(&a).dispose(net);
         }
     }
 }
@@ -273,40 +311,47 @@ struct Frame {
 }
 
 impl Characteristic {
-    /// The executor from "Ensure connected" on: the frame's outputs, and what an off-frame chain
-    /// it started settled to.
+    /// The executor from "Ensure connected" on: the frame's outputs. The chains it starts end in
+    /// the inbox.
     fn frame(
         &mut self,
-        a: &mut Adapter,
+        a: &Shared,
         net: &mut dyn Net,
+        now_ms: f64,
         date_now: &mut dyn FnMut() -> f64,
         f: Frame,
-    ) -> (Outputs, Option<After>) {
-        if !a.is_connected() || self.connecting {
-            if !a.is_connected() {
+    ) -> Outputs {
+        let connected = lock(a).is_connected();
+        if !connected || self.connecting {
+            if !connected {
                 self.subscribed = false;
             }
             let now = date_now();
-            let mut after = None;
-            if !self.connecting && a.can_connect() && now - self.last_connect >= 2000.0 {
+            if !self.connecting && lock(a).can_connect() && now - self.last_connect >= 2000.0 {
                 self.last_connect = now;
                 self.connecting = true;
-                let listed = a.connect(net).and_then(|()| a.discover_services(net));
-                a.changes.clear();
-                after = Some(After::Connect(listed));
+                let (b, inbox) = (a.clone(), self.inbox.clone());
+                self.tasks.spawn(net, now_ms, move |io| async move {
+                    let listed = match adapter::connect(b.clone(), io.clone()).await {
+                        Ok(()) => adapter::discover_services(b.clone(), io).await,
+                        Err(e) => Err(e),
+                    };
+                    inbox.lock().unwrap_or_else(PoisonError::into_inner).push((b, After::Connect(listed)));
+                });
+                lock(a).changes.clear();
             }
-            let status = if self.connecting { "connecting" } else { a.status() };
-            return (self.emit(status, f.notified), after);
+            let status = if self.connecting { "connecting" } else { lock(a).status() };
+            return self.emit(status, f.notified);
         }
 
         let format = if f.data_format == "auto" { "raw".to_owned() } else { f.data_format };
         // Switching characteristics unsubscribes the old one first.
         if self.subscribed && !self.subscribed_char.is_empty() && self.subscribed_char != f.uuid {
-            a.unsubscribe(net, &self.subscribed_char);
+            lock(a).unsubscribe(net, &self.subscribed_char);
             self.subscribed = false;
             self.subscribed_char.clear();
         }
-        let props = if f.uuid.is_empty() { None } else { a.properties(&f.uuid) };
+        let props = if f.uuid.is_empty() { None } else { lock(a).properties(&f.uuid) };
         let can_notify = props.as_ref().is_none_or(|p| {
             let has = |k: &str| latch_value::object::get(p, k).truthy();
             has("notify") || has("indicate")
@@ -319,7 +364,13 @@ impl Characteristic {
             && now - self.last_subscribe >= 2000.0
         {
             self.last_subscribe = now;
-            match a.subscribe(net, &f.uuid, &format) {
+            let (b, uuid, fmt) = (a.clone(), f.uuid.clone(), format.clone());
+            let mark = self.inbox_mark();
+            let subscribed =
+                self.tasks.block_on(net, now_ms, |io| adapter::subscribe(b, io, uuid, fmt)).unwrap_or_else(never);
+            // What landed while the frame held went on meanwhile.
+            self.take_inbox_since(mark);
+            match subscribed {
                 Ok(()) => {
                     self.subscribed = true;
                     self.subscribed_char = f.uuid.clone();
@@ -329,22 +380,38 @@ impl Characteristic {
             }
         }
 
-        let mut after = None;
         if (f.read_edge || f.continuous) && !f.uuid.is_empty() && !self.reading {
             self.reading = true;
-            after = Some(After::Read(f.uuid.clone(), a.read_raw(net, &f.uuid)));
+            let (b, inbox, uuid) = (a.clone(), self.inbox.clone(), f.uuid.clone());
+            self.tasks.spawn(net, now_ms, move |io| async move {
+                let read = adapter::read_raw(b.clone(), io, uuid.clone()).await;
+                inbox.lock().unwrap_or_else(PoisonError::into_inner).push((b, After::Read(uuid, read)));
+            });
         }
 
         if f.write_edge && !f.uuid.is_empty() && !matches!(f.write_data, Value::Undefined) {
-            self.error = match a.write(net, &f.uuid, &f.write_data, &format, true) {
+            let (b, uuid, data) = (a.clone(), f.uuid.clone(), f.write_data.clone());
+            let mark = self.inbox_mark();
+            let wrote = self
+                .tasks
+                .block_on(net, now_ms, |io| adapter::write(b, io, uuid, data, format, true))
+                .unwrap_or_else(never);
+            self.take_inbox_since(mark);
+            self.error = match wrote {
                 Ok(()) => Value::Null,
                 Err(e) => Value::Str(e),
             };
         }
 
         self.properties = props.unwrap_or(Value::Null);
-        (self.emit("connected", f.notified), after)
+        self.emit("connected", f.notified)
     }
+}
+
+/// What an awaited chain gives when the network can never answer it: the browser's frame would
+/// hold for good.
+fn never<T>() -> Result<T, String> {
+    Err("Bluetooth never answered".into())
 }
 
 pub const NODES: &[Ported] = &[Ported::new::<Characteristic>("ble-characteristic")];
