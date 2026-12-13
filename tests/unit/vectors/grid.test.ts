@@ -64,8 +64,17 @@ function inputSet(type: string): unknown[] {
   return ANY
 }
 
+/**
+ * The texture a node with a texture input sees as its typical input: the scripted renderer's
+ * (tests/helpers/fakeGfx.ts), so an effect renders under every control sweep instead of stopping
+ * at "no source".
+ */
+const GRID_TEXTURE = { $texture: 'grid' }
+const GRID_TEXTURE_SIZE: [number, number] = [320, 240]
+
 function typicalInput(type: string): unknown {
   if (type === 'number') return 0.37
+  if (type === 'texture') return GRID_TEXTURE
   if (type === 'string') return 'abc'
   if (type === 'boolean') return true
   if (type === 'trigger') return 0
@@ -88,7 +97,8 @@ function controlSet(c: Control): unknown[] {
       out.push(props.min, props.max, 0, -1, 0.5, 1e21, -0, NaN, '', '2', '3abc', ' 4 ', null, true, 'x')
       break
     case 'select':
-      out.push(...optionValues(c), 'bogus', '', null, 0)
+      // Numbers too: an index past either end, a fraction (a node that takes an index clamps and rounds).
+      out.push(...optionValues(c), 'bogus', '', null, 0, 2, 99, -1, 1.5)
       break
     case 'text':
     case 'textarea':
@@ -255,11 +265,16 @@ describe.skipIf(!recorder)('vector grid', () => {
     const spec = (await mods[file]()).default
     if (spec.definition.id !== id) throw new Error(`${file} defines ${spec.definition.id}, not ${id}`)
     const cases = [...gridCases(spec.definition), ...extraCases(id), ...sequenceCases(id)]
+    const textured = spec.definition.inputs.some((p) => p.type === 'texture')
+    const withTextures = (inputs: Record<string, unknown> | undefined) =>
+      inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v === GRID_TEXTURE ? fake.gfx.texture(GRID_TEXTURE.$texture) : v]))
     for (let i = 0; i < cases.length; i++) {
       resetNodeState()
       fake.reset()
+      // The grid texture's size, which the replay learns from the case's first frame.
+      if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])
       try {
-        for (const frame of cases[i]) await runNode(spec, { ...frame, nodeId: `grid-${i}` })
+        for (const frame of cases[i]) await runNode(spec, { ...frame, inputs: withTextures(frame.inputs), nodeId: `grid-${i}` })
       } catch {
         // Recorded as an error frame; the native side must fail the same frame.
       }

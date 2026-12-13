@@ -268,6 +268,11 @@ pub trait Net: Send {
         false
     }
 
+    /// The shader renderer, if the host has one ([`crate::gfx`]).
+    fn gfx(&mut self) -> Option<&mut dyn crate::gfx::Gfx> {
+        None
+    }
+
     /// `navigator.getGamepads()`: a slot per entry, a controller or empty. Empty when the page
     /// has no Gamepad API or the call throws (the node reads both as no controllers).
     fn gamepads(&mut self) -> Vec<Option<Gamepad>> {

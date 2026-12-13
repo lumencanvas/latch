@@ -12,6 +12,7 @@ latch-core.workspace = true
 latch-nodes-pure = { path = "../latch-nodes-pure" }
 latch-net = { path = "../latch-net" }
 latch-code = { path = "../latch-code" }
+latch-gfx = { path = "../latch-gfx" }
 
 [dev-dependencies]
 libm.workspace = true

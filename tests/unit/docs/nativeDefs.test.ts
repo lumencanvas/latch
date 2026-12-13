@@ -100,6 +100,8 @@ describe('native node definitions (npm run docs:native)', () => {
       .map((p) => ({
         id: p.id,
         ...(p.generator ? { generator: true } : {}),
+        // `preset.passes ? 'Pass n: ' : ''` on a compile error: set (an array, even empty) or not.
+        ...(p.passes ? { passes: true } : {}),
         uniforms: p.uniforms.map((u) => tagged(u)),
         defs: glslUniformDefs(p.uniforms).map((d) => tagged(d)),
         stages: [...(p.passes ?? []), { fragmentCode: p.fragmentCode, scale: 1 }].map((st) => ({

@@ -11,6 +11,7 @@ pub mod engine;
 pub mod errors;
 mod expand;
 pub mod flow;
+pub mod gfx;
 mod graph;
 pub mod inbox;
 pub mod net;

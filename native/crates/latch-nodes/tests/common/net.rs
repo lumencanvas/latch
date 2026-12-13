@@ -3,6 +3,7 @@
 //! settling); during the frame it logs what the node did, as the fake logged it, for the replay
 //! to compare with the recorded calls.
 
+use latch_core::gfx::{Gfx, Shader, Targets, Uniform, UniformDef, UniformValue};
 use latch_core::net::{
     BleDevice, BleEvent, BleValue, BleWrite, Connection, DomError, Fetched, Gamepad, Http, Listener, Message,
     MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
@@ -93,6 +94,11 @@ pub struct RecordedNet {
     ble_landed: HashMap<Ticket, Result<BleValue, DomError>>,
     /// The frame's recorded `getGamepads()` calls, each with what it listed.
     gamepads_expected: VecDeque<J>,
+    /// The frame's recorded renderer calls (tests/helpers/fakeGfx.ts), each with what it answered,
+    /// and the renderer's bookkeeping, which the replay keeps as the fake did.
+    gfx_expected: VecDeque<J>,
+    gfx: Targets,
+    shaders: u64,
 }
 
 /// A GATT operation, for reading its answer and doing what it does to the fake's state (a link
@@ -157,6 +163,8 @@ impl RecordedNet {
         self.ble_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
         self.gamepads_expected = calls.iter().filter(|c| c[0] == "getGamepads").cloned().collect();
+        self.gfx_expected =
+            calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("gfx"))).cloned().collect();
         // Late answers land first: the fake's timers settle them before the frame's events.
         while let Some((n, landed)) = self.land() {
             self.ble_landed.insert(n, landed);
@@ -428,6 +436,9 @@ impl RecordedNet {
                 self.answers[index(n)] = Some(Ok(decode(&e["data"]).unwrap()));
             } else if let Some(n) = e.get("refuse") {
                 self.answers[index(n)] = Some(Err(text(&e["error"])));
+            } else if let Some(t) = e.get("texture") {
+                let size = |j: &J| j.as_f64().unwrap_or_else(|| panic!("a texture's size, got {j}"));
+                self.gfx.outside(&text(&t[0]), size(&t[1]), size(&t[2]));
             } else {
                 panic!("unknown net event {e}");
             }
@@ -467,6 +478,10 @@ impl RecordedNet {
 }
 
 impl Net for RecordedNet {
+    fn gfx(&mut self) -> Option<&mut dyn Gfx> {
+        Some(self)
+    }
+
     fn connection(&mut self, id: &str) -> Option<&mut dyn Connection> {
         self.selected = *self.current.get(id)?;
         Some(self)
@@ -882,4 +897,91 @@ fn uuid_and_properties(c: &Value) -> (String, Vec<String>) {
         _ => Vec::new(),
     };
     (latch_value::number::to_js_string(&latch_value::object::get(c, "0")), props)
+}
+
+/// A uniform as the fake logs it: `[name, type, value]`, a sampler's value its texture or `null`.
+fn logged(u: &Uniform) -> Value {
+    let value = match &u.value {
+        UniformValue::Num(n) => Value::Num(*n),
+        UniformValue::Bool(b) => Value::Bool(*b),
+        UniformValue::Nums(ns) => Value::array(ns.iter().map(|n| Value::Num(*n)).collect()),
+        UniformValue::Texture(t) => t.clone().unwrap_or(Value::Null),
+    };
+    Value::array(vec![u.name.as_str().into(), u.ty.into(), value])
+}
+
+fn obj(pairs: Vec<(&str, Value)>) -> Value {
+    Value::object(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+/// The renderer, as tests/helpers/fakeGfx.ts keeps it: each compile and render answered as
+/// recorded (a failure, a lost context), the targets, time and `iFrame` kept here.
+impl Gfx for RecordedNet {
+    fn set_time(&mut self, t: f64) {
+        self.gfx.time = t;
+    }
+
+    fn compile(&mut self, code: &str, _defs: &[UniformDef]) -> Result<Shader, String> {
+        let hash = latch_gfx::presets::source_hash(code);
+        let recorded = self.gfx_expected.front().filter(|c| c[0] == "gfxCompile").cloned();
+        let error = match recorded {
+            Some(c) => {
+                self.gfx_expected.pop_front();
+                c[2].as_str().map(str::to_owned)
+            }
+            None => None,
+        };
+        let logged_error = error.clone().map_or(Value::Null, Value::from);
+        self.calls.push(Value::array(vec!["gfxCompile".into(), hash.into(), logged_error]));
+        self.shaders += 1;
+        match error {
+            Some(e) => Err(e),
+            None => Ok(Shader(self.shaders)),
+        }
+    }
+
+    fn render(
+        &mut self,
+        _shader: Shader,
+        uniforms: &[Uniform],
+        id: &str,
+        width: Option<f64>,
+        height: Option<f64>,
+    ) -> Option<Value> {
+        let (w, h) = (width.unwrap_or(latch_core::gfx::DEFAULT_SIZE), height.unwrap_or(latch_core::gfx::DEFAULT_SIZE));
+        let recorded = self.gfx_expected.front().filter(|c| c[0] == "gfxRender").cloned();
+        if recorded.is_some() {
+            self.gfx_expected.pop_front();
+        }
+        let uniforms = Value::array(uniforms.iter().map(logged).collect());
+        // A lost context: the fake answered null.
+        if recorded.is_some_and(|c| c[3].is_null()) {
+            let details = obj(vec![("w", Value::Num(w)), ("h", Value::Num(h)), ("uniforms", uniforms)]);
+            self.calls.push(Value::array(vec!["gfxRender".into(), id.into(), details, Value::Null]));
+            return None;
+        }
+        let (texture, _) = self.gfx.target(id, w, h);
+        let mouse = Value::array(vec![Value::Num(0.0); 4]);
+        let details = obj(vec![
+            ("w", Value::Num(w)),
+            ("h", Value::Num(h)),
+            ("time", Value::Num(self.gfx.time)),
+            ("frame", Value::Num(self.gfx.frame)),
+            ("mouse", mouse),
+            ("uniforms", uniforms),
+        ]);
+        self.calls.push(Value::array(vec!["gfxRender".into(), id.into(), details, texture.clone()]));
+        self.gfx.frame += 1.0;
+        Some(texture)
+    }
+
+    fn texture_size(&self, v: &Value) -> Option<(f64, f64)> {
+        self.gfx.size(v)
+    }
+
+    fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool) {
+        for id in self.gfx.gc(owned) {
+            self.calls.push(Value::array(vec!["gfxFree".into(), id.into()]));
+        }
+    }
 }
