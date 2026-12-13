@@ -76,6 +76,10 @@ vi.mock('@/services/connections/adapters/MuseAdapter', () => ({
 import spec from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its adapter is a mock of its own, not the scripted network: the stories in node.vectors.ts
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 let now = 100_000
 const flush = () => new Promise((r) => setTimeout(r, 0))
 const frame = (controls: Record<string, unknown> = {}) =>

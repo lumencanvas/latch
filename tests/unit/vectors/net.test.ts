@@ -136,6 +136,10 @@ describe.skipIf(!recorder)('network stories', () => {
           if (timersAt !== undefined && bluetooth) await settle()
           timersAt = t * 1000
           const clock = vi.spyOn(Date, 'now').mockReturnValue(epoch + t * 1000)
+          // A Bluetooth node's handlers stamp what they hear with `performance.now()` (the Muse's
+          // blink refractory): the frame's time all frame, events included, as the native host reads it.
+          const perfNow = step.perfNow ?? (bluetooth ? t * 1000 : undefined)
+          const perf = perfNow === undefined ? undefined : vi.spyOn(performance, 'now').mockReturnValue(perfNow)
           const dt = step.dt ?? 0.1
           const frame = step.frame ?? f
           try {
@@ -155,13 +159,14 @@ describe.skipIf(!recorder)('network stories', () => {
             fake.framing = true
             try {
               nodeThrew = true
-              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow: step.perfNow, nodeId, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
+              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, nodeId, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
               nodeThrew = false
             } finally {
               fake.framing = false
             }
           } finally {
             clock.mockRestore()
+            perf?.mockRestore()
           }
         }
       } catch (e) {

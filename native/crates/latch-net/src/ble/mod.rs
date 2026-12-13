@@ -10,7 +10,9 @@ mod adapter;
 mod buzz;
 mod characteristic;
 mod device;
+mod dsp;
 mod generic;
+mod muse;
 mod profiles;
 mod scanner;
 
@@ -20,7 +22,7 @@ use latch_core::shared::Shared;
 use latch_value::{Map, Value};
 
 pub const NODES: &[&[latch_core::registry::Ported]] =
-    &[generic::NODES, scanner::NODES, device::NODES, characteristic::NODES, buzz::NODES];
+    &[generic::NODES, scanner::NODES, device::NODES, characteristic::NODES, buzz::NODES, muse::NODES];
 
 /// `BleAdapter`'s statics: the devices granted this session. A page's, so Stop keeps them.
 #[derive(Default)]
