@@ -154,7 +154,7 @@ fn value_type(v: &Value) -> u8 {
         Value::Str(_) => VAL_STRING,
         Value::Bytes(_) => VAL_BYTES,
         Value::Array(_) => VAL_ARRAY,
-        Value::Object(_) | Value::Opaque(_) => VAL_MAP,
+        Value::Object(_) | Value::Opaque(_) | Value::F32(_) => VAL_MAP,
     }
 }
 
@@ -187,6 +187,8 @@ fn value_data(w: &mut Writer, v: &Value) -> Result<(), String> {
         }
         // Something the native side can't hold: no own keys it could list.
         Value::Opaque(_) => w.u16(0),
+        // A Float32Array is an object: its index keys, each number a float64.
+        Value::F32(_) => value_data(w, &f32_map(v)),
     }
 }
 
@@ -201,6 +203,17 @@ fn value_size(v: &Value) -> usize {
         Value::Array(items) => 4 + items.iter().map(|i| value_size(i) + 1).sum::<usize>(),
         Value::Object(map) => 4 + map.iter().map(|(k, i)| jsstr::len(k) + 4 + value_size(i) + 1).sum::<usize>(),
         Value::Opaque(_) => 4,
+        Value::F32(_) => value_size(&f32_map(v)),
+    }
+}
+
+/// A `Float32Array` as `Object.entries` lists it.
+fn f32_map(v: &Value) -> Value {
+    match v {
+        Value::F32(f) => {
+            Value::object(f.iter().enumerate().map(|(i, x)| (i.to_string(), Value::Num(f64::from(*x)))).collect())
+        }
+        other => other.clone(),
     }
 }
 

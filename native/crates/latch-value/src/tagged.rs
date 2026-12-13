@@ -1,7 +1,7 @@
 //! The replay vectors' JSON (tests/helpers/vectorRecorder.ts `encodeValue`): plain JSON plus
 //! `{"$undef":true}`, `{"$num":"NaN"|"Infinity"|"-Infinity"|"-0"}`, `{"$obj":[[key, value], ...]}`
 //! for objects with a key starting `$`, `{"$opaque":"Ctor"}`, and `{"$handle":"kind"}` (read as an
-//! opaque `handle:kind`; a native handle adds `#id`), and `{"$bytes":[…]}` for a `Uint8Array`.
+//! opaque `handle:kind`; a native handle adds `#id`), `{"$bytes":[…]}` for a `Uint8Array` and `{"$f32":[…]}` for a `Float32Array`.
 
 use crate::{Map, Value};
 use serde_json::Value as J;
@@ -49,6 +49,18 @@ pub fn decode(j: &J) -> Result<Value, String> {
                         }
                         return Ok(Value::bytes(out));
                     }
+                    ("$f32", J::Array(items)) => {
+                        let mut out = Vec::with_capacity(items.len());
+                        for n in items {
+                            match decode(n)? {
+                                Value::Num(x) if f64::from(x as f32).to_bits() == x.to_bits() || x.is_nan() => {
+                                    out.push(x as f32)
+                                }
+                                other => return Err(format!("$f32 {other:?}")),
+                            }
+                        }
+                        return Ok(Value::f32s(out));
+                    }
                     _ => {}
                 }
             }
@@ -91,5 +103,18 @@ mod bytes_tests {
         assert_eq!(b.type_of(), "object");
         assert!(Value::bytes(vec![]).truthy());
         assert!(decode(&serde_json::json!({ "$bytes": [256] })).is_err());
+    }
+
+    /// A `Float32Array` likewise; only numbers a float holds decode.
+    #[test]
+    fn f32s_read_as_a_float32array() {
+        let f = decode(&serde_json::json!({ "$f32": [1.5, -0.25, { "$num": "NaN" }] })).unwrap();
+        assert_eq!(number::to_js_string(&f), "1.5,-0.25,NaN");
+        assert_eq!(json::stringify(&f).as_deref(), Some(r#"{"0":1.5,"1":-0.25,"2":null}"#));
+        assert_eq!(object::get(&f, "1").into_owned(), Value::Num(-0.25));
+        assert_eq!(object::get(&f, "byteLength").into_owned(), Value::Num(12.0));
+        assert_eq!(f.type_of(), "object");
+        assert!(decode(&serde_json::json!({ "$f32": [0.1] })).is_err());
+        assert_eq!(decode(&serde_json::json!({ "$f32": [f64::from(0.1f32)] })).unwrap(), Value::f32s(vec![0.1]));
     }
 }

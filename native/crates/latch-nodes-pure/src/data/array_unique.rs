@@ -43,6 +43,7 @@ impl Node for ArrayUnique {
         let mut seen_json: HashSet<String> = HashSet::new();
         // A Uint8Array isn't plain data: one is a duplicate only of itself (the same allocation).
         let mut seen_bytes: Vec<&std::sync::Arc<Vec<u8>>> = Vec::new();
+        let mut seen_f32: Vec<&std::sync::Arc<Vec<f32>>> = Vec::new();
         let result: Vec<Value> = items
             .iter()
             .filter(|item| match item {
@@ -52,6 +53,13 @@ impl Node for ArrayUnique {
                     let dup = seen_bytes.iter().any(|s| std::sync::Arc::ptr_eq(s, b));
                     if !dup {
                         seen_bytes.push(b);
+                    }
+                    !dup
+                }
+                Value::F32(f) => {
+                    let dup = seen_f32.iter().any(|s| std::sync::Arc::ptr_eq(s, f));
+                    if !dup {
+                        seen_f32.push(f);
                     }
                     !dup
                 }

@@ -190,6 +190,9 @@ fn to_js<'js>(js: &Js<'js>, glue: &Object<'js>, v: &Value) -> rquickjs::Result<r
         Value::Bytes(b) => {
             glue.get::<_, Function>("bytes")?.call((b.iter().map(|n| u32::from(*n)).collect::<Vec<_>>(),))?
         }
+        Value::F32(f) => {
+            glue.get::<_, Function>("f32s")?.call((f.iter().map(|x| f64::from(*x)).collect::<Vec<_>>(),))?
+        }
     })
 }
 
@@ -245,6 +248,10 @@ fn from_js<'js>(glue: &Object<'js>, v: rquickjs::Value<'js>, depth: usize) -> rq
                 "bytes" => {
                     let list: Vec<u8> = glue.get::<_, Function>("byteList")?.call((v,))?;
                     Value::bytes(list)
+                }
+                "f32" => {
+                    let list: Vec<f64> = glue.get::<_, Function>("byteList")?.call((v,))?;
+                    Value::f32s(list.into_iter().map(|x| x as f32).collect())
                 }
                 _ => Value::Opaque(kind),
             }

@@ -48,12 +48,14 @@
     }
     const proto = Object.getPrototypeOf(v)
     if (proto === Uint8Array.prototype) return 'bytes'
+    if (proto === Float32Array.prototype) return 'f32'
     if (proto !== Object.prototype && proto !== null) return v.constructor?.name ?? 'object'
     return 'plain'
   }
   const entries = (v) => Object.keys(v).map((k) => [k, v[k]])
-  // A Uint8Array both ways.
+  // A Uint8Array (and a Float32Array) both ways.
   const bytes = (list) => Uint8Array.from(list)
+  const f32s = (list) => Float32Array.from(list)
   const byteList = (v) => Array.from(v)
 
   // ── Function ──────────────────────────────────────────────────────────────────────────────
@@ -171,5 +173,5 @@
     }
   }
 
-  return { opaque, fromEntries, assign, kind, entries, bytes, byteList, functionNode, expressionNode }
+  return { opaque, fromEntries, assign, kind, entries, bytes, f32s, byteList, functionNode, expressionNode }
 })

@@ -48,6 +48,18 @@ pub fn get<'a>(v: &'a Value, key: &str) -> std::borrow::Cow<'a, Value> {
                 None => Cow::Borrowed(&UNDEFINED),
             }
         }
+        Value::F32(f) => {
+            if key == "length" {
+                return Cow::Owned(Value::Num(f.len() as f64));
+            }
+            if key == "byteLength" {
+                return Cow::Owned(Value::Num((f.len() * 4) as f64));
+            }
+            match is_array_index(key).then(|| key.parse::<usize>().ok()).flatten().and_then(|i| f.get(i)) {
+                Some(x) => Cow::Owned(Value::Num(f64::from(*x))),
+                None => Cow::Borrowed(&UNDEFINED),
+            }
+        }
         Value::Bytes(b) => {
             if key == "length" || key == "byteLength" {
                 return Cow::Owned(Value::Num(b.len() as f64));

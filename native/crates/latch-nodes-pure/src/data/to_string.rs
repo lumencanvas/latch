@@ -31,7 +31,7 @@ impl Node for ToString {
             match value {
                 Value::Null => "null".to_owned(),
                 Value::Undefined => "undefined".to_owned(),
-                Value::Array(_) | Value::Object(_) | Value::Opaque(_) | Value::Bytes(_) => {
+                Value::Array(_) | Value::Object(_) | Value::Opaque(_) | Value::Bytes(_) | Value::F32(_) => {
                     stringify(&normalize_bytes(value)).unwrap_or_else(|| to_js_string(value))
                 }
                 other => to_js_string(other),
@@ -45,6 +45,7 @@ impl Node for ToString {
 fn normalize_bytes(v: &Value) -> Value {
     match v {
         Value::Bytes(b) => Value::array(b.iter().map(|n| Value::Num(f64::from(*n))).collect()),
+        Value::F32(f) => Value::array(f.iter().map(|x| Value::Num(f64::from(*x))).collect()),
         other => other.clone(),
     }
 }

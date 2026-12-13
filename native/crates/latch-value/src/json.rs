@@ -60,6 +60,7 @@ fn write_pretty(v: &Value, gap: &str, indent: &str, out: &mut String) -> bool {
             true
         }
         Value::Bytes(b) => write_pretty(&bytes_object(b), gap, indent, out),
+        Value::F32(f) => write_pretty(&f32_object(f), gap, indent, out),
         other => write(other, out),
     }
 }
@@ -67,6 +68,11 @@ fn write_pretty(v: &Value, gap: &str, indent: &str, out: &mut String) -> bool {
 /// What `JSON.stringify` sees of a `Uint8Array`: `{"0": byte, …}`.
 fn bytes_object(b: &[u8]) -> Value {
     Value::object(b.iter().enumerate().map(|(i, n)| (i.to_string(), Value::Num(f64::from(*n)))).collect())
+}
+
+/// What `JSON.stringify` sees of a `Float32Array`: `{"0": number, …}`.
+fn f32_object(f: &[f32]) -> Value {
+    Value::object(f.iter().enumerate().map(|(i, x)| (i.to_string(), Value::Num(f64::from(*x)))).collect())
 }
 
 fn write(v: &Value, out: &mut String) -> bool {
@@ -83,6 +89,7 @@ fn write(v: &Value, out: &mut String) -> bool {
         }
         Value::Str(s) => quote(s, out),
         Value::Bytes(b) => return write(&bytes_object(b), out),
+        Value::F32(f) => return write(&f32_object(f), out),
         Value::Array(items) => {
             out.push('[');
             for (i, item) in items.iter().enumerate() {
