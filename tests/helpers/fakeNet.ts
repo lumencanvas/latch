@@ -11,7 +11,7 @@
  * Kept on globalThis (`__latchNet`) while installed, so the recorder needs no import of it.
  */
 import { vi } from 'vitest'
-import type { NetCall, NetEvent } from './vectorFormat'
+import type { GamepadScript, NetCall, NetEvent } from './vectorFormat'
 import { FakeAccess, FakePort } from './fakeMidi'
 import { FakeSerialPort } from './fakeSerial'
 import { FakeConduytBoard } from './fakeConduyt'
@@ -91,6 +91,9 @@ export class FakeNet {
   private serialOpenFail: string | null = null
   private serialWriteFail: string | null = null
   private serialPort: FakeSerialPort | null = null
+  /** The Gamepad API: the controllers listed, slot by slot, and whether listing them throws. */
+  private pads: Array<GamepadScript | null> = []
+  private padsFail: [string, string] | null = null
   /** Web Bluetooth: the devices in range, the chooser and failures, as the story scripts them. */
   readonly bluetooth = new FakeBluetooth((call) => this.calls.push(call as NetCall))
   /** A CONDUYT board behind the serial ports (`conduyt` events), and its rounds of answers per frame. */
@@ -180,7 +183,7 @@ export class FakeNet {
     }
     for (const e of events) {
       if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
-      if (this.scriptConduyt(e) || this.scriptBluetooth(e)) continue
+      if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e)) continue
       this.before.push(e)
       this.clocked(() => this.act(e))
     }
@@ -189,6 +192,36 @@ export class FakeNet {
   }
 
   /** A Web Bluetooth script event (not logged: the calls' outcomes are). False for any other event. */
+  private scriptGamepads(e: NetEvent): boolean {
+    if ('gamepads' in e) this.pads = e.gamepads
+    else if ('gamepadsFail' in e) this.padsFail = e.gamepadsFail
+    else return false
+    return true
+  }
+
+  /** What `navigator.getGamepads` is while the fake is installed: each call logged with its list. */
+  readonly getGamepads = (): Array<Gamepad | null> => {
+    if (this.padsFail) {
+      this.calls.push(['getGamepads', { error: this.padsFail }])
+      const e = new Error(this.padsFail[1])
+      e.name = this.padsFail[0]
+      throw e
+    }
+    const pads = this.pads.map((p, index) =>
+      p && {
+        id: p.id,
+        index,
+        connected: p.connected ?? true,
+        mapping: 'standard',
+        timestamp: 0,
+        buttons: (p.buttons ?? []).map((value) => ({ value, pressed: value > 0, touched: value > 0 })),
+        axes: [...(p.axes ?? [])],
+      },
+    )
+    this.calls.push(['getGamepads', { ok: pads.map((p) => p && { id: p.id, connected: p.connected, buttons: p.buttons.map((b) => b.value), axes: p.axes }) }])
+    return pads as unknown as Array<Gamepad | null>
+  }
+
   private scriptBluetooth(e: NetEvent): boolean {
     if ('bleDevice' in e) this.bluetooth.script(e.bleDevice)
     else if ('blePick' in e) this.bluetooth.pick = e.blePick
@@ -478,6 +511,8 @@ export class FakeNet {
 
   /** A fresh network for the next case: no connections, numbering from 0, empty logs. */
   reset(): void {
+    this.pads = []
+    this.padsFail = null
     this.conns.clear()
     this.publishes = []
     this.fetches = []

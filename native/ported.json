@@ -61,6 +61,8 @@
   "euclidean",
   "expression",
   "function",
+  "gamepad",
+  "gamepad-visual",
   "gate",
   "histogram",
   "http-request",

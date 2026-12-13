@@ -59,6 +59,14 @@ export interface VectorFrame {
  * - `arrive`: a message arrived on the connection, for every listener it has;
  * - `settle`: the case's `settle`-th publish (from 0) settled, refused with `error` if given.
  */
+/** A controller in a story: its buttons' values (0..1, Standard Gamepad order) and its axes. */
+export interface GamepadScript {
+  id: string
+  connected?: boolean
+  buttons?: number[]
+  axes?: number[]
+}
+
 export type NetEvent =
   | { conn: string; protocol?: string; status?: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; canConnect?: boolean; config?: Record<string, unknown> }
   | { drop: string }
@@ -133,6 +141,13 @@ export type NetEvent =
   | { bleFail: BleOp; error: [string, string] | null }
   /** GATT operations settle this many ms after they're asked (null: at once). */
   | { bleLatency: number | null }
+  /**
+   * What `navigator.getGamepads()` lists from here: a slot per entry, a controller or empty
+   * (not logged: each call's list is).
+   */
+  | { gamepads: Array<GamepadScript | null> }
+  /** `getGamepads()` throwing from here (a page whose permissions policy forbids it), or not. */
+  | { gamepadsFail: [string, string] | null }
   | { bleOn: true }
   /** A device handed to the node on a wire (`$bleDevice`): what the host knows of it. */
   | { bleKnown: { id: string; name: string | null } }
@@ -209,6 +224,8 @@ export type NetCall =
   | ['bleNotifyStart' | 'bleNotifyStop', string, string, string, unknown]
   /** A GATT operation logged `{ later: n }` settling: in the frame it lands in, ahead of the rest. */
   | ['bleAnswer', number, unknown]
+  /** `navigator.getGamepads()`: the list it gave (`{ ok }`) or what it threw (`{ error }`). */
+  | ['getGamepads', unknown]
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */
 export interface NetRecord {

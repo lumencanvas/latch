@@ -136,6 +136,7 @@ describe.skipIf(!recorder)('network stories', () => {
     vi.stubGlobal('WebSocket', fake.WebSocket)
     Object.defineProperty(navigator, 'serial', { value: fake.serial, configurable: true })
     Object.defineProperty(navigator, 'bluetooth', { value: fake.bluetooth.api, configurable: true })
+    Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
     const spec = (await mods[file]()).default
     const stories = VECTORS[id].net ?? []
     for (let i = 0; i < stories.length; i++) {
@@ -227,6 +228,7 @@ describe.skipIf(!recorder)('network stories', () => {
     __setMidiAccessForTest(null)
     delete (navigator as { serial?: unknown }).serial
     delete (navigator as { bluetooth?: unknown }).bluetooth
+    delete (navigator as { getGamepads?: unknown }).getGamepads
     vi.unstubAllGlobals()
   })
 })

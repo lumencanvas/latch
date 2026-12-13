@@ -201,6 +201,9 @@ describe('vector grid tables', () => {
     // Wired on purpose though undeclared (a file can wire any port id): template's built-in
     // {{time}} and {{frame}} win over inputs of those names.
     const undeclared: Record<string, string[]> = { template: ['time', 'frame'] }
+    // Read though undeclared (the engine hands an executor all of a node's data): Visual
+    // Gamepad's touches, which its component writes to `node.data.interactive`.
+    const undeclaredControls: Record<string, string[]> = { 'gamepad-visual': ['interactive'] }
     const tables: Array<[string, Step[]]> = Object.entries(VECTORS).map(([id, v]) => [id, [...(v.extra ?? []), ...(v.sequences ?? []).flat(), ...(v.net ?? []).flat()]])
     for (const [id, frames] of tables) {
       const file = byId.get(id)
@@ -213,7 +216,7 @@ describe('vector grid tables', () => {
       const controls = new Set((def.controls ?? []).map((c) => c.id))
       for (const f of frames) {
         for (const k of Object.keys(f.inputs ?? {})) if (!inputs.has(k) && !k.startsWith('_') && !undeclared[id]?.includes(k)) problems.push(`${id}: no input ${k}`)
-        for (const k of Object.keys(f.controls ?? {})) if (!controls.has(k) && !k.startsWith('_')) problems.push(`${id}: no control ${k}`)
+        for (const k of Object.keys(f.controls ?? {})) if (!controls.has(k) && !k.startsWith('_') && !undeclaredControls[id]?.includes(k)) problems.push(`${id}: no control ${k}`)
       }
     }
     expect([...new Set(problems)]).toEqual([])
@@ -233,6 +236,8 @@ describe.skipIf(!recorder)('vector grid', () => {
   const fake = installFakeNet()
   net.store = fake.store
   vi.stubGlobal('WebSocket', fake.WebSocket)
+  // The Gamepad node lists the scripted pads (none here), not whatever the test DOM has.
+  Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => recorder?.wants(id) && !NO_GRID.has(id))

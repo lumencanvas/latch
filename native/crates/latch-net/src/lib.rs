@@ -10,6 +10,7 @@ use latch_core::registry::{Ported, Registry};
 pub mod ble;
 pub mod clasp;
 pub mod conduyt;
+pub mod gamepad;
 pub mod http;
 pub mod http_conn;
 pub mod midi;
@@ -29,7 +30,8 @@ mod live_midi;
 mod live_serial;
 
 /// This crate's nodes, file by file (MIDI's, a directory of them, apart).
-pub const NODES: &[&[Ported]] = &[clasp::NODES, http::NODES, mqtt::NODES, osc::NODES, serial::NODES, websocket::NODES];
+pub const NODES: &[&[Ported]] =
+    &[clasp::NODES, gamepad::NODES, http::NODES, mqtt::NODES, osc::NODES, serial::NODES, websocket::NODES];
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {

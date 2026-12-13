@@ -267,6 +267,23 @@ pub trait Net: Send {
     fn busy(&self) -> bool {
         false
     }
+
+    /// `navigator.getGamepads()`: a slot per entry, a controller or empty. Empty when the page
+    /// has no Gamepad API or the call throws (the node reads both as no controllers).
+    fn gamepads(&mut self) -> Vec<Option<Gamepad>> {
+        Vec::new()
+    }
+}
+
+/// A controller as `navigator.getGamepads()` lists it (Standard Gamepad layout).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gamepad {
+    pub id: String,
+    pub connected: bool,
+    /// Each button's value, 0..1.
+    pub buttons: Vec<f64>,
+    /// Each axis, -1..1 (sticks: x right, y down).
+    pub axes: Vec<f64>,
 }
 
 /// Work a gone node left going (see [`Net::linger`]): run with the network and the time (ms, on

@@ -4,10 +4,11 @@
 //! to compare with the recorded calls.
 
 use latch_core::net::{
-    BleDevice, BleEvent, BleValue, BleWrite, Connection, DomError, Fetched, Http, Listener, Message, MidiEvent,
-    MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
+    BleDevice, BleEvent, BleValue, BleWrite, Connection, DomError, Fetched, Gamepad, Http, Listener, Message,
+    MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
 };
 use latch_value::Value;
+use latch_value::object::get as prop;
 use latch_value::tagged::decode;
 use serde_json::Value as J;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -90,6 +91,8 @@ pub struct RecordedNet {
     ble_late: HashMap<Ticket, GattOp>,
     /// Late answers landed and not yet taken.
     ble_landed: HashMap<Ticket, Result<BleValue, DomError>>,
+    /// The frame's recorded `getGamepads()` calls, each with what it listed.
+    gamepads_expected: VecDeque<J>,
 }
 
 /// A GATT operation, for reading its answer and doing what it does to the fake's state (a link
@@ -153,6 +156,7 @@ impl RecordedNet {
         let calls = frame["net"]["calls"].as_array().map(Vec::as_slice).unwrap_or_default();
         self.ble_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
+        self.gamepads_expected = calls.iter().filter(|c| c[0] == "getGamepads").cloned().collect();
         // Late answers land first: the fake's timers settle them before the frame's events.
         while let Some((n, landed)) = self.land() {
             self.ble_landed.insert(n, landed);
@@ -732,6 +736,33 @@ impl Net for RecordedNet {
                 None
             }
         }
+    }
+
+    /// The list the recorded call gave (a throw: none, as the node reads it).
+    fn gamepads(&mut self) -> Vec<Option<Gamepad>> {
+        let Some(c) = self.gamepads_expected.pop_front() else {
+            self.calls.push(Value::array(vec![Value::from("getGamepads"), "(not recorded)".into()]));
+            return Vec::new();
+        };
+        let outcome = decode(&c[1]).expect("a recorded list");
+        self.calls.push(Value::array(vec![Value::from("getGamepads"), outcome.clone()]));
+        let Ok(Value::Array(slots)) = settled(&outcome) else { return Vec::new() };
+        let numbers = |v: &Value, key: &str| match prop(v, key).into_owned() {
+            Value::Array(a) => a.iter().map(latch_value::number::to_number).collect(),
+            _ => Vec::new(),
+        };
+        slots
+            .iter()
+            .map(|p| match p {
+                Value::Null => None,
+                p => Some(Gamepad {
+                    id: latch_value::number::to_js_string(&prop(p, "id")),
+                    connected: prop(p, "connected").truthy(),
+                    buttons: numbers(p, "buttons"),
+                    axes: numbers(p, "axes"),
+                }),
+            })
+            .collect()
     }
 
     fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {
