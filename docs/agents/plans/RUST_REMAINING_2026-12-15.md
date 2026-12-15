@@ -95,12 +95,13 @@ entry, and a push when CI is idle.
      (`gfxReadLate`, `gfxPixels`, else noise from the texture's name) and logs the bytes; the
      replay hands recorded answers back and makes the same noise for the flows; the wgpu
      renderer reads at once and hands over at the next poll. neon-static native: 17 of 107.
-     Not yet: a pixel case for the two read shaders in `tests/pixels/chrome.ts` (with A.6).
+     Their shaders' Chrome pixel cases came with A.6.
    - image-fx-lut: built-in looks need a texture uploaded from CPU pixels (`DataTexture`) and
      the `.cube` parser; a file comes by URL (Net) or from the asset store (the asset contract).
    - snapshot, texture-to-data: canvas 2D copies out as `ImageData` and PNG data URLs. Needs a
      native value for image data and a decision on PNG bytes (Chrome's encoder can't be matched
-     byte for byte). After the asset contract.
+     byte for byte). After the asset contract. **Waiting on him (2026-12-15):** both rest on
+     the asset contract and the PNG decision, so A.4 stops here; B is next.
 5. **corner-pin, mesh-warp** (shaders, +3 flows). **Done 2026-12-15** with output-window (+4: the
    three snippets needed it too); 21 of 107. Both edit by dragging handles on the output
    through the shared pointer, which native hosts don't have yet: without one a drag never
