@@ -124,3 +124,58 @@ fn every_ported_node_has_a_definition() {
         }
     }
 }
+
+/// Each migration against the app's own (`native/defs/migrations.json`, written by
+/// tests/unit/docs/nativeDefs.test.ts): the data it makes, keys in order; and every versioned
+/// node that's ported has one, as each has in the app.
+#[test]
+fn migrations_match_the_apps() {
+    use latch_value::Value;
+    use latch_value::tagged::decode;
+    let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../defs/migrations.json")).unwrap();
+    let cases: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let mut seen = 0;
+    for c in cases.as_array().unwrap() {
+        let ty = c["type"].as_str().unwrap();
+        let p = ported().find(|p| p.id == ty).unwrap_or_else(|| panic!("{ty} isn't ported"));
+        let migrate = p.migrate.unwrap_or_else(|| panic!("{ty} has no migrate"));
+        let Value::Object(data) = decode(&c["data"]).unwrap() else { panic!("data isn't an object") };
+        let out = migrate(&data, c["from"].as_u64().unwrap() as u32);
+        let want = decode(&c["out"]).unwrap();
+        assert_eq!(Value::object(out.clone()), want, "{ty} from {}: {}", c["from"], c["data"]);
+        let keys: Vec<&str> = c["keys"].as_array().unwrap().iter().map(|k| k.as_str().unwrap()).collect();
+        assert_eq!(out.keys().map(String::as_str).collect::<Vec<_>>(), keys, "{ty}: key order");
+        seen += 1;
+    }
+    assert!(seen >= 18);
+    for p in ported() {
+        let versioned = latch_defs::get(p.id).is_some_and(|d| d.data_version > 1);
+        // CONDUYT Board's version 2 is `fixLegacyNodeData`, which the loader runs (flow.rs).
+        if versioned && p.id != "conduyt-board" {
+            assert!(p.migrate.is_some(), "{} is versioned and has no migrate", p.id);
+        }
+    }
+}
+
+/// A file with an older Shader loads through its migration: its edited preset code is kept (no
+/// preset load on Play), where the same node at the current version, never loaded, loads it.
+#[test]
+fn an_older_node_loads_through_its_migration() {
+    use latch_core::engine::Engine;
+    use latch_core::flow::Flow;
+    use latch_core::registry::Registry;
+    let load = |version: u32| {
+        let doc = serde_json::json!({"format": "latch-flow", "formatVersion": 2, "flow": {"id": "f", "name": "f",
+            "nodes": [{"id": "s", "type": "shader", "version": version,
+                "controls": {"preset": "plasma", "code": "void mainImage(out vec4 c, in vec2 f) { c = vec4(1.0); }"}}],
+            "edges": []}});
+        let mut r = Registry::new();
+        r.add_ported(ported());
+        let mut e = Engine::new(&Flow::from_doc(&doc).unwrap(), r).unwrap();
+        e.start(0.0);
+        e.frame(16.0);
+        e.outputs("s").is_some_and(|o| o.contains_key("_preset_code"))
+    };
+    assert!(!load(1), "migrated: marked as loaded");
+    assert!(load(2), "current and never loaded: loads its preset");
+}

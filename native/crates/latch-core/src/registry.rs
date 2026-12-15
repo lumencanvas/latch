@@ -13,6 +13,7 @@
 //! a GPU device) can hand it to each node it makes.
 
 use crate::Node;
+use latch_value::Map;
 use std::collections::HashMap;
 
 /// Makes a fresh executor for a node type, or `None` if it has none. The engine asks again for a
@@ -20,7 +21,16 @@ use std::collections::HashMap;
 /// Any `Fn(&str) -> Option<Box<dyn Node>>` is one; so is a [`Registry`].
 pub trait Executors: Send + Sync {
     fn create(&self, ty: &str) -> Option<Box<dyn Node>>;
+    /// Node type `ty`'s `migrate(data, from)`, for data saved at an older version than its
+    /// definition's; `None` when there isn't one here.
+    fn migrate(&self, _ty: &str) -> Option<Migrate> {
+        None
+    }
 }
+
+/// A node's `migrate(data, from)` (node.ts): its saved controls at data version `from`, brought
+/// up to its definition's version, as the app's file import runs it (`migrateNode`).
+pub type Migrate = fn(&Map, u32) -> Map;
 
 impl<F> Executors for F
 where
@@ -72,6 +82,8 @@ pub struct Ported {
     /// Outputs whose text is a JavaScript engine's error message (a code node's `error`): the
     /// replay compares them for being a message or not, as V8's and QuickJS's wording differ.
     pub messages: &'static [&'static str],
+    /// Its `migrate`, if it has one.
+    pub migrate: Option<Migrate>,
 }
 
 fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
@@ -81,7 +93,7 @@ fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
 impl Ported {
     /// Node type `id`, run by a fresh `T` each time one is needed, compared exactly.
     pub const fn new<T: Node + Default + 'static>(id: &'static str) -> Ported {
-        Ported { id, create: make::<T>, parity: Parity::Exact, bus: None, no_outputs: None, messages: &[] }
+        Ported { id, create: make::<T>, parity: Parity::Exact, bus: None, no_outputs: None, messages: &[], migrate: None }
     }
 
     /// Compared other than exactly (see [`Parity`]).
@@ -102,6 +114,12 @@ impl Ported {
         self
     }
 
+    /// Migrates data saved at an older version with `migrate`.
+    pub const fn migrate(mut self, migrate: Migrate) -> Ported {
+        self.migrate = Some(migrate);
+        self
+    }
+
     /// Declares no outputs in its definition, its values leaving as `why` says.
     pub const fn no_outputs(mut self, why: &'static str) -> Ported {
         self.no_outputs = Some(why);
@@ -115,6 +133,7 @@ type Maker = Box<dyn Fn() -> Box<dyn Node> + Send + Sync>;
 #[derive(Default)]
 pub struct Registry {
     makers: HashMap<String, Maker>,
+    migrations: HashMap<String, Migrate>,
 }
 
 impl Registry {
@@ -150,6 +169,10 @@ impl Registry {
     pub fn add_ported<'p>(&mut self, nodes: impl IntoIterator<Item = &'p Ported>) -> &mut Self {
         for p in nodes {
             self.add(p.id, p.create);
+            match p.migrate {
+                Some(m) => self.migrations.insert(p.id.to_owned(), m),
+                None => self.migrations.remove(p.id),
+            };
         }
         self
     }
@@ -158,6 +181,10 @@ impl Registry {
 impl Executors for Registry {
     fn create(&self, ty: &str) -> Option<Box<dyn Node>> {
         self.makers.get(ty).map(|make| make())
+    }
+
+    fn migrate(&self, ty: &str) -> Option<Migrate> {
+        self.migrations.get(ty).copied()
     }
 }
 

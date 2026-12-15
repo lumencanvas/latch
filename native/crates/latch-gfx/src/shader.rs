@@ -16,7 +16,7 @@ use latch_value::jsstr::{from_units, units};
 use latch_value::number::{js_round, js_trim, parse_int, to_js_string, to_number};
 use latch_value::object::get;
 use latch_value::regexp::RegExp;
-use latch_value::{UNDEFINED, Value, strict_eq};
+use latch_value::{Map, UNDEFINED, Value, strict_eq};
 use std::sync::LazyLock;
 
 /// Which preset's code is in Code, kept in the node's data (`PRESET_LOADED`).
@@ -566,7 +566,45 @@ impl Node for ShaderNode {
     }
 }
 
-pub const NODES: &[Ported] = &[Ported::new::<ShaderNode>("shader")];
+fn text(v: &Value) -> Option<&str> {
+    match v {
+        Value::Str(s) => Some(s),
+        _ => None,
+    }
+}
+
+/// The code a preset puts in Code (`presetCode(id)`).
+fn preset_code(id: &str) -> Option<&'static str> {
+    presets::get(id).map(|p| p.stages.last().expect("a preset has a stage").code.as_str())
+}
+
+/// `migrate(data, from)`. Version 2: the loaded preset is recorded with the node. A saved node
+/// whose code is its own (the preset's, or edited since) is marked as loaded, so the edits
+/// survive; one whose code is the starting code, or another preset's untouched, still loads its
+/// preset on Play.
+pub fn migrate(data: &Map, from: u32) -> Map {
+    let preset = data.get("preset").unwrap_or(&UNDEFINED);
+    if from >= 2 || !is_preset_id(preset) || data.contains_key(PRESET_LOADED) {
+        return data.clone();
+    }
+    let def = latch_defs::get("shader").expect("shader's definition");
+    let control = |id: &str| def.control(id).unwrap_or_else(|| panic!("shader has no control {id}"));
+    let Some(Value::Str(code)) = data.get("code") else { return data.clone() };
+    if js_trim(code).is_empty() || Some(code.as_str()) == text(&control("code").default) {
+        return data.clone();
+    }
+    let another = control("preset").options.iter().any(|id| {
+        is_preset_id(id) && !strict_eq(id, preset) && text(id).and_then(preset_code) == Some(code.as_str())
+    });
+    if another {
+        return data.clone();
+    }
+    let mut out = data.clone();
+    out.insert(PRESET_LOADED.into(), preset.clone());
+    out
+}
+
+pub const NODES: &[Ported] = &[Ported::new::<ShaderNode>("shader").migrate(migrate)];
 
 #[cfg(test)]
 mod tests {

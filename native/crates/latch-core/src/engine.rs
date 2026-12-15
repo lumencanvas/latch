@@ -129,8 +129,7 @@ impl Engine {
 
     /// Build the engine for a flow, its Subflow and Replicator nodes running `subflows` (only those
     /// marked as subflows). Fails for a node saved at an older data version than its definition's
-    /// (the TypeScript side migrates it on load, and migrations aren't native yet), and for two
-    /// nodes with one id once subflows expand.
+    /// whose type has no migration in `make`, and for two nodes with one id once subflows expand.
     pub fn with_subflows(flow: &Flow, subflows: &[Flow], make: impl Executors + 'static) -> Result<Engine, LoadError> {
         let make: Arc<dyn Executors> = Arc::new(make);
         let graph = Graph::build(flow, subflows, &*make)?;

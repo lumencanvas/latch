@@ -120,6 +120,47 @@ describe('native node definitions (npm run docs:native)', () => {
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/presets.json'))
   })
 
+  // Each `migrate` a native node runs, over saved data that takes every branch: each case's data
+  // and version, and what the app's own migrate makes of them (keys in order).
+  it('native/defs/migrations.json', async () => {
+    const shader = nodeSpecs.shader
+    const code = (id: string) => {
+      const p = getPresetById(id)!
+      return injectUniformDeclarations(p.fragmentCode, p.uniforms)
+    }
+    const starting = shader.definition.controls!.find((c) => c.id === 'code')!.default as string
+    const edited = `${code('plasma')}\n// mine`
+    const shaderCases: Array<[Record<string, unknown>, number]> = [
+      [{ preset: 'plasma', code: edited }, 2],
+      [{ preset: 'plasma', code: edited }, 1],
+      [{ code: edited, preset: 'plasma', shadertoy: true, u_speed: 2 }, 1],
+      [{ preset: 'plasma', code: code('plasma') }, 1],
+      [{ preset: 'plasma', code: code('noise') }, 1],
+      [{ preset: 'plasma', code: code('crt') }, 1],
+      [{ preset: 'no-such-preset', code: edited }, 1],
+      [{ preset: 'custom', code: edited }, 1],
+      [{ preset: '--- Generators ---', code: edited }, 1],
+      [{ preset: 5, code: edited }, 1],
+      [{ code: edited }, 1],
+      [{ preset: 'plasma', code: edited, _presetLoaded: 'noise' }, 1],
+      [{ preset: 'plasma', code: edited, _presetLoaded: undefined }, 1],
+      [{ preset: 'plasma' }, 1],
+      [{ preset: 'plasma', code: 7 }, 1],
+      [{ preset: 'plasma', code: ' \n ' }, 1],
+      [{ preset: 'plasma', code: starting }, 1],
+      [{ preset: 'plasma', code: ` ${starting}` }, 1],
+    ]
+    const cases = shaderCases.map(([data, from]) => ({
+      type: 'shader',
+      from,
+      data: encodeValue(data),
+      out: encodeValue(shader.migrate!({ ...data }, from)),
+      keys: Object.keys(shader.migrate!({ ...data }, from)),
+    }))
+    const text = `[\n${cases.map((c) => JSON.stringify(c)).join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/migrations.json'))
+  })
+
   // A compiled shader's output size would come from a `u_texture` on its material, if it had
   // one: tests/helpers/fakeGfx.ts and the native renderer leave that out, since no definition a
   // node compiles with has the name (Shader's parsed uniforms skip it as a built-in).

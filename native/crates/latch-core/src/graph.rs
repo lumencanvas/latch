@@ -117,9 +117,9 @@ pub(crate) fn assemble_controls(def: Option<&NodeDef>, saved: &Map) -> Map {
 
 impl Graph {
     /// The graph for `flow`, its Subflow and Replicator nodes running `subflows` (only those marked
-    /// as subflows), each node with a fresh executor from `make`. Fails for a node saved at an
-    /// older data version than its definition's (the TypeScript side migrates it on load, and
-    /// migrations aren't native yet), and for two nodes with one id once subflows expand.
+    /// as subflows), each node with a fresh executor from `make`, a node saved at an older data
+    /// version than its definition's migrated by `make`'s `migrate` for it. Fails for one with no
+    /// migration here, and for two nodes with one id once subflows expand.
     pub fn build(flow: &Flow, subflows: &[Flow], make: &dyn Executors) -> Result<Graph, LoadError> {
         let resolve = |id: &str| subflows.iter().find(|f| f.is_subflow && f.id == id);
         let mut budget = crate::expand::MAX_EXPANDED_NODES;
@@ -137,13 +137,18 @@ impl Graph {
             let def = latch_defs::get(&n.ty);
             let mut saved = n.controls.clone();
             if let Some(d) = def {
+                // `migrateNode`: an older node's controls through its type's `migrate`, when there's
+                // one here.
                 if n.version < d.data_version {
-                    return Err(LoadError::NeedsMigration {
-                        node: n.id.clone(),
-                        ty: n.ty.clone(),
-                        saved: n.version,
-                        current: d.data_version,
-                    });
+                    let Some(migrate) = make.migrate(&n.ty) else {
+                        return Err(LoadError::NeedsMigration {
+                            node: n.id.clone(),
+                            ty: n.ty.clone(),
+                            saved: n.version,
+                            current: d.data_version,
+                        });
+                    };
+                    saved = migrate(&saved, n.version);
                 }
                 // Data from a newer LATCH keeps its version for the next save (docToFlowState).
                 if n.version > d.data_version {
