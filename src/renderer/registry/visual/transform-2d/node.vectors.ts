@@ -26,7 +26,7 @@ export default defineVectors({
       { inputs: { texture: cam, scaleX: 3 }, controls: { pivotX: null, pivotY: '0.25' } },
     ],
     [
-      { inputs: { texture: cam }, controls: {}, net: [{ texture: ['cam', 4, 4] }, { gfxCompileFail: 'ERROR: transform' }] },
+      { inputs: { texture: cam }, controls: {}, net: [{ texture: ['cam', 4, 4] }] },
       { inputs: { texture: cam }, controls: {}, net: [{ gfxLost: true }] },
       { inputs: { texture: cam }, controls: {}, net: [{ gfxLost: false }] },
     ],

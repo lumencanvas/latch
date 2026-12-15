@@ -1,7 +1,8 @@
 //! The host's shader renderer: what `ThreeShaderRenderer` (`services/visual/ThreeShaderRenderer.ts`)
 //! is to the effect nodes (docs/agents/plans/N4_GRAPHICS_2026-12.md §4). A node reaches it through
-//! [`crate::net::Net::gfx`]; a host without one gives `None`, and the nodes render nothing, as with
-//! a lost context.
+//! [`crate::net::Net::gfx`]; a host without one gives `None`, and the nodes output no texture (a
+//! wired source also reports it can't be read). The browser has no such case (a page that can't
+//! make a WebGL context throws in the node), so that is native policy.
 //!
 //! A texture is a handle, `handle:texture#<name>`: a render's output is named `<render id>/<n>`, the
 //! n-th target made for that id, as [`Targets`] names them, so a replay and a real renderer name
@@ -75,6 +76,8 @@ pub trait Gfx: Send {
     fn texture_size(&self, v: &Value) -> Option<(f64, f64)>;
     /// `gcRenderTargets(isOwned)`: free the targets of render ids no longer owned.
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool);
+    /// `material.dispose()`: a compiled shader (not an effect material) its node is done with.
+    fn free(&mut self, _shader: Shader) {}
     /// `getEffectShader(key) ?? compileEffectShader(code, key)`: the effect material every node
     /// shares under `key`, made from `code` on first use and kept for the session ([`Effects`]).
     fn effect(&mut self, key: &str, code: &str) -> Result<Shader, String>;
@@ -117,7 +120,15 @@ pub struct Targets {
     made: HashMap<String, u64>,
     sizes: HashMap<String, (f64, f64)>,
     outside: std::collections::HashSet<String>,
+    /// Freed textures, oldest first: each keeps its size (a freed three texture keeps its `image`)
+    /// until [`FREED_SIZES`] newer ones have been freed.
+    freed: std::collections::VecDeque<String>,
 }
+
+/// How many freed textures keep their sizes. The browser keeps a freed texture's size for as long
+/// as anything holds the texture; a native value can't say whether it's still held, so the most
+/// recent are kept (a node one resize, or a thousand, behind still reads its input's size).
+const FREED_SIZES: usize = 1024;
 
 /// `renderer.render`'s default output size.
 pub const DEFAULT_SIZE: f64 = 512.0;
@@ -148,7 +159,9 @@ impl Targets {
             && *prev != key
         {
             let prev = prev.clone();
-            self.targets.shift_remove(&prev);
+            if let Some(name) = self.targets.shift_remove(&prev) {
+                self.forget(name);
+            }
         }
         let n = self.made.entry(id.to_owned()).or_insert(0);
         *n += 1;
@@ -159,12 +172,24 @@ impl Targets {
         (texture(&name), true)
     }
 
+    /// A target freed: its size stays readable for a while (see [`FREED_SIZES`]).
+    fn forget(&mut self, name: String) {
+        self.freed.push_back(name);
+        if self.freed.len() > FREED_SIZES
+            && let Some(old) = self.freed.pop_front()
+        {
+            self.sizes.remove(&old);
+        }
+    }
+
     /// `gcRenderTargets(isOwned)`: the render ids freed, in order.
     pub fn gc(&mut self, owned: &dyn Fn(&str) -> bool) -> Vec<String> {
         let gone: Vec<(String, String)> =
             self.key_of.iter().filter(|(id, _)| !owned(id)).map(|(id, k)| (id.clone(), k.clone())).collect();
         for (id, key) in &gone {
-            self.targets.shift_remove(key);
+            if let Some(name) = self.targets.shift_remove(key) {
+                self.forget(name);
+            }
             self.key_of.shift_remove(id);
         }
         gone.into_iter().map(|(id, _)| id).collect()
@@ -351,6 +376,20 @@ mod tests {
         t.target("b", 1.0, 1.0);
         assert_eq!(t.gc(&|id| id == "b"), ["a", "a_p0"]);
         assert!(!t.target("b", 1.0, 1.0).1, "b kept its target");
+    }
+
+    #[test]
+    fn freed_textures_keep_their_sizes_for_a_while() {
+        let mut t = Targets::default();
+        for w in 1..=FREED_SIZES + 3 {
+            t.target("g", w as f64, 1.0);
+        }
+        assert_eq!(t.sizes.len(), FREED_SIZES + 1, "the live one and the last {FREED_SIZES} freed");
+        assert_eq!(t.size(&texture("g/2")), None, "the oldest freed are forgotten");
+        assert_eq!(t.size(&texture("g/3")), Some((3.0, 1.0)));
+        t.gc(&|_| false);
+        assert_eq!(t.size(&texture(&format!("g/{}", FREED_SIZES + 3))), Some(((FREED_SIZES + 3) as f64, 1.0)));
+        assert_eq!(t.sizes.len(), FREED_SIZES);
     }
 
     #[test]

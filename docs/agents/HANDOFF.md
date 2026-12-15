@@ -23,7 +23,39 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   - The unlock and business angles (author in the browser, run the same file anywhere: kiosks,
     Pis, servers, CI; hosted fleets, CLASP relay, kits, education, services) were discussed, not
     researched. A sourced market write-up is on offer.
-- Audit and plan: below, once done.
+- **Plan:** `plans/RUST_REMAINING_2026-12-15.md` sets out the remaining work against today's
+  measurements:
+  - 6 of 107 shipped flows run fully native (3 on 2026-12-11);
+  - Main Output is in 78 of them;
+  - Main Output with Shader completes 7 more, Feedback 2;
+  - his open decisions are listed at the end.
+- **Built since:**
+  - d45aa64a: Main Output, through the host calls `Net::output_surface` and `screen_awake`,
+    which the recorder logs;
+  - 18922162: the engine applies special outputs (`_controlUpdates`, `_preset_code`) at the
+    frame's end, and a subflow copy's write reaches every copy (Shader needs this);
+  - the audit fixes below.
+- **Audit (an independent read of the 35 visual ports against the TypeScript and
+  ThreeShaderRenderer):** no divergence on any path a normal graph reaches.
+  - **Fixed:**
+    - Compiled shaders were never freed natively; `Gfx::free` now runs on Stop and delete, as
+      `material.dispose()` does.
+    - The renderer's size bookkeeping grew by one entry per resize; it now keeps the last 1024
+      freed textures' sizes.
+    - The fake let an effect material fail to compile. The browser's `compileEffectShader` only
+      builds the material and three compiles at the first draw, so it can't fail; the fake now
+      never does, and three stories lost a step that modelled the impossible case.
+    - Docs said a host with no renderer behaves like a lost context. It doesn't: the browser has
+      no such case (a page with no WebGL throws in the node), so it's native policy.
+  - **A bug on main, not fixed:** `compileFxMaterial` (`registry/visual/shared.ts`) caches by
+    render id alone. A node that changes type in place keeps drawing its old preset's shader
+    with the new node's uniforms; this can happen when a running flow is swapped for one with
+    the same ids. Native compiles the right one. It's rare, so it's left for him, not opened as
+    a fourth PR.
+  - **Not covered by recordings:** the visual GC freeing targets on delete (unit-tested only) and
+    Stop→Play recompiles; both match on reading.
+  - The renderer side (sizes, time, the frame counter, target lifetimes, `--png` file names)
+    matches the browser on reading.
 
 ## 2026-12-12: N4 effect pass: 30 visual nodes native, drawn on wgpu (branch `rust-rework`)
 

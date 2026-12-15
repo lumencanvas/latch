@@ -67,8 +67,8 @@ impl<const P: usize> Node for Fx<P> {
         Ok(run_image_fx(ctx, &RUN[P], &mut self.state, controls))
     }
 
-    fn dispose(&mut self, _net: &mut dyn Net) {
-        self.state.dispose();
+    fn dispose(&mut self, net: &mut dyn Net) {
+        self.state.dispose(net.gfx());
     }
 }
 
@@ -122,8 +122,8 @@ impl Node for ColorMap {
         Ok(run_image_fx(ctx, &COLOR_MAP, &mut self.state, &controls))
     }
 
-    fn dispose(&mut self, _net: &mut dyn Net) {
-        self.state.dispose();
+    fn dispose(&mut self, net: &mut dyn Net) {
+        self.state.dispose(net.gfx());
     }
 }
 

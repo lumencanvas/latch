@@ -234,7 +234,7 @@ export type NetCall =
   | ['getGamepads', unknown]
   /** A shader compiled: its source's hash (`sourceHash`) and the error it failed with, or `null`. */
   | ['gfxCompile', string, string | null]
-  /** An effect material made (`compileEffectShader`, once per key): the key, the source's hash, the error or `null`. */
+  /** An effect material made (`compileEffectShader`, once per key): the key, the source's hash, and `null` (the browser's never fails). */
   | ['gfxEffect', string, string, string | null]
   /**
    * A render under a render id: the output size, the renderer's time, `iFrame` and `iMouse` as it

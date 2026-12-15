@@ -7,6 +7,10 @@ vi.mock('@/services/output/wakeLock', () => ({ holdScreenAwake: () => hold() }))
 import spec from './node'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its wake lock is a mock of its own, not the scripted network: the stories in node.vectors.ts are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 beforeEach(() => {
   resetNodeState()
   hold.mockClear()

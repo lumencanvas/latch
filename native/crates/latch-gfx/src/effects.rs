@@ -81,7 +81,7 @@ fn failed(e: String) -> Outputs {
 }
 
 /// `getEffectShader(key) ?? compileEffectShader(SOURCE, key)`; a host without a renderer draws
-/// nothing (as with a lost context).
+/// nothing (see [`latch_core::gfx`]).
 fn material(gfx: &mut Option<&mut dyn Gfx>, key: &str) -> Option<Result<Shader, String>> {
     gfx.as_deref_mut().map(|g| g.effect(key, source_of(key)))
 }

@@ -143,8 +143,14 @@ pub struct FxState {
 }
 
 impl FxState {
-    pub fn dispose(&mut self) {
-        self.compiled.clear();
+    /// Stop or delete: the stages' materials disposed.
+    pub fn dispose(&mut self, gfx: Option<&mut dyn Gfx>) {
+        let compiled = std::mem::take(&mut self.compiled);
+        if let Some(g) = gfx {
+            for s in compiled.into_values() {
+                g.free(s);
+            }
+        }
     }
 }
 

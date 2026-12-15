@@ -70,7 +70,8 @@ pub struct Renderer {
     gpu: Option<Gpu>,
     tried: bool,
     targets: Targets,
-    shaders: Vec<Compiled>,
+    /// By [`Shader`] number; a freed one's slot is empty.
+    shaders: Vec<Option<Compiled>>,
     textures: HashMap<String, Tex>,
     /// The effect materials' state, shared with the replay's bookkeeping.
     effects: Effects,
@@ -396,7 +397,7 @@ impl Gfx for Renderer {
     fn compile(&mut self, code: &str, defs: &[UniformDef]) -> Result<Shader, String> {
         let Some(gpu) = self.gpu() else { return Ok(Shader(u64::MAX)) };
         let compiled = Self::compile_on(gpu, &wrap(code, true, defs), defs)?;
-        self.shaders.push(compiled);
+        self.shaders.push(Some(compiled));
         Ok(Shader(self.shaders.len() as u64 - 1))
     }
 
@@ -434,7 +435,7 @@ impl Gfx for Renderer {
         }
         let (time, frame) = (self.targets.time, self.targets.frame);
         self.targets.frame += 1.0;
-        let Some(c) = self.shaders.get_mut(shader.0 as usize) else { return Some(tex) };
+        let Some(c) = self.shaders.get_mut(shader.0 as usize).and_then(Option::as_mut) else { return Some(tex) };
         if self.effects.uniforms(shader).is_some() {
             // An effect material: the built-ins it declares, over what nodes left on it.
             self.effects.set_builtins(shader, time, frame, w, h, [0.0; 4]);
@@ -531,6 +532,15 @@ impl Gfx for Renderer {
         self.prune();
     }
 
+    fn free(&mut self, shader: Shader) {
+        // Effect materials stay for the session, as `effectShaders` does.
+        if self.effects.uniforms(shader).is_none()
+            && let Some(slot) = self.shaders.get_mut(shader.0 as usize)
+        {
+            *slot = None;
+        }
+    }
+
     fn effect(&mut self, key: &str, code: &str) -> Result<Shader, String> {
         if let Some(s) = self.effects.get(key) {
             return Ok(s);
@@ -539,7 +549,7 @@ impl Gfx for Renderer {
         let s = match self.gpu() {
             Some(gpu) => {
                 let compiled = Self::compile_on(gpu, &format!("\nvarying vec2 vUv;\n{code}"), &[])?;
-                self.shaders.push(compiled);
+                self.shaders.push(Some(compiled));
                 Shader(self.shaders.len() as u64 - 1)
             }
             None => {
@@ -660,5 +670,19 @@ mod tests {
         assert!(r.read(&src).is_some(), "a picture from outside stays");
         r.gc_render_targets(&|_| false);
         assert!(r.read(&b).is_none());
+    }
+
+    #[test]
+    fn a_freed_shader_is_gone_and_an_effect_material_stays() {
+        let Some(mut r) = renderer() else { return };
+        let s = r.compile("void mainImage(out vec4 c, in vec2 f) { c = vec4(1.0); }", &[]).unwrap();
+        assert!(r.shaders[s.0 as usize].is_some());
+        r.free(s);
+        assert!(r.shaders[s.0 as usize].is_none(), "its pipeline dropped");
+        let out = r.render(s, &[], "f", Some(1.0), Some(1.0)).unwrap();
+        assert_eq!(r.read(&out).unwrap().2, [0, 0, 0, 0], "a freed shader draws nothing");
+        let e = r.effect("_blur", crate::effects::source_of("_blur")).unwrap();
+        r.free(e);
+        assert!(r.shaders[e.0 as usize].is_some(), "effect materials stay for the session");
     }
 }

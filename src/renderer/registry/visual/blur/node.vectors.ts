@@ -40,10 +40,10 @@ export default defineVectors({
       { inputs: { texture: cam, radius: null }, controls: { passes: 1, radius: 2 } },
       { inputs: { texture: cam }, controls: { passes: 1, radius: null } },
     ],
-    // The material failing to compile (and compiling the next frame), then the context lost: the
-    // first H pass gives nothing, so nothing comes out.
+    // The context lost: the first H pass gives nothing, so nothing comes out. (An effect material
+    // can't fail to compile in the browser: three compiles it at the first draw.)
     [
-      { inputs: { texture: cam }, controls: {}, net: [{ texture: ['cam', 64, 64] }, { gfxCompileFail: 'ERROR: blur' }] },
+      { inputs: { texture: cam }, controls: {}, net: [{ texture: ['cam', 64, 64] }] },
       { inputs: { texture: cam }, controls: {} },
       { inputs: { texture: cam }, controls: {}, net: [{ gfxLost: true }] },
       { inputs: { texture: cam }, controls: {}, net: [{ gfxLost: false }] },

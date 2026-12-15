@@ -38,9 +38,9 @@ export default defineVectors({
       { inputs: { a, b, mix: 0.9 }, controls: { mix: 0.1 } },
       { inputs: { a, b, mix: null }, controls: { mix: 0.1 } },
     ],
-    // The material failing, then the context lost and back.
+    // The context lost and back.
     [
-      { inputs: { a, b }, controls: {}, net: [{ texture: ['a', 4, 4] }, { texture: ['b', 4, 4] }, { gfxCompileFail: 'ERROR: blend' }] },
+      { inputs: { a, b }, controls: {}, net: [{ texture: ['a', 4, 4] }, { texture: ['b', 4, 4] }] },
       { inputs: { a, b }, controls: {} },
       { inputs: { a, b }, controls: {}, net: [{ gfxLost: true }] },
       { inputs: { a, b }, controls: {}, net: [{ gfxLost: false }] },

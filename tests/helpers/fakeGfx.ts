@@ -130,14 +130,15 @@ export class FakeGfx {
       if (error !== null) return { error }
       return { material: { dispose: () => {} }, uniforms: {} }
     },
-    /** `compileEffectShader(code, key)`: the shared material, made once per key. */
+    /**
+     * `compileEffectShader(code, key)`: the shared material, made once per key. It never fails: the
+     * browser's only builds the material (three compiles it at the first draw), so a scripted
+     * compile failure is left for the next `compileShader`.
+     */
     compileEffectShader: (code: string, key: string): Material | { error: string } => {
       const cached = this.effects.get(key)
       if (cached) return cached
-      const error = this.compileFail
-      this.compileFail = null
-      this.log(['gfxEffect', key, sourceHash(code), error])
-      if (error !== null) return { error }
+      this.log(['gfxEffect', key, sourceHash(code), null])
       const uniforms: Record<string, { value: unknown }> = {}
       const declared: [string, string][] = []
       for (const [, type, name] of code.matchAll(EFFECT_UNIFORM)) {
