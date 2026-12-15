@@ -1043,6 +1043,11 @@ impl Gfx for RecordedNet {
         }
     }
 
+    fn delete_render_target(&mut self, id: &str) {
+        self.calls.push(Value::array(vec!["gfxDelete".into(), id.into()]));
+        self.gfx.delete(id);
+    }
+
     fn effect(&mut self, key: &str, code: &str) -> Result<Shader, String> {
         if let Some(s) = self.effects.get(key) {
             return Ok(s);

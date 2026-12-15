@@ -250,6 +250,8 @@ export type NetCall =
   | ['gfxRender', string, unknown, unknown]
   /** A render id's targets freed (`disposeVisualNode`, the visual GC). */
   | ['gfxFree', string]
+  /** `deleteRenderTarget(id)`: every target whose key starts `${id}_` freed (Frame Delay's ring). */
+  | ['gfxDelete', string]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */
   | ['outputSurface', string, unknown]
   /** `holdScreenAwake()` (`true`) and its release (`false`). */

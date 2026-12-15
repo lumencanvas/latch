@@ -14,7 +14,7 @@ use std::collections::HashMap;
 /// `DEFAULT_COLOR_COUNT`.
 const DEFAULT_COLOR_COUNT: f64 = 8.0;
 
-const UNSUPPORTED: &str = "Unsupported source. Connect a texture or video feed.";
+pub(crate) const UNSUPPORTED: &str = "Unsupported source. Connect a texture or video feed.";
 
 /// `x || 0`.
 fn or_zero(x: f64) -> f64 {

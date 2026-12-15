@@ -237,6 +237,12 @@ export class FakeGfx {
       for (const key of [...this.targets.keys()]) if (key.startsWith(`${id}_`)) this.targets.delete(key)
       for (const [rid, key] of [...this.keyOf]) if (!this.targets.has(key)) this.keyOf.delete(rid)
     },
+    /** `deleteRenderTarget(id)`: every target whose key starts `${id}_`, at any size. */
+    deleteRenderTarget: (id: string): void => {
+      this.log(['gfxDelete', id])
+      for (const key of [...this.targets.keys()]) if (key.startsWith(`${id}_`)) this.targets.delete(key)
+      for (const [rid, key] of [...this.keyOf]) if (!this.targets.has(key)) this.keyOf.delete(rid)
+    },
     gcRenderTargets: (isOwned: (renderId: string) => boolean): number => {
       let freed = 0
       for (const [rid, key] of [...this.keyOf]) {

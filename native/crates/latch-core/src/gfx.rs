@@ -88,6 +88,9 @@ pub trait Gfx: Send {
     fn texture_size(&self, v: &Value) -> Option<(f64, f64)>;
     /// `gcRenderTargets(isOwned)`: free the targets of render ids no longer owned.
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool);
+    /// `deleteRenderTarget(id)`: free every target whose key starts `${id}_`, at any size (Frame
+    /// Delay freeing ring slots it no longer needs).
+    fn delete_render_target(&mut self, id: &str);
     /// `material.dispose()`: a compiled shader (not an effect material) its node is done with.
     fn free(&mut self, _shader: Shader) {}
     /// `getEffectShader(key) ?? compileEffectShader(code, key)`: the effect material every node
@@ -192,6 +195,20 @@ impl Targets {
         {
             self.sizes.remove(&old);
         }
+    }
+
+    /// `deleteRenderTarget(id)`: every target whose key starts `${id}_` freed, and the render ids
+    /// whose current target that was forgotten.
+    pub fn delete(&mut self, id: &str) {
+        let prefix = format!("{id}_");
+        let gone: Vec<String> = self.targets.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
+        for key in gone {
+            if let Some(name) = self.targets.shift_remove(&key) {
+                self.forget(name);
+            }
+        }
+        let targets = &self.targets;
+        self.key_of.retain(|_, key| targets.contains_key(key));
     }
 
     /// `gcRenderTargets(isOwned)`: the render ids freed, in order.
@@ -388,6 +405,20 @@ mod tests {
         t.target("b", 1.0, 1.0);
         assert_eq!(t.gc(&|id| id == "b"), ["a", "a_p0"]);
         assert!(!t.target("b", 1.0, 1.0).1, "b kept its target");
+    }
+
+    #[test]
+    fn a_delete_frees_by_prefix_at_any_size() {
+        let mut t = Targets::default();
+        t.target("n_r1", 4.0, 4.0);
+        t.target("n_r10", 4.0, 4.0);
+        t.target("n_r1_x", 2.0, 2.0);
+        t.delete("n_r1");
+        // `n_r1_4_4` and `n_r1_x_2_2` start `n_r1_`; `n_r10_4_4` doesn't.
+        assert!(!t.holds("n_r1/1") && !t.holds("n_r1_x/1") && t.holds("n_r10/1"));
+        assert_eq!(t.size(&texture("n_r1/1")), Some((4.0, 4.0)), "a freed texture keeps its size");
+        // A slot made again is a new target, the count carried on.
+        assert_eq!(t.target("n_r1", 4.0, 4.0), (texture("n_r1/2"), true));
     }
 
     #[test]

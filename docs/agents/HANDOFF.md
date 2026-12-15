@@ -53,7 +53,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   functions, and two sabotages were caught.
 - **Not done:** a custom vertex shader. No shipped flow has one; natively it fails with a clear
   error.
-- **Next:** feedback and frame-delay (plan §3 A.3), then the CPU pixel reads (A.4).
+- **Then Feedback and Frame Delay** (`latch-gfx/src/frames.rs`, plan §3 A.3):
+  - Feedback alternates two targets, feeding the last frame back as iChannel1; a resize or a
+    `reset` edge drops it.
+  - Frame Delay keeps its ring sparse (its length can reach 2^26 slots). A shorter delay frees the
+    slots it no longer needs through a new host call, `Gfx::delete_render_target`, which the fake
+    logs as `gfxDelete`.
+  - Both replay exactly (6580 and 481 frames); 6 sabotages were caught.
+  - Both presets were already in the pixel corpus.
+  - echo-tunnel, hardware-sketch and restless-shapes now run natively: **16 of 107**.
+  - hardware-sketch showed that the app's per-session flow token (`flowOfNode.ts` `tokenOf`) is
+    drawn with `Math.random` the first time a CONDUYT Board looks up its port. That is host
+    bookkeeping, so the flow recorder now leaves draws made inside `resourceKey` and
+    `resourceAlive` out of what it hands the native engine.
+- **Next:** the CPU pixel reads (A.4: pixel-at, analyze-image, color, color-ramp, LUT, pixel sort,
+  snapshot, texture-to-data). Then corner-pin and mesh-warp (A.5). Coverage's next single wins
+  are webcam, mediapipe-face, output-window and corner-pin (+2).
 
 ## 2026-12-15: State, audit and the remaining work (branch `rust-rework`)
 

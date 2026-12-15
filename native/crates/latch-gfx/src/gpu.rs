@@ -543,6 +543,11 @@ impl Gfx for Renderer {
         self.prune();
     }
 
+    fn delete_render_target(&mut self, id: &str) {
+        self.targets.delete(id);
+        self.prune();
+    }
+
     fn free(&mut self, shader: Shader) {
         // Effect materials stay for the session, as `effectShaders` does.
         if self.effects.uniforms(shader).is_none()

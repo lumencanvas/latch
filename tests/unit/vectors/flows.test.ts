@@ -72,6 +72,25 @@ vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
   holdScreenAwake: () => () => {},
 }))
 
+// A flow's session token (services/flowOfNode.ts) is drawn with Math.random the first time a
+// node's resources are looked up in it (a CONDUYT Board finding its port): the host's bookkeeping,
+// not a node's, so the draw isn't handed to the native engine, whose host keys resources its own way.
+const host = vi.hoisted(() => ({ quiet: 0 }))
+vi.mock('@/services/flowOfNode', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/flowOfNode')>()
+  const quietly =
+    <A extends unknown[], R>(f: (...a: A) => R) =>
+    (...a: A): R => {
+      host.quiet++
+      try {
+        return f(...a)
+      } finally {
+        host.quiet--
+      }
+    }
+  return { ...actual, resourceKey: quietly(actual.resourceKey), resourceAlive: quietly(actual.resourceAlive) }
+})
+
 const dir = process.env.LATCH_VECTORS
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
@@ -178,7 +197,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     let draws: number[] = []
     const randomSpy = vi.spyOn(Math, 'random').mockImplementation(() => {
       const d = random()
-      draws.push(d)
+      if (!host.quiet) draws.push(d)
       return d
     })
     // A restart step calls start(), which would schedule the requestAnimationFrame loop.

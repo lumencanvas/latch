@@ -3,6 +3,7 @@
 //! the effect-shader nodes (blur, blend…), Shader, and Main Output.
 
 pub mod effects;
+pub mod frames;
 pub mod fx;
 pub mod glsl;
 #[cfg(feature = "gpu")]
@@ -14,7 +15,7 @@ pub mod shader;
 
 use latch_core::registry::{Ported, Registry};
 
-pub const NODES: &[&[Ported]] = &[nodes::NODES, effects::NODES, outputs::NODES, shader::NODES];
+pub const NODES: &[&[Ported]] = &[nodes::NODES, effects::NODES, outputs::NODES, shader::NODES, frames::NODES];
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {

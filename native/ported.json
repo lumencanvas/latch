@@ -65,6 +65,8 @@
   "equals",
   "euclidean",
   "expression",
+  "feedback",
+  "frame-delay",
   "function",
   "gamepad",
   "gamepad-visual",

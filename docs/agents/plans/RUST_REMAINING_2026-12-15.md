@@ -81,7 +81,10 @@ entry, and a push when CI is idle.
    - compile errors: naga's wording isn't ANGLE's, so the replay compares "failed or not" and the
      node's error output carries the native text (a documented difference).
    Exit: with main-output, the 7 flows run natively, and the pixel check covers the corpus.
-3. **feedback, frame-delay** (targets kept across frames; +2 and +1 flows).
+3. **feedback, frame-delay** (targets kept across frames; +2 and +1 flows). **Done 2026-12-15**:
+   both replay exactly (6580 and 481 frames), 6 sabotages caught; a new host call,
+   `Gfx::delete_render_target` (`deleteRenderTarget`, Frame Delay freeing ring slots), logged as
+   `gfxDelete`; echo-tunnel, hardware-sketch and restless-shapes now run natively: 16 of 107.
 4. **CPU reads of pixels:** pixel-at, analyze-image, color, color-ramp, image-fx-lut,
    image-fx-pixel-sort, snapshot, texture-to-data. These need `Gfx::pixels` in the replay, so
    the fake records what a read returned.
