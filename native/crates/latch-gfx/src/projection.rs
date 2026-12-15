@@ -10,8 +10,8 @@ use crate::presets::{self, Preset};
 use latch_core::gfx::{Shader, Uniform, UniformValue};
 use latch_core::input::PointerState;
 use latch_core::net::Net;
-use latch_core::shared::Shared;
 use latch_core::registry::Ported;
+use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{js_hypot, js_max, js_min, js_round, to_number};
 use latch_value::{Map, Value};
@@ -162,7 +162,13 @@ fn step_drag(ctx: &mut Ctx<'_>, drag: &mut HandleDrag, handles: &[Pt], edit: boo
 }
 
 /// The node's drag (made now if it has none) stepped once, and the handle it holds after.
-fn drag_step(slot: &mut Option<HandleDrag>, ctx: &mut Ctx<'_>, handles: &[Pt], edit: bool, aspect: f64) -> (DragStep, f64) {
+fn drag_step(
+    slot: &mut Option<HandleDrag>,
+    ctx: &mut Ctx<'_>,
+    handles: &[Pt],
+    edit: bool,
+    aspect: f64,
+) -> (DragStep, f64) {
     if slot.is_none() {
         *slot = Some(new_drag(ctx));
     }
@@ -243,7 +249,8 @@ impl Node for CornerPin {
             DragStep::Release(i, to) => {
                 pts[i] = to;
                 let c = CORNERS[i].0;
-                let values = Map::from_iter([(format!("{c}X"), Value::Num(to[0])), (format!("{c}Y"), Value::Num(to[1]))]);
+                let values =
+                    Map::from_iter([(format!("{c}X"), Value::Num(to[0])), (format!("{c}Y"), Value::Num(to[1]))]);
                 finish_drag(ctx, values, &mut out);
             }
         }

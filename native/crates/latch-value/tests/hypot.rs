@@ -19,6 +19,8 @@ fn hypot_matches_v8_bit_for_bit() {
     assert!(rows.len() > 2000);
     assert!(wrong.is_empty(), "{} differ, first {:?}", wrong.len(), wrong.first());
     // libm's own hypot differs from V8's on some of them: the reason for the port.
+    // libm on purpose: the test shows it differs, so the port can't use it.
+    #[allow(clippy::disallowed_methods)]
     let libm = rows.iter().filter(|[a, b, w]| bits(a).hypot(bits(b)).to_bits() != bits(w).to_bits()).count();
     eprintln!("libm hypot differs from V8 on {libm} of {}", rows.len());
 }

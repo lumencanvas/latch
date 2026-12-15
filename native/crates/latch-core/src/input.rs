@@ -170,7 +170,8 @@ pub fn normalise(rect: [f64; 4], client_x: f64, client_y: f64) -> (f64, f64, boo
     }
     let x = (client_x - left) / width;
     let y = 1.0 - (client_y - top) / height;
-    let clamp01 = |v: f64| if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v };
+    // `v < 0 ? 0 : v > 1 ? 1 : v`, which clamp is (NaN and -0 pass through both).
+    let clamp01 = |v: f64| v.clamp(0.0, 1.0);
     (clamp01(x), clamp01(y), (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y))
 }
 
@@ -288,7 +289,10 @@ mod tests {
         t.move_to(&mouse(1, 0.0), 0.2, 0.3, true, "main-output");
         assert_eq!((t.state.x, t.state.drag_x, t.state.down), (0.2, 0.0, false));
         t.press(&mouse(1, 1.0), 0.4, 0.5, "main-output");
-        assert_eq!((t.state.click_x, t.state.drag_y, t.state.presses, t.state.touches.clone()), (0.4, 0.5, 1.0, vec![[0.4, 0.5]]));
+        assert_eq!(
+            (t.state.click_x, t.state.drag_y, t.state.presses, t.state.touches.clone()),
+            (0.4, 0.5, 1.0, vec![[0.4, 0.5]])
+        );
         t.press(&PointerEvent { pointer_type: "touch".into(), ..mouse(2, 1.0) }, 0.9, 0.9, "main-output");
         t.move_to(&mouse(1, 1.0), 0.6, 0.6, true, "main-output");
         // The first finger moved keeps its place in the list.
@@ -315,7 +319,8 @@ mod tests {
         assert_eq!(normalise([10.0, 20.0, 100.0, 50.0], 60.0, 20.0), (0.5, 1.0, true));
         assert_eq!(normalise([10.0, 20.0, 100.0, 50.0], 0.0, 80.0), (0.0, 0.0, false));
         assert_eq!(normalise([0.0, 0.0, 0.0, 50.0], 1.0, 1.0), (0.0, 0.0, false));
-        let mut p = PointerState { drag_x: 0.5, drag_y: 0.25, click_x: 0.1, click_y: 0.2, down: true, ..Default::default() };
+        let mut p =
+            PointerState { drag_x: 0.5, drag_y: 0.25, click_x: 0.1, click_y: 0.2, down: true, ..Default::default() };
         assert_eq!(shadertoy_mouse(&p, true, 200.0, 100.0), [100.0, 25.0, 20.0, 20.0]);
         p.down = false;
         assert_eq!(shadertoy_mouse(&p, false, 200.0, 100.0), [100.0, 25.0, -20.0, -20.0]);

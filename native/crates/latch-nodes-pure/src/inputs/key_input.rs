@@ -144,7 +144,7 @@ impl Node for KeyInput {
         let last_key = kl.last_key.clone();
         let pressed = &mut kl.pressed_since.iter_mut().find(|(u, _)| *u == id).expect("registered above").1;
         // The last digit pressed since the node last ran.
-        let digit = pressed.iter().filter(|k| k.len() == 1 && k.as_str() >= "0" && k.as_str() <= "9").last().cloned();
+        let digit = pressed.iter().rfind(|k| k.len() == 1 && k.as_str() >= "0" && k.as_str() <= "9").cloned();
         let trig = |on: bool| Value::Num(if on { TRIGGER } else { 0.0 });
         let mut out = outputs([
             ("x", Value::Num(ax[0])),
@@ -195,7 +195,10 @@ mod tests {
         assert_eq!(kl.pressed_since[1].1, ["b", " "]);
         kl.pressed_since[0].1.clear();
         kl.hear(vec![KeyEvent::Up("B".into()), down("b")]);
-        assert_eq!((kl.pressed_since[0].1.clone(), kl.pressed_since[1].1.clone()), (vec!["b".to_owned()], vec!["b".to_owned(), " ".to_owned()]));
+        assert_eq!(
+            (kl.pressed_since[0].1.clone(), kl.pressed_since[1].1.clone()),
+            (vec!["b".to_owned()], vec!["b".to_owned(), " ".to_owned()])
+        );
         // One goes: the other still listens. The last going stops it and lets every key go; Last
         // Key stays, as the module's does.
         kl.drop_user("one");
