@@ -62,6 +62,12 @@ entry, and a push when CI is idle.
    call (`Gfx` or `Net`), a no-op headless; `--png` already writes it. Keep Awake is a host
    matter (a no-op headless).
 2. **shader** (user GLSL, 19 flows):
+   - the engine applies special outputs (`_controlUpdates`, `_preset_code`): built 2026-12-15,
+     each node's write seen from its next run, a subflow copy's write reaching every copy. The
+     whole-flow recorder (`tests/unit/vectors/flows.test.ts`) runs the engine without the flows
+     store, so those writes go nowhere there; before Shader flows are recorded it needs the
+     store's active flow and the app's graph watcher (`useExecutionEngine.ts`), so the recording
+     has the app's timing;
    - a corpus from the shipped flows' shaders, the presets and the shader docs;
    - the fake tracks `compileShader` materials' state, so the `u_texture` size fallback holds;
    - `has_own_main` takes JavaScript's whitespace and line ends;

@@ -26,6 +26,10 @@ pub(crate) struct Slot {
     pub def: Option<&'static NodeDef>,
     /// Definition defaults overlaid with the saved controls: what `ctx.controls` holds.
     pub controls: Map,
+    /// The saved controls (`node.data`, less the type and label), as special outputs write them.
+    pub saved: Map,
+    /// For a node expanded from a subflow, that subflow's id and the node's id in it.
+    pub origin: Option<(String, String)>,
     /// In the run order (false: on a wiring loop, or after one).
     pub runs: bool,
     pub state: NodeState,
@@ -120,6 +124,7 @@ impl Graph {
         let resolve = |id: &str| subflows.iter().find(|f| f.is_subflow && f.id == id);
         let mut budget = crate::expand::MAX_EXPANDED_NODES;
         let expanded = crate::expand::expand(&flow.nodes, &flow.edges, &resolve, &[], &mut budget);
+        let origins: HashMap<&str, &(String, String)> = expanded.origin.iter().map(|(k, o)| (k.as_str(), o)).collect();
         let mut slots = Vec::with_capacity(expanded.nodes.len());
         let mut index: HashMap<String, usize> = HashMap::with_capacity(expanded.nodes.len());
         for (i, n) in expanded.nodes.iter().enumerate() {
@@ -154,6 +159,8 @@ impl Graph {
                 label,
                 def,
                 controls: assemble_controls(def, &saved),
+                saved,
+                origin: origins.get(n.id.as_str()).map(|o| (*o).clone()),
                 runs: false,
                 state: NodeState { node: make.create(&n.ty), edges: EdgeState::default(), outputs: None, error: None },
             });

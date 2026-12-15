@@ -8,8 +8,9 @@
 //! - everything engine-wide, never rebuilt: the clocks and frame count, the random source, the
 //!   error events, the shared state, the overrides, dormant node states and stale outputs.
 //!
-//! Deferred async nodes and the `_controlUpdates`-style special outputs aren't native yet; no
-//! ported node uses them.
+//! Special outputs (`_controlUpdates`, `_preset_code`, `_dynamic*`) write the node's data as
+//! `handleSpecialOutputs` does, seen from the node's next run ([`DataUpdate`]). Deferred async
+//! nodes aren't native yet.
 
 use crate::errors::ErrorEvents;
 use crate::flow::{Flow, LoadError};
@@ -59,7 +60,66 @@ pub struct Engine {
     /// Outputs of nodes since removed: `nodeOutputs` keeps them until Stop or Play, and a node
     /// added back under the same id shows them until it runs.
     stale: HashMap<String, Outputs>,
+    /// What this frame's special outputs write to node data, applied when the frame ends.
+    pending_data: Vec<(usize, Map)>,
+    /// Those writes, for the host to keep in its flow (see [`Engine::take_data_updates`]).
+    data_updates: Vec<DataUpdate>,
 }
+
+/// A write to a node's saved data from its special outputs (`handleSpecialOutputs`): what the
+/// browser writes into the flow. A host that edits the flow keeps it there, or the next
+/// [`Engine::update_graph`] would put the old data back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DataUpdate {
+    /// The subflow the node is in (every copy of it takes the write), or `None` for the flow's own.
+    pub flow: Option<String>,
+    pub node: String,
+    pub data: Map,
+}
+
+/// `handleSpecialOutputs`: what a node's outputs write to its data, if anything. A Shader's preset
+/// code goes into `code`; `_controlUpdates` (an object) writes its own keys, last.
+fn special_updates(out: &Outputs) -> Option<Map> {
+    let mut data = Map::new();
+    let mut any = false;
+    for (port, key) in [
+        ("_dynamicInputs", "_dynamicInputs"),
+        ("_dynamicControls", "_dynamicControls"),
+        ("_dynamicOutputs", "_dynamicOutputs"),
+        ("_preset_code", "code"),
+    ] {
+        if let Some(v) = out.get(port) {
+            data.insert(key.into(), v.clone());
+            any = true;
+        }
+    }
+    // `controlUpdates && typeof controlUpdates === 'object'`, then `Object.assign`: an array's
+    // indices are its keys.
+    match out.get("_controlUpdates") {
+        Some(Value::Object(o)) => {
+            data.extend(o.iter().map(|(k, v)| (k.clone(), v.clone())));
+            any = true;
+        }
+        Some(Value::Array(a)) => {
+            data.extend(a.iter().enumerate().map(|(k, v)| (k.to_string(), v.clone())));
+            any = true;
+        }
+        _ => {}
+    }
+    any.then_some(data)
+}
+
+/// The control holding a code node's source (`codeKeyOf`, services/security/flowTrust.ts).
+fn code_key_of(ty: &str) -> Option<&'static str> {
+    match ty {
+        "function" | "audio-code" => Some("code"),
+        "expression" => Some("expression"),
+        "agent" => Some("goal"),
+        _ => None,
+    }
+}
+
+const CODE_DISABLED_KEY: &str = "_codeDisabled";
 
 impl Engine {
     /// Build the engine for a flow that runs no subflows (see [`Engine::with_subflows`]).
@@ -88,6 +148,8 @@ impl Engine {
             overrides: HashMap::new(),
             dormant: HashMap::new(),
             stale: HashMap::new(),
+            pending_data: Vec::new(),
+            data_updates: Vec::new(),
         };
         engine.report_loops();
         Ok(engine)
@@ -288,6 +350,63 @@ impl Engine {
         }
         self.shared.end_frame();
         self.fold_subflow_instances();
+        self.apply_data_updates();
+    }
+
+    /// The frame's writes to node data (`updateNodeData`, then the watcher rebuilding the graph
+    /// before the next frame): a node of the flow takes its own; a node copied from a subflow
+    /// writes that subflow, so every copy of it takes the write. Seen from each node's next run.
+    fn apply_data_updates(&mut self) {
+        for (i, data) in std::mem::take(&mut self.pending_data) {
+            let (ty, origin) = (self.graph.slots[i].ty.clone(), self.graph.slots[i].origin.clone());
+            let id = self.graph.slots[i].id.clone();
+            // `applyNodeData`: a write may disable code but not enable it, and never changes the
+            // node's type.
+            let mut data = data;
+            if data.get(CODE_DISABLED_KEY).is_some_and(|v| *v != Value::Bool(true)) {
+                data.shift_remove(CODE_DISABLED_KEY);
+            }
+            if data.get("nodeType").is_some_and(|v| *v != Value::Str(ty.clone())) {
+                data.shift_remove("nodeType");
+            }
+            let targets: Vec<usize> = match &origin {
+                Some(o) => {
+                    (0..self.graph.slots.len()).filter(|&j| self.graph.slots[j].origin.as_ref() == Some(o)).collect()
+                }
+                None => vec![i],
+            };
+            for j in targets {
+                let s = &mut self.graph.slots[j];
+                // Editing a code node's source clears its disabled flag.
+                let edits_code = code_key_of(&s.ty).is_some_and(|k| {
+                    !data.contains_key(CODE_DISABLED_KEY) && data.get(k).is_some_and(|v| s.saved.get(k) != Some(v))
+                });
+                for (k, v) in &data {
+                    match k.as_str() {
+                        // Not controls (`executeNode` leaves them out); the label names the node's errors.
+                        "nodeType" | "definition" => {}
+                        "label" => s.label = if let Value::Str(l) = v { l.clone() } else { String::new() },
+                        _ => {
+                            s.saved.insert(k.clone(), v.clone());
+                        }
+                    }
+                }
+                if edits_code && s.saved.contains_key(CODE_DISABLED_KEY) {
+                    s.saved.shift_remove(CODE_DISABLED_KEY);
+                }
+                s.controls = crate::graph::assemble_controls(s.def, &s.saved);
+            }
+            let (flow, node) = match origin {
+                Some((f, n)) => (Some(f), n),
+                None => (None, id),
+            };
+            self.data_updates.push(DataUpdate { flow, node, data });
+        }
+    }
+
+    /// The writes to node data since last asked (see [`DataUpdate`]).
+    pub fn take_data_updates(&mut self) -> Vec<DataUpdate> {
+        std::mem::take(&mut self.data_updates)
     }
 
     /// `foldSubflowInstances`: each visible instance shows its output ports' values (the `value`
@@ -354,6 +473,9 @@ impl Engine {
         let result = node.as_mut().expect("checked above").run(&mut ctx);
         let error = match result {
             Ok(out) => {
+                if let Some(data) = special_updates(&out) {
+                    self.pending_data.push((i, data));
+                }
                 // A soft error: a non-empty string `error` output, else a non-empty `_error`.
                 let soft = match (out.get("error"), out.get("_error")) {
                     (Some(Value::Str(e)), _) if !e.is_empty() => Some(e.clone()),
@@ -707,6 +829,71 @@ mod tests {
         let (flow, subflows) = Flow::from_file(&doc).unwrap();
         let err = Engine::with_subflows(&flow, &subflows, echo).err().expect("refused");
         assert!(err.to_string().contains("i1/k"), "{err}");
+    }
+
+    #[test]
+    fn special_outputs_write_the_node_from_its_next_run() {
+        use serde_json::json;
+        let mut e = engine(
+            json!([{"id": "a", "type": "constant", "controls": {
+                "x": 1,
+                "_preset_code": "void main() {}",
+                "_controlUpdates": {"x": 5, "code": "edited", "nodeType": "other", "_codeDisabled": false, "label": "Named"},
+            }}]),
+            json!([]),
+        )
+        .unwrap();
+        e.frame(16.0);
+        assert_eq!(out(&e, "a", "x"), Some(&Value::Num(1.0)), "not in the frame that wrote it");
+        e.frame(32.0);
+        assert_eq!(out(&e, "a", "x"), Some(&Value::Num(5.0)));
+        assert_eq!(out(&e, "a", "code"), Some(&Value::from("edited")), "_controlUpdates writes after _preset_code");
+        assert_eq!(out(&e, "a", "nodeType"), None, "a write never changes the type");
+        assert_eq!(out(&e, "a", "_codeDisabled"), None, "nor enables code");
+        assert_eq!(out(&e, "a", "label"), None, "the label isn't a control");
+        let updates = e.take_data_updates();
+        assert_eq!(updates.len(), 2);
+        assert_eq!((updates[0].flow.as_deref(), updates[0].node.as_str()), (None, "a"));
+        let keys: Vec<&str> = updates[0].data.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["code", "x", "label"]);
+        assert!(e.take_data_updates().is_empty());
+    }
+
+    #[test]
+    fn a_write_from_a_subflow_copy_reaches_every_copy_next_frame() {
+        use serde_json::json;
+        /// Writes its own id to `seen`, and shows what `seen` was.
+        struct Writer;
+        impl Node for Writer {
+            fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, crate::NodeError> {
+                let mut out = Outputs::new();
+                out.insert("seen".into(), ctx.controls.get("seen").cloned().unwrap_or(Value::Undefined));
+                let mut w = Map::new();
+                w.insert("seen".into(), Value::from(ctx.node_id));
+                out.insert("_controlUpdates".into(), Value::Object(w.into()));
+                Ok(out)
+            }
+        }
+        let doc = json!({"format": "latch-flow", "formatVersion": 2, "activeFlowId": "main", "exportedFlows": [
+            {"format": "latch-flow", "formatVersion": 2, "flow": {"id": "main", "name": "m", "nodes": [
+                {"id": "i1", "type": "subflow", "controls": {"subflowId": "s"}},
+                {"id": "i2", "type": "subflow", "controls": {"subflowId": "s"}}], "edges": []}},
+            {"format": "latch-flow", "formatVersion": 2, "flow": {"id": "s", "name": "s", "kind": "subflow",
+                "nodes": [{"id": "k", "type": "writer", "controls": {}}], "edges": []}}]});
+        let (flow, subflows) = Flow::from_file(&doc).unwrap();
+        let make = |ty: &str| -> Option<Box<dyn Node>> { (ty == "writer").then(|| Box::new(Writer) as Box<dyn Node>) };
+        let mut e = Engine::with_subflows(&flow, &subflows, make).unwrap();
+        e.frame(16.0);
+        assert_eq!(
+            out(&e, "i2/k", "seen"),
+            Some(&Value::Undefined),
+            "the first copy's write waits for the frame's end"
+        );
+        e.frame(32.0);
+        assert_eq!(out(&e, "i1/k", "seen"), Some(&Value::from("i2/k")), "both write the subflow; the last wins");
+        assert_eq!(out(&e, "i2/k", "seen"), Some(&Value::from("i2/k")));
+        let u = &e.take_data_updates()[0];
+        assert_eq!((u.flow.as_deref(), u.node.as_str()), (Some("s"), "k"));
     }
 
     #[test]

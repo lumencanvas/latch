@@ -36,6 +36,16 @@ pub struct Expanded {
     pub owner: Vec<(String, String)>,
     /// Each visible instance's output ports: port id → the expanded Subflow Output node feeding it.
     pub instance_outputs: Vec<(String, Vec<(String, String)>)>,
+    /// Every expanded node's id → the subflow and node it was copied from (`origin`): where a
+    /// write to its data goes, so every copy of that node takes it.
+    pub origin: Vec<(String, (String, String))>,
+}
+
+impl Expanded {
+    /// Where expanded node `id` came from: its own entry, else `flow`'s node `id` itself.
+    fn origin_of(&self, id: &str, flow: &str) -> (String, String) {
+        self.origin.iter().find(|(k, _)| k == id).map_or_else(|| (flow.to_owned(), id.to_owned()), |(_, o)| o.clone())
+    }
 }
 
 /// `copyCount`: `min(64, max(1, round(Number(count ?? 4))) || 1)`.
@@ -159,6 +169,7 @@ pub fn expand<'a>(
             let id = qualified(&n.id, &m.id);
             inner_ids.push(id.clone());
             out.nodes.push(FlowNode { id: id.clone(), controls: with_instance_value(m, &own), ..m.clone() });
+            out.origin.push((id.clone(), inner.origin_of(&m.id, &flow.id)));
             out.owner.push((id, n.id.clone()));
         }
         for e in &inner.edges {
@@ -292,6 +303,7 @@ fn expand_replicator<'a>(
                 controls.insert("_spreadIndex".into(), Value::Num(k as f64));
             }
             out.nodes.push(FlowNode { id: id.clone(), controls, ..m.clone() });
+            out.origin.push((id.clone(), inner.origin_of(&m.id, &flow.id)));
             out.owner.push((id, n.id.clone()));
         }
         for e in &inner.edges {
