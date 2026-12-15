@@ -6,6 +6,55 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-15 (later): Shader native; 13 of 107 shipped flows run natively (branch `rust-rework`)
+
+- **Commits:**
+  - 19fad5ad Port Shader;
+  - 801e8481 native migrations;
+  - a9bc466f visual flows recorded on the fake renderer;
+  - then the wrapping fix below.
+  207 nodes.
+- **Shader** (`latch-gfx/src/shader.rs`):
+  - presets load and unload through the special outputs;
+  - `parseUniformsFromCode` uses the app's regular expressions (`latch_value::regexp`), with
+    labels, defaults and ranges from the name heuristics;
+  - the compile key, one material per node, a failed key never retried;
+  - uniform coercion per type;
+  - the replay is exact (922 cases, 1558 frames), and 16 sabotages were caught.
+  - The fake's `gfxCompile` log gained a fourth element (vertex hash, shadertoy, defs), so every
+    fx node's vectors were re-recorded.
+- **Migrations:** `Ported::migrate` and `Registry` carry a node's `migrate`, and the graph loader
+  runs it on data older than the definition, as `migrateNode` does. Before this, such data was
+  refused (`NeedsMigration`). It is checked over `native/defs/migrations.json`, which the app's
+  own `migrate` writes. Every versioned ported node has one, except conduyt-board, which
+  `fix_legacy_boards` handles.
+- **Flows:**
+  - The flow recorder drew visual nodes on the real renderer, which happy-dom can't create, so
+    a Shader flow recorded only the WebGL error.
+  - Each flow now gets its own fake renderer, and Main Output's surface and wake lock are
+    no-ops there.
+  - The native flow replay uses the same bookkeeping.
+  - The 7 flows that Main Output with Shader completes match natively: ink-mandala,
+    lfo-kaleidoscope, liquid-chrome, pop-halftone, shader-output, signal-decay,
+    touch-the-light. Some outputs are within float tolerance, as for every float node.
+- **Pixels:** six Shader cases go through the real executor in Chrome: the starting code, plasma,
+  every uniform type, raw mode with its own main, raw mode without one, and a sampler uniform
+  beside a channel. All match the native renderer: plasma within 1/255, the rest exactly. A
+  raw-mode sabotage was caught.
+- **Wrapping:** native `hasOwnMain` and the declared-uniform test were hand-written
+  approximations and differed from the app on odd input:
+  - a `//` comment ending at `\r`;
+  - `\uFEFF` and `\u0085`;
+  - `uniformfloat u_x;`;
+  - a declaration with no `;`;
+  - a precision word with no type.
+  Both now run the app's regular expressions. `native/defs/glsl.json` (140 cases: every
+  preset's code bare and as Shader compiles it, plus edge cases) is written from the app's own
+  functions, and two sabotages were caught.
+- **Not done:** a custom vertex shader. No shipped flow has one; natively it fails with a clear
+  error.
+- **Next:** feedback and frame-delay (plan §3 A.3), then the CPU pixel reads (A.4).
+
 ## 2026-12-15: State, audit and the remaining work (branch `rust-rework`)
 
 - **State:** HEAD a7c96ae2, CI green, 205 of 408 node files native. `main` hasn't moved since

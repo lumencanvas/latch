@@ -10,6 +10,7 @@ import { encodeValue } from '../../helpers/vectorRecorder'
 import { SHADER_PRESETS, getPresetById, injectUniformDeclarations, parseUniformsFromCode } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 import { glslUniformDefs } from '@/services/visual/fxUniforms'
+import { ThreeShaderRenderer, hasOwnMain } from '@/services/visual/ThreeShaderRenderer'
 import {
   BLEND_FRAGMENT_THREE,
   BLUR_FRAGMENT_THREE,
@@ -168,6 +169,93 @@ describe('native node definitions (npm run docs:native)', () => {
     const named = [...SHADER_PRESETS, ...FX_PRESETS].filter((p) => p.uniforms.some((u) => u.name === 'u_texture'))
     expect(named.map((p) => p.id)).toEqual([])
     expect(parseUniformsFromCode('uniform sampler2D u_texture;')).toEqual([])
+  })
+
+  // How `compileShader` wraps a fragment: whether the source has its own `main` (`hasOwnMain`)
+  // and the declarations it adds for definitions the source doesn't declare (its private
+  // `generateUniformDeclarations`, which reads nothing of the renderer). Over every preset's
+  // code, bare and as Shader compiles it, and edge cases of both regular expressions.
+  it('native/defs/glsl.json', async () => {
+    type Def = { name: string; type: string; count?: number }
+    const declarations = (
+      ThreeShaderRenderer.prototype as unknown as { generateUniformDeclarations(d: Def[], s: string): string }
+    ).generateUniformDeclarations
+    const extra: Def[] = [
+      { name: 'u_x', type: 'float' },
+      { name: 'u_y', type: 'vec3', count: 3 },
+      { name: 'u_zero', type: 'float', count: 0 },
+      { name: 'u_odd', type: 'select' },
+      { name: 'u_list', type: 'vec4', count: 2.5 },
+    ]
+    const edges = [
+      '// c\rvoid main() {}',
+      '// c\u2028void main() {}',
+      '// c\u2029void main() {}',
+      '// c\r\nvoid main() {}',
+      'void\uFEFFmain() {}',
+      'void\u0085main() {}',
+      'void\u00a0main\u3000() {}',
+      'void\u2028main() {}',
+      '/* unclosed void main() {}',
+      '/*/ void main() {} */',
+      '// a /* b\nvoid main() {} */',
+      '/* a // b */ void main() {}',
+      'void/**/main() {}',
+      'void main//c\n() {}',
+      'xvoid main() {}',
+      '\u00e9void main() {}',
+      '_void main() {}',
+      '1void main() {}',
+      'void mainx() {}',
+      'void main\t() {}',
+      'void\nmain\n(\n) {}',
+      'VOID MAIN() {}',
+      'uniform highp u_x;',
+      'uniform float u_x\uFEFF;',
+      'uniform float\u0085u_x;',
+      'uniform float\u2028u_x;',
+      'uniform float u_x\u00a0;',
+      'uniformfloat u_x;',
+      'uniform vec3 u_x [ 4 ] ;',
+      'uniform vec3 u_y[N];',
+      'uniform vec3 u_y[3];',
+      'uniform float u_xy;',
+      'uniform float u_x',
+      'myuniform float u_x;',
+      'uniform lowp float u_x;',
+      'uniform highpfloat u_x;',
+      'uniform  mediump  vec2  u_x ;',
+      'uniform float u_x[];',
+      'uniform float u_x[ ];',
+      'uniform float u_x[4][2];',
+      'uniform float u_a, u_x;',
+      'uniform float u_x = 1.0;',
+      '// uniform float u_x;\nvoid mainImage(out vec4 c, in vec2 f) {}',
+      'uniform float u_x;uniform float u_x;',
+      'UNIFORM float u_x;',
+      'uniform float u_x\n;',
+      'uniform float u_X;',
+      'uniform float u_x;\nuniform vec3 u_y[3];\nuniform float u_zero;\nuniform select u_odd;',
+      '',
+    ]
+    const presets = [...SHADER_PRESETS, ...FX_PRESETS]
+    const sources: [string, Def[]][] = [
+      ...edges.map((e): [string, Def[]] => [e, extra]),
+      ...presets.flatMap((p): [string, Def[]][] => {
+        const defs: Def[] = [...p.uniforms.map((u) => ({ name: u.name, type: u.type })), ...extra]
+        return [p.fragmentCode, injectUniformDeclarations(p.fragmentCode, p.uniforms), ...(p.passes ?? []).map((q) => q.fragmentCode)].map(
+          (code): [string, Def[]] => [code, [...parseUniformsFromCode(code), ...defs]]
+        )
+      }),
+    ]
+    const cases = sources.map(([source, defs]) => ({
+      source,
+      ownMain: hasOwnMain(source),
+      defs: defs.map((d) => [d.name, d.type, d.count ?? null]),
+      declarations: declarations.call(null, defs, source),
+    }))
+    const text = `[\n${cases.map((c) => JSON.stringify(c)).join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/glsl.json'))
   })
 
   it('native/defs/effects.json', async () => {

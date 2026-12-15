@@ -10,6 +10,8 @@
 //! - `varying` to `in`, `gl_FragColor` to an output, `texture2D(`/`textureCube(` to `texture(`.
 
 use latch_core::gfx::UniformDef;
+use latch_value::regexp::RegExp;
+use std::sync::LazyLock;
 
 const SHADERTOY_PREFIX: &str = "
 varying vec2 vUv;
@@ -56,84 +58,29 @@ fn ident_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-/// Whether `source` declares uniform `name`: `uniform [precision] <type> <name>[N];`, the test
-/// `generateUniformDeclarations` makes with a regular expression.
+/// `hasOwnMain`'s regular expressions: comments out, then `void main(` on a word boundary.
+static COMMENTS: LazyLock<RegExp> =
+    LazyLock::new(|| RegExp::new(r"\/\*[\s\S]*?\*\/|\/\/.*$", "gm").expect("a valid pattern"));
+static OWN_MAIN: LazyLock<RegExp> = LazyLock::new(|| RegExp::new(r"\bvoid\s+main\s*\(", "").expect("a valid pattern"));
+
+/// Whether `source` declares uniform `name`: `generateUniformDeclarations`'s regular expression,
+/// the name put in as it is. Names are identifiers (parsed as `\w+`, or a preset's), so the
+/// pattern always builds; if one didn't, the app's compile would throw, and here the uniform is
+/// declared again.
 fn declares(source: &str, name: &str) -> bool {
-    let words =
-        |s: &str| s.split(|c: char| c.is_whitespace()).filter(|w| !w.is_empty()).map(str::to_owned).collect::<Vec<_>>();
-    source.split(';').any(|stmt| {
-        // The statement's tail from its last `uniform` word on.
-        // Not word-bounded: the regular expression isn't either.
-        let Some(at) = stmt.rfind("uniform") else { return false };
-        let mut w = words(&stmt[at + "uniform".len()..]);
-        if w.first().is_some_and(|p| matches!(p.as_str(), "lowp" | "mediump" | "highp")) {
-            w.remove(0);
-        }
-        // `<type> <name>` then, optionally, `[N]` (spaced any way).
-        let rest = w.get(1..).map(|r| r.concat()).unwrap_or_default();
-        let Some(tail) = rest.strip_prefix(name) else { return false };
-        w.len() >= 2 && w[0].chars().all(ident_char) && (tail.is_empty() || is_index(tail))
-    })
+    RegExp::new(&format!(r"uniform\s+(?:lowp|mediump|highp)?\s*\w+\s+{name}\s*(?:\[\s*\d+\s*\])?\s*;"), "")
+        .is_ok_and(|re| re.test(source))
 }
 
-fn is_index(s: &str) -> bool {
-    s.strip_prefix('[')
-        .and_then(|s| s.strip_suffix(']'))
-        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
-/// `hasOwnMain(source)`: `void main(` outside comments.
+/// Whether `source` has its own `main` (`hasOwnMain`): it then takes the raw prefix, unless it's
+/// compiled as a Shadertoy shader.
 pub fn has_own_main(source: &str) -> bool {
-    let code = strip_comments(source);
-    let mut rest = code.as_str();
-    while let Some(at) = rest.find("void") {
-        let before_ok = rest[..at].chars().last().is_none_or(|c| !ident_char(c));
-        let after = &rest[at + 4..];
-        let trimmed = after.trim_start();
-        if before_ok && trimmed.len() < after.len() && trimmed.starts_with("main") {
-            let next = trimmed[4..].trim_start();
-            if !trimmed[4..].starts_with(ident_char) && next.starts_with('(') {
-                return true;
-            }
-        }
-        rest = &rest[at + 4..];
-    }
-    false
+    OWN_MAIN.test(&COMMENTS.replace(source, ""))
 }
 
-/// `/* … */` and `// …` comments removed (`hasOwnMain`'s replace).
-fn strip_comments(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    loop {
-        let block = rest.find("/*");
-        let line = rest.find("//");
-        match (block, line) {
-            (Some(b), l) if l.is_none_or(|l| b < l) => {
-                out.push_str(&rest[..b]);
-                match rest[b + 2..].find("*/") {
-                    Some(e) => rest = &rest[b + 2 + e + 2..],
-                    // An unclosed block: the regular expression doesn't match it; keep it.
-                    None => {
-                        out.push_str(&rest[b..b + 2]);
-                        rest = &rest[b + 2..];
-                    }
-                }
-            }
-            (_, Some(l)) => {
-                out.push_str(&rest[..l]);
-                rest = rest[l..].find('\n').map_or("", |e| &rest[l + e..]);
-            }
-            _ => {
-                out.push_str(rest);
-                return out;
-            }
-        }
-    }
-}
-
-/// `compileShader(source, undefined, shadertoy, defs)`'s fragment source.
-pub fn wrap(source: &str, shadertoy: bool, defs: &[UniformDef]) -> String {
+/// The declarations `compileShader` adds for the definitions `source` doesn't declare
+/// (`generateUniformDeclarations`).
+pub fn declarations(source: &str, defs: &[UniformDef]) -> String {
     let mut decls = String::new();
     for d in defs {
         if declares(source, &d.name) {
@@ -145,6 +92,12 @@ pub fn wrap(source: &str, shadertoy: bool, defs: &[UniformDef]) -> String {
         };
         decls.push_str(&format!("uniform {} {}{count};\n", d.ty, d.name));
     }
+    decls
+}
+
+/// `compileShader(source, undefined, shadertoy, defs)`'s fragment source.
+pub fn wrap(source: &str, shadertoy: bool, defs: &[UniformDef]) -> String {
+    let decls = declarations(source, defs);
     if shadertoy || !has_own_main(source) {
         format!("{SHADERTOY_PREFIX}{decls}{source}{SHADERTOY_SUFFIX}")
     } else {
@@ -271,6 +224,39 @@ mod tests {
             count: Some(4.0),
         }];
         assert!(wrap("void mainImage(out vec4 c, in vec2 f) {}", true, &defs).contains("uniform vec3 u_x[4];\n"));
+    }
+
+    /// Against the app's own (`native/defs/glsl.json`, written by
+    /// tests/unit/docs/nativeDefs.test.ts): every preset's code, bare and as Shader compiles it,
+    /// and edge cases of both regular expressions.
+    #[test]
+    fn wrapping_matches_the_apps() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../defs/glsl.json");
+        let cases: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let mut bad = Vec::new();
+        let cases = cases.as_array().unwrap();
+        for c in cases {
+            let source = c["source"].as_str().unwrap();
+            let defs: Vec<UniformDef> = c["defs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|d| UniformDef {
+                    name: d[0].as_str().unwrap().to_owned(),
+                    ty: d[1].as_str().unwrap().to_owned(),
+                    default: latch_value::Value::Undefined,
+                    count: d[2].as_f64(),
+                })
+                .collect();
+            if has_own_main(source) != (c["ownMain"] == true) {
+                bad.push(format!("own main of {source:?}"));
+            }
+            if declarations(source, &defs) != c["declarations"].as_str().unwrap() {
+                bad.push(format!("declarations for {source:?}"));
+            }
+        }
+        assert!(cases.len() >= 100, "{} cases", cases.len());
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 
     #[test]

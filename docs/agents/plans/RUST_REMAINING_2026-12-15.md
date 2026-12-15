@@ -61,7 +61,14 @@ entry, and a push when CI is idle.
 1. **main-output.** The texture passes to `_input_texture`; the output surface becomes a host
    call (`Gfx` or `Net`), a no-op headless; `--png` already writes it. Keep Awake is a host
    matter (a no-op headless).
-2. **shader** (user GLSL, 19 flows):
+2. **shader** (user GLSL, 19 flows). **Done 2026-12-15** (19fad5ad, 801e8481, a9bc466f and the
+   wrapping commit after them): replayed exactly, 16 sabotages caught; 7 more shipped flows run
+   natively and match (13 of 107); the pixel check's 6 Shader cases match Chrome (plasma within
+   1/255, the rest exactly); a saved node older than its definition loads through a native
+   `migrate`, checked against the app's over `native/defs/migrations.json`; `hasOwnMain` and the
+   declared-uniform test are the app's regular expressions, checked over `native/defs/glsl.json`.
+   Left: a custom vertex shader (no shipped flow has one) fails natively with a clear error, a
+   renderer gap for later; compile errors carry naga's wording. What was planned:
    - the engine applies special outputs (`_controlUpdates`, `_preset_code`): built 2026-12-15,
      each node's write seen from its next run, a subflow copy's write reaching every copy. The
      whole-flow recorder (`tests/unit/vectors/flows.test.ts`) runs the engine without the flows
