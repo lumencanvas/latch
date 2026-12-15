@@ -281,7 +281,11 @@ pub trait Net: Send {
 
     /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
     /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
-    fn output_surface(&mut self, _id: &str, _texture: Option<&Value>) {}
+    fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
+        if let Some(g) = self.gfx() {
+            g.show(id, texture);
+        }
+    }
     /// Output `id`'s node is gone (`gcOutputSurfaces`): its surface goes with it.
     fn free_output_surface(&mut self, _id: &str) {}
     /// `isOutputWindowOpen(id)` (services/output/windows.ts): whether Output Window `id` has a

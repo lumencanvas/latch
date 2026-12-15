@@ -90,6 +90,9 @@ pub trait Gfx: Send {
     ) -> Option<Value>;
     /// A texture's size (`image.width`, `image.height`); `None` when `v` isn't a texture.
     fn texture_size(&self, v: &Value) -> Option<(f64, f64)>;
+    /// What output `id` shows this frame (`updateOutputSurface`): a renderer with a window shows
+    /// its chosen output there; one without does nothing.
+    fn show(&mut self, _id: &str, _texture: Option<&Value>) {}
     /// `gcRenderTargets(isOwned)`: free the targets of render ids no longer owned.
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool);
     /// `deleteRenderTarget(id)`: free every target whose key starts `${id}_`, at any size (Frame

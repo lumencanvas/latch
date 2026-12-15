@@ -4,7 +4,7 @@
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-//!                         [--png <dir>]
+//!                         [--png <dir>] [--window [node]] [--fullscreen]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -38,6 +38,11 @@
 //! context. A texture prints as nothing in the JSON lines. `--png <dir>` writes every texture
 //! output of the last frame as `<dir>/<node>.<port>.png`.
 //!
+//! `--window` (a `latch` built with `--features window`) shows a Main Output in a window, on the
+//! wall clock: the node named, else the flow's first Main Output, letterboxed to its shape as the
+//! app's output window shows it. `--fullscreen` fills the screen. Closing the window stops the
+//! flow; `--frames N` stops it after N frames (0, the default with a window, runs until closed).
+//!
 //! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
 
 use latch_core::Rng;
@@ -49,13 +54,15 @@ use std::process::ExitCode;
 
 #[cfg(feature = "gpu")]
 mod png;
+#[cfg(feature = "window")]
+mod window;
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage:
   latch check <flow.latch>
   latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-                         [--png <dir>]";
+                         [--png <dir>] [--window [node]] [--fullscreen]";
 
 struct RunArgs {
     frames: u64,
@@ -68,6 +75,9 @@ struct RunArgs {
     serial: Option<String>,
     ble: Option<String>,
     png: Option<String>,
+    /// `--window`: the output shown (a Main Output's id; empty for the flow's first).
+    window: Option<String>,
+    fullscreen: bool,
 }
 
 fn main() -> ExitCode {
@@ -112,12 +122,18 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         serial: None,
         ble: None,
         png: None,
+        window: None,
+        fullscreen: false,
     };
+    let mut frames_given = false;
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
         let mut value = || it.next().ok_or_else(|| format!("{flag} needs a value"));
         match flag.as_str() {
-            "--frames" => out.frames = value()?.parse().map_err(|_| "--frames takes a whole number")?,
+            "--frames" => {
+                out.frames = value()?.parse().map_err(|_| "--frames takes a whole number")?;
+                frames_given = true;
+            }
             "--fps" => {
                 out.fps = value()?.parse().map_err(|_| "--fps takes a number")?;
                 if !(out.fps.is_finite() && out.fps > 0.0) {
@@ -149,8 +165,29 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                 }
                 out.png = Some(value()?.clone());
             }
+            "--window" | "--fullscreen" => {
+                if !cfg!(feature = "window") {
+                    return Err(format!("{flag} needs a latch built with a window (cargo build --features window)"));
+                }
+                // An optional node id after --window.
+                if flag == "--window" {
+                    let id = it.clone().next().filter(|v| !v.starts_with("--")).cloned();
+                    if id.is_some() {
+                        it.next();
+                    }
+                    out.window = Some(id.unwrap_or_default());
+                } else {
+                    out.fullscreen = true;
+                    out.window.get_or_insert_with(String::new);
+                }
+                out.realtime = true;
+            }
             other => return Err(format!("unknown option {other}\n{USAGE}")),
         }
+    }
+    // A window runs until it's closed.
+    if out.window.is_some() && !frames_given {
+        out.frames = 0;
     }
     if out.frames == 0 && !out.realtime {
         return Err("--frames 0 (until stopped) needs --realtime".into());
@@ -213,14 +250,20 @@ fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
     }
 }
 
-fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
+/// A flow ready to run: its engine (the clock not started) and the nodes whose outputs print.
+pub(crate) struct Prepared {
+    engine: Engine,
+    ids: Vec<String>,
+}
+
+fn prepare(
+    flow: &Flow,
+    subflows: &[Flow],
+    args: &RunArgs,
+    gfx: Option<Box<dyn latch_core::gfx::Gfx>>,
+) -> Result<Prepared, String> {
     let mut engine = Engine::with_subflows(flow, subflows, latch_nodes::registry())?;
     engine.set_random(Box::new(Rng::new(args.seed)));
-    // The GPU opens when a node first compiles a shader.
-    #[cfg(feature = "gpu")]
-    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = Some(Box::new(latch_gfx::gpu::Renderer::default()));
-    #[cfg(not(feature = "gpu"))]
-    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = None;
     // On the wall clock the flow talks to the real network (direct URLs need no connections file);
     // frame by frame it stays offline, so a run is the same every time.
     if args.realtime {
@@ -257,8 +300,68 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
     }
     let ids: Vec<String> =
         engine.visible().map(str::to_owned).filter(|id| args.only.as_ref().is_none_or(|o| o.contains(id))).collect();
+    Ok(Prepared { engine, ids })
+}
+
+/// Frame `k` at `now_ms`, and its JSON line; false when the reader went away (`| head`).
+fn step(p: &mut Prepared, k: u64, now_ms: f64, out: &mut impl std::io::Write) -> bool {
+    let engine = &mut p.engine;
+    engine.frame(now_ms);
+    let mut outputs = Map::new();
+    let mut errors = Map::new();
+    for id in &p.ids {
+        if let Some(o) = engine.outputs(id) {
+            outputs.insert(id.clone(), Value::object(o.clone()));
+        }
+        if let Some(e) = engine.last_error(id) {
+            errors.insert(id.clone(), Value::from(e));
+        }
+    }
+    let mut line = Map::new();
+    line.insert("frame".into(), Value::Num(k as f64));
+    line.insert("t".into(), Value::Num(now_ms / 1000.0));
+    line.insert("outputs".into(), Value::object(outputs));
+    if !errors.is_empty() {
+        line.insert("errors".into(), Value::object(errors));
+    }
+    let text = json::stringify(&Value::object(line)).expect("an object always stringifies");
+    writeln!(out, "{text}").is_ok()
+}
+
+/// After the last frame: the PNGs, then Stop, and on the wall clock a few seconds for hardware
+/// to finish its cleanup.
+fn finish(p: &mut Prepared, args: &RunArgs, began: Instant) -> Result<(), String> {
+    // Before Stop, which frees the render targets.
+    #[cfg(feature = "gpu")]
+    if let Some(dir) = &args.png {
+        write_pngs(&mut p.engine, &p.ids, dir)?;
+    }
+    // Stop, as the editor's Stop button: hardware gets its cleanup (a stepper stopped, a strip
+    // switched off) before the ports close.
+    p.engine.stop();
+    if args.realtime {
+        let until = Instant::now() + Duration::from_secs(3);
+        while p.engine.busy() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+            p.engine.between_frames(began.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
+    Ok(())
+}
+
+fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
+    #[cfg(feature = "window")]
+    if args.window.is_some() {
+        return window::run(flow, subflows, args);
+    }
+    // The GPU opens when a node first compiles a shader.
+    #[cfg(feature = "gpu")]
+    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = Some(Box::new(latch_gfx::gpu::Renderer::default()));
+    #[cfg(not(feature = "gpu"))]
+    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = None;
+    let mut p = prepare(flow, subflows, args, gfx)?;
     let mut stdout = std::io::stdout().lock();
-    engine.start(0.0);
+    p.engine.start(0.0);
     let began = Instant::now();
     let period = Duration::from_secs_f64(1.0 / args.fps);
     for k in (1..).take_while(|&k| args.frames == 0 || k <= args.frames) {
@@ -268,50 +371,16 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
             let due = began + period.mul_f64(k as f64);
             while let Some(wait) = due.checked_duration_since(Instant::now()) {
                 std::thread::sleep(wait.min(Duration::from_millis(1)));
-                engine.between_frames(began.elapsed().as_secs_f64() * 1000.0);
+                p.engine.between_frames(began.elapsed().as_secs_f64() * 1000.0);
             }
             began.elapsed().as_secs_f64() * 1000.0
         } else {
             k as f64 * 1000.0 / args.fps
         };
-        engine.frame(now_ms);
-        let mut outputs = Map::new();
-        let mut errors = Map::new();
-        for id in &ids {
-            if let Some(o) = engine.outputs(id) {
-                outputs.insert(id.clone(), Value::object(o.clone()));
-            }
-            if let Some(e) = engine.last_error(id) {
-                errors.insert(id.clone(), Value::from(e));
-            }
-        }
-        let mut line = Map::new();
-        line.insert("frame".into(), Value::Num(k as f64));
-        line.insert("t".into(), Value::Num(now_ms / 1000.0));
-        line.insert("outputs".into(), Value::object(outputs));
-        if !errors.is_empty() {
-            line.insert("errors".into(), Value::object(errors));
-        }
-        let text = json::stringify(&Value::object(line)).expect("an object always stringifies");
-        use std::io::Write;
-        if writeln!(stdout, "{text}").is_err() {
-            break; // the reader went away (`| head`)
+        if !step(&mut p, k, now_ms, &mut stdout) {
+            break;
         }
     }
-    // Before Stop, which frees the render targets.
-    #[cfg(feature = "gpu")]
-    if let Some(dir) = &args.png {
-        write_pngs(&mut engine, &ids, dir)?;
-    }
-    // Stop, as the editor's Stop button: hardware gets its cleanup (a stepper stopped, a strip
-    // switched off) before the ports close.
-    engine.stop();
-    if args.realtime {
-        let until = Instant::now() + Duration::from_secs(3);
-        while engine.busy() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(1));
-            engine.between_frames(began.elapsed().as_secs_f64() * 1000.0);
-        }
-    }
+    finish(&mut p, args, began)?;
     Ok(ExitCode::SUCCESS)
 }

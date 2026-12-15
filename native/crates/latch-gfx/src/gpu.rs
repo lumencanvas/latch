@@ -33,6 +33,49 @@ struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
   return o;
 }";
 
+/// The copy into a window: the texture letterboxed into the viewport, row 0 (its bottom) at the
+/// bottom, so not flipped as a render into a target is.
+const BLIT: &str = r"
+struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
+  var p = array<vec2<f32>, 3>(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  var o: VOut;
+  o.pos = vec4(p[i], 0.0, 1.0);
+  o.uv = (p[i] + 1.0) * 0.5;
+  return o;
+}
+@group(0) @binding(0) var t: texture_2d<f32>;
+@group(0) @binding(1) var s: sampler;
+@fragment fn fs(v: VOut) -> @location(0) vec4<f32> {
+  return vec4(textureSample(t, s, v.uv).rgb, 1.0);
+}";
+
+/// `fitRect(aspect, w, h)` (services/output/windows.ts): the largest `aspect` rectangle inside
+/// `w` × `h`, centred.
+pub fn fit_rect(aspect: f64, w: u32, h: u32) -> (u32, u32, u32, u32) {
+    if aspect.is_nan() || aspect <= 0.0 || w == 0 || h == 0 {
+        return (0, 0, w, h);
+    }
+    let (fw, fh) = if f64::from(w) / f64::from(h) > aspect {
+        ((f64::from(h) * aspect).round() as u32, h)
+    } else {
+        (w, (f64::from(w) / aspect).round() as u32)
+    };
+    ((w - fw.min(w)) / 2, (h - fh.min(h)) / 2, fw.min(w), fh.min(h))
+}
+
+/// A window showing one output's surface (`latch run --window`).
+struct Shown {
+    /// The output it shows (a Main Output's node id).
+    id: String,
+    /// The window, until the device opens with a surface on it.
+    pending: Option<(wgpu::SurfaceTarget<'static>, Box<dyn wgpu::wgt::WgpuHasDisplayHandle>)>,
+    surface: Option<wgpu::Surface<'static>>,
+    config: Option<wgpu::SurfaceConfiguration>,
+    /// The window's size in pixels now (it changes under the renderer: a resize, a screen).
+    size: Box<dyn Fn() -> (u32, u32) + Send>,
+}
+
 struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -86,6 +129,9 @@ pub struct Renderer {
     /// Pixel readers by number, each with the bytes of a read not yet polled.
     readers: HashMap<u64, Option<Vec<u8>>>,
     made_readers: u64,
+    shown: Option<Shown>,
+    /// The copy into a window, by the window's format.
+    blits: HashMap<wgpu::TextureFormat, (wgpu::RenderPipeline, wgpu::BindGroupLayout)>,
 }
 
 /// A failed shader, as ANGLE words one: `ERROR: <message>`.
@@ -145,7 +191,7 @@ impl Renderer {
     fn gpu(&mut self) -> Option<&Gpu> {
         if !self.tried {
             self.tried = true;
-            self.gpu = pollster::block_on(Self::open());
+            self.gpu = pollster::block_on(Self::open(self.shown.as_mut()));
             if self.gpu.is_none() {
                 eprintln!("latch: no GPU adapter: visual nodes render nothing");
             }
@@ -153,10 +199,45 @@ impl Renderer {
         self.gpu.as_ref()
     }
 
-    async fn open() -> Option<Gpu> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions::default()).await.ok()?;
+    async fn open(shown: Option<&mut Shown>) -> Option<Gpu> {
+        let (instance, surface, shown) = match shown {
+            Some(s) if s.pending.is_some() => {
+                let (target, display) = s.pending.take().expect("checked");
+                let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle(display));
+                match instance.create_surface(target) {
+                    Ok(surface) => (instance, Some(surface), Some(s)),
+                    Err(e) => {
+                        eprintln!("latch: the window can't be drawn into: {e}");
+                        (instance, None, None)
+                    }
+                }
+            }
+            _ => (wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()), None, None),
+        };
+        let options = wgpu::RequestAdapterOptions { compatible_surface: surface.as_ref(), ..Default::default() };
+        let adapter = instance.request_adapter(&options).await.ok()?;
         let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default()).await.ok()?;
+        if let (Some(surface), Some(shown)) = (surface, shown) {
+            // The bytes as they are (a browser shows a canvas's bytes as sRGB): a format without
+            // the sRGB encode, as the window's own if it offers one.
+            let caps = surface.get_capabilities(&adapter);
+            let format = caps.formats.iter().copied().find(|f| !f.has_srgb_suffix()).unwrap_or(caps.formats[0]);
+            let config = wgpu::SurfaceConfiguration {
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                format: format.remove_srgb_suffix(),
+                width: (shown.size)().0.max(1),
+                height: (shown.size)().1.max(1),
+                present_mode: wgpu::PresentMode::Fifo,
+                desired_maximum_frame_latency: 2,
+                alpha_mode: caps.alpha_modes[0],
+                color_space: wgpu::SurfaceColorSpace::Auto,
+                view_formats: if format.has_srgb_suffix() { vec![format.remove_srgb_suffix()] } else { Vec::new() },
+            };
+            let config = wgpu::SurfaceConfiguration { format, ..config };
+            surface.configure(&device, &config);
+            shown.surface = Some(surface);
+            shown.config = Some(config);
+        }
         let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("latch fullscreen"),
             source: wgpu::ShaderSource::Wgsl(VERTEX.into()),
@@ -195,6 +276,177 @@ impl Renderer {
             ..Default::default()
         });
         Some(Gpu { device, queue, vertex, sampler, blank, blank_cube })
+    }
+
+    /// Show output `id` in `window`, from the device's opening on (so before any render: the
+    /// device is made for the window). `size` is the window's size in pixels, asked each frame.
+    pub fn attach<W>(&mut self, window: std::sync::Arc<W>, id: &str, size: impl Fn() -> (u32, u32) + Send + 'static)
+    where
+        W: wgpu::rwh::HasWindowHandle + wgpu::rwh::HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
+    {
+        let display: Box<dyn wgpu::wgt::WgpuHasDisplayHandle> = Box::new(window.clone());
+        let target = wgpu::SurfaceTarget::from(window);
+        self.shown = Some(Shown {
+            id: id.to_owned(),
+            pending: Some((target, display)),
+            surface: None,
+            config: None,
+            size: Box::new(size),
+        });
+    }
+
+    /// The surface sized to the window again, if it changed (and isn't zero: minimised).
+    fn fit_surface(&mut self, force: bool) {
+        let Some(shown) = self.shown.as_mut() else { return };
+        let (w, h) = (shown.size)();
+        if let (Some(gpu), Some(surface), Some(config)) = (self.gpu.as_ref(), &shown.surface, shown.config.as_mut())
+            && w > 0
+            && h > 0
+            && (force || (w, h) != (config.width, config.height))
+        {
+            config.width = w;
+            config.height = h;
+            surface.configure(&gpu.device, config);
+        }
+    }
+
+    /// The copy into a `format` target.
+    fn blit(&mut self, format: wgpu::TextureFormat) -> Option<&(wgpu::RenderPipeline, wgpu::BindGroupLayout)> {
+        let gpu = self.gpu.as_ref()?;
+        Some(self.blits.entry(format).or_insert_with(|| {
+            let device = &gpu.device;
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("latch window copy"),
+                source: wgpu::ShaderSource::Wgsl(BLIT.into()),
+            });
+            let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: None,
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
+                ],
+            });
+            let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: &[Some(&layout)],
+                immediate_size: 0,
+            });
+            let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("latch window copy"),
+                layout: Some(&pl),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs"),
+                    targets: &[Some(format.into())],
+                    compilation_options: Default::default(),
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            });
+            (pipeline, layout)
+        }))
+    }
+
+    /// Copy texture `source` (none: black) into `view`, a `format` target `w` × `h`, letterboxed
+    /// as an output window draws its surface (`draw` in services/output/windows.ts).
+    fn copy_into(
+        &mut self,
+        source: Option<&str>,
+        view: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        w: u32,
+        h: u32,
+    ) {
+        self.blit(format);
+        let (Some(gpu), Some((pipeline, layout))) = (self.gpu.as_ref(), self.blits.get(&format)) else { return };
+        let tex = source.and_then(|n| self.textures.get(n));
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            if let Some(tex) = tex {
+                let aspect = f64::from(tex.texture.width()) / f64::from(tex.texture.height());
+                let (x, y, fw, fh) = fit_rect(aspect, w, h);
+                if fw > 0 && fh > 0 {
+                    let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: None,
+                        layout,
+                        entries: &[
+                            wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::TextureView(&tex.view),
+                            },
+                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&gpu.sampler) },
+                        ],
+                    });
+                    pass.set_viewport(x as f32, y as f32, fw as f32, fh as f32, 0.0, 1.0);
+                    pass.set_pipeline(pipeline);
+                    pass.set_bind_group(0, &group, &[]);
+                    pass.draw(0..3, 0..1);
+                }
+            }
+        }
+        gpu.queue.submit([enc.finish()]);
+    }
+
+    /// Show `texture` in the window, if there is one.
+    fn present(&mut self, texture: Option<&Value>) {
+        let source = texture.and_then(texture_name).map(str::to_owned);
+        self.fit_surface(false);
+        let Some(Shown { surface: Some(surface), config: Some(config), .. }) = self.shown.as_ref() else { return };
+        let frame = match surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                self.fit_surface(true);
+                return;
+            }
+            _ => return, // hidden, or a frame that didn't come in time: the next one
+        };
+        let format = config.format.remove_srgb_suffix();
+        let (w, h) = (config.width, config.height);
+        let view =
+            frame.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(format), ..Default::default() });
+        self.copy_into(source.as_deref(), &view, format, w, h);
+        if let Some(gpu) = self.gpu.as_ref() {
+            gpu.queue.present(frame);
+        }
     }
 
     /// A texture from outside the renderer (an upstream picture), its rows bottom first.
@@ -562,6 +814,12 @@ impl Gfx for Renderer {
         Some(tex)
     }
 
+    fn show(&mut self, id: &str, texture: Option<&Value>) {
+        if self.shown.as_ref().is_some_and(|s| s.id == id) {
+            self.present(texture);
+        }
+    }
+
     fn texture_size(&self, v: &Value) -> Option<(f64, f64)> {
         self.targets.size(v)
     }
@@ -706,6 +964,32 @@ mod tests {
         ];
         let out = r.render(s, &u, "forms", Some(1.0), Some(1.0)).unwrap();
         assert_eq!(r.read(&out).unwrap().2, [64, 128, 191, 255]);
+    }
+
+    /// The window's copy, into a target in its place: letterboxed to the picture's shape (black
+    /// beside it), the picture's top at the top, its bytes unchanged.
+    #[test]
+    fn a_window_shows_its_output_letterboxed_the_right_way_up() {
+        let Some(mut r) = renderer() else { return };
+        // Rows bottom first: a red row under a blue one.
+        let src = r.upload("p", 2, 2, &[255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255]);
+        let gpu = r.gpu().unwrap();
+        let t = gpu.device.create_texture(&texture_desc(
+            4,
+            2,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        ));
+        let view = t.create_view(&Default::default());
+        r.copy_into(texture_name(&src), &view, FORMAT, 4, 2);
+        r.textures.insert("win".into(), Tex { texture: t, view });
+        let (_, _, px) = r.read(&texture("win")).unwrap();
+        let (black, red, blue) = ([0, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255]);
+        // The window's rows top first: blue (the picture's top), then red.
+        let want: Vec<u8> = [black, blue, blue, black, black, red, red, black].concat();
+        assert_eq!(px, want);
+        assert_eq!(fit_rect(16.0 / 9.0, 1000, 1000), (0, 218, 1000, 563));
+        assert_eq!(fit_rect(0.5, 1000, 400), (400, 0, 200, 400));
+        assert_eq!(fit_rect(f64::NAN, 10, 10), (0, 0, 10, 10));
     }
 
     #[test]

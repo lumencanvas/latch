@@ -18,6 +18,8 @@ ble = ["latch-net/ble"]
 gamepad = ["latch-net/gamepad"]
 # Visual nodes draw on the GPU (latch-gfx's `gpu`: wgpu), and `--png` writes what they drew.
 gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:flate2"]
+# `--window`: a Main Output in a window (winit), drawn on the GPU.
+window = ["gpu", "dep:winit"]
 
 [dependencies]
 latch-core.workspace = true
@@ -28,6 +30,7 @@ latch-net = { path = "../latch-net", features = ["live"] }
 serde_json.workspace = true
 latch-gfx = { path = "../latch-gfx", optional = true }
 flate2 = { version = "1.1", optional = true }
+winit = { version = "0.30", optional = true }
 
 [dev-dependencies]
 # An MQTT broker in the test process, and a client to talk to the binary through it.
