@@ -13,7 +13,7 @@ import { closeOutputFullscreen, isOutputFullscreen, showOutputFullscreen } from 
 beforeEach(() => {
   closeOutputFullscreen()
   Object.assign(h, { detached: 0, unsub: 0 })
-  HTMLCanvasElement.prototype.getContext = (() => ({ drawImage: vi.fn(), fillRect: vi.fn() })) as never
+  HTMLCanvasElement.prototype.getContext = (() => ({ drawImage: vi.fn(), clearRect: vi.fn(), fillRect: vi.fn() })) as never
 })
 
 describe('Main Output fullscreen', () => {
@@ -33,5 +33,16 @@ describe('Main Output fullscreen', () => {
     showOutputFullscreen('b')
     expect(document.querySelectorAll('.latch-output-fullscreen')).toHaveLength(1)
     expect(isOutputFullscreen('b')).toBe(true)
+  })
+
+  it('clears before each frame, so a transparent part of the output never keeps the last one', () => {
+    const ops: string[] = []
+    HTMLCanvasElement.prototype.getContext = (() => ({
+      drawImage: () => ops.push('draw'),
+      clearRect: () => ops.push('clear'),
+      fillRect: () => ops.push('fill'),
+    })) as never
+    showOutputFullscreen('out')
+    expect(ops).toEqual(['clear', 'draw'])
   })
 })
