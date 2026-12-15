@@ -147,14 +147,18 @@ pub fn parse_uniforms_from_code(code: &str) -> Vec<Detected> {
     let clean = LINE_COMMENT.replace(&BLOCK_COMMENT.replace(code, ""), "");
     let su = units(&clean);
     let mut out: Vec<Detected> = Vec::new();
+    // `seenNames`: a name is taken by its first declaration, even one of a type left out (a
+    // matrix), so a later one under another type (an `#else` branch) isn't a uniform either.
+    let mut seen: Vec<String> = Vec::new();
     let mut last = 0;
     while let Some(m) = UNIFORM.exec_at(&su, last) {
         last = m.end;
         let raw_type = m.group(&su, 1).unwrap_or_default().to_ascii_lowercase();
         let name = m.group(&su, 2).unwrap_or_default();
-        if BUILT_IN.contains(&name.as_str()) || out.iter().any(|u| u.name == name) {
+        if BUILT_IN.contains(&name.as_str()) || seen.contains(&name) {
             continue;
         }
+        seen.push(name.clone());
         let ty = match raw_type.as_str() {
             "float" => "float",
             "int" | "bool" => "int",
@@ -369,9 +373,9 @@ pub fn hash_code(s: &str) -> u32 {
     h as u32
 }
 
-/// `x || 0`.
+/// `x || 0`: NaN and -0 are 0.
 fn or_zero(x: f64) -> f64 {
-    if x.is_nan() { 0.0 } else { x }
+    if x == 0.0 || x.is_nan() { 0.0 } else { x }
 }
 
 /// `a[i]`, `undefined` past the end.

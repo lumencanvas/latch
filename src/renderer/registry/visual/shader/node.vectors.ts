@@ -89,6 +89,8 @@ const PARSING = [
   'uniform float　u_wide_spaces;',
   'uniform highpfloat u_glued_precision;',
   'uniform highp u_no_type;',
+  // A matrix (left out) takes its name all the same: the float under it (an #else) isn't one.
+  '#ifdef SOMETHING\nuniform mat3 u_mat_first;\n#else\nuniform float u_mat_first;\n#endif',
   MAIN,
 ].join('\n')
 
@@ -148,6 +150,14 @@ export default defineVectors({
         controls: {
           code: UNIFORMS, u_speed: 'abc', u_segments: NaN, u_mode: [], u_color: [0.1, 0.2], baseCol: '#',
           u_tintColour: 'red', u_v4: [], u_center: [], u_strength: null, u_plain: false, u_bv: [true, 'x'],
+        },
+      },
+      // -0 is 0 through `|| 0` (an int rounding to it too), but not as a vec4's alpha.
+      {
+        inputs: {},
+        controls: {
+          code: UNIFORMS, u_speed: -0, u_segments: -0.3, u_mode: '-0', u_position: [-0, '-0'], u_dir: [-0, -0, -0],
+          u_v4: [-0, -0, -0, -0], u_scale: -0,
         },
       },
       {
