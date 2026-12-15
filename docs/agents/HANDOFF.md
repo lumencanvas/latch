@@ -34,7 +34,21 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
     which the recorder logs;
   - 18922162: the engine applies special outputs (`_controlUpdates`, `_preset_code`) at the
     frame's end, and a subflow copy's write reaches every copy (Shader needs this);
-  - the audit fixes below.
+  - f3da6223: the audit fixes below;
+  - 7bdf7e4f: the flow recorder now has the flows store and the app's graph watcher, so a
+    node's write to its own data lands as it does in the app. `native/flows/special-outputs.latch`
+    drives every rule through Function nodes, whose returned keys become outputs. The native
+    engine matches on all 1800 outputs, and four sabotages were each caught: timing, the
+    code-enable rule, `nodeType`, arrays.
+- **Next:** Shader (plan §3 A.2):
+  - `ShaderPresets.ts` → `native/defs` (presets, `parseUniformsFromCode`,
+    `injectUniformDeclarations`, the generated inputs and controls);
+  - the fake tracks `compileShader` materials' uniforms;
+  - a corpus of the shipped flows' GLSL through naga;
+  - custom vertex code;
+  - then record the 7 flows Main Output with Shader completes.
+- **Recording note:** a full `npx vitest run` with `LATCH_VECTORS` failed two BLE stories while
+  cargo was busy, and passed alone; record with nothing else running.
 - **Audit (an independent read of the 35 visual ports against the TypeScript and
   ThreeShaderRenderer):** no divergence on any path a normal graph reaches.
   - **Fixed:**
