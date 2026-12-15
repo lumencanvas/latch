@@ -39,6 +39,9 @@ struct Gpu {
     vertex: wgpu::ShaderModule,
     sampler: wgpu::Sampler,
     blank: wgpu::TextureView,
+    /// What a `samplerCube` reads: six opaque black faces, as WebGL reads three's empty cube
+    /// (incomplete, so black). Nothing native makes a cube texture.
+    blank_cube: wgpu::TextureView,
 }
 
 /// Where a uniform sits in the block.
@@ -57,6 +60,8 @@ struct Compiled {
     /// By uniform name (a `bool` by its own name, not `<name>_i`).
     members: HashMap<String, Member>,
     samplers: Vec<String>,
+    /// Which samplers are cubes.
+    cubes: Vec<bool>,
     /// The material's uniform values: what the last render set, else the compile's defaults.
     values: HashMap<String, UniformValue>,
 }
@@ -175,7 +180,21 @@ impl Renderer {
             wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
         );
         let blank = blank.create_view(&Default::default());
-        Some(Gpu { device, queue, vertex, sampler, blank })
+        let cube = device.create_texture(&wgpu::TextureDescriptor {
+            size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 6 },
+            ..texture_desc(1, 1, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST)
+        });
+        queue.write_texture(
+            cube.as_image_copy(),
+            &[0, 0, 0, 255].repeat(6),
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: Some(1) },
+            wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 6 },
+        );
+        let blank_cube = cube.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::Cube),
+            ..Default::default()
+        });
+        Some(Gpu { device, queue, vertex, sampler, blank, blank_cube })
     }
 
     /// A texture from outside the renderer (an upstream picture), its rows bottom first.
@@ -290,13 +309,17 @@ impl Renderer {
                 count: None,
             });
         }
-        for i in 0..v.samplers.len() as u32 {
+        for (i, cube) in (0..).zip(&v.cubes) {
             entries.push(wgpu::BindGroupLayoutEntry {
                 binding: 1 + 2 * i,
                 visibility: vis,
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2,
+                    view_dimension: if *cube {
+                        wgpu::TextureViewDimension::Cube
+                    } else {
+                        wgpu::TextureViewDimension::D2
+                    },
                     multisampled: false,
                 },
                 count: None,
@@ -350,7 +373,7 @@ impl Renderer {
         for d in defs {
             values.insert(d.name.clone(), default_value(d));
         }
-        Ok(Compiled { pipeline, layout, ubo_size, members, samplers: v.samplers, values })
+        Ok(Compiled { pipeline, layout, ubo_size, members, samplers: v.samplers, cubes: v.cubes, values })
     }
 }
 
@@ -495,6 +518,7 @@ impl Gfx for Renderer {
             // A texture bound to the pass writing it would be a feedback loop: blank, as WebGL
             // refuses to read it.
             let view = match c.values.get(s) {
+                _ if c.cubes[i] => &gpu.blank_cube,
                 Some(UniformValue::Texture(Some(v))) => texture_name(v)
                     .filter(|n| *n != name)
                     .and_then(|n| self.textures.get(n))
@@ -660,6 +684,28 @@ mod tests {
         assert_eq!(r.reader_poll(reader), None, "once");
         r.reader_free(reader);
         assert_eq!(r.reader_poll(reader), None);
+    }
+
+    /// Declarations as WebGL takes them however the lines fall: a tab after `uniform`, two on a
+    /// line, one over two lines with a comment in it; a `bvec2`; an unbound `samplerCube`, black.
+    #[test]
+    fn declarations_in_any_layout_bvecs_and_cubes_render() {
+        let Some(mut r) = renderer() else { return };
+        let code = "uniform\tfloat u_a; uniform float u_b;\nuniform vec3 /* split */\n  u_c;\nuniform bvec2 u_flags;\n\
+            uniform samplerCube u_cube;\n\
+            void mainImage(out vec4 c, in vec2 f) {\n\
+              c = vec4(u_a, u_b, u_c.z + (u_flags.y ? 0.5 : 0.0) + (u_flags.x ? 0.25 : 0.0), 1.0);\n\
+              c += textureCube(u_cube, vec3(1.0, 0.0, 0.0));\n\
+            }";
+        let s = r.compile(code, &[]).unwrap();
+        let u = [
+            Uniform { name: "u_a".into(), ty: "float", value: UniformValue::Num(0.25) },
+            Uniform { name: "u_b".into(), ty: "float", value: UniformValue::Num(0.5) },
+            Uniform { name: "u_c".into(), ty: "vec3", value: UniformValue::Nums(vec![0.0, 0.0, 0.25]) },
+            Uniform { name: "u_flags".into(), ty: "bvec2", value: UniformValue::Nums(vec![0.0, 1.0]) },
+        ];
+        let out = r.render(s, &u, "forms", Some(1.0), Some(1.0)).unwrap();
+        assert_eq!(r.read(&out).unwrap().2, [64, 128, 191, 255]);
     }
 
     #[test]

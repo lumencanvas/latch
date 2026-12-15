@@ -20,6 +20,10 @@
  * `.json` (`{ code, shadertoy, defs, values, samplers }`: the code it compiled, the uniform
  * definitions it compiled with, the material's values after the render, and which picture each
  * sampler read).
+ *
+ * Then the shaders nodes compile for themselves (`native/defs/node-shaders.json`): `node.<case>`
+ * with `.rgba` and `.json` (`{ id, values }`: the node type, and the uniforms as the node sets
+ * them, `iChannel0` the first picture).
  */
 import * as THREE from 'three'
 import { SHADER_PRESETS, getPresetById, injectUniformDeclarations } from '@/services/visual/ShaderPresets'
@@ -35,7 +39,15 @@ import {
   DISPLACEMENT_FRAGMENT_THREE,
   TRANSFORM_FRAGMENT_THREE,
   compiledShaderMaterials,
+  compileFxMaterial,
 } from '@/registry/visual/shared'
+import type { ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
+import type { UniformDefinition } from '@/services/visual/ShaderPresets'
+import { PICK, PICK_UNIFORMS } from '@/registry/visual/pixel-at/node'
+import { DOWNSAMPLE } from '@/registry/visual/analyze-image/node'
+import { FRAGMENT as CORNER_PIN, UNIFORMS as CORNER_PIN_UNIFORMS } from '@/registry/projection/corner-pin/node'
+import { FRAGMENT as MESH_WARP, UNIFORMS as MESH_WARP_UNIFORMS } from '@/registry/projection/mesh-warp/node'
+import { invert3, resampleGrid, squareToQuad, type Pt } from '@/services/output/warp'
 
 /** Not square and not a multiple of 64 wide, so a transposed or row-padded read shows. */
 export const WIDTH = 250
@@ -131,6 +143,20 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = mix(a, b, u_mixAmount);
 }`
 
+/**
+ * Declarations however the lines fall (a tab, two on a line, one over two lines), and a `bvec2`
+ * nothing sets (zero in both). Not a comment inside one: the app's check for a declared uniform
+ * (`generateUniformDeclarations`) misses it and declares it again, a compile error (native too).
+ */
+const SHADER_LAYOUT = `uniform\tfloat u_a; uniform float u_b;
+uniform vec3
+  u_c; // a comment after one is fine
+uniform bvec2 u_flags;
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  fragColor = vec4(uv.x * u_a, uv.y * u_b, u_c.z + (u_flags.y ? 0.5 : 0.0), 1.0);
+}`
+
 /** Shader's cases: `[case, controls, samplers]`, a sampler input given the picture named. */
 function shaderCases(): [string, Record<string, unknown>, Record<string, string>][] {
   const starting = shaderSpec.definition.controls!.find((c) => c.id === 'code')!.default as string
@@ -141,6 +167,46 @@ function shaderCases(): [string, Record<string, unknown>, Record<string, string>
     ['raw', { code: SHADER_RAW, shadertoy: false }, {}],
     ['no-main', { code: starting, shadertoy: false }, {}],
     ['samplers', { code: SHADER_SAMPLERS, u_mixAmount: 0.35 }, { u_image: 'input', iChannel0: 'input2' }],
+    ['layout', { code: SHADER_LAYOUT, u_a: 0.9, u_b: 0.6, u_c: [0.1, 0.2, 0.3] }, {}],
+  ]
+}
+
+/** The nodes' own shaders under the values their nodes set: `[case, node type, code, uniforms, values]`. */
+function nodeShaderCases(): [string, string, string, UniformDefinition[], ThreeShaderUniform[]][] {
+  const corners: Pt[] = [[0.1, 0.05], [0.95, 0.12], [0.8, 0.9], [0.15, 1]]
+  const m = invert3(squareToQuad(corners))!
+  const pin = (edit: number, active: number): ThreeShaderUniform[] => [
+    { name: 'u_h0', type: 'vec3', value: m.slice(0, 3) },
+    { name: 'u_h1', type: 'vec3', value: m.slice(3, 6) },
+    { name: 'u_h2', type: 'vec3', value: m.slice(6, 9) },
+    ...corners.map((p, i): ThreeShaderUniform => ({ name: `u_c${i}`, type: 'vec2', value: p })),
+    { name: 'u_edit', type: 'float', value: edit },
+    { name: 'u_active', type: 'float', value: active },
+  ]
+  const bent = [0, 0, 0.5, 0.1, 1, 0, 0.1, 0.5, 0.55, 0.6, 0.9, 0.5, 0, 1, 0.5, 0.9, 1, 1]
+  const warp = (g: number[], n: number, edit: number, active: number): ThreeShaderUniform[] => {
+    const packed = new Array<number>(25 * 3).fill(0)
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        packed[(j * 5 + i) * 3] = g[(j * n + i) * 2]
+        packed[(j * 5 + i) * 3 + 1] = g[(j * n + i) * 2 + 1]
+      }
+    }
+    return [
+      { name: 'u_pts', type: 'vec3[]', value: packed },
+      { name: 'u_cols', type: 'float', value: n },
+      { name: 'u_rows', type: 'float', value: n },
+      { name: 'u_edit', type: 'float', value: edit },
+      { name: 'u_active', type: 'float', value: active },
+    ]
+  }
+  return [
+    ['corner-pin', 'corner-pin', CORNER_PIN, CORNER_PIN_UNIFORMS, pin(0, -1)],
+    ['corner-pin.edit', 'corner-pin', CORNER_PIN, CORNER_PIN_UNIFORMS, pin(1, 2)],
+    ['mesh-warp', 'mesh-warp', MESH_WARP, MESH_WARP_UNIFORMS, warp(bent, 3, 0, -1)],
+    ['mesh-warp.edit', 'mesh-warp', MESH_WARP, MESH_WARP_UNIFORMS, warp(resampleGrid(bent, 3, 3, 4, 4), 4, 1, 5)],
+    ['pixel-at', 'pixel-at', PICK, PICK_UNIFORMS, [{ name: 'u_x', type: 'float', value: 0.3 }, { name: 'u_y', type: 'float', value: 0.7 }]],
+    ['analyze-image', 'analyze-image', DOWNSAMPLE, [], []],
   ]
 }
 
@@ -271,6 +337,22 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
       }
     }
     report[`shader.${name}`] = 'ok'
+  }
+
+  for (const [name, id, code, defs, values] of nodeShaderCases()) {
+    const nodeId = `__px_node.${name}`
+    const material = compileFxMaterial(nodeId, code, defs)
+    if ('error' in material) {
+      report[`node.${name}`] = material.error
+      continue
+    }
+    r.render(material, [...values, { name: 'iChannel0', type: 'sampler2D', value: src }], nodeId, WIDTH, HEIGHT)
+    await put(`node.${name}.rgba`, read(nodeId))
+    await put(`node.${name}.json`, JSON.stringify({ id, values }))
+    r.deleteRenderTarget(nodeId)
+    material.material.dispose()
+    compiledShaderMaterials.delete(nodeId)
+    report[`node.${name}`] = 'ok'
   }
 
   r.deleteRenderTarget('__px_src')

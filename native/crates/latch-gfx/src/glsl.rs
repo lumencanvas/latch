@@ -109,57 +109,158 @@ pub fn wrap(source: &str, shadertoy: bool, defs: &[UniformDef]) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vulkan {
     pub code: String,
-    /// `bool` uniforms, which the block holds as `<name>_i` ints.
+    /// `bool` and `bvecN` uniforms, which the block holds as `<name>_i` ints.
     pub bools: Vec<String>,
     /// Samplers by name, in binding order: sampler i's texture is at binding `1 + 2i`, its sampler
     /// at `2 + 2i`.
     pub samplers: Vec<String>,
+    /// Which of them are `samplerCube`s (bound to a blank cube: nothing native makes one).
+    pub cubes: Vec<bool>,
+}
+
+/// The declarations [`to_vulkan`] lifts out of the code, by their first word.
+const LIFTED: [&str; 3] = ["uniform", "varying", "precision"];
+
+/// Where the `;` ending a statement from `from` is, past any comments in it.
+fn statement_end(src: &str, from: usize) -> Option<usize> {
+    let mut i = from;
+    while i < src.len() {
+        let rest = &src[i..];
+        if rest.starts_with("//") {
+            i += rest.find('\n')?;
+        } else if let Some(inner) = rest.strip_prefix("/*") {
+            i += 2 + inner.find("*/")? + 2;
+        } else if rest.starts_with(';') {
+            return Some(i);
+        } else {
+            i += rest.chars().next()?.len_utf8();
+        }
+    }
+    None
+}
+
+/// A statement's words, comments out (`uniform\tfloat /* x */ a,\n b` gives `float a, b`).
+fn words(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        if rest.starts_with("//") {
+            rest = rest.find('\n').map_or("", |n| &rest[n..]);
+        } else if rest.starts_with("/*") {
+            rest = rest[2..].find("*/").map_or("", |n| &rest[2 + n + 2..]);
+            out.push(' ');
+        } else {
+            let c = rest.chars().next().unwrap_or(' ');
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Rewrite `src` (GLSL ES 1.0, as [`wrap`] gives it) to Vulkan GLSL 4.50.
+///
+/// Declarations are found as statements, not lines: outside comments, directives and braces, a
+/// `uniform`, `varying` or `precision` word up to its `;`, wherever the lines break (a tab after
+/// the word, two on one line, one over several). The lines a declaration spanned stay, empty, so
+/// the code's line numbers don't move.
 pub fn to_vulkan(src: &str) -> Vulkan {
     let mut block = Vec::new();
+    let mut defines = Vec::new();
     let mut samplers: Vec<(String, String)> = Vec::new();
     let mut bools = Vec::new();
-    let mut body = Vec::new();
+    let mut body = String::with_capacity(src.len());
     let mut location = 0;
-    for raw in src.lines() {
-        let line = raw.trim();
-        if line.starts_with("precision ") {
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("varying ")
-            && let Some(decl) = rest.trim().strip_suffix(';')
-        {
-            body.push(format!("layout(location = {location}) in {};", decl.trim()));
-            location += 1;
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("uniform ") {
-            // `uniform <type> <names>;`, a comment after it allowed.
-            let decl = rest.split("//").next().unwrap_or("").trim();
-            if let Some(decl) = decl.strip_suffix(';') {
-                let mut parts = decl.split_whitespace();
-                let mut ty = parts.next().unwrap_or("");
-                if matches!(ty, "lowp" | "mediump" | "highp") {
-                    ty = parts.next().unwrap_or("");
+    let (mut i, mut depth, mut line_start) = (0, 0i32, true);
+    while i < src.len() {
+        let rest = &src[i..];
+        let c = rest.chars().next().unwrap_or(' ');
+        // Comments and directives are copied as they are.
+        let skip = if rest.starts_with("//") {
+            rest.find('\n').unwrap_or(rest.len())
+        } else if let Some(inner) = rest.strip_prefix("/*") {
+            inner.find("*/").map_or(rest.len(), |n| 2 + n + 2)
+        } else if line_start && c == '#' {
+            // To the line's end, past `\` continuations.
+            let mut n = 0;
+            loop {
+                match rest[n..].find('\n') {
+                    Some(k) if rest[..n + k].trim_end_matches('\r').ends_with('\\') => n += k + 1,
+                    Some(k) => break n + k,
+                    None => break rest.len(),
                 }
-                let names: String = parts.collect::<Vec<_>>().join(" ");
-                for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-                    match ty {
-                        "sampler2D" | "samplerCube" => samplers.push((ty.to_owned(), name.to_owned())),
-                        "bool" => {
-                            block.push(format!("  int {name}_i;"));
-                            body.push(format!("#define {name} ({name}_i != 0)"));
-                            bools.push(name.to_owned());
+            }
+        } else {
+            0
+        };
+        if skip > 0 {
+            body.push_str(&rest[..skip]);
+            i += skip;
+            line_start = false;
+            continue;
+        }
+        let boundary = !src[..i].chars().next_back().is_some_and(ident_char);
+        let word = LIFTED
+            .into_iter()
+            .find(|w| rest.starts_with(w) && rest[w.len()..].starts_with(|ch: char| ch.is_whitespace() || ch == '/'));
+        if depth == 0
+            && boundary
+            && let Some(word) = word
+            && let Some(end) = statement_end(src, i + word.len())
+        {
+            let decl = words(&src[i + word.len()..end]);
+            match word {
+                "varying" => {
+                    body.push_str(&format!("layout(location = {location}) in {decl};"));
+                    location += 1;
+                }
+                "uniform" => {
+                    let mut parts = decl.splitn(2, ' ');
+                    let mut ty = parts.next().unwrap_or("");
+                    let mut names = parts.next().unwrap_or("");
+                    if matches!(ty, "lowp" | "mediump" | "highp") {
+                        let mut p = names.splitn(2, ' ');
+                        ty = p.next().unwrap_or("");
+                        names = p.next().unwrap_or("");
+                    }
+                    for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                        match ty {
+                            "sampler2D" | "samplerCube" => samplers.push((ty.to_owned(), name.to_owned())),
+                            // A block can't hold a bool: an int behind a `#define`.
+                            "bool" => {
+                                block.push(format!("  int {name}_i;"));
+                                defines.push(format!("#define {name} ({name}_i != 0)"));
+                                bools.push(name.to_owned());
+                            }
+                            "bvec2" | "bvec3" | "bvec4" => {
+                                block.push(format!("  i{ty_rest} {name}_i;", ty_rest = &ty[1..]));
+                                defines.push(format!("#define {name} {ty}({name}_i)"));
+                                bools.push(name.to_owned());
+                            }
+                            _ => block.push(format!("  {ty} {name};")),
                         }
-                        _ => block.push(format!("  {ty} {name};")),
                     }
                 }
-                continue;
+                _ => {} // precision: 4.50 needs none
             }
+            // The lines it spanned stay.
+            body.extend(std::iter::repeat_n('\n', src[i..end].matches('\n').count()));
+            i = end + 1;
+            line_start = false;
+            continue;
         }
-        body.push(raw.to_owned());
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
+        }
+        if c == '\n' {
+            line_start = true;
+        } else if !c.is_whitespace() {
+            line_start = false;
+        }
+        body.push(c);
+        i += c.len_utf8();
     }
     let mut head = vec![
         "#version 450".to_owned(),
@@ -171,14 +272,16 @@ pub fn to_vulkan(src: &str) -> Vulkan {
         head.extend(block);
         head.push("};".to_owned());
     }
+    head.extend(defines);
     for (i, (ty, name)) in samplers.iter().enumerate() {
         let tex = if ty == "samplerCube" { "textureCube" } else { "texture2D" };
         head.push(format!("layout(set = 0, binding = {}) uniform {tex} {name}_t;", 1 + 2 * i));
         head.push(format!("layout(set = 0, binding = {}) uniform sampler {name}_s;", 2 + 2 * i));
         head.push(format!("#define {name} {ty}({name}_t, {name}_s)"));
     }
-    let code = format!("{}\n{}", head.join("\n"), texture_calls(&body.join("\n")));
-    Vulkan { code, bools, samplers: samplers.into_iter().map(|(_, n)| n).collect() }
+    let code = format!("{}\n{}", head.join("\n"), texture_calls(&body));
+    let cubes = samplers.iter().map(|(ty, _)| ty == "samplerCube").collect();
+    Vulkan { code, bools, samplers: samplers.into_iter().map(|(_, n)| n).collect(), cubes }
 }
 
 /// `texture2D(` and `textureCube(` (GLSL ES 1.0's lookups) to `texture(`: in 4.50 `texture2D` is a
@@ -274,12 +377,55 @@ mod tests {
         assert_eq!(texture_calls("uniform texture2D t; mytexture2D(x)"), "uniform texture2D t; mytexture2D(x)");
     }
 
-    /// Every preset stage, wrapped as the browser wraps it, rewritten, parsed and validated by naga.
+    fn naga_errors(v: &Vulkan) -> Option<String> {
+        let opts = naga::front::glsl::Options::from(naga::ShaderStage::Fragment);
+        let module = match naga::front::glsl::Frontend::default().parse(&opts, &v.code) {
+            Ok(m) => m,
+            Err(e) => return Some(e.emit_to_string(&v.code)),
+        };
+        let mut validator =
+            naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::default());
+        validator.validate(&module).err().map(|e| e.emit_to_string(&v.code))
+    }
+
+    /// Declarations found as statements: the forms a line-by-line reading broke on, and the ones
+    /// that look like declarations and aren't.
+    #[test]
+    fn declarations_are_statements_not_lines() {
+        let v = to_vulkan(
+            "precision\thighp float;\nuniform\tfloat a; uniform highp vec2 b, c;\nuniform vec3 // x\n  d;\n\
+             uniform /* y */ bool e;\nuniform bvec3 f;\nuniform samplerCube g;\nuniform sampler2D h;\n\
+             #define UNIFORM uniform float z;\n// uniform float no;\n/* uniform float no2; */\n\
+             void main() { float uniformity = 1.0; gl_FragColor = vec4(a + b.x + c.y + d.z + uniformity) \
+             + (e && f.z ? 1.0 : 0.0) + textureCube(g, vec3(1.0)) + texture2D(h, b); }",
+        );
+        for member in ["  float a;", "  vec2 b;", "  vec2 c;", "  vec3 d;", "  int e_i;", "  ivec3 f_i;"] {
+            assert!(v.code.contains(&format!("{member}\n")), "{member} in {}", v.code);
+        }
+        assert!(v.code.contains("#define f bvec3(f_i)"));
+        assert_eq!(
+            (v.bools.clone(), v.samplers.clone(), v.cubes.clone()),
+            (vec!["e".to_owned(), "f".to_owned()], vec!["g".to_owned(), "h".to_owned()], vec![true, false])
+        );
+        for kept in
+            ["#define UNIFORM uniform float z;", "// uniform float no;", "/* uniform float no2; */", "uniformity"]
+        {
+            assert!(v.code.contains(kept), "{kept}");
+        }
+        assert!(!v.code.contains("float no;\n  "), "nothing from a comment in the block");
+        // The code's lines don't move: `void main` stays on line 12 of the body.
+        let body = v.code.split_once("#define h ").unwrap().1.split_once('\n').unwrap().1;
+        assert!(body.lines().nth(11).unwrap().starts_with("void main"), "{body}");
+        assert_eq!(naga_errors(&v), None);
+    }
+
+    /// Every preset stage and node shader, wrapped as the browser wraps it, rewritten, parsed and
+    /// validated by naga.
     #[test]
     fn every_preset_stage_compiles_through_naga() {
         let mut failed = Vec::new();
         let mut n = 0;
-        for p in presets::all() {
+        for p in presets::all().iter().chain(presets::node_shaders()) {
             for (i, stage) in p.stages.iter().enumerate() {
                 n += 1;
                 let v = to_vulkan(&wrap(&stage.code, true, &p.defs));

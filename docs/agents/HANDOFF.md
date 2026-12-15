@@ -36,8 +36,10 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   grid `'0'`/`'-0.3'` stories for the `|| 3`), Output Window 2/2.
 - **Flake:** `live_conduyt::latch_run_drives_a_conduyt_board_on_a_serial_port` failed once under
   a parallel load and passed 3/3 alone.
-- **Not yet:** a Chrome pixel case for the read and projection shaders (with A.6).
-- **Next:** A.6 (GLSL forms + pixel cases), then LUT, snapshot/texture-to-data; coverage's next
+- **A.6 done:** declarations read as statements (tab, two on a line, split over lines), `bvecN`,
+  `samplerCube` (blank black cube); Chrome pixel cases for the new forms and the four node
+  shaders, all within 1/255 (run 2026-12-15 on a dev server at :5310 in this worktree).
+- **Next:** LUT, snapshot/texture-to-data (A.4's rest), then B (DMX); coverage's next
   wins are all +1 (webcam, mediapipe-face/hand, yaml, blob-track, store, cv-*, format-number…),
   bellows-reverb +2.
 

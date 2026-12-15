@@ -116,6 +116,14 @@ entry, and a push when CI is idle.
    works line by line; extract declarations with a regular expression over the comment-free
    source instead); `bvecN` uniforms (hold as `ivecN`, as `bool` is held as int); a used
    `samplerCube`. Each gets a pixel case in `tests/pixels/chrome.ts`.
+   **Done 2026-12-15:** `to_vulkan` finds declarations as statements (outside comments,
+   directives and braces, to the `;`), keeping line numbers; `bvecN` as `ivecN` + `#define`; a
+   `samplerCube` bound to a blank black cube (WebGL reads three's empty cube as black). Chrome
+   cases: `shader.layout`, and `node.*` for the four node shaders (pixel-at, analyze-image,
+   corner-pin, mesh-warp, two with handles drawn): all within 1/255. No cube case in Chrome: an
+   unset cube sampler shares unit 0 with `iChannel0` there, which fails the draw in the app (the
+   GPU test covers native's black). A comment inside a declaration makes the app declare the
+   uniform twice (`generateUniformDeclarations` misses it): a compile error in both.
 
 **B. DMX out.** dmx-out and dmx-fixture ride the native serial already built in N3. Cheap, and
 lighting from a Pi is the installation case.

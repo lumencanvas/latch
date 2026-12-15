@@ -149,6 +149,11 @@ pub fn node_shader(id: &str) -> Option<&'static Preset> {
     NODE_SHADERS.iter().find(|p| p.id == id)
 }
 
+/// Every node's own shader.
+pub fn node_shaders() -> &'static [Preset] {
+    &NODE_SHADERS
+}
+
 /// Every preset, by id.
 pub fn all() -> &'static [Preset] {
     &PRESETS
