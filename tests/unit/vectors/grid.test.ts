@@ -239,8 +239,13 @@ describe('vector grid tables', () => {
     const undeclared: Record<string, string[]> = { template: ['time', 'frame'] }
     // Read though undeclared (the engine hands an executor all of a node's data): Visual
     // Gamepad's touches, which its component writes to `node.data.interactive`; Transform 2D's
-    // pivot, which it reads but declares no control for (so only saved data can set it).
-    const undeclaredControls: Record<string, string[]> = { 'gamepad-visual': ['interactive'], 'transform-2d': ['pivotX', 'pivotY'] }
+    // pivot, which it reads but declares no control for (so only saved data can set it); Mesh
+    // Warp's grid, saved as `points` because fifty number fields would be no use.
+    const undeclaredControls: Record<string, string[]> = {
+      'gamepad-visual': ['interactive'],
+      'transform-2d': ['pivotX', 'pivotY'],
+      'mesh-warp': ['points'],
+    }
     // Shader's uniforms are its ports and controls (`_dynamicInputs`, `_dynamicControls`): the
     // ones its frame's code declares, or a preset's.
     const presetUniforms = [...SHADER_PRESETS, ...FX_PRESETS].flatMap((p) => p.uniforms.map((u) => u.name))

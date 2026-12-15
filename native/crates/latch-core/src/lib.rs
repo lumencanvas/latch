@@ -90,6 +90,21 @@ pub struct Ctx<'a> {
     shared: Option<&'a mut shared::SharedState>,
     own_shared: shared::SharedState,
     net: Option<&'a mut dyn net::Net>,
+    /// What the node asked of its own overrides and data this frame, for the runner to apply as
+    /// it returns.
+    own: Vec<OwnRequest>,
+}
+
+/// A node's request about its own controls (`engine/overrides.ts`, `handleDrag.ts`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum OwnRequest {
+    /// `setOverride(ctx.nodeId, control, value)`.
+    Set(String, Value),
+    /// `clearOverride(ctx.nodeId, control)`.
+    Clear(String),
+    /// `commitControls(ctx.nodeId, ids)`: after the frame, each id's override written into the
+    /// node's data and dropped (the app's bindings store, one undo step there).
+    Commit(Vec<String>),
 }
 
 static NO_ERRORS: errors::ErrorEvents = errors::ErrorEvents::new();
@@ -122,6 +137,7 @@ impl<'a> Ctx<'a> {
             shared: Some(shared),
             own_shared: shared::SharedState::new(),
             net: Some(net),
+            own: Vec::new(),
         }
     }
 
@@ -143,7 +159,29 @@ impl<'a> Ctx<'a> {
             shared: None,
             own_shared: shared::SharedState::new(),
             net: None,
+            own: Vec::new(),
         }
+    }
+
+    /// `setOverride(ctx.nodeId, control, value)`: applied as the node returns (its reads this
+    /// frame were already made).
+    pub fn set_override(&mut self, control: &str, value: Value) {
+        self.own.push(OwnRequest::Set(control.to_owned(), value));
+    }
+
+    /// `clearOverride(ctx.nodeId, control)`.
+    pub fn clear_override(&mut self, control: &str) {
+        self.own.push(OwnRequest::Clear(control.to_owned()));
+    }
+
+    /// `commitControls(ctx.nodeId, ids)`.
+    pub fn commit_controls(&mut self, ids: &[String]) {
+        self.own.push(OwnRequest::Commit(ids.to_vec()));
+    }
+
+    /// What the node asked of its own controls this frame, in order.
+    pub fn take_own_requests(&mut self) -> Vec<OwnRequest> {
+        std::mem::take(&mut self.own)
     }
 
     /// `errorEvents.ts` as this node sees it: none, unless the runner gave them.

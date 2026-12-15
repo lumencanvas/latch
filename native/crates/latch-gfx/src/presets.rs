@@ -136,16 +136,17 @@ static PRESETS: LazyLock<Vec<Preset>> = LazyLock::new(|| {
     j.as_array().expect("a list").iter().map(preset).collect()
 });
 
-/// The shaders the pixel-reading nodes draw their source with before reading it back
-/// (`probeTexture`; native/defs/probes.json), held as presets are.
-static PROBES: LazyLock<Vec<Preset>> = LazyLock::new(|| {
-    let j: J = serde_json::from_str(include_str!("../../../defs/probes.json")).expect("probes.json");
+/// The shaders nodes compile for themselves (`compileFxMaterial`; native/defs/node-shaders.json):
+/// what the pixel-reading nodes draw their source with before reading it back (`probeTexture`),
+/// and the projection warps. Held as presets are.
+static NODE_SHADERS: LazyLock<Vec<Preset>> = LazyLock::new(|| {
+    let j: J = serde_json::from_str(include_str!("../../../defs/node-shaders.json")).expect("node-shaders.json");
     j.as_array().expect("a list").iter().map(preset).collect()
 });
 
-/// A pixel-reading node's shader, by its node type.
-pub fn probe(id: &str) -> Option<&'static Preset> {
-    PROBES.iter().find(|p| p.id == id)
+/// A node's own shader, by its node type.
+pub fn node_shader(id: &str) -> Option<&'static Preset> {
+    NODE_SHADERS.iter().find(|p| p.id == id)
 }
 
 /// Every preset, by id.

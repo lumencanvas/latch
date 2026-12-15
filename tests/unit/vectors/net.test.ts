@@ -65,6 +65,16 @@ vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
   holdScreenAwake: () => output.fake!.holdScreenAwake(),
 }))
 
+// A dragged handle's commit (`commitControls`) records an undo step: the editor's, not the node's
+// (a native host has no undo). Here it takes the history's no-flow path, the edit and nothing else.
+// The store it commits through is loaded up front: Vitest's loader reads the clock when it fetches
+// a module, which a lazy import inside a frame would record as the node's.
+vi.mock('@/composables/useFlowHistory', () => ({
+  useFlowHistory: () => ({ recordParamEdit: (_node: string, _what: string, mutate: () => void) => mutate() }),
+}))
+await import('@/stores/bindings')
+await import('@/composables/useFlowHistory')
+
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
 const VECTORS: Record<string, NodeVectors> = Object.fromEntries(

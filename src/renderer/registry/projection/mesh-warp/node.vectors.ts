@@ -1,0 +1,64 @@
+/**
+ * This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts): Mesh Warp
+ * on the scripted renderer (tests/helpers/fakeGfx.ts). No pointer reaches it here, so no point is
+ * ever picked up (`u_active` -1); each render logs the grid packed five to a row.
+ *
+ * A saved grid of another size is resampled and kept as an override, then committed. The app
+ * holds that override across later frames here and the native story runner doesn't (the engine
+ * does: latch-core's `a_node_sets_clears_and_commits_its_own_overrides`), so each resample ends
+ * its story.
+ */
+import { defineVectors } from '../../../../../tests/helpers/vectorScenarios'
+
+const cam = { $texture: 'cam' }
+const bent3 = [0, 0, 0.5, 0.1, 1, 0, 0.1, 0.5, 0.55, 0.6, 0.9, 0.5, 0, 1, 0.5, 0.9, 1, 1]
+
+export default defineVectors({
+  net: [
+    // No texture, then one; grid sizes (clamped 2–5, rounded, text; nonsense and anything rounding to 0 or -0 to 3); a saved grid
+    // of the size in use, and saved values that aren't a grid (a string in it, the wrong length,
+    // not a list, Infinity), each drawn as the flat grid; Edit on.
+    [
+      { inputs: {}, controls: {} },
+      { inputs: { source: 0 }, controls: {} },
+      { inputs: { source: 'cam' }, controls: {} },
+      { inputs: { source: cam }, controls: {}, net: [{ texture: ['cam', 64, 48] }] },
+      { inputs: { source: cam }, controls: { grid: '2', edit: true } },
+      { inputs: { source: cam }, controls: { grid: '5' } },
+      { inputs: { source: cam }, controls: { grid: '9' } },
+      { inputs: { source: cam }, controls: { grid: 'x', edit: 'yes' } },
+      { inputs: { source: cam }, controls: { grid: 4.4 } },
+      { inputs: { source: cam }, controls: { grid: '0x2' } },
+      { inputs: { source: cam }, controls: { grid: '0' } },
+      { inputs: { source: cam }, controls: { grid: '-0.3' } },
+      { inputs: { source: cam }, controls: { grid: '-4' } },
+      { inputs: { source: cam }, controls: { grid: '3', points: bent3 } },
+      { inputs: { source: cam }, controls: { grid: '3', points: [...bent3.slice(0, 17), '1'] } },
+      { inputs: { source: cam }, controls: { grid: '3', points: bent3.slice(0, 10) } },
+      { inputs: { source: cam }, controls: { grid: '3', points: 'bent' } },
+      { inputs: { source: cam }, controls: { grid: '3', points: [...bent3.slice(0, 17), Infinity] } },
+      { inputs: { source: cam }, controls: { grid: '2', points: [0, 0, 1, 0, 0, 1, 1, 1], edit: 0 } },
+      { inputs: { source: { $texture: 'zero' } }, controls: {}, net: [{ texture: ['zero', 0, 0] }] },
+    ],
+    // A bent 3 × 3 grid shown at 5 × 5: resampled to keep its shape.
+    [
+      { inputs: { source: cam }, controls: { grid: '3', points: bent3 }, net: [{ texture: ['cam', 32, 32] }] },
+      { inputs: { source: cam }, controls: { grid: '5', points: bent3 } },
+    ],
+    // And at 2 × 2, from a saved 4 × 4 one.
+    [
+      {
+        inputs: { source: cam },
+        controls: { grid: '2', points: [0, 0, 0.3, 0.05, 0.7, 0, 1, 0.1, 0, 0.3, 0.35, 0.4, 0.6, 0.3, 1, 0.33, 0.05, 0.66, 0.3, 0.7, 0.66, 0.6, 0.9, 0.66, 0, 1, 0.33, 0.95, 0.66, 1, 1, 0.9] },
+        net: [{ texture: ['cam', 32, 32] }],
+      },
+    ],
+    // The context lost and back; a failed compile tried again each frame.
+    [
+      { inputs: { source: cam }, controls: {}, net: [{ texture: ['cam', 16, 16] }, { gfxCompileFail: 'ERROR: 0:1: boom' }] },
+      { inputs: { source: cam }, controls: { grid: '4' } },
+      { inputs: { source: cam }, controls: {}, net: [{ gfxLost: true }] },
+      { inputs: { source: cam }, controls: {}, net: [{ gfxLost: false }] },
+    ],
+  ],
+})

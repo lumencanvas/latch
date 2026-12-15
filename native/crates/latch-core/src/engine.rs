@@ -20,7 +20,7 @@ use crate::graph::{assemble_controls, coerce_to_port_type};
 use crate::net::{Net, NoNet};
 use crate::registry::Executors;
 use crate::shared::SharedState;
-use crate::{Clock, Ctx, Env, Node, Outputs, RandomSource, Rng, SystemClock};
+use crate::{Clock, Ctx, Env, Node, Outputs, OwnRequest, RandomSource, Rng, SystemClock};
 use latch_value::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -62,6 +62,8 @@ pub struct Engine {
     stale: HashMap<String, Outputs>,
     /// What this frame's special outputs write to node data, applied when the frame ends.
     pending_data: Vec<(usize, Map)>,
+    /// The frame's `commitControls` (a node's own overrides kept): applied with the data writes.
+    pending_commits: Vec<(usize, Vec<String>)>,
     /// Those writes, for the host to keep in its flow (see [`Engine::take_data_updates`]).
     data_updates: Vec<DataUpdate>,
 }
@@ -148,6 +150,7 @@ impl Engine {
             dormant: HashMap::new(),
             stale: HashMap::new(),
             pending_data: Vec::new(),
+            pending_commits: Vec::new(),
             data_updates: Vec::new(),
         };
         engine.report_loops();
@@ -356,6 +359,21 @@ impl Engine {
     /// before the next frame): a node of the flow takes its own; a node copied from a subflow
     /// writes that subflow, so every copy of it takes the write. Seen from each node's next run.
     fn apply_data_updates(&mut self) {
+        // `commit(nodeId, id)` (stores/bindings.ts): an override still held is dropped and
+        // written into the node's data; one already gone writes nothing.
+        for (i, keys) in std::mem::take(&mut self.pending_commits) {
+            let id = self.graph.slots[i].id.clone();
+            let mut data = Map::new();
+            for k in keys {
+                if let Some(v) = self.overrides.get(&id).and_then(|o| o.get(&k)).cloned() {
+                    self.clear_override(&id, Some(&k));
+                    data.insert(k, v);
+                }
+            }
+            if !data.is_empty() {
+                self.pending_data.push((i, data));
+            }
+        }
         for (i, data) in std::mem::take(&mut self.pending_data) {
             let (ty, origin) = (self.graph.slots[i].ty.clone(), self.graph.slots[i].origin.clone());
             let id = self.graph.slots[i].id.clone();
@@ -470,6 +488,7 @@ impl Engine {
         };
         let mut ctx = Ctx::running(id, &inputs, controls, overrides, edges, env);
         let result = node.as_mut().expect("checked above").run(&mut ctx);
+        let own = ctx.take_own_requests();
         let error = match result {
             Ok(out) => {
                 if let Some(data) = special_updates(&out) {
@@ -491,6 +510,17 @@ impl Engine {
         let event = event.map(str::to_owned);
         self.graph.slots[i].state.error = error;
         self.report_error(i, event.as_deref());
+        // The node's own overrides change as it returns; its commits wait for the frame's end.
+        if !own.is_empty() {
+            let id = self.graph.slots[i].id.clone();
+            for r in own {
+                match r {
+                    OwnRequest::Set(k, v) => self.set_override(&id, &k, v),
+                    OwnRequest::Clear(k) => self.clear_override(&id, Some(&k)),
+                    OwnRequest::Commit(keys) => self.pending_commits.push((i, keys)),
+                }
+            }
+        }
     }
 
     /// `setOverride`: held by id whether or not a node by that id runs now; it applies when one
@@ -856,6 +886,48 @@ mod tests {
         let keys: Vec<&str> = updates[0].data.keys().map(String::as_str).collect();
         assert_eq!(keys, ["code", "x", "label"]);
         assert!(e.take_data_updates().is_empty());
+    }
+
+    #[test]
+    fn a_node_sets_clears_and_commits_its_own_overrides() {
+        use serde_json::json;
+        /// Frame 1: overrides `x` and `y`. Frame 2: clears `y`, commits `x` and `z` (never set).
+        struct Own(u32);
+        impl Node for Own {
+            fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, crate::NodeError> {
+                self.0 += 1;
+                let mut out = Outputs::new();
+                for k in ["x", "y"] {
+                    out.insert(k.into(), ctx.controls.get(k).cloned().unwrap_or(Value::Undefined));
+                }
+                if self.0 == 1 {
+                    ctx.set_override("x", Value::Num(5.0));
+                    ctx.set_override("y", Value::Num(6.0));
+                    assert_eq!(ctx.controls.get("x"), Some(&Value::Num(1.0)), "not seen in the same run");
+                } else if self.0 == 2 {
+                    ctx.clear_override("y");
+                    ctx.commit_controls(&["x".to_owned(), "z".to_owned()]);
+                }
+                Ok(out)
+            }
+        }
+        let doc = json!({"format": "latch-flow", "formatVersion": 2, "flow": {"id": "main", "name": "m",
+            "nodes": [{"id": "a", "type": "own", "controls": {"x": 1, "y": 2}}], "edges": []}});
+        let (flow, subflows) = Flow::from_file(&doc).unwrap();
+        let make = |ty: &str| -> Option<Box<dyn Node>> { (ty == "own").then(|| Box::new(Own(0)) as Box<dyn Node>) };
+        let mut e = Engine::with_subflows(&flow, &subflows, make).unwrap();
+        e.frame(16.0);
+        assert_eq!((out(&e, "a", "x"), out(&e, "a", "y")), (Some(&Value::Num(1.0)), Some(&Value::Num(2.0))));
+        assert!(e.take_data_updates().is_empty(), "an override alone writes nothing");
+        e.frame(32.0);
+        assert_eq!((out(&e, "a", "x"), out(&e, "a", "y")), (Some(&Value::Num(5.0)), Some(&Value::Num(6.0))));
+        let updates = e.take_data_updates();
+        assert_eq!(updates.len(), 1);
+        let keys: Vec<&str> = updates[0].data.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["x"], "z held no override, so nothing of it is written");
+        assert!(e.overrides.is_empty(), "the commit dropped x; y was cleared");
+        e.frame(48.0);
+        assert_eq!((out(&e, "a", "x"), out(&e, "a", "y")), (Some(&Value::Num(5.0)), Some(&Value::Num(2.0))));
     }
 
     #[test]

@@ -13,10 +13,10 @@ use latch_value::number::{js_max, js_min};
 use std::sync::LazyLock;
 
 /// One pixel of the source, at (u_x, u_y) (`PICK`, its uniforms declared).
-static PICK: LazyLock<&'static Preset> = LazyLock::new(|| presets::probe("pixel-at").expect("pixel-at's shader"));
+static PICK: LazyLock<&'static Preset> = LazyLock::new(|| presets::node_shader("pixel-at").expect("pixel-at's shader"));
 /// The source shrunk to 64 × 64, each cell the average of 16 samples (`DOWNSAMPLE`).
 static DOWNSAMPLE: LazyLock<&'static Preset> =
-    LazyLock::new(|| presets::probe("analyze-image").expect("analyze-image's shader"));
+    LazyLock::new(|| presets::node_shader("analyze-image").expect("analyze-image's shader"));
 
 /// Analyze Image's read size (`SIZE`).
 const SIZE: u32 = 64;

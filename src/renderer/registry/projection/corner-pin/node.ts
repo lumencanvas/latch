@@ -17,7 +17,7 @@ import { compileFxMaterial, resolveEffectSource } from '../../visual/shared'
  * preview) moves that corner; the shared output pointer carries the drag. While dragging, the
  * corner is an override (E12); on release it is written to the node once, so it saves and undoes.
  */
-const UNIFORMS: UniformDefinition[] = [
+export const UNIFORMS: UniformDefinition[] = [
   { name: 'u_h0', type: 'vec3', label: '', default: [1, 0, 0] },
   { name: 'u_h1', type: 'vec3', label: '', default: [0, 1, 0] },
   { name: 'u_h2', type: 'vec3', label: '', default: [0, 0, 1] },
@@ -30,7 +30,7 @@ const UNIFORMS: UniformDefinition[] = [
 ]
 
 // u_h0..2 are the rows of the map from the output back onto the source's unit square.
-const FRAGMENT = `vec2 toSource(vec2 uv) {
+export const FRAGMENT = `vec2 toSource(vec2 uv) {
   vec3 p = vec3(uv, 1.0);
   vec3 q = vec3(dot(u_h0, p), dot(u_h1, p), dot(u_h2, p));
   return q.z > 0.0 ? q.xy / q.z : vec2(-1.0);

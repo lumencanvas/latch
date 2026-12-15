@@ -13,6 +13,8 @@ import { glslUniformDefs } from '@/services/visual/fxUniforms'
 import { ThreeShaderRenderer, hasOwnMain } from '@/services/visual/ThreeShaderRenderer'
 import { PICK, PICK_UNIFORMS } from '@/registry/visual/pixel-at/node'
 import { DOWNSAMPLE } from '@/registry/visual/analyze-image/node'
+import { FRAGMENT as CORNER_PIN_FRAGMENT, UNIFORMS as CORNER_PIN_UNIFORMS } from '@/registry/projection/corner-pin/node'
+import { FRAGMENT as MESH_WARP_FRAGMENT, UNIFORMS as MESH_WARP_UNIFORMS } from '@/registry/projection/mesh-warp/node'
 import {
   BLEND_FRAGMENT_THREE,
   BLUR_FRAGMENT_THREE,
@@ -123,12 +125,15 @@ describe('native node definitions (npm run docs:native)', () => {
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/presets.json'))
   })
 
-  // The shaders the pixel-reading nodes draw their source into before reading it back
-  // (`probeTexture`), as presets.json holds a preset: compiled through `compileFxMaterial`.
-  it('native/defs/probes.json', async () => {
+  // The shaders nodes compile for themselves through `compileFxMaterial`, as presets.json holds
+  // a preset: what the pixel-reading nodes draw their source into before reading it back
+  // (`probeTexture`), and the projection warps.
+  it('native/defs/node-shaders.json', async () => {
     const probes = [
       { id: 'pixel-at', code: PICK, uniforms: PICK_UNIFORMS },
       { id: 'analyze-image', code: DOWNSAMPLE, uniforms: [] },
+      { id: 'corner-pin', code: CORNER_PIN_FRAGMENT, uniforms: CORNER_PIN_UNIFORMS },
+      { id: 'mesh-warp', code: MESH_WARP_FRAGMENT, uniforms: MESH_WARP_UNIFORMS },
     ].map((p) => ({
       id: p.id,
       uniforms: p.uniforms.map((u) => tagged(u)),
@@ -136,7 +141,7 @@ describe('native node definitions (npm run docs:native)', () => {
       stages: [{ code: injectUniformDeclarations(p.code, p.uniforms), scale: 1 }],
     }))
     const text = `[\n${probes.map((p) => JSON.stringify(p)).join(',\n')}\n]\n`
-    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/probes.json'))
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/node-shaders.json'))
   })
 
   // Each `migrate` a native node runs, over saved data that takes every branch: each case's data
