@@ -146,6 +146,11 @@ lighting from a Pi is the installation case.
 **C. The window host.** `latch run --window`: winit and a wgpu surface show the Main Output
 fullscreen. key-input and pointer read the window (`iMouse` stops being 0); output-window is a
 second window. This is the kiosk deliverable, and it's what a Pi would run.
+**Done 2026-12-15** (ae389df9 through cd68833c; usage and details in HANDOFF): `--window
+[a,b]` and `--fullscreen`; key-input and pointer native (exact replays, 13 sabotages); `iMouse`
+from the output pointer; Corner Pin and Mesh Warp handles drag; Output Windows open as their
+own windows when named. Left: his hand checks (mouse, keys, closing one window, a second
+screen), and Keep Screen Awake natively.
 
 **D. The Pi.** Cross-build for aarch64 Linux and run N3's exit test (an IoT flow as one binary)
 and a visual flow on the Pi's GPU (Vulkan through Mesa's V3D). Needs his Pi; CI gets the cross-build.

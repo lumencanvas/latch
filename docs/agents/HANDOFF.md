@@ -6,6 +6,76 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-15 (night): The window host, pointer and keys (branch `rust-rework`)
+
+- **State:** 220 node types native (Mouse & Touch and Key Input new); still 21 of 107 shipped
+  flows (no gallery flow became fully native from these two; the 5 snippets using them need
+  other nodes). Commits: ae389df9 window, 28d4c4b8 premultiplied over black, 3f9aaaaf input
+  ports + handle drags, acecfca8 lints, 8b9bd45c window input, cd68833c Output Windows. Pushed
+  through 8b9bd45c; cd68833c waits for CI to be idle.
+- **Plan C done** (bar the hand checks below). Usage, with a `latch` built
+  `--features window`:
+  - `latch run flow.latch --window` shows the first Main Output; `--fullscreen` fills the screen.
+  - `--window sn-6,ow` (or the flag again) shows those outputs, each in its own window. Naming an
+    Output Window is clicking its Open button: it opens where its controls say, F or a
+    double-click toggles fullscreen, and the cursor hides after 2 s.
+  - Closing a Main Output's window, or the last window, ends the run. Closing an Output Window
+    closes only it, and its node's `open` goes false.
+  - `--frames N` still stops after N frames; with a window the default is 0, which runs until
+    closed.
+- **Window host:** winit 0.30 and a wgpu 31 surface per window. The renderer keeps its instance
+  and adapter so every window gets a surface. Each frame it presents letterboxed (`fit_rect` =
+  `fitRect`), premultiplied over black as the app's `blitToCanvas` and black page show it.
+  Checked by screenshots of single windows (`screencapture -l`, no prompt): Liquid Chrome
+  upright and letterboxed; two windows with their own outputs.
+- **Pointer and keys** live in `latch-core::input`:
+  - `Tracker`, `normalise`, `shadertoyMouse`, `beginPointerFrame` (as `PointerFrame`) are ported
+    from `services/input/pointer.ts`. `HostInput` holds one pointer view per window, and the
+    browser's semantics are there, tested without a window: a press over the picture captures
+    the mouse until the last button lets go; more buttons are chords (moves, not presses); wheels
+    don't capture; a finger is captured by where it starts.
+  - Main Output's window reports area `main-output`, an Output Window's `output-window`. The page
+    pointer and Key Input's keys belong to Main Output's window only; an Output Window's keys stay
+    its own, as the popup's do.
+  - Synthetic focus key events are skipped; focus loss is `blur`. Space is `" "`, ⌘/Super is
+    `Meta`, and the other names are winit's W3C ones.
+  - `Net::pointer`, `page_pointer`, `hold_page_pointer`, `key_events` and `output_window_open`
+    come from LiveNet's input. The renderer's `iMouse`/`u_mouse` read the output pointer, with the
+    click frame begun in `set_time` as `setTime` does (a GPU test checks the click frame).
+- **Node ports:**
+  - Mouse & Touch replays 90/90 frames exactly, Key Input 239/239, Corner Pin 507/507 and Mesh
+    Warp 206/206; Key Input's window listener
+    is shared state (`ctx.shared`).
+  - Corner Pin and Mesh Warp now drag handles: they pick with V8's `Math.hypot`, ported as
+    `latch_value::number::js_hypot`, bit-exact on 2,016 pairs. libm's rounds differently at the
+    pick radius: (0.0576, 0.0168) is 0.06 in libm and 0.060000000000000005 in V8, and a story
+    holds that case.
+  - Sabotage: 13/13 caught after two stories were added: a Deseret key for UTF-16 versus chars,
+    and the hypot press.
+- **Harness changes:**
+  - The fake renderer's `iMouse` and click frame read the story's pointer, and the replay
+    computes the same.
+  - `runNode` hands a node its overrides as the engine does (`getOverrides(nodeId)`).
+  - net/grid stories clear overrides and the handle claim per story, and the replay holds a
+    node's own overrides across a story's frames.
+  - Vector events: `pointer`, `pagePointer`, `keyDown`, `keyUp`, `windowBlur`; call
+    `['pagePointer', hold]`.
+- **Found on main, PR #37 (`fix-output-trails`, CI green):** the output windows and the
+  fullscreen view `drawImage` without clearing, so translucent outputs smear frame over frame.
+  The fix clears first, as the preview does. For him to merge.
+- **Needs his hands:**
+  - Move the mouse, click, drag a Corner Pin handle in edit mode, and type into Key Input in a
+    window.
+  - Close one Output Window while Main Output's stays open.
+  - With a second screen, check `display: other`.
+  - Scripting the mouse needs an accessibility permission, which I didn't ask for.
+- **Not native yet:** Keep Screen Awake (`Net::screen_awake` is a no-op; macOS needs an IOKit
+  power assertion). Output Windows don't reopen after closing (the app's button would).
+- **Next:** the B.2 decision is his. Otherwise D, the Pi cross-build (CI can build aarch64
+  without the Pi), or J's small remainder (the data parsers and store).
+
+---
+
 ## 2026-12-15 (late): Pixel reads, projection, Output Window (branch `rust-rework`)
 
 - **State:** 217 node types native; **21 of 107** shipped flows (neon-static, map-a-surface,
