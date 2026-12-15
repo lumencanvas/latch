@@ -24,6 +24,7 @@ pub mod messaging;
 pub mod string;
 pub mod subflows;
 pub mod timing;
+pub mod visual;
 
 pub use latch_core::registry::{BusEnd, Parity, Ported};
 
@@ -39,6 +40,7 @@ const CATEGORIES: &[&[&[Ported]]] = &[
     string::NODES,
     subflows::NODES,
     timing::NODES,
+    visual::NODES,
 ];
 
 /// Every ported node, category by category.
