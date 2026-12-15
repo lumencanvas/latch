@@ -1,7 +1,8 @@
 /**
  * This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts): Mesh Warp
- * on the scripted renderer (tests/helpers/fakeGfx.ts). No pointer reaches it here, so no point is
- * ever picked up (`u_active` -1); each render logs the grid packed five to a row.
+ * on the scripted renderer (tests/helpers/fakeGfx.ts), each render logging the grid packed five to
+ * a row. The last story drags a point with the scripted output pointer: the moved grid is the
+ * node's override, which it reads back on later frames.
  *
  * A saved grid of another size is resampled and kept as an override, then committed. The app
  * holds that override across later frames here and the native story runner doesn't (the engine
@@ -52,6 +53,26 @@ export default defineVectors({
         controls: { grid: '2', points: [0, 0, 0.3, 0.05, 0.7, 0, 1, 0.1, 0, 0.3, 0.35, 0.4, 0.6, 0.3, 1, 0.33, 0.05, 0.66, 0.3, 0.7, 0.66, 0.6, 0.9, 0.66, 0, 1, 0.33, 0.95, 0.66, 1, 1, 0.9] },
         net: [{ texture: ['cam', 32, 32] }],
       },
+    ],
+    // On a 3:2 source with Edit on: a press beside the middle point picks it up, keeping its
+    // offset; dragged, the grid holds the moved point from frame to frame; let go, released; then a
+    // corner picked and dragged past the edge (stopping at 0 and 1), released by Edit going off,
+    // and the moved grid shown at 2 × 2.
+    [
+      { inputs: { source: cam }, controls: { edit: true }, net: [{ texture: ['cam', 48, 32] }] },
+      {
+        inputs: { source: cam }, controls: { edit: true },
+        net: [{ pointer: { down: true, presses: 1, clickX: 0.52, clickY: 0.49, dragX: 0.52, dragY: 0.49 } }],
+      },
+      { inputs: { source: cam }, controls: { edit: true }, net: [{ pointer: { dragX: 0.7, dragY: 0.3 } }] },
+      { inputs: { source: cam }, controls: { edit: true }, net: [{ pointer: { down: false } }] },
+      { inputs: { source: cam }, controls: { edit: true } },
+      {
+        inputs: { source: cam }, controls: { edit: true },
+        net: [{ pointer: { down: true, presses: 2, clickX: 0.98, clickY: 0.97, dragX: 1.4, dragY: -2 } }],
+      },
+      { inputs: { source: cam }, controls: { edit: false } },
+      { inputs: { source: cam }, controls: { edit: false, grid: '2' } },
     ],
     // The context lost and back; a failed compile tried again each frame.
     [

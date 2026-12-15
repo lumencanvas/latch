@@ -14,6 +14,7 @@ pub mod flow;
 pub mod gfx;
 mod graph;
 pub mod inbox;
+pub mod input;
 pub mod net;
 pub mod random;
 pub mod registry;

@@ -10,6 +10,7 @@ use latch_core::net::{
     BleDevice, BleEvent, BleValue, BleWrite, Connection, DomError, Fetched, Gamepad, Http, Listener, Message,
     MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
 };
+use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_value::Value;
 use latch_value::object::get as prop;
 use latch_value::tagged::decode;
@@ -106,6 +107,45 @@ pub struct RecordedNet {
     effects: Effects,
     /// Pixel readers, numbered from 1 (`createAsyncReader`).
     readers: Vec<ReplayReader>,
+    /// The pointers as the story has them, and the key events not yet handed over.
+    pointer: PointerState,
+    page_pointer: PointerState,
+    keys: Vec<KeyEvent>,
+    /// `beginPointerFrame` as the fake renderer's `setTime` calls it, and what it said.
+    pointer_frame: PointerFrame,
+    clicked: bool,
+}
+
+/// A story's `pointer` event on `p`: the fields it names, as `{ ...state, ...e.pointer }`.
+fn merge_pointer(p: &mut PointerState, e: &J) {
+    let obj = e.as_object().unwrap_or_else(|| panic!("a pointer's fields, got {e}"));
+    for (k, v) in obj {
+        let num = || v.as_f64().unwrap_or_else(|| panic!("pointer {k}: a number, got {v}"));
+        let flag = || v.as_bool().unwrap_or_else(|| panic!("pointer {k}: a boolean, got {v}"));
+        match k.as_str() {
+            "x" => p.x = num(),
+            "y" => p.y = num(),
+            "dragX" => p.drag_x = num(),
+            "dragY" => p.drag_y = num(),
+            "clickX" => p.click_x = num(),
+            "clickY" => p.click_y = num(),
+            "down" => p.down = flag(),
+            "buttons" => p.buttons = num(),
+            "pressure" => p.pressure = num(),
+            "tiltX" => p.tilt_x = num(),
+            "tiltY" => p.tilt_y = num(),
+            "pointerType" => p.pointer_type = text(v),
+            "inside" => p.inside = flag(),
+            "area" => p.area = text(v),
+            "wheel" => p.wheel = num(),
+            "presses" => p.presses = num(),
+            "touches" => {
+                let list = v.as_array().unwrap_or_else(|| panic!("touches: a list, got {v}"));
+                p.touches = list.iter().map(|t| [t[0].as_f64().unwrap(), t[1].as_f64().unwrap()]).collect();
+            }
+            other => panic!("unknown pointer field {other}"),
+        }
+    }
 }
 
 /// A pixel reader as the fake keeps one: its size, how many reads it has started, and the one in
@@ -473,6 +513,16 @@ impl RecordedNet {
             } else if let Some(t) = e.get("texture") {
                 let size = |j: &J| j.as_f64().unwrap_or_else(|| panic!("a texture's size, got {j}"));
                 self.gfx.outside(&text(&t[0]), size(&t[1]), size(&t[2]));
+            } else if let Some(p) = e.get("pointer") {
+                merge_pointer(&mut self.pointer, p);
+            } else if let Some(p) = e.get("pagePointer") {
+                merge_pointer(&mut self.page_pointer, p);
+            } else if let Some(k) = e.get("keyDown") {
+                self.keys.push(KeyEvent::Down(text(k)));
+            } else if let Some(k) = e.get("keyUp") {
+                self.keys.push(KeyEvent::Up(text(k)));
+            } else if e.get("windowBlur").is_some() {
+                self.keys.push(KeyEvent::Blur);
             } else {
                 panic!("unknown net event {e}");
             }
@@ -829,6 +879,22 @@ impl Net for RecordedNet {
         self.call("screenAwake", [Value::Bool(hold)]);
     }
 
+    fn pointer(&mut self) -> PointerState {
+        self.pointer.clone()
+    }
+
+    fn page_pointer(&mut self) -> PointerState {
+        self.page_pointer.clone()
+    }
+
+    fn hold_page_pointer(&mut self, hold: bool) {
+        self.call("pagePointer", [Value::Bool(hold)]);
+    }
+
+    fn key_events(&mut self) -> Vec<KeyEvent> {
+        std::mem::take(&mut self.keys)
+    }
+
     fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {
         let port = self.serial_request()?;
         self.serial_open_port(port, baud)
@@ -974,6 +1040,7 @@ fn obj(pairs: Vec<(&str, Value)>) -> Value {
 impl Gfx for RecordedNet {
     fn set_time(&mut self, t: f64) {
         self.gfx.time = t;
+        self.clicked = self.pointer_frame.begin(self.pointer.presses, t);
     }
 
     fn compile_shader(
@@ -1045,7 +1112,8 @@ impl Gfx for RecordedNet {
                 return None;
             }
             let (texture, _) = self.gfx.target(id, w, h);
-            self.effects.set_builtins(shader, self.gfx.time, self.gfx.frame, w, h, [0.0; 4]);
+            let mouse = shadertoy_mouse(&self.pointer, self.clicked, w, h);
+            self.effects.set_builtins(shader, self.gfx.time, self.gfx.frame, w, h, mouse);
             let details = obj(vec![("w", Value::Num(w)), ("h", Value::Num(h)), ("material", material(&self.effects))]);
             self.calls.push(Value::array(vec!["gfxRender".into(), id.into(), details, texture.clone()]));
             self.gfx.frame += 1.0;
@@ -1059,7 +1127,7 @@ impl Gfx for RecordedNet {
             return None;
         }
         let (texture, _) = self.gfx.target(id, w, h);
-        let mouse = Value::array(vec![Value::Num(0.0); 4]);
+        let mouse = Value::array(shadertoy_mouse(&self.pointer, self.clicked, w, h).map(Value::Num).to_vec());
         let details = obj(vec![
             ("w", Value::Num(w)),
             ("h", Value::Num(h)),

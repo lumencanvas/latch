@@ -26,6 +26,8 @@ import { __setFlowsForTest } from '@/services/flowOfNode'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import type { Step } from '../../helpers/vectorScenarios'
 import { __setMidiAccessForTest } from '@/services/midi/midi'
+import { __resetHandleClaimForTest } from '@/services/output/handleDrag'
+import { clearAllOverrides } from '@/engine/overrides'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
 // Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
 import '@/engine/executors/clasp'
@@ -66,6 +68,14 @@ vi.mock('@/services/output/surface', async (importOriginal) => ({
 vi.mock('@/services/output/windows', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   isOutputWindowOpen: (id: string) => output.fake?.outputWindowOpen(id) ?? false,
+}))
+// The pointers: the story's, which the replay's host holds too.
+vi.mock('@/services/input/pointer', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getPointer: () => output.fake!.getPointer(),
+  getPagePointer: () => output.fake!.getPagePointer(),
+  acquirePagePointer: () => output.fake!.acquirePagePointer(),
+  beginPointerFrame: (frameKey: number) => output.fake!.beginPointerFrame(frameKey),
 }))
 vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -187,6 +197,10 @@ describe.skipIf(!recorder)('network stories', () => {
       // not in this story's first frame.
       await settle()
       fake.reset()
+      // The press a dragged handle claimed, and the overrides a node left: a module's, which a
+      // fresh engine's native side starts without.
+      __resetHandleClaimForTest()
+      clearAllOverrides()
       // Web MIDI is the fake's, a fresh page's access each story.
       __setMidiAccessForTest(() => fake.requestMidi() as never)
       fake.midiOn()

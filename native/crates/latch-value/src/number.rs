@@ -195,6 +195,39 @@ pub fn parse_float(s: &str) -> f64 {
     t[..sign_len + len].parse::<f64>().unwrap_or(f64::NAN)
 }
 
+/// `Math.hypot(...values)` as V8 computes it (builtins/math.tq): each over the largest, squared
+/// and summed with Kahan's compensation, the root times the largest. Not libm's `hypot`, which
+/// rounds differently in the last place.
+pub fn js_hypot(values: &[f64]) -> f64 {
+    let mut max = 0.0f64;
+    let mut nan = false;
+    for v in values {
+        if v.is_nan() {
+            nan = true;
+        } else if v.abs() > max {
+            max = v.abs();
+        }
+    }
+    if max == f64::INFINITY {
+        return f64::INFINITY;
+    }
+    if nan {
+        return f64::NAN;
+    }
+    if max == 0.0 {
+        return 0.0;
+    }
+    let (mut sum, mut compensation) = (0.0f64, 0.0f64);
+    for v in values {
+        let n = v.abs() / max;
+        let summand = n * n - compensation;
+        let preliminary = sum + summand;
+        compensation = (preliminary - sum) - summand;
+        sum = preliminary;
+    }
+    sum.sqrt() * max
+}
+
 /// `Math.max(a, b)`: NaN if either is NaN, and +0 beats -0. (`f64::max` ignores NaN.)
 pub fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {

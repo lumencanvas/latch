@@ -3,16 +3,17 @@
 //! grid of points; `services/output/warp.ts` has the maths.
 //!
 //! Both are edited by dragging handles on the output (`services/output/handleDrag.ts`), through
-//! the shared output pointer. A native host has no pointer yet (the window host brings one), so a
-//! drag never starts: each frame is the app's with the pointer never pressed, `u_active` -1.
+//! the shared output pointer ([`Net::pointer`]): a window host's, or none (never pressed).
 
 use crate::fx::{UNSUPPORTED, VisualGc, or_512};
 use crate::presets::{self, Preset};
 use latch_core::gfx::{Shader, Uniform, UniformValue};
+use latch_core::input::PointerState;
 use latch_core::net::Net;
+use latch_core::shared::Shared;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
-use latch_value::number::{js_max, js_min, js_round, to_number};
+use latch_value::number::{js_hypot, js_max, js_min, js_round, to_number};
 use latch_value::{Map, Value};
 use std::sync::LazyLock;
 
@@ -65,6 +66,111 @@ pub fn invert3(m: &[f64; 9]) -> Option<[f64; 9]> {
     ])
 }
 
+/// A handle's pick radius, as a share of the output's height (`GRAB`).
+pub const GRAB: f64 = 0.06;
+
+/// `nearestHandle(points, p, radius, aspect)`: the index of the handle nearest `p` within
+/// `radius` (the last of equals), or -1. Distances are in an output `aspect` wide by 1 high.
+pub fn nearest_handle(points: &[Pt], p: Pt, radius: f64, aspect: f64) -> i64 {
+    let (mut best, mut best_d) = (-1, radius);
+    for (i, [x, y]) in points.iter().enumerate() {
+        let d = js_hypot(&[(x - p[0]) * aspect, y - p[1]]);
+        if d <= best_d {
+            (best, best_d) = (i as i64, d);
+        }
+    }
+    best
+}
+
+/// `gridPoints(g)`: a grid's points.
+pub fn grid_points(g: &[f64]) -> Vec<Pt> {
+    g.chunks_exact(2).map(|c| [c[0], c[1]]).collect()
+}
+
+/// `HandleDrag`: a node's drag, made on its first frame with a source.
+#[derive(Debug, Clone)]
+pub struct HandleDrag {
+    /// The pointer's press count when last seen: a change is a new press.
+    presses: f64,
+    /// The handle being dragged, or -1.
+    index: i64,
+    /// Handle minus pointer at the grab.
+    offset: Pt,
+    /// Where the handle was last moved to.
+    last: Pt,
+}
+
+/// `let claimed = -1` (handleDrag.ts): the press a node has already taken, so two nodes in Edit
+/// never pick up handles on the same press. Never reset while the module lives.
+struct Claimed(f64);
+
+impl Default for Claimed {
+    fn default() -> Self {
+        Claimed(-1.0)
+    }
+}
+
+impl Shared for Claimed {}
+
+/// `DragStep`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DragStep {
+    Idle,
+    Move(usize, Pt),
+    Release(usize, Pt),
+}
+
+fn pointer(ctx: &mut Ctx<'_>) -> PointerState {
+    ctx.net().map(|n| n.pointer()).unwrap_or_default()
+}
+
+/// `newHandleDrag()`.
+fn new_drag(ctx: &mut Ctx<'_>) -> HandleDrag {
+    HandleDrag { presses: pointer(ctx).presses, index: -1, offset: [0.0, 0.0], last: [0.0, 0.0] }
+}
+
+/// `stepHandleDrag(drag, handles, edit, aspect)`: a new press near a handle (with Edit on) picks
+/// it up; while the pointer is down it moves, clamped to the output; letting go, or Edit going
+/// off, releases it.
+fn step_drag(ctx: &mut Ctx<'_>, drag: &mut HandleDrag, handles: &[Pt], edit: bool, aspect: f64) -> DragStep {
+    let p = pointer(ctx);
+    if p.presses != drag.presses {
+        drag.presses = p.presses;
+        let claimed = ctx.shared::<Claimed>();
+        if edit && p.down && claimed.0 != p.presses {
+            drag.index = nearest_handle(handles, [p.click_x, p.click_y], GRAB, aspect);
+            if drag.index >= 0 {
+                claimed.0 = p.presses;
+                let h = handles[drag.index as usize];
+                drag.offset = [h[0] - p.click_x, h[1] - p.click_y];
+                drag.last = h;
+            }
+        }
+    }
+    if drag.index < 0 {
+        return DragStep::Idle;
+    }
+    let index = drag.index as usize;
+    if edit && p.down {
+        let x = p.drag_x + drag.offset[0];
+        let y = p.drag_y + drag.offset[1];
+        drag.last = [js_min(1.0, js_max(0.0, x)), js_min(1.0, js_max(0.0, y))];
+        return DragStep::Move(index, drag.last);
+    }
+    drag.index = -1;
+    DragStep::Release(index, drag.last)
+}
+
+/// The node's drag (made now if it has none) stepped once, and the handle it holds after.
+fn drag_step(slot: &mut Option<HandleDrag>, ctx: &mut Ctx<'_>, handles: &[Pt], edit: bool, aspect: f64) -> (DragStep, f64) {
+    if slot.is_none() {
+        *slot = Some(new_drag(ctx));
+    }
+    let drag = slot.as_mut().expect("made above");
+    let step = step_drag(ctx, drag, handles, edit, aspect);
+    (step, drag.index as f64)
+}
+
 fn uniform(name: &str, ty: &'static str, value: UniformValue) -> Uniform {
     Uniform { name: name.to_owned(), ty, value }
 }
@@ -112,6 +218,7 @@ fn free(shader: &mut Option<Shader>, net: &mut dyn Net) {
 #[derive(Default)]
 pub struct CornerPin {
     shader: Option<Shader>,
+    drag: Option<HandleDrag>,
 }
 
 impl Node for CornerPin {
@@ -120,13 +227,27 @@ impl Node for CornerPin {
         let input = ctx.inputs.get("source").cloned().unwrap_or(Value::Undefined);
         let Some((w, h)) = source(ctx, &input) else { return Ok(no_source(&input)) };
 
-        let pts: [Pt; 4] =
+        let mut pts: [Pt; 4] =
             CORNERS.map(|(c, home)| [ctx.num(&format!("{c}X"), home[0]), ctx.num(&format!("{c}Y"), home[1])]);
         let edit = ctx.bool("edit", false);
-        // `stepHandleDrag`: with no pointer, never a press, so no handle is picked up.
-        let active = -1.0;
-
         let mut out = Outputs::new();
+        let (step, active) = drag_step(&mut self.drag, ctx, &pts, edit, w / h);
+        match step {
+            DragStep::Idle => {}
+            DragStep::Move(i, to) => {
+                pts[i] = to;
+                let c = CORNERS[i].0;
+                ctx.set_override(&format!("{c}X"), Value::Num(to[0]));
+                ctx.set_override(&format!("{c}Y"), Value::Num(to[1]));
+            }
+            DragStep::Release(i, to) => {
+                pts[i] = to;
+                let c = CORNERS[i].0;
+                let values = Map::from_iter([(format!("{c}X"), Value::Num(to[0])), (format!("{c}Y"), Value::Num(to[1]))]);
+                finish_drag(ctx, values, &mut out);
+            }
+        }
+
         let inv = invert3(&square_to_quad(&pts));
         out.insert(
             "_error".into(),
@@ -159,6 +280,7 @@ impl Node for CornerPin {
 
     fn dispose(&mut self, net: &mut dyn Net) {
         free(&mut self.shader, net);
+        self.drag = None;
     }
 }
 
@@ -250,6 +372,7 @@ fn finish_drag(ctx: &mut Ctx<'_>, values: Map, out: &mut Outputs) {
 #[derive(Default)]
 pub struct MeshWarp {
     shader: Option<Shader>,
+    drag: Option<HandleDrag>,
 }
 
 impl Node for MeshWarp {
@@ -266,7 +389,7 @@ impl Node for MeshWarp {
             _ => ctx.control("points").clone(),
         };
         let saved_n = grid_size_of(&saved);
-        let g: Grid = if saved_n == 0 {
+        let mut g: Grid = if saved_n == 0 {
             home_grid(n, n)
         } else {
             let Value::Array(items) = &saved else { unreachable!("a grid is a list") };
@@ -283,8 +406,17 @@ impl Node for MeshWarp {
         };
 
         let edit = ctx.bool("edit", false);
-        // `stepHandleDrag`: with no pointer, never a press, so no point is picked up.
-        let active = -1.0;
+        let (step, active) = drag_step(&mut self.drag, ctx, &grid_points(&g), edit, w / h);
+        match step {
+            DragStep::Idle => {}
+            DragStep::Move(i, to) => {
+                (g[i * 2], g[i * 2 + 1]) = (to[0], to[1]);
+                ctx.set_override("points", numbers(&g));
+            }
+            DragStep::Release(..) => {
+                finish_drag(ctx, Map::from_iter([("points".to_owned(), numbers(&g))]), &mut out);
+            }
+        }
 
         let mut packed = vec![0.0; MAX * MAX * 3];
         for j in 0..n {
@@ -317,6 +449,7 @@ impl Node for MeshWarp {
 
     fn dispose(&mut self, net: &mut dyn Net) {
         free(&mut self.shader, net);
+        self.drag = None;
     }
 }
 

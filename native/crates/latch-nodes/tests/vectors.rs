@@ -153,6 +153,12 @@ fn replay() {
                 let mut net = RecordedNet::default();
                 // A node that runs first in each frame, feeding this one (a CONDUYT Board).
                 let mut companion: Option<(Box<dyn latch_core::Node>, EdgeState)> = None;
+                // The node's overrides (`setOverride`), as net.test.ts leaves them: held across
+                // the case's frames, read only by a node asking for them (`getOverrides`; the
+                // runner doesn't lay them on the controls), and never committed (with no flow
+                // store, `commitControls` fails quietly there). The engine's own commit is
+                // latch-core's `a_node_sets_clears_and_commits_its_own_overrides`.
+                let mut held = latch_value::Map::new();
                 for (fi, frame) in case["frames"].as_array().unwrap().iter().enumerate() {
                     st.frames += 1;
                     let mut inputs = decode_map(&frame["inputs"]).unwrap();
@@ -202,8 +208,21 @@ fn replay() {
                         shared: &mut shared,
                         net: &mut net,
                     };
-                    let mut ctx = Ctx::running(node_id, &inputs, &controls, None, &mut edges, env);
+                    let overrides = (!held.is_empty()).then_some(&held);
+                    let mut ctx = Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env);
                     let got = node.run(&mut ctx);
+                    let own = ctx.take_own_requests();
+                    for r in own {
+                        match r {
+                            latch_core::OwnRequest::Set(k, v) => {
+                                held.insert(k, v);
+                            }
+                            latch_core::OwnRequest::Clear(k) => {
+                                held.shift_remove(&k);
+                            }
+                            latch_core::OwnRequest::Commit(_) => {}
+                        }
+                    }
                     let place = || {
                         format!(
                             "{id} | {source} | {} | {} frame {fi}",

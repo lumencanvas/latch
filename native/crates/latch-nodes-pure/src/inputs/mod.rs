@@ -1,12 +1,14 @@
 //! Inputs whose executors only read their own controls (the UI writes them):
-//! src/renderer/engine/executors/input.ts. The browser-backed ones (key input, pointer, gamepad,
-//! location) wait for their services.
+//! src/renderer/engine/executors/input.ts; and Key Input and Mouse & Touch, which read the host's
+//! window. Location waits for its service.
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::to_number;
 use latch_value::{Value, js_add};
 
+pub mod key_input;
+pub mod pointer;
 pub mod trigger;
 
 /// A control as it is, or `fallback` when unset.
@@ -95,7 +97,7 @@ impl Node for Keyboard {
     }
 }
 
-/// This category's nodes: those of input.ts, here, and Trigger, which has its own file.
+/// This category's nodes: those of input.ts, here, and those with their own files.
 pub const NODES: &[&[Ported]] = &[
     &[
         Ported::new::<Constant>("constant"),
@@ -106,4 +108,6 @@ pub const NODES: &[&[Ported]] = &[
         Ported::new::<XyPad>("xy-pad"),
     ],
     trigger::NODES,
+    key_input::NODES,
+    pointer::NODES,
 ];

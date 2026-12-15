@@ -19,6 +19,7 @@ import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
 import { installFakeNet } from '../../helpers/fakeNet'
+import { clearAllOverrides } from '@/engine/overrides'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
 import { parseUniformsFromCode, SHADER_PRESETS } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
@@ -56,6 +57,14 @@ vi.mock('@/services/output/surface', async (importOriginal) => ({
 vi.mock('@/services/output/windows', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   isOutputWindowOpen: (id: string) => output.fake?.outputWindowOpen(id) ?? false,
+}))
+// The pointers: the story's, which the replay's host holds too.
+vi.mock('@/services/input/pointer', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getPointer: () => output.fake!.getPointer(),
+  getPagePointer: () => output.fake!.getPagePointer(),
+  acquirePagePointer: () => output.fake!.acquirePagePointer(),
+  beginPointerFrame: (frameKey: number) => output.fake!.beginPointerFrame(frameKey),
 }))
 vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -309,6 +318,7 @@ describe.skipIf(!recorder)('vector grid', () => {
     for (let i = 0; i < cases.length; i++) {
       resetNodeState()
       fake.reset()
+      clearAllOverrides()
       // The grid texture's size, which the replay learns from the case's first frame.
       if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])
       try {

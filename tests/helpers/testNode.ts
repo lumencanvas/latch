@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
+import { getOverrides } from '@/engine/overrides'
 import { collectedLifecycles } from '@/engine/nodeState'
 import type { NodeSpec } from '@/engine/defineNode'
 
@@ -83,6 +84,9 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
     nodeId,
     inputs: new Map(Object.entries(opts.inputs ?? {})),
     controls: new Map(Object.entries(opts.controls ?? {})),
+    // The node's runtime overrides (a handle it's dragging), read before its controls as the
+    // engine hands them over.
+    overrides: getOverrides(nodeId),
     definition: spec.definition,
     deltaTime,
     totalTime,

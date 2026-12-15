@@ -17,6 +17,14 @@ import { FakeSerialPort } from './fakeSerial'
 import { FakeConduytBoard } from './fakeConduyt'
 import { FakeBluetooth } from './fakeBluetooth'
 import { FakeGfx } from './fakeGfx'
+import type { PointerState } from '@/services/input/pointer'
+
+/** `initialState()` of services/input/pointer.ts: a pointer never moved. */
+const blankPointer = (): PointerState => ({
+  x: 0, y: 0, dragX: 0, dragY: 0, clickX: 0, clickY: 0,
+  down: false, buttons: 0, pressure: 0, tiltX: 0, tiltY: 0, pointerType: 'mouse', inside: false, area: '',
+  wheel: 0, presses: 0, touches: [],
+})
 
 type Status = NonNullable<Extract<NetEvent, { conn: string }>['status']>
 type Listener = (message: { topic?: string; data: unknown }) => void
@@ -210,6 +218,36 @@ export class FakeNet {
     return true
   }
 
+  /** The pointers as the story has them (`getPointer()`, `getPagePointer()`). */
+  private pointerState = blankPointer()
+  private pageState = blankPointer()
+  readonly getPointer = (): PointerState => this.pointerState
+  readonly getPagePointer = (): PointerState => this.pageState
+
+  /** `beginPointerFrame(frameKey)` over the story's output pointer: a press since the last frame is clicked for this one. */
+  private lastPresses = 0
+  private clickedThisFrame = false
+  private lastFrameKey: number | undefined
+  readonly beginPointerFrame = (frameKey: number): boolean => {
+    if (frameKey !== this.lastFrameKey) {
+      this.lastFrameKey = frameKey
+      this.clickedThisFrame = this.pointerState.presses !== this.lastPresses
+      this.lastPresses = this.pointerState.presses
+    }
+    return this.clickedThisFrame
+  }
+
+  /** `acquirePagePointer()`: a hold, and the release it hands back (which acts once). */
+  acquirePagePointer(): () => void {
+    this.calls.push(['pagePointer', true])
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this.calls.push(['pagePointer', false])
+    }
+  }
+
   /** `updateOutputSurface(id, texture)`: what an output shows this frame. */
   outputSurface(id: string, texture: unknown): void {
     this.calls.push(['outputSurface', id, texture ?? null])
@@ -309,7 +347,13 @@ export class FakeNet {
     if ('when' in e) {
       if (e.when < this.sockets.length) throw new Error(`story: socket ${e.when} is already made`)
       this.plans.set(e.when, e.then)
-    } else if ('conn' in e) this.upsert(e)
+    } else if ('pointer' in e) this.pointerState = { ...this.pointerState, ...e.pointer }
+    else if ('pagePointer' in e) this.pageState = { ...this.pageState, ...e.pagePointer }
+    // On the window, where Key Input listens (its target the window: not typed into a field).
+    else if ('keyDown' in e) window.dispatchEvent(new KeyboardEvent('keydown', { key: e.keyDown }))
+    else if ('keyUp' in e) window.dispatchEvent(new KeyboardEvent('keyup', { key: e.keyUp }))
+    else if ('windowBlur' in e) window.dispatchEvent(new Event('blur'))
+    else if ('conn' in e) this.upsert(e)
     else if ('drop' in e) this.conns.delete(e.drop)
     else if ('arrive' in e) {
       const c = this.conns.get(e.arrive)
@@ -544,6 +588,11 @@ export class FakeNet {
 
   /** A fresh network for the next case: no connections, numbering from 0, empty logs. */
   reset(): void {
+    this.pointerState = blankPointer()
+    this.pageState = blankPointer()
+    this.lastPresses = 0
+    this.clickedThisFrame = false
+    this.lastFrameKey = undefined
     this.pads = []
     this.padsFail = null
     this.windowOpen = false

@@ -273,6 +273,23 @@ pub trait Net: Send {
         None
     }
 
+    /// `getPointer()` (services/input/pointer.ts): the output pointer. Never pressed without a
+    /// window.
+    fn pointer(&mut self) -> crate::input::PointerState {
+        crate::input::PointerState::default()
+    }
+    /// `getPagePointer()`: the whole-window pointer (zeros until held).
+    fn page_pointer(&mut self) -> crate::input::PointerState {
+        crate::input::PointerState::default()
+    }
+    /// `acquirePagePointer()` (`hold`), or the release it hands back.
+    fn hold_page_pointer(&mut self, _hold: bool) {}
+    /// The window's key events since the last call, in order (none without a window): what Key
+    /// Input's window listener would have heard.
+    fn key_events(&mut self) -> Vec<crate::input::KeyEvent> {
+        Vec::new()
+    }
+
     /// `navigator.getGamepads()`: a slot per entry, a controller or empty. Empty when the page
     /// has no Gamepad API or the call throws (the node reads both as no controllers).
     fn gamepads(&mut self) -> Vec<Option<Gamepad>> {

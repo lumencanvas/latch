@@ -6,6 +6,7 @@
  */
 import type { ConduytConfig, ConduytRule } from './fakeConduyt'
 import type { BleDeviceScript, BleOp } from './fakeBluetooth'
+import type { PointerState } from '@/services/input/pointer'
 
 /** `<LATCH_VECTORS>/<node type>/<test file>.json`: every case one test file ran on one type. */
 export interface NodeVectorFile {
@@ -150,6 +151,17 @@ export type NetEvent =
   | { gamepadsFail: [string, string] | null }
   /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
   | { outputWindowOpen: boolean }
+  /**
+   * The output pointer (`getPointer()`: over Main Output and output windows) from here: these
+   * fields changed, the others as they were. Logged, so the replay's host holds the same.
+   */
+  | { pointer: Partial<PointerState> }
+  /** The whole-window pointer (`getPagePointer()`), the same way. */
+  | { pagePointer: Partial<PointerState> }
+  /** A `keydown` (repeats too) or `keyup` on the window with this `key`, or the window losing focus. Logged. */
+  | { keyDown: string }
+  | { keyUp: string }
+  | { windowBlur: true }
   /** A texture from upstream (a Webcam's output, say), `[name, width, height]`: `{ $texture: name }` in inputs. */
   | { texture: [string, number, number] }
   /** The renderer's next shader compile fails with this message (or doesn't, `null`). */
@@ -275,6 +287,8 @@ export type NetCall =
   | ['outputWindowOpen', string, boolean]
   /** `holdScreenAwake()` (`true`) and its release (`false`). */
   | ['screenAwake', boolean]
+  /** `acquirePagePointer()` (`true`) and its release (`false`). */
+  | ['pagePointer', boolean]
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */
 export interface NetRecord {
