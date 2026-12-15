@@ -1,6 +1,7 @@
-//! The nodes that keep frames across frames: Feedback (the last frame, fed back under the source)
-//! and Frame Delay (a ring of past frames). `registry/visual/feedback/node.ts` and
-//! `registry/visual/frame-delay/node.ts`.
+//! The nodes that keep frames across frames: Feedback (the last frame, fed back under the source),
+//! Frame Delay (a ring of past frames) and Pixel Sort (its last result, sorted further in
+//! Accumulate mode). `registry/visual/feedback/node.ts`, `registry/visual/frame-delay/node.ts` and
+//! `registry/visual/image-fx-pixel-sort/node.ts`.
 
 use crate::fx::{UNSUPPORTED, VisualGc, fx_uniform_values, or_512};
 use crate::presets::{self, Preset};
@@ -15,6 +16,7 @@ use std::sync::LazyLock;
 
 static FEEDBACK: LazyLock<&'static Preset> = LazyLock::new(|| presets::get("feedback").expect("the feedback preset"));
 static COPY: LazyLock<&'static Preset> = LazyLock::new(|| presets::get("passthrough").expect("the passthrough preset"));
+static SORT: LazyLock<&'static Preset> = LazyLock::new(|| presets::get("pixel-sort").expect("the pixel-sort preset"));
 
 /// GPU memory the delay ring may use (`DELAY_MEMORY_BUDGET`).
 const DELAY_MEMORY_BUDGET: f64 = 256.0 * 1024.0 * 1024.0;
@@ -53,6 +55,25 @@ fn compiled(slot: &mut Option<Shader>, gfx: Option<&mut dyn Gfx>, preset: &Prese
     };
     *slot = Some(s);
     Ok(s)
+}
+
+/// `scaledSize(w, h, resolution)`, the Resolution control read as text: full, quarter, else half.
+fn scaled_size(ctx: &Ctx<'_>, w: f64, h: f64) -> (f64, f64) {
+    let f = match ctx.str("resolution", "half").as_str() {
+        "full" => 1.0,
+        "quarter" => 0.25,
+        _ => 0.5,
+    };
+    (js_max(1.0, js_round(w * f)), js_max(1.0, js_round(h * f)))
+}
+
+/// `inputs.get(name) ?? controls.get(name)`, what an fx node's uniforms read.
+fn wired_or_control(ctx: &Ctx<'_>) -> impl Fn(&str) -> Value {
+    let (inputs, controls) = (ctx.inputs, ctx.controls);
+    move |name| match inputs.get(name) {
+        Some(v) if !v.is_nullish() => v.clone(),
+        _ => controls.get(name).cloned().unwrap_or(Value::Undefined),
+    }
 }
 
 fn failed(error: String) -> Outputs {
@@ -98,11 +119,8 @@ impl Node for Feedback {
         trail.w = w;
         trail.h = h;
 
-        let (inputs, controls, total_time, node_id) = (ctx.inputs, ctx.controls, ctx.total_time, ctx.node_id);
-        let mut uniforms = fx_uniform_values(&FEEDBACK.uniforms, |name| match inputs.get(name) {
-            Some(v) if !v.is_nullish() => v.clone(),
-            _ => controls.get(name).cloned().unwrap_or(Value::Undefined),
-        });
+        let (total_time, node_id) = (ctx.total_time, ctx.node_id);
+        let mut uniforms = fx_uniform_values(&FEEDBACK.uniforms, wired_or_control(ctx));
         uniforms.push(sampler("iChannel0", Some(input)));
         uniforms.push(sampler("iChannel1", trail.prev.clone()));
         let id = format!("{node_id}_{}", if trail.flip { "b" } else { "a" });
@@ -160,13 +178,7 @@ impl Node for FrameDelay {
         let shader = self.shader.expect("compiled above");
 
         // `scaledSize`, `maxDelayFrames`, then the delay clamped to what fits.
-        let f = match ctx.str("resolution", "half").as_str() {
-            "full" => 1.0,
-            "quarter" => 0.25,
-            _ => 0.5,
-        };
-        let w = js_max(1.0, js_round(sw * f));
-        let h = js_max(1.0, js_round(sh * f));
+        let (w, h) = scaled_size(ctx, sw, sh);
         let max_frames = js_max(1.0, (DELAY_MEMORY_BUDGET / js_max(1.0, w * h * 4.0)).floor() - 1.0);
         // `num` is finite, so this is a whole number from 1 to 2^26 - 1.
         let frames = js_max(1.0, js_min(js_round(ctx.num("frames", 30.0)), max_frames)) as u64;
@@ -215,7 +227,83 @@ impl Node for FrameDelay {
     }
 }
 
-pub const NODES: &[Ported] = &[Ported::new::<Feedback>("feedback"), Ported::new::<FrameDelay>("frame-delay")];
+/// Pixel Sort's last result (`pixelSortState`), the size it was sorted at, and which of its two
+/// targets is next. Stop drops it.
+struct Sorted {
+    prev: Option<Value>,
+    w: f64,
+    h: f64,
+    flip: bool,
+}
+
+#[derive(Default)]
+pub struct PixelSort {
+    shader: Option<Shader>,
+    state: Option<Sorted>,
+}
+
+impl Node for PixelSort {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        ctx.shared::<VisualGc>();
+        let input = ctx.inputs.get("source").cloned().unwrap_or(Value::Undefined);
+        let (sw, sh) = {
+            let gfx = ctx.net().and_then(|n| n.gfx());
+            let Some(size) = source(gfx.as_deref(), &input) else { return Ok(no_source(&input, &[])) };
+            if let Err(e) = compiled(&mut self.shader, gfx, &SORT) {
+                return Ok(failed(e));
+            }
+            size
+        };
+        let shader = self.shader.expect("compiled above");
+
+        let (w, h) = scaled_size(ctx, sw, sh);
+        let steps = js_max(1.0, js_min(96.0, js_round(ctx.num("steps", 24.0)))) as u32;
+        let state = self.state.get_or_insert(Sorted { prev: None, w: 0.0, h: 0.0, flip: false });
+        if ctx.trig("reset") || state.w != w || state.h != h {
+            state.prev = None;
+        }
+        state.w = w;
+        state.h = h;
+
+        let (total_time, node_id) = (ctx.total_time, ctx.node_id);
+        let values = fx_uniform_values(&SORT.uniforms, wired_or_control(ctx));
+        let accumulate = ctx.str("mode", "live") == "accumulate";
+        let mut current = match &state.prev {
+            Some(prev) if accumulate => Some(prev.clone()),
+            _ => Some(input),
+        };
+        let mut gfx = ctx.net().and_then(|n| n.gfx());
+        if let Some(g) = gfx.as_deref_mut() {
+            g.set_time(total_time);
+        }
+        for i in 0..steps {
+            let mut uniforms = values.clone();
+            uniforms.push(Uniform { name: "u_parity".into(), ty: "float", value: UniformValue::Num(f64::from(i % 2)) });
+            uniforms.push(sampler("iChannel0", current.take()));
+            let id = format!("{node_id}_{}", if state.flip { "b" } else { "a" });
+            current = gfx.as_deref_mut().and_then(|g| g.render(shader, &uniforms, &id, Some(w), Some(h)));
+            state.flip = !state.flip;
+        }
+        state.prev = current.clone();
+        let mut out = Outputs::new();
+        out.insert("texture".into(), current.unwrap_or(Value::Null));
+        out.insert("_error".into(), Value::Null);
+        Ok(out)
+    }
+
+    fn dispose(&mut self, net: &mut dyn Net) {
+        self.state = None;
+        if let (Some(s), Some(g)) = (self.shader.take(), net.gfx()) {
+            g.free(s);
+        }
+    }
+}
+
+pub const NODES: &[Ported] = &[
+    Ported::new::<Feedback>("feedback"),
+    Ported::new::<FrameDelay>("frame-delay"),
+    Ported::new::<PixelSort>("image-fx-pixel-sort"),
+];
 
 #[cfg(test)]
 mod tests {

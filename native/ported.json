@@ -93,6 +93,7 @@
   "image-fx-mirror",
   "image-fx-normal-map",
   "image-fx-painterly",
+  "image-fx-pixel-sort",
   "image-fx-pixelate",
   "image-fx-posterize",
   "image-fx-rgb-shift",
