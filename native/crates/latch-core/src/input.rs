@@ -239,7 +239,31 @@ pub struct HostInput {
     pub surface: Option<[f64; 4]>,
     pub window: [f64; 2],
     frame: PointerFrame,
+    /// The mouse in the window, in pixels, and its buttons (`PointerEvent.buttons`).
+    cursor: Option<[f64; 2]>,
+    buttons: u32,
+    /// The mouse is over the output (`pointerenter` came, `pointerleave` not yet), and its press
+    /// captured it (`setPointerCapture`).
+    over: bool,
+    captured: bool,
+    /// Fingers that went down on the output: a touch is captured by where it starts.
+    fingers: Vec<u64>,
 }
+
+/// The area the window's output pointer reports: Main Output's, as its fullscreen view does.
+pub const OUTPUT_AREA: &str = "main-output";
+
+/// A finger's stage, as a window has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TouchPhase {
+    Started,
+    Moved,
+    Ended,
+    Cancelled,
+}
+
+/// The mouse's pointer id (Chrome's); fingers count from 2.
+const MOUSE: u64 = 1;
 
 /// A window host's input, shared by its window, its host and its renderer.
 pub type SharedInput = Arc<Mutex<HostInput>>;
@@ -264,6 +288,150 @@ impl HostInput {
             self.page_holders -= 1;
             if self.page_holders == 0 {
                 self.page.release_all(None);
+            }
+        }
+    }
+
+    /// Where a window position lands on the output (`normalise(el.getBoundingClientRect(), e)`),
+    /// if it's drawn yet.
+    fn on_output(&self, x: f64, y: f64) -> Option<(f64, f64, bool)> {
+        self.surface.map(|r| normalise(r, x, y))
+    }
+
+    fn on_page(&self, x: f64, y: f64) -> (f64, f64, bool) {
+        normalise([0.0, 0.0, self.window[0], self.window[1]], x, y)
+    }
+
+    fn mouse(&self) -> PointerEvent {
+        let buttons = f64::from(self.buttons);
+        // A mouse's pressure: 0.5 with a button held, else 0 (as browsers report it).
+        let pressure = if self.buttons == 0 { 0.0 } else { 0.5 };
+        PointerEvent { id: MOUSE, buttons, pressure, pointer_type: "mouse".into(), tilt_x: 0.0, tilt_y: 0.0 }
+    }
+
+    /// The mouse moved to `x`, `y` in the window (pixels, y down): `pointermove` (`pointerenter`
+    /// onto the output, `pointerleave` off it unless captured).
+    pub fn cursor_moved(&mut self, x: f64, y: f64) {
+        self.cursor = Some([x, y]);
+        let e = self.mouse();
+        if let Some((ox, oy, inside)) = self.on_output(x, y) {
+            if inside || self.captured {
+                self.output.move_to(&e, ox, oy, inside, OUTPUT_AREA);
+            } else if self.over {
+                self.output.leave();
+            }
+            self.over = inside;
+        }
+        if self.page_holders > 0 {
+            let (px, py, inside) = self.on_page(x, y);
+            self.page.move_to(&e, px, py, inside, "page");
+        }
+    }
+
+    /// The mouse left the window (`pointerleave` on the page; on the output unless captured).
+    pub fn cursor_left(&mut self) {
+        if self.over && !self.captured {
+            self.output.leave();
+            self.over = false;
+        }
+        if self.page_holders > 0 {
+            self.page.leave();
+        }
+    }
+
+    /// A mouse button (`bit` of `PointerEvent.buttons`: 1 left, 2 right, 4 middle, 8 back, 16
+    /// forward) went down or up. The first down is `pointerdown`, the last up `pointerup`;
+    /// any other change is a `pointermove` with the new buttons, as browsers send chords.
+    pub fn mouse_button(&mut self, bit: u32, pressed: bool) {
+        let Some([x, y]) = self.cursor else { return };
+        let before = self.buttons;
+        if pressed {
+            self.buttons |= bit;
+        } else {
+            self.buttons &= !bit;
+        }
+        if self.buttons == before {
+            return;
+        }
+        let e = self.mouse();
+        let output = self.on_output(x, y);
+        if before == 0 {
+            // A press counts on the output only over it; it captures the mouse there.
+            if let Some((ox, oy, true)) = output {
+                self.output.press(&e, ox, oy, OUTPUT_AREA);
+                self.captured = true;
+            }
+            if self.page_holders > 0 {
+                let (px, py, _) = self.on_page(x, y);
+                self.page.press(&e, px, py, "page");
+            }
+        } else if self.buttons == 0 {
+            if let Some((ox, oy, inside)) = output
+                && (inside || self.captured)
+            {
+                self.output.release(&e, ox, oy, inside, OUTPUT_AREA);
+                // Capture ends: off the output, that's its `pointerleave`.
+                if !inside {
+                    self.output.leave();
+                }
+                self.over = inside;
+            }
+            self.captured = false;
+            if self.page_holders > 0 {
+                let (px, py, inside) = self.on_page(x, y);
+                self.page.release(&e, px, py, inside, "page");
+            }
+        } else {
+            self.cursor_moved(x, y);
+        }
+    }
+
+    /// A wheel turn under the mouse: `delta_y` in `delta_mode`'s units, down positive (as
+    /// `WheelEvent.deltaY`). The output hears it only under the mouse; wheels aren't captured.
+    pub fn wheel(&mut self, delta_y: f64, delta_mode: u32) {
+        let Some([x, y]) = self.cursor else { return };
+        if let Some((_, _, true)) = self.on_output(x, y) {
+            self.output.scroll(delta_y, delta_mode);
+        }
+        if self.page_holders > 0 {
+            self.page.scroll(delta_y, delta_mode);
+        }
+    }
+
+    /// A finger `id` at `x`, `y` in the window. `force` is its pressure, 0–1, if the screen
+    /// measures it (0.5 while down if not, as browsers report it).
+    pub fn touch(&mut self, id: u64, phase: TouchPhase, x: f64, y: f64, force: Option<f64>) {
+        let ending = matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled);
+        let e = PointerEvent {
+            id: id.saturating_add(2),
+            buttons: if ending { 0.0 } else { 1.0 },
+            pressure: if ending { 0.0 } else { force.unwrap_or(0.5) },
+            pointer_type: "touch".into(),
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+        };
+        let output = self.on_output(x, y);
+        let held = self.fingers.contains(&id);
+        match (phase, output) {
+            (TouchPhase::Started, Some((ox, oy, true))) => {
+                self.output.press(&e, ox, oy, OUTPUT_AREA);
+                self.fingers.push(id);
+            }
+            (TouchPhase::Moved, Some((ox, oy, inside))) if held => self.output.move_to(&e, ox, oy, inside, OUTPUT_AREA),
+            (TouchPhase::Ended | TouchPhase::Cancelled, Some((ox, oy, inside))) if held => {
+                self.output.release(&e, ox, oy, inside, OUTPUT_AREA);
+                // A lifted finger leaves.
+                self.output.leave();
+                self.fingers.retain(|f| *f != id);
+            }
+            _ => {}
+        }
+        if self.page_holders > 0 {
+            let (px, py, inside) = self.on_page(x, y);
+            match phase {
+                TouchPhase::Started => self.page.press(&e, px, py, "page"),
+                TouchPhase::Moved => self.page.move_to(&e, px, py, inside, "page"),
+                TouchPhase::Ended | TouchPhase::Cancelled => self.page.release(&e, px, py, inside, "page"),
             }
         }
     }
@@ -350,5 +518,90 @@ mod tests {
         let keys = h.take_keys();
         assert_eq!((keys.len(), keys[0].clone()), (KEY_QUEUE, KeyEvent::Down("5".into())));
         assert!(h.take_keys().is_empty());
+    }
+
+    /// A 200 × 100 window with the output letterboxed at 50..150 across, all the way down.
+    fn window() -> HostInput {
+        HostInput { surface: Some([50.0, 0.0, 100.0, 100.0]), window: [200.0, 100.0], ..Default::default() }
+    }
+
+    #[test]
+    fn a_press_on_the_output_captures_the_mouse_until_the_last_button_lets_go() {
+        let mut i = window();
+        // Over the black bar: not the output's.
+        i.cursor_moved(10.0, 50.0);
+        i.mouse_button(1, true);
+        assert_eq!((i.output.state.presses, i.output.state.down), (0.0, false));
+        i.mouse_button(1, false);
+        // Onto the output: a move, hovering.
+        i.cursor_moved(100.0, 25.0);
+        assert_eq!((i.output.state.x, i.output.state.y, i.output.state.inside), (0.5, 0.75, true));
+        i.mouse_button(1, true);
+        assert_eq!((i.output.state.presses, i.output.state.buttons, i.output.state.pressure), (1.0, 1.0, 0.5));
+        // A second button is a chord: a move with both, not a press.
+        i.mouse_button(2, true);
+        assert_eq!((i.output.state.presses, i.output.state.buttons), (1.0, 3.0));
+        // Dragged off the output: still its, clamped and outside.
+        i.cursor_moved(190.0, 50.0);
+        assert_eq!((i.output.state.drag_x, i.output.state.inside, i.output.state.down), (1.0, false, true));
+        i.mouse_button(1, false);
+        assert_eq!((i.output.state.down, i.output.state.buttons), (true, 2.0));
+        i.mouse_button(2, false);
+        assert_eq!((i.output.state.down, i.output.state.buttons, i.output.state.inside), (false, 0.0, false));
+        // Uncaptured, moves off the output don't reach it.
+        i.cursor_moved(195.0, 10.0);
+        assert_eq!(i.output.state.y, 0.5);
+        i.cursor_moved(60.0, 50.0);
+        assert!(i.output.state.inside);
+        i.cursor_left();
+        assert!(!i.output.state.inside);
+    }
+
+    #[test]
+    fn wheels_and_fingers_land_where_they_are() {
+        let mut i = window();
+        i.wheel(3.0, 1);
+        assert_eq!(i.output.state.wheel, 0.0); // no mouse in the window yet
+        i.cursor_moved(10.0, 10.0);
+        i.wheel(3.0, 1);
+        assert_eq!(i.output.state.wheel, 0.0); // over the bar
+        i.cursor_moved(100.0, 10.0);
+        i.wheel(-100.0, 0);
+        assert_eq!(i.output.state.wheel, -1.0);
+        // A finger on the bar isn't the output's, even moving onto it; one on the output is.
+        i.touch(0, TouchPhase::Started, 10.0, 10.0, None);
+        i.touch(0, TouchPhase::Moved, 100.0, 10.0, None);
+        assert_eq!(i.output.state.presses, 0.0);
+        i.touch(1, TouchPhase::Started, 100.0, 50.0, Some(0.8));
+        i.touch(1, TouchPhase::Moved, 199.0, 50.0, Some(0.7));
+        assert_eq!(
+            (i.output.state.presses, i.output.state.pressure, i.output.state.x, i.output.state.pointer_type.as_str()),
+            (1.0, 0.7, 1.0, "touch")
+        );
+        assert_eq!(i.output.state.touches, vec![[1.0, 0.5]]);
+        i.touch(1, TouchPhase::Ended, 199.0, 50.0, None);
+        assert_eq!((i.output.state.down, i.output.state.inside, i.output.state.touches.len()), (false, false, 0));
+    }
+
+    #[test]
+    fn the_page_pointer_tracks_the_whole_window_only_while_held() {
+        let mut i = window();
+        i.cursor_moved(10.0, 25.0);
+        assert_eq!(i.page.state, PointerState::default());
+        i.hold_page(true);
+        i.hold_page(true);
+        i.cursor_moved(20.0, 25.0);
+        i.mouse_button(1, true);
+        assert_eq!(
+            (i.page.state.x, i.page.state.y, i.page.state.down, i.page.state.area.as_str()),
+            (0.1, 0.75, true, "page")
+        );
+        i.hold_page(false);
+        assert!(i.page.state.down);
+        // The last hold let go: every pointer on it is released.
+        i.hold_page(false);
+        assert!(!i.page.state.down);
+        i.cursor_moved(200.0, 0.0);
+        assert_eq!(i.page.state.x, 0.1);
     }
 }

@@ -5,17 +5,23 @@
 //! frame, letterboxed as the app's output window draws it. Frames run on the window's event loop:
 //! between frames it waits a millisecond at a time and hands what arrived to the flow, as the
 //! plain loop does.
+//!
+//! The window's pointer and keys are the flow's (Mouse & Touch, Key Input, `iMouse`, handles
+//! dragged in edit mode): its events go to [`latch_core::input::HostInput`], which reads them as
+//! a browser page with Main Output's fullscreen view would get them.
 
 use crate::{Prepared, RunArgs, finish, prepare, step};
 use latch_core::flow::Flow;
+use latch_core::input::{HostInput, KeyEvent, SharedInput, TouchPhase};
 use latch_gfx::gpu::Renderer;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::WindowEvent;
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{Key, NamedKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
 /// The output shown: the node named, else the flow's first Main Output.
@@ -41,6 +47,7 @@ struct App<'a> {
     output: String,
     /// The window and the running flow, once the event loop is up.
     running: Option<(Arc<Window>, Prepared)>,
+    input: SharedInput,
     began: Instant,
     k: u64,
     result: Result<(), String>,
@@ -76,13 +83,13 @@ impl ApplicationHandler for App<'_> {
                 return;
             }
         };
-        let mut renderer = Renderer::default();
+        let mut renderer = Renderer::default().with_input(self.input.clone());
         let w = window.clone();
         renderer.attach(window.clone(), &self.output, move || {
             let s = w.inner_size();
             (s.width, s.height)
         });
-        match prepare(self.flow, self.subflows, self.args, Some(Box::new(renderer))) {
+        match prepare(self.flow, self.subflows, self.args, Some(Box::new(renderer)), Some(self.input.clone())) {
             Ok(mut p) => {
                 p.engine.start(0.0);
                 self.began = Instant::now();
@@ -99,6 +106,43 @@ impl ApplicationHandler for App<'_> {
         // A resize is read by the renderer as it presents.
         if event == WindowEvent::CloseRequested {
             self.stop(event_loop);
+            return;
+        }
+        let scale = self.running.as_ref().map_or(1.0, |(w, _)| w.scale_factor());
+        let mut input = self.input.lock().unwrap_or_else(|e| e.into_inner());
+        match event {
+            WindowEvent::CursorMoved { position, .. } => input.cursor_moved(position.x, position.y),
+            WindowEvent::CursorLeft { .. } => input.cursor_left(),
+            WindowEvent::MouseInput { state, button, .. } => {
+                if let Some(bit) = button_bit(button) {
+                    input.mouse_button(bit, state == ElementState::Pressed);
+                }
+            }
+            // winit's up is positive, a browser's down; pixels are the window's, a browser's CSS.
+            WindowEvent::MouseWheel { delta, .. } => match delta {
+                MouseScrollDelta::LineDelta(_, y) => input.wheel(-f64::from(y), 1),
+                MouseScrollDelta::PixelDelta(p) => input.wheel(-p.y / scale, 0),
+            },
+            WindowEvent::Touch(t) => {
+                let phase = match t.phase {
+                    winit::event::TouchPhase::Started => TouchPhase::Started,
+                    winit::event::TouchPhase::Moved => TouchPhase::Moved,
+                    winit::event::TouchPhase::Ended => TouchPhase::Ended,
+                    winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
+                };
+                input.touch(t.id, phase, t.location.x, t.location.y, t.force.map(|f| f.normalized()));
+            }
+            // Keys already held when the window takes focus, and those let go as it loses it,
+            // come synthetic: a browser sends neither (it sends `blur`).
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+                let key = key_name(&event.logical_key);
+                input.push_key(match event.state {
+                    ElementState::Pressed => KeyEvent::Down(key),
+                    ElementState::Released => KeyEvent::Up(key),
+                });
+            }
+            WindowEvent::Focused(false) => input.push_key(KeyEvent::Blur),
+            _ => {}
         }
     }
 
@@ -123,10 +167,45 @@ impl ApplicationHandler for App<'_> {
     }
 }
 
+/// A mouse button's bit in `PointerEvent.buttons`.
+fn button_bit(b: MouseButton) -> Option<u32> {
+    match b {
+        MouseButton::Left => Some(1),
+        MouseButton::Right => Some(2),
+        MouseButton::Middle => Some(4),
+        MouseButton::Back => Some(8),
+        MouseButton::Forward => Some(16),
+        MouseButton::Other(_) => None,
+    }
+}
+
+/// `KeyboardEvent.key` for a key: winit names keys as the W3C list does, but for two.
+fn key_name(key: &Key) -> String {
+    match key {
+        Key::Character(c) => c.to_string(),
+        Key::Named(NamedKey::Space) => " ".into(),
+        // The ⌘ / Windows key: `Meta` in a browser.
+        Key::Named(NamedKey::Super) => "Meta".into(),
+        Key::Named(n) => format!("{n:?}"),
+        Key::Dead(_) => "Dead".into(),
+        Key::Unidentified(_) => "Unidentified".into(),
+    }
+}
+
 pub fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
     let output = shown_output(flow, args.window.as_deref().unwrap_or(""))?;
     let event_loop = EventLoop::new().map_err(|e| format!("couldn't start the window system: {e}"))?;
-    let mut app = App { flow, subflows, args, output, running: None, began: Instant::now(), k: 0, result: Ok(()) };
+    let mut app = App {
+        flow,
+        subflows,
+        args,
+        output,
+        running: None,
+        input: Arc::new(std::sync::Mutex::new(HostInput::default())),
+        began: Instant::now(),
+        k: 0,
+        result: Ok(()),
+    };
     event_loop.run_app(&mut app).map_err(|e| format!("the window stopped: {e}"))?;
     app.result.map(|()| ExitCode::SUCCESS)
 }

@@ -15,6 +15,7 @@ use latch_core::gfx::{
     Effects, Gfx, Pixels, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture,
     texture_name,
 };
+use latch_core::input::{SharedInput, shadertoy_mouse};
 use latch_value::Value;
 use latch_value::number::to_int32;
 use std::collections::HashMap;
@@ -134,6 +135,10 @@ pub struct Renderer {
     shown: Option<Shown>,
     /// The copy into a window, by the window's format.
     blits: HashMap<wgpu::TextureFormat, (wgpu::RenderPipeline, wgpu::BindGroupLayout)>,
+    /// The window's pointer, for `iMouse`; told where the output is drawn in the window.
+    input: Option<SharedInput>,
+    /// `beginPointerFrame(time)` this frame: a press since the last (`iMouse.w` positive).
+    clicked: bool,
 }
 
 /// A failed shader, as ANGLE words one: `ERROR: <message>`.
@@ -293,6 +298,21 @@ impl Renderer {
             ..Default::default()
         });
         Some(Gpu { device, queue, vertex, sampler, blank, blank_cube })
+    }
+
+    /// The pointer shaders read as `iMouse` (the output pointer), and that's told where the
+    /// shown output lands in the window.
+    pub fn with_input(mut self, input: SharedInput) -> Renderer {
+        self.input = Some(input);
+        self
+    }
+
+    /// `shadertoyMouse(getPointer(), clicked, w, h)`: zeros without a pointer.
+    fn mouse(&self, w: f64, h: f64) -> [f64; 4] {
+        match &self.input {
+            Some(i) => shadertoy_mouse(&i.lock().unwrap_or_else(|e| e.into_inner()).output.state, self.clicked, w, h),
+            None => [0.0; 4],
+        }
     }
 
     /// Show output `id` in `window`, from the device's opening on (so before any render: the
@@ -461,6 +481,18 @@ impl Renderer {
         };
         let format = config.format.remove_srgb_suffix();
         let (w, h) = (config.width, config.height);
+        if let Some(input) = &self.input {
+            // Where the pointer surface is: the letterboxed picture (16:9 with none, as the
+            // fullscreen view sizes its canvas).
+            let aspect = match source.as_deref().and_then(|n| self.textures.get(n)) {
+                Some(t) => f64::from(t.texture.width()) / f64::from(t.texture.height()),
+                None => 16.0 / 9.0,
+            };
+            let (x, y, fw, fh) = fit_rect(aspect, w, h);
+            let mut i = input.lock().unwrap_or_else(|e| e.into_inner());
+            i.surface = Some([f64::from(x), f64::from(y), f64::from(fw), f64::from(fh)]);
+            i.window = [f64::from(w), f64::from(h)];
+        }
         let view =
             frame.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(format), ..Default::default() });
         self.copy_into(source.as_deref(), &view, format, w, h);
@@ -691,6 +723,9 @@ fn block(c: &Compiled) -> Vec<u8> {
 impl Gfx for Renderer {
     fn set_time(&mut self, t: f64) {
         self.targets.time = t;
+        if let Some(i) = &self.input {
+            self.clicked = i.lock().unwrap_or_else(|e| e.into_inner()).begin_pointer_frame(t);
+        }
     }
 
     fn compile_shader(
@@ -745,10 +780,11 @@ impl Gfx for Renderer {
         }
         let (time, frame) = (self.targets.time, self.targets.frame);
         self.targets.frame += 1.0;
+        let mouse = self.mouse(w, h);
         let Some(c) = self.shaders.get_mut(shader.0 as usize).and_then(Option::as_mut) else { return Some(tex) };
         if self.effects.uniforms(shader).is_some() {
             // An effect material: the built-ins it declares, over what nodes left on it.
-            self.effects.set_builtins(shader, time, frame, w, h, [0.0; 4]);
+            self.effects.set_builtins(shader, time, frame, w, h, mouse);
             let state = self.effects.uniforms(shader).unwrap_or_default();
             c.values = state.iter().map(|u| (u.name.clone(), u.value.clone())).collect();
         } else {
@@ -756,11 +792,11 @@ impl Gfx for Renderer {
             for (k, v) in [
                 ("iTime", UniformValue::Num(time)),
                 ("iResolution", UniformValue::Nums(vec![w, h])),
-                ("iMouse", UniformValue::Nums(vec![0.0; 4])),
+                ("iMouse", UniformValue::Nums(mouse.to_vec())),
                 ("iFrame", UniformValue::Num(frame)),
                 ("u_time", UniformValue::Num(time)),
                 ("u_resolution", UniformValue::Nums(vec![w, h])),
-                ("u_mouse", UniformValue::Nums(vec![0.0; 4])),
+                ("u_mouse", UniformValue::Nums(mouse.to_vec())),
                 ("u_frame", UniformValue::Num(frame)),
             ] {
                 c.values.insert(k.to_owned(), v);
@@ -1011,6 +1047,45 @@ mod tests {
         assert_eq!(fit_rect(16.0 / 9.0, 1000, 1000), (0, 218, 1000, 563));
         assert_eq!(fit_rect(0.5, 1000, 400), (400, 0, 200, 400));
         assert_eq!(fit_rect(f64::NAN, 10, 10), (0, 0, 10, 10));
+    }
+
+    /// `iMouse` is the window's output pointer in the render's pixels: `z`
+    /// positive while held, `w` positive only on the frame of the press.
+    #[test]
+    fn imouse_reads_the_windows_pointer_and_its_click_frame() {
+        use latch_core::input::{HostInput, PointerEvent};
+        let Some(r) = renderer() else { return };
+        let input = std::sync::Arc::new(std::sync::Mutex::new(HostInput::default()));
+        let mut r = r.with_input(input.clone());
+        let s = r
+            .compile(
+                "void mainImage(out vec4 c, in vec2 f) { c = vec4(iMouse.x, iMouse.y, iMouse.z, 0.0) / 255.0 \
+                 + vec4(0.0, 0.0, 0.0, iMouse.w > 0.0 ? 1.0 : 0.5); }",
+                &[],
+            )
+            .unwrap();
+        let pixel = |r: &mut Renderer, t: f64| {
+            r.set_time(t);
+            let out = r.render(s, &[], "m", Some(200.0), Some(100.0)).unwrap();
+            r.read(&out).unwrap().2[..4].to_vec()
+        };
+        assert_eq!(pixel(&mut r, 0.0), [0, 0, 0, 128]);
+        {
+            let e = PointerEvent {
+                id: 1,
+                buttons: 1.0,
+                pressure: 0.5,
+                pointer_type: "mouse".into(),
+                tilt_x: 0.0,
+                tilt_y: 0.0,
+            };
+            let mut i = input.lock().unwrap();
+            i.output.press(&e, 0.1, 0.2, "main-output");
+            i.output.move_to(&e, 0.5, 0.25, true, "main-output");
+        }
+        assert_eq!(pixel(&mut r, 0.5), [100, 25, 20, 255]);
+        // The next frame: still held, no longer the click.
+        assert_eq!(pixel(&mut r, 1.0), [100, 25, 20, 128]);
     }
 
     #[test]

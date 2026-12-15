@@ -261,6 +261,7 @@ fn prepare(
     subflows: &[Flow],
     args: &RunArgs,
     gfx: Option<Box<dyn latch_core::gfx::Gfx>>,
+    input: Option<latch_core::input::SharedInput>,
 ) -> Result<Prepared, String> {
     let mut engine = Engine::with_subflows(flow, subflows, latch_nodes::registry())?;
     engine.set_random(Box::new(Rng::new(args.seed)));
@@ -279,7 +280,7 @@ fn prepare(
                 );
             }
         }
-        let net = live::LiveNet::new(configs).with_serial(args.serial.clone()).with_gfx(gfx);
+        let net = live::LiveNet::new(configs).with_serial(args.serial.clone()).with_gfx(gfx).with_input(input);
         #[cfg(feature = "ble")]
         let net = net.with_ble(args.ble.clone());
         engine.set_net(Box::new(net));
@@ -359,7 +360,7 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
     let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = Some(Box::new(latch_gfx::gpu::Renderer::default()));
     #[cfg(not(feature = "gpu"))]
     let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = None;
-    let mut p = prepare(flow, subflows, args, gfx)?;
+    let mut p = prepare(flow, subflows, args, gfx, None)?;
     let mut stdout = std::io::stdout().lock();
     p.engine.start(0.0);
     let began = Instant::now();
