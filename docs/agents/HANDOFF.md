@@ -6,6 +6,47 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-15 (evening): Audit of the visual ports, Color and Color Ramp (branch `rust-rework`)
+
+- **State:** 16bb0405 had CI green. Since then: c0d28454 Color and Color Ramp, 9f6e60b8 two
+  Shader fixes from the audit. 211 nodes, 16 of 107 shipped flows native.
+- **Audit** (an independent read of shader.rs and frames.rs against the TS, plus my own of the
+  shared pieces):
+  - Shared pieces clean: `deleteRenderTarget` frees the same targets in the app, the fake and
+    native; every versioned node type (audio-analyzer, bellows-workstation, conduyt-board,
+    emulator, shader) has a migrate, so native's refusal of one without is unreachable today.
+  - Feedback and Frame Delay match line for line.
+  - **Fixed in Shader:** `Number(v) || 0` turns -0 into 0 (native kept -0, for floats, vector
+    components and an int rounding to -0); and the app's parser takes a name at its first
+    declaration even when that is a matrix it skips, so a later one (`#else`) isn't a uniform
+    (native made it one). Both are in the stories now and the old code fails them.
+  - **A main bug, left for him:** the app's Shader can't use an array uniform. Its parser drops
+    the size (`ShaderPresets.ts` keeps no `count`), so the compile's test render hands three a
+    number or a Vector3 for `float a[4]` / `vec3 a[8]`, and three's upload throws
+    (`uniform1fv` overload, or `flatten` reading `toArray` of undefined): the node shows that
+    error. Read in three's `WebGLUniforms.js`; not run in Chrome. Native renders such shaders
+    (the first element set, the rest 0) and is left that way. The fake never fails a render, so
+    the vectors can't see it.
+  - **Native renderer gaps** (vectors can't see them; no shipped flow hits them): `to_vulkan`
+    rewrites line by line, so two declarations on one line, one split over lines or a tab
+    after `uniform` don't compile; `bvecN` goes into the uniform block as is (WGSL can't hold
+    bool there); a used `samplerCube` is bound as 2D. Planned as A.6 with pixel cases.
+  - Known and harmless: a node's own button press isn't `ctx.trig` natively yet; Rust frees a
+    deleted node's material where the TS only drops it; Frame Delay's ring is sparse natively.
+  - The stories have no Stop/Play/delete step, so dispose paths are covered only by flows.
+- **Plan correction:** Color and Color Ramp were in A.4 by mistake; they're plain values (now
+  `latch-nodes-pure/src/visual/`). A palette name an object inherits (`toString`) throws in the
+  app; native throws the same message (V8 says `rgb is not iterable`, recorded). Four
+  sabotages caught after a -0 story was added for one that wasn't.
+- **A.4 re-sorted:** pixel sort is a multi-pass shader (like Feedback); the LUT needs a texture
+  uploaded from the CPU and a `.cube` parser, its file path the asset contract; only pixel-at
+  and analyze-image read pixels back (`probe.ts`, an async reader); snapshot and
+  texture-to-data hand out `ImageData` and PNG data URLs, which need a native value for image
+  data and a PNG encoder decision.
+- **Next:** pixel sort, then pixel-at and analyze-image (a reader host call), then A.5
+  (corner-pin +2, mesh-warp +1). Coverage's other single wins: yaml, store, csv, schedule,
+  format-number (ICU), blob-track, analyze-image.
+
 ## 2026-12-15 (later): Shader native; 13 of 107 shipped flows run natively (branch `rust-rework`)
 
 - **Commits:**

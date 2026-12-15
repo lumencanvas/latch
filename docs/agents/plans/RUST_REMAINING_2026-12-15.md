@@ -85,10 +85,24 @@ entry, and a push when CI is idle.
    both replay exactly (6580 and 481 frames), 6 sabotages caught; a new host call,
    `Gfx::delete_render_target` (`deleteRenderTarget`, Frame Delay freeing ring slots), logged as
    `gfxDelete`; echo-tunnel, hardware-sketch and restless-shapes now run natively: 16 of 107.
-4. **CPU reads of pixels:** pixel-at, analyze-image, color, color-ramp, image-fx-lut,
-   image-fx-pixel-sort, snapshot, texture-to-data. These need `Gfx::pixels` in the replay, so
-   the fake records what a read returned.
-5. **corner-pin, mesh-warp** (shaders, +2 flows).
+4. **The rest of the visual list**, re-sorted 2026-12-15 after reading each node:
+   - color, color-ramp: plain values, no GPU. **Done 2026-12-15** (`latch-nodes-pure/src/visual/`).
+   - image-fx-pixel-sort: a multi-pass shader over two alternating targets, like Feedback.
+   - pixel-at, analyze-image (+1 flow): the only real read-backs. `probe.ts` renders into a
+     tiny target and reads it with an async reader (`readback.ts`, a frame or two late). The
+     reader becomes a host call (create, read, poll, dispose); the fake decides when a read
+     lands and what bytes it holds, and logs both, so the replay hands the same bytes back.
+   - image-fx-lut: built-in looks need a texture uploaded from CPU pixels (`DataTexture`) and
+     the `.cube` parser; a file comes by URL (Net) or from the asset store (the asset contract).
+   - snapshot, texture-to-data: canvas 2D copies out as `ImageData` and PNG data URLs. Needs a
+     native value for image data and a decision on PNG bytes (Chrome's encoder can't be matched
+     byte for byte). After the asset contract.
+5. **corner-pin, mesh-warp** (shaders, +3 flows).
+6. **GLSL forms the native renderer misses** (from the 2026-12-15 audit; no shipped flow has
+   them): two declarations on one line, one split over lines, a tab after `uniform` (`to_vulkan`
+   works line by line; extract declarations with a regular expression over the comment-free
+   source instead); `bvecN` uniforms (hold as `ivecN`, as `bool` is held as int); a used
+   `samplerCube`. Each gets a pixel case in `tests/pixels/chrome.ts`.
 
 **B. DMX out.** dmx-out and dmx-fixture ride the native serial already built in N3. Cheap, and
 lighting from a Pi is the installation case.
