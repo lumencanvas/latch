@@ -20,6 +20,8 @@ import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
 import { installFakeNet } from '../../helpers/fakeNet'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
+import { parseUniformsFromCode, SHADER_PRESETS } from '@/services/visual/ShaderPresets'
+import { FX_PRESETS } from '@/services/visual/fx'
 // Loaded up front: a lazily imported module draws random numbers and reads the clocks as it
 // evaluates, and the first case to load it would record those as the node's.
 import '@/engine/executors/clasp'
@@ -234,6 +236,11 @@ describe('vector grid tables', () => {
     // Gamepad's touches, which its component writes to `node.data.interactive`; Transform 2D's
     // pivot, which it reads but declares no control for (so only saved data can set it).
     const undeclaredControls: Record<string, string[]> = { 'gamepad-visual': ['interactive'], 'transform-2d': ['pivotX', 'pivotY'] }
+    // Shader's uniforms are its ports and controls (`_dynamicInputs`, `_dynamicControls`): the
+    // ones its frame's code declares, or a preset's.
+    const presetUniforms = [...SHADER_PRESETS, ...FX_PRESETS].flatMap((p) => p.uniforms.map((u) => u.name))
+    const uniformsOf = (id: string, f: Step): string[] =>
+      id !== 'shader' ? [] : [...presetUniforms, ...(typeof f.controls?.code === 'string' ? parseUniformsFromCode(f.controls.code).map((u) => u.name) : [])]
     const tables: Array<[string, Step[]]> = Object.entries(VECTORS).map(([id, v]) => [id, [...(v.extra ?? []), ...(v.sequences ?? []).flat(), ...(v.net ?? []).flat()]])
     for (const [id, frames] of tables) {
       const file = byId.get(id)
@@ -245,8 +252,9 @@ describe('vector grid tables', () => {
       const inputs = new Set((def.inputs ?? []).map((p) => p.id))
       const controls = new Set((def.controls ?? []).map((c) => c.id))
       for (const f of frames) {
-        for (const k of Object.keys(f.inputs ?? {})) if (!inputs.has(k) && !k.startsWith('_') && !undeclared[id]?.includes(k)) problems.push(`${id}: no input ${k}`)
-        for (const k of Object.keys(f.controls ?? {})) if (!controls.has(k) && !k.startsWith('_') && !undeclaredControls[id]?.includes(k)) problems.push(`${id}: no control ${k}`)
+        const uniforms = uniformsOf(id, f)
+        for (const k of Object.keys(f.inputs ?? {})) if (!inputs.has(k) && !k.startsWith('_') && !undeclared[id]?.includes(k) && !uniforms.includes(k)) problems.push(`${id}: no input ${k}`)
+        for (const k of Object.keys(f.controls ?? {})) if (!controls.has(k) && !k.startsWith('_') && !undeclaredControls[id]?.includes(k) && !uniforms.includes(k)) problems.push(`${id}: no control ${k}`)
       }
     }
     expect([...new Set(problems)]).toEqual([])

@@ -7,7 +7,7 @@ import { allNodes } from '@/registry'
 import { nodeSpecs } from '@/registry/nodeRegistry'
 import type { ControlDefinition, PortDefinition } from '@/stores/nodes'
 import { encodeValue } from '../../helpers/vectorRecorder'
-import { SHADER_PRESETS, getPresetById, injectUniformDeclarations } from '@/services/visual/ShaderPresets'
+import { SHADER_PRESETS, getPresetById, injectUniformDeclarations, parseUniformsFromCode } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 import { glslUniformDefs } from '@/services/visual/fxUniforms'
 import {
@@ -118,6 +118,15 @@ describe('native node definitions (npm run docs:native)', () => {
       }))
     const text = `[\n${presets.map((p) => JSON.stringify(p)).join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/presets.json'))
+  })
+
+  // A compiled shader's output size would come from a `u_texture` on its material, if it had
+  // one: tests/helpers/fakeGfx.ts and the native renderer leave that out, since no definition a
+  // node compiles with has the name (Shader's parsed uniforms skip it as a built-in).
+  it('no preset defines u_texture', () => {
+    const named = [...SHADER_PRESETS, ...FX_PRESETS].filter((p) => p.uniforms.some((u) => u.name === 'u_texture'))
+    expect(named.map((p) => p.id)).toEqual([])
+    expect(parseUniformsFromCode('uniform sampler2D u_texture;')).toEqual([])
   })
 
   it('native/defs/effects.json', async () => {

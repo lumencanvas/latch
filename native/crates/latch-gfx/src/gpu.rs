@@ -394,9 +394,20 @@ impl Gfx for Renderer {
         self.targets.time = t;
     }
 
-    fn compile(&mut self, code: &str, defs: &[UniformDef]) -> Result<Shader, String> {
+    fn compile_shader(
+        &mut self,
+        code: &str,
+        vertex: Option<&str>,
+        shadertoy: bool,
+        defs: &[UniformDef],
+    ) -> Result<Shader, String> {
         let Some(gpu) = self.gpu() else { return Ok(Shader(u64::MAX)) };
-        let compiled = Self::compile_on(gpu, &wrap(code, true, defs), defs)?;
+        // three's vertex stage (its built-in attributes and matrices) isn't here yet: the plan's
+        // renderer gaps (docs/agents/plans/RUST_REMAINING_2026-12-15.md).
+        if vertex.is_some() {
+            return Err(error("a custom vertex shader isn't supported natively yet"));
+        }
+        let compiled = Self::compile_on(gpu, &wrap(code, shadertoy, defs), defs)?;
         self.shaders.push(Some(compiled));
         Ok(Shader(self.shaders.len() as u64 - 1))
     }

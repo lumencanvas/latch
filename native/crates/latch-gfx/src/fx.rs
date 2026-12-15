@@ -252,7 +252,7 @@ mod tests {
     use super::*;
 
     fn def(ty: &str, default: Value) -> UniformDefinition {
-        UniformDefinition { name: "u".into(), ty: ty.into(), default, options: Vec::new(), count: None }
+        UniformDefinition { name: "u".into(), ty: ty.into(), default, options: Vec::new(), count: None, raw: Value::Undefined }
     }
 
     #[test]

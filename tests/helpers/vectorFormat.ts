@@ -232,8 +232,13 @@ export type NetCall =
   | ['bleAnswer', number, unknown]
   /** `navigator.getGamepads()`: the list it gave (`{ ok }`) or what it threw (`{ error }`). */
   | ['getGamepads', unknown]
-  /** A shader compiled: its source's hash (`sourceHash`) and the error it failed with, or `null`. */
-  | ['gfxCompile', string, string | null]
+  /**
+   * A shader compiled (`compileShader`): its fragment source's hash (`sourceHash`), the error it
+   * failed with or `null`, then what else it was given: the custom vertex source's hash (`null` for
+   * the default), Shadertoy mode as `if` reads it, and each uniform definition as
+   * `[name, type, default, count]` (those two raw, `undefined` where absent).
+   */
+  | ['gfxCompile', string, string | null, { vertex: string | null; shadertoy: boolean; defs: [string, string, unknown, unknown][] }]
   /** An effect material made (`compileEffectShader`, once per key): the key, the source's hash, and `null` (the browser's never fails). */
   | ['gfxEffect', string, string, string | null]
   /**

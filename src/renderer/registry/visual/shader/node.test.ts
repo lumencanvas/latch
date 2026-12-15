@@ -5,6 +5,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+// Its renderer is a mock of its own, not the scripted one: the stories in node.vectors.ts are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 type Uniform = { name: string; type: string; value: unknown }
 type Material = {
   code: string

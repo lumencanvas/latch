@@ -20,6 +20,8 @@ pub struct UniformDefinition {
     pub options: Vec<Value>,
     /// A `color[]`'s length in GLSL (`count ?? 8`).
     pub count: Option<f64>,
+    /// The whole definition (its label, range, options, `hidden`), as Shader hands it on.
+    pub raw: Value,
 }
 
 #[derive(Debug, Clone)]
@@ -80,9 +82,10 @@ fn preset(j: &J) -> Preset {
         .as_array()
         .expect("uniforms")
         .iter()
-        .map(|u| {
-            let u = object(u);
+        .map(|j| {
+            let u = object(j);
             UniformDefinition {
+                raw: value(j),
                 name: text(&u["name"]),
                 ty: text(&u["type"]),
                 default: u.get("default").map_or(Value::Undefined, value),

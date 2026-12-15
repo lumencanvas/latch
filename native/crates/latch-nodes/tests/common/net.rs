@@ -936,8 +936,30 @@ impl Gfx for RecordedNet {
         self.gfx.time = t;
     }
 
-    fn compile(&mut self, code: &str, _defs: &[UniformDef]) -> Result<Shader, String> {
+    fn compile_shader(
+        &mut self,
+        code: &str,
+        vertex: Option<&str>,
+        shadertoy: bool,
+        defs: &[UniformDef],
+    ) -> Result<Shader, String> {
         let hash = latch_gfx::presets::source_hash(code);
+        // What else it was given, as the fake logs it.
+        let given = obj(vec![
+            ("vertex", vertex.map_or(Value::Null, |v| latch_gfx::presets::source_hash(v).into())),
+            ("shadertoy", Value::Bool(shadertoy)),
+            (
+                "defs",
+                Value::array(
+                    defs.iter()
+                        .map(|d| {
+                            let count = d.count.map_or(Value::Undefined, Value::Num);
+                            Value::array(vec![d.name.as_str().into(), d.ty.as_str().into(), d.default.clone(), count])
+                        })
+                        .collect(),
+                ),
+            ),
+        ]);
         let recorded = self.gfx_expected.front().filter(|c| c[0] == "gfxCompile").cloned();
         let error = match recorded {
             Some(c) => {
@@ -947,7 +969,7 @@ impl Gfx for RecordedNet {
             None => None,
         };
         let logged_error = error.clone().map_or(Value::Null, Value::from);
-        self.calls.push(Value::array(vec!["gfxCompile".into(), hash.into(), logged_error]));
+        self.calls.push(Value::array(vec!["gfxCompile".into(), hash.into(), logged_error, given]));
         self.shaders += 1;
         match error {
             Some(e) => Err(e),

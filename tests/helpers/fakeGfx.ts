@@ -11,6 +11,11 @@
  * output `texture#<render id>/<n>` (the n-th target made for that id), a story's own (`{ texture:
  * [name, w, h] }`, an upstream node's output) `texture#<name>`.
  *
+ * A compiled shader's material answers `{}` for its uniforms: its output size never comes from
+ * `u_texture` (a render with no size given is 512²), as the browser's never does for one either,
+ * since no definition a node compiles with is named `u_texture` (`parseUniformsFromCode` skips the
+ * built-in names, and no preset declares one: tests/unit/docs/nativeDefs.test.ts checks).
+ *
  * Effect shaders (`compileEffectShader`: Blur, Blend…) are materials every node shares under a key,
  * kept for the session; nodes write their uniforms onto them. A render of one logs the material's
  * uniforms as WebGL takes them (by the type declared: a float through `Number`, an int through
@@ -123,10 +128,19 @@ export class FakeGfx {
       this.time = time
       this.clicked = beginPointerFrame(time)
     },
-    compileShader: (code: string, _vertex?: string, _shadertoy?: boolean, _defs?: unknown): Material | { error: string } => {
+    compileShader: (
+      code: string,
+      vertex?: string,
+      shadertoy?: boolean,
+      defs?: Array<{ name: string; type: string; default?: unknown; count?: unknown }>,
+    ): Material | { error: string } => {
       const error = this.compileFail
       this.compileFail = null
-      this.log(['gfxCompile', sourceHash(code), error])
+      this.log(['gfxCompile', sourceHash(code), error, {
+        vertex: vertex ? sourceHash(vertex) : null,
+        shadertoy: Boolean(shadertoy),
+        defs: (defs ?? []).map((d) => [d.name, d.type, d.default, d.count]),
+      }])
       if (error !== null) return { error }
       return { material: { dispose: () => {} }, uniforms: {} }
     },

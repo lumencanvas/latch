@@ -59,9 +59,21 @@ pub struct Shader(pub u64);
 pub trait Gfx: Send {
     /// `setTime(t)`: the time `iTime` reads.
     fn set_time(&mut self, t: f64);
-    /// `compileShader(code, undefined, true, defs)`: a Shadertoy-mode fragment shader, its
-    /// uniforms declared in `code`, defaulted from `defs`. The error message on failure.
-    fn compile(&mut self, code: &str, defs: &[UniformDef]) -> Result<Shader, String>;
+    /// `compileShader(code, vertex, shadertoy, defs)`: a fragment shader, wrapped as Shadertoy
+    /// code or (`shadertoy` off and its own `main`) raw, its uniforms from `defs` declared where
+    /// `code` doesn't and defaulted; `vertex` the custom vertex shader, `None` for the default. The
+    /// error message on failure.
+    fn compile_shader(
+        &mut self,
+        code: &str,
+        vertex: Option<&str>,
+        shadertoy: bool,
+        defs: &[UniformDef],
+    ) -> Result<Shader, String>;
+    /// `compileShader(code, undefined, true, defs)`, as the effect presets compile.
+    fn compile(&mut self, code: &str, defs: &[UniformDef]) -> Result<Shader, String> {
+        self.compile_shader(code, None, true, defs)
+    }
     /// `render(shader, uniforms, id, width, height)`: into `id`'s render target at that size (512
     /// on a side not given), the built-in uniforms set; the texture, or `None` (context lost).
     fn render(

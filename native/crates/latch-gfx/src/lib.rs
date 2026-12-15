@@ -1,6 +1,6 @@
 //! Native executors for LATCH's visual nodes (docs/agents/plans/N4_GRAPHICS_2026-12.md), on the
 //! host's shader renderer ([`latch_core::gfx::Gfx`]): the nodes that render one effect preset, and
-//! the effect-shader nodes (blur, blend…), and Main Output.
+//! the effect-shader nodes (blur, blend…), Shader, and Main Output.
 
 pub mod effects;
 pub mod fx;
@@ -10,10 +10,11 @@ pub mod gpu;
 pub mod nodes;
 pub mod outputs;
 pub mod presets;
+pub mod shader;
 
 use latch_core::registry::{Ported, Registry};
 
-pub const NODES: &[&[Ported]] = &[nodes::NODES, effects::NODES, outputs::NODES];
+pub const NODES: &[&[Ported]] = &[nodes::NODES, effects::NODES, outputs::NODES, shader::NODES];
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {
