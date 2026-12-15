@@ -6,6 +6,43 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-15 (late): Pixel reads, projection, Output Window (branch `rust-rework`)
+
+- **State:** 217 node types native; **21 of 107** shipped flows (neon-static, map-a-surface,
+  two-faces-of-a-box, warp-a-curved-surface, two-projectors-one-picture new). Commits:
+  c4d7494e Pixel Sort, 410d4825 Pixel At + Analyze Image, 3e0244ad Corner Pin + Mesh Warp, then
+  Output Window.
+- **Pixel reader host call** (`Gfx::reader`, `reader_read`, `reader_poll`, `reader_free`,
+  `render_target`): the fake decides when a read lands (`gfxReadLate`) and what it holds
+  (`gfxPixels`, else xorshift noise seeded from the texture's name) and logs the bytes; the
+  replay hands recorded answers back and makes the same noise for flows; wgpu reads at once
+  and hands over at the next poll. Analyze Image keeps luma as f32 (a story on the 2% cut-off
+  catches f64).
+- **Own overrides:** `Ctx::set_override`, `clear_override`, `commit_controls`; the engine applies
+  them as the node returns, commits at the frame's end with data writes (the app's
+  `commitControls` lands after the frame). Mesh Warp's grid-size resample uses them. The story
+  runner drops them (Mesh Warp's output is the same each frame either way; resamples end their
+  stories); `a_node_sets_clears_and_commits_its_own_overrides` covers the engine.
+- **Handles aren't dragged natively:** no pointer until the window host (C). Corner Pin and Mesh
+  Warp run as the app does with the pointer never pressed (`u_active` -1).
+- **Output Window:** surface each frame plus `Net::output_window_open` (false without a window
+  host; the fake's answer is scripted with `outputWindowOpen` and logged). Its Open/Close are
+  actions, not run natively yet.
+- **Harness notes:** `native/defs/probes.json` became `node-shaders.json` (every
+  `compileFxMaterial` shader a node owns). net.test stubs the undo history and preloads the
+  bindings store: Vitest's loader reads `performance.now()` when it fetches a module, which a
+  lazy import mid-frame recorded as the node's.
+- **Sabotage:** pixel sort 4/4, pixel reads 4/4 (after the f32 story), projection 9/9 (after
+  grid `'0'`/`'-0.3'` stories for the `|| 3`), Output Window 2/2.
+- **Flake:** `live_conduyt::latch_run_drives_a_conduyt_board_on_a_serial_port` failed once under
+  a parallel load and passed 3/3 alone.
+- **Not yet:** a Chrome pixel case for the read and projection shaders (with A.6).
+- **Next:** A.6 (GLSL forms + pixel cases), then LUT, snapshot/texture-to-data; coverage's next
+  wins are all +1 (webcam, mediapipe-face/hand, yaml, blob-track, store, cv-*, format-number…),
+  bellows-reverb +2.
+
+---
+
 ## 2026-12-15 (evening): Audit of the visual ports, Color and Color Ramp (branch `rust-rework`)
 
 - **State:** 16bb0405 had CI green. Since then: c0d28454 Color and Color Ramp, 9f6e60b8 two

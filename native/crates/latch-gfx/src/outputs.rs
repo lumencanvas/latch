@@ -2,6 +2,10 @@
 //! the host's output surface and on to `_input_texture` (what the editor's preview reads), and
 //! Keep Screen Awake holds the display awake while it's on.
 //!
+//! Output Window (`registry/outputs/output-window`): its texture goes to its own surface, which
+//! its window shows. Opening and closing the window are its buttons (actions), which a native
+//! host doesn't run yet; each frame it says whether the window is open.
+//!
 //! A canvas input (the browser turns one into a texture) can't reach a native node: no native
 //! node makes canvases yet, so anything but a texture is the unknown-type path.
 
@@ -72,5 +76,35 @@ impl Node for MainOutput {
     }
 }
 
-pub const NODES: &[Ported] =
-    &[Ported::new::<MainOutput>("main-output").no_outputs("it shows its texture on the output surface")];
+/// Output Window.
+#[derive(Default)]
+pub struct OutputWindow;
+
+impl Node for OutputWindow {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let id = ctx.node_id.to_owned();
+        // Main Output's module registers the surfaces' gc in the app; it covers every surface.
+        let gc = ctx.shared::<SurfaceGc>();
+        if !gc.shown.contains(&id) {
+            gc.shown.push(id.clone());
+        }
+        // `instanceof THREE.Texture`; anything else (a canvas aside) clears the surface.
+        let input = ctx.input("texture").clone();
+        let texture = texture_name(&input).is_some().then_some(input);
+        let open = match ctx.net() {
+            Some(n) => {
+                n.output_surface(&id, texture.as_ref());
+                n.output_window_open(&id)
+            }
+            None => false,
+        };
+        let mut out = Outputs::new();
+        out.insert("open".into(), Value::Bool(open));
+        Ok(out)
+    }
+}
+
+pub const NODES: &[Ported] = &[
+    Ported::new::<MainOutput>("main-output").no_outputs("it shows its texture on the output surface"),
+    Ported::new::<OutputWindow>("output-window"),
+];

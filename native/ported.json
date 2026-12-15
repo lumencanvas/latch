@@ -147,6 +147,7 @@
   "or",
   "osc",
   "oscilloscope",
+  "output-window",
   "parse-float",
   "parse-int",
   "pass-if",

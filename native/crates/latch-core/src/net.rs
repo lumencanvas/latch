@@ -284,6 +284,11 @@ pub trait Net: Send {
     fn output_surface(&mut self, _id: &str, _texture: Option<&Value>) {}
     /// Output `id`'s node is gone (`gcOutputSurfaces`): its surface goes with it.
     fn free_output_surface(&mut self, _id: &str) {}
+    /// `isOutputWindowOpen(id)` (services/output/windows.ts): whether Output Window `id` has a
+    /// window showing its surface. None without a window host.
+    fn output_window_open(&mut self, _id: &str) -> bool {
+        false
+    }
     /// `holdScreenAwake()` (`true`) and the release it returns (`false`): one hold per holder;
     /// the display stays awake while any is held.
     fn screen_awake(&mut self, _hold: bool) {}

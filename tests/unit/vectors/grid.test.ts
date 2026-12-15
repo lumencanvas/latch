@@ -45,10 +45,17 @@ vi.mock('@/services/visual/readback', () => ({
 }))
 
 // Main Output's host calls go to the fake's log, as in net.test.ts.
-const output = vi.hoisted(() => ({ fake: undefined as undefined | { outputSurface(id: string, t: unknown): void; holdScreenAwake(): () => void } }))
+const output = vi.hoisted(() => ({
+  fake: undefined as undefined | { outputSurface(id: string, t: unknown): void; holdScreenAwake(): () => void; outputWindowOpen(id: string): boolean },
+}))
 vi.mock('@/services/output/surface', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   updateOutputSurface: (id: string, texture: unknown) => output.fake?.outputSurface(id, texture),
+}))
+// Whether an Output Window's window is open: the fake's answer, logged.
+vi.mock('@/services/output/windows', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isOutputWindowOpen: (id: string) => output.fake?.outputWindowOpen(id) ?? false,
 }))
 vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

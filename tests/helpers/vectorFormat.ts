@@ -148,6 +148,8 @@ export type NetEvent =
   | { gamepads: Array<GamepadScript | null> }
   /** `getGamepads()` throwing from here (a page whose permissions policy forbids it), or not. */
   | { gamepadsFail: [string, string] | null }
+  /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
+  | { outputWindowOpen: boolean }
   /** A texture from upstream (a Webcam's output, say), `[name, width, height]`: `{ $texture: name }` in inputs. */
   | { texture: [string, number, number] }
   /** The renderer's next shader compile fails with this message (or doesn't, `null`). */
@@ -269,6 +271,8 @@ export type NetCall =
   | ['gfxReaderFree', number]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */
   | ['outputSurface', string, unknown]
+  /** `isOutputWindowOpen(id)`, and its answer. */
+  | ['outputWindowOpen', string, boolean]
   /** `holdScreenAwake()` (`true`) and its release (`false`). */
   | ['screenAwake', boolean]
 

@@ -95,6 +95,8 @@ export class FakeNet {
   /** The Gamepad API: the controllers listed, slot by slot, and whether listing them throws. */
   private pads: Array<GamepadScript | null> = []
   private padsFail: [string, string] | null = null
+  /** Whether an Output Window's window is open (`outputWindowOpen`). */
+  private windowOpen = false
   /** Web Bluetooth: the devices in range, the chooser and failures, as the story scripts them. */
   readonly bluetooth = new FakeBluetooth((call) => this.calls.push(call as NetCall))
   /** The shader renderer (`getThreeShaderRenderer()` while a vector test mocks it in). */
@@ -203,6 +205,7 @@ export class FakeNet {
   private scriptGamepads(e: NetEvent): boolean {
     if ('gamepads' in e) this.pads = e.gamepads
     else if ('gamepadsFail' in e) this.padsFail = e.gamepadsFail
+    else if ('outputWindowOpen' in e) this.windowOpen = e.outputWindowOpen
     else return false
     return true
   }
@@ -210,6 +213,12 @@ export class FakeNet {
   /** `updateOutputSurface(id, texture)`: what an output shows this frame. */
   outputSurface(id: string, texture: unknown): void {
     this.calls.push(['outputSurface', id, texture ?? null])
+  }
+
+  /** `isOutputWindowOpen(id)`: logged with its answer. */
+  outputWindowOpen(id: string): boolean {
+    this.calls.push(['outputWindowOpen', id, this.windowOpen])
+    return this.windowOpen
   }
 
   /** `holdScreenAwake()`: a hold, and the release it hands back (which acts once). */
@@ -537,6 +546,7 @@ export class FakeNet {
   reset(): void {
     this.pads = []
     this.padsFail = null
+    this.windowOpen = false
     this.gfx.reset()
     this.conns.clear()
     this.publishes = []

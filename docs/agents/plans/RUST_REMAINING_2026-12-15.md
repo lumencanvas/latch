@@ -101,7 +101,8 @@ entry, and a push when CI is idle.
    - snapshot, texture-to-data: canvas 2D copies out as `ImageData` and PNG data URLs. Needs a
      native value for image data and a decision on PNG bytes (Chrome's encoder can't be matched
      byte for byte). After the asset contract.
-5. **corner-pin, mesh-warp** (shaders, +3 flows). Both edit by dragging handles on the output
+5. **corner-pin, mesh-warp** (shaders, +3 flows). **Done 2026-12-15** with output-window (+4: the
+   three snippets needed it too); 21 of 107. Both edit by dragging handles on the output
    through the shared pointer, which native hosts don't have yet: without one a drag never
    starts, so the headless port is the app with the pointer never pressed (drags come with C).
    Mesh Warp's grid-size change is reachable headless: it sets an override on itself and

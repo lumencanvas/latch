@@ -96,6 +96,8 @@ pub struct RecordedNet {
     ble_landed: HashMap<Ticket, Result<BleValue, DomError>>,
     /// The frame's recorded `getGamepads()` calls, each with what it listed.
     gamepads_expected: VecDeque<J>,
+    /// The frame's recorded `isOutputWindowOpen(id)` calls, each with its answer.
+    windows_expected: VecDeque<J>,
     /// The frame's recorded renderer calls (tests/helpers/fakeGfx.ts), each with what it answered,
     /// and the renderer's bookkeeping, which the replay keeps as the fake did.
     gfx_expected: VecDeque<J>,
@@ -194,6 +196,7 @@ impl RecordedNet {
         self.ble_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
         self.gamepads_expected = calls.iter().filter(|c| c[0] == "getGamepads").cloned().collect();
+        self.windows_expected = calls.iter().filter(|c| c[0] == "outputWindowOpen").cloned().collect();
         self.gfx_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("gfx"))).cloned().collect();
         // Late answers land first: the fake's timers settle them before the frame's events.
@@ -813,6 +816,13 @@ impl Net for RecordedNet {
 
     fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
         self.call("outputSurface", [Value::from(id), texture.cloned().unwrap_or(Value::Null)]);
+    }
+
+    /// The recorded answer; with none (a flow), no window, as with no window host.
+    fn output_window_open(&mut self, id: &str) -> bool {
+        let open = self.windows_expected.pop_front().is_some_and(|c| c[2] == true);
+        self.call("outputWindowOpen", [Value::from(id), Value::Bool(open)]);
+        open
     }
 
     fn screen_awake(&mut self, hold: bool) {
