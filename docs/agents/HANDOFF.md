@@ -12,7 +12,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   flows (no gallery flow became fully native from these two; the 5 snippets using them need
   other nodes). Commits: ae389df9 window, 28d4c4b8 premultiplied over black, 3f9aaaaf input
   ports + handle drags, acecfca8 lints, 8b9bd45c window input, cd68833c Output Windows. Pushed
-  through 8b9bd45c; cd68833c waits for CI to be idle.
+  through d15ff3c0. 8b9bd45c's CI failed: Mouse & Touch's own `node.test.ts` drives the real pointer with DOM events and CI records every test file, so it now calls `skipFile()` (d15ff3c0; the whole-suite recording replays exactly).
 - **Plan C done** (bar the hand checks below). Usage, with a `latch` built
   `--features window`:
   - `latch run flow.latch --window` shows the first Main Output; `--fullscreen` fills the screen.
