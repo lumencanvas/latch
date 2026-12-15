@@ -88,16 +88,28 @@ entry, and a push when CI is idle.
 4. **The rest of the visual list**, re-sorted 2026-12-15 after reading each node:
    - color, color-ramp: plain values, no GPU. **Done 2026-12-15** (`latch-nodes-pure/src/visual/`).
    - image-fx-pixel-sort: a multi-pass shader over two alternating targets, like Feedback.
-   - pixel-at, analyze-image (+1 flow): the only real read-backs. `probe.ts` renders into a
-     tiny target and reads it with an async reader (`readback.ts`, a frame or two late). The
-     reader becomes a host call (create, read, poll, dispose); the fake decides when a read
-     lands and what bytes it holds, and logs both, so the replay hands the same bytes back.
+     **Done 2026-12-15** (`frames.rs`), 4 sabotages caught.
+   - pixel-at, analyze-image (+1 flow): the only real read-backs. **Done 2026-12-15**
+     (`probe.rs`): the reader is a host call (`Gfx::reader`, `reader_read`, `reader_poll`,
+     `reader_free`, plus `render_target`); the fake decides when a read lands and what it holds
+     (`gfxReadLate`, `gfxPixels`, else noise from the texture's name) and logs the bytes; the
+     replay hands recorded answers back and makes the same noise for the flows; the wgpu
+     renderer reads at once and hands over at the next poll. neon-static native: 17 of 107.
+     Not yet: a pixel case for the two read shaders in `tests/pixels/chrome.ts` (with A.6).
    - image-fx-lut: built-in looks need a texture uploaded from CPU pixels (`DataTexture`) and
      the `.cube` parser; a file comes by URL (Net) or from the asset store (the asset contract).
    - snapshot, texture-to-data: canvas 2D copies out as `ImageData` and PNG data URLs. Needs a
      native value for image data and a decision on PNG bytes (Chrome's encoder can't be matched
      byte for byte). After the asset contract.
-5. **corner-pin, mesh-warp** (shaders, +3 flows).
+5. **corner-pin, mesh-warp** (shaders, +3 flows). Both edit by dragging handles on the output
+   through the shared pointer, which native hosts don't have yet: without one a drag never
+   starts, so the headless port is the app with the pointer never pressed (drags come with C).
+   Mesh Warp's grid-size change is reachable headless: it sets an override on itself and
+   commits it (`finishDrag`), so native nodes get `Ctx::set_override`, `clear_override` and
+   `commit_controls`, applied by the engine as the node returns (commits at the frame's end,
+   as data writes are). Its maths (`warp.ts`) is checked against cases the app computes
+   (`native/defs/warp.json`); the stories leave the resample out, since the story harness has
+   no flows store for the commit to land in.
 6. **GLSL forms the native renderer misses** (from the 2026-12-15 audit; no shipped flow has
    them): two declarations on one line, one split over lines, a tab after `uniform` (`to_vulkan`
    works line by line; extract declarations with a regular expression over the comment-free
