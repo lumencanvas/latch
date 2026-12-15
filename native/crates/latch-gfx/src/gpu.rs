@@ -34,7 +34,8 @@ struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
 }";
 
 /// The copy into a window: the texture letterboxed into the viewport, row 0 (its bottom) at the
-/// bottom, so not flipped as a render into a target is.
+/// bottom, so not flipped as a render into a target is. As the app shows a surface (`blitToCanvas`
+/// premultiplies, the window's page is black): its colour times its alpha, over black.
 const BLIT: &str = r"
 struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
@@ -47,7 +48,8 @@ struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
 @group(0) @binding(0) var t: texture_2d<f32>;
 @group(0) @binding(1) var s: sampler;
 @fragment fn fs(v: VOut) -> @location(0) vec4<f32> {
-  return vec4(textureSample(t, s, v.uv).rgb, 1.0);
+  let c = textureSample(t, s, v.uv);
+  return vec4(c.rgb * c.a, 1.0);
 }";
 
 /// `fitRect(aspect, w, h)` (services/output/windows.ts): the largest `aspect` rectangle inside
@@ -221,22 +223,37 @@ impl Renderer {
             // The bytes as they are (a browser shows a canvas's bytes as sRGB): a format without
             // the sRGB encode, as the window's own if it offers one.
             let caps = surface.get_capabilities(&adapter);
-            let format = caps.formats.iter().copied().find(|f| !f.has_srgb_suffix()).unwrap_or(caps.formats[0]);
-            let config = wgpu::SurfaceConfiguration {
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                format: format.remove_srgb_suffix(),
-                width: (shown.size)().0.max(1),
-                height: (shown.size)().1.max(1),
-                present_mode: wgpu::PresentMode::Fifo,
-                desired_maximum_frame_latency: 2,
-                alpha_mode: caps.alpha_modes[0],
-                color_space: wgpu::SurfaceColorSpace::Auto,
-                view_formats: if format.has_srgb_suffix() { vec![format.remove_srgb_suffix()] } else { Vec::new() },
-            };
-            let config = wgpu::SurfaceConfiguration { format, ..config };
-            surface.configure(&device, &config);
-            shown.surface = Some(surface);
-            shown.config = Some(config);
+            let format = caps.formats.iter().copied().find(|f| !f.has_srgb_suffix()).or(caps.formats.first().copied());
+            match format {
+                Some(format) => {
+                    let (w, h) = (shown.size)();
+                    let config = wgpu::SurfaceConfiguration {
+                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                        format,
+                        width: w.max(1),
+                        height: h.max(1),
+                        present_mode: wgpu::PresentMode::Fifo,
+                        desired_maximum_frame_latency: 2,
+                        // Every pixel written is opaque (over black, as the app's window page).
+                        alpha_mode: if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
+                            wgpu::CompositeAlphaMode::Opaque
+                        } else {
+                            caps.alpha_modes.first().copied().unwrap_or(wgpu::CompositeAlphaMode::Auto)
+                        },
+                        color_space: wgpu::SurfaceColorSpace::Auto,
+                        // Written through a view without the sRGB encode, when only sRGB is offered.
+                        view_formats: if format.has_srgb_suffix() {
+                            vec![format.remove_srgb_suffix()]
+                        } else {
+                            Vec::new()
+                        },
+                    };
+                    surface.configure(&device, &config);
+                    shown.surface = Some(surface);
+                    shown.config = Some(config);
+                }
+                None => eprintln!("latch: the window can't be drawn into on this GPU"),
+            }
         }
         let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("latch fullscreen"),
@@ -429,6 +446,9 @@ impl Renderer {
     /// Show `texture` in the window, if there is one.
     fn present(&mut self, texture: Option<&Value>) {
         let source = texture.and_then(texture_name).map(str::to_owned);
+        // The device is made for the window: open it now if no render has yet (an unwired Main
+        // Output still shows black).
+        self.gpu();
         self.fit_surface(false);
         let Some(Shown { surface: Some(surface), config: Some(config), .. }) = self.shown.as_ref() else { return };
         let frame = match surface.get_current_texture() {
@@ -971,8 +991,8 @@ mod tests {
     #[test]
     fn a_window_shows_its_output_letterboxed_the_right_way_up() {
         let Some(mut r) = renderer() else { return };
-        // Rows bottom first: a red row under a blue one.
-        let src = r.upload("p", 2, 2, &[255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255]);
+        // Rows bottom first: a red row (its right half-transparent) under a blue one.
+        let src = r.upload("p", 2, 2, &[255, 0, 0, 255, 255, 0, 0, 128, 0, 0, 255, 255, 0, 0, 255, 255]);
         let gpu = r.gpu().unwrap();
         let t = gpu.device.create_texture(&texture_desc(
             4,
@@ -983,9 +1003,10 @@ mod tests {
         r.copy_into(texture_name(&src), &view, FORMAT, 4, 2);
         r.textures.insert("win".into(), Tex { texture: t, view });
         let (_, _, px) = r.read(&texture("win")).unwrap();
-        let (black, red, blue) = ([0, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255]);
-        // The window's rows top first: blue (the picture's top), then red.
-        let want: Vec<u8> = [black, blue, blue, black, black, red, red, black].concat();
+        let (black, red, blue, half) = ([0, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255], [128, 0, 0, 255]);
+        // The window's rows top first: blue (the picture's top), then red; the half-transparent
+        // red over black, as the app's window page shows it.
+        let want: Vec<u8> = [black, blue, blue, black, black, red, half, black].concat();
         assert_eq!(px, want);
         assert_eq!(fit_rect(16.0 / 9.0, 1000, 1000), (0, 218, 1000, 563));
         assert_eq!(fit_rect(0.5, 1000, 400), (400, 0, 200, 400));
