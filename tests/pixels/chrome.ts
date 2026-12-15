@@ -15,18 +15,26 @@
  * Then the effect materials (`native/defs/effects.json`), each under a few settings: `effect.<case>`
  * with `.rgba` and `.json` (`{ key, uniforms }`, a sampler's value the name of the picture it
  * read: `input` or `input2`, a second picture so Blend's modes and Displacement's channels show).
+ *
+ * Then Shader, run by its own executor: `shader.<case>` (at its own size, 512²) with `.rgba` and
+ * `.json` (`{ code, shadertoy, defs, values, samplers }`: the code it compiled, the uniform
+ * definitions it compiled with, the material's values after the render, and which picture each
+ * sampler read).
  */
 import * as THREE from 'three'
 import { SHADER_PRESETS, getPresetById, injectUniformDeclarations } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 import { fxUniformValues, glslUniformDefs } from '@/services/visual/fxUniforms'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import shaderSpec from '@/registry/visual/shader/node'
+import { createExecutionContext, type ExecutionContextData } from '@/engine/context'
 import {
   BLEND_FRAGMENT_THREE,
   BLUR_FRAGMENT_THREE,
   COLOR_CORRECT_FRAGMENT_THREE,
   DISPLACEMENT_FRAGMENT_THREE,
   TRANSFORM_FRAGMENT_THREE,
+  compiledShaderMaterials,
 } from '@/registry/visual/shared'
 
 /** Not square and not a multiple of 64 wide, so a transposed or row-padded read shows. */
@@ -89,6 +97,53 @@ function effectCases(): [string, string, Record<string, unknown>][] {
   return out
 }
 
+/** Shader's output size: no size given and no `u_texture`, so the renderer's default. */
+export const SHADER_SIZE = 512
+
+/** Every type a uniform port takes. */
+const SHADER_TYPES = `uniform float u_gain;
+uniform int u_steps;
+uniform bool u_on;
+uniform vec2 u_offset;
+uniform vec3 u_tint;
+uniform vec4 u_edge;
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy + u_offset;
+  float s = floor(uv.x * float(u_steps)) / float(u_steps);
+  vec3 c = u_tint * s * u_gain;
+  if (u_on) c = c.bgr;
+  fragColor = vec4(mix(c, u_edge.rgb, step(0.9, uv.y) * u_edge.a), 1.0);
+}`
+
+/** Shadertoy mode off and its own main: the raw prefix and its `u_*` names. */
+const SHADER_RAW = `void main() {
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  gl_FragColor = vec4(uv, 0.5 + 0.5 * sin(u_time * 2.0), 1.0);
+}`
+
+/** A sampler uniform beside a channel, each reading its own picture. */
+const SHADER_SAMPLERS = `uniform sampler2D u_image;
+uniform float u_mixAmount;
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  vec4 a = texture2D(u_image, uv);
+  vec4 b = texture2D(iChannel0, vec2(1.0 - uv.x, uv.y));
+  fragColor = mix(a, b, u_mixAmount);
+}`
+
+/** Shader's cases: `[case, controls, samplers]`, a sampler input given the picture named. */
+function shaderCases(): [string, Record<string, unknown>, Record<string, string>][] {
+  const starting = shaderSpec.definition.controls!.find((c) => c.id === 'code')!.default as string
+  return [
+    ['starting', { code: starting }, {}],
+    ['plasma', { preset: 'plasma', code: starting }, {}],
+    ['types', { code: SHADER_TYPES, u_gain: 0.8, u_steps: 4, u_on: true, u_offset: [0.1, -0.2], u_tint: '#ff8040', u_edge: [0.2, 0.4, 0.6, 0.5] }, {}],
+    ['raw', { code: SHADER_RAW, shadertoy: false }, {}],
+    ['no-main', { code: starting, shadertoy: false }, {}],
+    ['samplers', { code: SHADER_SAMPLERS, u_mixAmount: 0.35 }, { u_image: 'input', iChannel0: 'input2' }],
+  ]
+}
+
 /** A uniform's value as plain numbers (three's Color and Vector*), or undefined for a texture. */
 function plain(v: unknown): unknown {
   const o = v as { isTexture?: boolean; isColor?: boolean; isVector2?: boolean; isVector3?: boolean; isVector4?: boolean; toArray?: () => number[]; r?: number; g?: number; b?: number }
@@ -106,9 +161,9 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
   }
   const r = getThreeShaderRenderer()
   const webgl = (r as unknown as { renderer: THREE.WebGLRenderer }).renderer
-  const read = (id: string) => {
-    const px = new Uint8Array(WIDTH * HEIGHT * 4)
-    webgl.readRenderTargetPixels(r.getRenderTarget(id, WIDTH, HEIGHT)!, 0, 0, WIDTH, HEIGHT, px)
+  const read = (id: string, w = WIDTH, h = HEIGHT) => {
+    const px = new Uint8Array(w * h * 4)
+    webgl.readRenderTargetPixels(r.getRenderTarget(id, w, h)!, 0, 0, w, h, px)
     return px
   }
   r.setTime(TIME)
@@ -175,6 +230,47 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
     await put(`effect.${name}.json`, JSON.stringify({ key, uniforms }))
     r.deleteRenderTarget(`__px_effect.${name}`)
     report[`effect.${name}`] = 'ok'
+  }
+
+  for (const [name, controls, samplers] of shaderCases()) {
+    const nodeId = `__px_shader.${name}`
+    const data = {
+      nodeId,
+      inputs: new Map(Object.entries(samplers).map(([k, v]) => [k, pictures[v]])),
+      controls: new Map(Object.entries(controls)),
+      definition: shaderSpec.definition,
+      deltaTime: 0,
+      totalTime: TIME,
+      frameCount: 0,
+    } as unknown as ExecutionContextData
+    const out = (await shaderSpec.executor(createExecutionContext(data))) as Map<string, unknown>
+    const material = compiledShaderMaterials.get(nodeId)
+    if (!material || !out.get('texture')) {
+      report[`shader.${name}`] = String(out.get('_error'))
+      continue
+    }
+    const values: Record<string, unknown> = {}
+    for (const [k, u] of Object.entries(material.uniforms ?? {})) {
+      const v = plain((u as { value: unknown }).value)
+      if (v !== undefined) values[k] = v
+    }
+    const defs = (out.get('_detectedUniforms') as Array<{ name: string; type: string; default: unknown; count?: number }>).map((d) => ({
+      name: d.name,
+      type: d.type,
+      default: d.default,
+      count: d.count,
+    }))
+    const code = (out.get('_preset_code') as string | undefined) ?? controls.code
+    await put(`shader.${name}.rgba`, read(nodeId, SHADER_SIZE, SHADER_SIZE))
+    await put(`shader.${name}.json`, JSON.stringify({ code, shadertoy: Boolean(controls.shadertoy ?? true), defs, values, samplers }))
+    r.deleteRenderTarget(nodeId)
+    for (const [k, m] of [...compiledShaderMaterials]) {
+      if (k === nodeId || k.startsWith(`${nodeId}_`)) {
+        m.material.dispose()
+        compiledShaderMaterials.delete(k)
+      }
+    }
+    report[`shader.${name}`] = 'ok'
   }
 
   r.deleteRenderTarget('__px_src')

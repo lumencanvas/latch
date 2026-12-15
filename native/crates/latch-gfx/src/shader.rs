@@ -89,7 +89,13 @@ pub struct Detected {
 
 impl Detected {
     fn of(u: &UniformDefinition) -> Detected {
-        Detected { name: u.name.clone(), ty: u.ty.clone(), default: u.default.clone(), count: u.count, raw: u.raw.clone() }
+        Detected {
+            name: u.name.clone(),
+            ty: u.ty.clone(),
+            default: u.default.clone(),
+            count: u.count,
+            raw: u.raw.clone(),
+        }
     }
 
     fn def(&self) -> UniformDef {
@@ -172,14 +178,16 @@ pub fn parse_uniforms_from_code(code: &str) -> Vec<Detected> {
         let is_angle = w("angle") || w("rotation") || w("rotate");
         let is_count = w("count") || w("number") || w("segments") || w("num");
         let is_size = w("size") || w("radius") || w("thickness") || w("width") || w("height");
-        let is_intensity = w("intensity") || w("amount") || w("strength");
         let is_offset = w("offset") || w("position");
 
         // The default, then min, max and step.
         let (default, range): (Value, Option<[f64; 3]>) = match ty {
             "float" => {
+                // The app's literal for 2π, not τ.
+                #[allow(clippy::approx_constant)]
+                let angle = [0.0, 6.28318, 0.01];
                 let (d, r) = if is_angle {
-                    (0.0, [0.0, 6.28318, 0.01])
+                    (0.0, angle)
                 } else if is_scale {
                     (1.0, [0.1, 10.0, 0.1])
                 } else if is_speed {
@@ -188,9 +196,8 @@ pub fn parse_uniforms_from_code(code: &str) -> Vec<Detected> {
                     (5.0, [1.0, 20.0, 1.0])
                 } else if is_size {
                     (0.1, [0.001, 1.0, 0.01])
-                } else if is_intensity {
-                    (0.5, [0.0, 1.0, 0.01])
                 } else {
+                    // An intensity (amount, strength) takes the same as any other float.
                     (0.5, [0.0, 1.0, 0.01])
                 };
                 (Value::Num(d), Some(r))
@@ -255,7 +262,10 @@ pub fn uniforms_of(code: &str, preset: Option<&Preset>) -> Vec<Detected> {
     let mut out: Vec<Detected> = parsed
         .iter()
         .map(|u| {
-            p.uniforms.iter().find(|d| d.name == u.name && glsl_type_of(&d.ty) == u.ty).map_or_else(|| u.clone(), Detected::of)
+            p.uniforms
+                .iter()
+                .find(|d| d.name == u.name && glsl_type_of(&d.ty) == u.ty)
+                .map_or_else(|| u.clone(), Detected::of)
         })
         .collect();
     out.extend(p.uniforms.iter().filter(|d| !parsed.iter().any(|u| u.name == d.name)).map(Detected::of));
@@ -405,7 +415,15 @@ fn uniform_value(d: &Detected, value: &Value) -> Option<(&'static str, UniformVa
         "vec4" => match value {
             Value::Array(a) => {
                 let w = to_number(at(a, 3));
-                ("vec4", UniformValue::Nums(vec![n(at(a, 0)), n(at(a, 1)), n(at(a, 2)), if w.is_finite() { w } else { 1.0 }]))
+                (
+                    "vec4",
+                    UniformValue::Nums(vec![
+                        n(at(a, 0)),
+                        n(at(a, 1)),
+                        n(at(a, 2)),
+                        if w.is_finite() { w } else { 1.0 },
+                    ]),
+                )
             }
             _ => ("vec4", default_of(d)),
         },
@@ -593,9 +611,10 @@ pub fn migrate(data: &Map, from: u32) -> Map {
     if js_trim(code).is_empty() || Some(code.as_str()) == text(&control("code").default) {
         return data.clone();
     }
-    let another = control("preset").options.iter().any(|id| {
-        is_preset_id(id) && !strict_eq(id, preset) && text(id).and_then(preset_code) == Some(code.as_str())
-    });
+    let another = control("preset")
+        .options
+        .iter()
+        .any(|id| is_preset_id(id) && !strict_eq(id, preset) && text(id).and_then(preset_code) == Some(code.as_str()));
     if another {
         return data.clone();
     }

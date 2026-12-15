@@ -1,11 +1,12 @@
 //! The renderer's pixels against Chrome's (docs/agents/plans/N4_GRAPHICS_2026-12.md §2): every
 //! preset stage, rendered natively from the picture the browser rendered from, with the uniform
-//! values it used, diffed per channel. `tests/pixels/chrome.ts` writes the browser's half;
+//! values it used, diffed per channel; then the effect materials, and Shader's cases (its own
+//! code, compiled as the node compiled it). `tests/pixels/chrome.ts` writes the browser's half;
 //! `LATCH_PIXELS` names its directory. Needs a GPU; skipped (said so) without `LATCH_PIXELS`.
 
 #![cfg(feature = "gpu")]
 
-use latch_core::gfx::{Gfx, Uniform, UniformValue};
+use latch_core::gfx::{Gfx, Uniform, UniformDef, UniformValue};
 use latch_gfx::gpu::Renderer;
 use latch_gfx::{effects, presets};
 use latch_value::Value;
@@ -135,8 +136,67 @@ fn every_preset_stage_matches_chrome() {
             failed.push(format!("{name}: max {max}, {over} channels over 1/255"));
         }
     }
+    // Shader's cases: the code it compiled, with the definitions it compiled with and the values
+    // its material held, at its own size.
+    let mut cases: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|f| f.strip_prefix("shader.")?.strip_suffix(".json").map(str::to_owned))
+        .collect();
+    cases.sort();
+    let mut shaders_seen = 0;
+    for case in cases {
+        let name = format!("shader.{case}");
+        let expected = fs::read(dir.join(format!("{name}.rgba"))).unwrap();
+        let spec: J = serde_json::from_slice(&fs::read(dir.join(format!("{name}.json"))).unwrap()).unwrap();
+        let defs: Vec<UniformDef> = spec["defs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| UniformDef {
+                name: d["name"].as_str().unwrap().to_owned(),
+                ty: d["type"].as_str().unwrap().to_owned(),
+                default: latch_value::tagged::decode(&d["default"]).unwrap(),
+                count: d["count"].as_f64(),
+            })
+            .collect();
+        let code = spec["code"].as_str().unwrap();
+        let shader = match r.compile_shader(code, None, spec["shadertoy"] == true, &defs) {
+            Ok(s) => s,
+            Err(e) => {
+                failed.push(format!("{name}: {e}"));
+                continue;
+            }
+        };
+        let mut uniforms: Vec<Uniform> = spec["values"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter_map(|(k, v)| Some(Uniform { name: k.clone(), ty: "float", value: value(v)? }))
+            .collect();
+        for (s, picture) in spec["samplers"].as_object().unwrap() {
+            let tex = if picture == "input" { src.clone() } else { src2.clone() };
+            uniforms.push(Uniform { name: s.clone(), ty: "sampler2D", value: UniformValue::Texture(Some(tex)) });
+        }
+        let size = Some(512.0);
+        let Some((_, _, got)) = r.render(shader, &uniforms, &name, size, size).and_then(|t| r.read(&t)) else {
+            failed.push(format!("{name}: rendered nothing"));
+            continue;
+        };
+        shaders_seen += 1;
+        let (mut max, mut over) = (0u8, 0usize);
+        for (a, b) in expected.iter().zip(&got) {
+            max = max.max(a.abs_diff(*b));
+            over += usize::from(a.abs_diff(*b) > 1);
+        }
+        rows.push(format!("{name:32} max {max:3}  over 1/255 {over}"));
+        if expected.len() != got.len() || max > 1 {
+            failed.push(format!("{name}: max {max}, {over} channels over 1/255"));
+        }
+    }
     eprintln!("{}", rows.join("\n"));
     assert!(n >= 48, "{n} stages");
+    assert!(shaders_seen >= 6, "{shaders_seen} shader cases");
     assert!(effects_seen >= 25, "{effects_seen} effect cases");
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }

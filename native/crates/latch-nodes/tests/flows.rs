@@ -36,6 +36,9 @@ fn replay_flows() {
         let name = rec["name"].as_str().unwrap_or("?");
         let (flow, subflows) = Flow::from_file(&rec["doc"]).unwrap_or_else(|e| panic!("{name}: {e}"));
         let mut engine = Engine::with_subflows(&flow, &subflows, create).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // The renderer's bookkeeping, nothing scripted: texture names as the recorder's fake gives
+        // them, kept across Stop and Play.
+        engine.set_net(Box::new(common::net::RecordedNet::default()));
         let missing = engine.missing_executors();
         assert!(missing.is_empty(), "{name} uses types with no native executor: {missing:?}");
         let mut tol = Tolerances::of(&engine, None);

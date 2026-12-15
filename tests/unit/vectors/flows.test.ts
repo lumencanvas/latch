@@ -24,6 +24,10 @@
  * (`handleSpecialOutputs`: a Shader loading its preset) lands in the store and rebuilds the graph,
  * for a node in a subflow every copy of it. The engine keeps running the documents' own node
  * objects, as before.
+ *
+ * Each flow draws on its own scripted renderer (tests/helpers/fakeGfx.ts; its log isn't kept),
+ * kept across Stop and Play as the app's is, so a texture output is the name the native replay's
+ * renderer gives it. Main Output's surface and wake lock do nothing here.
  */
 import { describe, it, vi } from 'vitest'
 import fs from 'node:fs'
@@ -50,7 +54,23 @@ import { snippetToDoc } from '@/utils/llmReference'
 import { FORMAT_VERSION, migrateToExport, type LatchFlowDoc } from '@/services/fileFormat'
 import type { FlowState } from '@/stores/flows'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
+import { FakeGfx } from '../../helpers/fakeGfx'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
+
+const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
+vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getThreeShaderRenderer: () => gfx.renderer,
+  peekThreeShaderRenderer: () => gfx.renderer,
+}))
+vi.mock('@/services/output/surface', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  updateOutputSurface: () => {},
+}))
+vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  holdScreenAwake: () => () => {},
+}))
 
 const dir = process.env.LATCH_VECTORS
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
@@ -164,6 +184,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     // A restart step calls start(), which would schedule the requestAnimationFrame loop.
     vi.stubGlobal('requestAnimationFrame', () => 0)
     vi.stubGlobal('cancelAnimationFrame', () => {})
+    gfx.renderer = new FakeGfx(() => {}).renderer
     const engine = new ExecutionEngine()
     engine.setSubflowResolver(resolve)
     const runtime = useRuntimeStore()

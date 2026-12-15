@@ -93,7 +93,15 @@ fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
 impl Ported {
     /// Node type `id`, run by a fresh `T` each time one is needed, compared exactly.
     pub const fn new<T: Node + Default + 'static>(id: &'static str) -> Ported {
-        Ported { id, create: make::<T>, parity: Parity::Exact, bus: None, no_outputs: None, messages: &[], migrate: None }
+        Ported {
+            id,
+            create: make::<T>,
+            parity: Parity::Exact,
+            bus: None,
+            no_outputs: None,
+            messages: &[],
+            migrate: None,
+        }
     }
 
     /// Compared other than exactly (see [`Parity`]).
