@@ -39,7 +39,11 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **A.6 done:** declarations read as statements (tab, two on a line, split over lines), `bvecN`,
   `samplerCube` (blank black cube); Chrome pixel cases for the new forms and the four node
   shaders, all within 1/255 (run 2026-12-15 on a dev server at :5310 in this worktree).
-- **Next:** LUT, snapshot/texture-to-data (A.4's rest), then B (DMX); coverage's next
+- **A.4's rest waits on him** (LUT: asset contract; snapshot/texture-to-data: asset contract and
+  PNG bytes). **B.1 done:** DMX Fixture native, 218 node types. **B.2** (DMX Out on a real
+  interface) needs host serial options, a break and USB-id adoption: proposal in the plan, and
+  his interface to verify.
+- **Next:** B.2 if he agrees to the kiosk-style adoption, else C (the window host); coverage's next
   wins are all +1 (webcam, mediapipe-face/hand, yaml, blob-track, store, cv-*, format-number…),
   bellows-reverb +2.
 

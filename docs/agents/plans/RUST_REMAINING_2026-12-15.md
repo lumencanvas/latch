@@ -128,6 +128,20 @@ entry, and a push when CI is idle.
 
 **B. DMX out.** dmx-out and dmx-fixture ride the native serial already built in N3. Cheap, and
 lighting from a Pi is the installation case.
+- **B.1 done 2026-12-15:** dmx-fixture (`latch-nodes-pure/src/outputs/`, 4,988 frames exact, 9/9
+  sabotages) and the shared `dmx.ts` helpers (frames per interface, universes, levels,
+  addresses; unit-tested against values printed from the app). `parseColor` moved to
+  `latch_value::color` for both crates.
+- **B.2, dmx-out, needs more host than N3 built:** native serial opens with a baud rate only.
+  DMX needs 8N2 (`SERIAL_OPTIONS`), a break (`setSignals({ break })` for Open DMX, held ~200 µs),
+  writes with a 1 s timeout, a blackout flushed on Stop, and choosing the interface. The app
+  chooses with a button (a browser chooser) and, in kiosk mode only, adopts the allowed port
+  whose USB ids were saved with the node (`usb`, "0403:6001"). Proposal: a native host is a
+  kiosk: `Net::serial_ports()` lists ports with USB ids, the node adopts the one matching its
+  saved `usb` (never a guess between two, never one another node holds), `serial_open_port`
+  takes data bits, stop bits and parity, and `serial_break(port, on)` drives the break. Its
+  headless frame also needs "has serial at all" and the node's resource key (`resourceKey`).
+  Needs his DMX interface to check on hardware.
 
 **C. The window host.** `latch run --window`: winit and a wgpu surface show the Main Output
 fullscreen. key-input and pointer read the window (`iMouse` stops being 0); output-window is a

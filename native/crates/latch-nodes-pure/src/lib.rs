@@ -21,6 +21,7 @@ pub mod inputs;
 pub mod logic;
 pub mod math;
 pub mod messaging;
+pub mod outputs;
 pub mod string;
 pub mod subflows;
 pub mod timing;
@@ -37,6 +38,7 @@ const CATEGORIES: &[&[&[Ported]]] = &[
     logic::NODES,
     math::NODES,
     messaging::NODES,
+    outputs::NODES,
     string::NODES,
     subflows::NODES,
     timing::NODES,

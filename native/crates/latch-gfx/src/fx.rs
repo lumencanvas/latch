@@ -7,7 +7,8 @@ use latch_core::gfx::{Gfx, Shader, Uniform, UniformValue, render_id_owned};
 use latch_core::net::Net;
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Outputs};
-use latch_value::number::{js_max, js_min, js_round, js_trim, to_number};
+use latch_value::color::parse_color;
+use latch_value::number::{js_max, js_min, js_round, to_number};
 use latch_value::{Map, UNDEFINED, Value, strict_eq};
 use std::collections::HashMap;
 
@@ -44,25 +45,6 @@ fn select_index(u: &UniformDefinition, raw: &Value) -> f64 {
         return i as f64;
     }
     u.options.iter().position(|o| strict_eq(o, &u.default)).map_or(0.0, |d| d as f64)
-}
-
-/// `parseColor(raw)`: `#rgb`, `#rrggbb` or `[r, g, b]` (0–1), else none.
-fn parse_color(raw: &Value) -> Option<[f64; 3]> {
-    if let Value::Array(a) = raw
-        && a.len() >= 3
-    {
-        return Some([0, 1, 2].map(|i| or_zero(to_number(&a[i]))));
-    }
-    let Value::Str(s) = raw else { return None };
-    let h = js_trim(s);
-    let h = h.strip_prefix('#').unwrap_or(h);
-    // Doubled code unit by code unit when it's three long; anything not ASCII fails the test after.
-    let h: String = if h.encode_utf16().count() == 3 { h.chars().flat_map(|c| [c, c]).collect() } else { h.into() };
-    if h.len() != 6 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let byte = |i: usize| f64::from(u8::from_str_radix(&h[i..i + 2], 16).expect("hex")) / 255.0;
-    Some([byte(0), byte(2), byte(4)])
 }
 
 /// `colorList(raw)`.
@@ -260,18 +242,6 @@ mod tests {
             count: None,
             raw: Value::Undefined,
         }
-    }
-
-    #[test]
-    fn colours_parse_as_the_app_parses_them() {
-        assert_eq!(parse_color(&" #F00 ".into()), Some([1.0, 0.0, 0.0]));
-        assert_eq!(parse_color(&"00ff00".into()), Some([0.0, 1.0, 0.0]));
-        assert_eq!(parse_color(&"#12345".into()), None);
-        assert_eq!(parse_color(&"#é1".into()), None);
-        assert_eq!(parse_color(&"red".into()), None);
-        let arr = Value::array(vec![Value::Num(0.5), Value::from("2"), Value::Num(f64::NAN)]);
-        assert_eq!(parse_color(&arr), Some([0.5, 2.0, 0.0]));
-        assert_eq!(parse_color(&Value::array(vec![Value::Num(1.0), Value::Num(2.0)])), None);
     }
 
     #[test]

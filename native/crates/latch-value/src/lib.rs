@@ -18,6 +18,7 @@
 //!   (`object::set`).
 //! - Arrays have no holes.
 
+pub mod color;
 pub mod json;
 pub mod jsstr;
 pub mod math;
