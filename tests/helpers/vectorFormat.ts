@@ -245,6 +245,10 @@ export type NetCall =
   | ['gfxRender', string, unknown, unknown]
   /** A render id's targets freed (`disposeVisualNode`, the visual GC). */
   | ['gfxFree', string]
+  /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */
+  | ['outputSurface', string, unknown]
+  /** `holdScreenAwake()` (`true`) and its release (`false`). */
+  | ['screenAwake', boolean]
 
 /** A frame's traffic, values tagged: what happened before it, and what the node did. */
 export interface NetRecord {

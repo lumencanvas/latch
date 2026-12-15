@@ -1,0 +1,130 @@
+# The Rust rework: what's left, in order (2026-12-15)
+
+The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
+`N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
+2026-12-15 at a7c96ae2, and the order to do it in.
+
+## 1. Where it stands (measured)
+
+**Nodes:** 205 of 408 node files native.
+
+| Area | Native | Left |
+|---|---|---|
+| logic, math, string, code, subflows, messaging, conduyt | all (90) | none |
+| data | 33/42 | array-sort, format-number (ICU), csv, xml, yaml, html-select, store, scene-morph, texture-to-data |
+| connectivity, clasp | 22/27 | midi-file-player, midi-file-recorder, thermal-printer, clasp-video-send/-receive |
+| timing | 14/23 | the bellows-theory nodes (scale-quantize, chord, progression, arpeggiator, melody-walk, cellular-rhythm, chord-detect, lsystem-melody) and schedule (time zones) |
+| inputs | 9/19 | clock (sun times), key-input, pointer, file-open, location, device-motion, screen-capture, stream-deck, xr-input, audio-input |
+| visual | 34/52 | shader, feedback, frame-delay, image-fx-lut, image-fx-pixel-sort, color, color-ramp, pixel-at, analyze-image, blob-track, snapshot, text-overlay, tracking-overlay, texture-display, image-loader, video-player, webcam, webcam-snapshot |
+| outputs | 0/7 | main-output, output-window, dmx-out, dmx-fixture, file-save, record-audio, record-video |
+| projection, debug | 3/8 | corner-pin, mesh-warp; console, graph, equalizer |
+| audio | 0/52 | N6 |
+| 3d | 0/33 | decision 3 |
+| ai | 0/29 | N7 |
+| characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
+
+**Shipped flows:** 6 of 107 run natively (lfo-scope, ramp-laps, value-threshold,
+clasp-relay-loopback, mqtt-listener, midi-note-filter), up from 3 on 2026-12-11. How a flow's
+nodes were counted: `flowSnippets` from `data/flow-snippets.ts`, each node's `data.nodeType`
+against `native/ported.json`.
+
+What blocks the rest, in flows: main-output 78, audio-output 34, webcam 29, scene-3d/camera-3d/render-3d
+28, shader 19, bellows-reverb 18, transform-3d 16, text-overlay 15, bellows-instrument 13,
+audio-input 12, material-3d 11, feedback 10.
+
+Which ports complete the most flows (greedy, each step the port that finishes most): main-output
+and shader together +7, feedback +2, then one each for webcam, mediapipe-face, output-window,
+corner-pin (+2), mediapipe-hand, yaml, blob-track, store, analyze-image, frame-delay. Main Output
+alone completes none: every flow that ends in it needs something else too. text-generation and
+format-number each complete one (llm-poem, github-stars), but one is a local model (N7) and the
+other needs ICU.
+
+## 2. What "done" means
+
+Not 408 of 408. Some nodes are the browser by nature (xr-input, device-motion, screen-capture,
+the Live2D and avatar nodes, the emulator), and N5's planner places them in the browser, with
+CLASP between the parts. Done is:
+
+- every node either native or marked browser-only with a reason, in the generated defs;
+- every shipped flow either runs natively or runs split (native core, browser face);
+- N8's serverless build.
+
+The browser-only list is his call. A proposal goes to him with the window-host batch (C below),
+since that settles what a native host can stand in for.
+
+## 3. The order
+
+Each batch ends with the gates, a whole-suite recording and replay, sabotages, a handoff
+entry, and a push when CI is idle.
+
+**A. Finish 2D visuals (N4).** Small to medium; no decisions needed.
+1. **main-output.** The texture passes to `_input_texture`; the output surface becomes a host
+   call (`Gfx` or `Net`), a no-op headless; `--png` already writes it. Keep Awake is a host
+   matter (a no-op headless).
+2. **shader** (user GLSL, 19 flows):
+   - a corpus from the shipped flows' shaders, the presets and the shader docs;
+   - the fake tracks `compileShader` materials' state, so the `u_texture` size fallback holds;
+   - `has_own_main` takes JavaScript's whitespace and line ends;
+   - compile errors: naga's wording isn't ANGLE's, so the replay compares "failed or not" and the
+     node's error output carries the native text (a documented difference).
+   Exit: with main-output, the 7 flows run natively, and the pixel check covers the corpus.
+3. **feedback, frame-delay** (targets kept across frames; +2 and +1 flows).
+4. **CPU reads of pixels:** pixel-at, analyze-image, color, color-ramp, image-fx-lut,
+   image-fx-pixel-sort, snapshot, texture-to-data. These need `Gfx::pixels` in the replay, so
+   the fake records what a read returned.
+5. **corner-pin, mesh-warp** (shaders, +2 flows).
+
+**B. DMX out.** dmx-out and dmx-fixture ride the native serial already built in N3. Cheap, and
+lighting from a Pi is the installation case.
+
+**C. The window host.** `latch run --window`: winit and a wgpu surface show the Main Output
+fullscreen. key-input and pointer read the window (`iMouse` stops being 0); output-window is a
+second window. This is the kiosk deliverable, and it's what a Pi would run.
+
+**D. The Pi.** Cross-build for aarch64 Linux and run N3's exit test (an IoT flow as one binary)
+and a visual flow on the Pi's GPU (Vulkan through Mesa's V3D). Needs his Pi; CI gets the cross-build.
+
+**E. Canvas 2D:** text-overlay (15 flows) and tracking-overlay on tiny-skia with a font
+shaper. Chrome's text rasterizer can't be matched pixel for pixel, so the pixel check takes a
+tolerance and a by-eye check for text; the logic still replays exactly.
+
+**F. Media in:** image-loader, webcam, webcam-snapshot, video-player. These need the asset
+contract (how a native flow finds a file or an asset the app keeps in IndexedDB), and webcam
+needs the camera, which raises a macOS permission prompt. Both are his to approve.
+
+**G. Audio (N6):**
+- the bellows-theory timing nodes first: pure logic, through the bellows C++ by FFI or ported
+  with vectors (bellows got a full wasm build on 2026-12-11; re-check it first);
+- then cpal and audio-output, bellows-reverb and bellows-instrument (the 34, 18 and 13 flows).
+
+**H. 3D:** decision 3, then the scene/camera/render trio (28 flows).
+
+**I. AI (N7):** ort with ONNX exports; endpoint LLM nodes are HTTP and come first. MediaPipe has
+no light native route, so its nodes may stay in the browser.
+
+**J. The small remainder:**
+- data parsers (csv, xml, yaml, html-select), store, schedule (time zones), scene-morph;
+- format-number and array-sort once ICU is decided;
+- clock with sun times;
+- midi-file nodes and file-save (the asset contract);
+- thermal-printer;
+- console (stdout), graph and equalizer (stdout, or browser-only);
+- record-video/audio and the ffmpeg nodes (system ffmpeg, or browser-only);
+- opencv (link OpenCV natively for identity, or browser-only);
+- clasp-video (needs an encoder).
+
+**K. N5 split flows and N8 serverless.**
+
+## 4. What's his
+
+1. Decision 3: the 3D route (three.c or another).
+2. ICU, for format-number and array-sort.
+3. The asset contract: how native flows reach files and the app's stored assets.
+4. Camera access on this Mac for the webcam work (a macOS permission prompt).
+5. CI: libdbus and libudev for the `ble`/`gamepad` clippy job; lavapipe, so the pixel check
+   runs in CI.
+6. The sin-free hash for Film Grain and Watercolor (a change on `main`; their look shifts
+   slightly).
+7. The hardware checks (BLE, gamepads) and a Pi to run on.
+8. The browser-only list (with batch C).
+9. PRs #34, #35 and #36.

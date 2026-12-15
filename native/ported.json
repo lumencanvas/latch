@@ -110,6 +110,7 @@
   "latch",
   "lerp",
   "lfo",
+  "main-output",
   "map-range",
   "match-value",
   "max",

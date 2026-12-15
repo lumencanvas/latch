@@ -781,6 +781,14 @@ impl Net for RecordedNet {
             .collect()
     }
 
+    fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
+        self.call("outputSurface", [Value::from(id), texture.cloned().unwrap_or(Value::Null)]);
+    }
+
+    fn screen_awake(&mut self, hold: bool) {
+        self.call("screenAwake", [Value::Bool(hold)]);
+    }
+
     fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {
         let port = self.serial_request()?;
         self.serial_open_port(port, baud)

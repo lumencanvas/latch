@@ -278,6 +278,15 @@ pub trait Net: Send {
     fn gamepads(&mut self) -> Vec<Option<Gamepad>> {
         Vec::new()
     }
+
+    /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
+    /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
+    fn output_surface(&mut self, _id: &str, _texture: Option<&Value>) {}
+    /// Output `id`'s node is gone (`gcOutputSurfaces`): its surface goes with it.
+    fn free_output_surface(&mut self, _id: &str) {}
+    /// `holdScreenAwake()` (`true`) and the release it returns (`false`): one hold per holder;
+    /// the display stays awake while any is held.
+    fn screen_awake(&mut self, _hold: bool) {}
 }
 
 /// A controller as `navigator.getGamepads()` lists it (Standard Gamepad layout).

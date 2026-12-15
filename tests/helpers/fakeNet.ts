@@ -207,6 +207,22 @@ export class FakeNet {
     return true
   }
 
+  /** `updateOutputSurface(id, texture)`: what an output shows this frame. */
+  outputSurface(id: string, texture: unknown): void {
+    this.calls.push(['outputSurface', id, texture ?? null])
+  }
+
+  /** `holdScreenAwake()`: a hold, and the release it hands back (which acts once). */
+  holdScreenAwake(): () => void {
+    this.calls.push(['screenAwake', true])
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this.calls.push(['screenAwake', false])
+    }
+  }
+
   /** What `navigator.getGamepads` is while the fake is installed: each call logged with its list. */
   readonly getGamepads = (): Array<Gamepad | null> => {
     if (this.padsFail) {

@@ -184,10 +184,10 @@ Steps 1–4 are built (2026-12-12, commits 648225e6 → ccf0e109); step 5 is nex
      - Gap: for compiled (`compileShader`) materials the fallback still reads nothing, since no
        preset declares `u_texture`. The `shader` node's materials will need their state tracked
        the same way;
-   - `shader` (user GLSL, which needs a corpus to see what the rewrite misses);
-   - `blend`, `blur`, `color-correction`, `displacement`, `transform-2d`;
-   - `feedback` and `frame-delay` (targets kept across frames);
-   - the canvas nodes on tiny-skia.
+   - the rest, in the order `RUST_REMAINING_2026-12-15.md` §3 sets (measured by how many
+     shipped flows each completes): `main-output` with `shader` (user GLSL, which needs a corpus
+     to see what the rewrite misses), then `feedback` and `frame-delay` (targets kept across
+     frames), the CPU pixel reads, the projection nodes, and the canvas nodes on tiny-skia.
 
 ## 6. His calls
 

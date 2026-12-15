@@ -37,6 +37,17 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
   peekThreeShaderRenderer: () => gfx.renderer,
 }))
 
+// Main Output's host calls go to the fake's log, as in net.test.ts.
+const output = vi.hoisted(() => ({ fake: undefined as undefined | { outputSurface(id: string, t: unknown): void; holdScreenAwake(): () => void } }))
+vi.mock('@/services/output/surface', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  updateOutputSurface: (id: string, texture: unknown) => output.fake?.outputSurface(id, texture),
+}))
+vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  holdScreenAwake: () => output.fake!.holdScreenAwake(),
+}))
+
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
 const NUM: unknown[] = [0, 1, -1, 0.5, 2.5, 100, 1e21, 1e-7, -0, NaN, Infinity, -Infinity, '', '3abc', ' 4 ', 'x', '0x10', '1e3', '-0', true, false, null, undefined, [], [5], [1, 2], {}]
@@ -255,6 +266,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   const fake = installFakeNet()
   net.store = fake.store
   gfx.renderer = fake.gfx.renderer
+  output.fake = fake
   vi.stubGlobal('WebSocket', fake.WebSocket)
   // The Gamepad node lists the scripted pads (none here), not whatever the test DOM has.
   Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })

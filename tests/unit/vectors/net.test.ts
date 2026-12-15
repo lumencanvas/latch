@@ -50,6 +50,17 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
   peekThreeShaderRenderer: () => gfx.renderer,
 }))
 
+// Main Output's host calls go to the fake's log: what it shows, and its hold on the screen.
+const output = vi.hoisted(() => ({ fake: undefined as undefined | { outputSurface(id: string, t: unknown): void; holdScreenAwake(): () => void } }))
+vi.mock('@/services/output/surface', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  updateOutputSurface: (id: string, texture: unknown) => output.fake?.outputSurface(id, texture),
+}))
+vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  holdScreenAwake: () => output.fake!.holdScreenAwake(),
+}))
+
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
 const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
@@ -135,6 +146,7 @@ describe.skipIf(!recorder)('network stories', () => {
   const fake = installFakeNet()
   net.store = fake.store
   gfx.renderer = fake.gfx.renderer
+  output.fake = fake
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => VECTORS[id]?.net?.length && recorder?.wants(id))
