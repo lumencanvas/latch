@@ -1,52 +1,112 @@
-//! `latch run --window`: a Main Output shown in a window (winit), on the wall clock.
+//! `latch run --window`: outputs shown in windows (winit), on the wall clock.
 //!
-//! The renderer is made for the window before the flow starts, so its device can draw into it;
-//! the chosen Main Output's surface ([`latch_core::net::Net::output_surface`]) is presented each
-//! frame, letterboxed as the app's output window draws it. Frames run on the window's event loop:
-//! between frames it waits a millisecond at a time and hands what arrived to the flow, as the
-//! plain loop does.
+//! The renderer is made for the windows before the flow starts, so its device can draw into them;
+//! each shown output's surface ([`latch_core::net::Net::output_surface`]) is presented each frame,
+//! letterboxed as the app's output window draws it. Frames run on the event loop: between frames
+//! it waits a millisecond at a time and hands what arrived to the flow, as the plain loop does.
 //!
-//! The window's pointer and keys are the flow's (Mouse & Touch, Key Input, `iMouse`, handles
-//! dragged in edit mode): its events go to [`latch_core::input::HostInput`], which reads them as
-//! a browser page with Main Output's fullscreen view would get them.
+//! A Main Output's window is the editor's page with its fullscreen view: its keys reach Key
+//! Input, and the page pointer is its. An Output Window's is the popup its Open button makes: it
+//! opens where its controls say, F or a double-click toggles fullscreen, the cursor hides at rest,
+//! and closing it closes only it (its node's `open` goes false). Every window's mouse and fingers
+//! drive the one output pointer (Mouse & Touch, `iMouse`, handles dragged in edit mode), read by
+//! [`latch_core::input::HostInput`] as the browser would deliver them.
 
 use crate::{Prepared, RunArgs, finish, prepare, step};
 use latch_core::flow::Flow;
-use latch_core::input::{HostInput, KeyEvent, SharedInput, TouchPhase};
+use latch_core::input::{HostInput, KeyEvent, MAIN_OUTPUT_AREA, OUTPUT_WINDOW_AREA, SharedInput, TouchPhase};
 use latch_gfx::gpu::Renderer;
+use latch_value::Value;
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
+use winit::monitor::MonitorHandle;
 use winit::window::{Fullscreen, Window, WindowId};
 
-/// The output shown: the node named, else the flow's first Main Output.
-fn shown_output(flow: &Flow, named: &str) -> Result<String, String> {
-    if !named.is_empty() {
-        return match flow.nodes.iter().find(|n| n.id == named) {
-            Some(n) if n.ty == "main-output" => Ok(named.to_owned()),
-            Some(n) => Err(format!("--window: {named} is a {}, not a Main Output", n.ty)),
-            None => Err(format!("--window: no node {named} in the flow")),
-        };
+/// An output to show, and how.
+#[derive(Debug, Clone, PartialEq)]
+enum Want {
+    /// A Main Output: the editor's page.
+    Main(String),
+    /// An Output Window, opened as its controls say (`open` in its node file).
+    Popup { id: String, other_screen: bool, fullscreen: bool },
+}
+
+impl Want {
+    fn id(&self) -> &str {
+        match self {
+            Want::Main(id) | Want::Popup { id, .. } => id,
+        }
     }
-    flow.nodes
+}
+
+/// The outputs shown: the nodes named, else the flow's first Main Output.
+fn wanted(flow: &Flow, named: &[String]) -> Result<Vec<Want>, String> {
+    if named.is_empty() {
+        return flow
+            .nodes
+            .iter()
+            .find(|n| n.ty == "main-output")
+            .map(|n| vec![Want::Main(n.id.clone())])
+            .ok_or_else(|| "--window: the flow has no Main Output to show".into());
+    }
+    named
         .iter()
-        .find(|n| n.ty == "main-output")
-        .map(|n| n.id.clone())
-        .ok_or_else(|| "--window: the flow has no Main Output to show".into())
+        .map(|id| match flow.nodes.iter().find(|n| &n.id == id) {
+            Some(n) if n.ty == "main-output" => Ok(Want::Main(id.clone())),
+            Some(n) if n.ty == "output-window" => Ok(Want::Popup {
+                id: id.clone(),
+                // `controls.display === 'other'`, `controls.fullscreen !== false`.
+                other_screen: matches!(n.controls.get("display"), Some(Value::Str(s)) if s.as_str() == "other"),
+                fullscreen: !matches!(n.controls.get("fullscreen"), Some(Value::Bool(false))),
+            }),
+            Some(n) => Err(format!("--window: {id} is a {}, not a Main Output or an Output Window", n.ty)),
+            None => Err(format!("--window: no node {id} in the flow")),
+        })
+        .collect()
+}
+
+/// A window on screen.
+struct Shown {
+    window: Arc<Window>,
+    want: Want,
+    /// Its pointer surface in the input.
+    view: usize,
+    /// For an Output Window: when the mouse last moved (the cursor hides after 2 s), and the last
+    /// left press (two within half a second are a double-click).
+    moved: Instant,
+    idle: bool,
+    clicked: Option<Instant>,
+}
+
+impl Shown {
+    fn page(&self) -> bool {
+        matches!(self.want, Want::Main(_))
+    }
+
+    fn toggle_fullscreen(&self) {
+        let w = &self.window;
+        w.set_fullscreen(if w.fullscreen().is_some() {
+            None
+        } else {
+            Some(Fullscreen::Borderless(w.current_monitor()))
+        });
+    }
 }
 
 struct App<'a> {
     flow: &'a Flow,
     subflows: &'a [Flow],
     args: &'a RunArgs,
-    output: String,
-    /// The window and the running flow, once the event loop is up.
-    running: Option<(Arc<Window>, Prepared)>,
+    wants: Vec<Want>,
+    shown: Vec<Shown>,
+    /// The running flow, once the event loop is up.
+    running: Option<Prepared>,
     input: SharedInput,
     began: Instant,
     k: u64,
@@ -55,45 +115,89 @@ struct App<'a> {
 
 impl App<'_> {
     fn stop(&mut self, event_loop: &ActiveEventLoop) {
-        if let Some((_, mut p)) = self.running.take()
+        if let Some(mut p) = self.running.take()
             && let Err(e) = finish(&mut p, self.args, self.began)
         {
             self.result = Err(e);
         }
         event_loop.exit();
     }
+
+    /// A window for `want`, placed as the app places it.
+    fn open(&self, event_loop: &ActiveEventLoop, want: &Want) -> Result<Window, String> {
+        let attrs = Window::default_attributes().with_inner_size(LogicalSize::new(960.0, 540.0));
+        let attrs = match want {
+            Want::Main(_) => attrs
+                .with_title(format!("LATCH · {}", self.flow.name))
+                .with_fullscreen(self.args.fullscreen.then_some(Fullscreen::Borderless(None))),
+            Want::Popup { id, other_screen, fullscreen } => {
+                // Another screen: the first that isn't this one (`screens.others[0]`).
+                let screen: Option<MonitorHandle> = if *other_screen {
+                    let primary = event_loop.primary_monitor();
+                    let other = event_loop.available_monitors().find(|m| Some(m) != primary.as_ref());
+                    if other.is_none() {
+                        eprintln!("latch: {id}: only one screen found: opened it here");
+                    }
+                    other
+                } else {
+                    None
+                };
+                let attrs = attrs.with_title("LATCH Output");
+                match (screen, fullscreen) {
+                    (screen, true) => attrs.with_fullscreen(Some(Fullscreen::Borderless(screen))),
+                    (Some(m), false) => attrs.with_position(m.position()),
+                    (None, false) => attrs,
+                }
+            }
+        };
+        event_loop.create_window(attrs).map_err(|e| format!("couldn't open a window: {e}"))
+    }
 }
 
 impl ApplicationHandler for App<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.running.is_some() {
+        if self.running.is_some() || !self.shown.is_empty() {
             return;
         }
-        let mut attrs = Window::default_attributes()
-            .with_title(format!("LATCH · {}", self.flow.name))
-            .with_inner_size(LogicalSize::new(960.0, 540.0));
-        if self.args.fullscreen {
-            attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
-        }
-        let window = match event_loop.create_window(attrs) {
-            Ok(w) => Arc::new(w),
-            Err(e) => {
-                self.result = Err(format!("couldn't open a window: {e}"));
-                event_loop.exit();
-                return;
-            }
-        };
         let mut renderer = Renderer::default().with_input(self.input.clone());
-        let w = window.clone();
-        renderer.attach(window.clone(), &self.output, move || {
-            let s = w.inner_size();
-            (s.width, s.height)
-        });
+        // The first Main Output's window is the page.
+        let mut page = true;
+        for want in self.wants.clone() {
+            let window = match self.open(event_loop, &want) {
+                Ok(w) => Arc::new(w),
+                Err(e) => {
+                    self.result = Err(e);
+                    event_loop.exit();
+                    return;
+                }
+            };
+            let view = {
+                let mut input = self.input.lock().unwrap_or_else(|e| e.into_inner());
+                match &want {
+                    Want::Main(_) => {
+                        let v = input.add_view(MAIN_OUTPUT_AREA, page);
+                        page = false;
+                        v
+                    }
+                    Want::Popup { id, .. } => {
+                        input.open.push(id.clone());
+                        input.add_view(OUTPUT_WINDOW_AREA, false)
+                    }
+                }
+            };
+            let w = window.clone();
+            renderer.attach(window.clone(), want.id(), view, move || {
+                let s = w.inner_size();
+                (s.width, s.height)
+            });
+            let now = Instant::now();
+            self.shown.push(Shown { window, want, view, moved: now, idle: false, clicked: None });
+        }
         match prepare(self.flow, self.subflows, self.args, Some(Box::new(renderer)), Some(self.input.clone())) {
             Ok(mut p) => {
                 p.engine.start(0.0);
                 self.began = Instant::now();
-                self.running = Some((window, p));
+                self.running = Some(p);
             }
             Err(e) => {
                 self.result = Err(e);
@@ -102,26 +206,57 @@ impl ApplicationHandler for App<'_> {
         }
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let Some(at) = self.shown.iter().position(|s| s.window.id() == id) else { return };
         // A resize is read by the renderer as it presents.
         if event == WindowEvent::CloseRequested {
-            self.stop(event_loop);
+            // Main Output's window, or the last: the run ends. An Output Window closes alone
+            // (`closeEntry`): the renderer lets its surface go at its next frame.
+            if self.shown[at].page() || self.shown.len() == 1 {
+                self.stop(event_loop);
+                return;
+            }
+            let s = self.shown.remove(at);
+            s.window.set_visible(false);
+            let mut input = self.input.lock().unwrap_or_else(|e| e.into_inner());
+            input.close_view(s.view);
+            input.open.retain(|o| o != s.want.id());
             return;
         }
-        let scale = self.running.as_ref().map_or(1.0, |(w, _)| w.scale_factor());
+        let scale = self.shown[at].window.scale_factor();
+        let (n, page) = (self.shown[at].view, self.shown[at].page());
         let mut input = self.input.lock().unwrap_or_else(|e| e.into_inner());
         match event {
-            WindowEvent::CursorMoved { position, .. } => input.cursor_moved(position.x, position.y),
-            WindowEvent::CursorLeft { .. } => input.cursor_left(),
+            WindowEvent::CursorMoved { position, .. } => {
+                input.cursor_moved(n, position.x, position.y);
+                let s = &mut self.shown[at];
+                s.moved = Instant::now();
+                if s.idle {
+                    s.idle = false;
+                    s.window.set_cursor_visible(true);
+                }
+            }
+            WindowEvent::CursorLeft { .. } => input.cursor_left(n),
             WindowEvent::MouseInput { state, button, .. } => {
                 if let Some(bit) = button_bit(button) {
-                    input.mouse_button(bit, state == ElementState::Pressed);
+                    input.mouse_button(n, bit, state == ElementState::Pressed);
+                }
+                // An Output Window's double-click toggles fullscreen.
+                let s = &mut self.shown[at];
+                if !page && button == MouseButton::Left && state == ElementState::Pressed {
+                    let now = Instant::now();
+                    if s.clicked.is_some_and(|t| now - t < Duration::from_millis(500)) {
+                        s.clicked = None;
+                        s.toggle_fullscreen();
+                    } else {
+                        s.clicked = Some(now);
+                    }
                 }
             }
             // winit's up is positive, a browser's down; pixels are the window's, a browser's CSS.
             WindowEvent::MouseWheel { delta, .. } => match delta {
-                MouseScrollDelta::LineDelta(_, y) => input.wheel(-f64::from(y), 1),
-                MouseScrollDelta::PixelDelta(p) => input.wheel(-p.y / scale, 0),
+                MouseScrollDelta::LineDelta(_, y) => input.wheel(n, -f64::from(y), 1),
+                MouseScrollDelta::PixelDelta(p) => input.wheel(n, -p.y / scale, 0),
             },
             WindowEvent::Touch(t) => {
                 let phase = match t.phase {
@@ -130,24 +265,37 @@ impl ApplicationHandler for App<'_> {
                     winit::event::TouchPhase::Ended => TouchPhase::Ended,
                     winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
                 };
-                input.touch(t.id, phase, t.location.x, t.location.y, t.force.map(|f| f.normalized()));
+                input.touch(n, t.id, phase, t.location.x, t.location.y, t.force.map(|f| f.normalized()));
             }
-            // Keys already held when the window takes focus, and those let go as it loses it,
-            // come synthetic: a browser sends neither (it sends `blur`).
+            // Keys already held when a window takes focus, and those let go as it loses it, come
+            // synthetic: a browser sends neither (it sends `blur`).
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
                 let key = key_name(&event.logical_key);
-                input.push_key(match event.state {
-                    ElementState::Pressed => KeyEvent::Down(key),
-                    ElementState::Released => KeyEvent::Up(key),
-                });
+                if page {
+                    input.push_key(match event.state {
+                        ElementState::Pressed => KeyEvent::Down(key),
+                        ElementState::Released => KeyEvent::Up(key),
+                    });
+                } else if event.state == ElementState::Pressed && (key == "f" || key == "F") {
+                    // The popup's own keys: F toggles fullscreen; Key Input (the editor's) hears
+                    // none of them.
+                    self.shown[at].toggle_fullscreen();
+                }
             }
-            WindowEvent::Focused(false) => input.push_key(KeyEvent::Blur),
+            WindowEvent::Focused(false) if page => input.push_key(KeyEvent::Blur),
             _ => {}
         }
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let Some((_, p)) = self.running.as_mut() else { return };
+        // An Output Window's cursor hides after resting 2 s.
+        for s in self.shown.iter_mut().filter(|s| !s.page() && !s.idle) {
+            if s.moved.elapsed() > Duration::from_secs(2) {
+                s.idle = true;
+                s.window.set_cursor_visible(false);
+            }
+        }
+        let Some(p) = self.running.as_mut() else { return };
         let period = Duration::from_secs_f64(1.0 / self.args.fps);
         let due = self.began + period.mul_f64((self.k + 1) as f64);
         let now = Instant::now();
@@ -193,19 +341,95 @@ fn key_name(key: &Key) -> String {
 }
 
 pub fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
-    let output = shown_output(flow, args.window.as_deref().unwrap_or(""))?;
+    let wants = wanted(flow, args.window.as_deref().unwrap_or_default())?;
     let event_loop = EventLoop::new().map_err(|e| format!("couldn't start the window system: {e}"))?;
     let mut app = App {
         flow,
         subflows,
         args,
-        output,
+        wants,
+        shown: Vec::new(),
         running: None,
-        input: Arc::new(std::sync::Mutex::new(HostInput::default())),
+        input: Arc::new(Mutex::new(HostInput::default())),
         began: Instant::now(),
         k: 0,
         result: Ok(()),
     };
     event_loop.run_app(&mut app).map_err(|e| format!("the window stopped: {e}"))?;
     app.result.map(|()| ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use latch_core::flow::FlowNode;
+
+    fn node(id: &str, ty: &str, controls: &[(&str, Value)]) -> FlowNode {
+        FlowNode {
+            id: id.into(),
+            ty: ty.into(),
+            version: 1,
+            controls: controls.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect(),
+            label: None,
+        }
+    }
+
+    #[test]
+    fn outputs_are_the_ones_named_else_the_first_main_output() {
+        let flow = Flow {
+            id: "f".into(),
+            name: "f".into(),
+            is_subflow: false,
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            nodes: vec![
+                node("ow", "output-window", &[]),
+                node(
+                    "ow2",
+                    "output-window",
+                    &[("display", Value::Str("other".into())), ("fullscreen", Value::Bool(false))],
+                ),
+                node("mo", "main-output", &[]),
+                node("sh", "shader", &[]),
+            ],
+            edges: Vec::new(),
+            dropped_edges: Vec::new(),
+        };
+        let names = |ids: &[&str]| ids.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(wanted(&flow, &[]), Ok(vec![Want::Main("mo".into())]));
+        // An unset Fullscreen is on, as `controls.fullscreen !== false` reads it.
+        assert_eq!(
+            wanted(&flow, &names(&["ow", "ow2", "mo"])),
+            Ok(vec![
+                Want::Popup { id: "ow".into(), other_screen: false, fullscreen: true },
+                Want::Popup { id: "ow2".into(), other_screen: true, fullscreen: false },
+                Want::Main("mo".into()),
+            ])
+        );
+        assert!(wanted(&flow, &names(&["sh"])).unwrap_err().contains("is a shader"));
+        assert!(wanted(&flow, &names(&["nope"])).unwrap_err().contains("no node nope"));
+        let none = Flow { nodes: vec![node("ow", "output-window", &[])], ..flow };
+        assert!(wanted(&none, &[]).is_err());
+    }
+
+    #[test]
+    fn keys_read_as_keyboard_event_key() {
+        let keys = [
+            (Key::Character("a".into()), "a"),
+            (Key::Character("A".into()), "A"),
+            (Key::Named(NamedKey::Space), " "),
+            (Key::Named(NamedKey::Super), "Meta"),
+            (Key::Named(NamedKey::ArrowLeft), "ArrowLeft"),
+            (Key::Named(NamedKey::Shift), "Shift"),
+            (Key::Named(NamedKey::Escape), "Escape"),
+            (Key::Dead(None), "Dead"),
+        ];
+        for (k, want) in keys {
+            assert_eq!(key_name(&k), want);
+        }
+        assert_eq!(
+            [MouseButton::Left, MouseButton::Right, MouseButton::Middle, MouseButton::Other(9)].map(button_bit),
+            [Some(1), Some(2), Some(4), None]
+        );
+    }
 }

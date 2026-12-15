@@ -4,7 +4,7 @@
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-//!                         [--png <dir>] [--window [node]] [--fullscreen]
+//!                         [--png <dir>] [--window [node,...]] [--fullscreen]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -38,10 +38,14 @@
 //! context. A texture prints as nothing in the JSON lines. `--png <dir>` writes every texture
 //! output of the last frame as `<dir>/<node>.<port>.png`.
 //!
-//! `--window` (a `latch` built with `--features window`) shows a Main Output in a window, on the
-//! wall clock: the node named, else the flow's first Main Output, letterboxed to its shape as the
-//! app's output window shows it. `--fullscreen` fills the screen. Closing the window stops the
-//! flow; `--frames N` stops it after N frames (0, the default with a window, runs until closed).
+//! `--window` (a `latch` built with `--features window`) shows outputs in windows, on the wall
+//! clock, each letterboxed to its shape as the app's output window shows it: the nodes named
+//! (`--window a,b`, or the flag again), else the flow's first Main Output. A Main Output's window
+//! is the editor's page: its keys reach Key Input, and `--fullscreen` fills its screen. Naming an
+//! Output Window is clicking its Open button: its window opens as its controls say (another
+//! screen, fullscreen; F toggles that), and closing it closes only it. Closing a Main Output's
+//! window, or the last window, stops the flow; `--frames N` stops it after N frames (0, the
+//! default with a window, runs until closed).
 //!
 //! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
 
@@ -62,7 +66,7 @@ const USAGE: &str = "usage:
   latch check <flow.latch>
   latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-                         [--png <dir>] [--window [node]] [--fullscreen]";
+                         [--png <dir>] [--window [node,...]] [--fullscreen]";
 
 struct RunArgs {
     frames: u64,
@@ -75,8 +79,9 @@ struct RunArgs {
     serial: Option<String>,
     ble: Option<String>,
     png: Option<String>,
-    /// `--window`: the output shown (a Main Output's id; empty for the flow's first).
-    window: Option<String>,
+    /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
+    /// first Main Output).
+    window: Option<Vec<String>>,
     fullscreen: bool,
 }
 
@@ -169,16 +174,19 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                 if !cfg!(feature = "window") {
                     return Err(format!("{flag} needs a latch built with a window (cargo build --features window)"));
                 }
-                // An optional node id after --window.
+                // Optional node ids after --window, comma-separated; the flag again adds more.
+                let shown = out.window.get_or_insert_with(Vec::new);
                 if flag == "--window" {
-                    let id = it.clone().next().filter(|v| !v.starts_with("--")).cloned();
-                    if id.is_some() {
+                    if let Some(ids) = it.clone().next().filter(|v| !v.starts_with("--")).cloned() {
                         it.next();
+                        for id in ids.split(',').map(str::trim).filter(|id| !id.is_empty()) {
+                            if !shown.iter().any(|s| s == id) {
+                                shown.push(id.to_owned());
+                            }
+                        }
                     }
-                    out.window = Some(id.unwrap_or_default());
                 } else {
                     out.fullscreen = true;
-                    out.window.get_or_insert_with(String::new);
                 }
                 out.realtime = true;
             }

@@ -549,6 +549,10 @@ impl Net for LiveNet {
         self.input().map(|mut i| i.take_keys()).unwrap_or_default()
     }
 
+    fn output_window_open(&mut self, id: &str) -> bool {
+        self.input().is_some_and(|i| i.open.iter().any(|o| o == id))
+    }
+
     fn connection(&mut self, id: &str) -> Option<&mut dyn Connection> {
         self.selected = *self.current.get(id)?;
         Some(self)

@@ -69,8 +69,10 @@ pub fn fit_rect(aspect: f64, w: u32, h: u32) -> (u32, u32, u32, u32) {
 
 /// A window showing one output's surface (`latch run --window`).
 struct Shown {
-    /// The output it shows (a Main Output's node id).
+    /// The output it shows (a Main Output's or an Output Window's node id).
     id: String,
+    /// Its window's pointer surface in the host's input.
+    view: usize,
     /// The window, until the device opens with a surface on it.
     pending: Option<(wgpu::SurfaceTarget<'static>, Box<dyn wgpu::wgt::WgpuHasDisplayHandle>)>,
     surface: Option<wgpu::Surface<'static>>,
@@ -80,6 +82,9 @@ struct Shown {
 }
 
 struct Gpu {
+    /// Kept for the windows' surfaces.
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
     vertex: wgpu::ShaderModule,
@@ -132,7 +137,7 @@ pub struct Renderer {
     /// Pixel readers by number, each with the bytes of a read not yet polled.
     readers: HashMap<u64, Option<Vec<u8>>>,
     made_readers: u64,
-    shown: Option<Shown>,
+    shown: Vec<Shown>,
     /// The copy into a window, by the window's format.
     blits: HashMap<wgpu::TextureFormat, (wgpu::RenderPipeline, wgpu::BindGroupLayout)>,
     /// The window's pointer, for `iMouse`; told where the output is drawn in the window.
@@ -193,12 +198,47 @@ fn numbers(v: &UniformValue) -> Vec<f64> {
     }
 }
 
+/// A window's surface set up to show bytes as they are (a browser shows a canvas's bytes as
+/// sRGB): a format without the sRGB encode, as the window's own if it offers one, opaque.
+fn configure(
+    adapter: &wgpu::Adapter,
+    device: &wgpu::Device,
+    surface: &wgpu::Surface<'static>,
+    (w, h): (u32, u32),
+) -> Option<wgpu::SurfaceConfiguration> {
+    let caps = surface.get_capabilities(adapter);
+    let Some(format) = caps.formats.iter().copied().find(|f| !f.has_srgb_suffix()).or(caps.formats.first().copied())
+    else {
+        eprintln!("latch: the window can't be drawn into on this GPU");
+        return None;
+    };
+    let config = wgpu::SurfaceConfiguration {
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        format,
+        width: w.max(1),
+        height: h.max(1),
+        present_mode: wgpu::PresentMode::Fifo,
+        desired_maximum_frame_latency: 2,
+        // Every pixel written is opaque (over black, as the app's window page).
+        alpha_mode: if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
+            wgpu::CompositeAlphaMode::Opaque
+        } else {
+            caps.alpha_modes.first().copied().unwrap_or(wgpu::CompositeAlphaMode::Auto)
+        },
+        color_space: wgpu::SurfaceColorSpace::Auto,
+        // Written through a view without the sRGB encode, when only sRGB is offered.
+        view_formats: if format.has_srgb_suffix() { vec![format.remove_srgb_suffix()] } else { Vec::new() },
+    };
+    surface.configure(device, &config);
+    Some(config)
+}
+
 impl Renderer {
     /// The device, made on first use; `None` when the machine has none (said once).
     fn gpu(&mut self) -> Option<&Gpu> {
         if !self.tried {
             self.tried = true;
-            self.gpu = pollster::block_on(Self::open(self.shown.as_mut()));
+            self.gpu = pollster::block_on(Self::open(&mut self.shown));
             if self.gpu.is_none() {
                 eprintln!("latch: no GPU adapter: visual nodes render nothing");
             }
@@ -206,58 +246,36 @@ impl Renderer {
         self.gpu.as_ref()
     }
 
-    async fn open(shown: Option<&mut Shown>) -> Option<Gpu> {
-        let (instance, surface, shown) = match shown {
-            Some(s) if s.pending.is_some() => {
-                let (target, display) = s.pending.take().expect("checked");
-                let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle(display));
-                match instance.create_surface(target) {
-                    Ok(surface) => (instance, Some(surface), Some(s)),
-                    Err(e) => {
-                        eprintln!("latch: the window can't be drawn into: {e}");
-                        (instance, None, None)
-                    }
-                }
+    /// The device, made for the windows if there are any (on one display: the first's handle
+    /// serves them all).
+    async fn open(shown: &mut [Shown]) -> Option<Gpu> {
+        let mut display = None;
+        let mut targets = Vec::new();
+        for (i, s) in shown.iter_mut().enumerate() {
+            if let Some((target, d)) = s.pending.take() {
+                targets.push((i, target));
+                display.get_or_insert(d);
             }
-            _ => (wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()), None, None),
-        };
-        let options = wgpu::RequestAdapterOptions { compatible_surface: surface.as_ref(), ..Default::default() };
+        }
+        let instance = wgpu::Instance::new(match display {
+            Some(d) => wgpu::InstanceDescriptor::new_with_display_handle(d),
+            None => wgpu::InstanceDescriptor::new_without_display_handle(),
+        });
+        let mut surfaces = Vec::new();
+        for (i, target) in targets {
+            match instance.create_surface(target) {
+                Ok(surface) => surfaces.push((i, surface)),
+                Err(e) => eprintln!("latch: the window can't be drawn into: {e}"),
+            }
+        }
+        let options =
+            wgpu::RequestAdapterOptions { compatible_surface: surfaces.first().map(|(_, s)| s), ..Default::default() };
         let adapter = instance.request_adapter(&options).await.ok()?;
         let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default()).await.ok()?;
-        if let (Some(surface), Some(shown)) = (surface, shown) {
-            // The bytes as they are (a browser shows a canvas's bytes as sRGB): a format without
-            // the sRGB encode, as the window's own if it offers one.
-            let caps = surface.get_capabilities(&adapter);
-            let format = caps.formats.iter().copied().find(|f| !f.has_srgb_suffix()).or(caps.formats.first().copied());
-            match format {
-                Some(format) => {
-                    let (w, h) = (shown.size)();
-                    let config = wgpu::SurfaceConfiguration {
-                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                        format,
-                        width: w.max(1),
-                        height: h.max(1),
-                        present_mode: wgpu::PresentMode::Fifo,
-                        desired_maximum_frame_latency: 2,
-                        // Every pixel written is opaque (over black, as the app's window page).
-                        alpha_mode: if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
-                            wgpu::CompositeAlphaMode::Opaque
-                        } else {
-                            caps.alpha_modes.first().copied().unwrap_or(wgpu::CompositeAlphaMode::Auto)
-                        },
-                        color_space: wgpu::SurfaceColorSpace::Auto,
-                        // Written through a view without the sRGB encode, when only sRGB is offered.
-                        view_formats: if format.has_srgb_suffix() {
-                            vec![format.remove_srgb_suffix()]
-                        } else {
-                            Vec::new()
-                        },
-                    };
-                    surface.configure(&device, &config);
-                    shown.surface = Some(surface);
-                    shown.config = Some(config);
-                }
-                None => eprintln!("latch: the window can't be drawn into on this GPU"),
+        for (i, surface) in surfaces {
+            if let Some(config) = configure(&adapter, &device, &surface, (shown[i].size)()) {
+                shown[i].surface = Some(surface);
+                shown[i].config = Some(config);
             }
         }
         let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -297,7 +315,7 @@ impl Renderer {
             dimension: Some(wgpu::TextureViewDimension::Cube),
             ..Default::default()
         });
-        Some(Gpu { device, queue, vertex, sampler, blank, blank_cube })
+        Some(Gpu { instance, adapter, device, queue, vertex, sampler, blank, blank_cube })
     }
 
     /// The pointer shaders read as `iMouse` (the output pointer), and that's told where the
@@ -315,26 +333,43 @@ impl Renderer {
         }
     }
 
-    /// Show output `id` in `window`, from the device's opening on (so before any render: the
-    /// device is made for the window). `size` is the window's size in pixels, asked each frame.
-    pub fn attach<W>(&mut self, window: std::sync::Arc<W>, id: &str, size: impl Fn() -> (u32, u32) + Send + 'static)
-    where
+    /// Show output `id` in `window`, whose pointer surface is `view` in the host's input. Windows
+    /// attached before the device opens get it made for them. `size` is the window's size in
+    /// pixels, asked each frame.
+    pub fn attach<W>(
+        &mut self,
+        window: std::sync::Arc<W>,
+        id: &str,
+        view: usize,
+        size: impl Fn() -> (u32, u32) + Send + 'static,
+    ) where
         W: wgpu::rwh::HasWindowHandle + wgpu::rwh::HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
     {
         let display: Box<dyn wgpu::wgt::WgpuHasDisplayHandle> = Box::new(window.clone());
         let target = wgpu::SurfaceTarget::from(window);
-        self.shown = Some(Shown {
-            id: id.to_owned(),
-            pending: Some((target, display)),
-            surface: None,
-            config: None,
-            size: Box::new(size),
-        });
+        let mut shown =
+            Shown { id: id.to_owned(), view, pending: None, surface: None, config: None, size: Box::new(size) };
+        match self.gpu.as_ref() {
+            Some(gpu) => match gpu.instance.create_surface(target) {
+                Ok(surface) => {
+                    shown.config = configure(&gpu.adapter, &gpu.device, &surface, (shown.size)());
+                    shown.surface = shown.config.is_some().then_some(surface);
+                }
+                Err(e) => eprintln!("latch: the window can't be drawn into: {e}"),
+            },
+            None => shown.pending = Some((target, display)),
+        }
+        self.shown.push(shown);
     }
 
-    /// The surface sized to the window again, if it changed (and isn't zero: minimised).
-    fn fit_surface(&mut self, force: bool) {
-        let Some(shown) = self.shown.as_mut() else { return };
+    /// Stop showing output `id` (its window closed).
+    pub fn detach(&mut self, id: &str) {
+        self.shown.retain(|s| s.id != id);
+    }
+
+    /// Window `n`'s surface sized to it again, if it changed (and isn't zero: minimised).
+    fn fit_surface(&mut self, n: usize, force: bool) {
+        let Some(shown) = self.shown.get_mut(n) else { return };
         let (w, h) = (shown.size)();
         if let (Some(gpu), Some(surface), Some(config)) = (self.gpu.as_ref(), &shown.surface, shown.config.as_mut())
             && w > 0
@@ -463,18 +498,26 @@ impl Renderer {
         gpu.queue.submit([enc.finish()]);
     }
 
-    /// Show `texture` in the window, if there is one.
-    fn present(&mut self, texture: Option<&Value>) {
+    /// Show `texture` in window `n`.
+    fn present(&mut self, n: usize, texture: Option<&Value>) {
+        // Its window closed: let the surface (and with it the window) go.
+        if let (Some(input), Some(s)) = (&self.input, self.shown.get(n))
+            && input.lock().unwrap_or_else(|e| e.into_inner()).is_closed(s.view)
+        {
+            self.shown.remove(n);
+            return;
+        }
         let source = texture.and_then(texture_name).map(str::to_owned);
-        // The device is made for the window: open it now if no render has yet (an unwired Main
-        // Output still shows black).
+        // The device is made for the windows: open it now if no render has yet (an unwired
+        // output still shows black).
         self.gpu();
-        self.fit_surface(false);
-        let Some(Shown { surface: Some(surface), config: Some(config), .. }) = self.shown.as_ref() else { return };
+        self.fit_surface(n, false);
+        let Some(Shown { surface: Some(surface), config: Some(config), view, .. }) = self.shown.get(n) else { return };
+        let view_n = *view;
         let frame = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.fit_surface(true);
+                self.fit_surface(n, true);
                 return;
             }
             _ => return, // hidden, or a frame that didn't come in time: the next one
@@ -489,9 +532,8 @@ impl Renderer {
                 None => 16.0 / 9.0,
             };
             let (x, y, fw, fh) = fit_rect(aspect, w, h);
-            let mut i = input.lock().unwrap_or_else(|e| e.into_inner());
-            i.surface = Some([f64::from(x), f64::from(y), f64::from(fw), f64::from(fh)]);
-            i.window = [f64::from(w), f64::from(h)];
+            let rect = [f64::from(x), f64::from(y), f64::from(fw), f64::from(fh)];
+            input.lock().unwrap_or_else(|e| e.into_inner()).drawn(view_n, rect, [f64::from(w), f64::from(h)]);
         }
         let view =
             frame.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(format), ..Default::default() });
@@ -871,8 +913,8 @@ impl Gfx for Renderer {
     }
 
     fn show(&mut self, id: &str, texture: Option<&Value>) {
-        if self.shown.as_ref().is_some_and(|s| s.id == id) {
-            self.present(texture);
+        if let Some(n) = self.shown.iter().position(|s| s.id == id) {
+            self.present(n, texture);
         }
     }
 
