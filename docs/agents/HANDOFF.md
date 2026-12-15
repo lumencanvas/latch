@@ -6,6 +6,25 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-15: State, audit and the remaining work (branch `rust-rework`)
+
+- **State:** HEAD a7c96ae2, CI green, 205 of 408 node files native. `main` hasn't moved since
+  v1.20.1. PRs #34 (HTTP), #35 (OSC) and #36 (saved wires) are still open for him.
+- **His questions, answered (2026-12-13), so the next session doesn't re-derive them:**
+  - Browser speed: a finished Rust core would not make the browser app noticeably faster. GPU,
+    audio and ML are already native or WASM there; the editor UI is untouched; the engine's own
+    logic might gain 1.5–2× in WASM, minus boundary costs. The real gains are no GC stutter in the
+    engine and the option of running it in a worker. Unmeasured; a WASM-vs-TS benchmark of pure
+    flows is on offer.
+  - Targets: macOS runs `latch` today. A Pi should, but it has never been built or run there,
+    and N3's exit test ("an IoT flow runs on a Pi as one binary") is unverified. An ESP32 can't
+    host the runtime (it needs an OS, TLS, QuickJS, a GPU stack); it stays a CONDUYT board a
+    flow drives.
+  - The unlock and business angles (author in the browser, run the same file anywhere: kiosks,
+    Pis, servers, CI; hosted fleets, CLASP relay, kits, education, services) were discussed, not
+    researched. A sourced market write-up is on offer.
+- Audit and plan: below, once done.
+
 ## 2026-12-12: N4 effect pass: 30 visual nodes native, drawn on wgpu (branch `rust-rework`)
 
 648225e6 (the logic), fb12d186 and b79c485b (the renderer and the pixel check), ccf0e109
@@ -94,7 +113,7 @@ f31f708a (the port) and 007209cc (live). 170 nodes.
   - Still to do on his side: a real controller, to check the button order and the trigger
     values.
 
-## 2026-12-13: live Bluetooth on btleplug (branch `rust-rework`)
+## 2026-12-12 (evening): live Bluetooth on btleplug (branch `rust-rework`)
 
 Step 4 of `docs/agents/plans/BLE_ASYNC_GATT.md` (353b7302).
 
@@ -141,7 +160,7 @@ Step 4 of `docs/agents/plans/BLE_ASYNC_GATT.md` (353b7302).
     4. Switch a device off mid-run: a drop, then a reconnect 2 s on.
     5. A name nobody advertises: "no '<name>' seen in 10 s".
 
-## 2026-12-13: Bluetooth GATT off the frame (branch `rust-rework`)
+## 2026-12-12 (evening): Bluetooth GATT off the frame (branch `rust-rework`)
 
 Phases 1–3 of `docs/agents/plans/BLE_ASYNC_GATT.md` are done (18059af3 … 407c5495).
 
