@@ -154,6 +154,13 @@ export type NetEvent =
   | { gfxCompileFail: string | null }
   /** The renderer's GL context lost from here (renders answer `null`), or back. */
   | { gfxLost: boolean }
+  /** The next pixel read started lands this many polls later than the one after it (the GPU slow). */
+  | { gfxReadLate: number }
+  /**
+   * What the next pixel read started holds, instead of the fake's noise: every pixel `fill`, then
+   * each spot's `[x, y, r, g, b, a]` (x from the left, y from the bottom row, as GL reads).
+   */
+  | { gfxPixels: { fill: [number, number, number, number]; spots?: Array<[number, number, number, number, number, number]> } }
   | { bleOn: true }
   /** A device handed to the node on a wire (`$bleDevice`): what the host knows of it. */
   | { bleKnown: { id: string; name: string | null } }
@@ -252,6 +259,14 @@ export type NetCall =
   | ['gfxFree', string]
   /** `deleteRenderTarget(id)`: every target whose key starts `${id}_` freed (Frame Delay's ring). */
   | ['gfxDelete', string]
+  /** `createAsyncReader(webgl, w, h)`: a pixel reader, numbered from 1 in each case, and its size. */
+  | ['gfxReader', number, number, number]
+  /** `reader.read(target)`: the target asked for (ignored while a read is in flight). */
+  | ['gfxRead', number, unknown]
+  /** `reader.poll()`: the bytes of a read that landed (RGBA, bottom row first), or `null`. */
+  | ['gfxPoll', number, Uint8Array | null]
+  /** `reader.dispose()`. */
+  | ['gfxReaderFree', number]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */
   | ['outputSurface', string, unknown]
   /** `holdScreenAwake()` (`true`) and its release (`false`). */

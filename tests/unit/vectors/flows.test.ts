@@ -63,6 +63,10 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
   getThreeShaderRenderer: () => gfx.renderer,
   peekThreeShaderRenderer: () => gfx.renderer,
 }))
+// Pixel reads (Pixel At, Analyze Image) go to the fake's reader: `getWebGLRenderer()` is the fake's.
+vi.mock('@/services/visual/readback', () => ({
+  createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
+}))
 vi.mock('@/services/output/surface', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   updateOutputSurface: () => {},

@@ -21,6 +21,13 @@
  * uniforms as WebGL takes them (by the type declared: a float through `Number`, an int through
  * ToInt32, a vector's components, a sampler's texture or `null` for the blank one), which is all
  * the picture can depend on, and which a function value can't break.
+ *
+ * Pixel reads (`createAsyncReader`, what Pixel At and Analyze Image read back with) go through
+ * `getWebGLRenderer()`'s `reader`, which the recorders put in place of `services/visual/readback`.
+ * A read lands at the next poll (a story can make one late, `gfxReadLate`) and holds noise from the
+ * texture's name and how many reads the reader has started, unless a story says what it holds
+ * (`gfxPixels`). The noise is xorshift32 seeded with `sourceHash`, which the native replay computes
+ * the same way for the flows, where nothing is scripted.
  */
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
@@ -58,6 +65,28 @@ function named(name: string, width: number, height: number): THREE.Texture {
   return t
 }
 
+/** A read's bytes unless a story scripts them: xorshift32 noise, seeded by `sourceHash(seed)`. */
+export function readNoise(seed: string, length: number): Uint8Array {
+  let x = parseInt(sourceHash(seed), 16) || 1
+  const out = new Uint8Array(length)
+  for (let i = 0; i < length; i++) {
+    x = (x ^ (x << 13)) >>> 0
+    x = (x ^ (x >>> 17)) >>> 0
+    x = (x ^ (x << 5)) >>> 0
+    out[i] = x & 0xff
+  }
+  return out
+}
+
+/** A pixel reader as `services/visual/readback` makes one. */
+export interface FakeReader {
+  read(target: unknown): void
+  poll(): Uint8Array | null
+  dispose(): void
+}
+
+type Pixels = Extract<NetEvent, { gfxPixels: unknown }>['gfxPixels']
+
 /** `compileEffectShader`'s uniforms: every `uniform <type> <name>;` the source declares. */
 const EFFECT_UNIFORM = /uniform\s+(\w+)\s+(\w+)\s*;/g
 
@@ -67,6 +96,10 @@ export class FakeGfx {
   private clicked = false
   private lost = false
   private compileFail: string | null = null
+  /** Pixel readers made, and what the next read started is like (scripted). */
+  private readers = 0
+  private readLate = 0
+  private readPixels: Pixels | null = null
   /** Render targets by `${id}_${w}_${h}`, each render id's current key, and how many each id made. */
   private targets = new Map<string, THREE.Texture>()
   private keyOf = new Map<string, string>()
@@ -88,6 +121,9 @@ export class FakeGfx {
     this.clicked = false
     this.lost = false
     this.compileFail = null
+    this.readers = 0
+    this.readLate = 0
+    this.readPixels = null
     this.targets.clear()
     this.keyOf.clear()
     this.made.clear()
@@ -111,8 +147,56 @@ export class FakeGfx {
       this.stories.set(name, named(name, w, h))
     } else if ('gfxCompileFail' in e) this.compileFail = e.gfxCompileFail
     else if ('gfxLost' in e) this.lost = e.gfxLost
+    else if ('gfxReadLate' in e) this.readLate = e.gfxReadLate
+    else if ('gfxPixels' in e) this.readPixels = e.gfxPixels
     else return false
     return true
+  }
+
+  /**
+   * `createAsyncReader(webgl, w, h)`: one read in flight at a time, landing at the next poll (or as
+   * many later as a story said), holding noise or what a story scripted.
+   */
+  reader(w: number, h: number): FakeReader {
+    const id = ++this.readers
+    this.log(['gfxReader', id, w, h])
+    let started = 0
+    let flight: { bytes: Uint8Array; late: number } | null = null
+    return {
+      read: (target: unknown) => {
+        this.log(['gfxRead', id, target])
+        if (flight) return
+        started++
+        const name = String((target as Record<symbol, string>)[HANDLE]).replace(/^texture#/, '')
+        flight = { bytes: this.pixels(w, h, `${name}#${started}`), late: this.readLate }
+        this.readLate = 0
+      },
+      poll: () => {
+        let bytes: Uint8Array | null = null
+        if (flight && flight.late > 0) flight.late--
+        else if (flight) {
+          bytes = flight.bytes
+          flight = null
+        }
+        this.log(['gfxPoll', id, bytes])
+        return bytes
+      },
+      dispose: () => {
+        flight = null
+        this.log(['gfxReaderFree', id])
+      },
+    }
+  }
+
+  /** What a read of w × h holds: a story's pixels (once), else noise from `seed`. */
+  private pixels(w: number, h: number, seed: string): Uint8Array {
+    const p = this.readPixels
+    this.readPixels = null
+    if (!p) return readNoise(seed, w * h * 4)
+    const out = new Uint8Array(w * h * 4)
+    for (let i = 0; i < w * h; i++) out.set(p.fill, i * 4)
+    for (const [x, y, ...rgba] of p.spots ?? []) out.set(rgba, (y * w + x) * 4)
+    return out
   }
 
   /** A story's texture, for `{ $texture: name }` inputs. */
@@ -173,6 +257,11 @@ export class FakeGfx {
       return material
     },
     getEffectShader: (key: string): Material | null => this.effects.get(key) ?? null,
+    /** `getRenderTarget(id, w, h)`: the target a render made under that id and size, if any. */
+    getRenderTarget: (id: string, width?: number, height?: number): THREE.Texture | null =>
+      this.targets.get(`${id}_${width ?? DEFAULT_SIZE}_${height ?? DEFAULT_SIZE}`) ?? null,
+    /** Stands in for the three renderer: only what `createAsyncReader` (mocked) takes from it. */
+    getWebGLRenderer: (): { reader: (w: number, h: number) => FakeReader } => ({ reader: (w, h) => this.reader(w, h) }),
     render: (shader: Material, user: Uniform[], id: string, width?: number, height?: number): THREE.Texture | null => {
       // A size not given is `u_texture`'s (the material's, as it stands before this render's own
       // uniforms), when it has one with both sides; else 512.

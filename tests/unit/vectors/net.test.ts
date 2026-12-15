@@ -50,6 +50,10 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
   peekThreeShaderRenderer: () => gfx.renderer,
 }))
 
+// Pixel reads (Pixel At, Analyze Image) go to the fake's reader: `getWebGLRenderer()` is the fake's.
+vi.mock('@/services/visual/readback', () => ({
+  createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
+}))
 // Main Output's host calls go to the fake's log: what it shows, and its hold on the screen.
 const output = vi.hoisted(() => ({ fake: undefined as undefined | { outputSurface(id: string, t: unknown): void; holdScreenAwake(): () => void } }))
 vi.mock('@/services/output/surface', async (importOriginal) => ({

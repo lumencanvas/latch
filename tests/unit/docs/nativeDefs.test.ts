@@ -11,6 +11,8 @@ import { SHADER_PRESETS, getPresetById, injectUniformDeclarations, parseUniforms
 import { FX_PRESETS } from '@/services/visual/fx'
 import { glslUniformDefs } from '@/services/visual/fxUniforms'
 import { ThreeShaderRenderer, hasOwnMain } from '@/services/visual/ThreeShaderRenderer'
+import { PICK, PICK_UNIFORMS } from '@/registry/visual/pixel-at/node'
+import { DOWNSAMPLE } from '@/registry/visual/analyze-image/node'
 import {
   BLEND_FRAGMENT_THREE,
   BLUR_FRAGMENT_THREE,
@@ -119,6 +121,22 @@ describe('native node definitions (npm run docs:native)', () => {
       }))
     const text = `[\n${presets.map((p) => JSON.stringify(p)).join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/presets.json'))
+  })
+
+  // The shaders the pixel-reading nodes draw their source into before reading it back
+  // (`probeTexture`), as presets.json holds a preset: compiled through `compileFxMaterial`.
+  it('native/defs/probes.json', async () => {
+    const probes = [
+      { id: 'pixel-at', code: PICK, uniforms: PICK_UNIFORMS },
+      { id: 'analyze-image', code: DOWNSAMPLE, uniforms: [] },
+    ].map((p) => ({
+      id: p.id,
+      uniforms: p.uniforms.map((u) => tagged(u)),
+      defs: glslUniformDefs(p.uniforms).map((d) => tagged(d)),
+      stages: [{ code: injectUniformDeclarations(p.code, p.uniforms), scale: 1 }],
+    }))
+    const text = `[\n${probes.map((p) => JSON.stringify(p)).join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/probes.json'))
   })
 
   // Each `migrate` a native node runs, over saved data that takes every branch: each case's data

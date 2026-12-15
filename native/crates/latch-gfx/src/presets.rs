@@ -136,6 +136,18 @@ static PRESETS: LazyLock<Vec<Preset>> = LazyLock::new(|| {
     j.as_array().expect("a list").iter().map(preset).collect()
 });
 
+/// The shaders the pixel-reading nodes draw their source with before reading it back
+/// (`probeTexture`; native/defs/probes.json), held as presets are.
+static PROBES: LazyLock<Vec<Preset>> = LazyLock::new(|| {
+    let j: J = serde_json::from_str(include_str!("../../../defs/probes.json")).expect("probes.json");
+    j.as_array().expect("a list").iter().map(preset).collect()
+});
+
+/// A pixel-reading node's shader, by its node type.
+pub fn probe(id: &str) -> Option<&'static Preset> {
+    PROBES.iter().find(|p| p.id == id)
+}
+
 /// Every preset, by id.
 pub fn all() -> &'static [Preset] {
     &PRESETS

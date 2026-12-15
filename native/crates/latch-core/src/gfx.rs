@@ -55,6 +55,10 @@ pub struct Pixels {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Shader(pub u64);
 
+/// A pixel reader (`createAsyncReader`), as the host numbers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Reader(pub u64);
+
 /// The renderer's calls the effect nodes make, and the host's own.
 pub trait Gfx: Send {
     /// `setTime(t)`: the time `iTime` reads.
@@ -91,6 +95,20 @@ pub trait Gfx: Send {
     /// `deleteRenderTarget(id)`: free every target whose key starts `${id}_`, at any size (Frame
     /// Delay freeing ring slots it no longer needs).
     fn delete_render_target(&mut self, id: &str);
+    /// `getRenderTarget(id, w, h)`: the texture of the target a render made under `id` at that
+    /// size, if there is one.
+    fn render_target(&self, id: &str, width: f64, height: f64) -> Option<Value>;
+    /// `createAsyncReader(webgl, w, h)` (`services/visual/readback.ts`): reads of `w × h` RGBA,
+    /// one in flight at a time.
+    fn reader(&mut self, width: u32, height: u32) -> Reader;
+    /// `reader.read(target)`: start reading `target` (a texture [`Gfx::render_target`] gave),
+    /// unless a read is in flight.
+    fn reader_read(&mut self, reader: Reader, target: &Value);
+    /// `reader.poll()`: the bytes of a read that landed (RGBA, bottom row first), once; `None`
+    /// while nothing new is ready.
+    fn reader_poll(&mut self, reader: Reader) -> Option<Vec<u8>>;
+    /// `reader.dispose()`.
+    fn reader_free(&mut self, reader: Reader);
     /// `material.dispose()`: a compiled shader (not an effect material) its node is done with.
     fn free(&mut self, _shader: Shader) {}
     /// `getEffectShader(key) ?? compileEffectShader(code, key)`: the effect material every node
@@ -162,6 +180,12 @@ impl Targets {
 
     pub fn size(&self, v: &Value) -> Option<(f64, f64)> {
         self.sizes.get(texture_name(v)?).copied()
+    }
+
+    /// `getRenderTarget(id, w, h)`: the texture of the target under that id and size, if any.
+    pub fn existing(&self, id: &str, w: f64, h: f64) -> Option<Value> {
+        let key = format!("{id}_{}_{}", number_to_string(w), number_to_string(h));
+        self.targets.get(&key).map(|name| texture(name))
     }
 
     /// `getOrCreateRenderTarget(id, w, h)`: the target's texture, and whether it's new.

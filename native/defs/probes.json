@@ -1,0 +1,4 @@
+[
+{"id":"pixel-at","uniforms":[{"name":"u_x","type":"float","label":"X","default":0.5,"hidden":true},{"name":"u_y","type":"float","label":"Y","default":0.5,"hidden":true}],"defs":[{"name":"u_x","type":"float","default":0.5},{"name":"u_y","type":"float","default":0.5}],"stages":[{"code":"// Auto-generated uniform declarations\nuniform float u_x;\nuniform float u_y;\n\nvoid mainImage(out vec4 fragColor, in vec2 fragCoord) {\n  fragColor = texture2D(iChannel0, vec2(u_x, u_y));\n}","scale":1}]},
+{"id":"analyze-image","uniforms":[],"defs":[],"stages":[{"code":"void mainImage(out vec4 fragColor, in vec2 fragCoord) {\n  vec2 cell = 1.0 / iResolution.xy;\n  vec2 base = floor(fragCoord) * cell;\n  vec4 acc = vec4(0.0);\n  for (int j = 0; j < 4; j++)\n    for (int i = 0; i < 4; i++)\n      acc += texture2D(iChannel0, base + (vec2(float(i), float(j)) + 0.5) * cell * 0.25);\n  fragColor = acc / 16.0;\n}","scale":1}]}
+]

@@ -3,7 +3,9 @@
 //! settling); during the frame it logs what the node did, as the fake logged it, for the replay
 //! to compare with the recorded calls.
 
-use latch_core::gfx::{Effects, Gfx, Shader, Targets, Uniform, UniformDef, UniformValue, render_size};
+use latch_core::gfx::{
+    Effects, Gfx, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture_name,
+};
 use latch_core::net::{
     BleDevice, BleEvent, BleValue, BleWrite, Connection, DomError, Fetched, Gamepad, Http, Listener, Message,
     MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
@@ -100,6 +102,34 @@ pub struct RecordedNet {
     gfx: Targets,
     shaders: u64,
     effects: Effects,
+    /// Pixel readers, numbered from 1 (`createAsyncReader`).
+    readers: Vec<ReplayReader>,
+}
+
+/// A pixel reader as the fake keeps one: its size, how many reads it has started, and the one in
+/// flight.
+struct ReplayReader {
+    w: u32,
+    h: u32,
+    started: u64,
+    flight: Option<Vec<u8>>,
+}
+
+/// A read's bytes when no story scripted them (tests/helpers/fakeGfx.ts `readNoise`): xorshift32,
+/// seeded with `sourceHash(seed)`.
+fn read_noise(seed: &str, length: usize) -> Vec<u8> {
+    let mut x = u32::from_str_radix(&latch_gfx::presets::source_hash(seed), 16).unwrap();
+    if x == 0 {
+        x = 1;
+    }
+    (0..length)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            (x & 0xff) as u8
+        })
+        .collect()
 }
 
 /// A GATT operation, for reading its answer and doing what it does to the fake's state (a link
@@ -1046,6 +1076,55 @@ impl Gfx for RecordedNet {
     fn delete_render_target(&mut self, id: &str) {
         self.calls.push(Value::array(vec!["gfxDelete".into(), id.into()]));
         self.gfx.delete(id);
+    }
+
+    fn render_target(&self, id: &str, width: f64, height: f64) -> Option<Value> {
+        self.gfx.existing(id, width, height)
+    }
+
+    fn reader(&mut self, width: u32, height: u32) -> Reader {
+        self.readers.push(ReplayReader { w: width, h: height, started: 0, flight: None });
+        let id = self.readers.len() as u64;
+        let call = vec!["gfxReader".into(), Value::Num(id as f64), Value::Num(width.into()), Value::Num(height.into())];
+        self.calls.push(Value::array(call));
+        Reader(id)
+    }
+
+    fn reader_read(&mut self, reader: Reader, target: &Value) {
+        self.calls.push(Value::array(vec!["gfxRead".into(), Value::Num(reader.0 as f64), target.clone()]));
+        let r = &mut self.readers[reader.0 as usize - 1];
+        if r.flight.is_none() {
+            r.started += 1;
+            let seed = format!("{}#{}", texture_name(target).unwrap_or("undefined"), r.started);
+            r.flight = Some(read_noise(&seed, (r.w * r.h * 4) as usize));
+        }
+    }
+
+    /// What landed: the recorded answer when there is one (a story's timing and pixels are facts
+    /// of the recording), else the read in flight, at once (the fake's default, as in the flows).
+    fn reader_poll(&mut self, reader: Reader) -> Option<Vec<u8>> {
+        let r = &mut self.readers[reader.0 as usize - 1];
+        let landed = match self.gfx_expected.front().filter(|c| c[0] == "gfxPoll").cloned() {
+            Some(c) => {
+                self.gfx_expected.pop_front();
+                match decode(&c[2]).expect("a recorded poll") {
+                    Value::Bytes(b) => {
+                        r.flight = None;
+                        Some(b.to_vec())
+                    }
+                    _ => None,
+                }
+            }
+            None => r.flight.take(),
+        };
+        let logged = landed.clone().map_or(Value::Null, |b| Value::Bytes(std::sync::Arc::new(b)));
+        self.calls.push(Value::array(vec!["gfxPoll".into(), Value::Num(reader.0 as f64), logged]));
+        landed
+    }
+
+    fn reader_free(&mut self, reader: Reader) {
+        self.readers[reader.0 as usize - 1].flight = None;
+        self.calls.push(Value::array(vec!["gfxReaderFree".into(), Value::Num(reader.0 as f64)]));
     }
 
     fn effect(&mut self, key: &str, code: &str) -> Result<Shader, String> {

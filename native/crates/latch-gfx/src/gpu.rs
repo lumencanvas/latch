@@ -12,7 +12,8 @@
 
 use crate::glsl::{to_vulkan, wrap};
 use latch_core::gfx::{
-    Effects, Gfx, Pixels, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture, texture_name,
+    Effects, Gfx, Pixels, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture,
+    texture_name,
 };
 use latch_value::Value;
 use latch_value::number::to_int32;
@@ -77,6 +78,9 @@ pub struct Renderer {
     effects: Effects,
     /// Effect materials made with no GPU, so nodes can still set their uniforms.
     headless: u64,
+    /// Pixel readers by number, each with the bytes of a read not yet polled.
+    readers: HashMap<u64, Option<Vec<u8>>>,
+    made_readers: u64,
 }
 
 /// A failed shader, as ANGLE words one: `ERROR: <message>`.
@@ -548,6 +552,34 @@ impl Gfx for Renderer {
         self.prune();
     }
 
+    fn render_target(&self, id: &str, width: f64, height: f64) -> Option<Value> {
+        self.targets.existing(id, width, height)
+    }
+
+    fn reader(&mut self, _width: u32, _height: u32) -> Reader {
+        self.made_readers += 1;
+        self.readers.insert(self.made_readers, None);
+        Reader(self.made_readers)
+    }
+
+    /// Read at once: for targets this small the wait is short, as `readback.ts` reads without
+    /// WebGL2. The bytes land at the next poll, as they would there.
+    fn reader_read(&mut self, reader: Reader, target: &Value) {
+        if !matches!(self.readers.get(&reader.0), Some(None)) {
+            return;
+        }
+        let bytes = self.read(target).map(|(_, _, rgba)| rgba);
+        self.readers.insert(reader.0, bytes);
+    }
+
+    fn reader_poll(&mut self, reader: Reader) -> Option<Vec<u8>> {
+        self.readers.get_mut(&reader.0).and_then(Option::take)
+    }
+
+    fn reader_free(&mut self, reader: Reader) {
+        self.readers.remove(&reader.0);
+    }
+
     fn free(&mut self, shader: Shader) {
         // Effect materials stay for the session, as `effectShaders` does.
         if self.effects.uniforms(shader).is_none()
@@ -608,6 +640,26 @@ mod tests {
         let u =
             [Uniform { name: "iChannel0".into(), ty: "sampler2D", value: UniformValue::Texture(Some(src.clone())) }];
         r.render(s, &u, id, Some(w), Some(h)).unwrap()
+    }
+
+    #[test]
+    fn a_reader_hands_over_a_targets_pixels_at_the_next_poll() {
+        let Some(mut r) = renderer() else { return };
+        let px: Vec<u8> = (0..2 * 2 * 4).map(|i| (i * 37 % 256) as u8).collect();
+        let src = r.upload("p", 2, 2, &px);
+        copy(&mut r, &src, "probe", 2.0, 2.0);
+        let target = r.render_target("probe", 2.0, 2.0).expect("the target drawn");
+        assert_eq!(r.render_target("probe", 1.0, 1.0), None, "only the size drawn");
+        let reader = r.reader(2, 2);
+        assert_eq!(r.reader_poll(reader), None, "nothing read yet");
+        r.reader_read(reader, &target);
+        // A second read before the first is polled is ignored, as one in flight is.
+        let other = r.upload("q", 2, 2, &[0; 16]);
+        r.reader_read(reader, &other);
+        assert_eq!(r.reader_poll(reader), Some(px), "the target's bytes, bottom row first");
+        assert_eq!(r.reader_poll(reader), None, "once");
+        r.reader_free(reader);
+        assert_eq!(r.reader_poll(reader), None);
     }
 
     #[test]

@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
+// Its read-back is a mock of its own, not the scripted renderer's: the stories in node.vectors.ts
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const { probe } = vi.hoisted(() => ({ probe: vi.fn() }))
 vi.mock('../probe', () => ({ probeTexture: probe }))
 
