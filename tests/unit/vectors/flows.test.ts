@@ -18,12 +18,19 @@
  * `restart` step stops the engine and starts it again (Stop then Play) before its frame; a `graph`
  * step replaces the running flow's nodes and edges (an edit in the editor: `updateGraph`), and the
  * record holds the edited document.
+ *
+ * The file's flows are the flows store's, the running one active, and the app's graph watcher
+ * (composables/useExecutionEngine.ts) is set up as the app has it: a node's write to its own data
+ * (`handleSpecialOutputs`: a Shader loading its preset) lands in the store and rebuilds the graph,
+ * for a node in a subflow every copy of it. The engine keeps running the documents' own node
+ * objects, as before.
  */
 import { describe, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { setActivePinia, createPinia } from 'pinia'
+import { watch } from 'vue'
 // Components before '@/registry' (circular-init hazard, see nodeRegistry.test.ts).
 import '@/registry/components'
 import { allNodes } from '@/registry'
@@ -33,6 +40,8 @@ import { builtinExecutors } from '@/engine/executors'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
+import { useFlowsStore } from '@/stores/flows'
+import { hostsSubflow } from '@/engine/expandGraph'
 import { expandGraph } from '@/engine/expandGraph'
 import { setOverride, clearOverride, clearAllOverrides } from '@/engine/overrides'
 import { docToFlowState } from '@/services/flowDoc'
@@ -158,6 +167,32 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     const engine = new ExecutionEngine()
     engine.setSubflowResolver(resolve)
     const runtime = useRuntimeStore()
+    const flowsStore = useFlowsStore()
+    flowsStore.flows = flows
+    flowsStore.activeFlowId = flow.id
+    /** `referencedSubflows()`: the subflows the running flow runs, nested ones too. */
+    const referenced = (): unknown[] => {
+      const seen = new Set<string>()
+      const out: unknown[] = []
+      const visit = (nodes: Array<{ data?: Record<string, unknown> }> | undefined) => {
+        for (const n of nodes ?? []) {
+          const id = hostsSubflow(n.data?.nodeType) ? n.data?.subflowId : undefined
+          if (typeof id !== 'string' || seen.has(id)) continue
+          seen.add(id)
+          const sub = flowsStore.getFlowById(id)
+          if (!sub) continue
+          out.push(sub.nodes, sub.edges, sub.subflowInputs, sub.subflowOutputs)
+          visit(sub.nodes)
+        }
+      }
+      visit(flowsStore.activeFlow?.nodes)
+      return out
+    }
+    const unwatch = watch(
+      () => [flowsStore.activeFlow?.nodes, flowsStore.activeFlow?.edges, ...referenced()],
+      () => engine.updateGraph(flow.nodes, flow.edges),
+      { deep: true },
+    )
     try {
       for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
       engine.registerLifecycles(collectedLifecycles())
@@ -188,6 +223,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
               }
             }
             flow = next
+            flowsStore.flows = flows.map((f) => (f.id === next.id ? next : f))
             recorded = recordedIds(flow)
             engine.updateGraph(flow.nodes, flow.edges)
             return edited
@@ -214,6 +250,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       fs.mkdirSync(out, { recursive: true })
       fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, frames } satisfies FlowVectorFile))
     } finally {
+      unwatch()
       engine.stop()
       clearAllOverrides()
       spy.mockRestore()
