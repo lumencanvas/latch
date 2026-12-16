@@ -6,6 +6,7 @@
 //! too, in [`EdgeState`], shared by every input of that node as `engine/trigger.ts` keys it by
 //! `(nodeId, key)`.
 
+pub mod canvas;
 pub mod clock;
 pub mod engine;
 pub mod errors;

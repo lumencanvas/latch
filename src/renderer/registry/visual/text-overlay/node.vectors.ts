@@ -46,6 +46,9 @@ export default defineVectors({
       { inputs: { value: 5, text: 'wired {value}', subtitle: 'wired sub {value}' }, controls: { text: 'typed', subtitle: 'typed sub' } },
       { inputs: { value: 5, text: 42, subtitle: true }, controls: { text: 'typed {value}', subtitle: 'typed sub' } },
       { inputs: { value: 5 }, controls: { text: 'no placeholders', decimals: '3' } },
+      { inputs: { value: 3.14159, value2: 2 }, controls: { text: '{value}', subtitle: 'sub {value} {value2}', decimals: 2 } },
+      // Measured by UTF-16 length: an emoji is two.
+      { inputs: { value: 1 }, controls: { text: 'ünï 😀 {value}', subtitle: '😀😀', box: true } },
     ],
     // toFixed takes 0 to 100 digits: past that a number throws and the frame fails (a story ends at
     // its first failing frame), while text needs no digits.
@@ -62,6 +65,22 @@ export default defineVectors({
       { inputs: { source: cam, value: 1 }, controls: { size: 0, font: 'mono', glowAmount: 0.5 } },
       { inputs: { source: cam, value: 1 }, controls: { size: 36, font: 'comic', glowAmount: -1 } },
       { inputs: { source: cam, value: 1 }, controls: { size: 300, subtitle: 'big', box: true } },
+      // A font key every object has is that member, printed into the font.
+      { inputs: { source: cam, value: 1 }, controls: { size: 36, font: 'toString' } },
+      { inputs: { source: cam, value: 1 }, controls: { font: '__proto__' } },
+      { inputs: { source: cam, value: 1 }, controls: { font: 'constructor' } },
+      { inputs: { source: cam, value: 1 }, controls: { font: 'hasOwnProperty' } },
+    ],
+    // A font the canvas rejects (no size it can read) leaves the font as it was: the default, once
+    // the last frame's restore has undone its own (the box shows what was measured).
+    [
+      { inputs: { source: cam, value: 1 }, controls: { size: 36 }, net: [{ texture: ['cam', 640, 480] }] },
+      { inputs: { source: cam, value: 1 }, controls: { size: -36, subtitle: 'sub', box: true } },
+    ],
+    // A texture without a size is read back at 512 a side.
+    [
+      { inputs: { source: { $texture: 'flat' }, value: 1 }, controls: {}, net: [{ texture: ['flat', 0, 10] }] },
+      { inputs: { source: { $texture: 'flat' }, value: 1 }, controls: {}, net: [{ texture: ['flat', 30, 0] }] },
     ],
     // A source that isn't a texture draws black; the context lost and back.
     [

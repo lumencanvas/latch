@@ -1,0 +1,232 @@
+//! The 2D canvas as a node draws on it (an `HTMLCanvasElement` and its `CanvasRenderingContext2D`;
+//! docs/agents/plans/CANVAS2D_2026-12-16.md, layer 2). What a node does to its canvas is kept as
+//! [`Op`]s in the order made, values as the node gave them, and handed to the host's renderer
+//! ([`Gfx`]'s `canvas_*` calls). The renderer draws them, or in a replay checks them against what
+//! the browser was asked (tests/helpers/fakeCanvas.ts). What a browser makes of a value (an
+//! invalid colour ignored, a negative blur) is the renderer's business, as it is the browser's.
+
+use crate::gfx::Gfx;
+use latch_value::Value;
+use latch_value::number::to_uint32;
+
+/// A canvas, as the host numbers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CanvasId(pub u64);
+
+/// A context property a node sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Prop {
+    FillStyle,
+    StrokeStyle,
+    LineWidth,
+    Font,
+    TextAlign,
+    TextBaseline,
+    ShadowColor,
+    ShadowBlur,
+    GlobalAlpha,
+    GlobalCompositeOperation,
+}
+
+impl Prop {
+    /// Its name in JavaScript.
+    pub fn name(self) -> &'static str {
+        match self {
+            Prop::FillStyle => "fillStyle",
+            Prop::StrokeStyle => "strokeStyle",
+            Prop::LineWidth => "lineWidth",
+            Prop::Font => "font",
+            Prop::TextAlign => "textAlign",
+            Prop::TextBaseline => "textBaseline",
+            Prop::ShadowColor => "shadowColor",
+            Prop::ShadowBlur => "shadowBlur",
+            Prop::GlobalAlpha => "globalAlpha",
+            Prop::GlobalCompositeOperation => "globalCompositeOperation",
+        }
+    }
+}
+
+/// One thing done to a canvas: the calls the overlay nodes make (the plan's census), arguments as
+/// given. A method's optional arguments a node leaves out are left out here too.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Op {
+    /// `canvas.width = v`: the picture cleared and the context reset, as for `Height`.
+    Width(f64),
+    Height(f64),
+    /// `ctx[prop] = v`.
+    Set(Prop, Value),
+    Save,
+    Restore,
+    FillRect(f64, f64, f64, f64),
+    StrokeRect(f64, f64, f64, f64),
+    ClearRect(f64, f64, f64, f64),
+    BeginPath,
+    ClosePath,
+    MoveTo(f64, f64),
+    LineTo(f64, f64),
+    /// `arc(x, y, radius, startAngle, endAngle)`.
+    Arc(f64, f64, f64, f64, f64),
+    Rect(f64, f64, f64, f64),
+    Fill,
+    Stroke,
+    /// `fillText(text, x, y)`.
+    FillText(String, f64, f64),
+    /// `measureText(text)`: drawing nothing, but asked in order (the answer depends on the font).
+    MeasureText(String),
+    /// `drawImage(texture, dx, dy, dw, dh)`: a texture handle, scaled into the rectangle.
+    DrawImage(Value, f64, f64, f64, f64),
+}
+
+impl Op {
+    /// As tests/helpers/fakeCanvas.ts logs it: `[name, ...args]`, `['set', prop, value]`.
+    pub fn to_value(&self) -> Value {
+        let n = Value::Num;
+        let call = |name: &str, args: Vec<Value>| {
+            let mut v = vec![Value::from(name)];
+            v.extend(args);
+            Value::array(v)
+        };
+        match self {
+            Op::Width(w) => call("width", vec![n(*w)]),
+            Op::Height(h) => call("height", vec![n(*h)]),
+            Op::Set(p, v) => call("set", vec![p.name().into(), v.clone()]),
+            Op::Save => call("save", vec![]),
+            Op::Restore => call("restore", vec![]),
+            Op::FillRect(x, y, w, h) => call("fillRect", vec![n(*x), n(*y), n(*w), n(*h)]),
+            Op::StrokeRect(x, y, w, h) => call("strokeRect", vec![n(*x), n(*y), n(*w), n(*h)]),
+            Op::ClearRect(x, y, w, h) => call("clearRect", vec![n(*x), n(*y), n(*w), n(*h)]),
+            Op::BeginPath => call("beginPath", vec![]),
+            Op::ClosePath => call("closePath", vec![]),
+            Op::MoveTo(x, y) => call("moveTo", vec![n(*x), n(*y)]),
+            Op::LineTo(x, y) => call("lineTo", vec![n(*x), n(*y)]),
+            Op::Arc(x, y, r, a0, a1) => call("arc", vec![n(*x), n(*y), n(*r), n(*a0), n(*a1)]),
+            Op::Rect(x, y, w, h) => call("rect", vec![n(*x), n(*y), n(*w), n(*h)]),
+            Op::Fill => call("fill", vec![]),
+            Op::Stroke => call("stroke", vec![]),
+            Op::FillText(t, x, y) => call("fillText", vec![t.as_str().into(), n(*x), n(*y)]),
+            Op::MeasureText(t) => call("measureText", vec![t.as_str().into()]),
+            Op::DrawImage(t, x, y, w, h) => call("drawImage", vec![t.clone(), n(*x), n(*y), n(*w), n(*h)]),
+        }
+    }
+}
+
+/// A canvas's `width` or `height` after setting `v`: WebIDL's `unsigned long` (ToUint32), and the
+/// HTML standard's reflection, which keeps 0 to 2³¹ − 1 and puts anything above back to the default.
+pub fn reflect_size(v: f64, default: u32) -> u32 {
+    let u = to_uint32(v);
+    if u > i32::MAX as u32 { default } else { u }
+}
+
+/// A node's canvas and its 2D context: its size, which the node reads back, and what was done to it
+/// since it was last handed to the host.
+#[derive(Debug)]
+pub struct Canvas2d {
+    id: CanvasId,
+    width: u32,
+    height: u32,
+    pending: Vec<Op>,
+}
+
+impl Canvas2d {
+    /// `document.createElement('canvas')`, which is 300 × 150, on the host's renderer for `owner`
+    /// (the node whose texture it becomes); `None` from a renderer without a 2D canvas.
+    pub fn new(g: &mut dyn Gfx, owner: &str) -> Option<Canvas2d> {
+        let id = g.canvas_new(owner)?;
+        Some(Canvas2d { id, width: 300, height: 150, pending: Vec::new() })
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// `canvas.width = v`.
+    pub fn set_width(&mut self, v: f64) {
+        self.width = reflect_size(v, 300);
+        self.pending.push(Op::Width(v));
+    }
+
+    /// `canvas.height = v`.
+    pub fn set_height(&mut self, v: f64) {
+        self.height = reflect_size(v, 150);
+        self.pending.push(Op::Height(v));
+    }
+
+    /// Anything else done to the context, in order.
+    pub fn op(&mut self, op: Op) {
+        self.pending.push(op);
+    }
+
+    /// `ctx[prop] = v`.
+    pub fn set(&mut self, prop: Prop, v: impl Into<Value>) {
+        self.pending.push(Op::Set(prop, v.into()));
+    }
+
+    /// What was done since the last hand-over, handed to the host.
+    fn flush(&mut self, g: &mut dyn Gfx) {
+        if !self.pending.is_empty() {
+            g.canvas_draw(self.id, &self.pending);
+            self.pending.clear();
+        }
+    }
+
+    /// `measureText(text).width`, from the host, on the canvas as it stands.
+    pub fn measure_text(&mut self, g: &mut dyn Gfx, text: &str) -> f64 {
+        self.pending.push(Op::MeasureText(text.to_owned()));
+        self.flush(g);
+        g.canvas_measure(self.id, text)
+    }
+
+    /// The canvas uploaded (`createTexture`, then `updateTexture`): its texture.
+    pub fn publish(&mut self, g: &mut dyn Gfx) -> Option<Value> {
+        self.flush(g);
+        g.canvas_publish(self.id, self.width, self.height)
+    }
+
+    /// The canvas and its texture freed (`disposeSurface`).
+    pub fn free(self, g: &mut dyn Gfx) {
+        g.canvas_free(self.id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_reflect_as_the_html_standard_says() {
+        assert_eq!(reflect_size(640.0, 300), 640);
+        assert_eq!(reflect_size(0.0, 300), 0);
+        assert_eq!(reflect_size(2.9, 300), 2);
+        assert_eq!(reflect_size(f64::NAN, 300), 0);
+        assert_eq!(reflect_size(-1.0, 300), 300);
+        assert_eq!(reflect_size(2_147_483_647.0, 300), 2_147_483_647);
+        assert_eq!(reflect_size(2_147_483_648.0, 150), 150);
+        assert_eq!(reflect_size(4_294_967_296.0 + 7.0, 150), 7);
+    }
+
+    #[test]
+    fn a_size_set_is_read_back_reflected_and_logged_as_set() {
+        let mut c = Canvas2d { id: CanvasId(0), width: 300, height: 150, pending: Vec::new() };
+        c.set_width(-1.0);
+        c.set_height(2_147_483_648.0);
+        assert_eq!((c.width(), c.height()), (300, 150));
+        c.set_width(640.7);
+        c.set_height(4_294_967_296.0 + 7.0);
+        assert_eq!((c.width(), c.height()), (640, 7));
+        let logged: Vec<Value> = c.pending.iter().map(Op::to_value).collect();
+        assert_eq!(logged[0], Value::array(vec!["width".into(), Value::Num(-1.0)]));
+        assert_eq!(logged[2], Value::array(vec!["width".into(), Value::Num(640.7)]));
+    }
+
+    #[test]
+    fn ops_log_as_the_fake_does() {
+        let v = Op::Set(Prop::ShadowBlur, Value::Num(1.5)).to_value();
+        assert_eq!(v, Value::array(vec!["set".into(), "shadowBlur".into(), Value::Num(1.5)]));
+        let v = Op::Arc(1.0, 2.0, 3.0, 0.0, 6.0).to_value();
+        assert_eq!(v, Value::array(vec!["arc".into(), 1.0.into(), 2.0.into(), 3.0.into(), 0.0.into(), 6.0.into()]));
+    }
+}

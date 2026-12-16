@@ -13,6 +13,7 @@ import { glslUniformDefs } from '@/services/visual/fxUniforms'
 import { ThreeShaderRenderer, hasOwnMain } from '@/services/visual/ThreeShaderRenderer'
 import { PICK, PICK_UNIFORMS } from '@/registry/visual/pixel-at/node'
 import { DOWNSAMPLE } from '@/registry/visual/analyze-image/node'
+import { FACE_CONTOURS, HAND_CONNECTIONS, POSE_CONNECTIONS } from '@/registry/ai/utils/mediapipe-drawing'
 import { FRAGMENT as CORNER_PIN_FRAGMENT, UNIFORMS as CORNER_PIN_UNIFORMS } from '@/registry/projection/corner-pin/node'
 import { FRAGMENT as MESH_WARP_FRAGMENT, UNIFORMS as MESH_WARP_UNIFORMS } from '@/registry/projection/mesh-warp/node'
 import {
@@ -142,6 +143,17 @@ describe('native node definitions (npm run docs:native)', () => {
     }))
     const text = `[\n${probes.map((p) => JSON.stringify(p)).join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/node-shaders.json'))
+  })
+
+  // Tracking Overlay's skeletons (`registry/ai/utils/mediapipe-drawing.ts`): which points a hand's
+  // and a pose's lines join, and the face's contours, in the order it draws them.
+  it('native/defs/landmarks.json', async () => {
+    const rows = [
+      `"hand": ${JSON.stringify(HAND_CONNECTIONS)}`,
+      `"pose": ${JSON.stringify(POSE_CONNECTIONS)}`,
+      `"face": ${JSON.stringify(Object.entries(FACE_CONTOURS))}`,
+    ]
+    await expect(`{\n${rows.join(',\n')}\n}\n`).toMatchFileSnapshot(resolve(ROOT, 'native/defs/landmarks.json'))
   })
 
   // Each `migrate` a native node runs, over saved data that takes every branch: each case's data

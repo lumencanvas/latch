@@ -296,6 +296,16 @@ pub fn to_uint32(x: f64) -> u32 {
     to_int32(x) as u32
 }
 
+/// `x.toFixed(digits)` with `digits` as JavaScript takes it (`ToIntegerOrInfinity`): a count
+/// outside 0 to 100 throws a `RangeError`, whose message (V8's) is the error.
+pub fn to_fixed_js(x: f64, digits: f64) -> Result<String, String> {
+    let f = if digits.is_nan() { 0.0 } else { digits.trunc() };
+    if !(0.0..=100.0).contains(&f) {
+        return Err("toFixed() digits argument must be between 0 and 100".to_owned());
+    }
+    Ok(to_fixed(x, f as usize))
+}
+
 /// `Number.prototype.toFixed(digits)` for `digits` in 0..=100. The value's exact decimal expansion
 /// is rounded half up (ECMA-262: "if there are two such n, pick the larger n"), so `(0.25).toFixed(1)`
 /// is `"0.3"` and `(1.005).toFixed(2)` is `"1.00"` (1.005 is really 1.00499…).
@@ -599,6 +609,20 @@ mod tests {
         }
         assert_eq!(to_fixed(f64::NAN, 2), "NaN");
         assert_eq!(to_fixed(f64::NEG_INFINITY, 2), "-Infinity");
+    }
+
+    #[test]
+    fn to_fixed_takes_digits_as_javascript_does() {
+        assert_eq!(to_fixed_js(1.5, 0.0).as_deref(), Ok("2"));
+        assert_eq!(to_fixed_js(1.5, 2.9).as_deref(), Ok("1.50"));
+        assert_eq!(to_fixed_js(1.5, f64::NAN).as_deref(), Ok("2"));
+        assert_eq!(to_fixed_js(1.5, -0.5).as_deref(), Ok("2"));
+        assert_eq!(to_fixed_js(1.5, 100.0).map(|s| s.len()), Ok(102));
+        let range = Err("toFixed() digits argument must be between 0 and 100".to_owned());
+        assert_eq!(to_fixed_js(1.5, 101.0), range);
+        assert_eq!(to_fixed_js(1.5, -1.0), range);
+        assert_eq!(to_fixed_js(1.5, f64::INFINITY), range);
+        assert_eq!(to_fixed_js(f64::NAN, 1e21), range);
     }
 
     #[test]

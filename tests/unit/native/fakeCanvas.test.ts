@@ -120,10 +120,12 @@ describe("fakeGfx's canvases", () => {
     takeOps(out.c)
     out.g.drawImage(mine.c, 0, 0, 40, 20)
     expect(takeOps(out.c)).toEqual([['drawImage', tex, 0, 0, 40, 20]])
-    // Not at the canvas's size, not from 0, 0, or after a size set: it holds no texture.
+    // A readback at another size holds the texture scaled; pixels put anywhere but 0, 0, or a size
+    // set after, leave no texture held.
     const other = canvas(5, 2)
     r.renderToCanvas(tex, other.c)
-    expect(() => out.g.drawImage(other.c, 0, 0)).toThrow(/drawImage/)
+    out.g.drawImage(other.c, 0, 0)
+    expect(takeOps(out.c)).toEqual([['drawImage', tex, 0, 0]])
     mine.g.putImageData(data, 1, 0)
     expect(() => out.g.drawImage(mine.c, 0, 0)).toThrow(/drawImage/)
     mine.g.putImageData(data, 0, 0)

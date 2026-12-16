@@ -3,6 +3,7 @@
 //! settling); during the frame it logs what the node did, as the fake logged it, for the replay
 //! to compare with the recorded calls.
 
+use latch_core::canvas::{CanvasId, Op, Prop};
 use latch_core::gfx::{
     Effects, Gfx, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture_name,
 };
@@ -114,6 +115,61 @@ pub struct RecordedNet {
     /// `beginPointerFrame` as the fake renderer's `setTime` calls it, and what it said.
     pointer_frame: PointerFrame,
     clicked: bool,
+    /// The overlays' canvases, by the handles given out (`canvas_new`), as fakeCanvas keeps them.
+    canvases: HashMap<CanvasId, FakeCanvas>,
+    canvases_made: u64,
+}
+
+/// A canvas as tests/helpers/fakeCanvas.ts keeps one: what was done to it since its last upload, as
+/// logged, the font measuring uses and those `save` kept, and its texture once uploaded.
+struct FakeCanvas {
+    owner: String,
+    texture: Option<Value>,
+    log: Vec<Value>,
+    font: String,
+    saved: Vec<String>,
+}
+
+/// The canvas's default font (the context's `font` until set).
+const DEFAULT_FONT: &str = "10px sans-serif";
+
+/// fakeCanvas's `fontPx`: the first word ending in `px` decides; it counts if what's before `px`
+/// is a number (JavaScript's `Number`), finite and not negative.
+fn font_px(font: &str) -> Option<f64> {
+    let word = font.split(' ').find(|w| w.ends_with("px"))?;
+    let n = latch_value::number::string_to_number(&word[..word.len() - 2]);
+    (word.len() > 2 && n.is_finite() && n >= 0.0).then_some(n)
+}
+
+impl FakeCanvas {
+    /// What an op does to the fake: logged, and the font kept as measuring sees it.
+    fn apply(&mut self, op: &Op) {
+        self.log.push(op.to_value());
+        match op {
+            Op::Width(_) | Op::Height(_) => {
+                self.font = DEFAULT_FONT.to_owned();
+                self.saved.clear();
+            }
+            Op::Save => self.saved.push(self.font.clone()),
+            Op::Restore => {
+                if let Some(f) = self.saved.pop() {
+                    self.font = f;
+                }
+            }
+            Op::Set(Prop::Font, v) => {
+                let f = latch_value::number::to_js_string(v);
+                if font_px(&f).is_some() {
+                    self.font = f;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// fakeCanvas's `measureText` answer: UTF-16 length × px × 0.6.
+    fn measure(&self, text: &str) -> f64 {
+        text.encode_utf16().count() as f64 * font_px(&self.font).unwrap_or(10.0) * 0.6
+    }
 }
 
 /// A story's `pointer` event on `p`: the fields it names, as `{ ...state, ...e.pointer }`.
@@ -1143,6 +1199,54 @@ impl Gfx for RecordedNet {
 
     fn texture_size(&self, v: &Value) -> Option<(f64, f64)> {
         self.gfx.size(v)
+    }
+
+    fn canvas_new(&mut self, owner: &str) -> Option<CanvasId> {
+        self.canvases_made += 1;
+        let id = CanvasId(self.canvases_made);
+        let canvas = FakeCanvas {
+            owner: owner.to_owned(),
+            texture: None,
+            log: Vec::new(),
+            font: DEFAULT_FONT.to_owned(),
+            saved: Vec::new(),
+        };
+        self.canvases.insert(id, canvas);
+        Some(id)
+    }
+
+    fn canvas_draw(&mut self, canvas: CanvasId, ops: &[Op]) {
+        let c = self.canvases.get_mut(&canvas).expect("a canvas made here");
+        for op in ops {
+            c.apply(op);
+        }
+    }
+
+    fn canvas_measure(&mut self, canvas: CanvasId, text: &str) -> f64 {
+        self.canvases[&canvas].measure(text)
+    }
+
+    /// An upload as fakeGfx logs it (`gfxCanvas`): the texture, the size, what was done since.
+    fn canvas_publish(&mut self, canvas: CanvasId, width: u32, height: u32) -> Option<Value> {
+        let c = self.canvases.get_mut(&canvas).expect("a canvas made here");
+        let (w, h) = (f64::from(width), f64::from(height));
+        let texture = match &c.texture {
+            Some(t) => {
+                self.gfx.canvas_resized(t, w, h);
+                t.clone()
+            }
+            None => c.texture.insert(self.gfx.canvas(&c.owner, w, h)).clone(),
+        };
+        let ops = Value::array(std::mem::take(&mut c.log));
+        let details = obj(vec![("w", Value::Num(w)), ("h", Value::Num(h)), ("ops", ops)]);
+        self.calls.push(Value::array(vec!["gfxCanvas".into(), texture.clone(), details]));
+        Some(texture)
+    }
+
+    fn canvas_free(&mut self, canvas: CanvasId) {
+        if let Some(t) = self.canvases.remove(&canvas).and_then(|c| c.texture) {
+            self.gfx.canvas_freed(&t);
+        }
     }
 
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool) {

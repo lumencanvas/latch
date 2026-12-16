@@ -48,6 +48,15 @@ export default defineVectors({
       { inputs: { source: cam, landmarks: pose, landmarks2: [right, left] }, controls: { web: false } },
       { inputs: { source: cam, landmarks: [[], 'x', null, left] }, controls: { web: true } },
       { inputs: { source: cam, landmarks: { x: 1, y: 2 } }, controls: {} },
+      // An inner list whose first entry isn't a point is skipped.
+      { inputs: { source: cam, landmarks: [[1, 2, 3], left] }, controls: {} },
+    ],
+    // Only a list's first entry is checked: a falsy one is skipped by the bones but still a joint
+    // (its coordinates NaN), and anything else goes through the arithmetic as it is.
+    [
+      { inputs: { source: cam, landmarks: left.map((p, i) => (i === 1 ? 0 : p)) }, controls: {}, net: [{ texture: ['cam', 640, 480] }] },
+      { inputs: { source: cam, landmarks: left.map((p, i) => (i === 5 ? '' : i === 6 ? { x: '0.5', y: '0.25' } : p)) }, controls: { style: 'dots' } },
+      { inputs: { source: cam, landmarks: pose.map((p, i) => (i === 11 ? false : p)) }, controls: {} },
     ],
     // Guide strings: one, several with the index tip near one, the tip outside, a range upside
     // down, more than 48; the dim over the video.
@@ -71,6 +80,8 @@ export default defineVectors({
       { inputs: { source: cam, landmarks: left, note: NaN, label: '' }, controls: {} },
       { inputs: { source: cam, landmarks: left, note: '60' }, controls: { showBox: false } },
       { inputs: { source: cam, landmarks: points, label: 'points' }, controls: {} },
+      // Two boxes: the label goes beside the first.
+      { inputs: { source: cam, landmarks: [right, left], label: 'TWO' }, controls: {} },
     ],
   ],
 })

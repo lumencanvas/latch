@@ -347,15 +347,15 @@ export class FakeGfx {
       this.uploadCanvas(texture, source)
     },
     /**
-     * A texture read back into a canvas (`threeTextureToImageData`), which then holds it; at the
-     * texture's own size only, as the overlays read (a scaled readback isn't modelled). With the
-     * context lost the browser reads nothing back, leaving the canvas blank; it still holds the
-     * texture here, since drawing a blank canvas and drawing a texture that can't be read both
-     * leave the picture as it was (the native raster's rule).
+     * A texture read back into a canvas (`threeTextureToImageData`), which then holds its picture,
+     * scaled to the canvas as the renderer scales it (the overlays' scratch canvas is the
+     * texture's size, or 512 a side the texture doesn't have). With the context lost the browser
+     * reads nothing back, leaving the canvas blank; it still holds the texture here, since drawing
+     * a blank canvas and drawing a texture that can't be read both leave the picture as it was
+     * (the native raster's rule).
      */
     renderToCanvas: (texture: THREE.Texture, canvas: HTMLCanvasElement): void => {
-      const img = texture.image as { width?: number; height?: number } | undefined
-      if (isFakeCanvas(canvas) && img && canvas.width === img.width && canvas.height === img.height) holdTexture(canvas, texture)
+      if (isFakeCanvas(canvas)) holdTexture(canvas, texture)
     },
     createTextureFromWebGL: (): null => null,
     /** `disposeVisualNode`: every target whose key starts `${id}_` (its passes' too). */

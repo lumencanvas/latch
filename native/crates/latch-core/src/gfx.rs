@@ -8,6 +8,7 @@
 //! n-th target made for that id, as [`Targets`] names them, so a replay and a real renderer name
 //! them alike.
 
+use crate::canvas::{CanvasId, Op};
 use latch_value::Value;
 use latch_value::number::number_to_string;
 use std::collections::HashMap;
@@ -131,6 +132,28 @@ pub trait Gfx: Send {
     fn pixels(&mut self, _texture: &Value) -> Option<Pixels> {
         None
     }
+
+    // The 2D canvases the overlay nodes draw on ([`crate::canvas`]). A renderer without one keeps
+    // these defaults: no canvas, so those nodes output no texture.
+
+    /// A canvas for `owner` (an overlay's `createSurface(owner)`: its node's id), 300 × 150 and
+    /// blank; `None` without a 2D canvas.
+    fn canvas_new(&mut self, _owner: &str) -> Option<CanvasId> {
+        None
+    }
+    /// What a node did to `canvas` since it last handed any over, in order.
+    fn canvas_draw(&mut self, _canvas: CanvasId, _ops: &[Op]) {}
+    /// `measureText(text).width` on `canvas` as it stands (its font).
+    fn canvas_measure(&mut self, _canvas: CanvasId, _text: &str) -> f64 {
+        0.0
+    }
+    /// `canvas` uploaded at its size (`createTexture(canvas, owner)` the first time, `updateTexture`
+    /// after): its texture, the same one for the canvas's life ([`Targets::canvas`] names it).
+    fn canvas_publish(&mut self, _canvas: CanvasId, _width: u32, _height: u32) -> Option<Value> {
+        None
+    }
+    /// `canvas` and its texture freed (`disposeSurface`).
+    fn canvas_free(&mut self, _canvas: CanvasId) {}
 }
 
 /// A texture's handle.
@@ -161,6 +184,9 @@ pub struct Targets {
     made: HashMap<String, u64>,
     sizes: HashMap<String, (f64, f64)>,
     outside: std::collections::HashSet<String>,
+    /// Canvas textures not yet freed, and how many each owner has had.
+    canvases: std::collections::HashSet<String>,
+    canvases_made: HashMap<String, u64>,
     /// Freed textures, oldest first: each keeps its size (a freed three texture keeps its `image`)
     /// until [`FREED_SIZES`] newer ones have been freed.
     freed: std::collections::VecDeque<String>,
@@ -181,9 +207,38 @@ impl Targets {
         self.outside.insert(name.to_owned());
     }
 
-    /// Whether texture `name` is still held: a target not yet freed, or one from outside.
+    /// Whether texture `name` is still held: a target or canvas not yet freed, or one from outside.
     pub fn holds(&self, name: &str) -> bool {
-        self.outside.contains(name) || self.targets.values().any(|n| n == name)
+        self.outside.contains(name) || self.canvases.contains(name) || self.targets.values().any(|n| n == name)
+    }
+
+    /// A new canvas texture for `owner`, at its first upload: `<owner>/canvas<n>`, n counting the
+    /// owner's canvases (as fakeGfx names them, and as render targets are `<id>/<n>`).
+    pub fn canvas(&mut self, owner: &str, w: f64, h: f64) -> Value {
+        let n = self.canvases_made.entry(owner.to_owned()).or_insert(0);
+        *n += 1;
+        let name = format!("{owner}/canvas{n}");
+        self.sizes.insert(name.clone(), (w, h));
+        self.canvases.insert(name.clone());
+        texture(&name)
+    }
+
+    /// A canvas texture uploaded again, at the canvas's size now (`texture.image` is the canvas).
+    pub fn canvas_resized(&mut self, texture: &Value, w: f64, h: f64) {
+        if let Some(name) = texture_name(texture)
+            && self.canvases.contains(name)
+        {
+            self.sizes.insert(name.to_owned(), (w, h));
+        }
+    }
+
+    /// A canvas texture freed: its size stays readable for a while, as a target's does.
+    pub fn canvas_freed(&mut self, texture: &Value) {
+        if let Some(name) = texture_name(texture)
+            && self.canvases.remove(name)
+        {
+            self.forget(name.to_owned());
+        }
     }
 
     pub fn size(&self, v: &Value) -> Option<(f64, f64)> {
