@@ -20,6 +20,7 @@ pub mod random;
 pub mod registry;
 pub mod shared;
 pub mod trigger;
+pub mod window_host;
 
 pub use clock::{Clock, SystemClock};
 pub use random::{RandomSource, Rng};

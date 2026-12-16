@@ -7,15 +7,20 @@
 //! ([`Targets`]). Texel row 0 is the bottom of the picture, as in GL: the vertex stage flips y, so
 //! a pass reads the one before it the right way up and `gl_FragCoord` counts from the bottom.
 //!
-//! Known differences from the browser: no output-surface pointer, so `iMouse` is 0; a size past
-//! the device's limit renders nothing (WebGL would fail its own way).
+//! `iMouse` reads the output pointer the host hands over each frame ([`Gfx::set_pointer`]), with
+//! the click frame begun in `set_time` as `setTime` does. A host with windows attaches each one
+//! with a [`WindowSlot`] and the renderer presents the output it shows, letterboxed over black as
+//! the app's output window draws it.
+//!
+//! Known differences from the browser: a size past the device's limit renders nothing (WebGL would
+//! fail its own way).
 
 use crate::glsl::{to_vulkan, wrap};
 use latch_core::gfx::{
     Effects, Gfx, Pixels, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture,
     texture_name,
 };
-use latch_core::input::{SharedInput, shadertoy_mouse};
+use latch_core::input::{PointerFrame, PointerState, shadertoy_mouse};
 use latch_value::Value;
 use latch_value::number::to_int32;
 use std::collections::HashMap;
@@ -67,18 +72,46 @@ pub fn fit_rect(aspect: f64, w: u32, h: u32) -> (u32, u32, u32, u32) {
     ((w - fw.min(w)) / 2, (h - fh.min(h)) / 2, fw.min(w), fh.min(h))
 }
 
+/// Where a window is, as its host tells the renderer each frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowState {
+    /// On screen, its drawable area this many pixels across and down.
+    Open(u32, u32),
+    /// There but not seen (minimised, covered, no area): nothing is drawn into it, as a browser
+    /// stops a hidden page's animation frames.
+    Hidden,
+    /// Closed: the renderer lets its surface (and with it the window) go.
+    Closed,
+}
+
+/// A host's window as the renderer sees it: what it shows is the renderer's business, where it is
+/// and where the picture landed are the host's (its pointer maps through that).
+pub trait WindowSlot: Send {
+    fn state(&self) -> WindowState;
+    /// The output was drawn at `rect` (`[left, top, width, height]`, pixels from the top left) in
+    /// a window `size` pixels: the canvas a browser would have sized to the picture.
+    fn drawn(&self, rect: [u32; 4], size: (u32, u32));
+}
+
 /// A window showing one output's surface (`latch run --window`).
 struct Shown {
     /// The output it shows (a Main Output's or an Output Window's node id).
     id: String,
-    /// Its window's pointer surface in the host's input.
-    view: usize,
+    slot: Box<dyn WindowSlot>,
     /// The window, until the device opens with a surface on it.
     pending: Option<(wgpu::SurfaceTarget<'static>, Box<dyn wgpu::wgt::WgpuHasDisplayHandle>)>,
     surface: Option<wgpu::Surface<'static>>,
     config: Option<wgpu::SurfaceConfiguration>,
-    /// The window's size in pixels now (it changes under the renderer: a resize, a screen).
-    size: Box<dyn Fn() -> (u32, u32) + Send>,
+}
+
+impl Shown {
+    /// Its drawable size, or 1 × 1 for a window not open (a surface can't be smaller).
+    fn size(&self) -> (u32, u32) {
+        match self.slot.state() {
+            WindowState::Open(w, h) => (w.max(1), h.max(1)),
+            _ => (1, 1),
+        }
+    }
 }
 
 struct Gpu {
@@ -140,9 +173,11 @@ pub struct Renderer {
     shown: Vec<Shown>,
     /// The copy into a window, by the window's format.
     blits: HashMap<wgpu::TextureFormat, (wgpu::RenderPipeline, wgpu::BindGroupLayout)>,
-    /// The window's pointer, for `iMouse`; told where the output is drawn in the window.
-    input: Option<SharedInput>,
-    /// `beginPointerFrame(time)` this frame: a press since the last (`iMouse.w` positive).
+    /// The output pointer as the frame started (`getPointer()`), for `iMouse`.
+    pointer: PointerState,
+    /// `beginPointerFrame`'s state, and its answer this frame: a press since the last
+    /// (`iMouse.w` positive).
+    pointer_frame: PointerFrame,
     clicked: bool,
 }
 
@@ -198,13 +233,32 @@ fn numbers(v: &UniformValue) -> Vec<f64> {
     }
 }
 
+/// How a window's frames go to the screen. The flow is paced by the host's clock, so no window's
+/// vsync may hold it up, nor hold up another window: Mailbox where offered (the latest frame,
+/// never torn, never waited for); else, alone, Fifo (a frame waits for its own vsync, as a page's
+/// animation frame does); else, among several, Immediate where offered, since each Fifo window
+/// would wait out its own vsync in turn (measured on a Mac, two windows: 30 frames a second, not
+/// 60). A composited desktop doesn't tear an Immediate window; a bare fullscreen one might.
+fn present_mode(offered: &[wgpu::PresentMode], several: bool) -> wgpu::PresentMode {
+    use wgpu::PresentMode::{Fifo, Immediate, Mailbox};
+    if offered.contains(&Mailbox) {
+        Mailbox
+    } else if several && offered.contains(&Immediate) {
+        Immediate
+    } else {
+        Fifo
+    }
+}
+
 /// A window's surface set up to show bytes as they are (a browser shows a canvas's bytes as
 /// sRGB): a format without the sRGB encode, as the window's own if it offers one, opaque.
+/// `several`: it's one of several windows.
 fn configure(
     adapter: &wgpu::Adapter,
     device: &wgpu::Device,
     surface: &wgpu::Surface<'static>,
     (w, h): (u32, u32),
+    several: bool,
 ) -> Option<wgpu::SurfaceConfiguration> {
     let caps = surface.get_capabilities(adapter);
     let Some(format) = caps.formats.iter().copied().find(|f| !f.has_srgb_suffix()).or(caps.formats.first().copied())
@@ -217,7 +271,7 @@ fn configure(
         format,
         width: w.max(1),
         height: h.max(1),
-        present_mode: wgpu::PresentMode::Fifo,
+        present_mode: present_mode(&caps.present_modes, several),
         desired_maximum_frame_latency: 2,
         // Every pixel written is opaque (over black, as the app's window page).
         alpha_mode: if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
@@ -272,8 +326,9 @@ impl Renderer {
             wgpu::RequestAdapterOptions { compatible_surface: surfaces.first().map(|(_, s)| s), ..Default::default() };
         let adapter = instance.request_adapter(&options).await.ok()?;
         let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default()).await.ok()?;
+        let several = shown.len() > 1;
         for (i, surface) in surfaces {
-            if let Some(config) = configure(&adapter, &device, &surface, (shown[i].size)()) {
+            if let Some(config) = configure(&adapter, &device, &surface, shown[i].size(), several) {
                 shown[i].surface = Some(surface);
                 shown[i].config = Some(config);
             }
@@ -318,41 +373,21 @@ impl Renderer {
         Some(Gpu { instance, adapter, device, queue, vertex, sampler, blank, blank_cube })
     }
 
-    /// The pointer shaders read as `iMouse` (the output pointer), and that's told where the
-    /// shown output lands in the window.
-    pub fn with_input(mut self, input: SharedInput) -> Renderer {
-        self.input = Some(input);
-        self
-    }
-
-    /// `shadertoyMouse(getPointer(), clicked, w, h)`: zeros without a pointer.
-    fn mouse(&self, w: f64, h: f64) -> [f64; 4] {
-        match &self.input {
-            Some(i) => shadertoy_mouse(&i.lock().unwrap_or_else(|e| e.into_inner()).output.state, self.clicked, w, h),
-            None => [0.0; 4],
-        }
-    }
-
-    /// Show output `id` in `window`, whose pointer surface is `view` in the host's input. Windows
-    /// attached before the device opens get it made for them. `size` is the window's size in
-    /// pixels, asked each frame.
-    pub fn attach<W>(
-        &mut self,
-        window: std::sync::Arc<W>,
-        id: &str,
-        view: usize,
-        size: impl Fn() -> (u32, u32) + Send + 'static,
-    ) where
+    /// Show output `id` in `window`, which `slot` reports on. Windows attached before the device
+    /// opens get it made for them (on the first's display).
+    pub fn attach<W>(&mut self, window: std::sync::Arc<W>, id: &str, slot: impl WindowSlot + 'static)
+    where
         W: wgpu::rwh::HasWindowHandle + wgpu::rwh::HasDisplayHandle + std::fmt::Debug + Send + Sync + 'static,
     {
         let display: Box<dyn wgpu::wgt::WgpuHasDisplayHandle> = Box::new(window.clone());
         let target = wgpu::SurfaceTarget::from(window);
-        let mut shown =
-            Shown { id: id.to_owned(), view, pending: None, surface: None, config: None, size: Box::new(size) };
+        let mut shown = Shown { id: id.to_owned(), slot: Box::new(slot), pending: None, surface: None, config: None };
         match self.gpu.as_ref() {
             Some(gpu) => match gpu.instance.create_surface(target) {
                 Ok(surface) => {
-                    shown.config = configure(&gpu.adapter, &gpu.device, &surface, (shown.size)());
+                    // Windows already open keep their mode: a host opens its windows together.
+                    let several = !self.shown.is_empty();
+                    shown.config = configure(&gpu.adapter, &gpu.device, &surface, shown.size(), several);
                     shown.surface = shown.config.is_some().then_some(surface);
                 }
                 Err(e) => eprintln!("latch: the window can't be drawn into: {e}"),
@@ -362,15 +397,10 @@ impl Renderer {
         self.shown.push(shown);
     }
 
-    /// Stop showing output `id` (its window closed).
-    pub fn detach(&mut self, id: &str) {
-        self.shown.retain(|s| s.id != id);
-    }
-
-    /// Window `n`'s surface sized to it again, if it changed (and isn't zero: minimised).
+    /// Window `n`'s surface sized to it again, if it changed.
     fn fit_surface(&mut self, n: usize, force: bool) {
         let Some(shown) = self.shown.get_mut(n) else { return };
-        let (w, h) = (shown.size)();
+        let WindowState::Open(w, h) = shown.slot.state() else { return };
         if let (Some(gpu), Some(surface), Some(config)) = (self.gpu.as_ref(), &shown.surface, shown.config.as_mut())
             && w > 0
             && h > 0
@@ -500,20 +530,22 @@ impl Renderer {
 
     /// Show `texture` in window `n`.
     fn present(&mut self, n: usize, texture: Option<&Value>) {
-        // Its window closed: let the surface (and with it the window) go.
-        if let (Some(input), Some(s)) = (&self.input, self.shown.get(n))
-            && input.lock().unwrap_or_else(|e| e.into_inner()).is_closed(s.view)
-        {
-            self.shown.remove(n);
-            return;
+        match self.shown.get(n).map(|s| s.slot.state()) {
+            // Closed: let the surface (and with it the window) go.
+            Some(WindowState::Closed) => {
+                self.shown.remove(n);
+                return;
+            }
+            // Not seen: no frame asked of it (a hidden window's can wait a long time for one).
+            Some(WindowState::Hidden | WindowState::Open(0, _) | WindowState::Open(_, 0)) | None => return,
+            Some(WindowState::Open(..)) => {}
         }
         let source = texture.and_then(texture_name).map(str::to_owned);
         // The device is made for the windows: open it now if no render has yet (an unwired
         // output still shows black).
         self.gpu();
         self.fit_surface(n, false);
-        let Some(Shown { surface: Some(surface), config: Some(config), view, .. }) = self.shown.get(n) else { return };
-        let view_n = *view;
+        let Some(Shown { surface: Some(surface), config: Some(config), .. }) = self.shown.get(n) else { return };
         let frame = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
@@ -524,17 +556,14 @@ impl Renderer {
         };
         let format = config.format.remove_srgb_suffix();
         let (w, h) = (config.width, config.height);
-        if let Some(input) = &self.input {
-            // Where the pointer surface is: the letterboxed picture (16:9 with none, as the
-            // fullscreen view sizes its canvas).
-            let aspect = match source.as_deref().and_then(|n| self.textures.get(n)) {
-                Some(t) => f64::from(t.texture.width()) / f64::from(t.texture.height()),
-                None => 16.0 / 9.0,
-            };
-            let (x, y, fw, fh) = fit_rect(aspect, w, h);
-            let rect = [f64::from(x), f64::from(y), f64::from(fw), f64::from(fh)];
-            input.lock().unwrap_or_else(|e| e.into_inner()).drawn(view_n, rect, [f64::from(w), f64::from(h)]);
-        }
+        // Where the picture lands: the letterboxed output (16:9 with none, as the fullscreen view
+        // sizes its canvas).
+        let aspect = match source.as_deref().and_then(|n| self.textures.get(n)) {
+            Some(t) => f64::from(t.texture.width()) / f64::from(t.texture.height()),
+            None => 16.0 / 9.0,
+        };
+        let (x, y, fw, fh) = fit_rect(aspect, w, h);
+        self.shown[n].slot.drawn([x, y, fw, fh], (w, h));
         let view =
             frame.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(format), ..Default::default() });
         self.copy_into(source.as_deref(), &view, format, w, h);
@@ -765,9 +794,11 @@ fn block(c: &Compiled) -> Vec<u8> {
 impl Gfx for Renderer {
     fn set_time(&mut self, t: f64) {
         self.targets.time = t;
-        if let Some(i) = &self.input {
-            self.clicked = i.lock().unwrap_or_else(|e| e.into_inner()).begin_pointer_frame(t);
-        }
+        self.clicked = self.pointer_frame.begin(self.pointer.presses, t);
+    }
+
+    fn set_pointer(&mut self, pointer: &PointerState) {
+        self.pointer.clone_from(pointer);
     }
 
     fn compile_shader(
@@ -822,7 +853,8 @@ impl Gfx for Renderer {
         }
         let (time, frame) = (self.targets.time, self.targets.frame);
         self.targets.frame += 1.0;
-        let mouse = self.mouse(w, h);
+        // `shadertoyMouse(getPointer(), clicked, w, h)`, in this render's pixels.
+        let mouse = shadertoy_mouse(&self.pointer, self.clicked, w, h);
         let Some(c) = self.shaders.get_mut(shader.0 as usize).and_then(Option::as_mut) else { return Some(tex) };
         if self.effects.uniforms(shader).is_some() {
             // An effect material: the built-ins it declares, over what nodes left on it.
@@ -1091,14 +1123,12 @@ mod tests {
         assert_eq!(fit_rect(f64::NAN, 10, 10), (0, 0, 10, 10));
     }
 
-    /// `iMouse` is the window's output pointer in the render's pixels: `z`
-    /// positive while held, `w` positive only on the frame of the press.
+    /// `iMouse` is the host's output pointer in the render's pixels: `z` positive while held, `w`
+    /// positive only on the frame of the press.
     #[test]
-    fn imouse_reads_the_windows_pointer_and_its_click_frame() {
-        use latch_core::input::{HostInput, PointerEvent};
-        let Some(r) = renderer() else { return };
-        let input = std::sync::Arc::new(std::sync::Mutex::new(HostInput::default()));
-        let mut r = r.with_input(input.clone());
+    fn imouse_reads_the_hosts_pointer_and_its_click_frame() {
+        use latch_core::input::{PointerEvent, Tracker};
+        let Some(mut r) = renderer() else { return };
         let s = r
             .compile(
                 "void mainImage(out vec4 c, in vec2 f) { c = vec4(iMouse.x, iMouse.y, iMouse.z, 0.0) / 255.0 \
@@ -1121,13 +1151,23 @@ mod tests {
                 tilt_x: 0.0,
                 tilt_y: 0.0,
             };
-            let mut i = input.lock().unwrap();
-            i.output.press(&e, 0.1, 0.2, "main-output");
-            i.output.move_to(&e, 0.5, 0.25, true, "main-output");
+            let mut t = Tracker::default();
+            t.press(&e, 0.1, 0.2, "main-output");
+            t.move_to(&e, 0.5, 0.25, true, "main-output");
+            r.set_pointer(&t.state);
         }
         assert_eq!(pixel(&mut r, 0.5), [100, 25, 20, 255]);
         // The next frame: still held, no longer the click.
         assert_eq!(pixel(&mut r, 1.0), [100, 25, 20, 128]);
+    }
+
+    #[test]
+    fn no_window_waits_on_another_s_vsync() {
+        use wgpu::PresentMode::{Fifo, Immediate, Mailbox};
+        assert_eq!(present_mode(&[Fifo, Immediate], false), Fifo);
+        assert_eq!(present_mode(&[Fifo, Immediate], true), Immediate);
+        assert_eq!(present_mode(&[Fifo, Mailbox, Immediate], false), Mailbox);
+        assert_eq!(present_mode(&[Fifo], true), Fifo);
     }
 
     #[test]

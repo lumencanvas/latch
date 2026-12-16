@@ -248,8 +248,8 @@ pub struct LiveNet {
     lingering: Vec<latch_core::net::Lingering>,
     /// The shader renderer, if the host gave one.
     gfx: Option<Box<dyn latch_core::gfx::Gfx>>,
-    /// The window's pointer and keys, if the host has a window.
-    input: Option<latch_core::input::SharedInput>,
+    /// The windows' shared state (pointers, keys, open Output Windows), if the host has windows.
+    windows: Option<latch_core::window_host::SharedWindowHost>,
 }
 
 impl LiveNet {
@@ -272,7 +272,7 @@ impl LiveNet {
             gamepads: crate::live_gamepad::LiveGamepads::default(),
             lingering: Vec::new(),
             gfx: None,
-            input: None,
+            windows: None,
         };
         for config in configs {
             net.current.insert(config.id().to_owned(), net.conns.len());
@@ -294,15 +294,15 @@ impl LiveNet {
         self
     }
 
-    /// The window's pointer and keys (none: nothing is ever pressed).
-    pub fn with_input(mut self, input: Option<latch_core::input::SharedInput>) -> LiveNet {
-        self.input = input;
+    /// The host's windows (none: nothing is ever pressed, and no Output Window is open).
+    pub fn with_windows(mut self, windows: Option<latch_core::window_host::SharedWindowHost>) -> LiveNet {
+        self.windows = windows;
         self
     }
 
-    /// The window's input, locked (a panicked holder's state is still the pointer's).
-    fn input(&self) -> Option<std::sync::MutexGuard<'_, latch_core::input::HostInput>> {
-        self.input.as_ref().map(|i| i.lock().unwrap_or_else(|e| e.into_inner()))
+    /// The windows' state, locked (a panicked holder's state is still the pointers').
+    fn windows(&self) -> Option<std::sync::MutexGuard<'_, latch_core::window_host::WindowHost>> {
+        self.windows.as_ref().map(|w| w.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// The shader renderer visual nodes draw with (none: they draw nothing).
@@ -532,25 +532,25 @@ fn send(r: &Request) -> Fetched {
 
 impl Net for LiveNet {
     fn pointer(&mut self) -> latch_core::input::PointerState {
-        self.input().map(|i| i.output.state.clone()).unwrap_or_default()
+        self.windows().map(|w| w.pointers.output.state.clone()).unwrap_or_default()
     }
 
     fn page_pointer(&mut self) -> latch_core::input::PointerState {
-        self.input().map(|i| i.page.state.clone()).unwrap_or_default()
+        self.windows().map(|w| w.pointers.page.state.clone()).unwrap_or_default()
     }
 
     fn hold_page_pointer(&mut self, hold: bool) {
-        if let Some(mut i) = self.input() {
-            i.hold_page(hold);
+        if let Some(mut w) = self.windows() {
+            w.hold_page(hold);
         }
     }
 
     fn key_events(&mut self) -> Vec<latch_core::input::KeyEvent> {
-        self.input().map(|mut i| i.take_keys()).unwrap_or_default()
+        self.windows().map(|mut w| w.take_keys()).unwrap_or_default()
     }
 
     fn output_window_open(&mut self, id: &str) -> bool {
-        self.input().is_some_and(|i| i.open.iter().any(|o| o == id))
+        self.windows().is_some_and(|w| w.output_window_open(id))
     }
 
     fn connection(&mut self, id: &str) -> Option<&mut dyn Connection> {
@@ -651,6 +651,11 @@ impl Net for LiveNet {
 
     fn frame(&mut self, now_ms: f64) {
         self.midi.frame(now_ms);
+        // The renderer's `iMouse` reads the output pointer as the frame starts: events land
+        // between frames, as a browser's handlers run between animation frames.
+        if let (Some(g), Some(w)) = (self.gfx.as_mut(), self.windows.as_ref()) {
+            g.set_pointer(&w.lock().unwrap_or_else(|e| e.into_inner()).pointers.output.state);
+        }
     }
 
     fn midi_supported(&self) -> bool {

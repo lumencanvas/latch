@@ -61,8 +61,13 @@ pub struct Reader(pub u64);
 
 /// The renderer's calls the effect nodes make, and the host's own.
 pub trait Gfx: Send {
-    /// `setTime(t)`: the time `iTime` reads.
+    /// `setTime(t)`: the time `iTime` reads. It also begins the pointer's frame
+    /// (`beginPointerFrame(t)`): a press since the last time is `iMouse`'s click for this one.
     fn set_time(&mut self, t: f64);
+    /// The output pointer as this frame starts (`getPointer()`), which `iMouse` reads: a host
+    /// with a pointer hands it over before the frame's nodes run. Without one it stays unpressed
+    /// at the origin, so `iMouse` is zeros.
+    fn set_pointer(&mut self, _pointer: &crate::input::PointerState) {}
     /// `compileShader(code, vertex, shadertoy, defs)`: a fragment shader, wrapped as Shadertoy
     /// code or (`shadertoy` off and its own `main`) raw, its uniforms from `defs` declared where
     /// `code` doesn't and defaulted; `vertex` the custom vertex shader, `None` for the default. The

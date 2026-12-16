@@ -269,7 +269,7 @@ fn prepare(
     subflows: &[Flow],
     args: &RunArgs,
     gfx: Option<Box<dyn latch_core::gfx::Gfx>>,
-    input: Option<latch_core::input::SharedInput>,
+    windows: Option<latch_core::window_host::SharedWindowHost>,
 ) -> Result<Prepared, String> {
     let mut engine = Engine::with_subflows(flow, subflows, latch_nodes::registry())?;
     engine.set_random(Box::new(Rng::new(args.seed)));
@@ -288,7 +288,7 @@ fn prepare(
                 );
             }
         }
-        let net = live::LiveNet::new(configs).with_serial(args.serial.clone()).with_gfx(gfx).with_input(input);
+        let net = live::LiveNet::new(configs).with_serial(args.serial.clone()).with_gfx(gfx).with_windows(windows);
         #[cfg(feature = "ble")]
         let net = net.with_ble(args.ble.clone());
         engine.set_net(Box::new(net));

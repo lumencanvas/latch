@@ -10,12 +10,18 @@
 //! opens where its controls say, F or a double-click toggles fullscreen, the cursor hides at rest,
 //! and closing it closes only it (its node's `open` goes false). Every window's mouse and fingers
 //! drive the one output pointer (Mouse & Touch, `iMouse`, handles dragged in edit mode), read by
-//! [`latch_core::input::HostInput`] as the browser would deliver them.
+//! [`latch_core::window_host::WindowHost`] as the browser would deliver them.
+//!
+//! Who knows what: this module turns winit's events into the host's state and places windows;
+//! the host's state ([`latch_core::window_host`]) is what the flow reads, through `LiveNet`; the
+//! renderer only draws, learning each window's state through a [`WindowSlot`]. winit is never
+//! called with the host's state locked (a call can deliver an event, which would lock it again).
 
 use crate::{Prepared, RunArgs, finish, prepare, step};
 use latch_core::flow::Flow;
-use latch_core::input::{HostInput, KeyEvent, MAIN_OUTPUT_AREA, OUTPUT_WINDOW_AREA, SharedInput, TouchPhase};
-use latch_gfx::gpu::Renderer;
+use latch_core::input::KeyEvent;
+use latch_core::window_host::{MAIN_OUTPUT_AREA, OUTPUT_WINDOW_AREA, SharedWindowHost, TouchPhase, WindowHost};
+use latch_gfx::gpu::{Renderer, WindowSlot, WindowState};
 use latch_value::Value;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -71,11 +77,48 @@ fn wanted(flow: &Flow, named: &[String]) -> Result<Vec<Want>, String> {
         .collect()
 }
 
+/// A window as the renderer sees it: its size from winit; whether it's closed or hidden, from the
+/// host's state; where the picture landed, back to its pointer view.
+struct Slot {
+    window: Arc<Window>,
+    view: usize,
+    host: SharedWindowHost,
+}
+
+impl WindowSlot for Slot {
+    fn state(&self) -> WindowState {
+        let (closed, hidden) = {
+            let host = self.host.lock().unwrap_or_else(|e| e.into_inner());
+            (host.is_closed(self.view), host.is_hidden(self.view))
+        };
+        match (closed, hidden) {
+            (true, _) => WindowState::Closed,
+            (false, true) => WindowState::Hidden,
+            (false, false) => {
+                let s = self.window.inner_size();
+                WindowState::Open(s.width, s.height)
+            }
+        }
+    }
+
+    fn drawn(&self, [x, y, w, h]: [u32; 4], (ww, wh): (u32, u32)) {
+        let rect = [x, y, w, h].map(f64::from);
+        self.host.lock().unwrap_or_else(|e| e.into_inner()).drawn(self.view, rect, [f64::from(ww), f64::from(wh)]);
+    }
+}
+
+/// What an event asks of its window once the host's state is let go.
+enum Then {
+    Nothing,
+    ToggleFullscreen,
+    ShowCursor,
+}
+
 /// A window on screen.
 struct Shown {
     window: Arc<Window>,
     want: Want,
-    /// Its pointer surface in the input.
+    /// Its pointer view in the host's state.
     view: usize,
     /// For an Output Window: when the mouse last moved (the cursor hides after 2 s), and the last
     /// left press (two within half a second are a double-click).
@@ -107,7 +150,7 @@ struct App<'a> {
     shown: Vec<Shown>,
     /// The running flow, once the event loop is up.
     running: Option<Prepared>,
-    input: SharedInput,
+    host: SharedWindowHost,
     began: Instant,
     k: u64,
     result: Result<(), String>,
@@ -159,7 +202,7 @@ impl ApplicationHandler for App<'_> {
         if self.running.is_some() || !self.shown.is_empty() {
             return;
         }
-        let mut renderer = Renderer::default().with_input(self.input.clone());
+        let mut renderer = Renderer::default();
         // The first Main Output's window is the page.
         let mut page = true;
         for want in self.wants.clone() {
@@ -172,28 +215,25 @@ impl ApplicationHandler for App<'_> {
                 }
             };
             let view = {
-                let mut input = self.input.lock().unwrap_or_else(|e| e.into_inner());
+                let mut host = self.host.lock().unwrap_or_else(|e| e.into_inner());
                 match &want {
                     Want::Main(_) => {
-                        let v = input.add_view(MAIN_OUTPUT_AREA, page);
+                        let v = host.add_view(MAIN_OUTPUT_AREA, page);
                         page = false;
                         v
                     }
                     Want::Popup { id, .. } => {
-                        input.open.push(id.clone());
-                        input.add_view(OUTPUT_WINDOW_AREA, false)
+                        host.output_window_opened(id);
+                        host.add_view(OUTPUT_WINDOW_AREA, false)
                     }
                 }
             };
-            let w = window.clone();
-            renderer.attach(window.clone(), want.id(), view, move || {
-                let s = w.inner_size();
-                (s.width, s.height)
-            });
+            let slot = Slot { window: window.clone(), view, host: self.host.clone() };
+            renderer.attach(window.clone(), want.id(), slot);
             let now = Instant::now();
             self.shown.push(Shown { window, want, view, moved: now, idle: false, clicked: None });
         }
-        match prepare(self.flow, self.subflows, self.args, Some(Box::new(renderer)), Some(self.input.clone())) {
+        match prepare(self.flow, self.subflows, self.args, Some(Box::new(renderer)), Some(self.host.clone())) {
             Ok(mut p) => {
                 p.engine.start(0.0);
                 self.began = Instant::now();
@@ -217,29 +257,31 @@ impl ApplicationHandler for App<'_> {
                 return;
             }
             let s = self.shown.remove(at);
+            {
+                let mut host = self.host.lock().unwrap_or_else(|e| e.into_inner());
+                host.close_view(s.view);
+                host.output_window_closed(s.want.id());
+            }
             s.window.set_visible(false);
-            let mut input = self.input.lock().unwrap_or_else(|e| e.into_inner());
-            input.close_view(s.view);
-            input.open.retain(|o| o != s.want.id());
             return;
         }
         let scale = self.shown[at].window.scale_factor();
         let (n, page) = (self.shown[at].view, self.shown[at].page());
-        let mut input = self.input.lock().unwrap_or_else(|e| e.into_inner());
-        match event {
+        let mut host = self.host.lock().unwrap_or_else(|e| e.into_inner());
+        let then = match event {
             WindowEvent::CursorMoved { position, .. } => {
-                input.cursor_moved(n, position.x, position.y);
+                host.cursor_moved(n, position.x, position.y);
                 let s = &mut self.shown[at];
                 s.moved = Instant::now();
-                if s.idle {
-                    s.idle = false;
-                    s.window.set_cursor_visible(true);
-                }
+                if std::mem::take(&mut s.idle) { Then::ShowCursor } else { Then::Nothing }
             }
-            WindowEvent::CursorLeft { .. } => input.cursor_left(n),
+            WindowEvent::CursorLeft { .. } => {
+                host.cursor_left(n);
+                Then::Nothing
+            }
             WindowEvent::MouseInput { state, button, .. } => {
                 if let Some(bit) = button_bit(button) {
-                    input.mouse_button(n, bit, state == ElementState::Pressed);
+                    host.mouse_button(n, bit, state == ElementState::Pressed);
                 }
                 // An Output Window's double-click toggles fullscreen.
                 let s = &mut self.shown[at];
@@ -247,17 +289,23 @@ impl ApplicationHandler for App<'_> {
                     let now = Instant::now();
                     if s.clicked.is_some_and(|t| now - t < Duration::from_millis(500)) {
                         s.clicked = None;
-                        s.toggle_fullscreen();
+                        Then::ToggleFullscreen
                     } else {
                         s.clicked = Some(now);
+                        Then::Nothing
                     }
+                } else {
+                    Then::Nothing
                 }
             }
             // winit's up is positive, a browser's down; pixels are the window's, a browser's CSS.
-            WindowEvent::MouseWheel { delta, .. } => match delta {
-                MouseScrollDelta::LineDelta(_, y) => input.wheel(n, -f64::from(y), 1),
-                MouseScrollDelta::PixelDelta(p) => input.wheel(n, -p.y / scale, 0),
-            },
+            WindowEvent::MouseWheel { delta, .. } => {
+                match delta {
+                    MouseScrollDelta::LineDelta(_, y) => host.wheel(n, -f64::from(y), 1),
+                    MouseScrollDelta::PixelDelta(p) => host.wheel(n, -p.y / scale, 0),
+                }
+                Then::Nothing
+            }
             WindowEvent::Touch(t) => {
                 let phase = match t.phase {
                     winit::event::TouchPhase::Started => TouchPhase::Started,
@@ -265,25 +313,43 @@ impl ApplicationHandler for App<'_> {
                     winit::event::TouchPhase::Ended => TouchPhase::Ended,
                     winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
                 };
-                input.touch(n, t.id, phase, t.location.x, t.location.y, t.force.map(|f| f.normalized()));
+                host.touch(n, t.id, phase, t.location.x, t.location.y, t.force.map(|f| f.normalized()));
+                Then::Nothing
             }
             // Keys already held when a window takes focus, and those let go as it loses it, come
             // synthetic: a browser sends neither (it sends `blur`).
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
                 let key = key_name(&event.logical_key);
                 if page {
-                    input.push_key(match event.state {
+                    host.push_key(match event.state {
                         ElementState::Pressed => KeyEvent::Down(key),
                         ElementState::Released => KeyEvent::Up(key),
                     });
+                    Then::Nothing
                 } else if event.state == ElementState::Pressed && (key == "f" || key == "F") {
                     // The popup's own keys: F toggles fullscreen; Key Input (the editor's) hears
                     // none of them.
-                    self.shown[at].toggle_fullscreen();
+                    Then::ToggleFullscreen
+                } else {
+                    Then::Nothing
                 }
             }
-            WindowEvent::Focused(false) if page => input.push_key(KeyEvent::Blur),
-            _ => {}
+            WindowEvent::Focused(false) if page => {
+                host.push_key(KeyEvent::Blur);
+                Then::Nothing
+            }
+            WindowEvent::Occluded(hidden) => {
+                host.set_hidden(n, hidden);
+                Then::Nothing
+            }
+            _ => Then::Nothing,
+        };
+        drop(host);
+        let s = &self.shown[at];
+        match then {
+            Then::Nothing => {}
+            Then::ToggleFullscreen => s.toggle_fullscreen(),
+            Then::ShowCursor => s.window.set_cursor_visible(true),
         }
     }
 
@@ -350,7 +416,7 @@ pub fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, S
         wants,
         shown: Vec::new(),
         running: None,
-        input: Arc::new(Mutex::new(HostInput::default())),
+        host: Arc::new(Mutex::new(WindowHost::default())),
         began: Instant::now(),
         k: 0,
         result: Ok(()),
