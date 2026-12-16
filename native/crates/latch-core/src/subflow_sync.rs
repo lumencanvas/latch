@@ -134,8 +134,8 @@ fn sync_ports(flow: &mut Flow) {
 fn rebuild(nodes: &mut [FlowNode], old: &[Port], ty: &str) -> Vec<Port> {
     let fallback = if ty == INPUT { "input" } else { "output" };
     let mut order: Vec<usize> = (0..nodes.len()).filter(|&i| nodes[i].ty == ty).collect();
-    // A stable sort, as V8's; heights are finite.
-    order.sort_by(|&a, &b| nodes[a].y.total_cmp(&nodes[b].y));
+    // `sort((a, b) => a.position.y - b.position.y)`, as V8 sorts: -0 and 0 are the same height.
+    latch_value::sort::sort_by(&mut order, |&a, &b| nodes[a].y - nodes[b].y);
     let mut seen: HashSet<String> = HashSet::new();
     for &i in &order {
         let own = match nodes[i].control("portId") {
@@ -467,6 +467,23 @@ mod tests {
             }
             assert_eq!(Some(ours), json::stringify(&object::get(line, "flows")), "{file}");
         }
+    }
+
+    /// New ports go by height as V8 sorts them: -0 is 0, so those two keep the file's order.
+    #[test]
+    fn new_ports_at_zero_and_minus_zero_keep_the_files_order() {
+        let node = |id: &str, y: f64| FlowNode {
+            id: id.into(),
+            ty: INPUT.into(),
+            version: 1,
+            controls: Map::new(),
+            label: None,
+            y,
+        };
+        let mut nodes = vec![node("a", 0.0), node("b", -0.0), node("c", -5.0)];
+        let ports = rebuild(&mut nodes, &[], INPUT);
+        let order: Vec<&str> = ports.iter().map(|p| p.node_id.as_str()).collect();
+        assert_eq!(order, ["c", "a", "b"]);
     }
 
     /// The sync depends on what the signature holds: a node's subflow, a port node's fields.
