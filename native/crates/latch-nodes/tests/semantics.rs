@@ -174,7 +174,7 @@ fn regular_expressions() {
 /// digit strings, where V8 rounds differently per radix.
 #[test]
 fn parse_int_table() {
-    use latch_value::number::parse_int;
+    use latch_value::number::{V8_FUSES_PARSE_INT, parse_int_as};
     let Some(dir) = vectors_dir() else { return };
     let path = dir.join("_semantics/parseint.json");
     let Ok(text) = fs::read_to_string(&path) else {
@@ -191,19 +191,23 @@ fn parse_int_table() {
             _ => f64::NAN, // undefined: ToInt32 gives 0, as NaN does
         })
         .collect();
+    // V8 rounds the long digit strings of some radices by the recording machine's arithmetic
+    // (`parse_int`'s docs): check the code path that machine's V8 takes, whichever this is.
+    let fused = doc["arch"].as_str().map_or(V8_FUSES_PARSE_INT, |arch| arch == "arm64");
     let mut failures = Vec::new();
     let rows = doc["rows"].as_array().unwrap();
     for row in rows {
         let text = row["text"].as_str().unwrap();
         for (r, expected) in radices.iter().zip(row["results"].as_array().unwrap()) {
             let latch_value::Value::Num(e) = decode(expected).unwrap() else { panic!("a number") };
-            let got = parse_int(text, *r);
+            let got = parse_int_as(text, *r, fused);
             if got.to_bits() != e.to_bits() && !(got.is_nan() && e.is_nan()) {
                 failures.push(format!("parseInt({text:?}, {r}): expected {e}, got {got}"));
             }
         }
     }
-    println!("parseInt: {} texts x {} radices, {} differ", rows.len(), radices.len(), failures.len());
+    let how = if fused { "fused" } else { "unfused" };
+    println!("parseInt ({how}): {} texts x {} radices, {} differ", rows.len(), radices.len(), failures.len());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

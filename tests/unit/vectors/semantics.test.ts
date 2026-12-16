@@ -153,7 +153,8 @@ describe.skipIf(!dir)('parseInt', () => {
     const rows = INT_TEXTS.map((text) => ({ text, results: INT_RADICES.map((r) => encodeValue(parseInt(text, r as number))) }))
     const out = path.join(dir!, '_semantics')
     fs.mkdirSync(out, { recursive: true })
-    fs.writeFileSync(path.join(out, 'parseint.json'), JSON.stringify({ format: VECTOR_FORMAT, radices: INT_RADICES.map((r) => encodeValue(r)), rows }))
+    // V8 rounds some radices' long strings by the machine's arithmetic (fused on arm64).
+    fs.writeFileSync(path.join(out, 'parseint.json'), JSON.stringify({ format: VECTOR_FORMAT, arch: process.arch, radices: INT_RADICES.map((r) => encodeValue(r)), rows }))
   })
 })
 

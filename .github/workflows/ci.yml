@@ -161,7 +161,7 @@ jobs:
 
       - name: Replay vectors
         working-directory: native
-        run: cargo test --locked -- --nocapture
+        run: cargo test --locked --no-fail-fast -- --nocapture
 
       - name: Build latch for a Pi
         working-directory: native

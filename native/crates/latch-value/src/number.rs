@@ -382,10 +382,21 @@ fn digit_in(c: u8, radix: u32) -> Option<u32> {
     (d < radix).then_some(d)
 }
 
-/// `parseInt(s, radix)`, computed as V8 computes it: radix 10 correctly rounded, the
-/// power-of-two radices exactly with round-half-even, and the rest by V8's chunked 32-bit
-/// multiply-add, which the spec lets drift above 2^53.
+/// Whether V8 on this machine fuses the multiply-add of `parseInt`'s other radices (3, 7, 36, …):
+/// its arm64 builds do, its x86-64 builds don't.
+pub const V8_FUSES_PARSE_INT: bool = cfg!(target_arch = "aarch64");
+
+/// `parseInt(s, radix)`, computed as V8 computes it on this machine: radix 10 correctly rounded,
+/// the power-of-two radices exactly with round-half-even, and the rest by V8's chunked 32-bit
+/// multiply-add, which the spec lets drift above 2^53 (and which rounds as the machine's V8 does,
+/// [`V8_FUSES_PARSE_INT`]).
 pub fn parse_int(s: &str, radix: f64) -> f64 {
+    parse_int_as(s, radix, V8_FUSES_PARSE_INT)
+}
+
+/// [`parse_int`] as V8 computes it on a machine that fuses the multiply-add (`fused`: arm64) or
+/// doesn't (x86-64): what a recording made on that machine holds.
+pub fn parse_int_as(s: &str, radix: f64, fused: bool) -> f64 {
     let s = s.trim_start_matches(is_js_space);
     let (negative, s) = match s.as_bytes().first() {
         Some(b'-') => (true, &s[1..]),
@@ -421,7 +432,7 @@ pub fn parse_int(s: &str, radix: f64) -> f64 {
             string_to_number(text)
         }
         2 | 4 | 8 | 16 | 32 => power_of_two(digits, radix),
-        _ => generic_radix(digits, radix),
+        _ => generic_radix(digits, radix, fused),
     };
     if negative { -magnitude } else { magnitude }
 }
@@ -470,9 +481,9 @@ fn power_of_two(digits: &[u8], radix: u32) -> f64 {
 /// 2^32 / 36, each part folded in as `result * multiplier + part`.
 ///
 /// That line is compiled to one fused multiply-add where the CPU has one: V8's arm64 builds fuse
-/// it, its x86-64 builds (baseline, no FMA) don't. Above 2^53 the two round differently, so this
-/// follows the V8 of the machine it runs on (measured: Node 22 on arm64 matches only fused).
-fn generic_radix(digits: &[u8], radix: u32) -> f64 {
+/// it, its x86-64 builds (baseline, no FMA) don't. Above 2^53 the two round differently, so
+/// `fused` says which (measured: Node 22 on arm64 matches only fused).
+fn generic_radix(digits: &[u8], radix: u32, fused: bool) -> f64 {
     const MAX_MULTIPLIER: u32 = 0xFFFF_FFFF / 36;
     let mut result = 0.0f64;
     let mut i = 0;
@@ -487,19 +498,10 @@ fn generic_radix(digits: &[u8], radix: u32) -> f64 {
             multiplier = m;
             i += 1;
         }
-        result = fold(result, f64::from(multiplier), f64::from(part));
+        let (multiplier, part) = (f64::from(multiplier), f64::from(part));
+        result = if fused { result.mul_add(multiplier, part) } else { result * multiplier + part };
     }
     result
-}
-
-#[cfg(target_arch = "aarch64")]
-fn fold(result: f64, multiplier: f64, part: f64) -> f64 {
-    result.mul_add(multiplier, part)
-}
-
-#[cfg(not(target_arch = "aarch64"))]
-fn fold(result: f64, multiplier: f64, part: f64) -> f64 {
-    result * multiplier + part
 }
 
 #[cfg(test)]
@@ -508,6 +510,23 @@ mod tests {
 
     fn same(a: f64, b: f64) -> bool {
         a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())
+    }
+
+    #[test]
+    fn parse_int_rounds_as_each_machine_s_v8_does() {
+        // Node 22 on x86-64 (CI) and on arm64, for the same strings: past 2^53 the fused
+        // multiply-add rounds differently, whichever machine computes it here.
+        let cases = [
+            ("9007199254740993", 17.0, 25765939318491288000.0, 25765939318491283000.0),
+            ("ffffffffffffff", 35.0, 1.82626990692767e21, 1.8262699069276697e21),
+            ("22222222222222222222222222222222222222", 36.0, 7.878743838007807e57, 7.878743838007805e57),
+        ];
+        for (text, radix, x86, arm) in cases {
+            assert!(same(parse_int_as(text, radix, false), x86), "{text} in {radix}, unfused");
+            assert!(same(parse_int_as(text, radix, true), arm), "{text} in {radix}, fused");
+            let here = if V8_FUSES_PARSE_INT { arm } else { x86 };
+            assert!(same(parse_int(text, radix), here));
+        }
     }
 
     #[test]
