@@ -9,8 +9,9 @@ use latch_core::gfx::{
 };
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
-    BleDevice, BleEvent, BleValue, BleWrite, Connection, DomError, Fetched, Gamepad, Http, Listener, Message,
-    MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent, Status, Ticket,
+    AiEndpoint, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, Fetched, Gamepad, Http,
+    Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent,
+    Status, Ticket,
 };
 use latch_value::Value;
 use latch_value::object::get as prop;
@@ -52,6 +53,9 @@ pub struct RecordedNet {
     fetches: Vec<Option<Fetched>>,
     /// Each handle request's end, once recorded.
     answers: Vec<Option<Result<Value, String>>>,
+    /// Each AI Endpoint reply: the steps recorded that the node hasn't taken, and whether the node
+    /// aborted it (then what comes later goes nowhere, as the fake's reply ends quietly).
+    chats: Vec<(Vec<ChatStep>, bool)>,
     /// The fetches a node cancelled (dispose), which no recording shows.
     pub cancelled: Vec<Ticket>,
     /// Nodes' own sockets: what happened on each since the node asked, and whether it closed it.
@@ -566,6 +570,15 @@ impl RecordedNet {
                 self.answers[index(n)] = Some(Ok(decode(&e["data"]).unwrap()));
             } else if let Some(n) = e.get("refuse") {
                 self.answers[index(n)] = Some(Err(text(&e["error"])));
+            } else if let Some(n) = e.get("chatText") {
+                self.chat_step(index(n), ChatStep::Text(text(&e["text"])));
+            } else if let Some(n) = e.get("chatEnd") {
+                self.chat_step(index(n), ChatStep::End);
+            } else if let Some(n) = e.get("chatFail") {
+                self.chat_step(index(n), ChatStep::Failed(text(&e["error"])));
+            } else if let Some(n) = e.get("chatEvent") {
+                // A think block or tool calls: the host keeps them, as no node reads them.
+                assert!(index(n) < self.chats.len(), "an event for reply {n}, never started");
             } else if let Some(t) = e.get("texture") {
                 let size = |j: &J| j.as_f64().unwrap_or_else(|| panic!("a texture's size, got {j}"));
                 self.gfx.outside(&text(&t[0]), size(&t[1]), size(&t[2]));
@@ -601,6 +614,14 @@ impl RecordedNet {
     fn midi_event(&mut self, e: MidiEvent) {
         for events in self.midi_subs.iter_mut().flatten() {
             events.push(e.clone());
+        }
+    }
+
+    /// A step of reply `n`, unless the node aborted it.
+    fn chat_step(&mut self, n: usize, step: ChatStep) {
+        let (steps, aborted) = self.chats.get_mut(n).unwrap_or_else(|| panic!("a step for reply {n}, never started"));
+        if !*aborted {
+            steps.push(step);
         }
     }
 
@@ -667,6 +688,18 @@ impl Net for RecordedNet {
 
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
         self.answers.get_mut(ticket as usize).and_then(Option::take)
+    }
+
+    fn chat(&mut self, reply: Ticket) -> Vec<ChatStep> {
+        self.chats.get_mut(reply as usize).map(|(steps, _)| std::mem::take(steps)).unwrap_or_default()
+    }
+
+    fn chat_abort(&mut self, reply: Ticket) {
+        self.call("chatAbort", [Value::Num(reply as f64)]);
+        if let Some((steps, aborted)) = self.chats.get_mut(reply as usize) {
+            steps.clear();
+            *aborted = true;
+        }
     }
 
     fn socket_open(&mut self, url: &str, protocol: Option<&str>) -> Ticket {
@@ -1004,6 +1037,15 @@ impl Http for RecordedNet {
     }
 }
 
+impl AiEndpoint for RecordedNet {
+    fn stream(&mut self, messages: &Value, opts: &Value) -> Ticket {
+        let n = self.chats.len();
+        self.chats.push((Vec::new(), false));
+        self.log("chat", [messages.clone(), opts.clone(), Value::Num(n as f64)]);
+        n as Ticket
+    }
+}
+
 impl Connection for RecordedNet {
     fn protocol(&self) -> &str {
         &self.conns[self.selected].protocol
@@ -1027,6 +1069,9 @@ impl Connection for RecordedNet {
         Some(self)
     }
     fn socket(&mut self) -> Option<&mut dyn Socket> {
+        Some(self)
+    }
+    fn ai_endpoint(&mut self) -> Option<&mut dyn AiEndpoint> {
         Some(self)
     }
 }

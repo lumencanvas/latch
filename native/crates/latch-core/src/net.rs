@@ -58,6 +58,14 @@ pub trait Net: Send {
     /// How a request through an [`Http`] handle ended, once: the response's data, or the error's
     /// message. Numbered apart from fetches and publishes.
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>>;
+    /// What reply `reply` from an [`AiEndpoint`] brought since the node last asked, in order: its
+    /// text, then its end or failure, said once.
+    fn chat(&mut self, _reply: Ticket) -> Vec<ChatStep> {
+        Vec::new()
+    }
+    /// Reply `reply`'s abort signal (a new reply on the node, Stop, the node deleted): nothing
+    /// more comes from it.
+    fn chat_abort(&mut self, _reply: Ticket) {}
 
     /// `new WebSocket(url, protocol)` (binary as bytes), a socket the node owns rather than a
     /// connection's: the node checked the URL. `protocol`: the subprotocol it asks for, if any
@@ -630,6 +638,10 @@ pub trait Connection {
     fn socket(&mut self) -> Option<&mut dyn Socket> {
         None
     }
+    /// Its AI Endpoint handle, if it is an AI Endpoint connection.
+    fn ai_endpoint(&mut self) -> Option<&mut dyn AiEndpoint> {
+        None
+    }
 }
 
 /// A listener a node registered (`onMessage`), numbered by the host.
@@ -704,6 +716,29 @@ pub trait Http {
     fn request(&mut self, method: &Value, path: &Value, headers: &Value, body: &Value) -> Ticket;
     /// `executeTemplate(templateId, params, opts)`.
     fn execute_template(&mut self, template: &Value, params: &Value, opts: &Value) -> Ticket;
+}
+
+/// `AiEndpointHandle` (services/connections/adapters/AiEndpointAdapter.ts): a language model on a
+/// server, which the host reaches with the URL, model and key the connection holds. The node hands
+/// it messages and options and reads the reply's text; it never sees the key. The chat engine's
+/// other events (think blocks, tool calls, the result with its stats) stay in the host, since no
+/// node reads them.
+pub trait AiEndpoint {
+    /// `stream(messages, opts)`, the options as the node built them, without the abort signal
+    /// ([`Net::chat_abort`] is that). [`Net::chat`] says what arrives. Replies number apart from
+    /// everything else.
+    fn stream(&mut self, messages: &Value, opts: &Value) -> Ticket;
+}
+
+/// One step of a reply from an [`AiEndpoint`], as the node sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChatStep {
+    /// A chunk of its text.
+    Text(String),
+    /// It ended.
+    End,
+    /// It failed, with the message the adapter threw (the key scrubbed out).
+    Failed(String),
 }
 
 /// A dial at most this often per connection (`RECONNECT_THROTTLE_MS`).

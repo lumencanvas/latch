@@ -378,6 +378,11 @@ impl<'a> Ctx<'a> {
         self.edges.take_press(id) || edge
     }
 
+    /// `takePress(nodeId, id)`: whether the node's button `id` was pressed since the last take.
+    pub fn take_press(&mut self, id: &str) -> bool {
+        self.edges.take_press(id)
+    }
+
     /// `risingEdge(nodeId, key, value)`: true only on a low → high change for `key`.
     pub fn rising_edge(&mut self, key: &str, value: &Value) -> bool {
         self.edges.rising(key, value)

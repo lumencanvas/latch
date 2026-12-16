@@ -204,10 +204,14 @@ export function installVectorRecorder(dir: string): void {
         console[k] = () => {}
         return [k, f] as const
       })
+      // happy-dom stamps each Event it makes (an AbortSignal's `abort`, say) with
+      // `performance.now()`; a browser stamps events from its own clock, not through the page's
+      // function, so that read isn't the node's.
+      const eventStamp = (): boolean => /happy-dom[\\/]lib[\\/]event[\\/]Event\.js/.test(new Error().stack ?? '')
       if (perf && perfNow) {
         perf.now = () => {
           const t = perfNow.call(perf)
-          readings.perfNow.push(t)
+          if (!eventStamp()) readings.perfNow.push(t)
           return t
         }
       }

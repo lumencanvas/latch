@@ -1,0 +1,16 @@
+//! The LLM nodes (registry/ai/llm, llm-json) on their engines. Your endpoint, an AI Endpoint
+//! connection, is the one a native host runs: the host holds its URL, model and key and streams
+//! the reply ([`latch_core::net::AiEndpoint`]). This GPU (WebLLM) and Chrome's built-in model
+//! answer as they do in a browser without them.
+//!
+//! One file per TypeScript file: `engines` (engine/executors/chatEngines.ts), `runs`
+//! (services/ai/chatRuns.ts), `webllm` (the WebLLM service without WebGPU) and the nodes.
+
+mod engines;
+mod llm;
+mod runs;
+mod webllm;
+
+use latch_core::registry::Ported;
+
+pub const NODES: &[&[Ported]] = &[llm::NODES];

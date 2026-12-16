@@ -8,6 +8,7 @@
 use latch_core::registry::{Ported, Registry};
 
 pub mod ble;
+pub mod chat;
 pub mod clasp;
 pub mod conduyt;
 pub mod gamepad;
@@ -31,13 +32,13 @@ mod live_midi;
 #[cfg(feature = "live")]
 mod live_serial;
 
-/// This crate's nodes, file by file (MIDI's, a directory of them, apart).
+/// This crate's nodes, file by file (the directories of them apart).
 pub const NODES: &[&[Ported]] =
     &[clasp::NODES, gamepad::NODES, http::NODES, mqtt::NODES, osc::NODES, serial::NODES, websocket::NODES];
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {
-    NODES.iter().chain(midi::NODES).chain(conduyt::NODES).chain(ble::NODES).flat_map(|f| f.iter())
+    NODES.iter().chain(chat::NODES).chain(midi::NODES).chain(conduyt::NODES).chain(ble::NODES).flat_map(|f| f.iter())
 }
 
 /// Add every node of this crate to a host's registry.
