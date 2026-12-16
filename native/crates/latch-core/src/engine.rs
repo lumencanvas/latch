@@ -229,9 +229,27 @@ impl Engine {
     /// (`gc`, no event); the shared state's and overrides' gc runs, and removed ids' dormant states
     /// go, only when an id went (as `updateGraph` runs the lifecycles').
     ///
+    /// The flows are taken as a load replaces them: subflows and the nodes that run them are put in
+    /// step, as the editor does on a load (wires it removed with a port earlier stay removed, to
+    /// come back with it).
+    ///
     /// On an error (a node saved at an older version, an id taken twice) nothing changes.
     pub fn update_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), LoadError> {
-        let store = Store::new(flow, subflows, &*self.make);
+        let store = self.store.replaced(flow, subflows, &*self.make);
+        self.install(store)
+    }
+
+    /// [`Engine::update_graph`] for an edit of the running flow alone: the subflows stay as the
+    /// engine holds them (with the writes to their nodes), as the editor's store keeps them, and
+    /// the editor's sync runs only if the edit changes what it depends on (a Subflow or
+    /// Replicator node added, or given another subflow).
+    pub fn update_flow(&mut self, flow: &Flow) -> Result<(), LoadError> {
+        let store = self.store.edited(flow, &*self.make);
+        self.install(store)
+    }
+
+    /// Run `store`'s flows from here on: the graph edit [`Engine::update_graph`] describes.
+    fn install(&mut self, store: Store) -> Result<(), LoadError> {
         let mut next = Graph::build(&store.flow, &store.subflows, &*self.make)?;
         let mut old = std::mem::take(&mut self.graph);
         // What leaves first, so an id that turns between a node and an instance finds its outputs.
@@ -314,13 +332,6 @@ impl Engine {
         self.store = store;
         self.report_loops();
         Ok(())
-    }
-
-    /// [`Engine::update_graph`] for an edit of the running flow alone: the subflows stay as the
-    /// engine holds them (with the writes to their nodes), as the editor's store keeps them.
-    pub fn update_flow(&mut self, flow: &Flow) -> Result<(), LoadError> {
-        let subflows = self.store.subflows.clone();
-        self.update_graph(flow, &subflows)
     }
 
     /// `stop()`: every node's state is disposed (fresh executors for the next run). Error badges
@@ -449,10 +460,12 @@ impl Engine {
 
     /// The graph rebuilt from the store, as the editor's watcher rebuilds it after a write. From
     /// flows a build already took: only a write making two nodes one id is refused, and then the
-    /// graph stays as it was.
+    /// graph stays as it was. No sync: nothing written while running moves what it reads (a
+    /// scene leaves out `subflowId`, a recall writes only the running flow's nodes, and port
+    /// nodes never write their own data).
     fn rebuild_from_store(&mut self) {
-        let (flow, subflows) = (self.store.flow.clone(), self.store.subflows.clone());
-        let _ = self.update_graph(&flow, &subflows);
+        let store = self.store.clone();
+        let _ = self.install(store);
     }
 
     /// `updateNodeData(node, data)` (`flow` None: a node of the running flow) or

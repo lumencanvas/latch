@@ -22,6 +22,8 @@ pub mod registry;
 pub mod scenes;
 pub mod shared;
 mod store;
+pub mod subflow_default;
+mod subflow_sync;
 pub mod time_zone;
 pub mod trigger;
 pub mod trust;

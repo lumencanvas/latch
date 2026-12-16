@@ -1,31 +1,9 @@
 //! `subflow-input`: src/renderer/registry/subflows/subflow-input/node.ts.
 
 use latch_core::registry::Ported;
+use latch_core::subflow_default::subflow_default;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
-use latch_value::number::{to_js_string, to_number};
-
-/// `subflowDefault`: a Subflow Input's Default (saved as text) as its port's type; `''` is none.
-pub fn subflow_default(raw: &Value, port_type: &str) -> Value {
-    if raw.is_nullish() || matches!(raw, Value::Str(s) if s.is_empty()) {
-        return Value::Undefined;
-    }
-    match port_type {
-        "number" => {
-            // `Number(String(raw).trim())`: Number trims as well.
-            let n = match raw {
-                Value::Num(n) => *n,
-                other => to_number(&Value::Str(to_js_string(other))),
-            };
-            if n.is_finite() { Value::Num(n) } else { Value::Undefined }
-        }
-        "boolean" => Value::Bool(
-            *raw == Value::Bool(true) || latch_value::number::js_trim(&to_js_string(raw)).to_lowercase() == "true",
-        ),
-        "trigger" => Value::Undefined,
-        _ => raw.clone(),
-    }
-}
 
 /// `subflow-input`: the wire into the instance's port, else the instance's own value for it, else
 /// the Default; nothing at all leaves the node it feeds on its own setting.

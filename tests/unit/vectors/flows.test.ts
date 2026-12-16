@@ -34,7 +34,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { setActivePinia, createPinia } from 'pinia'
-import { watch } from 'vue'
+import { nextTick, watch } from 'vue'
 // Components before '@/registry' (circular-init hazard, see nodeRegistry.test.ts).
 import '@/registry/components'
 import { allNodes } from '@/registry'
@@ -45,6 +45,7 @@ import { collectedLifecycles } from '@/engine/nodeState'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
+import { forgetAllPrunedWires } from '@/stores/flows/subflowOps'
 import { usePresetsStore } from '@/stores/presets'
 import { hostsSubflow } from '@/engine/expandGraph'
 import { expandGraph } from '@/engine/expandGraph'
@@ -228,6 +229,11 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     flowsStore.activeFlowId = flow.id
     // The running flow's scenes for Scene Morph, as App.vue connects them.
     usePresetsStore().connect()
+    // Subflow and Replicator nodes take their subflows' ports as App.vue keeps them in step: on the
+    // load, and after an edit that changes a subflow's ports or which subflow a node runs. A
+    // fresh store: no wire removed while recording another flow comes back here.
+    forgetAllPrunedWires()
+    const unwatchPorts = watch(() => flowsStore.subflowPortsSignature, () => flowsStore.syncSubflowInstances(), { immediate: true })
     /** `referencedSubflows()`: the subflows the running flow runs, nested ones too. */
     const referenced = (): unknown[] => {
       const seen = new Set<string>()
@@ -259,6 +265,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       engine.registerLifecycles(collectedLifecycles())
       engine.updateGraph(flow.nodes, flow.edges)
       const frames: FlowFrame[] = []
+      let regraphed = false
       for (let f = 0; f < frameCount; f++) {
         clock += STEPS[f % STEPS.length]
         draws = []
@@ -287,9 +294,16 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
             flowsStore.flows = flows.map((f) => (f.id === next.id ? next : f))
             recorded = recordedIds(flow)
             engine.updateGraph(flow.nodes, flow.edges)
+            regraphed = true
             return edited
           },
         })
+        // An edit settles before the next frame, as one in the editor does before the next
+        // animation frame: the watchers (the subflow sync, the graph's) run first.
+        if (regraphed) {
+          regraphed = false
+          await nextTick()
+        }
         await engine.executeFrame()
         const outputs: FlowFrame['outputs'] = {}
         const errors: Record<string, string> = {}
@@ -316,6 +330,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       )
     } finally {
       unwatch()
+      unwatchPorts()
       engine.stop()
       clearAllOverrides()
       spy.mockRestore()

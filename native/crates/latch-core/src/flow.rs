@@ -19,6 +19,9 @@ pub struct FlowNode {
     pub controls: Map,
     /// A label the user gave it (`layout.nodes[id].label`); otherwise it shows its definition's name.
     pub label: Option<String>,
+    /// How far down the canvas it sits (`layout.nodes[id].y`, 0 when not a finite number): new
+    /// subflow ports take their order from it.
+    pub y: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -31,11 +34,12 @@ pub struct FlowEdge {
     pub target_port: String,
 }
 
-/// A subflow's port: its id, the Subflow Input or Output node that makes it, and its type.
-#[derive(Debug, Clone)]
+/// A subflow's port: its id, the Subflow Input or Output node that makes it, its name and its type.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Port {
     pub id: String,
     pub node_id: String,
+    pub name: String,
     pub ty: String,
 }
 
@@ -46,8 +50,9 @@ pub struct Flow {
     /// `kind: 'subflow'`: other flows can run it.
     pub is_subflow: bool,
     /// A subflow's ports (`ports.inputs`, `ports.outputs`), as a file loads them
-    /// (`normalizeV2Doc`): records with a string id and nodeId, a type that isn't a string read
-    /// as `any`.
+    /// (`normalizeV2Doc`): records with a string id and nodeId, a name that isn't a string read
+    /// as the id, a type that isn't a string read as `any`. A running engine's store rebuilds them
+    /// from the subflow's port nodes, as the editor does (`crate::subflow_sync`).
     pub inputs: Vec<Port>,
     pub outputs: Vec<Port>,
     pub nodes: Vec<FlowNode>,
@@ -182,8 +187,10 @@ impl Flow {
                 };
             controls.retain(|k, _| !RESERVED.contains(&k.as_str()));
             let version = saved_version(&n["version"]);
-            let label = doc["layout"]["nodes"][id]["label"].as_str().map(str::to_owned);
-            nodes.push(FlowNode { id: id.to_owned(), ty: ty.to_owned(), version, controls, label });
+            let layout = &doc["layout"]["nodes"][id];
+            let label = layout["label"].as_str().map(str::to_owned);
+            let y = layout["y"].as_f64().unwrap_or(0.0);
+            nodes.push(FlowNode { id: id.to_owned(), ty: ty.to_owned(), version, controls, label, y });
         }
         let mut edges = Vec::new();
         let mut dropped_edges = Vec::new();
@@ -209,10 +216,12 @@ impl Flow {
                 .unwrap_or_default()
                 .iter()
                 .filter_map(|p| {
+                    let id = p["id"].as_str()?.to_owned();
                     Some(Port {
-                        id: p["id"].as_str()?.to_owned(),
                         node_id: p["nodeId"].as_str()?.to_owned(),
+                        name: p["name"].as_str().map_or_else(|| id.clone(), str::to_owned),
                         ty: p["type"].as_str().unwrap_or("any").to_owned(),
+                        id,
                     })
                 })
                 .collect()

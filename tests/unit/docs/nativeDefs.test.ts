@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 // Components before '@/registry' (circular-init hazard, see nodeRegistry.test.ts).
 import '@/registry/components'
@@ -9,6 +9,10 @@ import type { ControlDefinition, PortDefinition } from '@/stores/nodes'
 import { encodeValue } from '../../helpers/vectorRecorder'
 import { isPresettable } from '@/utils/presets'
 import { safeDynamicControls } from '@/services/security/flowTrust'
+import { docToFlowState } from '@/services/flowDoc'
+import { migrateToExport } from '@/services/fileFormat'
+import { forgetAllPrunedWires, syncSubflowInstances } from '@/stores/flows/subflowOps'
+import { hostsSubflow } from '@/engine/expandGraph'
 import { SHADER_PRESETS, getPresetById, injectUniformDeclarations, parseUniformsFromCode } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 import { glslUniformDefs } from '@/services/visual/fxUniforms'
@@ -152,6 +156,53 @@ describe('native node definitions (npm run docs:native)', () => {
     }
     const text = `[\n${lines.map((l) => JSON.stringify(l)).join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/scene-trust.json'))
+  })
+
+  // What a load leaves of each recorded flow file with subflows (stores/flows/subflowOps.ts,
+  // `syncSubflowInstances`, which App.vue runs on every load): port records rebuilt from the port
+  // nodes, Subflow and Replicator nodes given their subflow's ports, wires to ports they lack
+  // removed. The running flow and its subflows, as the native store holds them. A port id the load
+  // had to make (a port node with a taken id and no record) is random, so it is written `(new)`.
+  // latch-core's `subflow_sync` is checked against it.
+  it('native/defs/subflow-sync.json', async () => {
+    const getDef = (t: string) => allNodes.find((d) => d.id === t)
+    const dir = resolve(ROOT, 'native/flows')
+    const lines: string[] = []
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.latch')).sort()) {
+      const doc = JSON.parse(readFileSync(resolve(dir, file), 'utf8'))
+      if (!Array.isArray(doc.exportedFlows)) continue
+      const all = migrateToExport(doc).exportedFlows.map((d) => docToFlowState(d, getDef).flow)
+      const main = all.find((f) => f.id === doc.activeFlowId) ?? all[0]
+      const flows = [main, ...all.filter((f) => f !== main && f.isSubflow)]
+      // The port ids the file has, in its port nodes and records.
+      const known = new Set<string>()
+      for (const d of doc.exportedFlows as Array<{ flow: { nodes?: Array<{ controls?: { portId?: unknown } } | null>; ports?: Record<string, Array<{ id?: unknown } | null>> } }>) {
+        for (const n of d.flow.nodes ?? []) if (typeof n?.controls?.portId === 'string') known.add(n.controls.portId)
+        for (const r of [...(d.flow.ports?.inputs ?? []), ...(d.flow.ports?.outputs ?? [])]) if (typeof r?.id === 'string') known.add(r.id)
+      }
+      forgetAllPrunedWires()
+      const { pruned } = syncSubflowInstances(flows, getDef)
+      const made = flows.flatMap((f) => [...f.subflowInputs, ...f.subflowOutputs]).map((p) => p.id).filter((id) => !known.has(id))
+      const line = JSON.stringify({
+        file,
+        pruned,
+        flows: flows.map((f) => ({
+          id: f.id,
+          ...(f.isSubflow ? { inputs: f.subflowInputs, outputs: f.subflowOutputs } : {}),
+          portIds: Object.fromEntries(f.nodes.filter((n) => n.data?.nodeType === 'subflow-input' || n.data?.nodeType === 'subflow-output').map((n) => [n.id, n.data.portId ?? null])),
+          hosts: Object.fromEntries(f.nodes.filter((n) => hostsSubflow(n.data?.nodeType)).map((n) => [n.id, {
+            _dynamicInputs: n.data._dynamicInputs ?? null,
+            _dynamicOutputs: n.data._dynamicOutputs ?? null,
+            _dynamicControls: n.data._dynamicControls ?? null,
+          }])),
+          edges: f.edges.map((e) => e.id),
+        })),
+      })
+      lines.push(made.reduce((text, id) => text.replaceAll(JSON.stringify(id), '"(new)"'), line))
+    }
+    forgetAllPrunedWires()
+    const text = `[\n${lines.join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/subflow-sync.json'))
   })
 
   // The effect presets (docs/agents/plans/N4_GRAPHICS_2026-12.md): each stage's GLSL as

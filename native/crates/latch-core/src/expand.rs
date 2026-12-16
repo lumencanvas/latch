@@ -9,6 +9,7 @@
 //! and which wire wins.
 
 use crate::flow::{Flow, FlowEdge, FlowNode};
+use crate::subflow_default::PARAM_PORT_TYPES;
 use latch_value::number::{js_max, js_min, js_round, to_number};
 use latch_value::{Map, Value};
 
@@ -21,8 +22,6 @@ pub const MAX_COPIES: f64 = 64.0;
 pub const MAX_SUBFLOW_DEPTH: usize = 8;
 /// Most nodes an expansion may make: each level multiplies.
 pub const MAX_EXPANDED_NODES: i64 = 5000;
-/// The port types a Subflow node gets its own value for (`PARAM_PORT_TYPES`).
-const PARAM_PORT_TYPES: [&str; 3] = ["number", "string", "boolean"];
 
 /// A Replicator's ports: port id → that port's Subflow Input in each copy.
 type CopyPorts = Vec<(String, Vec<String>)>;

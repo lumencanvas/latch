@@ -549,6 +549,7 @@ mod tests {
             version: 1,
             controls: controls.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect(),
             label: None,
+            y: 0.0,
         }
     }
 
