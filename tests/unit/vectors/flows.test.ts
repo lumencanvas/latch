@@ -53,6 +53,7 @@ import { flowSnippets } from '@/data/flow-snippets'
 import { snippetToDoc } from '@/utils/llmReference'
 import { FORMAT_VERSION, migrateToExport, type LatchFlowDoc } from '@/services/fileFormat'
 import type { FlowState } from '@/stores/flows'
+import { prepareNodes } from '../../helpers/nodeStories'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 import { FakeGfx } from '../../helpers/fakeGfx'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
@@ -237,6 +238,9 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       () => engine.updateGraph(flow.nodes, flow.edges),
       { deep: true },
     )
+    // A lazily loaded library (YAML's) arrives some frames into a run in the app, and is there
+    // from the first natively: load it first, so the recording doesn't depend on when it lands.
+    await prepareNodes(flows.flatMap((f) => f.nodes.map((n) => n.data?.nodeType as string | undefined)))
     try {
       for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
       engine.registerLifecycles(collectedLifecycles())

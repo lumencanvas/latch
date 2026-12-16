@@ -21,6 +21,7 @@ import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/test
 import { installFakeNet } from '../../helpers/fakeNet'
 import { clearAllOverrides } from '@/engine/overrides'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
+import { NODE_STORIES } from '../../helpers/nodeStories'
 import { parseUniformsFromCode, SHADER_PRESETS } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 // Loaded up front: a lazily imported module draws random numbers and reads the clocks as it
@@ -171,11 +172,7 @@ function seqValue(type: string, f: number): unknown {
 type Frame = Omit<RunNodeOptions, 'nodeId'>
 
 /** Each node's own scenarios (`node.vectors.ts` beside its `node.ts`), by node id. */
-const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
-  Object.entries(import.meta.glob<{ default: NodeVectors }>('/src/renderer/registry/**/node.vectors.ts', { eager: true })).map(
-    ([file, m]) => [file.split('/').at(-2) ?? '', m.default],
-  ),
-)
+const VECTORS: Record<string, NodeVectors> = NODE_STORIES
 
 function sequenceCases(id: string): Frame[][] {
   return (VECTORS[id]?.sequences ?? []).map((frames) =>
