@@ -87,6 +87,14 @@ export type NetEvent =
   /** A request through an HTTP connection's handle answers with data, or refuses. */
   | { answer: number; data: unknown }
   | { refuse: number; error: string }
+  /**
+   * An AI Endpoint reply n (`handle.stream`): a chunk of its text, a `think` or `tool` event (which
+   * no node shows), its end, or its failure with the message the adapter threw.
+   */
+  | { chatText: number; text: string }
+  | { chatEvent: number; event: { type: 'think'; text: string } | { type: 'tool'; calls: unknown[] } }
+  | { chatEnd: number }
+  | { chatFail: number; error: string }
   /** A node's own WebSocket n (`new WebSocket(url)`): opens, gets a binary message, errs, closes. */
   | { sockOpen: number }
   | { sockMessage: number; bytes: number[] }
@@ -223,6 +231,12 @@ export type NetCall =
   | ['request', string, unknown, unknown, unknown, unknown, number]
   /** An HTTP handle's `executeTemplate(templateId, params, opts)`. */
   | ['template', string, unknown, unknown, unknown, number]
+  /**
+   * An AI Endpoint handle's `stream(messages, opts)`, its options without the abort signal;
+   * replies number apart. Then `chatAbort` when the node aborts it.
+   */
+  | ['chat', string, unknown, unknown, number]
+  | ['chatAbort', number]
   /** `navigator.requestMIDIAccess()`: once per page, unless refused. */
   | ['midiAccess']
   /** `output.send(bytes, at)` on the port with this id (sent only when it's plugged in). */

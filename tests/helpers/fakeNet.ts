@@ -41,6 +41,18 @@ interface Conn {
   config: Record<string, unknown>
 }
 
+/** One step of an AI Endpoint reply, as a story sends it. */
+type ChatStep = { text: string } | { event: object } | { end: true } | { error: string }
+
+/** An AI Endpoint reply as the fake keeps it: the steps sent that the node hasn't taken yet. */
+interface FakeChat {
+  steps: ChatStep[]
+  /** Wakes the reply's reader, waiting for a step. */
+  wake: (() => void) | null
+  /** Aborted: it ends quietly, as an aborted reply's events no longer reach the node. */
+  aborted: boolean
+}
+
 /** A node's own socket as the fake keeps it: its state and the handlers the node set. */
 export interface FakeSocket {
   readyState: number
@@ -77,6 +89,7 @@ export class FakeNet {
   private publishes: Array<{ resolve: () => void; reject: (e: Error) => void }> = []
   private fetches: Array<{ resolve: (r: unknown) => void; reject: (e: unknown) => void }> = []
   private answers: Array<{ resolve: (data: unknown) => void; reject: (e: Error) => void }> = []
+  private chats: FakeChat[] = []
   private nextListener = 0
   private sockets: FakeSocket[] = []
   /**
@@ -391,6 +404,14 @@ export class FakeNet {
       this.pendingAnswer(e.answer).resolve(e.data)
     } else if ('refuse' in e) {
       this.pendingAnswer(e.refuse).reject(new Error(e.error))
+    } else if ('chatText' in e) {
+      this.chatStep(e.chatText, { text: e.text })
+    } else if ('chatEvent' in e) {
+      this.chatStep(e.chatEvent, { event: e.event })
+    } else if ('chatEnd' in e) {
+      this.chatStep(e.chatEnd, { end: true })
+    } else if ('chatFail' in e) {
+      this.chatStep(e.chatFail, { error: e.error })
     } else if ('bleNotify' in e) {
       this.bluetooth.notify(e.bleNotify, e.char, e.bytes)
     } else if ('bleDrop' in e) {
@@ -544,6 +565,39 @@ export class FakeNet {
     return f
   }
 
+  private chatStep(n: number, step: ChatStep): void {
+    const c = this.chats[n]
+    if (!c) throw new Error(`story: no reply ${n}`)
+    c.steps.push(step)
+    c.wake?.()
+  }
+
+  /**
+   * An AI Endpoint handle's `stream` (AiEndpointAdapter.ts): logs the call and yields what the
+   * story sends, as the adapter yields the chat engine's events; an abort is logged as the node's.
+   */
+  private chatStream(id: string, messages: unknown, opts?: { signal?: AbortSignal } & Record<string, unknown>): AsyncGenerator<object, void> {
+    const n = this.chats.length
+    const { signal, ...rest } = opts ?? {}
+    this.calls.push(['chat', id, messages, rest, n])
+    const c: FakeChat = { steps: [], wake: null, aborted: false }
+    this.chats.push(c)
+    signal?.addEventListener('abort', () => {
+      this.calls.push(['chatAbort', n])
+      c.aborted = true
+      c.wake?.()
+    })
+    return (async function* () {
+      for (;;) {
+        while (!c.steps.length && !c.aborted) await new Promise<void>((r) => (c.wake = r))
+        const step = c.aborted ? undefined : c.steps.shift()
+        if (!step || 'end' in step) return
+        if ('error' in step) throw new Error(step.error)
+        yield 'text' in step ? { type: 'text', text: step.text } : step.event
+      }
+    })()
+  }
+
   private pendingAnswer(n: number) {
     const a = this.answers[n]
     if (!a) throw new Error(`story: no request ${n}`)
@@ -601,6 +655,7 @@ export class FakeNet {
     this.publishes = []
     this.fetches = []
     this.answers = []
+    this.chats = []
     this.sockets = []
     this.plans.clear()
     this.nextListener = 0
@@ -673,6 +728,7 @@ export class FakeNet {
         calls().push(['template', c.id, templateId, params, opts, n])
         return new Promise((resolve, reject) => this.answers.push({ resolve, reject }))
       },
+      stream: (messages: unknown, opts?: { signal?: AbortSignal } & Record<string, unknown>) => this.chatStream(c.id, messages, opts),
       publish: (topic: unknown, data: unknown, opts?: { qos?: unknown }) => {
         const n = this.publishes.length
         calls().push(['publish', c.id, topic, data, opts?.qos, n])
