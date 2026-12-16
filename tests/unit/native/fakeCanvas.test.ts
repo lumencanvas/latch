@@ -206,5 +206,10 @@ describe('reading a drawn canvas back', () => {
     gfx.script({ texture: ['up', 4, 4] })
     const story = gfx.texture('up')
     expect([story.version, (story as { isRenderTargetTexture?: boolean }).isRenderTargetTexture]).toEqual([0, true])
+    // An image's (a Snapshot's): uploaded once, and again at each `textureUpload`.
+    gfx.script({ texture: ['snap', 4, 4, 'image'] })
+    gfx.script({ textureUpload: 'snap' })
+    const snap = gfx.texture('snap')
+    expect([snap.version, (snap as { isRenderTargetTexture?: boolean }).isRenderTargetTexture]).toEqual([2, undefined])
   })
 })

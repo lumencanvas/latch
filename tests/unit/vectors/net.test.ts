@@ -293,5 +293,7 @@ describe.skipIf(!recorder)('network stories', () => {
     delete (navigator as { bluetooth?: unknown }).bluetooth
     delete (navigator as { getGamepads?: unknown }).getGamepads
     vi.unstubAllGlobals()
-  })
+    // All of a node's stories in one test: the Thermal Printer's 274 frames take about 4 s alone,
+    // past the default 5 s once the whole suite shares the machine.
+  }, 30_000)
 })

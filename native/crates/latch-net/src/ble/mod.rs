@@ -29,7 +29,7 @@ use latch_core::shared::Shared;
 use latch_value::{Map, Value};
 
 pub const NODES: &[&[latch_core::registry::Ported]] =
-    &[generic::NODES, scanner::NODES, device::NODES, characteristic::NODES, buzz::NODES, muse::NODES];
+    &[generic::NODES, scanner::NODES, device::NODES, characteristic::NODES, buzz::NODES, muse::NODES, printer::NODES];
 
 /// A node's bound `deviceId` control as the TypeScript reads it: `(controls.get('deviceId') as
 /// string) ?? ''`, not converted. Tested for truthiness (`0` and `false` bind nothing), compared

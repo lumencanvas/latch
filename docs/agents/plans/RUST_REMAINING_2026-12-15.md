@@ -4,15 +4,15 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after Scene Morph)
+## 1. Where it stands (measured 2026-12-16, after the Thermal Printer)
 
-**Nodes:** 242 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 243 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
 | logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
 | data | 38/42 | array-sort, format-number (ICU), store, texture-to-data |
-| connectivity, clasp | 22/27 | midi-file-player, midi-file-recorder, thermal-printer, clasp-video-send/-receive |
+| connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
 | visual | 44/52 | blob-track, image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 3/7 | dmx-out, file-save, record-audio, record-video |
@@ -247,9 +247,11 @@ no light native route, so its nodes may stay in the browser.
   through the app's cron.ts and croner in QuickJS on a `Date` in the frame's zone (`clock.js`,
   which the code nodes use too); checked in eight zones around their 2026 clock changes;
 - midi-file nodes and file-save (the asset contract);
-- thermal-printer: its bytes done 2026-12-16 (`latch_net::ble::printer`: the dithering and every
-  printer's language, checked against `native/defs/printer-jobs.json`, which the app writes). The
-  node waits on where its pixels come from (§4, 11) and on a printer to check against;
+- thermal-printer: done 2026-12-16 (`latch_net::ble::printer`). Its bytes are checked against
+  `native/defs/printer-jobs.json`, which the app writes; the node replays exactly on fake printers
+  of every language (pauses, a slow link, a drop mid-print, refused writes and reads), its picture
+  composed on `latch-canvas` as Chrome's canvas composes it (§4, 11). Needs a printer to check
+  against (§4, 7);
 - console (stdout), graph and equalizer (stdout, or browser-only);
 - record-video/audio and the ffmpeg nodes (system ffmpeg, or browser-only);
 - opencv (link OpenCV natively for identity, or browser-only);
@@ -273,10 +275,9 @@ no light native route, so its nodes may stay in the browser.
 10. Audio (G): moving the app to bellowsjs 1.0.0 (the C++ kernel as wasm), and how the native
     build gets bellows' C++ (vendored at the tag, or a submodule); with them, route B's first
     step can start. Route A or B itself is still the rework plan's decision 2.
-11. Thermal Printer's pixels. Every print starts from a picture Chrome's canvas composes: a
-    texture or image drawn to the print width with `imageSmoothingQuality` 'high', or text
-    wrapped in its monospace font. The recorder's fake canvas makes no pixels, so no recording
-    reaches a print. Natively they'd come from `latch-canvas`, close to Chrome's but not exact
-    (glyph edges, the smoothing filter), and dithering turns a small difference into other dots.
-    The choice: native composes on `latch-canvas` (bounded, checked against Chrome pictures),
-    or the printer stays browser-only.
+11. ~~Thermal Printer's pixels.~~ Decided 2026-12-16: native, "shouldn't have to be browser
+    only". The recorders read a drawn canvas back as noise named by the read (`gfxCanvasRead`),
+    so a print's bytes replay exactly; the pixels come from `latch-canvas`, checked against
+    Chrome's (`native/defs/canvas-pixels/printer-*`): every picture drawn in within 1 of Chrome's
+    (smoothing measured: bicubic when grown at 'high', bilinear otherwise, no mipmaps), its text
+    13–15% lighter, as all glyph edges are (CANVAS2D_2026-12-16.md).

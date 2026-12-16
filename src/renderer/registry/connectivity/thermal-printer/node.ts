@@ -7,16 +7,26 @@ import { EscPosPrinterAdapter, type PrinterTransport } from '@/services/connecti
 import { type DitherMode } from '@/services/ble/escpos/escpos'
 import { buildJob, PRINTER_PROTOCOLS, type PrinterProtocol } from '@/services/ble/escpos/printerProtocols'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { defineLifecycle } from '@/engine/nodeState'
 import { printerState, disposePrinter, type PrinterState } from './printerState'
 import PrintPreview from './PrintPreview.vue'
 
 // ── Source compositing (image/texture or text → ImageData at print width) ──
+// Every printer composes on these two (one at a time: composing never waits). Stop lets them go.
 let work: HTMLCanvasElement | null = null
 let texScratch: HTMLCanvasElement | null = null
 function workCanvas(): HTMLCanvasElement {
   if (!work) work = document.createElement('canvas')
   return work
 }
+defineLifecycle({
+  label: 'thermal-printer-canvas',
+  gc: () => {},
+  disposeAll: () => {
+    work = null
+    texScratch = null
+  },
+})
 
 /** Draw a THREE.Texture / canvas / image / video / bitmap into `ctx` at (w × h). Returns success. */
 function drawInput(input: unknown, ctx: CanvasRenderingContext2D, w: number, h: number): boolean {

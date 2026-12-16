@@ -56,7 +56,10 @@ The recorders give happy-dom's canvases a context that logs every call and prope
 `gfxCanvas` entry with the texture it became, named `<node>/canvas<n>`. `measureText` answers by a
 formula (UTF-16 length × px × 0.6), so layout replays exactly; real text widths are the raster's
 to match. A texture drawn in is logged as the texture (`drawImage(texture#cam, …)`), which is what
-a native canvas draws. Natively a node draws on `latch_core::canvas::Canvas2d`, which hands its
+a native canvas draws. A drawn canvas read back (`getImageData`: the Thermal Printer's picture)
+logs its calls since the last read as one `gfxCanvasRead` with the rectangle, or the message
+Chrome refuses it with, and holds noise named by the read (`canvas#<n>`), which the replay host
+makes alike, so what the node does with the pixels replays exactly. Natively a node draws on `latch_core::canvas::Canvas2d`, which hands its
 calls to the host in order (`Gfx::canvas_*`); the replay host logs them the same way. The pixels
 are a separate check (docs/agents/plans/CANVAS2D_2026-12-16.md).
 
@@ -88,9 +91,10 @@ The 2D canvas's colours are the second: `native/defs/canvas-colors.json`, 455 st
 `crates/latch-canvas/tests/chrome.rs` checks them: exact where Chrome keeps the colour in 8 bits,
 within 1 where it keeps a fraction (Chrome's GPU draws those through half floats).
 
-The 2D canvas's pictures are the third: `native/defs/canvas-pixels/`, 60 cases of the calls nodes
+The 2D canvas's pictures are the third: `native/defs/canvas-pixels/`, 71 cases of the calls nodes
 make (rects, strokes, paths, arcs, shadows, `globalAlpha`, every compositing operator, images,
-save, restore, resize and text; `tests/chrome/canvasPixelCases.ts`), drawn in Chrome and kept as
+image smoothing as the Thermal Printer shrinks and grows its pictures, save, restore, resize and
+text; `tests/chrome/canvasPixelCases.ts`), drawn in Chrome and kept as
 PNGs with the source images they draw. `crates/latch-canvas/tests/pixels.rs` draws each from the same
 calls and compares premultiplied pixels: within 2, but for edges. Chrome anti-aliases rects and
 circles analytically and other paths with 4× MSAA, and other GPUs differ again, while a pixel
@@ -112,9 +116,7 @@ app writes with `toMatchFileSnapshot` (`tests/unit/docs/nativeDefs.test.ts`, whi
 is stale). The thermal printer's bytes are such a table: `native/defs/printer-jobs.json` holds
 pictures dithered every way (some chosen because `Float32Array` rounding decides a dot), and each
 printer's print and feed over the options' edges, with cat printers' pause notifications and the
-names that give a protocol away. `latch_net::ble::printer` checks against all of it. The printer
-node itself isn't native yet: every print starts from pixels Chrome's canvas composes, which the
-recorder's fake canvas doesn't make.
+names that give a protocol away. `latch_net::ble::printer` checks against all of it.
 
 ## Run it
 
@@ -454,7 +456,7 @@ Known differences, all documented where they live:
 | `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `net` and `gfx`, what a node asks of its host (connections, devices, the renderer); `canvas`, a node's 2D canvas as the calls it makes; `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `store` (private) is the flow as the editor's store holds it, every write in it; `subflow_sync` (private) keeps subflows and the nodes that run them in step, as the editor does; `subflow_default`, a Subflow Input's Default as its port's type; `scenes` and `trust`, the flow's scenes and what a scene, preset or control write may set; `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported); `bellows`, the music theory and sequencing of bellowsjs 0.5.2 (MIT; TypeScript only, the C++ bellows being the DSP) that the theory timing nodes use, one file per source file, in JavaScript's numbers; EEG Classify, its classifier `hackbuild-biosignal`'s core (MIT, the Rust the app runs as wasm, pinned to the commit its npm 0.1.2 was built from), with `eeg`, the app's `services/eeg`: EEG blocks, the session, and the package's TypeScript around the core (`Float64Array.from`, the model import's 32-bit arithmetic) |
-| `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port, LLM), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `chat`, the LLM node, its engines and reply runs, and `chat::host`, what a live host runs an AI Endpoint's chat with; `ble`, Web Bluetooth's nodes (the generic ones, Neosensory Buzz, Muse), and `ble::printer`, thermal printers' dithering and byte languages; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`), with `live_chat` the HTTP an AI Endpoint's chat streams over |
+| `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port, LLM), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `chat`, the LLM node, its engines and reply runs, and `chat::host`, what a live host runs an AI Endpoint's chat with; `ble`, Web Bluetooth's nodes (the generic ones, Neosensory Buzz, Muse, Thermal Printer), with `ble::printer` thermal printers' dithering and byte languages; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`), with `live_chat` the HTTP an AI Endpoint's chat streams over |
 | `latch-gfx` | The visual nodes, on the host's renderer (`latch_core::gfx`): the effect presets and effect-shader nodes, Shader, Main Output and the special outputs, Feedback and Frame Delay, the pixel readers, the projection warps, and the overlays drawn on a 2D canvas (`overlay` is `overlayCanvas.ts`); `gpu` (feature) is the wgpu renderer, which keeps the canvases (`latch_canvas::Canvases`), reads a texture they draw back and uploads them |
 | `latch-canvas` | The 2D canvas's pixels on the CPU, as Chrome draws them: `Surface` draws the ops a node makes (the drawing state and each setter's rules, paths, exact-area coverage, shadows, compositing, images) on a tiny-skia pixmap; `color`, a CSS colour as the canvas reads one (on `cssparser`'s tokenizer; not `calc()`, `color-mix()` or relative colours); `Canvases`, a host's canvases (chained ones drawn from each other); `font`, the `font` shorthand; `Fonts`, the system's faces (fontdb) as a family list and Core Text's fallback come to them; text set (harfrust, unicode-bidi), measured and outlined as Blink does. Colour emoji are measured, not drawn |
 | `latch-html` | HTML Select: a page read as Chrome's `DOMParser` reads it (`html5ever`, scripting off, no parser form association), matched as its `querySelectorAll` matches (Servo's `selectors`, with Chrome's pseudo-classes and pseudo-elements; `state` is what each state pseudo-class matches in a parsed page). Not ported: constraint validation (`:valid`, `:invalid`, `:in-range`, `:out-of-range`), which fails with a message saying so |

@@ -175,8 +175,13 @@ export type NetEvent =
   | { keyDown: string }
   | { keyUp: string }
   | { windowBlur: true }
-  /** A texture from upstream (a Webcam's output, say), `[name, width, height]`: `{ $texture: name }` in inputs. */
-  | { texture: [string, number, number] }
+  /**
+   * A texture from upstream, `[name, width, height]`: `{ $texture: name }` in inputs. A render's
+   * output (a shader's, a Webcam's), or with `'image'` an image's (a Webcam Snapshot's): uploaded
+   * once, and again at each `textureUpload`, which moves its `version`.
+   */
+  | { texture: [string, number, number] | [string, number, number, 'image'] }
+  | { textureUpload: string }
   /** The renderer's next shader compile fails with this message (or doesn't, `null`). */
   | { gfxCompileFail: string | null }
   /** The renderer's GL context lost from here (renders answer `null`), or back. */

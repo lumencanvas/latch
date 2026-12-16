@@ -168,6 +168,9 @@ pub fn strict_eq(a: &Value, b: &Value) -> bool {
         (Value::Bool(x), Value::Bool(y)) => x == y,
         (Value::Num(x), Value::Num(y)) => x == y,
         (Value::Str(x), Value::Str(y)) => x == y,
+        // A handle names one object (a texture, a device, pixels read back): the same name, the
+        // same one.
+        (Value::Opaque(x), Value::Opaque(y)) => x == y,
         // Two arrays or objects: the same one.
         _ => a.same_ref(b),
     }

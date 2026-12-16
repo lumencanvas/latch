@@ -1,10 +1,13 @@
-//! Bluetooth thermal printers (registry/connectivity/thermal-printer): the pure half the node and
-//! its adapter share, ported exactly. [`escpos`] dithers a picture to dots, and [`protocols`]
-//! writes the dots in each printer's language (`native/defs/printer-jobs.json`, which the app
-//! writes, checks both). Public: a host can print with them too.
+//! Bluetooth thermal printers (registry/connectivity/thermal-printer). [`escpos`] dithers a picture
+//! to dots, and [`protocols`] writes the dots in each printer's language
+//! (`native/defs/printer-jobs.json`, which the app writes, checks both): public, so a host can
+//! print with them too. `node` is the node and its adapter.
 
 pub mod escpos;
+mod node;
 pub mod protocols;
+
+pub(super) use node::NODES;
 
 #[cfg(test)]
 mod tests {

@@ -212,7 +212,7 @@ export class FakeNet {
       if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e)) continue
       if (this.gfx.script(e)) {
         // A story texture's size is a fact the replay needs; the rest show in the calls' outcomes.
-        if ('texture' in e) this.before.push(e)
+        if ('texture' in e || 'textureUpload' in e) this.before.push(e)
         continue
       }
       this.before.push(e)

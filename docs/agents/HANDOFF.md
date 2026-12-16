@@ -6,6 +6,69 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (night): the Thermal Printer native, on canvas read-back (branch `rust-rework`)
+
+- **State:** 243 of 408 nodes (the Thermal Printer). His call on §4.11: "do the thing that makes
+  this possible to do, shouldn't have to be browser only", so the printer composes its picture
+  natively on `latch-canvas`.
+- **Reading a drawn canvas back** (the printer's `getImageData`; no node needed it before):
+  - fakeCanvas takes a reader from the recorders. Each read logs the canvas's calls since its last
+    read as `['gfxCanvasRead', n, ops, rect]` and holds xorshift noise seeded `canvas#n`; the
+    `ImageData` travels as `image-data#n`. The replay host makes the same noise, so everything the
+    node does with the pixels (dither, bytes, chunks) replays exactly.
+  - Arguments are taken as Chrome 150 takes them, measured there: `[EnforceRange] long` with its
+    three messages (not a long, infinite, out of range), a zero side an `IndexSizeError`, a
+    negative side reading the other way, a huge read the `RangeError` (past 64 MB on both
+    sides). A refused read is logged with its message and takes the pending calls all the same,
+    since the app's canvas is shared by every printer.
+  - Natively `Canvas2d::get_image_data`, `Gfx::canvas_read` (the renderer crops `latch-canvas`'s
+    picture), and `Gfx::texture_version` / `is_render_target`, which the printer compares. The
+    fake's textures now carry three's `version` (bumped at each canvas upload) and
+    `isRenderTargetTexture`.
+- **Image smoothing in `latch-canvas`**, measured on 11 new Chrome pictures (`printer-*`: a test
+  card shrunk and grown at each quality). Chrome draws a canvas grown at 'high' with Skia's
+  bicubic and everything else bilinear, with no mipmaps even shrunk 3.3×. Every one lands within
+  1 of Chrome's. The printer's text is 13–15% lighter natively, as all glyph edges are (Core
+  Text's smoothing); growing the outlines evenly doesn't close it, so it's bounded like the other
+  text pictures.
+- **The node** (`latch_net::ble::printer::node`): compose (shared canvas, as the app's module
+  has), the adapter (transport resolution with name and protocol preferences, the last resort),
+  paced 100-byte chunks with cat-printer pauses, presses that wait, feeds, reconnects. Six net
+  stories on fake printers of every language: a slow link, a drop mid-print, refused writes, a
+  refused read, unbinding, a still picture and a size-less one. 843 cases, 1823 frames, all exact;
+  12 sabotages, all caught (one only after the fix below). Its `node.test.ts` mocks the adapter
+  and canvas, so it skips recording as Buzz's does. A node's stories now get 30 s: the printer's
+  274 frames take about 4 s alone and passed the 5 s default under a loaded whole-suite run.
+- **Found on the way:**
+  - `strict_eq` compared two handles (`Value::Opaque`) as different objects, so a texture never
+    matched itself natively, where the app sees the same texture object. The printer would have
+    re-read a still picture ten times a second. A handle now names one object. The live-source
+    sabotage went uncaught until then, and no story had a still texture: stories can now script
+    one (`{ texture: [name, w, h, 'image'] }`, `{ textureUpload: name }`).
+  - Stop now lets the app's two printer canvases go (a lifecycle in `node.ts`), so each recording
+    starts on a fresh one, as native does. It also frees them at Stop.
+  - a5a84021 (app): the preview froze on a shader's picture, because three r184 gave render
+    targets a sized `image`; `isLiveSource` now asks `isRenderTargetTexture`. This bug is on `main`
+    too, and is worth a small PR there (not opened).
+  - 99dc049f: new subflow ports at heights 0 and -0 kept the file's order in the app (V8's sort);
+    native put -0 first.
+- **Audit of the load sync** (an independent read):
+  - The signature hashes id, name, type and nodeId, where the app stringifies the whole records.
+    Both move together: nothing writes a subflow's port records while it runs, so extra keys or
+    their order in a file never change mid-run. Left as is.
+  - `update_graph` always syncs (latent).
+  - A flow saved without an id gets a nanoid in the app (`flowDoc.ts`, `doc.flow.id || nanoid()`)
+    but kept `""` natively, so an unconfigured Subflow (`subflowId` '') would have run it. Fixed:
+    natively it's `(no id) #<position in the file>`, which nothing a file names finds and a file
+    read again keeps. No recorded or shipped flow lacks an id (scanned); a unit test, sabotaged.
+  - `fresh_id` collisions are documented.
+  - `subflow-sync.json` only checks a load with an empty stash; the stash, the wire restore and
+    takes-many aren't checked against app data yet.
+- **Next:** the remaining §4 items are his. What's mine and left: stash coverage in
+  `subflow-sync.json`; Blob Tracker after the camera (F).
+
+---
+
 ## 2026-12-16 (afternoon, later): the load sync, and the thermal printer's bytes (branch `rust-rework`)
 
 - **State:** 242 of 408 nodes, 24 of 107 shipped flows, all 44 recorded flows exact. No new node:

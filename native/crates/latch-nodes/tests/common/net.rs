@@ -583,7 +583,13 @@ impl RecordedNet {
                 assert!(index(n) < self.chats.len(), "an event for reply {n}, never started");
             } else if let Some(t) = e.get("texture") {
                 let size = |j: &J| j.as_f64().unwrap_or_else(|| panic!("a texture's size, got {j}"));
-                self.gfx.outside(&text(&t[0]), size(&t[1]), size(&t[2]));
+                match t.get(3).and_then(J::as_str) {
+                    Some("image") => self.gfx.outside_image(&text(&t[0]), size(&t[1]), size(&t[2])),
+                    None => self.gfx.outside(&text(&t[0]), size(&t[1]), size(&t[2])),
+                    Some(k) => panic!("a story texture's kind: {k}"),
+                }
+            } else if let Some(t) = e.get("textureUpload") {
+                self.gfx.uploaded(&text(t));
             } else if let Some(p) = e.get("pointer") {
                 merge_pointer(&mut self.pointer, p);
             } else if let Some(p) = e.get("pagePointer") {

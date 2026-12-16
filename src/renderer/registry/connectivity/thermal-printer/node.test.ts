@@ -95,6 +95,10 @@ import spec from './node'
 import { requestPrint } from './printerState'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its adapter and canvas are mocks of its own, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 /** An image to print, tagged so the print job says which one it was. */
 const tags = new WeakMap<object, number>()
 function picture(tag: number, w = 640, hh = 480) {

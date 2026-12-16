@@ -227,6 +227,19 @@ impl Targets {
         self.outside.insert(name.to_owned());
     }
 
+    /// An image's texture from outside (a Webcam Snapshot's): no render's, uploaded once.
+    pub fn outside_image(&mut self, name: &str, w: f64, h: f64) {
+        self.outside(name, w, h);
+        self.versions.insert(name.to_owned(), 1.0);
+    }
+
+    /// An image's texture from outside uploaded again (a new picture): its version moves.
+    pub fn uploaded(&mut self, name: &str) {
+        if let Some(v) = self.versions.get_mut(name) {
+            *v += 1.0;
+        }
+    }
+
     /// Whether texture `name` is still held: a target or canvas not yet freed, or one from outside.
     pub fn holds(&self, name: &str) -> bool {
         self.outside.contains(name) || self.canvases.contains(name) || self.targets.values().any(|n| n == name)

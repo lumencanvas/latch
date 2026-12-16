@@ -190,9 +190,13 @@ export class FakeGfx {
   /** A script event for the renderer. `texture` events are facts the replay needs (kept `before`). */
   script(e: NetEvent): boolean {
     if ('texture' in e) {
-      const [name, w, h] = e.texture
-      this.stories.set(name, named(name, w, h))
-    } else if ('gfxCompileFail' in e) this.compileFail = e.gfxCompileFail
+      const [name, w, h, kind] = e.texture
+      // An image's (a Webcam Snapshot's, an Image Loader's): no render's, uploaded once (version 1).
+      const t = named(name, w, h, kind !== 'image')
+      if (kind === 'image') t.version = 1
+      this.stories.set(name, t)
+    } else if ('textureUpload' in e) this.texture(e.textureUpload).version++
+    else if ('gfxCompileFail' in e) this.compileFail = e.gfxCompileFail
     else if ('gfxLost' in e) this.lost = e.gfxLost
     else if ('gfxReadLate' in e) this.readLate = e.gfxReadLate
     else if ('gfxPixels' in e) this.readPixels = e.gfxPixels
