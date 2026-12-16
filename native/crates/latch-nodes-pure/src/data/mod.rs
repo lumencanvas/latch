@@ -33,6 +33,8 @@ pub mod parse_int;
 pub mod router;
 pub mod scene_morph;
 pub mod split;
+pub mod store;
+pub mod store_values;
 pub mod throttle;
 pub mod to_array;
 pub mod to_boolean;
@@ -70,6 +72,7 @@ pub const NODES: &[&[Ported]] = &[
     router::NODES,
     scene_morph::NODES,
     split::NODES,
+    store::NODES,
     throttle::NODES,
     to_array::NODES,
     to_boolean::NODES,

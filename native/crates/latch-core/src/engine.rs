@@ -574,7 +574,7 @@ impl Engine {
         }
         let inputs = self.graph.read_inputs(i);
         let frame_count = self.frame_count;
-        let Slot { state, controls, id, def, .. } = &mut self.graph.slots[i];
+        let Slot { state, controls, id, def, origin, .. } = &mut self.graph.slots[i];
         let overrides = self.overrides.get(id.as_str());
         // Overrides on top, but not a blank number, and an unset one does set (unlike a saved
         // value); the readers get them all.
@@ -603,7 +603,11 @@ impl Engine {
             shared: &mut self.shared,
             net: self.net.as_mut(),
         };
-        let mut ctx = Ctx::running(id, &inputs, controls, overrides, edges, env).with_scenes(self.store.scenes());
+        // `flowOfNode`: an expanded node's subflow, else the flow running.
+        let flow = origin.as_ref().map_or(self.store.flow.id.as_str(), |(f, _)| f.as_str());
+        let mut ctx = Ctx::running(id, &inputs, controls, overrides, edges, env)
+            .with_scenes(self.store.scenes())
+            .in_flow(Some(flow));
         let result = node.as_mut().expect("checked above").run(&mut ctx);
         let requests = ctx.take_requests();
         let mut special = None;

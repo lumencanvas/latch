@@ -108,6 +108,8 @@ pub struct Ctx<'a> {
     net: Option<&'a mut dyn net::Net>,
     /// The running flow's scenes, as the runner gives them ([`scenes::SceneView::NONE`] if not).
     scenes: scenes::SceneView<'a>,
+    /// The id of the flow holding the node, as the runner gives it.
+    flow: Option<&'a str>,
     /// What the node asked of the engine this frame, for the runner to apply as it returns.
     requests: Vec<Request>,
 }
@@ -160,6 +162,7 @@ impl<'a> Ctx<'a> {
             own_shared: shared::SharedState::new(),
             net: Some(net),
             scenes: scenes::SceneView::NONE,
+            flow: None,
             requests: Vec::new(),
         }
     }
@@ -183,6 +186,7 @@ impl<'a> Ctx<'a> {
             own_shared: shared::SharedState::new(),
             net: None,
             scenes: scenes::SceneView::NONE,
+            flow: None,
             requests: Vec::new(),
         }
     }
@@ -196,6 +200,19 @@ impl<'a> Ctx<'a> {
     /// The running flow's scenes (`services/scenes`).
     pub fn scenes(&self) -> scenes::SceneView<'a> {
         self.scenes
+    }
+
+    /// This context with the id of the flow holding the node (for a node inside a subflow
+    /// instance, the subflow's), as the engine knows it.
+    pub fn in_flow(mut self, flow: Option<&'a str>) -> Self {
+        self.flow = flow;
+        self
+    }
+
+    /// `flowOfNode(ctx.nodeId)` (services/flowOfNode.ts): the id of the flow holding the node;
+    /// `None` where none is known (a node run alone), as while the app's flows store isn't reached.
+    pub fn flow_of_node(&self) -> Option<&'a str> {
+        self.flow
     }
 
     /// `setOverride(ctx.nodeId, control, value)`: applied as the node returns (its reads this

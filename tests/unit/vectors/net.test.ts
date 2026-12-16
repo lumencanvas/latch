@@ -28,6 +28,7 @@ import type { Step } from '../../helpers/vectorScenarios'
 import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { __resetHandleClaimForTest } from '@/services/output/handleDrag'
 import { clearAllOverrides } from '@/engine/overrides'
+import { __resetStoreForTest } from '@/services/data/store'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
 // Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
 import '@/engine/executors/clasp'
@@ -65,6 +66,11 @@ const output = vi.hoisted(() => ({
 vi.mock('@/services/assets/AssetStorage', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   assetStorageManager: { getAssetUrl: (id: string) => output.fake!.assetUrl(id) },
+}))
+// Store's table: the fake's, which logs each read and write and answers reads before the next frame.
+vi.mock('@/services/database', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  db: { store: { get: (id: string) => output.fake!.storeTable.get(id), put: (row: { id: string; value: unknown }) => output.fake!.storeTable.put(row), delete: (id: string) => output.fake!.storeTable.delete(id) } },
 }))
 // A Console node's print: logged as the fake's call.
 vi.mock('@/services/debugPrint', () => ({
@@ -218,16 +224,19 @@ describe.skipIf(!recorder)('network stories', () => {
     // What a running flow has ready and the native port always has (a lazily loaded library).
     await VECTORS[id].prepare?.()
     const stories = VECTORS[id].net ?? []
+    // Whether the last story put its node in a flow of its own (`{ flow }`), to take it out.
+    let inFlow = false
     for (let i = 0; i < stories.length; i++) {
       freshNodeState()
       // What the last story's Stop set going (a CONDUYT node's cleanup) lands before the reset,
       // not in this story's first frame.
       await settle()
       fake.reset()
-      // The press a dragged handle claimed, and the overrides a node left: a module's, which a
-      // fresh engine's native side starts without.
+      // The press a dragged handle claimed, the overrides a node left and Store's values: a
+      // module's, which a fresh engine's native side starts without.
       __resetHandleClaimForTest()
       clearAllOverrides()
+      __resetStoreForTest()
       // Web MIDI is the fake's, a fresh page's access each story.
       __setMidiAccessForTest(() => fake.requestMidi() as never)
       fake.midiOn()
@@ -241,6 +250,11 @@ describe.skipIf(!recorder)('network stories', () => {
       const bluetooth = usesBluetooth(stories[i])
       const nodeId = `net-${i}`
       const boardId = `${nodeId}-board`
+      // A story may put its node in a flow (`{ flow }`, Store's "This flow"), from its first frame.
+      const flow = stories[i][0]?.net?.find((e): e is { flow: string } => 'flow' in e)?.flow
+      if (flow !== undefined) __setFlowsForTest({ activeFlowId: flow, flows: [{ id: flow, nodes: [{ id: nodeId }] }] })
+      else if (inFlow) __setFlowsForTest(null)
+      inFlow = flow !== undefined
       if (conduyt) {
         __setFlowsForTest({ activeFlowId: 'F', flows: [{ id: 'F', nodes: [{ id: nodeId }, { id: boardId }] }] })
         // The flow's session token is drawn at its first lookup (Math.random): the page's, before

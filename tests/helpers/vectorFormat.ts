@@ -95,6 +95,17 @@ export type NetEvent =
    */
   | { asset: [string, string | null] }
   | { assetUrl: [string, string | null] }
+  /**
+   * Store's table (`db.store`, services/data/store.ts): `storeRow` scripts a row (a value, or
+   * none: `[id]`), `storeOff` makes the database fail from now on (private mode); neither is
+   * logged. `storeGot` is a read from the last frame answered with the row as it stood when asked
+   * (`[id, value]`, or `[id]` for none, or `failed`), logged by the fake, never scripted.
+   */
+  | { storeRow: [string, unknown] | [string] }
+  | { storeOff: true }
+  | { storeGot: [string, unknown] | [string]; failed?: true }
+  /** The story's node is in flow `flow` (`flowOfNode`), from its first frame. */
+  | { flow: string }
   /** Fetch n was aborted: its node's timeout fired. Logged by the fake, never scripted. */
   | { abort: number }
   /** A request through an HTTP connection's handle answers with data, or refuses. */
@@ -370,6 +381,13 @@ export type NetCall =
    * the frame, as IndexedDB's does, logged before the next (`assetUrl` event).
    */
   | ['assetUrl', string]
+  /**
+   * Store's table: `db.store.get(id)`, answered after the frame (`storeGot` event); `put` with the
+   * value (its row's scope and key are in the id; its time is the page's own); `delete`.
+   */
+  | ['storeGet', string]
+  | ['storePut', string, unknown]
+  | ['storeDelete', string]
   /** `printToConsole(line, value)`: a Console node's print, `[label]` and the value. */
   | ['consoleLog', string, unknown]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */

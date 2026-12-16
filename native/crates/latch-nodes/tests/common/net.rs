@@ -11,7 +11,7 @@ use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
     AiEndpoint, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, Fetched, Gamepad, Http,
     Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
-    Socket, SocketEvent, Status, Ticket,
+    Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_value::Value;
 use latch_value::object::get as prop;
@@ -56,6 +56,11 @@ pub struct RecordedNet {
     /// Asset library lookups (`getAssetUrl`), in the order asked: the id, and whether it's still
     /// waiting (`None`), answered (`assetUrl`, before the next frame) or taken by the node.
     asset_asks: Vec<(String, Option<Option<Option<String>>>)>,
+    /// Reads of Store's table, in the order asked: the id, and how it went once the recording
+    /// says (`storeGot`, before the next frame); taken by the node at most once.
+    store_reads: Vec<(String, Option<Option<StoreRead>>)>,
+    /// The flow holding the node (`{ flow }`, the story's first event): what `flowOfNode` gives.
+    pub flow: Option<String>,
     /// Each AI Endpoint reply: the steps recorded that the node hasn't taken, and whether the node
     /// aborted it (then what comes later goes nowhere, as the fake's reply ends quietly).
     chats: Vec<(Vec<ChatStep>, bool)>,
@@ -509,6 +514,26 @@ impl RecordedNet {
                     .find(|(asked, state)| *asked == id && state.is_none())
                     .unwrap_or_else(|| panic!("recording: the library answered {id}, which no node asked for"));
                 ask.1 = Some(Some(url));
+            } else if let Some(g) = e.get("storeGot") {
+                // The table's answer to the oldest read of that id still waiting.
+                let id = text(&g[0]);
+                let read = if e.get("failed").is_some() {
+                    StoreRead::Failed
+                } else if g.as_array().unwrap().len() > 1 {
+                    StoreRead::Row(decode(&g[1]).unwrap())
+                } else {
+                    StoreRead::Missing
+                };
+                let ask = self
+                    .store_reads
+                    .iter_mut()
+                    .find(|(asked, state)| *asked == id && state.is_none())
+                    .unwrap_or_else(|| panic!("recording: the table answered {id}, which no node read"));
+                ask.1 = Some(Some(read));
+            } else if e.get("storeRow").is_some() || e.get("storeOff").is_some() {
+                // The story's table, for the fake; what it led to is logged as `storeGot`.
+            } else if let Some(f) = e.get("flow") {
+                self.flow = Some(text(f));
             } else if let Some(n) = e.get("abort") {
                 *self.fetch_slot(n) = Some(Fetched::TimedOut);
             } else if let Some(n) = e.get("when") {
@@ -777,6 +802,25 @@ impl Net for RecordedNet {
     fn asset_answer(&mut self, ticket: Ticket) -> Option<Option<String>> {
         // Answered once; then taken (`Some(None)`).
         self.asset_asks.get_mut(ticket as usize).and_then(|(_, state)| state.as_mut().and_then(Option::take))
+    }
+
+    /// As the fake logs it (`storeGet`); answered when the recording says.
+    fn store_get(&mut self, id: &str) -> Ticket {
+        self.call("storeGet", [id.into()]);
+        self.store_reads.push((id.to_owned(), None));
+        (self.store_reads.len() - 1) as Ticket
+    }
+
+    fn store_got(&mut self, ticket: Ticket) -> Option<StoreRead> {
+        self.store_reads.get_mut(ticket as usize).and_then(|(_, state)| state.as_mut().and_then(Option::take))
+    }
+
+    fn store_put(&mut self, id: &str, value: &Value) {
+        self.call("storePut", [id.into(), value.clone()]);
+    }
+
+    fn store_delete(&mut self, id: &str) {
+        self.call("storeDelete", [id.into()]);
     }
 
     fn chat(&mut self, reply: Ticket) -> Vec<ChatStep> {

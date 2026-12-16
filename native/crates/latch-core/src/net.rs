@@ -76,6 +76,26 @@ pub trait Net: Send {
     fn asset_answer(&mut self, _ticket: Ticket) -> Option<Option<String>> {
         Some(None)
     }
+
+    // ── Store's table (services/data/store.ts; IndexedDB's `store` table in the app) ────────────
+    //
+    // Rows by id (`<scope>\u{1f}<key>`), each a value as IndexedDB keeps it. A host with no table
+    // fails every read, as a browser without IndexedDB does (private mode): values then last for
+    // the session, in the Store nodes' cache.
+
+    /// `db.store.get(id)`, asked now; [`Net::store_got`] says once the table has looked (after the
+    /// frame, in the app).
+    fn store_get(&mut self, _id: &str) -> Ticket {
+        0
+    }
+    /// How read `ticket` went, once it has: what the row held when asked, or none, or a failure.
+    fn store_got(&mut self, _ticket: Ticket) -> Option<StoreRead> {
+        Some(StoreRead::Failed)
+    }
+    /// `db.store.put({ id, scope, key, value, updatedAt })`, sent now; a failure is only logged.
+    fn store_put(&mut self, _id: &str, _value: &Value) {}
+    /// `db.store.delete(id)`, sent now.
+    fn store_delete(&mut self, _id: &str) {}
     /// What reply `reply` from an [`AiEndpoint`] brought since the node last asked, in order: its
     /// text, then its end or failure, said once.
     fn chat(&mut self, _reply: Ticket) -> Vec<ChatStep> {
@@ -760,6 +780,17 @@ pub trait Connection {
 pub type Listener = u64;
 /// A publish, numbered by the host.
 pub type Ticket = u64;
+
+/// How a read of Store's table went ([`Net::store_got`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum StoreRead {
+    /// The row's value.
+    Row(Value),
+    /// No row by that id.
+    Missing,
+    /// The table failed (no database).
+    Failed,
+}
 
 /// A message as an adapter hands it to a listener: `{ topic?, data }`.
 #[derive(Debug, Clone, PartialEq)]

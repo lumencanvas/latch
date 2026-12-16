@@ -6,6 +6,56 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (afternoon): Store native, its table a host call (branch `rust-rework`)
+
+- **State:** 249 of 408 nodes; flows still 25 of 107 (the one flow Store helps also waits on a
+  port earlier in the greedy order). Graph (99b4536c) and Store are pushed together.
+- **CI on 18641599 (LUT FX):** red only because GitHub never gave the mac-arm64 Electron build a
+  runner. Every real job passed, both native replays included.
+- **Why Store:** it was the last data node needing no call of his (BROWSER_ONLY §4, row J). It
+  waited on how a native host keeps values: that turned out to be the same shape as the asset
+  library, a host call answered after the frame.
+- **New host calls** (`latch-core/src/net.rs`): `Net::store_get(id)` / `store_got(ticket)` →
+  `StoreRead { Row(value), Missing, Failed }`, `store_put(id, value)`, `store_delete(id)`. The
+  default answers `Failed`, as a browser without IndexedDB (private mode): values then last in
+  the nodes' cache for the run.
+  - Recorded as calls `storeGet`, `storePut`, `storeDelete`. The fake (`fakeNet.storeTable`,
+    mocked in as `db.store`) takes the row as it stands when asked and answers at its next apply,
+    recorded as the before-event `{ storeGot: [id, value] | [id], failed? }`. A story scripts the
+    table with `{ storeRow: [id, value] | [id] }` and `{ storeOff: true }`.
+  - LiveNet keeps an in-memory table for the run, so a value outlives Stop and the 500-name
+    cache. Where it lives on disk is his call, the same one as where files live
+    (ASSETS_2026-12-16.md); not built.
+- **The node's flow:** `Ctx::flow_of_node()` (`flowOfNode`), set by the engine from the node's
+  expansion origin (its subflow, which the app's flows store holds too) or the running flow.
+  Stories set it with `{ flow: 'F' }` in their first step, which net.test.ts turns into the flows
+  store; the replay reads it from there.
+- **The port** (`latch-nodes-pure/src/data/store.rs`, `store_values.rs`):
+  - `StoreValues` is the module's cache as shared state: least-recently-used past 500 names, a
+    waiting write never dropped. Each entry has a serial, so a read begun for an entry dropped
+    since lands on nothing, as it lands on an orphaned object in the page.
+  - The 200 ms write timer runs on the timer clock, checked as a Store runs and between frames,
+    due-ness rounded to the nanosecond as DMX's is. Stop writes what's waiting.
+  - `Seen::arrive` is `itemArrived`'s rule with Add unwired, now shared with Split, Join and
+    Batch.
+  - Not ported: `forgetFlowValues`, an editor action (a flow deleted).
+- **Grid:** Store is in `NO_GRID`. Its write timer is the page's in the grid, which never fires
+  within a case while the grid's frame times jump seconds, so the two sides would disagree about
+  writes for reasons that aren't Store's.
+- **Checks:** 8 stories, 589 frames exact. 42 sabotages:
+  - 37 caught at first. 3 more after adding stories for them: `'ALL'` on a name holding
+    different values in each scope, and a name changed while Value changes during the read.
+  - 3 of the 40 are caught only by `store_values.rs`'s unit tests: the depth limit (the vector
+    encoder refuses a value deeper than can be kept), a read landing on a dropped entry (needs
+    501 names in one frame), and the timer firing between frames (the replay runs Stop's flush
+    right after).
+  - 2 equivalent: whether answers land before or after the flush, and the page's
+    `!pending.has(id)` check. Every write marks its entry loaded and Read Again refuses while a
+    write waits, so neither can show.
+- **Open:** stream-deck is the last of row J (needs his deck). The rest waits on his §4 calls.
+
+---
+
 ## 2026-12-16 (small hours): LUT FX and Graph native, and the asset library as a host call (branch `rust-rework`)
 
 - **State:** 248 of 408 nodes; flows still 25 of 107 (no shipped flow uses LUT FX). LUT FX is

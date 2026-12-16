@@ -4,14 +4,14 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after LUT FX and Graph)
+## 1. Where it stands (measured 2026-12-16, after Store)
 
-**Nodes:** 248 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 249 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
 | logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
-| data | 38/42 | array-sort, format-number (ICU), store, texture-to-data |
+| data | 39/42 | array-sort, format-number (ICU), texture-to-data |
 | connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
 | visual | 46/52 | image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
@@ -37,12 +37,12 @@ audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, torus
 port each: github-stars (format-number), llm-poem (text-generation), webcam-kaleidoscope
 (webcam).
 
-Which ports complete the most flows (greedy, re-measured after DMX Out): webcam, snapshot (+2),
-mediapipe-face, mediapipe-pose, object-detection-yolo, mediapipe-hand, live2d, store,
+Which ports complete the most flows (greedy, re-measured after Store): webcam (+3), snapshot
+(+2), mediapipe-face, mediapipe-pose, object-detection-yolo, mediapipe-hand, live2d,
 cv-optical-flow, cv-background-subtraction, text-generation, format-number (one each), then
 audio-output with synth (+2), bellows-speak (+2), bellows-reverb, and bellows-instrument (+5, now
 that the theory nodes feeding it are native). Every step is hardware (a camera), a model (N7),
-ICU, audio (N6) or Store, all his calls but audio; most flows need several of them.
+ICU or audio (N6), all his calls but audio; most flows need several of them.
 
 ## 2. What "done" means
 

@@ -20,6 +20,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, freshNodeState, type RunNodeOptions } from '../../helpers/testNode'
 import { type FakeNet, installFakeNet } from '../../helpers/fakeNet'
 import { clearAllOverrides } from '@/engine/overrides'
+import { __resetStoreForTest } from '@/services/data/store'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
 import { NODE_STORIES } from '../../helpers/nodeStories'
 import { parseUniformsFromCode, SHADER_PRESETS } from '@/services/visual/ShaderPresets'
@@ -55,6 +56,11 @@ const output = vi.hoisted(() => ({
 vi.mock('@/services/assets/AssetStorage', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   assetStorageManager: { getAssetUrl: (id: string) => output.fake!.assetUrl(id) },
+}))
+// Store's table: the fake's, which logs each read and write and answers reads before the next frame.
+vi.mock('@/services/database', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  db: { store: { get: (id: string) => output.fake!.storeTable.get(id), put: (row: { id: string; value: unknown }) => output.fake!.storeTable.put(row), delete: (id: string) => output.fake!.storeTable.delete(id) } },
 }))
 // A Console node's print: logged as the fake's call.
 vi.mock('@/services/debugPrint', () => ({
@@ -306,9 +312,10 @@ describe('vector grid tables', () => {
  * Nodes left to their stories (their generated cases skipped): CLASP Connection dials on its own
  * and waits for the relay within the frame, so every grid case would sit out its ten-second
  * connect on a socket that never opens; Graph makes a point for each count below Points, which
- * the grid sets to 1e21 and Infinity.
+ * the grid sets to 1e21 and Infinity; Store's writes wait on a 200 ms timer, which the grid's
+ * page timers never fire within a case while its frame times jump seconds.
  */
-const NO_GRID = new Set(['clasp-connection', 'graph'])
+const NO_GRID = new Set(['clasp-connection', 'graph', 'store'])
 
 describe.skipIf(!recorder)('vector grid', () => {
   // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
@@ -337,6 +344,8 @@ describe.skipIf(!recorder)('vector grid', () => {
     for (let i = 0; i < cases.length; i++) {
       freshNodeState()
       fake.reset()
+      // Store's values: a module's, which a fresh engine's native side starts without.
+      __resetStoreForTest()
       clearAllOverrides()
       // The grid texture's size, which the replay learns from the case's first frame.
       if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])

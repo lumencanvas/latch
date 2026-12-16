@@ -229,6 +229,8 @@ fn replay() {
                         }
                         inputs.insert("board".into(), device);
                     }
+                    // The flow holding the node, as the story set the flows store (none: not reached).
+                    let flow = net.flow.clone();
                     let env = Env {
                         delta_time: num(&frame["dt"]),
                         total_time: num(&frame["t"]),
@@ -240,7 +242,8 @@ fn replay() {
                         net: &mut net,
                     };
                     let overrides = (!held.is_empty()).then_some(&held);
-                    let mut ctx = Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env);
+                    let mut ctx =
+                        Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env).in_flow(flow.as_deref());
                     let got = node.run(&mut ctx);
                     // Only the node's own overrides: a case runs no other node, and no flow to write.
                     for r in ctx.take_requests() {

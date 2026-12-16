@@ -120,6 +120,10 @@ export class FakeNet {
   /** The asset library's answers a story scripted (`asset`), and the asks waiting for the next frame. */
   private assets = new Map<string, string | null>()
   private assetAsks: Array<{ id: string; resolve: (url: string | null) => void }> = []
+  /** Store's table (`db.store`): its rows, whether it fails (private mode), and the reads waiting. */
+  private rows = new Map<string, unknown>()
+  private rowsOff = false
+  private rowAsks: Array<{ id: string; row: { found: boolean; value?: unknown }; resolve: (row: unknown) => void; reject: (e: Error) => void }> = []
   private midiRefusal: string | null = null
   /** Web Serial: the story's settings for the chooser, opens and writes, and the port opened last. */
   private serialPick: boolean | number = false
@@ -237,6 +241,31 @@ export class FakeNet {
     return new Promise((resolve) => this.assetAsks.push({ id, resolve }))
   }
 
+  /**
+   * What `db.store` does while the fake is installed (Store's table). A read takes the row as it
+   * stands now (a read transaction sees what was there when it began) and answers before the next
+   * frame, as IndexedDB answers after the frame; writes land at once. Every call is logged.
+   */
+  readonly storeTable = ((net: FakeNet) => ({
+    get: (id: string): Promise<unknown> => {
+      net.calls.push(['storeGet', id])
+      const row = net.rows.has(id) ? { found: true, value: net.rows.get(id) } : { found: false }
+      return new Promise((resolve, reject) => net.rowAsks.push({ id, row, resolve, reject }))
+    },
+    put: (row: { id: string; value: unknown }): Promise<void> => {
+      net.calls.push(['storePut', row.id, row.value])
+      if (net.rowsOff) return Promise.reject(new Error('no database'))
+      net.rows.set(row.id, row.value)
+      return Promise.resolve()
+    },
+    delete: (id: string): Promise<void> => {
+      net.calls.push(['storeDelete', id])
+      if (net.rowsOff) return Promise.reject(new Error('no database'))
+      net.rows.delete(id)
+      return Promise.resolve()
+    },
+  }))(this)
+
   /** What `requestMIDIAccess` does while the fake is installed: settles before the next frame. */
   requestMidi(): Promise<FakeAccess> {
     this.calls.push(['midiAccess'])
@@ -278,11 +307,37 @@ export class FakeNet {
       ask.resolve(url)
       for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
     }
+    // Store's reads from the last frame too.
+    for (const ask of this.rowAsks.splice(0)) {
+      if (this.rowsOff) {
+        this.before.push({ storeGot: [ask.id], failed: true })
+        ask.reject(new Error('no database'))
+      } else {
+        this.before.push({ storeGot: ask.row.found ? [ask.id, ask.row.value] : [ask.id] })
+        ask.resolve(ask.row.found ? { id: ask.id, value: ask.row.value } : undefined)
+      }
+      for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
+    }
     for (const e of events) {
       if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
       if ('assetUrl' in e) throw new Error("story: the library's answers are logged by the fake; script `asset`")
+      if ('storeGot' in e) throw new Error("story: the table's answers are logged by the fake; script `storeRow`")
       if ('asset' in e) {
         this.assets.set(e.asset[0], e.asset[1])
+        continue
+      }
+      if ('storeRow' in e) {
+        if (e.storeRow.length === 2) this.rows.set(e.storeRow[0], e.storeRow[1])
+        else this.rows.delete(e.storeRow[0])
+        continue
+      }
+      if ('storeOff' in e) {
+        this.rowsOff = true
+        continue
+      }
+      // The story runner puts the node in its flow; the replay reads it from here.
+      if ('flow' in e) {
+        this.before.push(e)
         continue
       }
       if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e)) continue
@@ -756,6 +811,9 @@ export class FakeNet {
     this.midiAsks = []
     this.assets.clear()
     this.assetAsks = []
+    this.rows.clear()
+    this.rowsOff = false
+    this.rowAsks = []
     this.midiRefusal = null
     this.serialPick = false
     this.serialOpenFail = null

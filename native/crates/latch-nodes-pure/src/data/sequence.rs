@@ -16,15 +16,28 @@ pub fn item_arrived(ctx: &mut Ctx<'_>, seen: &mut Seen) -> bool {
     if ctx.inputs.contains_key("add") {
         return ctx.trig("add") && *ctx.input("item") != Value::Undefined;
     }
-    let value = ctx.input("item");
-    if value.is_nullish() {
-        return false;
+    seen.arrive(ctx.input("item"))
+}
+
+impl Seen {
+    /// `itemArrived`'s rule with Add unwired: a set value, unless it's the one last seen.
+    pub fn arrive(&mut self, value: &Value) -> bool {
+        if value.is_nullish() || self.last.as_ref().is_some_and(|last| same_value(value, last)) {
+            return false;
+        }
+        self.last = Some(value.clone());
+        true
     }
-    if seen.last.as_ref().is_some_and(|last| same_value(value, last)) {
-        return false;
+
+    /// `slot.seen`: whether an item has arrived since the slot began (or was [`Seen::forget`]).
+    pub fn seen(&self) -> bool {
+        self.last.is_some()
     }
-    seen.last = Some(value.clone());
-    true
+
+    /// `slot.seen = false`: the next item arrives whatever it is.
+    pub fn forget(&mut self) {
+        self.last = None;
+    }
 }
 
 /// `sameList`: the same list (`a === b`: one shared array's items), or equal item by item.

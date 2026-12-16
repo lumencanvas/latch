@@ -201,6 +201,7 @@
   "start",
   "step",
   "step-sequencer",
+  "store",
   "string-case",
   "string-concat",
   "string-contains",

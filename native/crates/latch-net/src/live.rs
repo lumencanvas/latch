@@ -20,7 +20,7 @@ use crate::chat::host::{ChatConnection, ChatHost, NoChat};
 use crate::http_conn;
 use latch_core::net::{
     AiEndpoint, ChatStep, Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket,
-    SocketEvent, Status, Ticket,
+    SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Value, json};
@@ -268,6 +268,13 @@ pub struct LiveNet {
     /// AI Endpoints dialled this frame: their connect settles as the next frame starts, as
     /// `doConnect`'s promise does in a page.
     settling: Vec<usize>,
+    /// Store's table, for as long as the host runs: Store nodes' values outlive Stop and their
+    /// own cache (past 500 names), not the process. Where a native host keeps them on disk waits
+    /// on the same call as its files (ASSETS_2026-12-16.md).
+    store_rows: HashMap<String, Value>,
+    /// Each read of the table, answered as asked and taken by the next poll (between frames, as
+    /// IndexedDB answers after the frame).
+    store_reads: Tickets<StoreRead>,
 }
 
 impl LiveNet {
@@ -294,6 +301,8 @@ impl LiveNet {
             chat_host: None,
             replies: Tickets::default(),
             settling: Vec::new(),
+            store_rows: HashMap::new(),
+            store_reads: Tickets::default(),
         };
         for config in configs {
             net.current.insert(config.id().to_owned(), net.conns.len());
@@ -817,6 +826,23 @@ impl Net for LiveNet {
 
     fn busy(&self) -> bool {
         !self.lingering.is_empty()
+    }
+
+    fn store_get(&mut self, id: &str) -> Ticket {
+        let read = self.store_rows.get(id).map_or(StoreRead::Missing, |v| StoreRead::Row(v.clone()));
+        self.store_reads.add(read)
+    }
+
+    fn store_got(&mut self, ticket: Ticket) -> Option<StoreRead> {
+        self.store_reads.remove(ticket)
+    }
+
+    fn store_put(&mut self, id: &str, value: &Value) {
+        self.store_rows.insert(id.to_owned(), value.clone());
+    }
+
+    fn store_delete(&mut self, id: &str) {
+        self.store_rows.remove(id);
     }
 
     #[cfg(feature = "gamepad")]
@@ -1491,6 +1517,21 @@ mod tests {
         net.chat_abort(next);
         assert!(net.replies.get(next).is_none());
         assert_eq!(net.chat(next), Vec::new());
+    }
+
+    #[test]
+    fn stores_table_keeps_rows_for_the_run() {
+        let mut net = LiveNet::new(Vec::new());
+        let missing = net.store_get("*\u{1f}k");
+        net.store_put("*\u{1f}k", &Value::Num(3.0));
+        let found = net.store_get("*\u{1f}k");
+        net.store_delete("*\u{1f}k");
+        let gone = net.store_get("*\u{1f}k");
+        // Each read is the row as it stood when asked, taken once.
+        assert_eq!(net.store_got(missing), Some(StoreRead::Missing));
+        assert_eq!(net.store_got(found), Some(StoreRead::Row(Value::Num(3.0))));
+        assert_eq!(net.store_got(found), None);
+        assert_eq!(net.store_got(gone), Some(StoreRead::Missing));
     }
 
     #[test]
