@@ -4,16 +4,15 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after EEG Classify)
+## 1. Where it stands (measured 2026-12-16, after the bellows-theory timing nodes)
 
-**Nodes:** 231 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 239 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
-| logic, math, string, code, subflows, messaging, conduyt, projection | all (93) | none |
+| logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
 | data | 37/42 | array-sort, format-number (ICU), store, scene-morph, texture-to-data |
 | connectivity, clasp | 22/27 | midi-file-player, midi-file-recorder, thermal-printer, clasp-video-send/-receive |
-| timing | 15/23 | the bellows-theory nodes (scale-quantize, chord, progression, arpeggiator, melody-walk, cellular-rhythm, chord-detect, lsystem-melody) |
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
 | visual | 44/52 | blob-track, image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 3/7 | dmx-out, file-save, record-audio, record-video |
@@ -32,18 +31,18 @@ muse-brain-states. Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows (re-measured after the overlays): audio-output 34, webcam 29,
+What blocks the rest, in flows (re-measured after the theory nodes): audio-output 34, webcam 29,
 scene-3d/camera-3d/render-3d 28, bellows-reverb 18, transform-3d 16, bellows-instrument 13,
-audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, scale-quantize 7,
-torus-3d 7, sphere-3d 6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6. Four flows wait on one
+audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, torus-3d 7, sphere-3d 6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6. Four flows wait on one
 port each: github-stars (format-number), llm-poem (text-generation), dmx-breathing-light
 (dmx-out), webcam-kaleidoscope (webcam).
 
-Which ports complete the most flows (greedy): webcam, mediapipe-face, mediapipe-hand, blob-track,
-store, cv-optical-flow, cv-background-subtraction, text-generation, format-number, dmx-out (one
-each), then audio-output with synth (+2), bellows-instrument, bellows-reverb (+2), text-overlay.
-Every step is hardware (camera, DMX), a model (N7), ICU, audio (N6) or Store, all his calls but
-audio and text-overlay; most flows need several of them.
+Which ports complete the most flows (greedy): webcam, mediapipe-face, mediapipe-pose,
+object-detection-yolo, mediapipe-hand, live2d, blob-track, store, cv-optical-flow,
+cv-background-subtraction, text-generation, format-number, dmx-out (one each), then audio-output
+with synth (+2), bellows-speak (+2), bellows-reverb, and bellows-instrument (+5, now that the
+theory nodes feeding it are native). Every step is hardware (camera, DMX), a model (N7), ICU,
+audio (N6) or Store, all his calls but audio; most flows need several of them.
 
 ## 2. What "done" means
 
@@ -191,8 +190,12 @@ contract (how a native flow finds a file or an asset the app keeps in IndexedDB)
 needs the camera, which raises a macOS permission prompt. Both are his to approve.
 
 **G. Audio (N6):**
-- the bellows-theory timing nodes first: pure logic, through the bellows C++ by FFI or ported
-  with vectors (bellows got a full wasm build on 2026-12-11; re-check it first);
+- the bellows-theory timing nodes first. **Done 2026-12-16** (cc7174ff): the C++ bellows is the
+  DSP only, so bellowsjs 0.5.2's theory (TypeScript) is ported as `latch-nodes-pure`'s `bellows`
+  module, one file per source file, and the eight nodes (scale-quantize, chord, progression,
+  arpeggiator, melody-walk, cellular-rhythm, chord-detect, lsystem-melody) replay their stories
+  exactly, 8/8 sabotages caught. On the way the grid learned to record what a node does after
+  it throws (b1787341);
 - then cpal and audio-output, bellows-reverb and bellows-instrument (the 34, 18 and 13 flows).
 
 **H. 3D:** decision 3, then the scene/camera/render trio (28 flows).

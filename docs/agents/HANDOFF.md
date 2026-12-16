@@ -6,6 +6,47 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (late morning): the bellows-theory timing nodes; recording past a thrown frame (branch `rust-rework`)
+
+- **State:** G's first step is done. Scale Quantize, Chord, Progression, Arpeggiator, Melody
+  Walk, Cellular Rhythm, Chord Detect and L-System Melody are native, replaying their vectors
+  exactly (12,000+ frames). 239 of 408 nodes; still 24 of 107 shipped flows, since the flows they
+  feed also need audio, but Bellows Instrument would now complete 5. Commits cc7174ff, b1787341,
+  253f73f1, not pushed when written.
+- **The pieces:**
+  - The C++ bellows is the DSP only; the theory exists only as bellowsjs's TypeScript. It is
+    ported as `latch-nodes-pure/src/bellows/`, one file per bellowsjs source file (prng, notes,
+    scales, chords, voicelead, progressions, markov's melody helpers, lsystem, automata, arp),
+    and `timing/theory.rs` is the app's `bellowsTheory.ts` (`getScale`) plus the `clamp` the
+    node files share.
+  - Numbers stay JavaScript's, because the nodes hand bellows raw control values: a root of 1.5
+    gives fractional pitch classes and an `undefined` In Scale; `SCALES['constructor']` is
+    `Object.prototype`'s, gets past bellows' checks and throws on the next array method, worded
+    as the minified bundle words it (`s.slice is not a function`); a string transpose
+    concatenates; `Object.keys(CHORD_TYPES)` puts '6', '7', '9', '11', '13' first, which decides
+    Chord Detect's ties.
+  - L-System Melody keeps 4096 units of the grown string, so the port counts each generation's
+    length (throwing where V8's `join` would) and writes only the kept prefix, never building a
+    string a rule like `A=AAAA` blows up.
+- **Two findings about the harness:**
+  - `getScale` caches by `${root}|${name}`, so a numeric root and the same digits as a string
+    share an entry: `'0'` (which throws as a note name) reads what an earlier `0` built,
+    anywhere in the process. Recordings depended on node order; the stories' `prepare`
+    (`__loadTheoryForTest`) now empties the cache. Left as it is in the app (no option offers a
+    numeric root).
+  - The grid ended a case at its first throw, and the replay stopped to match, but the engine
+    runs a node again the next frame on the state the throw left. Each grid frame now has its
+    own `try` and the replay goes on past a recorded error: 505 frames in 16 nodes now follow an
+    error, all exact. The network stories still stop at a throw (their nodes rarely throw).
+- **Checked:** 8 of 8 sabotages caught (CHORD_TYPES order, NaN seed equality, Cellular Rhythm's
+  skipped Reset read, Melody Walk's rng swapped before a refused rebuild, inherited scale names,
+  the 4096 cut, controls clamped as numbers, Progression's reset). Two were missed at first and
+  led to the harness change and a story moved onto a clock edge. Full replay, clippy, fmt,
+  `eslint .`, vue-tsc clean.
+- **Next:** the rest of G is audio: cpal and audio-output, bellows-reverb, bellows-instrument.
+  That is N6, bellows' C++ by FFI.
+- **Waiting on him:** unchanged.
+
 ## 2026-12-16 (morning, later): Canvas 2D E.5, the overlays drawn by the renderer (branch `rust-rework`)
 
 - **State:** the CANVAS2D plan is done. With `--features gpu` (and `window`), Text Overlay and
