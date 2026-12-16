@@ -131,3 +131,86 @@ fn osc_closes_its_own_socket_when_disposed() {
     frame(node.as_mut(), &mut net, json!({}), json!({ "host": "localhost", "port": 8080 }));
     assert_eq!(net.mismatch(&json!({ "net": { "calls": [["socket", "ws://localhost:8080", 1]] } })), None);
 }
+
+/// A frame of DMX Out node `id` at `t` s (`performance.now()` t·1000), its Choose interface…
+/// pressed when `choose`, on `net` with `shared` (the engine's: it outlives the node).
+fn dmx_frame(
+    id: &str,
+    net: &mut RecordedNet,
+    shared: &mut SharedState,
+    t: f64,
+    choose: bool,
+    controls: serde_json::Value,
+) -> latch_core::Outputs {
+    let (inputs, controls) = (decode_map(&json!({ "channels": [9] })).unwrap(), decode_map(&controls).unwrap());
+    let readings = json!({ "perfNow": [t * 1000.0] });
+    let (mut draws, mut clock, mut edges) =
+        (RecordedDraws::new(&json!(null)), RecordedClock::new(&readings), EdgeState::default());
+    if choose {
+        edges.press("choose");
+    }
+    let errors = ErrorEvents::new();
+    let env = Env {
+        delta_time: 0.1,
+        total_time: t,
+        frame_count: 1.0,
+        random: &mut draws,
+        clock: &mut clock,
+        errors: &errors,
+        shared,
+        net,
+    };
+    let out = create("dmx-out").unwrap().run(&mut Ctx::running(id, &inputs, &controls, None, &mut edges, env)).unwrap();
+    assert_eq!(clock.mismatch(), None);
+    out
+}
+
+/// A Pro widget's frame of `levels` from channel 1, as written.
+fn pro_frame(levels: &[u8]) -> serde_json::Value {
+    let mut bytes = vec![0x7e, 6, 1, 2, 0];
+    bytes.extend((0..512).map(|i| levels.get(i).copied().unwrap_or(0)));
+    bytes.push(0xe7);
+    json!(bytes)
+}
+
+#[test]
+fn dmx_out_blacks_out_and_lets_go_when_deleted_and_its_port_stays_taken_until_a_choose() {
+    let mut net = RecordedNet::default();
+    let mut shared = SharedState::new();
+    let usb = json!({ "usb": "0403:6001" });
+    let options = json!({ "baudRate": 250000, "dataBits": 8, "stopBits": 2, "parity": "none" });
+    net.apply(&json!({ "net": { "before": [
+        { "serialOn": true }, { "serialPorts": [{ "usb": "0403:6001" }] }, { "serialPick": 1 }, { "kiosk": true },
+    ] } }));
+
+    dmx_frame("a", &mut net, &mut shared, 1.0, true, json!({}));
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["serialRequest"], ["serialPortOpen", 1, options]] } })), None);
+    let out = dmx_frame("a", &mut net, &mut shared, 1.1, false, json!({}));
+    assert_eq!(out["connected"], latch_value::Value::Bool(true));
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["serialPortWrite", 1, pro_frame(&[9])]] } })), None);
+
+    // Deleted (the engine's gc): Stop's blackout, flushed, the port closed.
+    shared.gc(&|id| id != "a", &mut net);
+    let gone = json!({ "net": { "calls": [
+        ["serialPortWrite", 1, pro_frame(&[])], ["serialPortFlush", 1], ["serialPortClose", 1],
+    ] } });
+    assert_eq!(net.mismatch(&gone), None);
+
+    // Its port is still taken (the app prunes `chosen` only when choosing): another node in kiosk
+    // mode looks, and leaves it.
+    let out = dmx_frame("b", &mut net, &mut shared, 1.2, false, usb.clone());
+    assert_eq!(out["error"], latch_value::Value::from("Choose the interface (Choose interface…)"));
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["serialPorts", [[1, "0403:6001", false]]]] } })), None);
+    dmx_frame("b", &mut net, &mut shared, 1.3, false, usb.clone());
+    assert_eq!(net.mismatch(&json!({})), None, "not looking again for three seconds");
+    // Any choose lets it go, even one cancelled: kiosk mode then finds the port.
+    net.apply(&json!({ "net": { "before": [{ "serialPick": false }] } }));
+    dmx_frame("c", &mut net, &mut shared, 1.4, true, json!({}));
+    // (c, chosen nothing, looks in kiosk mode too: for no ids, so it takes nothing.)
+    let calls = json!({ "net": { "calls": [["serialRequest"], ["serialPorts", [[1, "0403:6001", false]]]] } });
+    assert_eq!(net.mismatch(&calls), None);
+    dmx_frame("b", &mut net, &mut shared, 4.2, false, usb.clone());
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["serialPorts", [[1, "0403:6001", false]]]] } })), None);
+    dmx_frame("b", &mut net, &mut shared, 4.3, false, usb);
+    assert_eq!(net.mismatch(&json!({ "net": { "calls": [["serialPortOpen", 1, options]] } })), None);
+}

@@ -27,7 +27,8 @@ pub trait Shared: Any + Send {
     fn dispose_all(&mut self, _net: &mut dyn Net) {}
     /// While a live host waits for the next frame: what the browser handles as it arrives, between
     /// frames (a port's replies, its timers). `now_ms` is on the clock nodes see as total time.
-    /// Replays never call it: what happened between frames is played at the next one.
+    /// Replays call it only before a Stop between frames (the timers due by then fire first);
+    /// otherwise what happened between frames is played at the next one.
     fn between_frames(&mut self, _net: &mut dyn Net, _now_ms: f64) {}
     /// Work Stop set going is still running (a board's cleanup draining before its port
     /// closes): a live host keeps calling [`Shared::between_frames`] until it isn't.

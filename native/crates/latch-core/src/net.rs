@@ -163,6 +163,64 @@ pub trait Net: Send {
     /// Let go of the port (its reader cancelled, then closed).
     fn serial_close(&mut self, _port: Ticket) {}
 
+    // ── Web Serial ports themselves (registry/outputs/dmx-out) ──────────────────────────────────
+    //
+    // A node that holds a port across Stop and Play, opens it with its own settings and writes it
+    // through a writer it flushes, aborts and lets go of, as DMX Out does. A port is known by the
+    // id [`Net::serial_request`] or [`Net::serial_ports`] gave.
+
+    /// `getPorts()`: the ports the page may use without asking, in order.
+    fn serial_ports(&mut self) -> Vec<SerialPortInfo> {
+        Vec::new()
+    }
+    /// `getInfo()`: the port's USB vendor and product ids, if it's a USB port.
+    fn serial_port_usb(&self, _port: u64) -> Option<(u16, u16)> {
+        None
+    }
+    /// `port.open(options)` with the options as the node holds them, then its writable's writer
+    /// taken: the message of the error the open threw, if it did.
+    fn serial_port_open(&mut self, _port: u64, _options: &Value) -> Result<(), String> {
+        Err("Web Serial API not supported".into())
+    }
+    /// Whether the port has `setSignals` (a serial break needs it).
+    fn serial_port_has_signals(&self, _port: u64) -> bool {
+        false
+    }
+    /// `port.setSignals({ break })`: the message of its error, if it threw.
+    fn serial_port_break(&mut self, _port: u64, _on: bool) -> Result<(), String> {
+        Err("not open".into())
+    }
+    /// The writer's `write(bytes)`.
+    fn serial_port_write(&mut self, _port: u64, _bytes: &[u8]) -> SerialIo {
+        SerialIo::Done(Err("not open".into()))
+    }
+    /// The writer's `close()`, which waits until what was written has gone.
+    fn serial_port_flush(&mut self, _port: u64) -> SerialIo {
+        SerialIo::Done(Ok(()))
+    }
+    /// The writer's `abort()`: what it hadn't sent is dropped, each write or flush still going
+    /// failing.
+    fn serial_port_abort(&mut self, _port: u64) {}
+    /// How a [`SerialIo::Pending`] write or flush ended, once it has.
+    fn serial_port_settled(&mut self, _io: Ticket) -> Option<Result<(), String>> {
+        None
+    }
+    /// The writer's lock released, then `port.close()`: the message of its error, if it threw.
+    fn serial_port_close(&mut self, _port: u64) -> Result<(), String> {
+        Ok(())
+    }
+    /// Kiosk mode (`isKioskRunning()`): the desktop app running an installation, which may open
+    /// a device remembered from an earlier chooser without a click.
+    fn kiosk(&self) -> bool {
+        false
+    }
+    /// A run given its serial port up front (`latch run --serial`): a node whose port the browser
+    /// asks for only on a click (DMX Out's Choose interface…) asks at its first frame, as if
+    /// clicked before Play. The browser never does.
+    fn serial_chosen_up_front(&self) -> bool {
+        false
+    }
+
     // ── Web Bluetooth (registry/connectivity/ble*) ──────────────────────────────────────────────
     //
     // Each promise the page awaits is a call that returns how it settled: the value, or the
@@ -529,6 +587,23 @@ pub enum BleEvent {
     Notify { characteristic: String, bytes: Vec<u8> },
     /// `gattserverdisconnected`.
     Drop,
+}
+
+/// A port as `getPorts()` lists it: its id, its USB ids, and whether it's open (its `readable` or
+/// `writable` there), by this node or anything else on the page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SerialPortInfo {
+    pub port: u64,
+    pub usb: Option<(u16, u16)>,
+    pub open: bool,
+}
+
+/// How a serial write or flush went when asked: done (the message of its error, if it failed),
+/// or still going (a stuck interface), its end then from [`Net::serial_port_settled`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum SerialIo {
+    Done(Result<(), String>),
+    Pending(Ticket),
 }
 
 /// What a serial port's read loop got.

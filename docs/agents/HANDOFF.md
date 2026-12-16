@@ -6,6 +6,51 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (late night): Console and DMX Out native (branch `rust-rework`)
+
+- **State:** 245 of 408 nodes; 25 of 107 shipped flows run natively (dmx-breathing-light is new,
+  its last node DMX Out). Console (6e881517, pushed) prints through `Net::console_log`, recorded
+  as `consoleLog` calls through a one-line `services/debugPrint.ts` (59 cases exact, 5 sabotages).
+- **DMX Out** (`latch-nodes-pure/src/outputs/dmx_out.rs`, beside its frame helpers and DMX
+  Fixture; the pure crate already holds nodes that use the host, as Console and Pointer do):
+  - `Net` grew Web Serial's port objects: `serial_ports` (`getPorts`), `serial_port_usb`,
+    `serial_port_open` with options, `serial_port_break`, writes and flushes that may stay
+    pending (`SerialIo`), abort, close, `kiosk`, and `serial_chosen_up_front`.
+  - The node's promises are jobs on each port's queue (`onPort`), run after the executor's
+    outputs, the ports taking turns a step at a time as the microtask queue interleaves them.
+    The recordings pin the order: a port let go of flushes, the new one opens (and, if that
+    fails, looks for the replugged interface), then the old one closes. Timeouts are on the timer
+    clock (total time); a reading the browser takes between frames is the page's clock, kept as
+    an offset.
+  - State lives in a shared `Dmx` (chosen ports kept across Stop, as the app's module map;
+    Stop's blackout and close outlive the node; a deleted node's port stays taken until any
+    choose, as `resourceAlive` is only asked then).
+- **Recording:** the scripted serial (`fakeSerial.ts`) has numbered ports the page may use (USB
+  ids, `setSignals` or not, held open elsewhere), hanging writes, per-port open failures and kiosk
+  mode. A step can `stop` (Stop and Play, once its time's timers have fired: the native replay
+  calls `between_frames` then `dispose_all`), and a node's action is recorded as the frame's
+  `actions`, replayed as a press. Port stories run in a flow, with the flow's session token drawn
+  before any frame. DMX Out's own `node.test.ts` mocks its ports, so it skips recording.
+  Eight stories, 589 frames exact (208 cases with the grid's), plus a delete test in
+  `net_stop.rs`. 14 sabotages of the node, all caught (Open DMX's 30-a-second cap only once a
+  story had a frame between the two intervals), 3 of the delete path and 2 of the live one. The
+  saved `usb` is data the node reads without a control, listed with EEG Classify's `model` in
+  the grid's table check.
+- **Decided, against the plan's proposal (B.2):** a native run is not a kiosk. `latch run
+  --serial <path>` stands for the click, as it does for Serial Port and CONDUYT Board, so a flow
+  chosen on another machine (or never) drives the interface the operator named. Kiosk adoption is
+  ported and replayed, and a live host answers no. Say if you want it the other way (a native run
+  adopting only the saved `usb`).
+- **Live:** 8N2 at 250,000 baud on the `--serial` port, Open DMX's break by `set_break`, flushes
+  (`tcdrain`) bounded at a second, writes at 100 ms; `latch run` sends Stop's blackout as it ends.
+  `live_dmx.rs` drives a pseudo-terminal and reads the frames and the blackout. **Needs your DMX
+  interface:** the break above all (a pseudo-terminal has none), and whether your ENTTEC's driver
+  takes 250,000 baud.
+- **Next:** blob-track on canvas read-back; stash coverage; then everything left waits on your §4
+  calls (ICU, Store, N6 audio, N7 models, cameras).
+
+---
+
 ## 2026-12-16 (night): the Thermal Printer native, on canvas read-back (branch `rust-rework`)
 
 - **State:** 243 of 408 nodes (the Thermal Printer). His call on §4.11: "do the thing that makes

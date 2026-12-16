@@ -172,9 +172,27 @@ fn replay() {
                     let mut clock = RecordedClock::new(frame).in_zone(&zone);
                     let errors = recorded_errors(&frame["errors"]);
                     let node_id = case["nodeId"].as_str().unwrap_or("");
+                    // Stopped and played again before the frame (net.test.ts's `stop`), once the
+                    // timers due by then have fired: every node's state disposed, as the engine's
+                    // stop() does, the shared state's included; what that did is this frame's.
+                    if frame["stopped"] == json!(true) {
+                        shared.between_frames(&mut net, num(&frame["t"]) * 1000.0);
+                        node.dispose(&mut net);
+                        shared.dispose_all(&mut net);
+                        node = (p.create)();
+                        edges = EdgeState::default();
+                        held.clear();
+                    }
                     // The node's button presses waiting for the frame (those it didn't take last
-                    // frame are still waiting, and recorded again).
-                    for p in frame["presses"].as_array().into_iter().flatten() {
+                    // frame are still waiting, and recorded again), and its actions run just
+                    // before it (a button that does its work at once in the app: Choose
+                    // interface…), which a native node takes as presses of the same name.
+                    for p in frame["presses"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .chain(frame["actions"].as_array().into_iter().flatten())
+                    {
                         edges.press(p.as_str().expect("a press is a button's name"));
                     }
                     net.apply(frame);

@@ -65,7 +65,7 @@ export default defineVectors({
     story([
       { net: [{ serialPorts: [{ usb: FTDI }, { usb: FTDI, signals: false }] }, { serialPick: 1 }], choose: true, inputs: { channels: [1, 2, 3] }, controls: { interface: 'open-dmx', rate: 44 } },
       { t: 1.1 },
-      { t: 1.12 },
+      { t: 1.125 },
       { t: 1.1334 },
       { t: 1.2 },
       { t: 1.3, net: [{ serialPick: 2 }], choose: true },
@@ -141,6 +141,48 @@ export default defineVectors({
       { t: 7.2 },
       { t: 7.3 },
     ], { ...base, usb: FTDI }),
+    // A port something else holds open can't be opened; the one other port with its USB ids is
+    // taken in its place. Another chosen while a frame is stuck: the stuck port let go of (its
+    // flush waits a second, then it's aborted), the new one opened, written to once the stuck
+    // frame's second is up. Stuck while Stop's blackout goes out, or stopped while a stuck port is
+    // still being let go of: Play's open waits its turn on the port; a frame's second running out
+    // just as Stop is pressed counts first. Open DMX's blackout has its break.
+    story([
+      { net: [{ serialPorts: [{ usb: FTDI }, { usb: FTDI, open: true }, { usb: '16c0:05dc' }] }, { serialPick: 2 }], choose: true, inputs: { channels: [3] } },
+      { t: 1.1 },
+      { t: 3.0 },
+      { t: 3.1 },
+      { t: 3.2, net: [{ serialWriteHang: true }] },
+      { t: 3.3, net: [{ serialPick: 3 }], choose: true },
+      { t: 3.4, net: [{ serialWriteHang: false }] },
+      { t: 4.2 },
+      { t: 4.3 },
+      { t: 4.4, stop: true },
+      { t: 4.5, net: [{ serialWriteHang: true }] },
+      { t: 4.6, controls: { interface: 'open-dmx' } },
+      { t: 5.5 },
+      { t: 5.6, stop: true },
+      { t: 6.0 },
+      { t: 6.5 },
+      { t: 6.6 },
+      { t: 7.6, stop: true },
+      { t: 8.6 },
+      { t: 8.7, net: [{ serialWriteHang: false }] },
+      { t: 8.8, stop: true },
+      { t: 8.9 },
+      { t: 9.0, net: [{ serialWriteHang: true }], controls: { interface: 'enttec-pro' } },
+      { t: 9.1, stop: true },
+      { t: 9.6, net: [{ serialWriteHang: false }] },
+      { t: 10.1 },
+      { t: 10.2 },
+    ]),
+    // Another interface chosen whose open fails, in the same frame the first is let go of.
+    story([
+      { net: [{ serialPorts: [{ usb: FTDI }, { usb: '1a86:7523' }, { usb: '1a86:7523' }] }, { serialPick: 1 }], choose: true, inputs: { channels: [4] } },
+      { t: 1.1 },
+      { t: 1.2, net: [{ serialOpenFail: 'Failed to open serial port.', port: 2 }, { serialPick: 2 }], choose: true },
+      { t: 1.3 },
+    ]),
     story([
       { net: [{ serialPorts: [{ usb: FTDI }] }, { kiosk: true }], inputs: { channels: [1] }, controls: { usb: '0403-6001' } },
       { t: 4.0, controls: { usb: 'abcd:ef01' } },

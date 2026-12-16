@@ -21,8 +21,10 @@
 //! exports them. MQTT, HTTP and WebSocket connections run so far. It implies `--realtime`.
 //!
 //! `--serial` is the port a Serial Port node opens (`/dev/ttyUSB0`, `COM3`): in the app the
-//! browser asks which; here every Serial Port node gets this one. It implies `--realtime`. MIDI
-//! nodes find their ports by the name they saved, as in the app.
+//! browser asks which; here every Serial Port node gets this one. DMX Out takes it as its
+//! interface at its first frame, as if Choose interface… had been clicked (it sends Stop's
+//! blackout as the run ends). It implies `--realtime`. MIDI nodes find their ports by the name
+//! they saved, as in the app.
 //!
 //! `--ble` is the Bluetooth device the app's chooser would be asked for, by its name, id or
 //! address: the radio scans from the start, every chooser picks it once seen (if the node's

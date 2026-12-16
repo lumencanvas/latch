@@ -89,11 +89,11 @@ native voice.
 be QuickJS at 48 kHz: workable on a desktop, doubtful on a Pi. Recommendation: native with
 QuickJS behind a frame-time budget that reports overruns; browser-only if he would rather not.
 
-## 4. Native, planned (91)
+## 4. Native, planned (91; dmx-out native since 2026-12-16)
 
 | Batch | Nodes |
 |---|---|
-| B.2 | dmx-out |
+| B.2 | ~~dmx-out~~ (native 2026-12-16) |
 | A-like | blob-track (a read-back plus its algorithm, as analyze-image was) |
 | E | text-overlay, tracking-overlay |
 | G / N6 | 44 audio nodes (all but the 8 placed elsewhere here), audio-input (cpal), the 8 bellows-theory timing nodes |

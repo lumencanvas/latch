@@ -10,8 +10,8 @@ use latch_core::gfx::{
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
     AiEndpoint, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, Fetched, Gamepad, Http,
-    Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, Settled, Socket, SocketEvent,
-    Status, Ticket,
+    Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
+    Socket, SocketEvent, Status, Ticket,
 };
 use latch_value::Value;
 use latch_value::object::get as prop;
@@ -77,7 +77,7 @@ pub struct RecordedNet {
     perf: std::collections::VecDeque<f64>,
     /// Web Serial (`serialOn`): the story's settings, and each port's read-loop events.
     serial_on: bool,
-    serial_pick: bool,
+    serial_pick: SerialPick,
     serial_open_fail: Option<String>,
     serial_write_fail: Option<String>,
     /// What arrived on the port chosen last, for whichever open of it is the latest (the fake has
@@ -85,6 +85,15 @@ pub struct RecordedNet {
     /// after it), and how many opens there have been.
     serial_heard: Vec<SerialEvent>,
     serial_opens: u64,
+    /// The ports the story lists (`serialPorts`), numbered from 1 as made: each as the fake's
+    /// `FakeSerialPort` keeps it. The ones listed now; opens failing per port; writes hanging; the
+    /// pending writes' and flushes' ends, by ticket; kiosk mode.
+    serial_made: Vec<ListedPort>,
+    serial_listed: Vec<u64>,
+    serial_open_fails: HashMap<u64, String>,
+    serial_hang: bool,
+    serial_io: Vec<Option<Result<(), String>>>,
+    kiosk: bool,
     /// Web Bluetooth (`bleOn`). The frame's recorded calls, each with how its promise settled:
     /// the native call made in its place gets that answer.
     ble_on: bool,
@@ -536,9 +545,50 @@ impl RecordedNet {
             } else if let Some(device) = e.get("bleDrop") {
                 self.ble_down(&text(device));
             } else if let Some(v) = e.get("serialPick") {
-                self.serial_pick = v.as_bool().unwrap();
+                self.serial_pick = match v.as_u64() {
+                    Some(n) => {
+                        assert!(self.serial_listed.contains(&n), "story: no listed serial port {n}");
+                        SerialPick::Listed(n)
+                    }
+                    None if v.as_bool().unwrap() => SerialPick::Chooser,
+                    None => SerialPick::No,
+                };
+            } else if let Some(list) = e.get("serialPorts") {
+                self.serial_listed = list
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|entry| match entry.as_u64() {
+                        Some(n) => {
+                            assert!(
+                                n >= 1 && n as usize <= self.serial_made.len(),
+                                "story: no serial port {n} to keep listed"
+                            );
+                            n
+                        }
+                        None => {
+                            self.serial_made.push(ListedPort {
+                                usb: entry.get("usb").and_then(J::as_str).map(str::to_owned),
+                                signals: entry.get("signals") != Some(&J::Bool(false)),
+                                open: entry.get("open") == Some(&J::Bool(true)),
+                                pending: Vec::new(),
+                                closing: None,
+                            });
+                            self.serial_made.len() as u64
+                        }
+                    })
+                    .collect();
             } else if let Some(v) = e.get("serialOpenFail") {
-                self.serial_open_fail = v.as_str().map(str::to_owned);
+                let message = v.as_str().map(str::to_owned);
+                match (e.get("port").and_then(J::as_u64), message) {
+                    (None, message) => self.serial_open_fail = message,
+                    (Some(n), None) => drop(self.serial_open_fails.remove(&n)),
+                    (Some(n), Some(m)) => drop(self.serial_open_fails.insert(n, m)),
+                }
+            } else if let Some(v) = e.get("serialWriteHang") {
+                self.serial_hang = v.as_bool().unwrap();
+            } else if let Some(v) = e.get("kiosk") {
+                self.kiosk = v.as_bool().unwrap();
             } else if let Some(v) = e.get("serialWriteFail") {
                 self.serial_write_fail = v.as_str().map(str::to_owned);
             } else if let Some(v) = e.get("serialData") {
@@ -1003,10 +1053,11 @@ impl Net for RecordedNet {
 
     fn serial_request(&mut self) -> Result<u64, String> {
         self.call("serialRequest", []);
-        if !self.serial_pick {
-            return Err("No port selected by the user.".into());
+        match self.serial_pick {
+            SerialPick::No => Err("No port selected by the user.".into()),
+            SerialPick::Chooser => Ok(0),
+            SerialPick::Listed(n) => Ok(n),
         }
-        Ok(0)
     }
 
     fn serial_open_port(&mut self, _port: u64, baud: &Value) -> Result<Ticket, String> {
@@ -1031,6 +1082,147 @@ impl Net for RecordedNet {
 
     fn serial_close(&mut self, _port: Ticket) {
         self.call("serialClose", []);
+    }
+
+    fn serial_ports(&mut self) -> Vec<SerialPortInfo> {
+        let list: Vec<Value> = self
+            .serial_listed
+            .iter()
+            .map(|&n| {
+                let p = &self.serial_made[n as usize - 1];
+                Value::array(vec![
+                    Value::Num(n as f64),
+                    p.usb.clone().map_or(Value::Null, Value::from),
+                    Value::Bool(p.open),
+                ])
+            })
+            .collect();
+        self.call("serialPorts", [Value::array(list)]);
+        self.serial_listed
+            .iter()
+            .map(|&n| SerialPortInfo { port: n, usb: self.listed(n).usb_ids(), open: self.listed(n).open })
+            .collect()
+    }
+
+    fn serial_port_usb(&self, port: u64) -> Option<(u16, u16)> {
+        self.listed(port).usb_ids()
+    }
+
+    fn serial_port_open(&mut self, port: u64, options: &Value) -> Result<(), String> {
+        self.call("serialPortOpen", [Value::Num(port as f64), options.clone()]);
+        let fail = self.serial_open_fails.get(&port).or(self.serial_open_fail.as_ref()).cloned();
+        let p = self.listed_mut(port);
+        if p.open {
+            return Err("Failed to execute 'open' on 'SerialPort': The port is already open.".into());
+        }
+        if let Some(message) = fail {
+            return Err(message);
+        }
+        p.open = true;
+        Ok(())
+    }
+
+    fn serial_port_has_signals(&self, port: u64) -> bool {
+        self.listed(port).signals
+    }
+
+    fn serial_port_break(&mut self, port: u64, on: bool) -> Result<(), String> {
+        assert!(self.listed(port).signals, "a break on a port without setSignals");
+        let signals = latch_value::Map::from_iter([("break".to_owned(), Value::Bool(on))]);
+        self.call("serialPortSignals", [Value::Num(port as f64), Value::object(signals)]);
+        Ok(())
+    }
+
+    fn serial_port_write(&mut self, port: u64, bytes: &[u8]) -> SerialIo {
+        let bytes = Value::array(bytes.iter().map(|b| Value::Num(f64::from(*b))).collect());
+        self.call("serialPortWrite", [Value::Num(port as f64), bytes]);
+        if let Some(message) = &self.serial_write_fail {
+            return SerialIo::Done(Err(message.clone()));
+        }
+        if !self.serial_hang {
+            return SerialIo::Done(Ok(()));
+        }
+        let io = self.serial_io.len() as Ticket;
+        self.serial_io.push(None);
+        self.listed_mut(port).pending.push(io);
+        SerialIo::Pending(io)
+    }
+
+    fn serial_port_flush(&mut self, port: u64) -> SerialIo {
+        self.call("serialPortFlush", [Value::Num(port as f64)]);
+        if self.listed(port).pending.is_empty() {
+            return SerialIo::Done(Ok(()));
+        }
+        let io = self.serial_io.len() as Ticket;
+        self.serial_io.push(None);
+        self.listed_mut(port).closing = Some(io);
+        SerialIo::Pending(io)
+    }
+
+    fn serial_port_abort(&mut self, port: u64) {
+        self.call("serialPortAbort", [Value::Num(port as f64)]);
+        let p = self.listed_mut(port);
+        let ended: Vec<Ticket> = p.pending.drain(..).chain(p.closing.take()).collect();
+        for io in ended {
+            self.serial_io[io as usize] = Some(Err("The writer was aborted.".into()));
+        }
+    }
+
+    fn serial_port_settled(&mut self, io: Ticket) -> Option<Result<(), String>> {
+        self.serial_io.get(io as usize).cloned().flatten()
+    }
+
+    fn serial_port_close(&mut self, port: u64) -> Result<(), String> {
+        self.call("serialPortClose", [Value::Num(port as f64)]);
+        self.listed_mut(port).open = false;
+        Ok(())
+    }
+
+    fn kiosk(&self) -> bool {
+        self.kiosk
+    }
+}
+
+/// What the story's chooser picks (`serialPick`): nothing (cancelled), a port of its own (the
+/// read-loop nodes'), or a port it lists.
+#[derive(Default, Clone, Copy)]
+enum SerialPick {
+    #[default]
+    No,
+    Chooser,
+    Listed(u64),
+}
+
+/// A port the story lists, as the fake keeps it (tests/helpers/fakeSerial.ts).
+struct ListedPort {
+    /// `"0403:6001"`, as the story wrote it (and the fake logs it).
+    usb: Option<String>,
+    signals: bool,
+    open: bool,
+    /// Writes not finished, and the writer's close waiting on them: an abort fails them all.
+    pending: Vec<Ticket>,
+    closing: Option<Ticket>,
+}
+
+impl ListedPort {
+    /// `getInfo()`'s ids.
+    fn usb_ids(&self) -> Option<(u16, u16)> {
+        let (v, p) = self.usb.as_deref()?.split_once(':')?;
+        Some((u16::from_str_radix(v, 16).ok()?, u16::from_str_radix(p, 16).ok()?))
+    }
+}
+
+impl RecordedNet {
+    fn listed(&self, port: u64) -> &ListedPort {
+        port.checked_sub(1).and_then(|i| self.serial_made.get(i as usize)).unwrap_or_else(|| {
+            panic!("story: a chooser's port has no number (list the port in serialPorts), got {port}")
+        })
+    }
+
+    fn listed_mut(&mut self, port: u64) -> &mut ListedPort {
+        port.checked_sub(1).and_then(|i| self.serial_made.get_mut(i as usize)).unwrap_or_else(|| {
+            panic!("story: a chooser's port has no number (list the port in serialPorts), got {port}")
+        })
     }
 }
 

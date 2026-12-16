@@ -742,6 +742,44 @@ impl Net for LiveNet {
         self.serial.close(port);
     }
 
+    fn serial_ports(&mut self) -> Vec<latch_core::net::SerialPortInfo> {
+        self.serial.listed()
+    }
+
+    fn serial_port_usb(&self, port: u64) -> Option<(u16, u16)> {
+        self.serial.usb(port)
+    }
+
+    fn serial_port_open(&mut self, port: u64, options: &Value) -> Result<(), String> {
+        self.serial.open_held(port, options)
+    }
+
+    fn serial_port_has_signals(&self, port: u64) -> bool {
+        port == 0
+    }
+
+    fn serial_port_break(&mut self, port: u64, on: bool) -> Result<(), String> {
+        self.serial.set_break(port, on)
+    }
+
+    fn serial_port_write(&mut self, port: u64, bytes: &[u8]) -> latch_core::net::SerialIo {
+        latch_core::net::SerialIo::Done(self.serial.write_held(port, bytes))
+    }
+
+    fn serial_port_flush(&mut self, port: u64) -> latch_core::net::SerialIo {
+        latch_core::net::SerialIo::Done(self.serial.flush_held(port))
+    }
+
+    fn serial_port_close(&mut self, port: u64) -> Result<(), String> {
+        self.serial.close_held(port);
+        Ok(())
+    }
+
+    /// `--serial` answers the chooser: a node that asks only on a click asks at once.
+    fn serial_chosen_up_front(&self) -> bool {
+        self.serial.path.is_some()
+    }
+
     fn linger(&mut self, work: latch_core::net::Lingering) {
         self.lingering.push(work);
     }

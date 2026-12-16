@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after Console)
+## 1. Where it stands (measured 2026-12-16, after DMX Out)
 
-**Nodes:** 244 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 245 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -15,34 +15,34 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
 | visual | 44/52 | blob-track, image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
-| outputs | 3/7 | dmx-out, file-save, record-audio, record-video |
+| outputs | 4/7 | file-save, record-audio, record-video |
 | debug | 3/5 | graph, equalizer |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
 | audio | 0/52 | N6 |
 | 3d | 0/33 | decision 3 |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
-**Shipped flows:** 24 of 107 run natively (6 on 2026-12-15, 3 on 2026-12-11): liquid-chrome,
+**Shipped flows:** 25 of 107 run natively (6 on 2026-12-15, 3 on 2026-12-11): liquid-chrome,
 pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch, light-painter, neon-static,
 echo-tunnel, touch-the-light, signal-decay, ink-mandala, lfo-kaleidoscope, lfo-scope, ramp-laps,
 value-threshold, shader-output, map-a-surface, two-faces-of-a-box, warp-a-curved-surface,
 two-projectors-one-picture, clasp-relay-loopback, mqtt-listener, midi-note-filter,
-muse-brain-states. Measured by
+muse-brain-states, dmx-breathing-light. Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
 What blocks the rest, in flows (re-measured after the theory nodes): audio-output 34, webcam 29,
 scene-3d/camera-3d/render-3d 28, bellows-reverb 18, transform-3d 16, bellows-instrument 13,
-audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, torus-3d 7, sphere-3d 6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6. Four flows wait on one
-port each: github-stars (format-number), llm-poem (text-generation), dmx-breathing-light
-(dmx-out), webcam-kaleidoscope (webcam).
+audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, torus-3d 7, sphere-3d 6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6. Three flows wait on one
+port each: github-stars (format-number), llm-poem (text-generation), webcam-kaleidoscope
+(webcam).
 
-Which ports complete the most flows (greedy): webcam, mediapipe-face, mediapipe-pose,
-object-detection-yolo, mediapipe-hand, live2d, blob-track, store, cv-optical-flow,
-cv-background-subtraction, text-generation, format-number, dmx-out (one each), then audio-output
-with synth (+2), bellows-speak (+2), bellows-reverb, and bellows-instrument (+5, now that the
-theory nodes feeding it are native). Every step is hardware (camera, DMX), a model (N7), ICU,
-audio (N6) or Store, all his calls but audio; most flows need several of them.
+Which ports complete the most flows (greedy, re-measured after DMX Out): webcam, snapshot (+2),
+mediapipe-face, mediapipe-pose, object-detection-yolo, mediapipe-hand, live2d, blob-track, store,
+cv-optical-flow, cv-background-subtraction, text-generation, format-number (one each), then
+audio-output with synth (+2), bellows-speak (+2), bellows-reverb, and bellows-instrument (+5, now
+that the theory nodes feeding it are native). Every step is hardware (a camera), a model (N7),
+ICU, audio (N6) or Store, all his calls but audio; most flows need several of them.
 
 ## 2. What "done" means
 
@@ -137,16 +137,21 @@ lighting from a Pi is the installation case.
   sabotages) and the shared `dmx.ts` helpers (frames per interface, universes, levels,
   addresses; unit-tested against values printed from the app). `parseColor` moved to
   `latch_value::color` for both crates.
-- **B.2, dmx-out, needs more host than N3 built:** native serial opens with a baud rate only.
-  DMX needs 8N2 (`SERIAL_OPTIONS`), a break (`setSignals({ break })` for Open DMX, held ~200 µs),
-  writes with a 1 s timeout, a blackout flushed on Stop, and choosing the interface. The app
-  chooses with a button (a browser chooser) and, in kiosk mode only, adopts the allowed port
-  whose USB ids were saved with the node (`usb`, "0403:6001"). Proposal: a native host is a
-  kiosk: `Net::serial_ports()` lists ports with USB ids, the node adopts the one matching its
-  saved `usb` (never a guess between two, never one another node holds), `serial_open_port`
-  takes data bits, stop bits and parity, and `serial_break(port, on)` drives the break. Its
-  headless frame also needs "has serial at all" and the node's resource key (`resourceKey`).
-  Needs his DMX interface to check on hardware.
+- **B.2 done 2026-12-16:** dmx-out (`latch-nodes-pure/src/outputs/dmx_out.rs`). `Net` grew Web
+  Serial's port objects (`serial_ports`, `serial_port_open` with options, `serial_port_break`,
+  writes and flushes that may stay pending, abort, close, `kiosk`), the scripted serial
+  (`fakeSerial.ts`) numbered ports with USB ids, ports held elsewhere, hanging writes and kiosk
+  mode, and a story can Stop and Play mid-way (`stop`). The node's promises are jobs on each
+  port's queue, the ports taking turns a step at a time as the microtask queue interleaves them
+  (recorded: a port let go of flushes, the new one opens, then the old closes). The Choose
+  button is recorded as the frame's `actions` and replayed as a press. Decided rather than his
+  proposal above: a native run is not a kiosk; `latch run --serial <path>` stands for the click
+  (`Net::serial_chosen_up_front`), as it already does for Serial Port and CONDUYT Board, so a
+  flow chosen on another machine, or never, still drives the lights the operator named. Kiosk
+  adoption is ported and replayed but answers no on a live host. Live: 8N2 at 250,000 baud on the
+  `--serial` port, breaks by `set_break`, flush (`tcdrain`) bounded at a second, and Stop's
+  blackout goes out as `latch run` ends (a pseudo-terminal test reads the frames and the
+  blackout). Needs his DMX interface to check on hardware: Open DMX's break above all.
 
 **C. The window host.** `latch run --window`: winit and a wgpu surface show the Main Output
 fullscreen. key-input and pointer read the window (`iMouse` stops being 0); output-window is a
