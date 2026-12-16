@@ -487,6 +487,52 @@
       "restart": true
     },
     {
+      "frame": 62,
+      "set": [
+        "m",
+        "a",
+        "nope"
+      ]
+    },
+    {
+      "frame": 63,
+      "set": [
+        "m",
+        "recall",
+        true
+      ]
+    },
+    {
+      "frame": 64,
+      "set": [
+        "m",
+        "a",
+        "1"
+      ]
+    },
+    {
+      "frame": 66,
+      "set": [
+        "m",
+        "a",
+        "nope"
+      ]
+    },
+    {
+      "frame": 67,
+      "clear": [
+        "m",
+        "recall"
+      ]
+    },
+    {
+      "frame": 68,
+      "clear": [
+        "m",
+        "a"
+      ]
+    },
+    {
       "frame": 70,
       "graph": {
         "nodes": [

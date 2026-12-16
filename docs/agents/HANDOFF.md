@@ -6,6 +6,74 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (afternoon): Scene Morph, and the engine keeps the store's flow (branch `rust-rework`)
+
+- **State:** Scene Morph is native: 242 of 408 nodes. Still 24 of 107 shipped flows (no shipped
+  flow uses Scene Morph). Its two hand-written flows replay exactly in the app's recording, as do
+  all the others.
+- **Commits** (not pushed when written): cd3c9b7a (the trust rules), cdd9fbe3 (Scene Morph and
+  the engine), and the docs and sabotage follow-up after it.
+- **Why the engine changed:** Scene Morph moves controls on *other* nodes and Recall A writes
+  into the flow, so the engine needed the flow as the editor's store holds it. The pieces, each in
+  its own module:
+  - `latch_core::trust`: what a scene, preset or control write may set (`isPresettable`,
+    `safeDynamicControls`, the secret-id pattern), and the code-key rules the engine already had.
+    The app writes its answers into `native/defs/scene-trust.json` (every definition's controls,
+    plus crafted ids that cross each rule); the Rust is checked against all 5,000+ of them.
+    Definitions now carry `password` for a password field.
+  - `latch_core::scenes`: the flow's scenes as a load keeps them, `findScene`, `interpolate`,
+    `morphScenes`, and the presets store's filters, through a `SceneView` the engine gives each
+    node (`ctx.scenes()`).
+  - `latch_core::store` (private): the running flow and its subflows, migrated as a load leaves
+    them (migration moved out of `Graph::build`), every write to node data in them by
+    `applyNodeData`'s rules. The graph is built from it.
+  - `Request` replaces `OwnRequest`: overrides on any node, a commit, a data write. A node's
+    dispose can hand back overrides it set (`Node::release_overrides`); Stop and removal clear
+    them.
+- **What the app does, measured from its recording (not assumed):**
+  - A write to a node of the flow is seen at once, even later in the same frame: the browser runs
+    the store's own node objects. A copy inside a subflow sees it when the frame ends.
+  - A write to a Subflow or Replicator node rebuilds the graph *as soon as the writing node
+    returns*: Vue's watcher runs in the microtask before the frame loop's next `await`. The rest
+    of the frame runs the old snapshot of nodes, skipping removed ones, with their frame-start
+    data but read through the *new* wires. A Replicator shrunk mid-frame lists its removed copies
+    as `undefined` for that frame. Native does exactly this now (`Engine::run_all`).
+  - A removed node shows its last outputs until Stop (`getNodeOutputs`); `Engine::outputs` now
+    does too.
+- **Harness:**
+  - The flow recorder connects the presets store, as `App.vue` does.
+  - `Ported::by_flows` marks a node whose recorded cases can't replay alone (Scene Morph's TS
+    test fakes the store). The flow replay asserts a recorded flow runs each such node.
+  - `Engine::update_flow` is a graph edit that keeps the engine's subflows (with their writes),
+    as the editor's store keeps them; the flow replay uses it.
+- **Checked:**
+  - `scenes.latch`: 120 frames, two morphs over each other's targets, every lookup form, a held
+    Recall firing once its scene exists, Stop, deletion, a target deleted and restored.
+    `scenes-subflows.latch`: Recall writing a Subflow node's parameter and a Replicator's count
+    (mid-frame shrink included). Both exact.
+  - 15 sabotages, one at a time, across the trust rules, scenes, the store's write rules, the
+    engine's write timing and Scene Morph (trig read while a scene is missing, overrides kept on
+    Stop or removal, a mid-frame rebuild moved to the frame's end, copies running new data, a
+    write changing a node's type or enabling code, among others): all 15 caught.
+  - Whole native workspace tests, clippy, fmt, vue-tsc and the whole-repo eslint: clean.
+- **CI was red on the LLM push (93474993), now fixed:** `llm-json/node.test.ts` runs WebLLM over
+  a scripted GPU engine. CI records vectors from the whole unit suite (`npm run test:unit`), so it
+  recorded those runs, and native, which has no WebGPU, can't replay them. My local recordings
+  only ran the vector suites, which is why this didn't show here. The file now opts out of
+  recording (`skipFile`), as the other files that mock what an executor calls do. Before a push,
+  record and replay with the whole unit suite (`LATCH_VECTORS=… npx vitest run`), as CI does.
+- **Found, being fixed next (harness fidelity):** the app runs `syncSubflowPorts` and
+  `syncSubflowInstances` on every load (`App.vue`'s watcher, the player); the flow recorder
+  doesn't, and native follows the recorder. They agree for files the app saved (the data is
+  already in sync), and the app keeps a port's id when its record names the node, so the
+  hand-written flows load the same. A file whose Subflow nodes' `_dynamic*` data is out of step
+  with its subflow (a Replicator's `_dynamicOutputs` decide its outputs) would run differently.
+  The fix is both sides: the recorder calls `syncSubflowInstances()`, and the native load mirrors
+  both syncs.
+- **Next:** with Scene Morph done, the free items in `RUST_REMAINING_2026-12-15.md` are nearly
+  gone: Store, texture-to-data and the rest wait on his calls (§4). Candidates: thermal-printer
+  (needs his hardware check), and the sync fix above.
+
 ## 2026-12-16 (midday): I.1, the LLM nodes and a live AI Endpoint (branch `rust-rework`)
 
 - **State:** LLM and LLM → JSON are native: 241 of 408 nodes. They replay exactly (915 and 942

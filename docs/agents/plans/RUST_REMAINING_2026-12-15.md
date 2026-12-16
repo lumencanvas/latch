@@ -4,14 +4,14 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after the LLM nodes and the live AI Endpoint)
+## 1. Where it stands (measured 2026-12-16, after Scene Morph)
 
-**Nodes:** 241 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 242 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
 | logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
-| data | 37/42 | array-sort, format-number (ICU), store, scene-morph, texture-to-data |
+| data | 38/42 | array-sort, format-number (ICU), store, texture-to-data |
 | connectivity, clasp | 22/27 | midi-file-player, midi-file-recorder, thermal-printer, clasp-video-send/-receive |
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
 | visual | 44/52 | blob-track, image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
@@ -229,7 +229,13 @@ no light native route, so its nodes may stay in the browser.
 - data parsers: csv, xml and yaml done 2026-12-16 (the app's formats.ts and its libraries in
   QuickJS, `latch_code::formats`); html-select done 2026-12-16 (`latch-html`: html5ever and
   Servo's `selectors`, checked against a table recorded in Chrome, `native/defs/html-select.json`,
-  since happy-dom isn't Chrome; constraint validation not ported); store, scene-morph;
+  since happy-dom isn't Chrome; constraint validation not ported); store;
+- scene-morph: done 2026-12-16 (`latch_nodes_pure::data::scene_morph` on `latch_core::scenes`).
+  The engine now keeps the flow as the editor's store holds it (`latch_core::store`: every write
+  to node data in it), rebuilds mid-frame after a write to a Subflow or Replicator node as the
+  editor's watcher does, and takes `Request`s from nodes (overrides on any node, data writes);
+  what a scene may set is the app's (`native/defs/scene-trust.json`). Recorded by
+  `native/flows/scenes.latch` and `scenes-subflows.latch`; no shipped flow uses it;
 - retrieve and vector-memory: done 2026-12-16 (`latch_nodes_pure::ai`, on a port of V8's sort,
   `latch_value::sort`);
 - format-number and array-sort once ICU is decided;
