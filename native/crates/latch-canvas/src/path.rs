@@ -67,13 +67,7 @@ impl Path {
         if !finite(&[x, y, r, a0, a1]) || r < 0.0 {
             return;
         }
-        let sweep = if a1 - a0 >= TAU {
-            TAU
-        } else if a0 > a1 {
-            TAU - (a0 - a1) % TAU
-        } else {
-            a1 - a0
-        };
+        let sweep = if a0 > a1 { TAU - (a0 - a1) % TAU } else { (a1 - a0).min(TAU) };
         let at = |t: f64| (x + r * cos(t), y + r * sin(t));
         let (sx, sy) = at(a0);
         self.line_to(sx, sy);
@@ -132,5 +126,14 @@ mod tests {
         let mut none = Path::default();
         none.arc(10.0, 10.0, 5.0, 1.0, 1.0);
         assert!(none.to_skia().is_none(), "no sweep: only the start point");
+    }
+
+    #[test]
+    fn an_arc_past_a_whole_turn_ends_where_it_started() {
+        // 0 to 3π is the whole circle, back at 0 (where a lineTo after it starts), not at π.
+        let mut p = Path::default();
+        p.arc(10.0, 10.0, 5.0, 0.0, 3.0 * std::f64::consts::PI);
+        let end = p.b.last_point().unwrap();
+        assert!((end.x - 15.0).abs() < 1e-4 && (end.y - 10.0).abs() < 1e-4, "{end:?}");
     }
 }

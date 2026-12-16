@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { HTML_SELECT_CASES } from '../../chrome/htmlSelectCases'
 import { CANVAS_COLOR_CASES } from '../../chrome/canvasColorCases'
+import { CANVAS_PIXEL_CASES } from '../../chrome/canvasPixelCases'
 
 /**
  * Tables recorded in Chrome for the native core to be checked on, where happy-dom can't stand in
@@ -31,5 +32,15 @@ describe('tables recorded in Chrome', () => {
     }
     expect(table.chrome).toMatch(/^Chrome\//)
     expect(table.cases.map((c) => c.color), 'record tests/chrome/canvasColors.ts again').toEqual(CANVAS_COLOR_CASES)
+  })
+
+  it('native/defs/canvas-pixels/ holds a picture of every canvas case', () => {
+    const dir = resolve(ROOT, 'native/defs/canvas-pixels')
+    const table = JSON.parse(readFileSync(resolve(dir, 'cases.json'), 'utf8')) as { chrome: string; cases: unknown[] }
+    expect(table.chrome).toMatch(/^Chrome\//)
+    // JSON as the page wrote it (no NaN or undefined in a case, so it reads back the same).
+    expect(table.cases, 'record tests/chrome/canvasPixels.ts again').toEqual(JSON.parse(JSON.stringify(CANVAS_PIXEL_CASES)))
+    const pictures = CANVAS_PIXEL_CASES.flatMap((c) => [`${c.name}.png`, ...Object.keys(c.images ?? {}).map((id) => `${c.name}.${id}.png`)])
+    expect(pictures.filter((p) => !existsSync(resolve(dir, p)))).toEqual([])
   })
 })

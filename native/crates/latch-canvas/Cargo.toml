@@ -11,6 +11,8 @@ publish.workspace = true
 latch-value.workspace = true
 # The ops a node makes on its canvas (`latch_core::canvas`), which a surface draws.
 latch-core.workspace = true
+# The same erf on every platform (shadows' blur kernels).
+libm.workspace = true
 # CSS Syntax Level 3's tokenizer (Servo's, as latch-html uses it): escapes, comments, blocks that
 # close at the end of input. The colour grammar on top is Chrome's, in `color`.
 cssparser = "0.38"
@@ -19,3 +21,5 @@ tiny-skia = { version = "0.11", default-features = false, features = ["std", "si
 
 [dev-dependencies]
 serde_json.workspace = true
+# Reads the PNGs Chrome's pictures are recorded in (tests/pixels.rs).
+flate2 = "1.1"

@@ -1,5 +1,6 @@
-//! A canvas's pixels: the [`Op`]s a node made, drawn as the HTML standard's drawing model says, on
-//! tiny-skia (premultiplied 8-bit, as Chrome keeps a canvas). For each shape:
+//! A canvas's pixels: the [`Op`]s a node made, drawn as the HTML standard's drawing model says, in
+//! premultiplied 8-bit as Chrome keeps a canvas (a tiny-skia pixmap). A fill covers each pixel by
+//! the area inside its path, a stroke by the area inside its outline (`coverage`). For each shape:
 //! 1. its shadow, when the shadow colour isn't transparent and `shadowBlur` isn't 0 (no node sets
 //!    a shadow offset): the shape's coverage, blurred, in the shadow colour;
 //! 2. the shape.
@@ -10,15 +11,17 @@
 //!
 //! Text (`fillText`, `measureText`) is the next step's (E.4): it draws nothing yet.
 
-use crate::blur;
+use crate::blend;
+use crate::blur::{self, Area};
 use crate::color::Rgba;
+use crate::coverage::coverage;
 use crate::path::Path;
 use crate::state::State;
 use latch_core::canvas::{Op, reflect_size};
 use latch_value::Value;
 use tiny_skia::{
-    BlendMode, ColorU8, FillRule, FilterQuality, IntSize, LineCap, LineJoin, Paint, PathBuilder, Pattern, Pixmap,
-    PixmapMut, PixmapPaint, PremultipliedColorU8, Rect, SpreadMode, Stroke, Transform,
+    BlendMode, ColorU8, FilterQuality, IntSize, LineCap, LineJoin, Paint, PathBuilder, Pattern, Pixmap, PixmapPaint,
+    Point, PremultipliedColorU8, Rect, SpreadMode, Stroke, Transform,
 };
 
 /// An image a node draws (`drawImage`): a texture's pixels, unpremultiplied RGBA, rows top first.
@@ -43,8 +46,8 @@ impl Images for NoImages {
 }
 
 enum Shape {
-    Fill(tiny_skia::Path),
-    Stroke(tiny_skia::Path, Stroke),
+    /// What a fill or a stroke covers: the path, or the outline of the path stroked.
+    Region(tiny_skia::Path),
     /// An image's pixels (premultiplied), the rectangle it's drawn into, and the transform taking
     /// its pixels there.
     Image(Pixmap, Rect, Transform),
@@ -93,12 +96,12 @@ impl Surface {
             }
             Op::FillRect(x, y, w, h) => {
                 if let Some(r) = rect(*x, *y, *w, *h) {
-                    self.draw(Shape::Fill(PathBuilder::from_rect(r)), Some(self.state.fill));
+                    self.draw(Shape::Region(PathBuilder::from_rect(r)), Some(self.state.fill));
                 }
             }
             Op::StrokeRect(x, y, w, h) => {
-                if let Some(p) = stroke_rect(*x, *y, *w, *h) {
-                    self.draw(Shape::Stroke(p, self.stroke()), Some(self.state.stroke));
+                if let Some(p) = stroke_rect(*x, *y, *w, *h).and_then(|p| self.outline(&p)) {
+                    self.draw(Shape::Region(p), Some(self.state.stroke));
                 }
             }
             Op::ClearRect(x, y, w, h) => self.clear_rect(*x, *y, *w, *h),
@@ -110,12 +113,12 @@ impl Surface {
             Op::Rect(x, y, w, h) => self.path.rect(*x, *y, *w, *h),
             Op::Fill => {
                 if let Some(p) = self.path.to_skia() {
-                    self.draw(Shape::Fill(p), Some(self.state.fill));
+                    self.draw(Shape::Region(p), Some(self.state.fill));
                 }
             }
             Op::Stroke => {
-                if let Some(p) = self.path.to_skia() {
-                    self.draw(Shape::Stroke(p, self.stroke()), Some(self.state.stroke));
+                if let Some(p) = self.path.to_skia().and_then(|p| self.outline(&p)) {
+                    self.draw(Shape::Region(p), Some(self.state.stroke));
                 }
             }
             Op::FillText(..) | Op::MeasureText(_) => {}
@@ -136,16 +139,17 @@ impl Surface {
             .collect()
     }
 
-    /// The stroke `lineWidth` makes: butt caps, miter joins, a miter limit of 10 (the defaults; no
-    /// node changes them).
-    fn stroke(&self) -> Stroke {
-        Stroke {
+    /// The outline of `path` stroked `lineWidth` wide: butt caps, miter joins, a miter limit of 10
+    /// (the defaults; no node changes them).
+    fn outline(&self, path: &tiny_skia::Path) -> Option<tiny_skia::Path> {
+        let stroke = Stroke {
             width: self.state.line_width as f32,
             miter_limit: 10.0,
             line_cap: LineCap::Butt,
             line_join: LineJoin::Miter,
             dash: None,
-        }
+        };
+        path.stroke(&stroke, 1.0)
     }
 
     fn draw(&mut self, shape: Shape, colour: Option<Rgba>) {
@@ -156,18 +160,27 @@ impl Surface {
             }
         }
         if state.composite == BlendMode::SourceOver {
-            render(canvas.as_mut(), &shape, colour, state.global_alpha as f32, Transform::identity());
+            render(canvas, &shape, colour, state.global_alpha as f32);
         } else if let Some(mut layer) = Pixmap::new(canvas.width(), canvas.height()) {
-            render(layer.as_mut(), &shape, colour, 1.0, Transform::identity());
+            render(&mut layer, &shape, colour, 1.0);
             composite(canvas, &layer, 0, 0, state);
         }
     }
 
-    /// Transparent black over the rectangle: no shadow, alpha or operator.
+    /// Transparent black over the rectangle: no shadow, alpha or operator, and no anti-aliasing (Blink
+    /// clears with paint flags of its own, which don't anti-alias): the pixels whose centres it holds,
+    /// a centre on an edge in on the right and bottom (measured).
     fn clear_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
         let (Some(canvas), Some(r)) = (&mut self.pixmap, rect(x, y, w, h)) else { return };
-        let paint = Paint { blend_mode: BlendMode::Clear, anti_alias: true, ..Paint::default() };
-        canvas.fill_rect(r, &paint, Transform::identity(), None);
+        let (cw, ch) = (canvas.width() as f32, canvas.height() as f32);
+        let snap = |v: f32, most: f32| (v + 0.5).floor().clamp(0.0, most) as usize;
+        let (x0, x1) = (snap(r.left(), cw), snap(r.right(), cw));
+        let (y0, y1) = (snap(r.top(), ch), snap(r.bottom(), ch));
+        let stride = cw as usize;
+        let pixels = canvas.pixels_mut();
+        for y in y0..y1 {
+            pixels[y * stride + x0..y * stride + x1].fill(PremultipliedColorU8::TRANSPARENT);
+        }
     }
 
     /// `drawImage(source, dx, dy, dw, dh)`, sampled bilinearly (`imageSmoothingQuality` low).
@@ -232,19 +245,63 @@ fn premultiplied(img: &Image) -> Option<Pixmap> {
 }
 
 /// Draws `shape` on `target` in its colour (or its image's), source-over, at `opacity`.
-fn render(mut target: PixmapMut, shape: &Shape, colour: Option<Rgba>, opacity: f32, ts: Transform) {
-    let mut paint = Paint { anti_alias: true, ..Paint::default() };
-    if let Some(c) = colour {
-        paint.set_color(Rgba { a: c.a * opacity, ..c }.to_skia());
-    }
+fn render(target: &mut Pixmap, shape: &Shape, colour: Option<Rgba>, opacity: f32) {
+    let all = Area { x: 0, y: 0, w: target.width() as i32, h: target.height() as i32 };
     match shape {
-        Shape::Fill(p) => target.fill_path(p, &paint, FillRule::Winding, ts, None),
-        Shape::Stroke(p, s) => target.stroke_path(p, &paint, s, ts, None),
+        Shape::Region(p) => {
+            let (Some(c), Some(area)) = (colour, pixels_of(p.bounds(), all)) else { return };
+            let c = Rgba { a: c.a * opacity, ..c }.to_skia().premultiply();
+            let cover = coverage(p, Point::zero(), area);
+            let stride = all.w as usize;
+            let px = target.pixels_mut();
+            let (r, g, b, a) = (c.red(), c.green(), c.blue(), c.alpha());
+            for (i, &m) in cover.iter().enumerate() {
+                if m <= 0.0 {
+                    continue;
+                }
+                let (x, y) = (area.x as usize + i % area.w as usize, area.y as usize + i / area.w as usize);
+                let d = &mut px[y * stride + x];
+                let keep = 1.0 - a * m;
+                let mix = |s: f32, d: u8| (s * m * 255.0 + f32::from(d) * keep).round().clamp(0.0, 255.0) as u8;
+                let alpha = mix(a, d.alpha());
+                let (r, g, b) = (mix(r, d.red()).min(alpha), mix(g, d.green()).min(alpha), mix(b, d.blue()).min(alpha));
+                *d = PremultipliedColorU8::from_rgba(r, g, b, alpha).unwrap_or(*d);
+            }
+        }
         Shape::Image(px, _, to) => {
+            let mut paint = Paint { anti_alias: true, ..Paint::default() };
             paint.shader =
                 Pattern::new(px.as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, opacity, Transform::identity());
             let Some(r) = Rect::from_xywh(0.0, 0.0, px.width() as f32, px.height() as f32) else { return };
-            target.fill_rect(r, &paint, to.post_concat(ts), None);
+            target.fill_rect(r, &paint, *to, None);
+        }
+    }
+}
+
+/// The pixels `bounds` touches, within `within`.
+fn pixels_of(bounds: Rect, within: Area) -> Option<Area> {
+    let (lo_x, hi_x) = (within.x as f32, (within.x + within.w) as f32);
+    let (lo_y, hi_y) = (within.y as f32, (within.y + within.h) as f32);
+    let x0 = bounds.left().floor().clamp(lo_x, hi_x) as i32;
+    let y0 = bounds.top().floor().clamp(lo_y, hi_y) as i32;
+    let x1 = bounds.right().ceil().clamp(lo_x, hi_x) as i32;
+    let y1 = bounds.bottom().ceil().clamp(lo_y, hi_y) as i32;
+    (x1 > x0 && y1 > y0).then_some(Area { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+}
+
+/// How much of each pixel of `area` the shape covers (an image: its alpha).
+fn coverage_of(shape: &Shape, area: Area) -> Option<Vec<f32>> {
+    match shape {
+        Shape::Region(p) => Some(coverage(p, Point::zero(), area)),
+        Shape::Image(px, _, to) => {
+            let mut layer = Pixmap::new(area.w as u32, area.h as u32)?;
+            let moved = Shape::Image(
+                px.clone(),
+                Rect::from_xywh(0.0, 0.0, 1.0, 1.0)?,
+                to.post_translate(-area.x as f32, -area.y as f32),
+            );
+            render(&mut layer, &moved, None, 1.0);
+            Some(layer.pixels().iter().map(|p| f32::from(p.alpha()) / 255.0).collect())
         }
     }
 }
@@ -266,42 +323,40 @@ fn composite(canvas: &mut Pixmap, layer: &Pixmap, x: i32, y: i32, st: &State) {
         full = Some(f);
     }
     let src = full.as_ref().unwrap_or(layer);
-    canvas.draw_pixmap(0, 0, src.as_ref(), &paint(st.composite), Transform::identity(), None);
+    if blend::non_separable(st.composite) {
+        blend::composite(canvas, src, st.global_alpha as f32, st.composite);
+    } else {
+        canvas.draw_pixmap(0, 0, src.as_ref(), &paint(st.composite), Transform::identity(), None);
+    }
 }
 
-/// The shape's shadow, and where it goes: its coverage blurred, in the shadow colour. Only the part
-/// that can reach the canvas is drawn (the shape's bounds and the blur's reach, within the canvas
-/// and that reach around it).
+/// The shape's shadow, and where it goes: the alpha it's drawn with (its coverage, times its
+/// colour's alpha), blurred, in the shadow colour. Only what reaches the canvas is drawn, from as
+/// much of the shape as reaches that.
 fn shadow(shape: &Shape, colour: Option<Rgba>, st: &State, cw: u32, ch: u32) -> Option<(Pixmap, i32, i32)> {
     let sigma = blur::sigma(st.shadow_blur);
-    let r = blur::reach(sigma) as f32 + 1.0;
-    let b = match shape {
-        Shape::Fill(p) => p.bounds(),
-        Shape::Stroke(p, s) => p.stroke(s, 1.0)?.bounds(),
+    let r = blur::reach(sigma);
+    let bounds = match shape {
+        Shape::Region(p) => p.bounds(),
         Shape::Image(_, dest, _) => *dest,
     };
-    let x0 = (b.left() - r).max(-r).floor();
-    let y0 = (b.top() - r).max(-r).floor();
-    let x1 = (b.right() + r).min(cw as f32 + r).ceil();
-    let y1 = (b.bottom() + r).min(ch as f32 + r).ceil();
-    if !(x1 > x0 && y1 > y0) {
-        return None;
+    let canvas = Area { x: 0, y: 0, w: cw as i32, h: ch as i32 };
+    let from = pixels_of(bounds, canvas.grow(r + 1))?;
+    let to = from.grow(r).intersect(canvas)?;
+    let mut cover = coverage_of(shape, from)?;
+    if let Some(c) = colour {
+        cover.iter_mut().for_each(|v| *v *= c.a);
     }
-    let (w, h) = ((x1 - x0) as u32, (y1 - y0) as u32);
-    let mut layer = Pixmap::new(w, h)?;
-    render(layer.as_mut(), shape, colour, 1.0, Transform::from_translate(-x0, -y0));
-    let mut a: Vec<f32> = layer.pixels().iter().map(|p| f32::from(p.alpha()) / 255.0).collect();
-    blur::gaussian(&mut a, w as usize, h as usize, sigma);
     let sc = st.shadow_color;
     let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
-    let mut data = Vec::with_capacity(a.len() * 4);
-    for v in a {
+    let mut data = Vec::with_capacity(to.len() * 4);
+    for v in blur::gaussian(&cover, from, to, sigma) {
         let alpha = sc.a * v.clamp(0.0, 1.0);
         let px =
             PremultipliedColorU8::from_rgba(byte(sc.r * alpha), byte(sc.g * alpha), byte(sc.b * alpha), byte(alpha))?;
         data.extend_from_slice(&[px.red(), px.green(), px.blue(), px.alpha()]);
     }
-    Some((Pixmap::from_vec(data, IntSize::from_wh(w, h)?)?, x0 as i32, y0 as i32))
+    Some((Pixmap::from_vec(data, IntSize::from_wh(to.w as u32, to.h as u32)?)?, to.x, to.y))
 }
 
 #[cfg(test)]

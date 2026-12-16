@@ -4,15 +4,18 @@
 //!
 //! - [`Surface`]: a canvas and its context, drawing [`latch_core::canvas::Op`]s as the HTML
 //!   standard's drawing model says (`surface`), with the drawing state and each setter's rules
-//!   (`state`), the current path (`path`) and shadows' blur (`blur`);
+//!   (`state`), the current path (`path`), how much of each pixel a path covers (`coverage`),
+//!   shadows' blur (`blur`) and the blend modes tiny-skia gets wrong (`blend`);
 //! - [`color`]: a CSS colour as Chrome's canvas reads one (`fillStyle`, `strokeStyle`,
 //!   `shadowColor`).
 //!
 //! Both are checked against what Chrome does, recorded in Chrome (`tests/chrome/*.ts` in the app,
 //! `tests/chrome.rs` here). Text (`fillText`, `measureText`) is the next step (E.4).
 
+mod blend;
 mod blur;
 pub mod color;
+mod coverage;
 mod named;
 mod path;
 mod space;

@@ -2081,7 +2081,10 @@ name = "latch-canvas"
 version = "0.0.0"
 dependencies = [
  "cssparser",
+ "flate2",
+ "latch-core",
  "latch-value",
+ "libm",
  "serde_json",
  "tiny-skia",
 ]
