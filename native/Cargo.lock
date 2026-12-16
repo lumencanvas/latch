@@ -2077,6 +2077,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
+name = "latch-canvas"
+version = "0.0.0"
+dependencies = [
+ "cssparser",
+ "latch-value",
+ "serde_json",
+ "tiny-skia",
+]
+
+[[package]]
 name = "latch-cli"
 version = "0.0.0"
 dependencies = [

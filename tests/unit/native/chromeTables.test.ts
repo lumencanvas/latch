@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { HTML_SELECT_CASES } from '../../chrome/htmlSelectCases'
+import { CANVAS_COLOR_CASES } from '../../chrome/canvasColorCases'
 
 /**
  * Tables recorded in Chrome for the native core to be checked on, where happy-dom can't stand in
@@ -21,5 +22,14 @@ describe('tables recorded in Chrome', () => {
     expect(table.chrome).toMatch(/^Chrome\//)
     const recorded = table.cases.map(({ html, selector, attribute }) => ({ html, selector, attribute }))
     expect(recorded, 'record tests/chrome/htmlSelect.ts again').toEqual(HTML_SELECT_CASES)
+  })
+
+  it('native/defs/canvas-colors.json holds every canvas colour case', () => {
+    const table = JSON.parse(readFileSync(resolve(ROOT, 'native/defs/canvas-colors.json'), 'utf8')) as {
+      chrome: string
+      cases: Array<{ color: string }>
+    }
+    expect(table.chrome).toMatch(/^Chrome\//)
+    expect(table.cases.map((c) => c.color), 'record tests/chrome/canvasColors.ts again').toEqual(CANVAS_COLOR_CASES)
   })
 })

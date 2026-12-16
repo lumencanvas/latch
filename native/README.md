@@ -81,6 +81,11 @@ selectors through the app's `selectHtml` (`tests/chrome/htmlSelect.ts`), which
 their reasons. Its unit test and stories are still recorded in happy-dom, on pages both read
 alike, for the node's wiring.
 
+The 2D canvas's colours are the second: `native/defs/canvas-colors.json`, 455 strings set as
+`fillStyle` (`tests/chrome/canvasColors.ts`), whether Chrome takes each and the pixel it fills.
+`crates/latch-canvas/tests/chrome.rs` checks them: exact where Chrome keeps the colour in 8 bits,
+within 1 where it keeps a fraction (Chrome's GPU draws those through half floats).
+
 ## Run it
 
 ```bash
@@ -347,6 +352,7 @@ Known differences, all documented where they live:
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported); EEG Classify, its classifier `hackbuild-biosignal`'s core (MIT, the Rust the app runs as wasm, pinned to the commit its npm 0.1.2 was built from), with `eeg`, the app's `services/eeg`: EEG blocks, the session, and the package's TypeScript around the core (`Float64Array.from`, the model import's 32-bit arithmetic) |
 | `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
 | `latch-gfx` | The visual nodes, on the host's renderer (`latch_core::gfx`): the effect presets and effect-shader nodes, Shader, Main Output and the special outputs, Feedback and Frame Delay, the pixel readers, the projection warps, and the overlays drawn on a 2D canvas (`overlay` is `overlayCanvas.ts`); `gpu` (feature) is the wgpu renderer |
+| `latch-canvas` | The 2D canvas's pixels on the CPU (tiny-skia), as Chrome draws them: `color`, a CSS colour as the canvas reads one (on `cssparser`'s tokenizer; not `calc()`, `color-mix()` or relative colours). The drawing state and raster come next (CANVAS2D plan, E.3) |
 | `latch-html` | HTML Select: a page read as Chrome's `DOMParser` reads it (`html5ever`, scripting off, no parser form association), matched as its `querySelectorAll` matches (Servo's `selectors`, with Chrome's pseudo-classes and pseudo-elements; `state` is what each state pseudo-class matches in a parsed page). Not ported: constraint validation (`:valid`, `:invalid`, `:in-range`, `:out-of-range`), which fails with a message saying so |
 | `latch-code` | The nodes that run JavaScript in QuickJS (`rquickjs`): Function and Expression with memory and time limits; CSV, XML and YAML on the app's `formats.ts`; Schedule, its cron patterns on the app's `cron.ts`. Every runtime reads the frame's clock, random source and time zone (`host.rs`, `clock.js`). Not for wasm32 |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
