@@ -6,6 +6,36 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (close of day): where the rust rework stands (branch `rust-rework`, 98e02528)
+
+- **Done:** 250 of 408 nodes native; 25 of 107 shipped flows run fully native. All of logic,
+  math, string, code, subflows, messaging, conduyt, projection and timing are native. Devices
+  run live on real hardware: MIDI, serial, DMX, BLE, gamepads and now Stream Decks
+  (`--features hid`). Windows, PNGs, Canvas 2D text and shaders are native on wgpu.
+- **Left: 158 nodes, 82 flows.**
+  - audio: 52 nodes (N6), with equalizer and the record nodes.
+  - 3D: 33 nodes (decision 3).
+  - AI models: 24 nodes (N7).
+  - characters, OpenCV, ffmpeg, emulation: 26 nodes.
+  - files, camera and the rest: about 23 nodes (data 3, connectivity 4, inputs 6, visual 6,
+    outputs 3, debug 1).
+  - Some will never be native and are proposed browser-only (`BROWSER_ONLY_2026-12-16.md`).
+- **What "done" means:** every node native or marked browser-only, every flow native or split,
+  and N8 (RUST_REMAINING §2).
+- **Every remaining port waits on a call of his:** `plans/DECISIONS_2026-12-16.md`, in order:
+  1. audio: 34 flows on audio-output alone;
+  2. the 3D route;
+  3. the asset contract, with PNG bytes and the camera (webcam blocks 29 flows).
+  Then ICU, N7, encoders, OpenCV, the browser-only list and audio-code.
+- **Checks only he can do:** hardware (BLE devices, gamepads, Open DMX, a Stream Deck, a Pi).
+- **Open with him:**
+  - The webhid blue-drop bug: report it upstream? Look at `main`?
+  - Offer (don't open) the `main` PRs for Graph's Points clamp and a5a84021's
+    `isRenderTargetTexture` fix.
+  - PRs #34, #35 and #36 are his to merge or close.
+
+---
+
 ## 2026-12-16 (late evening): live Stream Decks over USB (branch `rust-rework`)
 
 - **State:** the Stream Deck runs on real decks natively: `latch run <flow> --stream-deck
