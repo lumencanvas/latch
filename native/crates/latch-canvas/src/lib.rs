@@ -2,14 +2,22 @@
 //! draws on [`latch_core::canvas::Canvas2d`], which keeps what it did as calls; this crate is what
 //! the browser does with them.
 //!
+//! - [`Surface`]: a canvas and its context, drawing [`latch_core::canvas::Op`]s as the HTML
+//!   standard's drawing model says (`surface`), with the drawing state and each setter's rules
+//!   (`state`), the current path (`path`) and shadows' blur (`blur`);
 //! - [`color`]: a CSS colour as Chrome's canvas reads one (`fillStyle`, `strokeStyle`,
-//!   `shadowColor`), checked against a table recorded in Chrome (`native/defs/canvas-colors.json`).
+//!   `shadowColor`).
 //!
-//! The raster itself (the drawing state, paths, shadows, `drawImage`) comes next (E.3), then text
-//! (E.4).
+//! Both are checked against what Chrome does, recorded in Chrome (`tests/chrome/*.ts` in the app,
+//! `tests/chrome.rs` here). Text (`fillText`, `measureText`) is the next step (E.4).
 
+mod blur;
 pub mod color;
 mod named;
+mod path;
 mod space;
+mod state;
+mod surface;
 
 pub use color::Rgba;
+pub use surface::{Image, Images, NoImages, Surface};

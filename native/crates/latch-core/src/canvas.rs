@@ -29,6 +29,24 @@ pub enum Prop {
 }
 
 impl Prop {
+    const ALL: [Prop; 10] = [
+        Prop::FillStyle,
+        Prop::StrokeStyle,
+        Prop::LineWidth,
+        Prop::Font,
+        Prop::TextAlign,
+        Prop::TextBaseline,
+        Prop::ShadowColor,
+        Prop::ShadowBlur,
+        Prop::GlobalAlpha,
+        Prop::GlobalCompositeOperation,
+    ];
+
+    /// The property of that name in JavaScript.
+    pub fn named(name: &str) -> Option<Prop> {
+        Prop::ALL.into_iter().find(|p| p.name() == name)
+    }
+
     /// Its name in JavaScript.
     pub fn name(self) -> &'static str {
         match self {
@@ -107,6 +125,47 @@ impl Op {
             Op::MeasureText(t) => call("measureText", vec![t.as_str().into()]),
             Op::DrawImage(t, x, y, w, h) => call("drawImage", vec![t.clone(), n(*x), n(*y), n(*w), n(*h)]),
         }
+    }
+
+    /// An op from its log form ([`Op::to_value`]): how a table of canvas cases writes them.
+    pub fn from_value(v: &Value) -> Option<Op> {
+        let Value::Array(a) = v else { return None };
+        let (Value::Str(name), args) = a.split_first()? else { return None };
+        let num = |i: usize| match args.get(i) {
+            Some(Value::Num(x)) => Some(*x),
+            _ => None,
+        };
+        let four = || Some((num(0)?, num(1)?, num(2)?, num(3)?));
+        let text = || match args.first() {
+            Some(Value::Str(t)) => Some(t.to_string()),
+            _ => None,
+        };
+        let op = match (name.as_ref(), args.len()) {
+            ("width", 1) => Op::Width(num(0)?),
+            ("height", 1) => Op::Height(num(0)?),
+            ("set", 2) => match &args[0] {
+                Value::Str(p) => Op::Set(Prop::named(p)?, args[1].clone()),
+                _ => return None,
+            },
+            ("save", 0) => Op::Save,
+            ("restore", 0) => Op::Restore,
+            ("fillRect", 4) => four().map(|(x, y, w, h)| Op::FillRect(x, y, w, h))?,
+            ("strokeRect", 4) => four().map(|(x, y, w, h)| Op::StrokeRect(x, y, w, h))?,
+            ("clearRect", 4) => four().map(|(x, y, w, h)| Op::ClearRect(x, y, w, h))?,
+            ("beginPath", 0) => Op::BeginPath,
+            ("closePath", 0) => Op::ClosePath,
+            ("moveTo", 2) => Op::MoveTo(num(0)?, num(1)?),
+            ("lineTo", 2) => Op::LineTo(num(0)?, num(1)?),
+            ("arc", 5) => Op::Arc(num(0)?, num(1)?, num(2)?, num(3)?, num(4)?),
+            ("rect", 4) => four().map(|(x, y, w, h)| Op::Rect(x, y, w, h))?,
+            ("fill", 0) => Op::Fill,
+            ("stroke", 0) => Op::Stroke,
+            ("fillText", 3) => Op::FillText(text()?, num(1)?, num(2)?),
+            ("measureText", 1) => Op::MeasureText(text()?),
+            ("drawImage", 5) => Op::DrawImage(args[0].clone(), num(1)?, num(2)?, num(3)?, num(4)?),
+            _ => return None,
+        };
+        Some(op)
     }
 }
 
@@ -228,5 +287,24 @@ mod tests {
         assert_eq!(v, Value::array(vec!["set".into(), "shadowBlur".into(), Value::Num(1.5)]));
         let v = Op::Arc(1.0, 2.0, 3.0, 0.0, 6.0).to_value();
         assert_eq!(v, Value::array(vec!["arc".into(), 1.0.into(), 2.0.into(), 3.0.into(), 0.0.into(), 6.0.into()]));
+    }
+
+    #[test]
+    fn ops_read_back_from_their_log_form() {
+        let ops = [
+            Op::Width(640.0),
+            Op::Set(Prop::GlobalCompositeOperation, "xor".into()),
+            Op::Save,
+            Op::FillRect(1.0, 2.0, -3.0, 4.5),
+            Op::Arc(1.0, 2.0, 3.0, 0.0, 6.0),
+            Op::FillText("hi".into(), 1.0, 2.0),
+            Op::MeasureText("hi".into()),
+            Op::DrawImage("img".into(), 0.0, 0.0, 4.0, 3.0),
+        ];
+        for op in ops {
+            assert_eq!(Op::from_value(&op.to_value()), Some(op));
+        }
+        assert_eq!(Op::from_value(&Value::array(vec!["fill".into(), 1.0.into()])), None);
+        assert_eq!(Op::from_value(&Value::array(vec!["set".into(), "nope".into(), 1.0.into()])), None);
     }
 }

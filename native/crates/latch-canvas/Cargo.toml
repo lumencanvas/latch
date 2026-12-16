@@ -1,6 +1,6 @@
 [package]
 name = "latch-canvas"
-description = "The 2D canvas's pixels on the CPU: CSS colours as Chrome reads them, and (to come) the drawing state and a tiny-skia raster"
+description = "The 2D canvas's pixels on the CPU: the ops a node makes, drawn on tiny-skia as Chrome draws them, and CSS colours as Chrome reads them"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 latch-value.workspace = true
+# The ops a node makes on its canvas (`latch_core::canvas`), which a surface draws.
+latch-core.workspace = true
 # CSS Syntax Level 3's tokenizer (Servo's, as latch-html uses it): escapes, comments, blocks that
 # close at the end of input. The colour grammar on top is Chrome's, in `color`.
 cssparser = "0.38"
