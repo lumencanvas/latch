@@ -13,6 +13,7 @@ latch-nodes-pure = { path = "../latch-nodes-pure" }
 latch-net = { path = "../latch-net" }
 latch-code = { path = "../latch-code" }
 latch-gfx = { path = "../latch-gfx" }
+latch-html = { path = "../latch-html" }
 
 [dev-dependencies]
 libm.workspace = true

@@ -4,40 +4,43 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured)
+## 1. Where it stands (measured 2026-12-16, after HTML Select)
 
-**Nodes:** 205 of 408 node files native.
+**Nodes:** 228 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
-| logic, math, string, code, subflows, messaging, conduyt | all (90) | none |
-| data | 33/42 | array-sort, format-number (ICU), csv, xml, yaml, html-select, store, scene-morph, texture-to-data |
+| logic, math, string, code, subflows, messaging, conduyt, projection | all (93) | none |
+| data | 37/42 | array-sort, format-number (ICU), store, scene-morph, texture-to-data |
 | connectivity, clasp | 22/27 | midi-file-player, midi-file-recorder, thermal-printer, clasp-video-send/-receive |
-| timing | 15/23 | the bellows-theory nodes (scale-quantize, chord, progression, arpeggiator, melody-walk, cellular-rhythm, chord-detect, lsystem-melody); ~~schedule~~ (2026-12-16) |
-| inputs | 9/19 | clock (sun times), key-input, pointer, file-open, location, device-motion, screen-capture, stream-deck, xr-input, audio-input |
-| visual | 34/52 | shader, feedback, frame-delay, image-fx-lut, image-fx-pixel-sort, color, color-ramp, pixel-at, analyze-image, blob-track, snapshot, text-overlay, tracking-overlay, texture-display, image-loader, video-player, webcam, webcam-snapshot |
-| outputs | 0/7 | main-output, output-window, dmx-out, dmx-fixture, file-save, record-audio, record-video |
-| projection, debug | 3/8 | corner-pin, mesh-warp; console, graph, equalizer |
+| timing | 15/23 | the bellows-theory nodes (scale-quantize, chord, progression, arpeggiator, melody-walk, cellular-rhythm, chord-detect, lsystem-melody) |
+| inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
+| visual | 42/52 | blob-track, image-fx-lut, image-loader, snapshot, text-overlay, texture-display, tracking-overlay, video-player, webcam, webcam-snapshot |
+| outputs | 3/7 | dmx-out, file-save, record-audio, record-video |
+| debug | 2/5 | console, graph, equalizer |
+| ai | 2/29 | N7 (retrieve and vector-memory are native) |
 | audio | 0/52 | N6 |
 | 3d | 0/33 | decision 3 |
-| ai | 0/29 | N7 |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
-**Shipped flows:** 6 of 107 run natively (lfo-scope, ramp-laps, value-threshold,
-clasp-relay-loopback, mqtt-listener, midi-note-filter), up from 3 on 2026-12-11. How a flow's
-nodes were counted: `flowSnippets` from `data/flow-snippets.ts`, each node's `data.nodeType`
-against `native/ported.json`.
+**Shipped flows:** 23 of 107 run natively (6 on 2026-12-15, 3 on 2026-12-11): liquid-chrome,
+pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch, light-painter, neon-static,
+echo-tunnel, touch-the-light, signal-decay, ink-mandala, lfo-kaleidoscope, lfo-scope, ramp-laps,
+value-threshold, shader-output, map-a-surface, two-faces-of-a-box, warp-a-curved-surface,
+two-projectors-one-picture, clasp-relay-loopback, mqtt-listener, midi-note-filter. Measured by
+`LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
+`data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows: main-output 78, audio-output 34, webcam 29, scene-3d/camera-3d/render-3d
-28, shader 19, bellows-reverb 18, transform-3d 16, text-overlay 15, bellows-instrument 13,
-audio-input 12, material-3d 11, feedback 10.
+What blocks the rest, in flows: audio-output 34, webcam 29, scene-3d/camera-3d/render-3d 28,
+bellows-reverb 18, transform-3d 16, text-overlay 15, bellows-instrument 13, audio-input 12,
+material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, scale-quantize 7, torus-3d 7,
+tracking-overlay 6, mediapipe-face 6.
 
-Which ports complete the most flows (greedy, each step the port that finishes most): main-output
-and shader together +7, feedback +2, then one each for webcam, mediapipe-face, output-window,
-corner-pin (+2), mediapipe-hand, yaml, blob-track, store, analyze-image, frame-delay. Main Output
-alone completes none: every flow that ends in it needs something else too. text-generation and
-format-number each complete one (llm-poem, github-stars), but one is a local model (N7) and the
-other needs ICU.
+Which ports complete the most flows (greedy): webcam, mediapipe-face, mediapipe-hand, blob-track,
+store, cv-optical-flow, cv-background-subtraction, text-generation, format-number, dmx-out (one
+each), then audio-output with synth (+2), bellows-instrument, bellows-reverb (+2), text-overlay.
+Every step is hardware (camera, DMX), a model (N7), ICU, audio (N6) or Store, all his calls but
+audio and text-overlay; most flows need several of them.
 
 ## 2. What "done" means
 
@@ -189,8 +192,9 @@ no light native route, so its nodes may stay in the browser.
 
 **J. The small remainder:**
 - data parsers: csv, xml and yaml done 2026-12-16 (the app's formats.ts and its libraries in
-  QuickJS, `latch_code::formats`); html-select needs an HTML parser and CSS selectors
-  (html5ever and Servo's `selectors` are the browser-grade pair); store, scene-morph;
+  QuickJS, `latch_code::formats`); html-select done 2026-12-16 (`latch-html`: html5ever and
+  Servo's `selectors`, checked against a table recorded in Chrome, `native/defs/html-select.json`,
+  since happy-dom isn't Chrome; constraint validation not ported); store, scene-morph;
 - retrieve and vector-memory: done 2026-12-16 (`latch_nodes_pure::ai`, on a port of V8's sort,
   `latch_value::sort`);
 - format-number and array-sort once ICU is decided;

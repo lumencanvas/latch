@@ -1,5 +1,5 @@
-// The pixel check's receiver (see chrome.ts): stores what the page posts to /put?name=<file> in
-// the directory given, on 127.0.0.1:5298 only.
+// The receiver for what Chrome records (the pixel check, chrome.ts; the tables in tests/chrome/):
+// stores what the page posts to /put?name=<file> in the directory given, on 127.0.0.1:5298 only.
 //   node tests/pixels/receiver.mjs native/pixels
 import fs from 'node:fs'
 import http from 'node:http'

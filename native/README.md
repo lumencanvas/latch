@@ -55,6 +55,17 @@ arrive, and the recording places each arrival before the frame that sees it.
 Only nodes listed in `ported.json` are recorded. A test asserts the list equals the Rust registry.
 The record files' shapes are typed in `tests/helpers/vectorFormat.ts`.
 
+Where the app leans on the browser itself and happy-dom isn't the browser, the truth is recorded in
+Chrome, from cases kept in `tests/chrome/`: a script run in the app's console (on `npx vite --port
+5311`) posts what Chrome returned to `tests/pixels/receiver.mjs`, which writes it into
+`native/defs/`, committed, so CI checks the native side without Chrome.
+`tests/unit/native/chromeTables.test.ts` fails while a table was recorded from other cases than
+the ones in the file. HTML Select is the first: `native/defs/html-select.json`, 508 pages and
+selectors through the app's `selectHtml` (`tests/chrome/htmlSelect.ts`), which
+`crates/latch-html/tests/chrome.rs` checks one by one, the differences it allows listed there with
+their reasons. Its unit test and stories are still recorded in happy-dom, on pages both read
+alike, for the node's wiring.
+
 ## Run it
 
 ```bash
@@ -320,6 +331,7 @@ Known differences, all documented where they live:
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported) |
 | `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
+| `latch-html` | HTML Select: a page read as Chrome's `DOMParser` reads it (`html5ever`, scripting off, no parser form association), matched as its `querySelectorAll` matches (Servo's `selectors`, with Chrome's pseudo-classes and pseudo-elements; `state` is what each state pseudo-class matches in a parsed page). Not ported: constraint validation (`:valid`, `:invalid`, `:in-range`, `:out-of-range`), which fails with a message saying so |
 | `latch-code` | The nodes that run JavaScript in QuickJS (`rquickjs`): Function and Expression with memory and time limits; CSV, XML and YAML on the app's `formats.ts`; Schedule, its cron patterns on the app's `cron.ts`. Every runtime reads the frame's clock, random source and time zone (`host.rs`, `clock.js`). Not for wasm32 |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |

@@ -80,6 +80,7 @@
   "gate",
   "gradient-texture",
   "histogram",
+  "html-select",
   "http-request",
   "image-fx-chroma-key",
   "image-fx-color-map",
