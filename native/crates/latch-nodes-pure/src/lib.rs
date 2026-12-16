@@ -13,6 +13,7 @@
 use latch_core::Node;
 use latch_core::registry::Registry;
 
+pub mod ai;
 pub mod code;
 pub mod curve;
 pub mod data;
@@ -31,6 +32,7 @@ pub use latch_core::registry::{BusEnd, Parity, Ported};
 
 /// Every category's nodes, each declared in its own file.
 const CATEGORIES: &[&[&[Ported]]] = &[
+    ai::NODES,
     code::NODES,
     data::NODES,
     debug::NODES,

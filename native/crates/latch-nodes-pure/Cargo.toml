@@ -10,4 +10,5 @@ publish.workspace = true
 [dependencies]
 latch-value.workspace = true
 latch-core.workspace = true
+indexmap.workspace = true
 

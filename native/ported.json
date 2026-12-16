@@ -163,6 +163,7 @@
   "remap",
   "repeat",
   "replicator",
+  "retrieve",
   "router",
   "sample-hold",
   "select",
@@ -216,6 +217,7 @@
   "type-of",
   "value-delay",
   "vector-math",
+  "vector-memory",
   "websocket",
   "wrap",
   "xy-pad"
