@@ -340,9 +340,12 @@ pub fn resample_grid(g: &[f64], cols: usize, rows: usize, to_cols: usize, to_row
 }
 
 /// `gridSizeOf(g)`: the side of a saved grid of finite numbers, 2 to MAX, else 0.
+///
+/// An `undefined` in the list is a hole (the only kind a grid gets: a move past the end of a grid
+/// that shrank under a held point, below), which `every` skips.
 pub fn grid_size_of(g: &Value) -> usize {
     let Value::Array(items) = g else { return 0 };
-    if !items.iter().all(|v| matches!(v, Value::Num(n) if n.is_finite())) {
+    if !items.iter().all(|v| matches!(v, Value::Undefined) || matches!(v, Value::Num(n) if n.is_finite())) {
         return 0;
     }
     let n = js_round((items.len() as f64 / 2.0).sqrt());
@@ -396,32 +399,42 @@ impl Node for MeshWarp {
             _ => ctx.control("points").clone(),
         };
         let saved_n = grid_size_of(&saved);
-        let mut g: Grid = if saved_n == 0 {
-            home_grid(n, n)
+        // The grid as the JS array holds it (holes and all, as `undefined`), and as numbers for
+        // the maths (a hole reads as NaN, as `undefined` does in arithmetic).
+        let mut held: Vec<Value> = if saved_n == 0 {
+            home_grid(n, n).into_iter().map(Value::Num).collect()
         } else {
             let Value::Array(items) = &saved else { unreachable!("a grid is a list") };
-            let saved: Grid = items.iter().map(to_number).collect();
             if saved_n == n {
-                saved
+                items.to_vec()
             } else {
                 // The grid size changed: the same shape on the new grid, saved once.
+                let saved: Grid = items.iter().map(to_number).collect();
                 let g = resample_grid(&saved, saved_n, saved_n, n, n);
                 ctx.set_override("points", numbers(&g));
                 finish_drag(ctx, Map::from_iter([("points".to_owned(), numbers(&g))]), &mut out);
-                g
+                g.into_iter().map(Value::Num).collect()
             }
         };
+        let mut g: Grid = held.iter().map(to_number).collect();
 
         let edit = ctx.bool("edit", false);
         let (step, active) = drag_step(&mut self.drag, ctx, &grid_points(&g), edit, w / h);
         match step {
             DragStep::Idle => {}
             DragStep::Move(i, to) => {
+                // `g[i * 2] = …`: past the end when the grid shrank under the held point, which
+                // grows the array with holes between, as JS does.
+                if held.len() < i * 2 + 2 {
+                    held.resize(i * 2 + 2, Value::Undefined);
+                    g.resize(i * 2 + 2, f64::NAN);
+                }
+                (held[i * 2], held[i * 2 + 1]) = (Value::Num(to[0]), Value::Num(to[1]));
                 (g[i * 2], g[i * 2 + 1]) = (to[0], to[1]);
-                ctx.set_override("points", numbers(&g));
+                ctx.set_override("points", Value::array(held.clone()));
             }
             DragStep::Release(..) => {
-                finish_drag(ctx, Map::from_iter([("points".to_owned(), numbers(&g))]), &mut out);
+                finish_drag(ctx, Map::from_iter([("points".to_owned(), Value::array(held))]), &mut out);
             }
         }
 

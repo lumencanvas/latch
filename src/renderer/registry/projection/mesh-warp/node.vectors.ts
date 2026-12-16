@@ -74,6 +74,32 @@ export default defineVectors({
       { inputs: { source: cam }, controls: { edit: false } },
       { inputs: { source: cam }, controls: { edit: false, grid: '2' } },
     ],
+    // The grid shrinks under a held point: the move writes past the end of the smaller grid,
+    // which grows as a JS array does, with holes. 3 × 3 to 2 × 2 holding point 7: 16 entries,
+    // not a grid, so the next frame starts again from home.
+    [
+      { inputs: { source: cam }, controls: { edit: true }, net: [{ texture: ['cam', 32, 32] }] },
+      {
+        inputs: { source: cam }, controls: { edit: true },
+        net: [{ pointer: { down: true, presses: 1, clickX: 0.5, clickY: 0.98, dragX: 0.5, dragY: 0.98 } }],
+      },
+      { inputs: { source: cam }, controls: { edit: true, grid: '2' }, net: [{ pointer: { dragX: 0.6, dragY: 0.9 } }] },
+      { inputs: { source: cam }, controls: { edit: true, grid: '2' }, net: [{ pointer: { dragX: 0.7, dragY: 0.8 } }] },
+      { inputs: { source: cam }, controls: { edit: true, grid: '2' }, net: [{ pointer: { down: false } }] },
+      { inputs: { source: cam }, controls: { edit: true, grid: '2' } },
+    ],
+    // 4 × 4 to 3 × 3 holding point 15: 32 entries with holes, a 4 × 4's length.
+    [
+      { inputs: { source: cam }, controls: { edit: true, grid: '4' }, net: [{ texture: ['cam', 32, 32] }] },
+      {
+        inputs: { source: cam }, controls: { edit: true, grid: '4' },
+        net: [{ pointer: { down: true, presses: 1, clickX: 0.99, clickY: 0.99, dragX: 0.99, dragY: 0.99 } }],
+      },
+      { inputs: { source: cam }, controls: { edit: true, grid: '3' }, net: [{ pointer: { dragX: 0.9, dragY: 0.9 } }] },
+      { inputs: { source: cam }, controls: { edit: true, grid: '3' }, net: [{ pointer: { dragX: 0.8, dragY: 0.8 } }] },
+      { inputs: { source: cam }, controls: { edit: true, grid: '3' }, net: [{ pointer: { down: false } }] },
+      { inputs: { source: cam }, controls: { edit: true, grid: '3' } },
+    ],
     // The context lost and back; a failed compile tried again each frame.
     [
       { inputs: { source: cam }, controls: {}, net: [{ texture: ['cam', 16, 16] }, { gfxCompileFail: 'ERROR: 0:1: boom' }] },
