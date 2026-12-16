@@ -67,14 +67,16 @@ function sourceDims(input: unknown): { w: number; h: number } | null {
 }
 
 /**
- * Whether a source changes without saying so: a video, a shader's render target (no sized
- * `.image`), a bare canvas. These are re-read ~10 times a second; anything else (a Webcam
- * Snapshot, an image) only when it changes: a new object, or a texture whose version moved.
+ * Whether a source changes without saying so: a video, a shader's render target, a bare canvas.
+ * These are re-read ~10 times a second; anything else (a Webcam Snapshot, an image) only when it
+ * changes: a new object, or a texture whose version moved. Since three r184 a render target's
+ * texture has a sized `.image` ({ width, height, depth }), so three's own flag says which it is
+ * (as `renderToCanvas` asks); a texture with no sized image is still taken as one.
  */
 function isLiveSource(input: unknown): boolean {
   if (input instanceof THREE.Texture) {
     const img = input.image as { width?: number } | undefined
-    return img instanceof HTMLVideoElement || !img?.width
+    return img instanceof HTMLVideoElement || !img?.width || (input as { isRenderTargetTexture?: boolean }).isRenderTargetTexture === true
   }
   return input instanceof HTMLVideoElement || input instanceof HTMLCanvasElement
 }
