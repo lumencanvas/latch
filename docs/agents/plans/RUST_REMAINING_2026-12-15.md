@@ -247,7 +247,9 @@ no light native route, so its nodes may stay in the browser.
   through the app's cron.ts and croner in QuickJS on a `Date` in the frame's zone (`clock.js`,
   which the code nodes use too); checked in eight zones around their 2026 clock changes;
 - midi-file nodes and file-save (the asset contract);
-- thermal-printer;
+- thermal-printer: its bytes done 2026-12-16 (`latch_net::ble::printer`: the dithering and every
+  printer's language, checked against `native/defs/printer-jobs.json`, which the app writes). The
+  node waits on where its pixels come from (§4, 11) and on a printer to check against;
 - console (stdout), graph and equalizer (stdout, or browser-only);
 - record-video/audio and the ffmpeg nodes (system ffmpeg, or browser-only);
 - opencv (link OpenCV natively for identity, or browser-only);
@@ -271,3 +273,10 @@ no light native route, so its nodes may stay in the browser.
 10. Audio (G): moving the app to bellowsjs 1.0.0 (the C++ kernel as wasm), and how the native
     build gets bellows' C++ (vendored at the tag, or a submodule); with them, route B's first
     step can start. Route A or B itself is still the rework plan's decision 2.
+11. Thermal Printer's pixels. Every print starts from a picture Chrome's canvas composes: a
+    texture or image drawn to the print width with `imageSmoothingQuality` 'high', or text
+    wrapped in its monospace font. The recorder's fake canvas makes no pixels, so no recording
+    reaches a print. Natively they'd come from `latch-canvas`, close to Chrome's but not exact
+    (glyph edges, the smoothing filter), and dithering turns a small difference into other dots.
+    The choice: native composes on `latch-canvas` (bounded, checked against Chrome pictures),
+    or the printer stays browser-only.

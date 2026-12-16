@@ -6,6 +6,63 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (afternoon, later): the load sync, and the thermal printer's bytes (branch `rust-rework`)
+
+- **State:** 242 of 408 nodes, 24 of 107 shipped flows, all 44 recorded flows exact. No new node:
+  the sync changes what files out of step with their subflows run, and the printer's half is
+  library code its node will use.
+- **The load sync:** the app runs `syncSubflowPorts` and
+  `syncSubflowInstances` on every load and after an edit that changes a node's choice of subflow
+  (`App.vue`'s watcher on `subflowPortsSignature`). The flow recorder and native didn't, so a file
+  out of step with its subflows ran differently from the app. Measured: `subflow-budget.latch`'s
+  Replicator had saved `_dynamicOutputs` of `sum` alone, so its `frac` output was missing from the
+  recording. Now:
+  - The recorder installs the same watcher, and lets an edit settle before the next frame, as an
+    edit in the editor settles before the next animation frame. It also forgets removed wires
+    between recorded flows (`forgetAllPrunedWires`, a new export: 13 recorded flows share the id
+    `main`).
+  - `latch_core::subflow_sync` ports both syncs, including the stash that brings a removed wire
+    back with its port. The store syncs on load and on `update_graph`; on `update_flow` it syncs
+    only when the signature changes; it does not sync on a rebuild after a write. `subflowDefault`
+    moved to `latch_core::subflow_default`, since the Subflow Input node, the expansion and the
+    sync all read it. `FlowNode.y` and `Port.name` are new, because the sync orders new ports by
+    height and labels them.
+  - `native/defs/subflow-sync.json`: the app writes what its load leaves of every flow file with
+    subflows, and Rust checks against it. A port id the app has to make is random (`nanoid()`), so
+    both sides write it as `(new)`. Only an input port gets one in the recorded flows, so no
+    recorded output is keyed by a random id.
+  - `subflow-sync.latch`: a file out of step with its subflows, then edited. Among the edits, a
+    node switched to another subflow and back; a single input wired anew, which keeps its wire
+    out; an input that takes many; a missing subflow; and an edit that doesn't sync. All 44 flows
+    replay exactly.
+  - 18 sabotages; 15 caught on the first run. Two of the misses had no case, and the flow has one
+    for each now: `inst2`, a node out of step in its inputs alone; and `e14`, a wire that comes
+    back though its single input is wired again, because the other wire (`e13`) was there when it
+    went. The store's unit test checks the second as well. The third miss, syncing on the rebuild
+    after a write, changes nothing, because no write while running moves the signature. A scene
+    leaves out `subflowId` (presets.ts: "no preset or scene holds it"), a recall writes only the
+    running flow's nodes, and port nodes never write their own data. `rebuild_from_store` says so.
+- **Thermal Printer's bytes:** `latch_net::ble::printer` ports `escpos.ts` (`monochrome`: four
+  dithers on grey levels kept as a `Float32Array` keeps them) and `printerProtocols.ts` (`buildJob`
+  and `feedJob` for ESC/POS, Phomemo, cat, MXW01, YHK and LuckPrinter, the CRC, `catFlowControl`
+  and `protocolFromName`). Numbers become bytes as a typed array takes them. Where the app would
+  run out of memory, native stops early: an endless MXW01 feed stops at the 65535 rows its request
+  can count.
+  - `native/defs/printer-jobs.json` (the app writes it) holds 1,000+ cases: seeded pictures, a
+    ramp of every grey and two flat greys (where single precision decides a dot), a 300-row
+    column, every protocol over Darkness and Feed's edges (`NaN`, out of range, halves), Flip and
+    density, feeds, pause notifications, and names. All exact.
+  - 24 sabotages: 20 caught at first. Three needed cases, which the table has now: the grey
+    pictures, and the column for Phomemo's 255-row blocks. The fourth, the cat energy's floor of
+    256, can't be reached: Darkness is at least 1%, so the energy is at least 655.
+  - The node isn't native. Every print starts from pixels Chrome's canvas composes, which the
+    recorder can't make, so it's his call (`RUST_REMAINING` §4, 11). If native composes on
+    `latch-canvas`, the node's own logic ports on the existing BLE layer: transport choice, a
+    press waiting while it connects or prints, 100-byte paced chunks, waiting while a cat printer
+    pauses, and the MXW01's data characteristic.
+- **Next:** with Scene Morph, the sync and the printer's bytes done, every item left in
+  `RUST_REMAINING_2026-12-15.md` waits on one of his calls (§4).
+
 ## 2026-12-16 (afternoon): Scene Morph, and the engine keeps the store's flow (branch `rust-rework`)
 
 - **State:** Scene Morph is native: 242 of 408 nodes. Still 24 of 107 shipped flows (no shipped
@@ -62,17 +119,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   only ran the vector suites, which is why this didn't show here. The file now opts out of
   recording (`skipFile`), as the other files that mock what an executor calls do. Before a push,
   record and replay with the whole unit suite (`LATCH_VECTORS=… npx vitest run`), as CI does.
-- **Found, being fixed next (harness fidelity):** the app runs `syncSubflowPorts` and
-  `syncSubflowInstances` on every load (`App.vue`'s watcher, the player); the flow recorder
-  doesn't, and native follows the recorder. They agree for files the app saved (the data is
-  already in sync), and the app keeps a port's id when its record names the node, so the
-  hand-written flows load the same. A file whose Subflow nodes' `_dynamic*` data is out of step
-  with its subflow (a Replicator's `_dynamicOutputs` decide its outputs) would run differently.
-  The fix is both sides: the recorder calls `syncSubflowInstances()`, and the native load mirrors
-  both syncs.
-- **Next:** with Scene Morph done, the free items in `RUST_REMAINING_2026-12-15.md` are nearly
-  gone: Store, texture-to-data and the rest wait on his calls (§4). Candidates: thermal-printer
-  (needs his hardware check), and the sync fix above.
+- **The load sync:** done after Scene Morph; see the next entry up.
 
 ## 2026-12-16 (midday): I.1, the LLM nodes and a live AI Endpoint (branch `rust-rework`)
 

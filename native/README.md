@@ -107,6 +107,15 @@ weights, on strings with kerning, ligatures, fallback scripts, emoji and both di
 the ink's box within 1/4096 px. The measures are in the fonts of the Mac they were taken on, so
 the test skips elsewhere, saying so; so do the text pictures.
 
+Code a node shares with something that isn't recorded can be checked on its own, from a table the
+app writes with `toMatchFileSnapshot` (`tests/unit/docs/nativeDefs.test.ts`, which fails while one
+is stale). The thermal printer's bytes are such a table: `native/defs/printer-jobs.json` holds
+pictures dithered every way (some chosen because `Float32Array` rounding decides a dot), and each
+printer's print and feed over the options' edges, with cat printers' pause notifications and the
+names that give a protocol away. `latch_net::ble::printer` checks against all of it. The printer
+node itself isn't native yet: every print starts from pixels Chrome's canvas composes, which the
+recorder's fake canvas doesn't make.
+
 ## Run it
 
 ```bash
@@ -327,8 +336,8 @@ calls give the TypeScript. `messaging/` (Send, Receive) is the first user.
 ## The store's flow, writes and scenes
 
 The engine keeps the flow it runs as the editor's store holds it (`latch-core`'s `store`): the
-running flow and its subflows, migrated as a load leaves them, with every write to node data in
-them by `applyNodeData`'s rules (a write may disable code but not enable it, never changes a
+running flow and its subflows as a load leaves them, with every write to node data in them by
+`applyNodeData`'s rules (a write may disable code but not enable it, never changes a
 node's type, and editing a code node's source clears its disabled flag). The graph is built from
 it. A write comes from a node's special outputs, from a node asking (`ctx.write_data`: Scene
 Morph's Recall A) or from a commit of overrides, and the running graph sees it as the browser's
@@ -340,9 +349,21 @@ does:
   removed copies, each copy and host keeping its frame-start data but reading through the new
   wires (a Replicator shrunk mid-frame lists its gone copies as `undefined` that frame).
 
+A load migrates each node and puts subflows and the nodes that run them in step, as `App.vue`'s
+watcher does (`subflow_sync`, the app's `syncSubflowPorts` and `syncSubflowInstances`): a
+subflow's port records are rebuilt from its Subflow Input and Output nodes (records in a file
+are never trusted), each Subflow and Replicator node takes its subflow's ports and parameters
+(`_dynamicInputs`, `_dynamicOutputs`, `_dynamicControls`, which decide a Replicator's outputs and
+what a scene may set), and a wire to a port its node lacks is removed, kept to come back with the
+port. `native/defs/subflow-sync.json` holds what the app's load leaves of each flow in `flows/`,
+checked against ours. A port id the app has to make (a port node with a taken id and no record)
+is random there and made from the node's id here.
+
 A host that edits the flow gets each write as a `DataUpdate` (`take_data_updates`) to keep, or
-its next `update_graph` puts the old data back; `update_flow` replaces the running flow alone,
-keeping the subflows as the engine holds them. A removed node shows its last outputs until Stop
+its next `update_graph` puts the old data back. `update_graph` replaces every flow, as a load
+does (the sync runs); `update_flow` replaces the running flow alone, keeping the subflows as the
+engine holds them, and syncs only when the edit changes what the sync reads (a node's choice of
+subflow), as the watcher does. A removed node shows its last outputs until Stop
 or Play, as `getNodeOutputs` does.
 
 What a node asks of the engine besides its outputs is a `Request`, applied in order as it
@@ -430,10 +451,10 @@ Known differences, all documented where they live:
 | Crate | Holds |
 |---|---|
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
-| `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `net` and `gfx`, what a node asks of its host (connections, devices, the renderer); `canvas`, a node's 2D canvas as the calls it makes; `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `store` (private) is the flow as the editor's store holds it, every write in it; `scenes` and `trust`, the flow's scenes and what a scene, preset or control write may set; `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
+| `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `net` and `gfx`, what a node asks of its host (connections, devices, the renderer); `canvas`, a node's 2D canvas as the calls it makes; `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `store` (private) is the flow as the editor's store holds it, every write in it; `subflow_sync` (private) keeps subflows and the nodes that run them in step, as the editor does; `subflow_default`, a Subflow Input's Default as its port's type; `scenes` and `trust`, the flow's scenes and what a scene, preset or control write may set; `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported); `bellows`, the music theory and sequencing of bellowsjs 0.5.2 (MIT; TypeScript only, the C++ bellows being the DSP) that the theory timing nodes use, one file per source file, in JavaScript's numbers; EEG Classify, its classifier `hackbuild-biosignal`'s core (MIT, the Rust the app runs as wasm, pinned to the commit its npm 0.1.2 was built from), with `eeg`, the app's `services/eeg`: EEG blocks, the session, and the package's TypeScript around the core (`Float64Array.from`, the model import's 32-bit arithmetic) |
-| `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port, LLM), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `chat`, the LLM node, its engines and reply runs, and `chat::host`, what a live host runs an AI Endpoint's chat with; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`), with `live_chat` the HTTP an AI Endpoint's chat streams over |
+| `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port, LLM), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `chat`, the LLM node, its engines and reply runs, and `chat::host`, what a live host runs an AI Endpoint's chat with; `ble`, Web Bluetooth's nodes (the generic ones, Neosensory Buzz, Muse), and `ble::printer`, thermal printers' dithering and byte languages; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`), with `live_chat` the HTTP an AI Endpoint's chat streams over |
 | `latch-gfx` | The visual nodes, on the host's renderer (`latch_core::gfx`): the effect presets and effect-shader nodes, Shader, Main Output and the special outputs, Feedback and Frame Delay, the pixel readers, the projection warps, and the overlays drawn on a 2D canvas (`overlay` is `overlayCanvas.ts`); `gpu` (feature) is the wgpu renderer, which keeps the canvases (`latch_canvas::Canvases`), reads a texture they draw back and uploads them |
 | `latch-canvas` | The 2D canvas's pixels on the CPU, as Chrome draws them: `Surface` draws the ops a node makes (the drawing state and each setter's rules, paths, exact-area coverage, shadows, compositing, images) on a tiny-skia pixmap; `color`, a CSS colour as the canvas reads one (on `cssparser`'s tokenizer; not `calc()`, `color-mix()` or relative colours); `Canvases`, a host's canvases (chained ones drawn from each other); `font`, the `font` shorthand; `Fonts`, the system's faces (fontdb) as a family list and Core Text's fallback come to them; text set (harfrust, unicode-bidi), measured and outlined as Blink does. Colour emoji are measured, not drawn |
 | `latch-html` | HTML Select: a page read as Chrome's `DOMParser` reads it (`html5ever`, scripting off, no parser form association), matched as its `querySelectorAll` matches (Servo's `selectors`, with Chrome's pseudo-classes and pseudo-elements; `state` is what each state pseudo-class matches in a parsed page). Not ported: constraint validation (`:valid`, `:invalid`, `:in-range`, `:out-of-range`), which fails with a message saying so |
@@ -448,7 +469,11 @@ that contains itself, missing ones), `subflow-ports.latch` (typed Defaults, an i
 values, repeated and malformed port records) and three budget flows, two of which put the
 5,000-node expansion budget exactly on its boundary. `scenes.latch` and `scenes-subflows.latch`
 morph and recall scenes (two morphs over each other's targets, Recall into a Subflow node's
-parameter and a Replicator's count).
+parameter and a Replicator's count). `subflow-sync.latch` is a file out of step with its
+subflows, put in step on load, then edited: a node switched to another subflow and back loses
+and regains its wires (one whose single input was wired anew stays out, unless the new wire
+was already there when it went), and an edit that changes no node's subflow leaves stale data as
+it is.
 
 A file's top-level `testScript` acts before given frames:
 - sets and clears runtime overrides (`overrides.latch`);
@@ -456,7 +481,8 @@ A file's top-level `testScript` acts before given frames:
 - edits the running graph (`graph`: new nodes and edges, as the editor's `updateGraph`;
   `live-edits.latch`, and the `edit-*.latch` flows: a type changed and changed back, an
   override set before its node exists, instances turning into nodes and back, a Replicator's
-  count). As in the editor, a value an edit didn't change keeps its reference.
+  count). As in the editor, a value an edit didn't change keeps its reference, and an edit
+  settles (the subflow sync, the graph's watcher) before the next frame.
 
 The recorder writes each frame's steps into the record (`script`, in the same shape, with an
 edit's normalized document). The replay parses each strictly and applies it with `Engine::set_override`, `clear_override`,
