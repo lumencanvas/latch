@@ -306,6 +306,13 @@ export type NetCall =
    * `[name, ...args]`, property sets `['set', name, value]`, size sets `['width' | 'height', value]`.
    */
   | ['gfxCanvas', unknown, { w: number; h: number; ops: unknown[][] }]
+  /**
+   * A drawn canvas read back (`getImageData` on a canvas holding no texture): the read's number in
+   * the case, what was done to the canvas since it was last taken (as `gfxCanvas` logs it), and the
+   * rectangle read, `[x, y, w, h]` with both sides positive, or the message of a read the browser
+   * refused (its arguments). Its pixels are noise from the number.
+   */
+  | ['gfxCanvasRead', number, unknown[][], [number, number, number, number] | string]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */
   | ['outputSurface', string, unknown]
   /** `isOutputWindowOpen(id)`, and its answer. */

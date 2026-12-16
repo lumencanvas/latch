@@ -14,8 +14,18 @@
  * A texture read back into a canvas (fakeGfx's `renderToCanvas`, then `getImageData` and
  * `putImageData`) travels as a tag: drawing a canvas that holds a texture logs
  * `['drawImage', texture, …]`, which is what a native node draws, with no canvases in between.
- * Pixels aren't recorded. Reading them throws, as does any call this context doesn't have, so a
- * node that needs more fails here first instead of recording something wrong.
+ *
+ * Reading a drawn canvas back (`getImageData` on a canvas that doesn't hold a texture: the Thermal
+ * Printer's picture) goes to the recorder's reader (`installFakeCanvas(read)`, fakeGfx's
+ * `canvasRead`), which logs what was done to the canvas since it was last taken and answers with
+ * pixels the native replay makes the same way. The arguments are taken as Chrome takes them
+ * (`[EnforceRange] long`, a zero side refused, a negative one reading the other way). The
+ * `ImageData` is a handle naming the read (`image-data#<n>`), since its pixels are noise; what
+ * they become (a print's bytes) is checked where it lands.
+ *
+ * Any call this context doesn't have throws, as does reading a tagged `ImageData`'s pixels or a
+ * drawn canvas with no reader, so a node that needs more fails here first instead of recording
+ * something wrong.
  */
 
 export type CanvasOp = [string, ...unknown[]]
@@ -30,7 +40,51 @@ interface Record {
 
 const records = new WeakMap<object, Record>()
 const HOLDS = Symbol('fakeCanvas.holds')
+const HANDLE = Symbol.for('latch.handle')
 const DEFAULT_FONT = '10px sans-serif'
+
+/**
+ * The recorder's answer to a read of a drawn canvas: what was done to it since it was last taken,
+ * and the rectangle read (`[x, y, w, h]`, sides positive) or, for a read the browser refuses, the
+ * message it throws. Answers the read's number and pixels (RGBA, unpremultiplied, top row first,
+ * `w × h × 4` bytes; none for a refused read).
+ */
+export type CanvasReader = (ops: CanvasOp[], rect: [number, number, number, number] | string) => { n: number; data: Uint8ClampedArray }
+
+let reader: CanvasReader | null = null
+
+/** Pixels read back from a drawn canvas, as a handle naming the read (see the module's notes). */
+class FakeImageData {
+  constructor(
+    readonly width: number,
+    readonly height: number,
+    readonly data: Uint8ClampedArray,
+    n: number,
+  ) {
+    ;(this as unknown as { [k: symbol]: string })[HANDLE] = `image-data#${n}`
+  }
+}
+
+/**
+ * The largest read made (bytes). Chrome refuses a large one ("Out of memory at ImageData creation",
+ * a `RangeError`) at a size its allocator decides; past this the fake does, as native does
+ * (`latch_core::canvas::MAX_READ`).
+ */
+const MAX_READ = 1 << 26
+
+/**
+ * A `getImageData` argument as WebIDL's `[EnforceRange] long` takes it: a finite number in range,
+ * truncated; anything else a `TypeError`, with Chrome's message (measured in Chrome 150).
+ */
+function enforceLong(v: unknown): number {
+  const n = Number(v)
+  const fail = (why: string) => new TypeError(`Failed to execute 'getImageData' on 'CanvasRenderingContext2D': ${why}`)
+  if (Number.isNaN(n)) throw fail("Value is not of type 'long'.")
+  if (!Number.isFinite(n)) throw fail("Value is infinite and not of type 'long'.")
+  const t = Math.trunc(n)
+  if (t < -2147483648 || t > 2147483647) throw fail("Value is outside the 'long' value range.")
+  return t === 0 ? 0 : t
+}
 
 const recordOf = (canvas: object): Record => {
   let r = records.get(canvas)
@@ -131,11 +185,43 @@ class Context2D {
     this.op('drawImage', holds, ...a)
   }
 
-  /** Pixels as an `ImageData` would carry them: the size, and the texture the canvas holds. */
-  getImageData(_sx: number, _sy: number, sw: number, sh: number): ImageData {
-    const image = { width: sw, height: sh, [HOLDS]: this.record.holds }
-    Object.defineProperty(image, 'data', { get: () => unrecorded("an ImageData's pixels") })
-    return image as unknown as ImageData
+  /**
+   * A canvas holding a texture: an `ImageData` tagged with it (its size, and the texture). A drawn
+   * one: the reader's pixels, the calls since the last take logged with the read.
+   */
+  getImageData(sx: unknown, sy: unknown, sw: unknown, sh: unknown): ImageData {
+    const holds = this.record.holds
+    if (holds !== null) {
+      const image = { width: sw, height: sh, [HOLDS]: holds }
+      Object.defineProperty(image, 'data', { get: () => unrecorded("an ImageData's pixels") })
+      return image as unknown as ImageData
+    }
+    const read = reader
+    if (!read) return unrecorded("a drawn canvas's pixels (no reader installed)")
+    // Every read, refused or not, takes what was done before it: nothing done to a canvas waits for
+    // a later read (this canvas may be a module's, shared by nodes and kept between recordings).
+    const ops = this.takeAll()
+    let rect: [number, number, number, number]
+    try {
+      const [x, y, w, h] = [sx, sy, sw, sh].map(enforceLong)
+      const zero = (side: string) => new DOMException(`Failed to execute 'getImageData' on 'CanvasRenderingContext2D': The source ${side} is 0.`, 'IndexSizeError')
+      if (w === 0) throw zero('width')
+      if (h === 0) throw zero('height')
+      rect = [w < 0 ? x + w : x, h < 0 ? y + h : y, Math.abs(w), Math.abs(h)]
+      if (rect[2] * rect[3] * 4 > MAX_READ) throw new RangeError("Failed to execute 'getImageData' on 'CanvasRenderingContext2D': Out of memory at ImageData creation.")
+    } catch (e) {
+      read(ops, (e as Error).message)
+      throw e
+    }
+    const { n, data } = read(ops, rect)
+    return new FakeImageData(rect[2], rect[3], data, n) as unknown as ImageData
+  }
+
+  /** What was done to the canvas since it was last taken (an upload or a read), which empties it. */
+  private takeAll(): CanvasOp[] {
+    const ops = this.record.ops
+    this.record.ops = []
+    return ops
   }
 
   /** The canvas holds the texture an `ImageData` carries when it covers the canvas from 0, 0. */
@@ -157,6 +243,8 @@ class Context2D {
   set shadowBlur(v: unknown) { this.op('set', 'shadowBlur', v) }
   set globalAlpha(v: unknown) { this.op('set', 'globalAlpha', v) }
   set globalCompositeOperation(v: unknown) { this.op('set', 'globalCompositeOperation', v) }
+  set imageSmoothingEnabled(v: unknown) { this.op('set', 'imageSmoothingEnabled', v) }
+  set imageSmoothingQuality(v: unknown) { this.op('set', 'imageSmoothingQuality', v) }
   set font(v: unknown) {
     if (fontPx(String(v)) !== null) this.#font = String(v)
     this.op('set', 'font', v)
@@ -165,16 +253,18 @@ class Context2D {
 
 // Reading a property back isn't recorded: no overlay node does, and a browser's answer is the
 // value as it understood it, which only the raster knows.
-for (const p of ['fillStyle', 'strokeStyle', 'lineWidth', 'textAlign', 'textBaseline', 'shadowColor', 'shadowBlur', 'globalAlpha', 'globalCompositeOperation', 'font']) {
+for (const p of ['fillStyle', 'strokeStyle', 'lineWidth', 'textAlign', 'textBaseline', 'shadowColor', 'shadowBlur', 'globalAlpha', 'globalCompositeOperation', 'imageSmoothingEnabled', 'imageSmoothingQuality', 'font']) {
   const d = Object.getOwnPropertyDescriptor(Context2D.prototype, p)!
   Object.defineProperty(Context2D.prototype, p, { ...d, get: () => unrecorded(`reading ${p} back`) })
 }
 
 /**
- * Give happy-dom's canvases the fake 2D context, and log their size sets. Returns the undo. Other
- * context types are left as they were (`null`: happy-dom has no WebGL either).
+ * Give happy-dom's canvases the fake 2D context, and log their size sets; reads of drawn canvases
+ * go to `read` (without one they throw). Returns the undo. Other context types are left as they
+ * were (`null`: happy-dom has no WebGL either).
  */
-export function installFakeCanvas(): () => void {
+export function installFakeCanvas(read?: CanvasReader): () => void {
+  reader = read ?? null
   const proto = HTMLCanvasElement.prototype
   const getContext = Object.getOwnPropertyDescriptor(proto, 'getContext')!
   const sizes = (['width', 'height'] as const).map((p) => [p, Object.getOwnPropertyDescriptor(proto, p)!] as const)
@@ -199,6 +289,7 @@ export function installFakeCanvas(): () => void {
     })
   }
   return () => {
+    reader = null
     Object.defineProperty(proto, 'getContext', getContext)
     for (const [p, d] of sizes) Object.defineProperty(proto, p, d)
   }

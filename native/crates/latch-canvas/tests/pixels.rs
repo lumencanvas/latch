@@ -164,6 +164,11 @@ fn bound(case: &str) -> Option<(u8, usize)> {
         "text-align-baseline" => (172, 2952),
         "text-shadow" => (186, 2894),
         "text-fallback" => (178, 4079),
+        // The Thermal Printer's text, black on white: Chrome's glyphs carry 13% (24 px) and 15%
+        // (10 px) more ink than these, so a print's text is that much lighter natively. Growing
+        // each outline evenly (0.15 to 0.35 px a side) doesn't bring the pictures closer.
+        "text-printer" => (184, 3975),
+        "text-printer-small" => (128, 897),
         _ => return None,
     })
 }

@@ -176,8 +176,10 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
 }
 
 describe.skipIf(!dir || !recorder)('flow vectors', () => {
-  // The overlays' 2D canvases (happy-dom has none): each flow's renderer takes their uploads.
-  installFakeCanvas()
+  // The overlays' 2D canvases (happy-dom has none): each flow's renderer takes their uploads and
+  // reads.
+  let flowGfx = new FakeGfx(() => {})
+  installFakeCanvas((ops, rect) => flowGfx.canvasRead(ops, rect))
   it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
     setActivePinia(createPinia())
     const store = useNodesStore()
@@ -220,7 +222,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     // A restart step calls start(), which would schedule the requestAnimationFrame loop.
     vi.stubGlobal('requestAnimationFrame', () => 0)
     vi.stubGlobal('cancelAnimationFrame', () => {})
-    gfx.renderer = new FakeGfx(() => {}).renderer
+    flowGfx = new FakeGfx(() => {})
+    gfx.renderer = flowGfx.renderer
     const engine = new ExecutionEngine()
     engine.setSubflowResolver(resolve)
     const runtime = useRuntimeStore()

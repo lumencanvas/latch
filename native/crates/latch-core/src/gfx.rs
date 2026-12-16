@@ -8,7 +8,7 @@
 //! n-th target made for that id, as [`Targets`] names them, so a replay and a real renderer name
 //! them alike.
 
-use crate::canvas::{CanvasId, Op};
+use crate::canvas::{CanvasId, ImageData, Op};
 use latch_value::Value;
 use latch_value::number::number_to_string;
 use std::collections::HashMap;
@@ -154,6 +154,24 @@ pub trait Gfx: Send {
     }
     /// `canvas` and its texture freed (`disposeSurface`).
     fn canvas_free(&mut self, _canvas: CanvasId) {}
+    /// `getImageData` of `rect` (`[x, y, w, h]`, both sides positive, as
+    /// [`crate::canvas::image_data_rect`] gives it) on `canvas` as it stands: RGBA, unpremultiplied,
+    /// top row first, transparent black outside the canvas. `Err` is a read the browser refused (the
+    /// message it threw), which draws nothing but is still a read: a recording logs it with what
+    /// was done before it. `None` (the default, from a renderer that can't read) reads as blank.
+    fn canvas_read(&mut self, _canvas: CanvasId, _rect: Result<[i64; 4], &str>) -> Option<ImageData> {
+        None
+    }
+    /// three's `texture.version` for a texture: how many times it was flagged for upload. A canvas
+    /// texture's goes up at each upload (1 at the first); a render target's stays 0.
+    fn texture_version(&self, _v: &Value) -> f64 {
+        0.0
+    }
+    /// three's `texture.isRenderTargetTexture`: a render's output, which changes without its version
+    /// moving (and a story's texture, standing for one); not a canvas texture.
+    fn is_render_target(&self, v: &Value) -> bool {
+        texture_name(v).is_some()
+    }
 }
 
 /// A texture's handle.
@@ -187,6 +205,8 @@ pub struct Targets {
     /// Canvas textures not yet freed, and how many each owner has had.
     canvases: std::collections::HashSet<String>,
     canvases_made: HashMap<String, u64>,
+    /// Every canvas texture's `version` (freed ones too, as a held three texture keeps its own).
+    versions: HashMap<String, f64>,
     /// Freed textures, oldest first: each keeps its size (a freed three texture keeps its `image`)
     /// until [`FREED_SIZES`] newer ones have been freed.
     freed: std::collections::VecDeque<String>,
@@ -220,16 +240,32 @@ impl Targets {
         let name = format!("{owner}/canvas{n}");
         self.sizes.insert(name.clone(), (w, h));
         self.canvases.insert(name.clone());
+        // `createTexture` flags it for upload once (`needsUpdate`).
+        self.versions.insert(name.clone(), 1.0);
         texture(&name)
     }
 
-    /// A canvas texture uploaded again, at the canvas's size now (`texture.image` is the canvas).
+    /// A canvas texture uploaded again (`updateTexture`), at the canvas's size now (`texture.image`
+    /// is the canvas): flagged for upload once more.
     pub fn canvas_resized(&mut self, texture: &Value, w: f64, h: f64) {
         if let Some(name) = texture_name(texture)
             && self.canvases.contains(name)
         {
             self.sizes.insert(name.to_owned(), (w, h));
+            if let Some(v) = self.versions.get_mut(name) {
+                *v += 1.0;
+            }
         }
+    }
+
+    /// three's `texture.version`: a canvas texture's uploads; 0 for anything else.
+    pub fn version(&self, v: &Value) -> f64 {
+        texture_name(v).and_then(|n| self.versions.get(n)).copied().unwrap_or(0.0)
+    }
+
+    /// three's `isRenderTargetTexture`: any texture but a canvas's (a story's stands for a render's).
+    pub fn is_render_target(&self, v: &Value) -> bool {
+        texture_name(v).is_some_and(|n| !self.versions.contains_key(n))
     }
 
     /// A canvas texture freed: its size stays readable for a while, as a target's does.
@@ -520,6 +556,24 @@ mod tests {
         t.gc(&|_| false);
         assert_eq!(t.size(&texture(&format!("g/{}", FREED_SIZES + 3))), Some(((FREED_SIZES + 3) as f64, 1.0)));
         assert_eq!(t.sizes.len(), FREED_SIZES);
+    }
+
+    #[test]
+    fn a_canvas_texture_counts_its_uploads_and_is_no_render_target() {
+        let mut t = Targets::default();
+        let c = t.canvas("n1", 8.0, 4.0);
+        assert_eq!(t.version(&c), 1.0);
+        t.canvas_resized(&c, 16.0, 4.0);
+        t.canvas_resized(&c, 16.0, 4.0);
+        assert_eq!((t.version(&c), t.size(&c)), (3.0, Some((16.0, 4.0))));
+        t.canvas_freed(&c);
+        t.canvas_resized(&c, 1.0, 1.0);
+        assert_eq!(t.version(&c), 3.0);
+        assert!(!t.is_render_target(&c));
+        let (r, _) = t.target("fx", 64.0, 64.0);
+        assert_eq!(t.version(&r), 0.0);
+        assert!(t.is_render_target(&r));
+        assert!(!t.is_render_target(&Value::from("texture#fx/1")));
     }
 
     #[test]

@@ -4,13 +4,18 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type * as THREE from 'three'
-import { fakeTextWidth, fontPx, installFakeCanvas, takeOps } from '../../helpers/fakeCanvas'
-import { FakeGfx } from '../../helpers/fakeGfx'
+import { type CanvasReader, fakeTextWidth, fontPx, installFakeCanvas, takeOps } from '../../helpers/fakeCanvas'
+import { FakeGfx, readNoise } from '../../helpers/fakeGfx'
 import type { NetCall } from '../../helpers/vectorFormat'
 
 let undo: () => void
+/** Where reads of drawn canvases go: a test's renderer, or none. */
+let reader: CanvasReader | null = null
 beforeAll(() => {
-  undo = installFakeCanvas()
+  undo = installFakeCanvas((ops, rect) => {
+    if (!reader) throw new Error('no reader here')
+    return reader(ops, rect)
+  })
 })
 afterAll(() => undo())
 
@@ -72,7 +77,7 @@ describe('fakeCanvas', () => {
     expect(() => {
       ;(g as unknown as Record<string, unknown>).lineCap = 'round'
     }).toThrow(TypeError)
-    expect(() => g.getImageData(0, 0, 4, 4).data).toThrow(/pixels/)
+    expect(() => g.getImageData(0, 0, 4, 4).data).toThrow(/no reader/)
     expect(() => g.drawImage(document.createElement('canvas'), 0, 0)).toThrow(/drawImage/)
     expect(() => g.putImageData({ width: 1, height: 1 } as ImageData, 0, 0)).toThrow(/putImageData/)
   })
@@ -131,5 +136,75 @@ describe("fakeGfx's canvases", () => {
     mine.g.putImageData(data, 0, 0)
     mine.c.width = 4
     expect(() => out.g.drawImage(mine.c, 0, 0)).toThrow(/drawImage/)
+  })
+})
+
+describe('reading a drawn canvas back', () => {
+  const calls: NetCall[] = []
+  const gfx = new FakeGfx((call) => calls.push(call))
+  const r = gfx.renderer as unknown as {
+    createTexture(c: unknown, name?: string): THREE.Texture
+    updateTexture(t: THREE.Texture, c: unknown): void
+  }
+  beforeAll(() => {
+    reader = (ops, rect) => gfx.canvasRead(ops, rect)
+  })
+  afterAll(() => {
+    reader = null
+  })
+
+  it('logs what was done since the last take with the rectangle, and holds noise named by the read', () => {
+    calls.length = 0
+    gfx.reset()
+    const { c, g } = canvas(8, 4)
+    g.imageSmoothingEnabled = true
+    g.imageSmoothingQuality = 'high'
+    g.fillRect(0, 0, 8, 4)
+    const a = g.getImageData(0, 0, 8, 4)
+    expect([a.width, a.height, a.data.length]).toEqual([8, 4, 128])
+    expect([...a.data]).toEqual([...readNoise('canvas#1', 128)])
+    expect(nameOf(a)).toBe('image-data#1')
+    // A negative side reads the other way; nothing done since: no calls with it.
+    const b = g.getImageData(5, 3, -2, -1)
+    expect([b.width, b.height, nameOf(b)]).toEqual([2, 1, 'image-data#2'])
+    expect(calls).toEqual([
+      ['gfxCanvasRead', 1, [['width', 8], ['height', 4], ['set', 'imageSmoothingEnabled', true], ['set', 'imageSmoothingQuality', 'high'], ['fillRect', 0, 0, 8, 4]], [0, 0, 8, 4]],
+      ['gfxCanvasRead', 2, [], [3, 2, 2, 1]],
+    ])
+    expect(takeOps(c)).toEqual([])
+  })
+
+  it("refuses what Chrome refuses, with its messages, the calls before taken all the same", () => {
+    calls.length = 0
+    gfx.reset()
+    const { g } = canvas(8, 4)
+    const at = "Failed to execute 'getImageData' on 'CanvasRenderingContext2D': "
+    const refused: Array<[unknown[], string]> = [
+      [[0, 0, NaN, 1], "Value is not of type 'long'."],
+      [[0, 0, 'x', 1], "Value is not of type 'long'."],
+      [[0, 0, -Infinity, 1], "Value is infinite and not of type 'long'."],
+      [[0, 0, 3e9, 1], "Value is outside the 'long' value range."],
+      [[0, 0, -0.5, 1], 'The source width is 0.'],
+      [[0, 0, 1, null], 'The source height is 0.'],
+      [[0, 0, 5000, 5000], 'Out of memory at ImageData creation.'],
+    ]
+    for (const [args, why] of refused) expect(() => (g.getImageData as (...a: unknown[]) => unknown)(...args)).toThrow(at + why)
+    expect(calls[0]).toEqual(['gfxCanvasRead', 1, [['width', 8], ['height', 4]], at + "Value is not of type 'long'."])
+    expect(calls.map((c) => c[1])).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(calls.slice(1).every((c) => (c[2] as unknown[]).length === 0)).toBe(true)
+    // '3' is a number to Number(): the read goes on.
+    expect((g.getImageData as (...a: unknown[]) => ImageData)(0, 0, '3', 1.9).width).toBe(3)
+  })
+
+  it('a canvas texture counts its uploads; a render target never moves', () => {
+    const { c } = canvas(4, 2)
+    const t = r.createTexture(c, 'v')
+    expect([t.version, (t as { isRenderTargetTexture?: boolean }).isRenderTargetTexture]).toEqual([1, undefined])
+    r.updateTexture(t, c)
+    r.updateTexture(t, c)
+    expect(t.version).toBe(3)
+    gfx.script({ texture: ['up', 4, 4] })
+    const story = gfx.texture('up')
+    expect([story.version, (story as { isRenderTargetTexture?: boolean }).isRenderTargetTexture]).toEqual([0, true])
   })
 })

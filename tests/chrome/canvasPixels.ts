@@ -6,7 +6,7 @@
  *
  * 1. `node tests/pixels/receiver.mjs native/defs/canvas-pixels` (port 5298)
  * 2. `npx vite --port 5311 --strictPort`, open the app, and in its console:
- *    `(await import('/tests/chrome/canvasPixels.ts')).run()`
+ *    `(await import('/tests/chrome/canvasPixels.ts')).run()` (or `.run(['name', …])` for some)
  * 3. `cd native && cargo test -p latch-canvas`
  *
  * Each case draws on a fresh canvas made as the overlays make theirs (default attributes, so
@@ -23,7 +23,10 @@ function pixels(img: PixelImage): ImageData {
   for (let y = 0; y < img.height; y++) {
     for (let x = 0; x < img.width; x++) {
       const i = (y * img.width + x) * 4
-      if (img.kind === 'gradient') d.data.set([Math.round((x * 255) / (img.width - 1)), Math.round((y * 255) / (img.height - 1)), 128, 255], i)
+      if (img.kind === 'card') {
+        const v = x < img.width / 2 ? Math.round((y * 255) / (img.height - 1)) : cardRight(x - Math.ceil(img.width / 2), y, img.height)
+        d.data.set([v, v, v, 255], i)
+      } else if (img.kind === 'gradient') d.data.set([Math.round((x * 255) / (img.width - 1)), Math.round((y * 255) / (img.height - 1)), 128, 255], i)
       else if (img.kind === 'checker') d.data.set(((x >> 1) + (y >> 1)) % 2 ? [255, 40, 40, 255] : [40, 40, 255, 255], i)
       else {
         const r = Math.hypot(x - img.width / 2 + 0.5, y - img.height / 2 + 0.5) / (img.width / 2)
@@ -32,6 +35,14 @@ function pixels(img: PixelImage): ImageData {
     }
   }
   return d
+}
+
+/** The test card's right half at (x, y): five bands down, checkers of 1, 2, 3 and 5 pixels, then lines. */
+function cardRight(x: number, y: number, height: number): number {
+  const band = Math.min(4, Math.floor((y * 5) / height))
+  if (band === 4) return x % 4 === 0 || y % 4 === 0 ? 0 : 255
+  const cell = [1, 2, 3, 5][band]
+  return (Math.floor(x / cell) + Math.floor(y / cell)) % 2 ? 0 : 255
 }
 
 const CRC = Array.from({ length: 256 }, (_, n) => {
@@ -78,8 +89,13 @@ async function put(name: string, body: Blob | string): Promise<void> {
   if (!res.ok) throw new Error(`the receiver answered ${res.status} for ${name}`)
 }
 
-export async function run(): Promise<string> {
+/**
+ * Records every case, or only those named in `only` (the others' pictures are kept as they are);
+ * `cases.json` always lists them all.
+ */
+export async function run(only?: string[]): Promise<string> {
   for (const c of CANVAS_PIXEL_CASES) {
+    if (only && !only.includes(c.name)) continue
     const sources: Record<string, HTMLCanvasElement> = {}
     for (const [id, img] of Object.entries(c.images ?? {})) {
       const s = document.createElement('canvas')
@@ -108,5 +124,5 @@ export async function run(): Promise<string> {
   const os = /\(([^)]*)\)/.exec(navigator.userAgent)?.[1] ?? ''
   const lines = CANVAS_PIXEL_CASES.map((c) => JSON.stringify(c))
   await put('cases.json', `{\n"chrome": ${JSON.stringify(chrome)},\n"os": ${JSON.stringify(os)},\n"cases": [\n${lines.join(',\n')}\n]\n}\n`)
-  return `${CANVAS_PIXEL_CASES.length} pictures from ${chrome}`
+  return `${only?.length ?? CANVAS_PIXEL_CASES.length} pictures from ${chrome}`
 }

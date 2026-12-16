@@ -22,7 +22,7 @@
 
 use crate::glsl::{to_vulkan, wrap};
 use latch_canvas::{Canvases, Image, Images};
-use latch_core::canvas::{CanvasId, Op};
+use latch_core::canvas::{CanvasId, ImageData, Op};
 use latch_core::gfx::{
     Effects, Gfx, Pixels, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture,
     texture_name,
@@ -186,8 +186,9 @@ pub struct Renderer {
     /// (`iMouse.w` positive).
     pointer_frame: PointerFrame,
     clicked: bool,
-    /// The overlays' 2D canvases.
+    /// The overlays' 2D canvases, and how many reads of them have been made.
     canvases: Canvases,
+    canvas_reads: u64,
 }
 
 /// A failed shader, as ANGLE words one: `ERROR: <message>`.
@@ -1118,6 +1119,21 @@ impl Gfx for Renderer {
             self.targets.canvas_freed(&t);
             self.prune();
         }
+    }
+
+    fn canvas_read(&mut self, canvas: CanvasId, rect: Result<[i64; 4], &str>) -> Option<ImageData> {
+        let rect = rect.ok()?;
+        self.canvas_reads += 1;
+        let rgba = self.canvases.read(canvas, rect)?;
+        Some(ImageData { id: self.canvas_reads, width: rect[2] as u32, height: rect[3] as u32, rgba })
+    }
+
+    fn texture_version(&self, v: &Value) -> f64 {
+        self.targets.version(v)
+    }
+
+    fn is_render_target(&self, v: &Value) -> bool {
+        self.targets.is_render_target(v)
     }
 }
 

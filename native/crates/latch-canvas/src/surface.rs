@@ -51,9 +51,9 @@ impl Images for NoImages {
 enum Shape {
     /// What a fill or a stroke covers: the path, or the outline of the path stroked.
     Region(tiny_skia::Path),
-    /// An image's pixels (premultiplied), the rectangle it's drawn into, and the transform taking
-    /// its pixels there.
-    Image(Pixmap, Rect, Transform),
+    /// An image's pixels (premultiplied), the rectangle it's drawn into, the transform taking
+    /// its pixels there, and how they're sampled.
+    Image(Pixmap, Rect, Transform, FilterQuality),
 }
 
 /// A canvas and its 2D context.
@@ -207,7 +207,12 @@ impl Surface {
         }
     }
 
-    /// `drawImage(source, dx, dy, dw, dh)`, sampled bilinearly (`imageSmoothingQuality` low).
+    /// `drawImage(source, dx, dy, dw, dh)`, sampled as Chrome 150 (Graphite, macOS) samples a
+    /// canvas, measured in the printer cases (`native/defs/canvas-pixels/printer-*`): the nearest
+    /// pixel with `imageSmoothingEnabled` off; grown at `imageSmoothingQuality` 'high', Skia's
+    /// bicubic (Mitchell, B = C = 1/3, which tiny-skia's is); otherwise bilinear, with no mipmaps
+    /// even shrunk far ('medium' and 'high' shrink exactly as 'low' does). A picture grown one way
+    /// and shrunk the other (no node draws one) is taken as shrunk.
     fn draw_image(&mut self, source: &Value, d: [f64; 4], images: &mut dyn Images) {
         let [x, y, w, h] = d;
         if !d.iter().all(|v| v.is_finite()) || w == 0.0 || h == 0.0 {
@@ -226,7 +231,13 @@ impl Surface {
             x as f32,
             y as f32,
         );
-        self.draw(Shape::Image(px, dest, to), None);
+        let grows = w >= f64::from(img.width) && h >= f64::from(img.height);
+        let quality = match (self.state.smoothing, self.state.smoothing_quality) {
+            (false, _) => FilterQuality::Nearest,
+            (true, crate::state::Smoothing::High) if grows => FilterQuality::Bicubic,
+            _ => FilterQuality::Bilinear,
+        };
+        self.draw(Shape::Image(px, dest, to, quality), None);
     }
 }
 
@@ -292,10 +303,9 @@ fn render(target: &mut Pixmap, shape: &Shape, colour: Option<Rgba>, opacity: f32
                 *d = PremultipliedColorU8::from_rgba(r, g, b, alpha).unwrap_or(*d);
             }
         }
-        Shape::Image(px, _, to) => {
+        Shape::Image(px, _, to, quality) => {
             let mut paint = Paint { anti_alias: true, ..Paint::default() };
-            paint.shader =
-                Pattern::new(px.as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, opacity, Transform::identity());
+            paint.shader = Pattern::new(px.as_ref(), SpreadMode::Pad, *quality, opacity, Transform::identity());
             let Some(r) = Rect::from_xywh(0.0, 0.0, px.width() as f32, px.height() as f32) else { return };
             target.fill_rect(r, &paint, *to, None);
         }
@@ -317,12 +327,13 @@ fn pixels_of(bounds: Rect, within: Area) -> Option<Area> {
 fn coverage_of(shape: &Shape, area: Area) -> Option<Vec<f32>> {
     match shape {
         Shape::Region(p) => Some(coverage(p, Point::zero(), area)),
-        Shape::Image(px, _, to) => {
+        Shape::Image(px, _, to, quality) => {
             let mut layer = Pixmap::new(area.w as u32, area.h as u32)?;
             let moved = Shape::Image(
                 px.clone(),
                 Rect::from_xywh(0.0, 0.0, 1.0, 1.0)?,
                 to.post_translate(-area.x as f32, -area.y as f32),
+                *quality,
             );
             render(&mut layer, &moved, None, 1.0);
             Some(layer.pixels().iter().map(|p| f32::from(p.alpha()) / 255.0).collect())
@@ -362,7 +373,7 @@ fn shadow(shape: &Shape, colour: Option<Rgba>, st: &State, cw: u32, ch: u32) -> 
     let r = blur::reach(sigma);
     let bounds = match shape {
         Shape::Region(p) => p.bounds(),
-        Shape::Image(_, dest, _) => *dest,
+        Shape::Image(_, dest, _, _) => *dest,
     };
     let canvas = Area { x: 0, y: 0, w: cw as i32, h: ch as i32 };
     let from = pixels_of(bounds, canvas.grow(r + 1))?;

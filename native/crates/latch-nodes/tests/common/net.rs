@@ -3,7 +3,7 @@
 //! settling); during the frame it logs what the node did, as the fake logged it, for the replay
 //! to compare with the recorded calls.
 
-use latch_core::canvas::{CanvasId, Op, Prop};
+use latch_core::canvas::{CanvasId, ImageData, Op, Prop};
 use latch_core::gfx::{
     Effects, Gfx, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture_name,
 };
@@ -112,6 +112,8 @@ pub struct RecordedNet {
     effects: Effects,
     /// Pixel readers, numbered from 1 (`createAsyncReader`).
     readers: Vec<ReplayReader>,
+    /// Drawn canvases read back (`getImageData`), refused reads too: the fake numbers them so.
+    canvas_reads: u64,
     /// The pointers as the story has them, and the key events not yet handed over.
     pointer: PointerState,
     page_pointer: PointerState,
@@ -1292,6 +1294,31 @@ impl Gfx for RecordedNet {
         if let Some(t) = self.canvases.remove(&canvas).and_then(|c| c.texture) {
             self.gfx.canvas_freed(&t);
         }
+    }
+
+    /// A read as fakeGfx logs it (`gfxCanvasRead`): its number, what was done since the canvas was
+    /// last taken, and the rectangle or the refusal; noise seeded by the number (`canvasRead`).
+    fn canvas_read(&mut self, canvas: CanvasId, rect: Result<[i64; 4], &str>) -> Option<ImageData> {
+        let c = self.canvases.get_mut(&canvas).expect("a canvas made here");
+        self.canvas_reads += 1;
+        let n = self.canvas_reads;
+        let ops = Value::array(std::mem::take(&mut c.log));
+        let logged = match rect {
+            Ok(r) => Value::array(r.iter().map(|&x| Value::Num(x as f64)).collect()),
+            Err(e) => e.into(),
+        };
+        self.calls.push(Value::array(vec!["gfxCanvasRead".into(), Value::Num(n as f64), ops, logged]));
+        let r = rect.ok()?;
+        let (w, h) = (r[2] as u32, r[3] as u32);
+        Some(ImageData { id: n, width: w, height: h, rgba: read_noise(&format!("canvas#{n}"), (w * h * 4) as usize) })
+    }
+
+    fn texture_version(&self, v: &Value) -> f64 {
+        self.gfx.version(v)
+    }
+
+    fn is_render_target(&self, v: &Value) -> bool {
+        self.gfx.is_render_target(v)
     }
 
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool) {

@@ -301,8 +301,8 @@ describe.skipIf(!recorder)('vector grid', () => {
   const fake = installFakeNet()
   net.store = fake.store
   gfx.renderer = fake.gfx.renderer
-  // The overlays' 2D canvases (happy-dom has none), logged into the renderer's uploads.
-  installFakeCanvas()
+  // The overlays' 2D canvases (happy-dom has none), logged into the renderer's uploads and reads.
+  installFakeCanvas((ops, rect) => fake.gfx.canvasRead(ops, rect))
   output.fake = fake
   vi.stubGlobal('WebSocket', fake.WebSocket)
   // The Gamepad node lists the scripted pads (none here), not whatever the test DOM has.

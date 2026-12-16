@@ -85,6 +85,31 @@ impl Canvases {
         self.canvases.get(&id).map(|c| picture(&c.surface))
     }
 
+    /// `getImageData` of `rect` (`[x, y, w, h]`, both sides positive) on canvas `id` as it stands:
+    /// unpremultiplied RGBA, rows top first, transparent black where the rectangle leaves the canvas.
+    pub fn read(&self, id: CanvasId, rect: [i64; 4]) -> Option<Vec<u8>> {
+        let p = picture(&self.canvases.get(&id)?.surface);
+        let [x0, y0, w, h] = rect;
+        let mut out = vec![0u8; (w * h * 4) as usize];
+        let (pw, ph) = (i64::from(p.width), i64::from(p.height));
+        for row in 0..h {
+            let y = y0 + row;
+            if !(0..ph).contains(&y) {
+                continue;
+            }
+            // The columns of this row inside the canvas.
+            let (from, to) = (x0.max(0), (x0 + w).min(pw));
+            if from >= to {
+                continue;
+            }
+            let src = ((y * pw + from) * 4) as usize;
+            let dst = ((row * w + from - x0) * 4) as usize;
+            let n = ((to - from) * 4) as usize;
+            out[dst..dst + n].copy_from_slice(&p.rgba[src..src + n]);
+        }
+        Some(out)
+    }
+
     /// Frees canvas `id`; its texture, for the host to free.
     pub fn free(&mut self, id: CanvasId) -> Option<Value> {
         self.canvases.remove(&id)?.texture
@@ -171,6 +196,26 @@ mod tests {
         let p = c.picture(a).unwrap();
         assert_eq!((p.width, p.height), (4, 2));
         assert_eq!(pixel(&c, a, 3, 1), [0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn a_read_is_the_picture_with_transparent_black_outside() {
+        let mut c = Canvases::with_fonts(Fonts::none());
+        let a = c.create("a");
+        let mut ops = vec![Op::Width(3.0), Op::Height(2.0)];
+        ops.extend(fill("#ff0000", 0.0, 0.0, 1.0, 2.0));
+        ops.extend(fill("rgba(0,0,255,0.5)", 1.0, 0.0, 2.0, 2.0));
+        c.draw(a, &ops, &mut NoImages);
+        let all = c.read(a, [0, 0, 3, 2]).unwrap();
+        assert_eq!(all, c.picture(a).unwrap().rgba);
+        // One column left of the canvas, two past its bottom.
+        let r = c.read(a, [-1, 1, 3, 2]).unwrap();
+        assert_eq!(&r[0..4], &[0, 0, 0, 0]);
+        assert_eq!(&r[4..8], &[255, 0, 0, 255]);
+        assert_eq!(&r[8..12], &pixel(&c, a, 1, 1));
+        assert!(r[12..].iter().all(|&b| b == 0));
+        assert_eq!(c.read(a, [5, 5, 1, 1]), Some(vec![0, 0, 0, 0]));
+        assert_eq!(c.read(CanvasId(99), [0, 0, 1, 1]), None);
     }
 
     #[test]

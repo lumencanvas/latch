@@ -32,11 +32,21 @@
  * A 2D canvas (an overlay node's, tests/helpers/fakeCanvas.ts) becomes a texture named for its
  * owner, `texture#<owner>/canvas<n>` (n counting the owner's canvases), and each upload logs what
  * was done to the canvas since the last (`gfxCanvas`). A texture read back into a canvas
- * (`renderToCanvas`) is a tag on the canvas, which drawing it passes on.
+ * (`renderToCanvas`) is a tag on the canvas, which drawing it passes on. A drawn canvas read back
+ * (`canvasRead`, the reader the recorders give fakeCanvas) logs what was done to it since it was
+ * last taken (`gfxCanvasRead`) and holds noise seeded by the read's number in the case.
+ *
+ * Textures carry what three's carry that a node reads: `isRenderTargetTexture` on a render's
+ * output and a story's (an upstream node's output, as a shader's would be), and `version`, which
+ * three bumps at each upload of a canvas (`createTexture` makes it 1, `updateTexture` adds one).
+ * The browser's renderer also bumps a canvas texture's version at each render that samples it;
+ * the fake doesn't, so a node comparing versions (the Thermal Printer) sees a change only at
+ * uploads. Overlays upload every frame they run, so the two differ only in a frame where an
+ * overlay doesn't run but a shader still samples its texture.
  */
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
-import { holdTexture, isFakeCanvas, takeOps } from './fakeCanvas'
+import { type CanvasOp, holdTexture, isFakeCanvas, takeOps } from './fakeCanvas'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
 
 const HANDLE = Symbol.for('latch.handle')
@@ -64,9 +74,11 @@ export function sourceHash(text: string): string {
  * A `THREE.Texture` (to `instanceof`) with its size on `image`. Not constructed: three's constructor
  * draws `Math.random` for a uuid, which the recorder would log as the node's own draws.
  */
-function named(name: string, width: number, height: number): THREE.Texture {
+function named(name: string, width: number, height: number, renderTarget = true): THREE.Texture {
   const t = Object.create(THREE.Texture.prototype) as THREE.Texture
   Object.defineProperty(t, 'image', { value: { width, height }, writable: true })
+  Object.defineProperty(t, 'version', { value: 0, writable: true })
+  if (renderTarget) Object.defineProperty(t, 'isRenderTargetTexture', { value: true })
   ;(t as unknown as Record<symbol, string>)[HANDLE] = `texture#${name}`
   return t
 }
@@ -104,6 +116,8 @@ export class FakeGfx {
   private compileFail: string | null = null
   /** Pixel readers made, and what the next read started is like (scripted). */
   private readers = 0
+  /** Drawn canvases read back (`canvasRead`) in this case. */
+  private canvasReads = 0
   private readLate = 0
   private readPixels: Pixels | null = null
   /** Render targets by `${id}_${w}_${h}`, each render id's current key, and how many each id made. */
@@ -130,6 +144,7 @@ export class FakeGfx {
     this.lost = false
     this.compileFail = null
     this.readers = 0
+    this.canvasReads = 0
     this.readLate = 0
     this.readPixels = null
     this.targets.clear()
@@ -140,11 +155,27 @@ export class FakeGfx {
     this.effects.clear()
   }
 
-  /** An upload of an overlay's canvas: what was done to it since the last, and its size now. */
+  /**
+   * An upload of an overlay's canvas: what was done to it since the last, and its size now. Three
+   * bumps the texture's version (`needsUpdate`).
+   */
   private uploadCanvas(texture: THREE.Texture, canvas: HTMLCanvasElement): void {
     const { width, height } = canvas
     ;(texture as { image: unknown }).image = { width, height }
+    texture.version++
     this.log(['gfxCanvas', texture, { w: width, h: height, ops: takeOps(canvas) }])
+  }
+
+  /**
+   * A drawn canvas read back (fakeCanvas's reader): what was done to it since it was last taken
+   * and the rectangle (or the message a refused read threw), logged; noise seeded by the read's
+   * number in the case.
+   */
+  canvasRead(ops: CanvasOp[], rect: [number, number, number, number] | string): { n: number; data: Uint8ClampedArray } {
+    const n = ++this.canvasReads
+    this.log(['gfxCanvasRead', n, ops, rect])
+    const size = typeof rect === 'string' ? 0 : rect[2] * rect[3] * 4
+    return { n, data: new Uint8ClampedArray(readNoise(`canvas#${n}`, size).buffer) }
   }
 
   /** A uniform's value as WebGL takes it, by its declared type. */
@@ -338,7 +369,7 @@ export class FakeGfx {
       if (!isFakeCanvas(source) || !name) throw new Error('fakeGfx: only an overlay canvas, named, becomes a texture here')
       const n = (this.canvases.get(name) ?? 0) + 1
       this.canvases.set(name, n)
-      const texture = named(`${name}/canvas${n}`, source.width, source.height)
+      const texture = named(`${name}/canvas${n}`, source.width, source.height, false)
       this.uploadCanvas(texture, source)
       return texture
     },

@@ -15,8 +15,12 @@ export type CanvasOp = [string, ...unknown[]]
 export interface PixelImage {
   width: number
   height: number
-  /** gradient: red across, green down, opaque. checker: 2-pixel red and blue cells. alpha: a disc fading out. */
-  kind: 'gradient' | 'checker' | 'alpha'
+  /**
+   * gradient: red across, green down, opaque. checker: 2-pixel red and blue cells. alpha: a disc
+   * fading out. card: a test card for scaling filters, opaque: a grey ramp down the left half and,
+   * on the right, black and white bands of 1-, 2-, 3- and 5-pixel checkers and one-pixel lines.
+   */
+  kind: 'gradient' | 'checker' | 'alpha' | 'card'
 }
 
 export interface PixelCase {
@@ -44,6 +48,41 @@ const OPERATORS = [
 ]
 
 const skeleton: Array<[number, number]> = [[60, 200], [90, 140], [130, 120], [170, 150.5], [210.25, 110.75], [260, 60]]
+
+/** The printer's compositing at `w` × `h` from `card`, at a smoothing quality (or none). */
+function printerImage(name: string, card: PixelImage, w: number, h: number, quality: string | null): PixelCase {
+  const smoothing: CanvasOp[] = quality === null ? [set('imageSmoothingEnabled', false)] : [set('imageSmoothingEnabled', true), set('imageSmoothingQuality', quality)]
+  return { name, width: w, height: h, images: { card }, ops: [set('fillStyle', '#fff'), ['fillRect', 0, 0, w, h], ...smoothing, ['drawImage', 'card', 0, 0, w, h]] }
+}
+
+/** `renderText`'s picture: `lines` black on white in `${px}px monospace`, top-aligned, padded 8. */
+function printerText(name: string, px: number, lines: string[]): PixelCase {
+  const lineH = Math.round(px * 1.35)
+  const h = Math.max(lineH, lines.length * lineH + 16)
+  return {
+    name, width: 384, height: h, ops: [
+      set('fillStyle', '#fff'), ['fillRect', 0, 0, 384, h], set('fillStyle', '#000'), set('font', `${px}px monospace`), set('textBaseline', 'top'),
+      ...lines.map((l, i): CanvasOp => ['fillText', l, 8, 8 + i * lineH]),
+    ],
+  }
+}
+
+function printerCases(): PixelCase[] {
+  const card = (width: number, height: number): PixelImage => ({ width, height, kind: 'card' })
+  return [
+    printerImage('printer-shrink-high', card(512, 512), 384, 384, 'high'),
+    printerImage('printer-shrink-medium', card(512, 512), 384, 384, 'medium'),
+    printerImage('printer-shrink-low', card(512, 512), 384, 384, 'low'),
+    printerImage('printer-far-high', card(1280, 720), 384, 216, 'high'),
+    printerImage('printer-far-medium', card(1280, 720), 384, 216, 'medium'),
+    printerImage('printer-grow-high', card(160, 120), 384, 288, 'high'),
+    printerImage('printer-grow-medium', card(160, 120), 384, 288, 'medium'),
+    printerImage('printer-grow-low', card(160, 120), 384, 288, 'low'),
+    printerImage('printer-grow-none', card(160, 120), 384, 288, null),
+    printerText('text-printer', 24, ['THERMAL PRINT No. 042', 'the quick brown fox', 'jumps over 13 lazy dogs']),
+    printerText('text-printer-small', 10, ['tiny receipt text, 10px monospace: 0123456789 !?#']),
+  ]
+}
 
 export const CANVAS_PIXEL_CASES: PixelCase[] = [
   // Rectangles: whole and fractional edges, a negative extent, a sliver, nothing for no area.
@@ -202,6 +241,10 @@ export const CANVAS_PIXEL_CASES: PixelCase[] = [
       set('globalCompositeOperation', 'source-over'), set('font', 'bold 36px Monaco'), set('fillStyle', '#202020'), ['fillText', 'Monaco bold', 20, 210],
     ],
   },
+  // The Thermal Printer's picture (registry/connectivity/thermal-printer/node.ts `composeSource`):
+  // white, then the source drawn at the print width with imageSmoothingQuality 'high', shrunk a
+  // little, shrunk far and grown; the same with the other qualities and none; then its text.
+  ...printerCases(),
   // Fallback: the scripts the nodes' lists don't have, each in the face Core Text gives it.
   {
     name: 'text-fallback', width: W, height: H, ops: [

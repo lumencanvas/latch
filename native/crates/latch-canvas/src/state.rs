@@ -29,6 +29,14 @@ pub enum TextBaseline {
     Bottom,
 }
 
+/// `imageSmoothingQuality`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Smoothing {
+    Low,
+    Medium,
+    High,
+}
+
 /// What `save()` keeps and `restore()` puts back (no transform or clip: no node sets them).
 #[derive(Debug, Clone, PartialEq)]
 pub struct State {
@@ -43,6 +51,9 @@ pub struct State {
     pub font: Font,
     pub text_align: TextAlign,
     pub text_baseline: TextBaseline,
+    /// `imageSmoothingEnabled` (a boolean: any value taken as JavaScript's truthiness).
+    pub smoothing: bool,
+    pub smoothing_quality: Smoothing,
 }
 
 impl Default for State {
@@ -58,6 +69,8 @@ impl Default for State {
             font: Font::default(),
             text_align: TextAlign::Start,
             text_baseline: TextBaseline::Alphabetic,
+            smoothing: true,
+            smoothing_quality: Smoothing::Low,
         }
     }
 }
@@ -79,6 +92,15 @@ impl State {
             Prop::Font => self.font = Font::parse(&to_js_string(v)).unwrap_or_else(|| self.font.clone()),
             Prop::TextAlign => self.text_align = text_align(&to_js_string(v)).unwrap_or(self.text_align),
             Prop::TextBaseline => self.text_baseline = text_baseline(&to_js_string(v)).unwrap_or(self.text_baseline),
+            Prop::ImageSmoothingEnabled => self.smoothing = v.truthy(),
+            Prop::ImageSmoothingQuality => {
+                self.smoothing_quality = match to_js_string(v).as_str() {
+                    "low" => Smoothing::Low,
+                    "medium" => Smoothing::Medium,
+                    "high" => Smoothing::High,
+                    _ => self.smoothing_quality,
+                }
+            }
             Prop::LineWidth | Prop::GlobalAlpha | Prop::ShadowBlur => {}
         }
     }
@@ -161,6 +183,13 @@ mod tests {
         s.set(Prop::TextAlign, &"middle".into());
         assert_eq!((s.global_alpha, s.shadow_blur, s.fill), (1.0, 0.0, Rgba::BLACK));
         assert_eq!((s.composite, s.text_align), (BlendMode::SourceOver, TextAlign::Start));
+        s.set(Prop::ImageSmoothingQuality, &"HIGH".into());
+        assert_eq!(s.smoothing_quality, Smoothing::Low);
+        s.set(Prop::ImageSmoothingQuality, &"high".into());
+        s.set(Prop::ImageSmoothingEnabled, &Value::Num(0.0));
+        assert_eq!((s.smoothing_quality, s.smoothing), (Smoothing::High, false));
+        s.set(Prop::ImageSmoothingEnabled, &"false".into());
+        assert!(s.smoothing);
         s.set(Prop::GlobalAlpha, &Value::Num(0.0));
         s.set(Prop::GlobalCompositeOperation, &"lighter".into());
         assert_eq!((s.global_alpha, s.composite), (0.0, BlendMode::Plus));

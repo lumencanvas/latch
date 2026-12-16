@@ -26,10 +26,12 @@ pub enum Prop {
     ShadowBlur,
     GlobalAlpha,
     GlobalCompositeOperation,
+    ImageSmoothingEnabled,
+    ImageSmoothingQuality,
 }
 
 impl Prop {
-    const ALL: [Prop; 10] = [
+    const ALL: [Prop; 12] = [
         Prop::FillStyle,
         Prop::StrokeStyle,
         Prop::LineWidth,
@@ -40,6 +42,8 @@ impl Prop {
         Prop::ShadowBlur,
         Prop::GlobalAlpha,
         Prop::GlobalCompositeOperation,
+        Prop::ImageSmoothingEnabled,
+        Prop::ImageSmoothingQuality,
     ];
 
     /// The property of that name in JavaScript.
@@ -60,6 +64,8 @@ impl Prop {
             Prop::ShadowBlur => "shadowBlur",
             Prop::GlobalAlpha => "globalAlpha",
             Prop::GlobalCompositeOperation => "globalCompositeOperation",
+            Prop::ImageSmoothingEnabled => "imageSmoothingEnabled",
+            Prop::ImageSmoothingQuality => "imageSmoothingQuality",
         }
     }
 }
@@ -169,6 +175,54 @@ impl Op {
     }
 }
 
+/// Pixels read back from a canvas (`getImageData`): RGBA, unpremultiplied, top row first. `id` is
+/// the host's number for the read, which a recording names it by (`image-data#<id>`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageData {
+    pub id: u64,
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// A `getImageData` argument as WebIDL's `[EnforceRange] long` takes it: a finite number in range,
+/// truncated; anything else a `TypeError`, with Chrome's message (measured in Chrome 150).
+fn enforce_long(v: f64) -> Result<i64, String> {
+    let fail = |why: &str| format!("Failed to execute 'getImageData' on 'CanvasRenderingContext2D': {why}");
+    if v.is_nan() {
+        return Err(fail("Value is not of type 'long'."));
+    }
+    if v.is_infinite() {
+        return Err(fail("Value is infinite and not of type 'long'."));
+    }
+    let t = v.trunc();
+    if !(-2_147_483_648.0..=2_147_483_647.0).contains(&t) {
+        return Err(fail("Value is outside the 'long' value range."));
+    }
+    Ok(t as i64)
+}
+
+/// `getImageData(sx, sy, sw, sh)`'s rectangle as Chrome takes the arguments: each an
+/// `[EnforceRange] long`, a zero side refused (`IndexSizeError`), a negative one reading the other
+/// way. `[x, y, w, h]` with both sides positive, or the message thrown.
+pub fn image_data_rect(sx: f64, sy: f64, sw: f64, sh: f64) -> Result<[i64; 4], String> {
+    let (x, y, w, h) = (enforce_long(sx)?, enforce_long(sy)?, enforce_long(sw)?, enforce_long(sh)?);
+    let zero =
+        |side: &str| format!("Failed to execute 'getImageData' on 'CanvasRenderingContext2D': The source {side} is 0.");
+    if w == 0 {
+        return Err(zero("width"));
+    }
+    if h == 0 {
+        return Err(zero("height"));
+    }
+    Ok([if w < 0 { x + w } else { x }, if h < 0 { y + h } else { y }, w.abs(), h.abs()])
+}
+
+/// The largest read a canvas makes (bytes). Chrome refuses a large one with a `RangeError` ("Out
+/// of memory at ImageData creation"), at a size its allocator decides; past this native refuses
+/// with the same message, and the recorder's fake refuses to record one.
+pub const MAX_READ: i64 = 1 << 26;
+
 /// A canvas's `width` or `height` after setting `v`: WebIDL's `unsigned long` (ToUint32), and the
 /// HTML standard's reflection, which keeps 0 to 2³¹ − 1 and puts anything above back to the default.
 pub fn reflect_size(v: f64, default: u32) -> u32 {
@@ -239,6 +293,31 @@ impl Canvas2d {
         g.canvas_measure(self.id, text)
     }
 
+    /// `getImageData(sx, sy, sw, sh)`: the pixels, from the host, of the canvas as it stands, or the
+    /// message the browser throws for those arguments ([`image_data_rect`]). The host hears of a
+    /// refused read too ([`Gfx::canvas_read`]).
+    pub fn get_image_data(&mut self, g: &mut dyn Gfx, sx: f64, sy: f64, sw: f64, sh: f64) -> Result<ImageData, String> {
+        let rect = image_data_rect(sx, sy, sw, sh).and_then(|r| {
+            if r[2] * r[3] * 4 > MAX_READ {
+                Err("Failed to execute 'getImageData' on 'CanvasRenderingContext2D': Out of memory at ImageData creation.".into())
+            } else {
+                Ok(r)
+            }
+        });
+        self.flush(g);
+        let read = g.canvas_read(self.id, rect.as_ref().map(|r| *r).map_err(String::as_str));
+        match (rect, read) {
+            (Err(e), _) => Err(e),
+            (Ok(_), Some(data)) => Ok(data),
+            (Ok(r), None) => Ok(ImageData {
+                id: 0,
+                width: r[2] as u32,
+                height: r[3] as u32,
+                rgba: vec![0; (r[2] * r[3] * 4) as usize],
+            }),
+        }
+    }
+
     /// The canvas uploaded (`createTexture`, then `updateTexture`): its texture.
     pub fn publish(&mut self, g: &mut dyn Gfx) -> Option<Value> {
         self.flush(g);
@@ -279,6 +358,19 @@ mod tests {
         let logged: Vec<Value> = c.pending.iter().map(Op::to_value).collect();
         assert_eq!(logged[0], Value::array(vec!["width".into(), Value::Num(-1.0)]));
         assert_eq!(logged[2], Value::array(vec!["width".into(), Value::Num(640.7)]));
+    }
+
+    #[test]
+    fn image_data_arguments_are_taken_as_chrome_takes_them() {
+        let msg = |why: &str| Err(format!("Failed to execute 'getImageData' on 'CanvasRenderingContext2D': {why}"));
+        assert_eq!(image_data_rect(0.0, 0.0, 8.0, 4.0), Ok([0, 0, 8, 4]));
+        assert_eq!(image_data_rect(5.0, 0.0, -2.0, 1.0), Ok([3, 0, 2, 1]));
+        assert_eq!(image_data_rect(0.0, 0.0, 1.9, 1.0), Ok([0, 0, 1, 1]));
+        assert_eq!(image_data_rect(0.0, 0.0, f64::NAN, 1.0), msg("Value is not of type 'long'."));
+        assert_eq!(image_data_rect(0.0, 0.0, f64::NEG_INFINITY, 1.0), msg("Value is infinite and not of type 'long'."));
+        assert_eq!(image_data_rect(0.0, 0.0, 3e9, 1.0), msg("Value is outside the 'long' value range."));
+        assert_eq!(image_data_rect(0.0, 0.0, -0.5, 1.0), msg("The source width is 0."));
+        assert_eq!(image_data_rect(0.0, 0.0, 2_147_483_647.5, 0.0), msg("The source height is 0."));
     }
 
     #[test]
