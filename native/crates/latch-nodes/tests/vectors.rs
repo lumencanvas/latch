@@ -137,6 +137,10 @@ fn replay() {
             };
             for case in &cases {
                 st.cases += 1;
+                // Checked by the whole-flow recordings (flows.rs asserts one runs it).
+                if p.by_flows.is_some() {
+                    continue;
+                }
                 if case["dirty"] == json!(true) {
                     st.skipped_dirty += 1;
                     continue;
@@ -217,16 +221,16 @@ fn replay() {
                     let overrides = (!held.is_empty()).then_some(&held);
                     let mut ctx = Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env);
                     let got = node.run(&mut ctx);
-                    let own = ctx.take_own_requests();
-                    for r in own {
+                    // Only the node's own overrides: a case runs no other node, and no flow to write.
+                    for r in ctx.take_requests() {
                         match r {
-                            latch_core::OwnRequest::Set(k, v) => {
-                                held.insert(k, v);
+                            latch_core::Request::SetOverride { node, control, value } if node == node_id => {
+                                held.insert(control, value);
                             }
-                            latch_core::OwnRequest::Clear(k) => {
-                                held.shift_remove(&k);
+                            latch_core::Request::ClearOverride { node, control } if node == node_id => {
+                                held.shift_remove(&control);
                             }
-                            latch_core::OwnRequest::Commit(_) => {}
+                            _ => {}
                         }
                     }
                     let place = || {
@@ -324,7 +328,7 @@ fn replay() {
             shown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
         );
     }
-    for p in ported() {
+    for p in ported().filter(|p| p.by_flows.is_none()) {
         let replayed = stats.get(p.id).map_or(0, |s| s.frames);
         assert!(replayed > 0, "no vectors replayed for {}: is it in native/ported.json?", p.id);
         // A skipped case checks nothing: past a few, a node is mostly unchecked while it passes.

@@ -31,6 +31,7 @@ pub mod object_values;
 pub mod parse_float;
 pub mod parse_int;
 pub mod router;
+pub mod scene_morph;
 pub mod split;
 pub mod throttle;
 pub mod to_array;
@@ -67,6 +68,7 @@ pub const NODES: &[&[Ported]] = &[
     parse_float::NODES,
     parse_int::NODES,
     router::NODES,
+    scene_morph::NODES,
     split::NODES,
     throttle::NODES,
     to_array::NODES,

@@ -8,9 +8,11 @@
 //! - everything engine-wide, never rebuilt: the clocks and frame count, the random source, the
 //!   error events, the shared state, the overrides, dormant node states and stale outputs.
 //!
-//! Special outputs (`_controlUpdates`, `_preset_code`, `_dynamic*`) write the node's data as
-//! `handleSpecialOutputs` does, seen from the node's next run ([`DataUpdate`]). Deferred async
-//! nodes aren't native yet.
+//! The graph is built from the `Store` (store.rs): the flow as the editor's store holds it, every
+//! write to node data in it. Special outputs (`_controlUpdates`, `_preset_code`, `_dynamic*`)
+//! write a node's data as `handleSpecialOutputs` does, and a node can write another's (a scene
+//! recalled): see [`Engine::write_data`] for when the running graph sees a write
+//! ([`DataUpdate`]). Deferred async nodes aren't native yet.
 
 use crate::errors::ErrorEvents;
 use crate::flow::{Flow, LoadError};
@@ -20,13 +22,18 @@ use crate::graph::{assemble_controls, coerce_to_port_type};
 use crate::net::{Net, NoNet};
 use crate::registry::Executors;
 use crate::shared::SharedState;
-use crate::trust::{CODE_DISABLED_KEY, code_key_of};
-use crate::{Clock, Ctx, Env, Node, Outputs, OwnRequest, RandomSource, Rng, SystemClock};
+use crate::store::{Store, patch};
+use crate::{Clock, Ctx, Env, Node, Outputs, RandomSource, Request, Rng, SystemClock};
 use latch_value::{Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 pub use crate::graph::ON_A_LOOP;
+
+/// A Subflow or Replicator node: what it runs is expanded from its data.
+fn is_host(ty: &str) -> bool {
+    ty == crate::expand::SUBFLOW_INSTANCE_TYPE || ty == crate::expand::REPLICATOR_TYPE
+}
 
 /// Largest delta (seconds) one frame may report (`MAX_FRAME_DELTA`): a stall doesn't jump time-
 /// based nodes forward by seconds.
@@ -61,17 +68,22 @@ pub struct Engine {
     /// Outputs of nodes since removed: `nodeOutputs` keeps them until Stop or Play, and a node
     /// added back under the same id shows them until it runs.
     stale: HashMap<String, Outputs>,
-    /// What this frame's special outputs write to node data, applied when the frame ends.
-    pending_data: Vec<(usize, Map)>,
-    /// The frame's `commitControls` (a node's own overrides kept): applied with the data writes.
+    /// The flow the graph is built from, as the editor's store holds it.
+    store: Store,
+    /// This frame's writes to nodes inside subflows, by (subflow, node), with whether each clears
+    /// the disabled flag: every copy of the node takes them as the frame ends.
+    pending_copies: Vec<((String, String), Map, bool)>,
+    /// A write this frame changed a Subflow or Replicator node: the graph rebuilds as it ends.
+    rebuild: bool,
+    /// The frame's `commitControls` (a node's own overrides kept): applied as the frame ends.
     pending_commits: Vec<(usize, Vec<String>)>,
     /// Those writes, for the host to keep in its flow (see [`Engine::take_data_updates`]).
     data_updates: Vec<DataUpdate>,
 }
 
-/// A write to a node's saved data from its special outputs (`handleSpecialOutputs`): what the
-/// browser writes into the flow. A host that edits the flow keeps it there, or the next
-/// [`Engine::update_graph`] would put the old data back.
+/// A write to a node's saved data (its special outputs, `handleSpecialOutputs`; a scene a node
+/// recalled; a commit of its overrides): what the browser writes into the flow. A host that edits
+/// the flow keeps it there, or the next [`Engine::update_graph`] would put the old data back.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DataUpdate {
     /// The subflow the node is in (every copy of it takes the write), or `None` for the flow's own.
@@ -123,7 +135,8 @@ impl Engine {
     /// whose type has no migration in `make`, and for two nodes with one id once subflows expand.
     pub fn with_subflows(flow: &Flow, subflows: &[Flow], make: impl Executors + 'static) -> Result<Engine, LoadError> {
         let make: Arc<dyn Executors> = Arc::new(make);
-        let graph = Graph::build(flow, subflows, &*make)?;
+        let store = Store::new(flow, subflows, &*make);
+        let graph = Graph::build(&store.flow, &store.subflows, &*make)?;
         let mut engine = Engine {
             graph,
             make,
@@ -138,7 +151,9 @@ impl Engine {
             overrides: HashMap::new(),
             dormant: HashMap::new(),
             stale: HashMap::new(),
-            pending_data: Vec::new(),
+            store,
+            pending_copies: Vec::new(),
+            rebuild: false,
             pending_commits: Vec::new(),
             data_updates: Vec::new(),
         };
@@ -216,7 +231,8 @@ impl Engine {
     ///
     /// On an error (a node saved at an older version, an id taken twice) nothing changes.
     pub fn update_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), LoadError> {
-        let mut next = Graph::build(flow, subflows, &*self.make)?;
+        let store = Store::new(flow, subflows, &*self.make);
+        let mut next = Graph::build(&store.flow, &store.subflows, &*self.make)?;
         let mut old = std::mem::take(&mut self.graph);
         // What leaves first, so an id that turns between a node and an instance finds its outputs.
         for inst in &mut old.instances {
@@ -258,9 +274,12 @@ impl Engine {
             }
             s.state = carried;
         }
+        // A node's dispose may let go of overrides it set (Scene Morph).
+        let mut released = Vec::new();
         for s in &mut old.slots {
             if let Some(n) = s.state.node.as_mut() {
                 n.dispose(self.net.as_mut());
+                released.extend(n.release_overrides());
             }
         }
         for inst in &mut next.instances {
@@ -282,23 +301,37 @@ impl Engine {
                 let keep = valid.contains(id.as_str());
                 if !keep {
                     n.dispose(self.net.as_mut());
+                    released.extend(n.release_overrides());
                 }
                 keep
             });
         }
         drop(valid);
+        for (node, control) in released {
+            self.clear_override(&node, Some(&control));
+        }
         self.graph = next;
+        self.store = store;
         self.report_loops();
         Ok(())
+    }
+
+    /// [`Engine::update_graph`] for an edit of the running flow alone: the subflows stay as the
+    /// engine holds them (with the writes to their nodes), as the editor's store keeps them.
+    pub fn update_flow(&mut self, flow: &Flow) -> Result<(), LoadError> {
+        let subflows = self.store.subflows.clone();
+        self.update_graph(flow, &subflows)
     }
 
     /// `stop()`: every node's state is disposed (fresh executors for the next run). Error badges
     /// stay: the runtime store's `stop()` keeps its node metrics, so a badge lasts until the node
     /// next runs (and a node on a loop, which never runs, keeps its badge).
     pub fn stop(&mut self) {
+        let mut released = Vec::new();
         for s in &mut self.graph.slots {
             if let Some(n) = s.state.node.as_mut() {
                 n.dispose(self.net.as_mut());
+                released.extend(n.release_overrides());
             }
             s.state = NodeState { node: self.make.create(&s.ty), error: s.state.error.take(), ..NodeState::default() };
         }
@@ -307,8 +340,14 @@ impl Engine {
         self.frame_count = 0.0;
         self.events.dispose_all();
         self.shared.dispose_all(self.net.as_mut());
-        self.dormant.values_mut().for_each(|n| n.dispose(self.net.as_mut()));
+        for n in self.dormant.values_mut() {
+            n.dispose(self.net.as_mut());
+            released.extend(n.release_overrides());
+        }
         self.dormant.clear();
+        for (node, control) in released {
+            self.clear_override(&node, Some(&control));
+        }
     }
 
     /// A live host waiting for the next frame (or, after Stop, for [`Engine::busy`] work to end),
@@ -336,22 +375,129 @@ impl Engine {
         self.net.frame(now_ms);
         let total = (now_ms - self.start_ms) / 1000.0;
         self.shared.begin_frame();
-        for k in 0..self.graph.order.len() {
-            self.run_node(self.graph.order[k], delta, total);
-        }
+        self.run_all(delta, total);
         self.shared.end_frame();
         self.fold_subflow_instances();
         self.apply_data_updates();
     }
 
-    /// The frame's writes to node data (`updateNodeData`, then the watcher rebuilding the graph
-    /// before the next frame): a node of the flow takes its own; a node copied from a subflow
-    /// writes that subflow, so every copy of it takes the write. Seen from each node's next run.
+    /// Every node in run order (`executeFrame`'s loop). A write that changes what a Subflow or
+    /// Replicator node expands to rebuilds the graph as soon as the writing node returns: the
+    /// editor's watcher runs before the frame's next node. The frame goes on through the order it
+    /// started with, skipping nodes gone; each copy and host left keeps the data it started the
+    /// frame with (the browser runs the frame's snapshot of its node objects), read through the
+    /// new graph's wires. Their new data is theirs as the frame ends.
+    fn run_all(&mut self, delta: f64, total: f64) {
+        let mut k = 0;
+        // After a rebuild: the ids of the frame's order still to run.
+        let mut left: Option<VecDeque<String>> = None;
+        // The data copies and hosts have in the rebuilt graph, theirs again as the frame ends.
+        let mut restore: Vec<(String, Map, Map, String)> = Vec::new();
+        loop {
+            let i = match left.as_mut() {
+                None => match self.graph.order.get(k) {
+                    Some(&i) => {
+                        k += 1;
+                        i
+                    }
+                    None => break,
+                },
+                Some(q) => match q.pop_front() {
+                    Some(id) => match self.graph.slot(&id) {
+                        Some(i) => i,
+                        None => continue,
+                    },
+                    None => break,
+                },
+            };
+            self.run_node(i, delta, total);
+            if std::mem::take(&mut self.rebuild) {
+                let rest = left
+                    .take()
+                    .unwrap_or_else(|| self.graph.order[k..].iter().map(|&j| self.graph.slots[j].id.clone()).collect());
+                let held: Vec<(String, Map, Map, String)> = rest
+                    .iter()
+                    .filter_map(|id| {
+                        let s = &self.graph.slots[self.graph.slot(id)?];
+                        (s.origin.is_some() || is_host(&s.ty))
+                            .then(|| (id.clone(), s.controls.clone(), s.saved.clone(), s.label.clone()))
+                    })
+                    .collect();
+                self.rebuild_from_store();
+                restore.clear();
+                for (id, controls, saved, label) in held {
+                    if let Some(j) = self.graph.slot(&id) {
+                        let s = &mut self.graph.slots[j];
+                        let new = (
+                            std::mem::replace(&mut s.controls, controls),
+                            std::mem::replace(&mut s.saved, saved),
+                            std::mem::replace(&mut s.label, label),
+                        );
+                        restore.push((id, new.0, new.1, new.2));
+                    }
+                }
+                left = Some(rest);
+            }
+        }
+        for (id, controls, saved, label) in restore {
+            if let Some(j) = self.graph.slot(&id) {
+                let s = &mut self.graph.slots[j];
+                (s.controls, s.saved, s.label) = (controls, saved, label);
+            }
+        }
+    }
+
+    /// The graph rebuilt from the store, as the editor's watcher rebuilds it after a write. From
+    /// flows a build already took: only a write making two nodes one id is refused, and then the
+    /// graph stays as it was.
+    fn rebuild_from_store(&mut self) {
+        let (flow, subflows) = (self.store.flow.clone(), self.store.subflows.clone());
+        let _ = self.update_graph(&flow, &subflows);
+    }
+
+    /// `updateNodeData(node, data)` (`flow` None: a node of the running flow) or
+    /// `updateNodeDataInFlow(flow, node, data)`: the store takes the write at once, and the running
+    /// graph as the editor's does:
+    /// - a node of the flow takes it at once (the browser runs the store's own node objects): it
+    ///   sees it from its next run, later this frame if it runs later;
+    /// - a node inside a subflow: every copy of it, as the frame ends (the editor's watcher
+    ///   rebuilds the graph from the subflow; the frame runs its old copies to its end);
+    /// - a Subflow or Replicator node: the graph rebuilds from the store (what the node expands to
+    ///   may have changed) once the writing node returns, or, for a write as the frame ends (a
+    ///   commit), then (see [`Engine::run_all`]).
+    ///
+    /// A node the flow doesn't have takes nothing.
+    fn write_data(&mut self, flow: Option<&str>, node: &str, data: Map) {
+        let Some(w) = self.store.write(flow, node, data) else { return };
+        if w.hosts {
+            self.rebuild = true;
+        } else {
+            match flow {
+                None => {
+                    if let Some(i) = self.graph.slot(node).filter(|&i| self.graph.slots[i].origin.is_none()) {
+                        let s = &mut self.graph.slots[i];
+                        if let Some(label) = patch(&mut s.saved, &w.data, w.clears_disabled) {
+                            s.label = label;
+                        }
+                        s.controls = crate::graph::assemble_controls(s.def, &s.saved);
+                    }
+                }
+                Some(f) => {
+                    self.pending_copies.push(((f.to_owned(), node.to_owned()), w.data.clone(), w.clears_disabled))
+                }
+            }
+        }
+        self.data_updates.push(DataUpdate { flow: flow.map(str::to_owned), node: node.to_owned(), data: w.data });
+    }
+
+    /// The frame's end, as the editor's watcher reacts to its writes: commits are written, copies
+    /// of nodes written inside subflows take their writes, and a Subflow or Replicator node written
+    /// rebuilds the graph.
     fn apply_data_updates(&mut self) {
         // `commit(nodeId, id)` (stores/bindings.ts): an override still held is dropped and
         // written into the node's data; one already gone writes nothing.
         for (i, keys) in std::mem::take(&mut self.pending_commits) {
-            let id = self.graph.slots[i].id.clone();
+            let (id, origin) = (self.graph.slots[i].id.clone(), self.graph.slots[i].origin.clone());
             let mut data = Map::new();
             for k in keys {
                 if let Some(v) = self.overrides.get(&id).and_then(|o| o.get(&k)).cloned() {
@@ -360,53 +506,22 @@ impl Engine {
                 }
             }
             if !data.is_empty() {
-                self.pending_data.push((i, data));
+                match origin {
+                    Some((f, n)) => self.write_data(Some(&f), &n, data),
+                    None => self.write_data(None, &id, data),
+                }
             }
         }
-        for (i, data) in std::mem::take(&mut self.pending_data) {
-            let (ty, origin) = (self.graph.slots[i].ty.clone(), self.graph.slots[i].origin.clone());
-            let id = self.graph.slots[i].id.clone();
-            // `applyNodeData`: a write may disable code but not enable it, and never changes the
-            // node's type.
-            let mut data = data;
-            if data.get(CODE_DISABLED_KEY).is_some_and(|v| *v != Value::Bool(true)) {
-                data.shift_remove(CODE_DISABLED_KEY);
-            }
-            if data.get("nodeType").is_some_and(|v| *v != Value::Str(ty.clone())) {
-                data.shift_remove("nodeType");
-            }
-            let targets: Vec<usize> = match &origin {
-                Some(o) => {
-                    (0..self.graph.slots.len()).filter(|&j| self.graph.slots[j].origin.as_ref() == Some(o)).collect()
-                }
-                None => vec![i],
-            };
-            for j in targets {
-                let s = &mut self.graph.slots[j];
-                // Editing a code node's source clears its disabled flag.
-                let edits_code = code_key_of(&s.ty).is_some_and(|k| {
-                    !data.contains_key(CODE_DISABLED_KEY) && data.get(k).is_some_and(|v| s.saved.get(k) != Some(v))
-                });
-                for (k, v) in &data {
-                    match k.as_str() {
-                        // Not controls (`executeNode` leaves them out); the label names the node's errors.
-                        "nodeType" | "definition" => {}
-                        "label" => s.label = if let Value::Str(l) = v { l.clone() } else { String::new() },
-                        _ => {
-                            s.saved.insert(k.clone(), v.clone());
-                        }
-                    }
-                }
-                if edits_code && s.saved.contains_key(CODE_DISABLED_KEY) {
-                    s.saved.shift_remove(CODE_DISABLED_KEY);
+        for (origin, data, clears_disabled) in std::mem::take(&mut self.pending_copies) {
+            for s in self.graph.slots.iter_mut().filter(|s| s.origin.as_ref() == Some(&origin)) {
+                if let Some(label) = patch(&mut s.saved, &data, clears_disabled) {
+                    s.label = label;
                 }
                 s.controls = crate::graph::assemble_controls(s.def, &s.saved);
             }
-            let (flow, node) = match origin {
-                Some((f, n)) => (Some(f), n),
-                None => (None, id),
-            };
-            self.data_updates.push(DataUpdate { flow, node, data });
+        }
+        if std::mem::take(&mut self.rebuild) {
+            self.rebuild_from_store();
         }
     }
 
@@ -475,14 +590,13 @@ impl Engine {
             shared: &mut self.shared,
             net: self.net.as_mut(),
         };
-        let mut ctx = Ctx::running(id, &inputs, controls, overrides, edges, env);
+        let mut ctx = Ctx::running(id, &inputs, controls, overrides, edges, env).with_scenes(self.store.scenes());
         let result = node.as_mut().expect("checked above").run(&mut ctx);
-        let own = ctx.take_own_requests();
+        let requests = ctx.take_requests();
+        let mut special = None;
         let error = match result {
             Ok(out) => {
-                if let Some(data) = special_updates(&out) {
-                    self.pending_data.push((i, data));
-                }
+                special = special_updates(&out);
                 // A soft error: a non-empty string `error` output, else a non-empty `_error`.
                 let soft = match (out.get("error"), out.get("_error")) {
                     (Some(Value::Str(e)), _) if !e.is_empty() => Some(e.clone()),
@@ -499,14 +613,22 @@ impl Engine {
         let event = event.map(str::to_owned);
         self.graph.slots[i].state.error = error;
         self.report_error(i, event.as_deref());
-        // The node's own overrides change as it returns; its commits wait for the frame's end.
-        if !own.is_empty() {
-            let id = self.graph.slots[i].id.clone();
-            for r in own {
-                match r {
-                    OwnRequest::Set(k, v) => self.set_override(&id, &k, v),
-                    OwnRequest::Clear(k) => self.clear_override(&id, Some(&k)),
-                    OwnRequest::Commit(keys) => self.pending_commits.push((i, keys)),
+        // What the node asked of overrides and data takes effect as it returns (its commits wait
+        // for the frame's end), then what its special outputs write (`handleSpecialOutputs`).
+        for r in requests {
+            match r {
+                Request::SetOverride { node, control, value } => self.set_override(&node, &control, value),
+                Request::ClearOverride { node, control } => self.clear_override(&node, Some(&control)),
+                Request::Commit(keys) => self.pending_commits.push((i, keys)),
+                Request::WriteData { node, data } => self.write_data(None, &node, data),
+            }
+        }
+        if let Some(data) = special {
+            match self.graph.slots[i].origin.clone() {
+                Some((f, n)) => self.write_data(Some(&f), &n, data),
+                None => {
+                    let id = self.graph.slots[i].id.clone();
+                    self.write_data(None, &id, data);
                 }
             }
         }
@@ -544,7 +666,9 @@ impl Engine {
     pub fn outputs(&self, id: &str) -> Option<&Outputs> {
         match self.graph.slot(id) {
             Some(i) => self.graph.slots[i].state.outputs.as_ref(),
-            None => self.graph.instance(id).and_then(|s| s.outputs.as_ref()),
+            // A node or instance since removed shows what it last gave until Stop or Play
+            // (`nodeOutputs` keeps them).
+            None => self.graph.instance(id).and_then(|s| s.outputs.as_ref()).or_else(|| self.stale.get(id)),
         }
     }
 

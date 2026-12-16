@@ -115,11 +115,28 @@ pub(crate) fn assemble_controls(def: Option<&NodeDef>, saved: &Map) -> Map {
     controls
 }
 
+/// `migrateNode`, as a load runs it: each node saved at an older data version than its
+/// definition's, through its type's `migrate` in `make`, then at the current version. One whose
+/// type has no migration here stays as it was ([`Graph::build`] refuses it if it runs).
+pub(crate) fn migrated(flow: &Flow, make: &dyn Executors) -> Flow {
+    let mut flow = flow.clone();
+    for n in &mut flow.nodes {
+        if let Some(d) = latch_defs::get(&n.ty)
+            && n.version < d.data_version
+            && let Some(migrate) = make.migrate(&n.ty)
+        {
+            n.controls = migrate(&n.controls, n.version);
+            n.version = d.data_version;
+        }
+    }
+    flow
+}
+
 impl Graph {
     /// The graph for `flow`, its Subflow and Replicator nodes running `subflows` (only those marked
-    /// as subflows), each node with a fresh executor from `make`, a node saved at an older data
-    /// version than its definition's migrated by `make`'s `migrate` for it. Fails for one with no
-    /// migration here, and for two nodes with one id once subflows expand.
+    /// as subflows), each node with a fresh executor from `make`. The flows are as [`migrated`]
+    /// gives them: a node at an older data version than its definition's fails the build, as does
+    /// a node id taken twice once subflows expand.
     pub fn build(flow: &Flow, subflows: &[Flow], make: &dyn Executors) -> Result<Graph, LoadError> {
         let resolve = |id: &str| subflows.iter().find(|f| f.is_subflow && f.id == id);
         let mut budget = crate::expand::MAX_EXPANDED_NODES;
@@ -137,18 +154,14 @@ impl Graph {
             let def = latch_defs::get(&n.ty);
             let mut saved = n.controls.clone();
             if let Some(d) = def {
-                // `migrateNode`: an older node's controls through its type's `migrate`, when there's
-                // one here.
+                // Older still after `migrated`: its type has no migration here.
                 if n.version < d.data_version {
-                    let Some(migrate) = make.migrate(&n.ty) else {
-                        return Err(LoadError::NeedsMigration {
-                            node: n.id.clone(),
-                            ty: n.ty.clone(),
-                            saved: n.version,
-                            current: d.data_version,
-                        });
-                    };
-                    saved = migrate(&saved, n.version);
+                    return Err(LoadError::NeedsMigration {
+                        node: n.id.clone(),
+                        ty: n.ty.clone(),
+                        saved: n.version,
+                        current: d.data_version,
+                    });
                 }
                 // Data from a newer LATCH keeps its version for the next save (docToFlowState).
                 if n.version > d.data_version {

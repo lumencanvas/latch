@@ -1,0 +1,952 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "scenes",
+    "name": "Scenes",
+    "kind": "main",
+    "description": "Two Scene Morphs over the flow's scenes: numbers, colours and lists gliding, text switching halfway, code, internal keys and nodes not in the flow left out, scenes found by name, number and wired value, Recall A writing the flow, and the overrides let go of when scenes go missing, on Stop and when the node is deleted.",
+    "nodes": [
+      {
+        "id": "pa",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": "Wild"
+        }
+      },
+      {
+        "id": "pb",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": 2
+        }
+      },
+      {
+        "id": "amt",
+        "type": "slider",
+        "version": 1,
+        "controls": {
+          "value": 0.5
+        }
+      },
+      {
+        "id": "m2",
+        "type": "scene-morph",
+        "version": 1,
+        "controls": {}
+      },
+      {
+        "id": "m",
+        "type": "scene-morph",
+        "version": 1,
+        "controls": {
+          "a": "Calm",
+          "b": "Wild",
+          "amount": 0
+        }
+      },
+      {
+        "id": "c",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": 42
+        }
+      },
+      {
+        "id": "hex",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": "#123456"
+        }
+      },
+      {
+        "id": "list",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": [
+            5,
+            5
+          ]
+        }
+      },
+      {
+        "id": "t",
+        "type": "textbox",
+        "version": 1,
+        "controls": {
+          "text": "saved"
+        }
+      },
+      {
+        "id": "fn",
+        "type": "function",
+        "version": 1,
+        "controls": {
+          "code": "return 1"
+        }
+      },
+      {
+        "id": "sl",
+        "type": "slider",
+        "version": 1,
+        "controls": {
+          "value": 0.5
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "pa:value",
+        "to": "m2:a"
+      },
+      {
+        "id": "e1",
+        "from": "pb:value",
+        "to": "m2:b"
+      },
+      {
+        "id": "e2",
+        "from": "amt:value",
+        "to": "m2:amount"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "Calm",
+        "values": {
+          "c": {
+            "value": 0
+          },
+          "hex": {
+            "value": "#000000"
+          },
+          "list": {
+            "value": [
+              0,
+              10
+            ]
+          },
+          "t": {
+            "text": "calm"
+          },
+          "fn": {
+            "code": "return 99",
+            "_codeDisabled": false
+          },
+          "sl": {
+            "value": 0.1
+          },
+          "ghost": {
+            "value": 5
+          },
+          "7": {
+            "value": 1
+          }
+        }
+      },
+      {
+        "id": "s2",
+        "name": "Wild",
+        "values": {
+          "c": {
+            "value": 100
+          },
+          "hex": {
+            "value": "#FF8001"
+          },
+          "list": {
+            "value": [
+              10,
+              20
+            ]
+          },
+          "t": {
+            "text": "wild"
+          },
+          "sl": {
+            "value": 0.9,
+            "nodeType": "function",
+            "label": "renamed"
+          },
+          "m2": {
+            "amount": 0.8
+          },
+          "amt": {
+            "value": 0.6
+          }
+        }
+      },
+      {
+        "id": "bad",
+        "name": "Bad",
+        "values": {
+          "c": 3
+        }
+      },
+      {
+        "id": "s3",
+        "name": "1",
+        "values": {
+          "c": {
+            "value": -50
+          },
+          "list": {
+            "value": [
+              1
+            ]
+          },
+          "t": {
+            "text": 5
+          },
+          "hex": {
+            "value": "#zzzzzz"
+          }
+        }
+      },
+      {
+        "id": "s4",
+        "name": " spaced ",
+        "values": {
+          "c": {
+            "value": 7
+          }
+        }
+      },
+      {
+        "id": "s5",
+        "name": "Wild",
+        "values": {
+          "c": {
+            "value": -1
+          }
+        }
+      }
+    ]
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 2,
+      "set": [
+        "m",
+        "amount",
+        0.25
+      ]
+    },
+    {
+      "frame": 4,
+      "set": [
+        "m",
+        "amount",
+        0.25
+      ]
+    },
+    {
+      "frame": 6,
+      "set": [
+        "m",
+        "amount",
+        0.5
+      ]
+    },
+    {
+      "frame": 8,
+      "set": [
+        "m",
+        "amount",
+        0.75
+      ]
+    },
+    {
+      "frame": 10,
+      "set": [
+        "m",
+        "amount",
+        1
+      ]
+    },
+    {
+      "frame": 12,
+      "set": [
+        "m",
+        "amount",
+        7
+      ]
+    },
+    {
+      "frame": 14,
+      "set": [
+        "m",
+        "amount",
+        -3
+      ]
+    },
+    {
+      "frame": 16,
+      "set": [
+        "m",
+        "amount",
+        "0.4"
+      ]
+    },
+    {
+      "frame": 18,
+      "set": [
+        "m",
+        "recall",
+        true
+      ]
+    },
+    {
+      "frame": 19,
+      "clear": [
+        "m",
+        "recall"
+      ]
+    },
+    {
+      "frame": 20,
+      "set": [
+        "m",
+        "amount",
+        0.6
+      ]
+    },
+    {
+      "frame": 22,
+      "set": [
+        "m",
+        "a",
+        "1"
+      ]
+    },
+    {
+      "frame": 24,
+      "set": [
+        "m",
+        "a",
+        " Calm "
+      ]
+    },
+    {
+      "frame": 26,
+      "set": [
+        "m",
+        "a",
+        "nope"
+      ]
+    },
+    {
+      "frame": 28,
+      "clear": [
+        "m",
+        "a"
+      ]
+    },
+    {
+      "frame": 30,
+      "set": [
+        "m",
+        "recall",
+        true
+      ]
+    },
+    {
+      "frame": 31,
+      "clear": [
+        "m",
+        "recall"
+      ]
+    },
+    {
+      "frame": 33,
+      "set": [
+        "pa",
+        "value",
+        " spaced "
+      ]
+    },
+    {
+      "frame": 35,
+      "set": [
+        "pa",
+        "value",
+        1.6
+      ]
+    },
+    {
+      "frame": 37,
+      "set": [
+        "pa",
+        "value",
+        -0.4
+      ]
+    },
+    {
+      "frame": 39,
+      "set": [
+        "pa",
+        "value",
+        "-0"
+      ]
+    },
+    {
+      "frame": 41,
+      "set": [
+        "pa",
+        "value",
+        "0x1"
+      ]
+    },
+    {
+      "frame": 43,
+      "set": [
+        "pa",
+        "value",
+        true
+      ]
+    },
+    {
+      "frame": 45,
+      "set": [
+        "pa",
+        "value",
+        "Wild"
+      ]
+    },
+    {
+      "frame": 47,
+      "set": [
+        "pb",
+        "value",
+        4
+      ]
+    },
+    {
+      "frame": 49,
+      "set": [
+        "pb",
+        "value",
+        9
+      ]
+    },
+    {
+      "frame": 51,
+      "set": [
+        "amt",
+        "value",
+        0.3
+      ]
+    },
+    {
+      "frame": 53,
+      "clear": [
+        "pb"
+      ]
+    },
+    {
+      "frame": 56,
+      "set": [
+        "m",
+        "a",
+        "nope"
+      ]
+    },
+    {
+      "frame": 56,
+      "set": [
+        "pa",
+        "value",
+        "x"
+      ]
+    },
+    {
+      "frame": 58,
+      "clear": [
+        "m",
+        "a"
+      ]
+    },
+    {
+      "frame": 58,
+      "clear": [
+        "pa"
+      ]
+    },
+    {
+      "frame": 60,
+      "restart": true
+    },
+    {
+      "frame": 70,
+      "graph": {
+        "nodes": [
+          {
+            "id": "pa",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": "Wild"
+            }
+          },
+          {
+            "id": "pb",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 2
+            }
+          },
+          {
+            "id": "amt",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.5
+            }
+          },
+          {
+            "id": "m2",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "c",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 42
+            }
+          },
+          {
+            "id": "hex",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": "#123456"
+            }
+          },
+          {
+            "id": "list",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": [
+                5,
+                5
+              ]
+            }
+          },
+          {
+            "id": "t",
+            "type": "textbox",
+            "version": 1,
+            "controls": {
+              "text": "saved"
+            }
+          },
+          {
+            "id": "fn",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return 1"
+            }
+          },
+          {
+            "id": "sl",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.5
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "pa:value",
+            "to": "m2:a"
+          },
+          {
+            "id": "e1",
+            "from": "pb:value",
+            "to": "m2:b"
+          },
+          {
+            "id": "e2",
+            "from": "amt:value",
+            "to": "m2:amount"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 80,
+      "graph": {
+        "nodes": [
+          {
+            "id": "pa",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": "Wild"
+            }
+          },
+          {
+            "id": "pb",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 2
+            }
+          },
+          {
+            "id": "amt",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.5
+            }
+          },
+          {
+            "id": "m2",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "Calm",
+              "b": "Wild",
+              "amount": 0
+            }
+          },
+          {
+            "id": "c",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 42
+            }
+          },
+          {
+            "id": "hex",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": "#123456"
+            }
+          },
+          {
+            "id": "list",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": [
+                5,
+                5
+              ]
+            }
+          },
+          {
+            "id": "t",
+            "type": "textbox",
+            "version": 1,
+            "controls": {
+              "text": "saved"
+            }
+          },
+          {
+            "id": "fn",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return 1"
+            }
+          },
+          {
+            "id": "sl",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.5
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "pa:value",
+            "to": "m2:a"
+          },
+          {
+            "id": "e1",
+            "from": "pb:value",
+            "to": "m2:b"
+          },
+          {
+            "id": "e2",
+            "from": "amt:value",
+            "to": "m2:amount"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 90,
+      "clearAll": true
+    },
+    {
+      "frame": 95,
+      "set": [
+        "m",
+        "amount",
+        0.9
+      ]
+    },
+    {
+      "frame": 100,
+      "graph": {
+        "nodes": [
+          {
+            "id": "pa",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": "Wild"
+            }
+          },
+          {
+            "id": "pb",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 2
+            }
+          },
+          {
+            "id": "amt",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.5
+            }
+          },
+          {
+            "id": "m2",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "Calm",
+              "b": "Wild",
+              "amount": 0
+            }
+          },
+          {
+            "id": "hex",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": "#123456"
+            }
+          },
+          {
+            "id": "list",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": [
+                5,
+                5
+              ]
+            }
+          },
+          {
+            "id": "t",
+            "type": "textbox",
+            "version": 1,
+            "controls": {
+              "text": "saved"
+            }
+          },
+          {
+            "id": "fn",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return 1"
+            }
+          },
+          {
+            "id": "sl",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.5
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "pa:value",
+            "to": "m2:a"
+          },
+          {
+            "id": "e1",
+            "from": "pb:value",
+            "to": "m2:b"
+          },
+          {
+            "id": "e2",
+            "from": "amt:value",
+            "to": "m2:amount"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 105,
+      "set": [
+        "m",
+        "amount",
+        0.1
+      ]
+    },
+    {
+      "frame": 110,
+      "graph": {
+        "nodes": [
+          {
+            "id": "pa",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": "Wild"
+            }
+          },
+          {
+            "id": "pb",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 2
+            }
+          },
+          {
+            "id": "amt",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.5
+            }
+          },
+          {
+            "id": "m2",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "Calm",
+              "b": "Wild",
+              "amount": 0
+            }
+          },
+          {
+            "id": "c",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 42
+            }
+          },
+          {
+            "id": "hex",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": "#123456"
+            }
+          },
+          {
+            "id": "list",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": [
+                5,
+                5
+              ]
+            }
+          },
+          {
+            "id": "t",
+            "type": "textbox",
+            "version": 1,
+            "controls": {
+              "text": "saved"
+            }
+          },
+          {
+            "id": "fn",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return 1"
+            }
+          },
+          {
+            "id": "sl",
+            "type": "slider",
+            "version": 1,
+            "controls": {
+              "value": 0.5
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "pa:value",
+            "to": "m2:a"
+          },
+          {
+            "id": "e1",
+            "from": "pb:value",
+            "to": "m2:b"
+          },
+          {
+            "id": "e2",
+            "from": "amt:value",
+            "to": "m2:amount"
+          }
+        ]
+      }
+    }
+  ]
+}

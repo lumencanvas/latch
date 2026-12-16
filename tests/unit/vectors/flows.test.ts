@@ -45,6 +45,7 @@ import { collectedLifecycles } from '@/engine/nodeState'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
+import { usePresetsStore } from '@/stores/presets'
 import { hostsSubflow } from '@/engine/expandGraph'
 import { expandGraph } from '@/engine/expandGraph'
 import { setOverride, clearOverride, clearAllOverrides } from '@/engine/overrides'
@@ -225,6 +226,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     const flowsStore = useFlowsStore()
     flowsStore.flows = flows
     flowsStore.activeFlowId = flow.id
+    // The running flow's scenes for Scene Morph, as App.vue connects them.
+    usePresetsStore().connect()
     /** `referencedSubflows()`: the subflows the running flow runs, nested ones too. */
     const referenced = (): unknown[] => {
       const seen = new Set<string>()

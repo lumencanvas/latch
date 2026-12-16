@@ -573,6 +573,7 @@ mod tests {
             ],
             edges: Vec::new(),
             dropped_edges: Vec::new(),
+            scenes: Vec::new(),
         };
         let names = |ids: &[&str]| ids.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
         assert_eq!(wanted(&flow, &[]), Ok(vec![Want::Main("mo".into())]));

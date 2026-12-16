@@ -54,6 +54,8 @@ pub struct Flow {
     pub edges: Vec<FlowEdge>,
     /// Edges dropped because an end names no node in the flow (`validateDocument`).
     pub dropped_edges: Vec<String>,
+    /// The flow's scenes (`flow.scenes`, node parity plan 2.3), the well-formed ones.
+    pub scenes: Vec<crate::scenes::Scene>,
 }
 
 /// `parseEndpoint`: `"node:port"`, split at the last `:`.
@@ -225,6 +227,10 @@ impl Flow {
             nodes,
             edges,
             dropped_edges,
+            // Plain JSON, as the controls are read.
+            scenes: crate::scenes::sanitize_scenes(
+                &latch_value::json::parse(&flow["scenes"].to_string()).unwrap_or(latch_value::Value::Undefined),
+            ),
         })
     }
 

@@ -84,6 +84,9 @@ pub struct Ported {
     pub messages: &'static [&'static str],
     /// Its `migrate`, if it has one.
     pub migrate: Option<Migrate>,
+    /// Why a recorded case can't replay it alone (it reads the flow it runs in, as Scene Morph
+    /// reads the flow's scenes and nodes): the whole-flow recordings check it instead.
+    pub by_flows: Option<&'static str>,
 }
 
 fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
@@ -101,6 +104,7 @@ impl Ported {
             no_outputs: None,
             messages: &[],
             migrate: None,
+            by_flows: None,
         }
     }
 
@@ -125,6 +129,12 @@ impl Ported {
     /// Migrates data saved at an older version with `migrate`.
     pub const fn migrate(mut self, migrate: Migrate) -> Ported {
         self.migrate = Some(migrate);
+        self
+    }
+
+    /// Checked by the whole-flow recordings only, for the reason given (see [`Ported::by_flows`]).
+    pub const fn by_flows(mut self, why: &'static str) -> Ported {
+        self.by_flows = Some(why);
         self
     }
 

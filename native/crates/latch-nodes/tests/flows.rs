@@ -30,11 +30,14 @@ fn replay_flows() {
     assert!(!files.is_empty(), "no flow vectors in {}", flows.display());
 
     let mut failures = Vec::new();
+    // Every node type some recorded flow runs.
+    let mut types_run = std::collections::HashSet::new();
     println!();
     for file in &files {
         let rec: J = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
         let name = rec["name"].as_str().unwrap_or("?");
         let (flow, subflows) = Flow::from_file(&rec["doc"]).unwrap_or_else(|e| panic!("{name}: {e}"));
+        types_run.extend(flow.nodes.iter().chain(subflows.iter().flat_map(|f| &f.nodes)).map(|n| n.ty.clone()));
         let mut engine = Engine::with_subflows(&flow, &subflows, create).unwrap_or_else(|e| panic!("{name}: {e}"));
         // The renderer's bookkeeping, nothing scripted: texture names as the recorder's fake gives
         // them, kept across Stop and Play.
@@ -64,8 +67,9 @@ fn replay_flows() {
                     },
                     Step::ClearAll => engine.clear_all_overrides(),
                     Step::Graph(doc) => {
+                        // The running flow edited; the subflows stay as the store has them.
                         let (next, _) = Flow::from_file(&doc).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
-                        engine.update_graph(&next, &subflows).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
+                        engine.update_flow(&next).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
                         tol = Tolerances::of(&engine, Some(&tol));
                     }
                     Step::Restart => {
@@ -139,6 +143,9 @@ fn replay_flows() {
             failures.len(),
             failures.iter().take(30).cloned().collect::<Vec<_>>().join("\n")
         );
+    }
+    for p in latch_nodes::ported().filter(|p| p.by_flows.is_some()) {
+        assert!(types_run.contains(p.id), "no recorded flow runs {}, which only flows check", p.id);
     }
 }
 

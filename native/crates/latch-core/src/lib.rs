@@ -19,7 +19,9 @@ pub mod input;
 pub mod net;
 pub mod random;
 pub mod registry;
+pub mod scenes;
 pub mod shared;
+mod store;
 pub mod time_zone;
 pub mod trigger;
 pub mod trust;
@@ -53,6 +55,12 @@ pub trait Node: Send {
     /// `defineNodeState`'s dispose: runs on Stop and on delete. What the node holds through the
     /// host (listeners, subscriptions) it lets go of through `net`.
     fn dispose(&mut self, _net: &mut dyn net::Net) {}
+    /// The overrides the node's dispose clears (`clearOverride(node, control)`: Scene Morph letting
+    /// go of the controls it moves), by node and control. The engine takes them right after
+    /// [`Node::dispose`].
+    fn release_overrides(&mut self) -> Vec<(String, String)> {
+        Vec::new()
+    }
 }
 
 /// What a runner gives every node it runs, besides the node's own inputs, controls and state:
@@ -96,21 +104,27 @@ pub struct Ctx<'a> {
     shared: Option<&'a mut shared::SharedState>,
     own_shared: shared::SharedState,
     net: Option<&'a mut dyn net::Net>,
-    /// What the node asked of its own overrides and data this frame, for the runner to apply as
-    /// it returns.
-    own: Vec<OwnRequest>,
+    /// The running flow's scenes, as the runner gives them ([`scenes::SceneView::NONE`] if not).
+    scenes: scenes::SceneView<'a>,
+    /// What the node asked of the engine this frame, for the runner to apply as it returns.
+    requests: Vec<Request>,
 }
 
-/// A node's request about its own controls (`engine/overrides.ts`, `handleDrag.ts`).
+/// What a node asks of the engine besides its outputs: of runtime overrides
+/// (`engine/overrides.ts`, `handleDrag.ts`) and of the flow's node data (`updateNodeData`). The
+/// runner applies them, in order, as the node returns.
 #[derive(Debug, Clone, PartialEq)]
-pub enum OwnRequest {
-    /// `setOverride(ctx.nodeId, control, value)`.
-    Set(String, Value),
-    /// `clearOverride(ctx.nodeId, control)`.
-    Clear(String),
+pub enum Request {
+    /// `setOverride(node, control, value)`.
+    SetOverride { node: String, control: String, value: Value },
+    /// `clearOverride(node, control)`.
+    ClearOverride { node: String, control: String },
     /// `commitControls(ctx.nodeId, ids)`: after the frame, each id's override written into the
     /// node's data and dropped (the app's bindings store, one undo step there).
     Commit(Vec<String>),
+    /// `updateNodeData(node, data)` on the flow's node `node` (a node of the flow itself, not one
+    /// inside a subflow), as the store applies it (`applyNodeData`).
+    WriteData { node: String, data: Map },
 }
 
 static NO_ERRORS: errors::ErrorEvents = errors::ErrorEvents::new();
@@ -143,7 +157,8 @@ impl<'a> Ctx<'a> {
             shared: Some(shared),
             own_shared: shared::SharedState::new(),
             net: Some(net),
-            own: Vec::new(),
+            scenes: scenes::SceneView::NONE,
+            requests: Vec::new(),
         }
     }
 
@@ -165,29 +180,59 @@ impl<'a> Ctx<'a> {
             shared: None,
             own_shared: shared::SharedState::new(),
             net: None,
-            own: Vec::new(),
+            scenes: scenes::SceneView::NONE,
+            requests: Vec::new(),
         }
+    }
+
+    /// This context with the running flow's scenes (the engine's flow; a node run alone has none).
+    pub fn with_scenes(mut self, scenes: scenes::SceneView<'a>) -> Self {
+        self.scenes = scenes;
+        self
+    }
+
+    /// The running flow's scenes (`services/scenes`).
+    pub fn scenes(&self) -> scenes::SceneView<'a> {
+        self.scenes
     }
 
     /// `setOverride(ctx.nodeId, control, value)`: applied as the node returns (its reads this
     /// frame were already made).
     pub fn set_override(&mut self, control: &str, value: Value) {
-        self.own.push(OwnRequest::Set(control.to_owned(), value));
+        let node = self.node_id.to_owned();
+        self.set_override_on(&node, control, value);
     }
 
     /// `clearOverride(ctx.nodeId, control)`.
     pub fn clear_override(&mut self, control: &str) {
-        self.own.push(OwnRequest::Clear(control.to_owned()));
+        let node = self.node_id.to_owned();
+        self.clear_override_on(&node, control);
+    }
+
+    /// `setOverride(node, control, value)` on any node.
+    pub fn set_override_on(&mut self, node: &str, control: &str, value: Value) {
+        self.requests.push(Request::SetOverride { node: node.to_owned(), control: control.to_owned(), value });
+    }
+
+    /// `clearOverride(node, control)` on any node.
+    pub fn clear_override_on(&mut self, node: &str, control: &str) {
+        self.requests.push(Request::ClearOverride { node: node.to_owned(), control: control.to_owned() });
     }
 
     /// `commitControls(ctx.nodeId, ids)`.
     pub fn commit_controls(&mut self, ids: &[String]) {
-        self.own.push(OwnRequest::Commit(ids.to_vec()));
+        self.requests.push(Request::Commit(ids.to_vec()));
     }
 
-    /// What the node asked of its own controls this frame, in order.
-    pub fn take_own_requests(&mut self) -> Vec<OwnRequest> {
-        std::mem::take(&mut self.own)
+    /// `updateNodeData(node, data)`: a write to the flow's node `node`, applied as this node
+    /// returns. The written node sees it from its next run (later this frame, if it runs later).
+    pub fn write_data(&mut self, node: &str, data: Map) {
+        self.requests.push(Request::WriteData { node: node.to_owned(), data });
+    }
+
+    /// What the node asked of the engine this frame, in order.
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.requests)
     }
 
     /// `errorEvents.ts` as this node sees it: none, unless the runner gave them.
