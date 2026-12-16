@@ -1,12 +1,13 @@
 //! Inputs whose executors only read their own controls (the UI writes them):
-//! src/renderer/engine/executors/input.ts; and Key Input and Mouse & Touch, which read the host's
-//! window. Location waits for its service.
+//! src/renderer/engine/executors/input.ts; Key Input and Mouse & Touch, which read the host's
+//! window; and Clock, which reads the clock. Location waits for its service.
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::to_number;
 use latch_value::{Value, js_add};
 
+pub mod clock;
 pub mod key_input;
 pub mod pointer;
 pub mod trigger;
@@ -108,6 +109,7 @@ pub const NODES: &[&[Ported]] = &[
         Ported::new::<XyPad>("xy-pad"),
     ],
     trigger::NODES,
+    clock::NODES,
     key_input::NODES,
     pointer::NODES,
 ];

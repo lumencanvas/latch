@@ -312,6 +312,10 @@ export interface FlowVectorFile {
   source: string
   /** The flow file as loaded, its `testScript` included. */
   doc: unknown
+  /** `Date.now()` is this plus the frame clock, rounded down. */
+  dateOrigin: number
+  /** The zone `Date`'s local time was in while recording (IANA name, as Intl reports it). */
+  timeZone: string
   frames: FlowFrame[]
 }
 

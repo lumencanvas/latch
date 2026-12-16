@@ -33,6 +33,8 @@ export interface Step extends Scenario {
   frame?: number
   /** What `performance.now()` reads during the frame; unset, the real clock. */
   perfNow?: number
+  /** What `Date.now()` reads during the frame (ms since 1970); unset, the real clock. */
+  dateNow?: number
   /** Before the frame, on the scripted network (`net` stories only). */
   net?: NetEvent[]
   /** A CONDUYT Board node's Choose board… pressed before the frame (`net` stories only). */

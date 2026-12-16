@@ -22,9 +22,12 @@ snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match
    What generated cases miss, a node keeps in `node.vectors.ts` beside its `node.ts` (control
    combinations, multi-frame stories; `tests/helpers/vectorScenarios.ts`).
    `tests/unit/vectors/semantics.test.ts` writes a table of JavaScript conversions (`Number(v)`,
-   `parseFloat`, `String(v)`, `JSON.stringify`, `+`, `ctx.num/bool/str`).
+   `parseFloat`, `String(v)`, `JSON.stringify`, `+`, `ctx.num/bool/str`) and of `Date`'s local
+   time in 16 zones; `services.test.ts` one of the services nodes share (sunrise and sunset).
    `tests/unit/vectors/flows.test.ts` runs whole flows (`native/flows/*.latch`, and any gallery
-   snippet made only of ported nodes) through the real `ExecutionEngine` on a mocked clock and
+   snippet made only of ported nodes) through the real `ExecutionEngine` on a mocked clock (and a
+   wall clock moving with it, from a few seconds before a new year in UTC, noted in the file with its
+   zone) and
    records every node's outputs and error badge (the runtime store's `lastError`) each frame,
    the nodes subflows expand into included: 120 frames for `native/flows`, 600 for a gallery
    snippet (the N1 exit test).
@@ -307,7 +310,7 @@ Known differences, all documented where they live:
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
 | `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
-| `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus |
+| `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported) |
 | `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
 | `latch-code` | The nodes that run JavaScript in QuickJS (`rquickjs`): Function and Expression with memory and time limits, and CSV, XML and YAML on the app's `formats.ts`; not for wasm32 |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |

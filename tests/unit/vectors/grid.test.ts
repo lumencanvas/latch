@@ -176,13 +176,14 @@ const VECTORS: Record<string, NodeVectors> = NODE_STORIES
 
 function sequenceCases(id: string): Frame[][] {
   return (VECTORS[id]?.sequences ?? []).map((frames) =>
-    frames.map(({ inputs, controls, dt, t, frame, perfNow }, f) => ({
+    frames.map(({ inputs, controls, dt, t, frame, perfNow, dateNow }, f) => ({
       inputs,
       controls,
       deltaTime: dt ?? 0.1,
       totalTime: t ?? 1 + f * 0.1,
       frameCount: frame ?? f,
       perfNow,
+      dateNow,
     })),
   )
 }

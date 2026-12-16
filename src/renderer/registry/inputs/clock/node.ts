@@ -57,7 +57,8 @@ const definition: NodeDefinition = {
 }
 
 const executor = (ctx: ExecutionContext) => {
-  const now = new Date()
+  // Through Date.now(), the one clock reading a page can stub (and the vector recorder records).
+  const now = new Date(Date.now())
   const p = clockParts(now)
   const last = clockState.get(ctx.nodeId)
   clockState.set(ctx.nodeId, { s: p.second, m: p.minute, h: p.hour })

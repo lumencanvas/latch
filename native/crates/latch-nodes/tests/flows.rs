@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{Cmp, DRIFT, RecordedDraws, compare, compare_within, merge, vectors_dir};
+use common::{Cmp, DRIFT, RecordedDraws, compare, compare_within, merge, recorded_zone, vectors_dir};
 use latch_core::RandomSource;
 use latch_core::engine::Engine;
 use latch_core::flow::Flow;
@@ -39,6 +39,9 @@ fn replay_flows() {
         // The renderer's bookkeeping, nothing scripted: texture names as the recorder's fake gives
         // them, kept across Stop and Play.
         engine.set_net(Box::new(common::net::RecordedNet::default()));
+        if let Some(origin) = rec["dateOrigin"].as_f64() {
+            engine.set_clock(Box::new(FlowClock { origin, frame_ms: 0.0, zone: recorded_zone(&rec) }));
+        }
         let missing = engine.missing_executors();
         assert!(missing.is_empty(), "{name} uses types with no native executor: {missing:?}");
         let mut tol = Tolerances::of(&engine, None);
@@ -298,5 +301,28 @@ fn script_steps_parse_strictly() {
         json!({"graph": []}),
     ] {
         assert!(Step::parse(&bad).is_err(), "{bad}");
+    }
+}
+
+/// The flow recorder's clock: `performance.now()` is the frame's reading, and `Date.now()` the
+/// recording's origin plus it, rounded down, in the zone it was recorded in.
+struct FlowClock {
+    origin: f64,
+    frame_ms: f64,
+    zone: latch_core::TimeZone,
+}
+
+impl latch_core::Clock for FlowClock {
+    fn frame(&mut self, now_ms: f64) {
+        self.frame_ms = now_ms;
+    }
+    fn date_now(&mut self) -> f64 {
+        (self.origin + self.frame_ms).floor()
+    }
+    fn performance_now(&mut self) -> f64 {
+        self.frame_ms
+    }
+    fn time_zone(&self) -> &latch_core::TimeZone {
+        &self.zone
     }
 }

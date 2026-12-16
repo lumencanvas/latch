@@ -34,6 +34,7 @@
   "clasp-set",
   "clasp-stream",
   "clasp-subscribe",
+  "clock",
   "coalesce",
   "color",
   "color-correction",

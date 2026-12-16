@@ -184,12 +184,16 @@ no light native route, so its nodes may stay in the browser.
 **J. The small remainder:**
 - data parsers: csv, xml and yaml done 2026-12-16 (the app's formats.ts and its libraries in
   QuickJS, `latch_code::formats`); html-select needs an HTML parser and CSS selectors
-  (html5ever and Servo's `selectors` are the browser-grade pair); store, schedule (time zones),
-  scene-morph;
+  (html5ever and Servo's `selectors` are the browser-grade pair); store, scene-morph;
 - retrieve and vector-memory: done 2026-12-16 (`latch_nodes_pure::ai`, on a port of V8's sort,
   `latch_value::sort`);
 - format-number and array-sort once ICU is decided;
-- clock with sun times;
+- clock with sun times: done 2026-12-16, on `Date`'s local time in any zone
+  (`latch_value::date`, `latch_core::TimeZone` on jiff, checked against V8 in 16 zones) and a port
+  of suncalc's sunrise and sunset (`latch_nodes_pure::sun`, exact on 15,732 days and places);
+  completes light-painter;
+- schedule: its cron is croner's (port it with a table of next runs, as for suncalc), and its sun
+  events are `latch_nodes_pure::sun::sun_event_at`;
 - midi-file nodes and file-save (the asset contract);
 - thermal-printer;
 - console (stdout), graph and equalizer (stdout, or browser-only);

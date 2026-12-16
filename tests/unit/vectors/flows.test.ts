@@ -104,6 +104,12 @@ const FRAMES = 120
 const GALLERY_FRAMES = 600
 /** Milliseconds between frames, cycled: steady, uneven, a stall (clamped to 0.25 s) and a repeat. */
 const STEPS = [16, 16, 17, 33, 16, 300, 0, 16, 8, 50]
+/**
+ * The wall clock (`Date.now()`) at frame clock 0: it moves with the frame clock, so a flow's run
+ * crosses a second, a minute and an hour a few seconds in (in UTC, as CI records, a day and a
+ * year too).
+ */
+const DATE_ORIGIN = Date.UTC(2026, 11, 31, 23, 59, 56)
 /** Up to this many expanded nodes, every one is recorded. */
 const EXPANDED_IN_FULL = 1000
 
@@ -196,6 +202,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
 
     let clock = 1000
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const dateSpy = vi.spyOn(Date, 'now').mockImplementation(() => Math.floor(DATE_ORIGIN + clock))
     // Every Math.random() of a frame, in the order nodes drew them: the native engine is handed
     // the same numbers.
     const random = Math.random
@@ -296,12 +303,17 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       }
       const out = path.join(dir!, '_flows')
       fs.mkdirSync(out, { recursive: true })
-      fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, frames } satisfies FlowVectorFile))
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      fs.writeFileSync(
+        path.join(out, `${name}.json`),
+        JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, dateOrigin: DATE_ORIGIN, timeZone, frames } satisfies FlowVectorFile),
+      )
     } finally {
       unwatch()
       engine.stop()
       clearAllOverrides()
       spy.mockRestore()
+      dateSpy.mockRestore()
       randomSpy.mockRestore()
       vi.unstubAllGlobals()
     }

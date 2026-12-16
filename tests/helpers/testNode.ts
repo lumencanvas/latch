@@ -26,6 +26,8 @@ export interface RunNodeOptions {
   frameCount?: number
   /** What `performance.now()` reads during the call; unset, the real clock. */
   perfNow?: number
+  /** What `Date.now()` reads during the call (ms since 1970); unset, the real clock. */
+  dateNow?: number
   /** A node the executor runs first, recorded with the frame (see VectorFrame.companion). */
   companion?: Companion
 }
@@ -63,15 +65,16 @@ const vectors = (): VectorRecorderHook | undefined =>
 
 /**
  * Run `spec.executor` once and return its output Map. Handles sync and async executors. With
- * `perfNow`, `performance.now()` reads that during the call.
+ * `perfNow` or `dateNow`, `performance.now()` or `Date.now()` reads that during the call.
  */
 export async function runNode(spec: NodeSpec, opts: RunNodeOptions = {}): Promise<Map<string, unknown>> {
-  if (opts.perfNow === undefined) return runOnce(spec, opts)
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(opts.perfNow)
+  const perf = opts.perfNow === undefined ? undefined : vi.spyOn(performance, 'now').mockReturnValue(opts.perfNow)
+  const date = opts.dateNow === undefined ? undefined : vi.spyOn(Date, 'now').mockReturnValue(opts.dateNow)
   try {
     return await runOnce(spec, opts)
   } finally {
-    clock.mockRestore()
+    perf?.mockRestore()
+    date?.mockRestore()
   }
 }
 

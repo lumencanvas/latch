@@ -25,6 +25,7 @@ pub mod messaging;
 pub mod outputs;
 pub mod string;
 pub mod subflows;
+pub mod sun;
 pub mod timing;
 pub mod visual;
 
