@@ -6,6 +6,72 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (evening): Schedule; the code nodes' `Date` in the frame's zone (branch `rust-rework`)
+
+- **State:** 227 of 408 node types native (+1), 23 of 107 shipped flows (unchanged). Commits:
+  a9eff905 (the code nodes' `Date`), 173f2ec9 (Schedule), then docs.
+- **The code nodes' `Date`** (closes the gap the last entry left open):
+  - QuickJS's own local time reads the system's zone through `localtime_r`, in whole minutes and
+    with its own reading of a skipped hour, and its `new Date()` read the system clock.
+  - Now `latch-code/src/clock.js` (installed by `host.rs` into any runtime that runs node code or
+    a library on dates) routes `new Date()`, `Date()`, the local getters and setters,
+    `new Date(y, m, …)` and `toString` through the frame's clock and `latch_value::date`.
+  - `latch_value::date` gained the local setters and V8's `toString` layout. That also fixed
+    negative years, which V8 writes as `-0005`.
+  - Checks:
+    - The dates table now has setters and strings: 20,908 checks in 15 zones, none differ.
+    - A new table runs one Function node's code in V8 and natively in six zones (getters,
+      setters, constructor corners, subclassing, what kind of thing `Date` is): none differ.
+    - Sabotages: 6 of 6 caught. One needed a new case: a subclass built with one argument.
+    - A unit test has node code replace the builtins the shim uses (`Function.prototype.call`,
+      the array iterator, `Date.prototype.setTime`, …), and dates still work.
+  - Still QuickJS's: `Date.parse` and `new Date(string)` read a string without an offset in the
+    system's zone, which is the frame's except under a replay's clock. Also the locale strings,
+    which are the ICU question.
+- **Schedule** (`latch_code::schedule`):
+  - Times and sun events are Rust, on the frame's zone and the suncalc port.
+  - Cron patterns run the app's own call. Croner's call moved into `services/time/cron.ts`,
+    which `cron.entry.js` bundles with croner into `cron.js`. It runs in one QuickJS runtime on
+    the frame's `Date`, so next times land where V8's do across DST changes and the error
+    messages are croner's.
+  - The bundle test now builds both bundles: `tests/unit/native/bundles.test.ts`,
+    `npm run native:bundles` (was `native:formats`).
+  - Checks:
+    - Stories: 1,491/1,491 frames.
+    - A new `_services/schedule.json` table holds its first frame in eight zones (New York,
+      London, Lord Howe's half hour, Santiago's skipped midnight, Chatham, …), around each
+      zone's 2026 clock changes: 1,200 frames, none differ.
+    - Sabotages: 10 of 10 caught. One needed a new row: the place is rounded to 0.001°, which
+      shows only when that moves a sunset across a minute (found: 66.00049°N on 5 July 2026).
+  - Left out on purpose: the wake (the native engine isn't throttled while hidden) and the
+    Fire now button (no editor natively). Its unit test is left out of the recordings
+    (`skipFile`), as it mocks the runtime store Fire now reads.
+- **App-side changes on this branch:**
+  - `services/time/cron.ts` is split out.
+  - `ScheduleWake.arm(at, now)` takes the frame's `now`, so a frame reads the clock once.
+- **A recorder finding.** V8's `new Date()` reads its clock without `Date.now`, so recordings
+  have no reading for it.
+  - Routing it through `Date.now` in the recorder broke the BLE replays: the connection state
+    machine reads `new Date()` for bookkeeping that never reaches an output. That change was
+    reverted.
+  - Instead, `Clock::new_date` gives a replay the frame's reading without counting it. Croner
+    reads it once per `nextRun` and ignores it when given a start.
+- **A testing lesson** (now in memory): restoring a sabotaged file with its old mtime makes cargo
+  keep the sabotaged build. A "clean" run after a sabotage showed that sabotage's 8 differences
+  until the file was rebuilt. Restore with a new mtime, then do one clean run.
+- **Next**, with nothing blocked on him: html-select (html5ever plus Servo's `selectors`), then
+  the bellows-theory nodes (bellowsjs is plain JavaScript, so maybe QuickJS as for the formats,
+  or a port), eeg-classify, console. The coverage report's order of ports that complete flows is
+  all hardware, ML or his decisions: webcam, MediaPipe, blob-track, Store, OpenCV, text
+  generation, format-number (ICU), DMX.
+- **Noticed, left alone:** `native/mutants.out` (a cargo-mutants report, 712 KB) is tracked in
+  git since 8a30c07f, probably by accident. Untrack it and add it to `.gitignore` if he agrees.
+- **Waiting on him:** B.2 DMX, the asset contract and PNGs, decision 3 (3D), ICU, camera, CI libs,
+  the browser-only proposal, the Store decision, hardware checks (BLE, gamepads, the Pi), PRs
+  #34–#37.
+
+---
+
 ## 2026-12-16 (later): Date and time zones, Clock and sun times; formats, V8's sort, retrieval; the Pi build in CI (branch `rust-rework`)
 
 - **State:** 226 of 408 node types native (+6), 23 of 107 shipped flows (+2: show-settings-yaml,

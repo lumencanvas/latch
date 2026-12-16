@@ -320,7 +320,7 @@ Known differences, all documented where they live:
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported) |
 | `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
-| `latch-code` | The nodes that run JavaScript in QuickJS (`rquickjs`): Function and Expression with memory and time limits, and CSV, XML and YAML on the app's `formats.ts`; not for wasm32 |
+| `latch-code` | The nodes that run JavaScript in QuickJS (`rquickjs`): Function and Expression with memory and time limits; CSV, XML and YAML on the app's `formats.ts`; Schedule, its cron patterns on the app's `cron.ts`. Every runtime reads the frame's clock, random source and time zone (`host.rs`, `clock.js`). Not for wasm32 |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |
 
