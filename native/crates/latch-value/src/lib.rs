@@ -25,6 +25,7 @@ pub mod math;
 pub mod number;
 pub mod object;
 pub mod regexp;
+pub mod sort;
 pub mod tagged;
 
 use indexmap::IndexMap;
