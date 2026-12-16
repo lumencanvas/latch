@@ -155,6 +155,15 @@ fn bound(case: &str) -> Option<(u8, usize)> {
         // A drawImage at no whole pixel, which no node draws: Chrome (Graphite) anti-aliases the
         // top and right edges and snaps the left and bottom ones.
         "image-fractional" => (132, 490),
+        // Glyph edges. Chrome on macOS has Core Text draw each glyph, whose font smoothing grows
+        // it by about 0.3 px a side, and Skia's mask gamma, which depends on the text's colour
+        // (white's edges cover nearly half again what black's do at 6 px); Chrome on Linux does
+        // neither. Here a glyph's outline is covered exactly, as any path's. Where text goes is
+        // exact (`tests/text.rs`): a pixel's shift puts each past its bound.
+        "text-lists" => (203, 5422),
+        "text-align-baseline" => (172, 2952),
+        "text-shadow" => (186, 2894),
+        "text-fallback" => (178, 4079),
         _ => return None,
     })
 }
@@ -163,10 +172,14 @@ fn bound(case: &str) -> Option<(u8, usize)> {
 fn pictures_match_chrome() {
     let table: J = serde_json::from_str(&std::fs::read_to_string(dir().join("cases.json")).unwrap()).unwrap();
     let (mut out, mut wrong) = (Vec::new(), Vec::new());
-    // The pictures have no text.
-    let mut fonts = latch_canvas::Fonts::none();
+    // Text is drawn in the machine's fonts: its pictures were taken on macOS, and are checked there.
+    let text_here = cfg!(target_os = "macos");
+    let mut fonts = if text_here { latch_canvas::Fonts::system() } else { latch_canvas::Fonts::none() };
     for case in table["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
+        if name.starts_with("text-") && !text_here {
+            continue;
+        }
         let mut sources = Sources(HashMap::new());
         if let Some(images) = case["images"].as_object() {
             for id in images.keys() {

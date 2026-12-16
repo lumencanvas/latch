@@ -3,9 +3,12 @@
  * `native/defs/canvas-pixels/`, which `native/crates/latch-canvas` is checked on. Each case is the
  * calls a node makes, written as recordings log them (`tests/helpers/fakeCanvas.ts`): `['fillRect',
  * x, y, w, h]`, `['set', 'lineWidth', 2]`, `['drawImage', 'grad', x, y, w, h]` for one of the case's
- * images. Grouped by what each shows; text is E.4's and not here. Values must survive JSON (no NaN:
- * the native unit tests cover what isn't finite).
+ * images. Grouped by what each shows. Values must survive JSON (no NaN: the native unit tests cover
+ * what isn't finite). Text is drawn in the machine's fonts: the pictures were taken on macOS, and
+ * the text cases are checked there (`canvasTextCases.ts` measures it).
  */
+import { MONO, SANS, SERIF } from './canvasTextCases'
+
 export type CanvasOp = [string, ...unknown[]]
 
 /** A source picture, made in the page as the overlays make theirs (`putImageData` on a canvas). */
@@ -161,6 +164,51 @@ export const CANVAS_PIXEL_CASES: PixelCase[] = [
       ['save'], set('strokeStyle', '#00ffcc'), set('shadowColor', '#00ffcc'), set('shadowBlur', 14), set('lineWidth', 2.5), ...line(skeleton), ['restore'],
       set('fillStyle', '#ff00ff'), ...skeleton.flatMap(([x, y], i) => dot(x, y, i === 5 ? 4 : 2.5)),
       ['save'], set('strokeStyle', '#ffff00'), set('globalAlpha', 0.35), set('lineWidth', 1.5), ['strokeRect', 50.5, 50.5, 220, 160], ['restore'],
+    ],
+  },
+  // Text: the overlays' family lists and sizes, the default font, small and large.
+  {
+    name: 'text-lists', width: W, height: H, ops: [
+      ...box(), set('fillStyle', '#ffffff'),
+      set('font', `bold 28px ${MONO}`), ['fillText', 'SCORE 42', 12, 40],
+      set('font', `bold 24.5px ${SANS}`), ['fillText', 'AVATAR To Wa', 12, 82],
+      set('font', `36px ${SERIF}`), ['fillText', 'Élan déjà vu', 12.5, 130.25],
+      set('font', `13.5px ${SANS}`), ['fillText', 'state: relaxed  0.82', 12, 162],
+      ['fillText', 'office ffi fl', 180, 162],
+      set('font', 'not a font'), set('fillStyle', '#00ffcc'), ['fillText', 'default 10px sans-serif', 12, 186],
+      set('font', `7.25px ${MONO}`), ['fillText', 'tiny 7.25px mono, 0123456789', 12, 204],
+      set('font', `bold 150px ${SERIF}`), set('fillStyle', 'rgba(255,0,255,0.5)'), ['fillText', 'Hg', 170, 230],
+    ],
+  },
+  // Where each alignment and baseline puts text, on guide lines.
+  {
+    name: 'text-align-baseline', width: W, height: H, ops: [
+      ...box(), set('strokeStyle', '#405060'), ...line([[160, 0], [160, 240]]), ...line([[0, 40], [320, 40]]), ...line([[0, 120], [320, 120]]), ...line([[0, 200], [320, 200]]),
+      set('font', `bold 22px ${SANS}`), set('fillStyle', '#ffffff'),
+      set('textAlign', 'center'), set('textBaseline', 'middle'), ['fillText', 'center middle', 160, 40],
+      set('textAlign', 'right'), set('textBaseline', 'top'), ['fillText', 'right top', 160, 120],
+      set('textAlign', 'left'), set('textBaseline', 'bottom'), ['fillText', 'left bottom', 160, 120],
+      set('textAlign', 'end'), set('textBaseline', 'hanging'), ['fillText', 'end hanging', 160, 200],
+      set('textAlign', 'start'), set('textBaseline', 'ideographic'), ['fillText', 'start ideo', 160, 200],
+    ],
+  },
+  // Text with a shadow, composited, and in synthetic bold.
+  {
+    name: 'text-shadow', width: W, height: H, ops: [
+      ...box('#c0c8d0'), set('font', `bold 40px ${SANS}`),
+      set('shadowColor', 'rgba(0,0,0,0.8)'), set('shadowBlur', 8), set('fillStyle', '#ffcc00'), ['fillText', 'LIVE 42', 20, 70],
+      set('shadowBlur', 0), set('fillStyle', '#3050ff'), ['fillRect', 20, 100, 280, 60],
+      set('globalCompositeOperation', 'destination-out'), set('fillStyle', '#000000'), ['fillText', 'CUT OUT', 40, 145],
+      set('globalCompositeOperation', 'source-over'), set('font', 'bold 36px Monaco'), set('fillStyle', '#202020'), ['fillText', 'Monaco bold', 20, 210],
+    ],
+  },
+  // Fallback: the scripts the nodes' lists don't have, each in the face Core Text gives it.
+  {
+    name: 'text-fallback', width: W, height: H, ops: [
+      ...box(), set('fillStyle', '#ffffff'),
+      set('font', `28px ${SANS}`), ['fillText', 'Hi مرحبا שלום', 12, 50], ['fillText', '你好 नमस्ते −12%', 12, 100],
+      set('font', `28px ${MONO}`), ['fillText', 'مرحبا שלום 你好', 12, 150],
+      set('font', `28px ${SERIF}`), ['fillText', 'مرحبا שלום 你好', 12, 200],
     ],
   },
 ]
