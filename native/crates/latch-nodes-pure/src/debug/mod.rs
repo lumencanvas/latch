@@ -101,7 +101,7 @@ impl Node for Console {
 
 /// This category's nodes, all in this file (one TypeScript source).
 pub const NODES: &[&[Ported]] = &[&[
-    Ported::new::<Console>("console"),
+    Ported::new::<Console>("console").no_outputs("it prints through the host"),
     Ported::new::<Monitor>("monitor"),
     Ported::new::<Oscilloscope>("oscilloscope").no_outputs("its outputs are for its own view"),
 ]];
