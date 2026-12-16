@@ -127,6 +127,19 @@ impl WindowHost {
         }
     }
 
+    /// View `n`'s surface let go and taken again, its window staying: Escape closing the
+    /// fullscreen view (`detach`: `output.releaseAll(area)`), which natively is never gone. What it
+    /// held is released; what was the old surface's goes (the mouse's capture and hover, fingers
+    /// that started on it, whose events went with it). The buttons are the mouse's, not the
+    /// surface's: one still down makes another a chord, and its lift over the output is heard.
+    pub fn release_view(&mut self, n: usize) {
+        let Some(v) = self.views.get_mut(n) else { return };
+        let area = v.area;
+        (v.over, v.captured) = (false, false);
+        v.fingers.clear();
+        self.pointers.output.release_all(Some(area));
+    }
+
     /// Whether view `n`'s window closed (the renderer lets its surface go).
     pub fn is_closed(&self, n: usize) -> bool {
         self.views.get(n).is_none_or(|v| v.closed)
@@ -406,6 +419,33 @@ mod tests {
         assert!(i.pointers.output.state.inside);
         i.cursor_left(0);
         assert!(!i.pointers.output.state.inside);
+    }
+
+    #[test]
+    fn a_released_view_lets_go_of_what_it_held_and_hears_the_mouse_afresh() {
+        let mut i = window();
+        i.cursor_moved(0, 100.0, 25.0);
+        i.mouse_button(0, 1, true);
+        i.touch(0, 7, TouchPhase::Started, 60.0, 50.0, None);
+        assert!(i.pointers.output.state.down);
+        i.release_view(0);
+        let at = |i: &WindowHost| (i.pointers.output.state.x, i.pointers.output.state.inside);
+        let still = at(&i);
+        assert_eq!((i.pointers.output.state.down, i.pointers.output.state.buttons), (false, 0.0));
+        // The finger went with the old surface; the mouse is no longer captured or over it.
+        i.touch(0, 7, TouchPhase::Moved, 140.0, 50.0, None);
+        i.touch(0, 7, TouchPhase::Ended, 140.0, 50.0, None);
+        i.cursor_moved(0, 190.0, 50.0);
+        assert_eq!(at(&i), still);
+        // The left button is still down: the right one is a chord, not a press (two presses so
+        // far, the mouse's and the finger's).
+        i.cursor_moved(0, 120.0, 25.0);
+        i.mouse_button(0, 2, true);
+        assert_eq!((i.pointers.output.state.presses, i.pointers.output.state.down), (2.0, false));
+        i.mouse_button(0, 2, false);
+        i.mouse_button(0, 1, false);
+        i.mouse_button(0, 1, true);
+        assert_eq!((i.pointers.output.state.presses, i.pointers.output.state.down), (3.0, true));
     }
 
     #[test]
