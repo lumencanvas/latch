@@ -56,6 +56,7 @@ import type { FlowState } from '@/stores/flows'
 import { prepareNodes } from '../../helpers/nodeStories'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 import { FakeGfx } from '../../helpers/fakeGfx'
+import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
@@ -173,6 +174,8 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
 }
 
 describe.skipIf(!dir || !recorder)('flow vectors', () => {
+  // The overlays' 2D canvases (happy-dom has none): each flow's renderer takes their uploads.
+  installFakeCanvas()
   it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
     setActivePinia(createPinia())
     const store = useNodesStore()

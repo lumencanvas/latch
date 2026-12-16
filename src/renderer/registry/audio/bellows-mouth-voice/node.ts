@@ -215,7 +215,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   if (b && ctx.bool('readTongue', false)) {
     const v = ctx.inputs.get('video')
     if (v) {
-      st.surface ??= createSurface()
+      st.surface ??= createSurface(ctx.nodeId)
       const src = drawableOf(v, st.surface)
       if (src) { const { w, h } = sizeOf(src); st.tongue = readTongue(src, lm, w, h) }
     }

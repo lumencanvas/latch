@@ -947,10 +947,12 @@ export class ThreeShaderRenderer {
   }
 
   /**
-   * Create a Three.js Texture from an image, video, or canvas
+   * Create a Three.js Texture from an image, video, or canvas. `name` is three's `texture.name`:
+   * what made it (an overlay's node), which the native port's texture handles are named by.
    */
-  createTexture(source: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement): THREE.Texture {
+  createTexture(source: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement, name = ''): THREE.Texture {
     const texture = new THREE.Texture(source)
+    texture.name = name
     texture.minFilter = THREE.LinearFilter
     texture.magFilter = THREE.LinearFilter
     texture.wrapS = THREE.ClampToEdgeWrapping

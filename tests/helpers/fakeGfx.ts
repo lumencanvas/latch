@@ -28,9 +28,15 @@
  * texture's name and how many reads the reader has started, unless a story says what it holds
  * (`gfxPixels`). The noise is xorshift32 seeded with `sourceHash`, which the native replay computes
  * the same way for the flows, where nothing is scripted.
+ *
+ * A 2D canvas (an overlay node's, tests/helpers/fakeCanvas.ts) becomes a texture named for its
+ * owner, `texture#<owner>/canvas<n>` (n counting the owner's canvases), and each upload logs what
+ * was done to the canvas since the last (`gfxCanvas`). A texture read back into a canvas
+ * (`renderToCanvas`) is a tag on the canvas, which drawing it passes on.
  */
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
+import { holdTexture, isFakeCanvas, takeOps } from './fakeCanvas'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
 
 const HANDLE = Symbol.for('latch.handle')
@@ -105,6 +111,8 @@ export class FakeGfx {
   private keyOf = new Map<string, string>()
   private made = new Map<string, number>()
   private stories = new Map<string, THREE.Texture>()
+  /** How many canvases each owner has made textures of. */
+  private canvases = new Map<string, number>()
   /** Effect materials by key (`_blur`…), and the blank texture an unset sampler holds (1×1). */
   private effects = new Map<string, Material>()
   private readonly blank = (() => {
@@ -128,7 +136,15 @@ export class FakeGfx {
     this.keyOf.clear()
     this.made.clear()
     this.stories.clear()
+    this.canvases.clear()
     this.effects.clear()
+  }
+
+  /** An upload of an overlay's canvas: what was done to it since the last, and its size now. */
+  private uploadCanvas(texture: THREE.Texture, canvas: HTMLCanvasElement): void {
+    const { width, height } = canvas
+    ;(texture as { image: unknown }).image = { width, height }
+    this.log(['gfxCanvas', texture, { w: width, h: height, ops: takeOps(canvas) }])
   }
 
   /** A uniform's value as WebGL takes it, by its declared type. */
@@ -314,11 +330,33 @@ export class FakeGfx {
       this.frame++
       return target
     },
-    /** A canvas or video source: none reach a native node, so a story never has one. */
-    createTexture: (): never => {
-      throw new Error('fakeGfx: a canvas or video source (no native node sees one)')
+    /**
+     * An overlay's canvas, named by its owner. A video or image source never reaches a native node,
+     * so a story never has one.
+     */
+    createTexture: (source: unknown, name?: string): THREE.Texture => {
+      if (!isFakeCanvas(source) || !name) throw new Error('fakeGfx: only an overlay canvas, named, becomes a texture here')
+      const n = (this.canvases.get(name) ?? 0) + 1
+      this.canvases.set(name, n)
+      const texture = named(`${name}/canvas${n}`, source.width, source.height)
+      this.uploadCanvas(texture, source)
+      return texture
     },
-    updateTexture: (): void => {},
+    updateTexture: (texture: THREE.Texture, source: unknown): void => {
+      if (!isFakeCanvas(source)) throw new Error('fakeGfx: only an overlay canvas updates a texture here')
+      this.uploadCanvas(texture, source)
+    },
+    /**
+     * A texture read back into a canvas (`threeTextureToImageData`), which then holds it; at the
+     * texture's own size only, as the overlays read (a scaled readback isn't modelled). With the
+     * context lost the browser reads nothing back, leaving the canvas blank; it still holds the
+     * texture here, since drawing a blank canvas and drawing a texture that can't be read both
+     * leave the picture as it was (the native raster's rule).
+     */
+    renderToCanvas: (texture: THREE.Texture, canvas: HTMLCanvasElement): void => {
+      const img = texture.image as { width?: number; height?: number } | undefined
+      if (isFakeCanvas(canvas) && img && canvas.width === img.width && canvas.height === img.height) holdTexture(canvas, texture)
+    },
     createTextureFromWebGL: (): null => null,
     /** `disposeVisualNode`: every target whose key starts `${id}_` (its passes' too). */
     disposeNode: (id: string): void => {

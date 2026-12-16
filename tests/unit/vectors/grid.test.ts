@@ -24,6 +24,7 @@ import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
 import { NODE_STORIES } from '../../helpers/nodeStories'
 import { parseUniformsFromCode, SHADER_PRESETS } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
+import { installFakeCanvas } from '../../helpers/fakeCanvas'
 // Loaded up front: a lazily imported module draws random numbers and reads the clocks as it
 // evaluates, and the first case to load it would record those as the node's.
 import '@/engine/executors/clasp'
@@ -298,6 +299,8 @@ describe.skipIf(!recorder)('vector grid', () => {
   const fake = installFakeNet()
   net.store = fake.store
   gfx.renderer = fake.gfx.renderer
+  // The overlays' 2D canvases (happy-dom has none), logged into the renderer's uploads.
+  installFakeCanvas()
   output.fake = fake
   vi.stubGlobal('WebSocket', fake.WebSocket)
   // The Gamepad node lists the scripted pads (none here), not whatever the test DOM has.

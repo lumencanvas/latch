@@ -283,6 +283,12 @@ export type NetCall =
   | ['gfxPoll', number, Uint8Array | null]
   /** `reader.dispose()`. */
   | ['gfxReaderFree', number]
+  /**
+   * An overlay's canvas uploaded (`createTexture` or `updateTexture`): its texture, its size, and
+   * what was done to it since its last upload, as made (tests/helpers/fakeCanvas.ts): calls
+   * `[name, ...args]`, property sets `['set', name, value]`, size sets `['width' | 'height', value]`.
+   */
+  | ['gfxCanvas', unknown, { w: number; h: number; ops: unknown[][] }]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */
   | ['outputSurface', string, unknown]
   /** `isOutputWindowOpen(id)`, and its answer. */
