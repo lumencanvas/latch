@@ -174,7 +174,10 @@ recorded on. What's left is his: the binary on a Pi.
 
 **E. Canvas 2D:** text-overlay (15 flows) and tracking-overlay on tiny-skia with a font
 shaper. Chrome's text rasterizer can't be matched pixel for pixel, so the pixel check takes a
-tolerance and a by-eye check for text; the logic still replays exactly.
+tolerance and a by-eye check for text; the logic still replays exactly. Designed 2026-12-16 in
+`CANVAS2D_2026-12-16.md` (three layers: the calls a node makes, replayed exactly; the nodes on
+`latch_core::canvas`; pixels in a new `latch-canvas` crate, text through cosmic-text, widths
+checked against Chrome's), steps E.1–E.5. With eeg-classify it completes muse-brain-states.
 
 **F. Media in:** image-loader, webcam, webcam-snapshot, video-player. These need the asset
 contract (how a native flow finds a file or an asset the app keeps in IndexedDB), and webcam
