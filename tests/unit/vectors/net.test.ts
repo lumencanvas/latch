@@ -20,9 +20,9 @@
 import { describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
-import { runNode, freshNodeState } from '../../helpers/testNode'
+import { runNode, freshNodeState, stopNodes } from '../../helpers/testNode'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
-import { __setFlowsForTest } from '@/services/flowOfNode'
+import { __setFlowsForTest, resourceKey } from '@/services/flowOfNode'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import type { Step } from '../../helpers/vectorScenarios'
 import { __setMidiAccessForTest } from '@/services/midi/midi'
@@ -86,6 +86,16 @@ vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   holdScreenAwake: () => output.fake!.holdScreenAwake(),
 }))
+// Kiosk mode, as the story sets it (`{ kiosk }`).
+vi.mock('@/services/kiosk', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isKioskRunning: () => output.fake?.kiosk ?? false,
+}))
+// Keeping the engine running while the page is hidden: the browser's concern (a native host
+// isn't throttled), so nothing to log. Still a promise, as the app's is.
+vi.mock('@/services/engineAwake', () => ({
+  holdEngineAwake: async () => () => {},
+}))
 
 // A dragged handle's commit (`commitControls`) records an undo step: the editor's, not the node's
 // (a native host has no undo). Here it takes the history's no-flow path, the edit and nothing else.
@@ -106,7 +116,10 @@ const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
 )
 const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/node.ts')
 
-const usesConduyt = (story: Step[]): boolean => story.some((s) => s.choose || s.board || s.net?.some((e) => 'conduyt' in e))
+/** A story whose node keeps a port across frames (a CONDUYT board, DMX Out's interface): its
+ *  promises settle fully around frames, and it runs in a flow, for the node's resource key. */
+const usesConduyt = (story: Step[]): boolean =>
+  story.some((s) => s.choose || s.board || s.net?.some((e) => 'conduyt' in e || 'serialPorts' in e))
 /** A Web Bluetooth story: a node may leave a GATT call chain running past its frame (BLE
  *  Characteristic connects and reads off the frame). The fake answers at once, so in a browser
  *  the chain is done before the next frame; settling logs its calls in the frame that began it,
@@ -223,7 +236,12 @@ describe.skipIf(!recorder)('network stories', () => {
       const bluetooth = usesBluetooth(stories[i])
       const nodeId = `net-${i}`
       const boardId = `${nodeId}-board`
-      if (conduyt) __setFlowsForTest({ activeFlowId: 'F', flows: [{ id: 'F', nodes: [{ id: nodeId }, { id: boardId }] }] })
+      if (conduyt) {
+        __setFlowsForTest({ activeFlowId: 'F', flows: [{ id: 'F', nodes: [{ id: nodeId }, { id: boardId }] }] })
+        // The flow's session token is drawn at its first lookup (Math.random): the page's, before
+        // any frame, not the node's draw.
+        resourceKey(nodeId)
+      }
       let boardChosen = false
       let nodeThrew = false
       try {
@@ -250,7 +268,14 @@ describe.skipIf(!recorder)('network stories', () => {
             // node's timer resumed (the Buzz's init, a reconnect) is done before the frame's events.
             if (timersAt !== undefined && bluetooth) await settle()
             timersAt = t * 1000
+            if (step.stop) {
+              await settle()
+              stopNodes()
+              await settle()
+            }
             await fake.apply(step.net ?? [])
+            // The node's Choose button: its action, recorded with the frame when it has one.
+            const actions = step.choose && spec.actions?.choose ? ['choose'] : undefined
             if (step.choose) await spec.actions?.choose?.(nodeId, {})
             if (step.board && !boardChosen) {
               boardChosen = true
@@ -269,7 +294,7 @@ describe.skipIf(!recorder)('network stories', () => {
             fake.framing = true
             try {
               nodeThrew = true
-              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, nodeId, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
+              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, nodeId, actions, stopped: step.stop, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
               nodeThrew = false
             } finally {
               fake.framing = false

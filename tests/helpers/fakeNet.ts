@@ -13,7 +13,7 @@
 import { vi } from 'vitest'
 import type { GamepadScript, NetCall, NetEvent } from './vectorFormat'
 import { FakeAccess, FakePort } from './fakeMidi'
-import { FakeSerialPort } from './fakeSerial'
+import { FakeSerialPort, type PortScript } from './fakeSerial'
 import { FakeConduytBoard } from './fakeConduyt'
 import { FakeBluetooth } from './fakeBluetooth'
 import { FakeGfx } from './fakeGfx'
@@ -109,10 +109,19 @@ export class FakeNet {
   private midiAsks: Array<{ resolve: (a: FakeAccess) => void; reject: (e: Error) => void }> = []
   private midiRefusal: string | null = null
   /** Web Serial: the story's settings for the chooser, opens and writes, and the port opened last. */
-  private serialPick = false
+  private serialPick: boolean | number = false
   private serialOpenFail: string | null = null
   private serialWriteFail: string | null = null
   private serialPort: FakeSerialPort | null = null
+  /** The ports the page may already use (`getPorts()`), as the story lists them, numbered from 1. */
+  private serialListed: FakeSerialPort[] = []
+  private serialMade: FakeSerialPort[] = []
+  /** Opens of one listed port that fail (its number → the message). */
+  private serialOpenFails = new Map<number, string>()
+  /** Writes to listed ports never finish. */
+  private serialHang = false
+  /** Kiosk mode (`isKioskRunning()`). */
+  kiosk = false
   /** The Gamepad API: the controllers listed, slot by slot, and whether listing them throws. */
   private pads: Array<GamepadScript | null> = []
   private padsFail: [string, string] | null = null
@@ -145,6 +154,7 @@ export class FakeNet {
         e.name = 'NotFoundError'
         throw e
       }
+      if (typeof net.serialPick === 'number') return net.listedPort(net.serialPick)
       const port = new FakeSerialPort((call) => {
         net.calls.push(call)
         if (call[0] === 'serialOpen') net.conduyt?.reset()
@@ -154,7 +164,39 @@ export class FakeNet {
       net.serialPort = port
       return port
     },
+    /** The ports listed, each as `[number, usb ids or null, open]`. */
+    getPorts: async () => {
+      net.calls.push(['serialPorts', net.serialListed.map((p): [number, string | null, boolean] => [p.n ?? 0, p.usb, p.isOpen])])
+      return [...net.serialListed]
+    },
   }))(this)
+
+  private listedPort(n: number): FakeSerialPort {
+    const port = this.serialListed.find((p) => p.n === n)
+    if (!port) throw new Error(`story: no listed serial port ${n}`)
+    return port
+  }
+
+  /** A port the story lists: a number keeps a port listed before, a script makes the next one. */
+  private listPorts(list: Array<number | PortScript>): void {
+    this.serialListed = list.map((entry) => {
+      if (typeof entry === 'number') {
+        const kept = this.serialMade.find((p) => p.n === entry)
+        if (!kept) throw new Error(`story: no serial port ${entry} to keep listed`)
+        return kept
+      }
+      const n = this.serialMade.length + 1
+      const port = new FakeSerialPort(
+        (call) => this.calls.push(call),
+        () => this.serialOpenFails.get(n) ?? this.serialOpenFail,
+        n,
+        entry,
+        () => ({ fail: this.serialWriteFail, hang: this.serialHang }),
+      )
+      this.serialMade.push(port)
+      return port
+    })
+  }
 
   /** Web Bluetooth on from here (the stories install it). */
   /** Device `id`, wired straight into the node: logged so a replay knows its name. */
@@ -446,9 +488,18 @@ export class FakeNet {
     } else if ('midiRefuse' in e) {
       this.midiRefusal = e.midiRefuse
     } else if ('serialPick' in e) {
+      if (typeof e.serialPick === 'number') this.listedPort(e.serialPick)
       this.serialPick = e.serialPick
+    } else if ('serialPorts' in e) {
+      this.listPorts(e.serialPorts)
     } else if ('serialOpenFail' in e) {
-      this.serialOpenFail = e.serialOpenFail
+      if (e.port === undefined) this.serialOpenFail = e.serialOpenFail
+      else if (e.serialOpenFail === null) this.serialOpenFails.delete(e.port)
+      else this.serialOpenFails.set(e.port, e.serialOpenFail)
+    } else if ('serialWriteHang' in e) {
+      this.serialHang = e.serialWriteHang
+    } else if ('kiosk' in e) {
+      this.kiosk = e.kiosk
     } else if ('serialWriteFail' in e) {
       this.serialWriteFail = e.serialWriteFail
       if (this.serialPort) this.serialPort.writeError = e.serialWriteFail
@@ -674,6 +725,11 @@ export class FakeNet {
     this.serialOpenFail = null
     this.serialWriteFail = null
     this.serialPort = null
+    this.serialListed = []
+    this.serialMade = []
+    this.serialOpenFails.clear()
+    this.serialHang = false
+    this.kiosk = false
     this.conduyt = null
     this.conduytRounds = null
     this.bluetooth.reset()

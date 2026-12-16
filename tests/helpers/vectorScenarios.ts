@@ -37,8 +37,15 @@ export interface Step extends Scenario {
   dateNow?: number
   /** Before the frame, on the scripted network (`net` stories only). */
   net?: NetEvent[]
-  /** A CONDUYT Board node's Choose board… pressed before the frame (`net` stories only). */
+  /** The node's Choose button pressed before the frame: its `choose` action, a CONDUYT Board's or
+   *  DMX Out's (`net` stories only). */
   choose?: boolean
+  /**
+   * Stop, then Play, before the frame, once what its time set off has settled (`net` stories
+   * only): every node's state disposed, as the Stop button does. What a module keeps for the
+   * session (DMX Out's chosen interface) stays.
+   */
+  stop?: boolean
   /**
    * A CONDUYT Board node runs first in the frame on these controls (Choose board… pressed before
    * its first frame), its Board output wired into this node's `board` input (`net` stories only).

@@ -31,6 +31,10 @@ export interface RunNodeOptions {
   dateNow?: number
   /** A node the executor runs first, recorded with the frame (see VectorFrame.companion). */
   companion?: Companion
+  /** The node's actions the caller ran just before this frame, recorded with it (VectorFrame.actions). */
+  actions?: string[]
+  /** The caller stopped and played again just before this frame (VectorFrame.stopped). */
+  stopped?: boolean
 }
 
 /** A node run just before the recorded one in its frame, feeding it: the CONDUYT Board for a pin node. */
@@ -59,6 +63,8 @@ interface VectorRecorderHook {
     dateNow?: number[]
     perfNow?: number[]
     presses?: string[]
+    actions?: string[]
+    stopped?: boolean
   }): void
   reset(): void
 }
@@ -103,7 +109,7 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
   // frame with the button presses waiting for it (an input the frame doesn't carry).
   const presses = pendingPresses(nodeId)
   const r = await rec.watch(() => spec.executor(ctx))
-  const base = { companion: opts.companion, inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses }
+  const base = { companion: opts.companion, inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses, actions: opts.actions, stopped: opts.stopped }
   if ('error' in r) {
     rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
     throw r.error
@@ -142,7 +148,12 @@ export function resetNodeState(): void {
  * the next, so no case starts on what another left: the native replay starts each on fresh state.
  */
 export function freshNodeState(): void {
+  stopNodes()
+  vectors()?.reset()
+}
+
+/** Stop: every node's state disposed, as the Stop button does. A recording goes on in its case. */
+export function stopNodes(): void {
   for (const l of collectedLifecycles()) l.disposeAll()
   for (const l of collectedLifecycles()) l.gc(new Set())
-  vectors()?.reset()
 }

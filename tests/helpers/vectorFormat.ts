@@ -45,6 +45,12 @@ export interface VectorFrame {
   /** The node's button presses waiting for the frame (`engine/nodePresses.ts`), which `ctx.trig`
    *  takes as a rising edge of the trigger of the same name. */
   presses?: string[]
+  /** The node's actions run just before the frame (a button on its face: Choose interface…),
+   *  which a native node, having no actions, takes as presses of the same name. */
+  actions?: string[]
+  /** Stopped and played again just before the frame: the node's state disposed, so the frame
+   *  runs as Play's first (what its Stop did is in the frame's calls). */
+  stopped?: true
   /** `errorEvents.ts`, while it holds anything. */
   errors?: ErrorSnapshot
   /** Network traffic (tests/helpers/fakeNet.ts), when there was any. */
@@ -133,8 +139,22 @@ export type NetEvent =
   /** Web Serial exists on this page: the stories' fake (logged at a story's start, never scripted). */
   | { serialOn: true }
   | { serialPick: boolean }
-  | { serialOpenFail: string | null }
+  /**
+   * The ports the page may already use (`getPorts()`), numbered from 1 in the story: a script
+   * lists a new one (its USB ids, whether it has `setSignals`, whether something else on the page
+   * has it open already), a number keeps one listed before
+   * (one left out is unplugged). The chooser picks a listed one by number. Their calls are
+   * logged with the number (`serialPort*`).
+   */
+  | { serialPorts: Array<number | { usb?: string; signals?: boolean; open?: boolean }> }
+  | { serialPick: number }
+  /** Opens fail with this message from now on: every port's, or the listed port `port`'s. */
+  | { serialOpenFail: string | null; port?: number }
   | { serialWriteFail: string | null }
+  /** Writes to listed ports never finish (a stuck interface), until their writer is aborted. */
+  | { serialWriteHang: boolean }
+  /** Kiosk mode (`isKioskRunning()`): nodes may reopen the devices they remember. */
+  | { kiosk: boolean }
   | { serialData: number[] }
   | { serialEnd: string | null; message?: string }
   /**
@@ -255,6 +275,19 @@ export type NetCall =
   | ['serialWrite', number[]]
   /** The port's reader cancelled (the node let go of the port). */
   | ['serialClose']
+  /** `navigator.serial.getPorts()`: the listed ports, `[number, usb ids or null, open]` each. */
+  | ['serialPorts', Array<[number, string | null, boolean]>]
+  /** A listed port's `open(options)`, as given. */
+  | ['serialPortOpen', number, unknown]
+  /** A write on a listed port's writer. */
+  | ['serialPortWrite', number, number[]]
+  /** A listed port's `setSignals(signals)`. */
+  | ['serialPortSignals', number, unknown]
+  /** Its writer's `close()` (which waits for what's queued), and `abort()` (which drops it). */
+  | ['serialPortFlush', number]
+  | ['serialPortAbort', number]
+  /** The port's `close()`. */
+  | ['serialPortClose', number]
   /**
    * Web Bluetooth (tests/helpers/fakeBluetooth.ts): each promise with how it settled, last
    * (`{ ok: value }` or `{ error: [name, message] }`), so the replay answers native calls with it.

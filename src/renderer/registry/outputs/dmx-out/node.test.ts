@@ -17,6 +17,10 @@ import { __setFlowsForTest } from '@/services/flowOfNode'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import fixture from '../dmx-fixture/node'
 
+// Its ports, kiosk mode and engine are mocks of its own, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 /**
  * A Web Serial port as the spec has it: a write resolves once queued; closing the writer waits until
  * what's queued has gone; closing the port (or aborting) throws away what is still queued.
