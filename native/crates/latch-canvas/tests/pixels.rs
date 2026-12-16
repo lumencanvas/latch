@@ -163,6 +163,8 @@ fn bound(case: &str) -> Option<(u8, usize)> {
 fn pictures_match_chrome() {
     let table: J = serde_json::from_str(&std::fs::read_to_string(dir().join("cases.json")).unwrap()).unwrap();
     let (mut out, mut wrong) = (Vec::new(), Vec::new());
+    // The pictures have no text.
+    let mut fonts = latch_canvas::Fonts::none();
     for case in table["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let mut sources = Sources(HashMap::new());
@@ -175,7 +177,7 @@ fn pictures_match_chrome() {
         let mut s = Surface::new(w, h);
         for op in case["ops"].as_array().unwrap() {
             let op = Op::from_value(&value(op)).unwrap_or_else(|| panic!("{name}: {op}"));
-            s.apply(&op, &mut sources);
+            s.apply(&op, &mut sources, &mut fonts);
         }
         let chrome = png(&format!("{name}.png"));
         assert_eq!(s.size(), (chrome.width, chrome.height), "{name}");

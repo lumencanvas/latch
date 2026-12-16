@@ -42,3 +42,69 @@ fn fonts_read_as_chrome_reads_them() {
     println!("{exact} font strings read as Chrome reads them, {} known: {}", known.len(), known.join(", "));
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// How far the ink's box may be from Chrome's: Chrome reaches it through Core Text's variable
+/// outlines and single floats in an order native doesn't replay (`text`'s doc).
+#[cfg(target_os = "macos")]
+const INK: f64 = 1.0 / 4096.0;
+
+/// `measureText` against Chrome's, case by case: the table was measured on macOS, in its fonts.
+#[cfg(target_os = "macos")]
+#[test]
+fn text_measures_as_chrome_measures_it() {
+    use latch_canvas::{Fonts, NoImages, Surface, TextMetrics};
+    use latch_core::canvas::{Op, Prop};
+
+    let t = table();
+    let mut fonts = Fonts::system();
+    type Field = (&'static str, fn(&TextMetrics) -> f64);
+    let fields: [Field; 10] = [
+        ("width", |m| m.width),
+        ("actualBoundingBoxLeft", |m| m.actual_bounding_box_left),
+        ("actualBoundingBoxRight", |m| m.actual_bounding_box_right),
+        ("actualBoundingBoxAscent", |m| m.actual_bounding_box_ascent),
+        ("actualBoundingBoxDescent", |m| m.actual_bounding_box_descent),
+        ("fontBoundingBoxAscent", |m| m.font_bounding_box_ascent),
+        ("fontBoundingBoxDescent", |m| m.font_bounding_box_descent),
+        ("hangingBaseline", |m| m.hanging_baseline),
+        ("alphabeticBaseline", |m| m.alphabetic_baseline),
+        ("ideographicBaseline", |m| m.ideographic_baseline),
+    ];
+    let (mut exact, mut wrong) = (0, Vec::new());
+    for case in t["cases"].as_array().unwrap() {
+        let mut s = Surface::new(10, 10);
+        let set = |p: Prop, k: &str| case[k].as_str().map(|v| Op::Set(p, v.into()));
+        for op in [set(Prop::Font, "font"), set(Prop::TextBaseline, "baseline"), set(Prop::TextAlign, "align")]
+            .into_iter()
+            .flatten()
+        {
+            s.apply(&op, &mut NoImages, &mut fonts);
+        }
+        let text = case["text"].as_str().unwrap();
+        let m = s.measure(text, &mut fonts);
+        let off: Vec<String> = fields
+            .iter()
+            .filter_map(|(name, get)| {
+                let chrome = case["metrics"][name].as_f64()?;
+                let ours = get(&m);
+                // The ink's box within `INK`; the rest exactly.
+                let within = if name.starts_with("actual") { INK } else { 0.0 };
+                ((ours - chrome).abs() > within).then(|| format!("{name} {ours} (Chrome {chrome})"))
+            })
+            .collect();
+        if off.is_empty() {
+            exact += 1;
+        } else {
+            wrong.push(format!(
+                "{:?} in {:?} {} {}: {}",
+                text,
+                case["font"].as_str().unwrap(),
+                case["baseline"],
+                case["align"],
+                off.join(", ")
+            ));
+        }
+    }
+    println!("{exact} measures as Chrome's");
+    assert!(wrong.is_empty(), "{} of {} differ:\n{}", wrong.len(), exact + wrong.len(), wrong.join("\n"));
+}

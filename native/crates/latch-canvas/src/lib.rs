@@ -7,21 +7,28 @@
 //!   (`state`), the current path (`path`), how much of each pixel a path covers (`coverage`),
 //!   shadows' blur (`blur`) and the blend modes tiny-skia gets wrong (`blend`);
 //! - [`color`]: a CSS colour as Chrome's canvas reads one (`fillStyle`, `strokeStyle`,
-//!   `shadowColor`).
+//!   `shadowColor`);
+//! - text: the `font` shorthand ([`font`]), the faces a font comes to on the machine and their
+//!   fallback ([`Fonts`], `fonts`), and a line set, measured ([`TextMetrics`]) and outlined as
+//!   Blink does (`text`).
 //!
-//! Both are checked against what Chrome does, recorded in Chrome (`tests/chrome/*.ts` in the app,
-//! `tests/chrome.rs` here). Text (`fillText`, `measureText`) is the next step (E.4).
+//! All are checked against what Chrome does, recorded in Chrome (`tests/chrome/*.ts` in the app,
+//! `tests/chrome.rs`, `tests/pixels.rs` and `tests/text.rs` here).
 
 mod blend;
 mod blur;
 pub mod color;
 mod coverage;
 pub mod font;
+mod fonts;
 mod named;
 mod path;
 mod space;
 mod state;
 mod surface;
+mod text;
 
 pub use color::Rgba;
+pub use fonts::Fonts;
 pub use surface::{Image, Images, NoImages, Surface};
+pub use text::TextMetrics;

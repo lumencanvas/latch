@@ -19,6 +19,12 @@ cssparser = "0.38"
 # Skia's CPU rasterizer, ported to Rust: premultiplied 8-bit pixels, as Chrome's canvas keeps them.
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 
+# Text (E.4): the system's fonts (fontdb), the shaper (harfrust: HarfBuzz, Chrome's shaper,
+# ported; its read-fonts reads the faces' tables and outlines), and the bidi algorithm.
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "fontconfig"] }
+harfrust = "0.16"
+unicode-bidi = "0.3"
+
 [dev-dependencies]
 serde_json.workspace = true
 # Reads the PNGs Chrome's pictures are recorded in (tests/pixels.rs).

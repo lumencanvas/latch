@@ -24,7 +24,7 @@ pub enum Style {
 }
 
 /// A family the CSS names generically.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Generic {
     Serif,
     SansSerif,

@@ -2,6 +2,7 @@
 //! takes. A value a setter doesn't take is ignored, and the property keeps what it had.
 
 use crate::color::{self, Rgba};
+use crate::font::Font;
 use latch_core::canvas::Prop;
 use latch_value::Value;
 use latch_value::number::{to_js_string, to_number};
@@ -38,8 +39,8 @@ pub struct State {
     pub composite: BlendMode,
     pub shadow_color: Rgba,
     pub shadow_blur: f64,
-    /// `font` as set. Text (E.4) reads it; until then a font is kept as given.
-    pub font: String,
+    /// `font`: a string the canvas doesn't take leaves it as it was.
+    pub font: Font,
     pub text_align: TextAlign,
     pub text_baseline: TextBaseline,
 }
@@ -54,7 +55,7 @@ impl Default for State {
             composite: BlendMode::SourceOver,
             shadow_color: Rgba::TRANSPARENT,
             shadow_blur: 0.0,
-            font: "10px sans-serif".to_owned(),
+            font: Font::default(),
             text_align: TextAlign::Start,
             text_baseline: TextBaseline::Alphabetic,
         }
@@ -75,7 +76,7 @@ impl State {
             Prop::GlobalAlpha if (0.0..=1.0).contains(&n) => self.global_alpha = n,
             Prop::ShadowBlur if n.is_finite() && n >= 0.0 => self.shadow_blur = n,
             Prop::GlobalCompositeOperation => self.composite = blend_mode(&to_js_string(v)).unwrap_or(self.composite),
-            Prop::Font => self.font = to_js_string(v),
+            Prop::Font => self.font = Font::parse(&to_js_string(v)).unwrap_or_else(|| self.font.clone()),
             Prop::TextAlign => self.text_align = text_align(&to_js_string(v)).unwrap_or(self.text_align),
             Prop::TextBaseline => self.text_baseline = text_baseline(&to_js_string(v)).unwrap_or(self.text_baseline),
             Prop::LineWidth | Prop::GlobalAlpha | Prop::ShadowBlur => {}

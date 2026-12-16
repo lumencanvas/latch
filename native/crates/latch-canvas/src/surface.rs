@@ -9,14 +9,17 @@
 //! onto the canvas; any other operator composites a canvas-sized layer, so the operators that
 //! change what's outside the shape (`copy`, `source-in`, …) clear it, as in the browser.
 //!
-//! Text (`fillText`, `measureText`) is the next step's (E.4): it draws nothing yet.
+//! Text is set by `text` in the faces `fonts` finds, and `fillText` fills the glyphs' outlines
+//! as any other shape.
 
 use crate::blend;
 use crate::blur::{self, Area};
 use crate::color::Rgba;
 use crate::coverage::coverage;
+use crate::fonts::Fonts;
 use crate::path::Path;
 use crate::state::State;
+use crate::text::{Line, TextMetrics};
 use latch_core::canvas::{Op, reflect_size};
 use latch_value::Value;
 use tiny_skia::{
@@ -81,8 +84,8 @@ impl Surface {
         (self.width, self.height)
     }
 
-    /// Draws `op`, finding `drawImage`'s sources in `images`.
-    pub fn apply(&mut self, op: &Op, images: &mut dyn Images) {
+    /// Draws `op`, finding `drawImage`'s sources in `images` and text's faces in `fonts`.
+    pub fn apply(&mut self, op: &Op, images: &mut dyn Images, fonts: &mut Fonts) {
         match op {
             // Setting either, even to what it was, clears the canvas and resets the context.
             Op::Width(v) => *self = Surface::new(reflect_size(*v, 300), self.height),
@@ -121,8 +124,29 @@ impl Surface {
                     self.draw(Shape::Region(p), Some(self.state.stroke));
                 }
             }
-            Op::FillText(..) | Op::MeasureText(_) => {}
+            Op::FillText(text, x, y) => self.fill_text(text, *x, *y, fonts),
+            // Answered by `measure`, when it's asked.
+            Op::MeasureText(_) => {}
             Op::DrawImage(source, x, y, w, h) => self.draw_image(source, [*x, *y, *w, *h], images),
+        }
+    }
+
+    /// `measureText(text)` on the canvas as it stands (its font, alignment and baseline).
+    pub fn measure(&self, text: &str, fonts: &mut Fonts) -> TextMetrics {
+        let st = &self.state;
+        Line::set(fonts, &st.font, text).metrics(st.text_align, st.text_baseline)
+    }
+
+    /// `fillText(text, x, y)`: nothing for a coordinate that isn't finite, as the standard says.
+    fn fill_text(&mut self, text: &str, x: f64, y: f64, fonts: &mut Fonts) {
+        if !x.is_finite() || !y.is_finite() {
+            return;
+        }
+        let st = &self.state;
+        let line = Line::set(fonts, &st.font, text);
+        let (dx, dy) = line.origin(st.text_align, st.text_baseline);
+        if let Some(p) = line.outline(x as f32 + dx, y as f32 + dy) {
+            self.draw(Shape::Region(p), Some(self.state.fill));
         }
     }
 
@@ -367,7 +391,7 @@ mod tests {
     fn draw(w: u32, h: u32, ops: &[Op]) -> Surface {
         let mut s = Surface::new(w, h);
         for op in ops {
-            s.apply(op, &mut NoImages);
+            s.apply(op, &mut NoImages, &mut crate::Fonts::none());
         }
         s
     }
