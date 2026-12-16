@@ -11,4 +11,5 @@ publish.workspace = true
 latch-value.workspace = true
 latch-defs.workspace = true
 indexmap.workspace = true
+jiff.workspace = true
 serde_json.workspace = true

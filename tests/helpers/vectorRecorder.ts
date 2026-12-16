@@ -286,12 +286,13 @@ export function installVectorRecorder(dir: string): void {
   afterAll(() => {
     if (byType.size === 0) return
     const slug = testFile.replace(/[\\/]/g, '__')
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     for (const [type, cases] of byType) {
       const out = path.join(dir, type)
       fs.mkdirSync(out, { recursive: true })
       fs.writeFileSync(
         path.join(out, `${slug}.json`),
-        JSON.stringify({ format: VECTOR_FORMAT, node: type, source: testFile, cases } satisfies NodeVectorFile),
+        JSON.stringify({ format: VECTOR_FORMAT, node: type, source: testFile, timeZone, cases } satisfies NodeVectorFile),
       )
     }
   })

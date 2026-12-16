@@ -158,6 +158,76 @@ describe.skipIf(!dir)('parseInt', () => {
   })
 })
 
+/**
+ * Date's local time in zones that test it: DST gaps and overlaps (New York, Dublin's negative
+ * DST, Lord Howe's half hour, Troll's two hours), offsets in minutes (Kathmandu, Chatham, St
+ * John's), a skipped day (Apia, 2011), DST at midnight (São Paulo), and zones whose rules changed
+ * (Moscow, Casablanca, Tehran). For each, every offset change in the sample years is found to the
+ * millisecond, and the table keeps instants either side of it and local times built across it.
+ */
+const DATE_ZONES = ['UTC', 'America/New_York', 'Europe/London', 'Europe/Dublin', 'Australia/Lord_Howe', 'Asia/Kathmandu', 'America/Phoenix', 'Pacific/Apia', 'America/Sao_Paulo', 'Pacific/Chatham', 'Asia/Tehran', 'America/St_Johns', 'Africa/Casablanca', 'Antarctica/Troll', 'Europe/Moscow', 'America/Santiago']
+const DATE_YEARS = [1883, 1900, 1918, 1945, 1950, 1969, 1970, 1971, 1987, 1999, 2000, 2007, 2011, 2014, 2016, 2022, 2025, 2026, 2030, 2037, 2038, 2050, 2100, 2400, 9999]
+/** `new Date(...)` argument lists beyond the transitions: rollover, two-digit years, fractions, the edges of the range. */
+const DATE_ARGS: number[][] = [
+  [2026, 12, 1], [2026, -1, 0], [2026, 0, 0], [0, 0, 1], [99, 11, 31, 23, 59, 59, 999], [100, 0, 1], [-1, 0, 1], [1969, 11, 31, 23, 59, 59, 999],
+  [275760, 8, 13], [275760, 8, 12, 23], [275760, 8, 14], [-271821, 3, 20], [-271821, 3, 19, 23], [2026, 0, 1.9], [2026, 0, -0.5], [2026, 0, 1, -0.5],
+  [2026, 0, 1, 25, 61, 61, 1001], [1000001, 0, 1], [-1000001, 0, 1], [2026, 10000001, 1], [500000, 0, -150000000], [2026, 1.5, 1], [NaN, 0, 1], [2026, Infinity, 1],
+  [1e308, 0, 1], [2026, 0, 1, 0, 0, 0, 0.5], [20000, 6, 1, 12], [-5000, 6, 1, 12], [1500, 6, 1, 12], [1800, 0, 1],
+  // V8's bounds on year and month, where the date they make would be in range.
+  [1000000, -9999996, 1], [1000001, -9999996, 1], [-1000000, 9999996, 1], [-1000001, 9999996, 1], [-830000, 10000000, 1], [-830000, 10000001, 1], [830000, -10000001, 1],
+  // Fractions truncate towards zero, before the sum.
+  [2026, 0, 1, 0, 0, 0, -0.5], [1960, 0, 1, 0, 0, 0, 0.5], [1960, 0, 1, 0, 0, 0.5, 0], [2026, 0, -0.5, 12],
+]
+const DATE_INSTANTS = [0, -1, 8.64e15, -8.64e15, Date.UTC(20000, 6, 1), Date.UTC(-5000, 6, 1), Date.UTC(1500, 6, 1), Date.UTC(1800, 0, 1), Date.UTC(2026, 11, 16, 9, 30, 15, 250)]
+
+describe.skipIf(!dir)('dates in time zones', () => {
+  it('writes the table', () => {
+    const before = process.env.TZ
+    const fields = (t: number) => {
+      const d = new Date(t)
+      return [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds(), d.getDay(), d.getTimezoneOffset()].map((v) => encodeValue(v))
+    }
+    try {
+      const zones = DATE_ZONES.map((zone) => {
+        process.env.TZ = zone
+        const offset = (t: number) => new Date(t).getTimezoneOffset()
+        const instants = new Set<number>(DATE_INSTANTS)
+        const built: number[][] = [...DATE_ARGS]
+        for (const year of DATE_YEARS) {
+          instants.add(Date.UTC(year, 0, 15, 12)).add(Date.UTC(year, 6, 15, 12))
+          const end = Date.UTC(year + 1, 0, 1)
+          for (let t = Date.UTC(year, 0, 1); t < end; t += 3_600_000) {
+            if (offset(t) === offset(t + 3_600_000)) continue
+            // The change, to the millisecond.
+            let [lo, hi] = [t, t + 3_600_000]
+            while (hi - lo > 1) {
+              const mid = Math.floor((lo + hi) / 2)
+              if (offset(mid) === offset(lo)) lo = mid
+              else hi = mid
+            }
+            for (const dt of [-3_600_001, -1, 0, 1, 1_800_000]) instants.add(hi + dt)
+            // Local times across it, by the wall clock just before the change.
+            const w = new Date(hi - 1)
+            for (const min of [-90, -60, -30, -1, 0, 1, 30, 60, 90]) built.push([w.getFullYear(), w.getMonth(), w.getDate(), w.getHours(), w.getMinutes() + 1 + min])
+          }
+        }
+        return {
+          zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          instants: [...instants].map((t) => ({ t: encodeValue(t), fields: fields(t) })),
+          built: built.map((args) => ({ args: args.map((a) => encodeValue(a)), t: encodeValue(new (Date as unknown as new (...a: number[]) => Date)(...args).getTime()) })),
+        }
+      })
+      const out = path.join(dir!, '_semantics')
+      fs.mkdirSync(out, { recursive: true })
+      // The tz database V8 read (ICU's own copy, not the system's), for when the native side's differs.
+      fs.writeFileSync(path.join(out, 'dates.json'), JSON.stringify({ format: VECTOR_FORMAT, tz: process.versions.tz, zones }))
+    } finally {
+      if (before === undefined) delete process.env.TZ
+      else process.env.TZ = before
+    }
+  })
+})
+
 describe.skipIf(!dir)('regular expressions', () => {
   it('writes the table', () => {
     const rows = []

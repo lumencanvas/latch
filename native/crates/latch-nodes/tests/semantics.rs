@@ -211,6 +211,85 @@ fn parse_int_table() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// `Date`'s local time against V8 in 16 zones (`_semantics/dates.json`): the fields and offset of
+/// instants either side of every offset change in the sample years, and local times built across
+/// them (`new Date(y, m, d, h, min)`), plus rollover and the edges of the range.
+///
+/// V8 reads ICU's copy of the tz database, this the system's, and the two can be different
+/// releases: Morocco leaves +01 in September 2026 in tzdata 2026f, not in ICU's 2025b. A zone whose
+/// offsets differ within the database's years (where the port only asks the database) is a data
+/// difference, so it is skipped and named; differing everywhere would be a bug, so UTC and most
+/// zones must be compared.
+#[test]
+fn dates_in_time_zones() {
+    use latch_core::clock::TimeZone;
+    use latch_value::date::{Zone, local_fields, new_local, timezone_offset};
+
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/dates.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        assert!(common::skip_allowed(), "{} missing", path.display());
+        return;
+    };
+    let doc: J = serde_json::from_str(&text).unwrap();
+    let num = |v: &J| match decode(v).unwrap() {
+        Value::Num(n) => n,
+        other => panic!("not a number: {other:?}"),
+    };
+    // `Object.is`: -0 isn't 0 (no getter gives -0).
+    let same = |a: f64, b: f64| latch_value::same_value(&Value::Num(a), &Value::Num(b));
+    let (mut checks, mut failures, mut skipped) = (0, Vec::new(), Vec::new());
+    let zones = doc["zones"].as_array().unwrap();
+    for z in zones {
+        let name = z["zone"].as_str().unwrap();
+        let zone = TimeZone::named(name).unwrap_or_else(|| panic!("no time zone {name}"));
+        // Years ±9999, where the database answers: the same offsets (to the minute, before
+        // `getTimezoneOffset` truncates them, which is checked below), or different data.
+        let data_differs = z["instants"].as_array().unwrap().iter().any(|row| {
+            let t = num(&row["t"]);
+            let in_db = t.abs() < 253_402_300_800_000.0;
+            in_db && (-zone.offset_at(t) / 60_000.0 - num(&row["fields"][8])).abs() >= 1.0
+        });
+        if data_differs {
+            skipped.push(name);
+            continue;
+        }
+        for row in z["instants"].as_array().unwrap() {
+            let t = num(&row["t"]);
+            let f = local_fields(t, &zone);
+            let got =
+                [f.year, f.month, f.date, f.hours, f.minutes, f.seconds, f.ms, f.weekday, timezone_offset(t, &zone)];
+            let want: Vec<f64> = row["fields"].as_array().unwrap().iter().map(num).collect();
+            checks += 1;
+            if !got.iter().zip(&want).all(|(g, w)| same(*g, *w)) {
+                failures.push(format!("{name} {t}: expected {want:?}, got {got:?}"));
+            }
+        }
+        for row in z["built"].as_array().unwrap() {
+            let a: Vec<f64> = row["args"].as_array().unwrap().iter().map(num).collect();
+            let arg = |i: usize, d: f64| a.get(i).copied().unwrap_or(d);
+            let got = new_local(a[0], a[1], arg(2, 1.0), arg(3, 0.0), arg(4, 0.0), arg(5, 0.0), arg(6, 0.0), &zone);
+            let want = num(&row["t"]);
+            checks += 1;
+            if !same(got, want) {
+                failures.push(format!("{name} new Date{a:?}: expected {want}, got {got}"));
+            }
+        }
+    }
+    let tz = doc["tz"].as_str().unwrap_or("?");
+    println!(
+        "dates: {checks} checks in {} zones, {} differ; skipped as V8's tz {tz} data differs: {skipped:?}",
+        zones.len() - skipped.len(),
+        failures.len()
+    );
+    assert!(
+        !skipped.contains(&"UTC") && skipped.len() * 4 <= zones.len(),
+        "the offsets differ in too many zones to be data: {skipped:?}"
+    );
+    failures.truncate(40);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// `JSON.parse` failures against V8 (`_semantics/json-errors.json`): the same message for each.
 #[test]
 fn json_parse_errors() {

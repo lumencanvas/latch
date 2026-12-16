@@ -204,7 +204,9 @@ Clock readings work the same way. `Date.now()` is `ctx.date_now()` and `performa
 `ctx.performance_now()`; each frame keeps what its executor read (`dateNow`, `perfNow`), and the
 replay hands them back, failing if a node reads more or fewer. When running, the engine's
 `SystemClock` gives the wall clock for `Date.now()` and the frame's own reading for
-`performance.now()`, so a simulated run (the CLI's) reads the time its frames carry.
+`performance.now()`, so a simulated run (the CLI's) reads the time its frames carry. The zone
+`Date`'s local time is in comes from the clock too (`ctx.time_zone()`): the system's when running,
+the one a vector file was recorded in (its `timeZone`) when replaying.
 
 `random`'s seeded Uniform hashes with `sin`, which magnifies `sin`'s last bit, so that node is
 compared within a relative 1e-9 (`Parity::Relative`; its `NODES` entry explains the figure)
@@ -247,11 +249,20 @@ against tables recorded from V8 (`tests/unit/vectors/semantics.test.ts`, replaye
 | `object` | V8's key order (array-index keys first, ascending) and property reads on objects, arrays and strings |
 | `jsstr` | String operations by UTF-16 code unit: `slice`, `split`, `indexOf`, `padStart`/`padEnd`, trims, case |
 | `regexp` | `new RegExp`, `exec`, `replace` with `$` substitutions, `split`, on the `regress` crate |
+| `date` | `Date`'s calendar arithmetic: local fields, `getTimezoneOffset`, `new Date(y, m, d, …)` across DST gaps and overlaps, in a zone from the system's IANA database (`latch_core::TimeZone`, on `jiff`) |
 
 `parseInt` in radixes other than 2, 4, 8, 10, 16 and 32 depends on the CPU above 2^53. V8 folds
 digits in with `result * multiplier + part`, and its arm64 builds compile that to one fused
-multiply-add while its x86-64 builds don't, so the native side does the same on each. The tables
-pass both ways: arm64 against Node 22, x86-64 in CI against Node 24.
+multiply-add while its x86-64 builds don't, so the native side does the same on each. A table
+records the machine it was made on (`arch`) and the replay checks that machine's way, so both
+ways are checked wherever the replay runs.
+
+The dates table covers 16 zones picked to be awkward (negative DST in Dublin, half-hour DST on
+Lord Howe, +5:45, Samoa's skipped day, DST at midnight, Troll's two-hour DST). V8 reads ICU's copy
+of the tz database and the native side the system's, and the two can be different releases; a
+zone whose offsets differ within the database's years is skipped and named rather than failed
+(Morocco's, which changes in tzdata 2026f), and the check fails if UTC or more than a quarter of
+the zones would be.
 
 Known differences, all documented where they live:
 - A lone surrogate (half of an emoji, from a slice) is U+FFFD natively. The recorder writes it the

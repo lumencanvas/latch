@@ -13,6 +13,8 @@ export interface NodeVectorFile {
   format: number
   node: string
   source: string
+  /** The zone `Date`'s local time was in while recording (IANA name, as Intl reports it). */
+  timeZone: string
   cases: VectorCase[]
 }
 

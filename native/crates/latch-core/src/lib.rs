@@ -22,7 +22,7 @@ pub mod shared;
 pub mod trigger;
 pub mod window_host;
 
-pub use clock::{Clock, SystemClock};
+pub use clock::{Clock, SystemClock, TimeZone};
 pub use random::{RandomSource, Rng};
 pub use trigger::{EdgeState, is_high};
 
@@ -263,6 +263,15 @@ impl<'a> Ctx<'a> {
     /// it one (the engine always does).
     pub fn date_now(&mut self) -> f64 {
         self.clock().date_now()
+    }
+
+    /// The zone `Date`'s local time is in, for [`latch_value::date`]: `local_fields(t, zone)` is
+    /// `getHours()` and the rest, `new_local(…, zone)` is `new Date(y, m, d, …)`.
+    ///
+    /// # Panics
+    /// As [`Ctx::date_now`].
+    pub fn time_zone(&self) -> &TimeZone {
+        self.clock.as_deref().expect("Ctx has no clock (a runner gives one through Env)").time_zone()
     }
 
     /// `performance.now()`.
