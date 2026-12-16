@@ -6,6 +6,72 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (night): HTML Select, checked against Chrome (branch `rust-rework`)
+
+- **State:** 228 of 408 node types native (+1), 23 of 107 shipped flows (unchanged; no shipped
+  flow uses HTML Select). Commit 7d272d77. RUST_REMAINING §1 re-measured (it still said 205).
+- **A new crate, `latch-html`**, so the pure nodes don't carry a parser. Its parts:
+  - `dom.rs`: the page, built by html5ever (the HTML standard's parser) the way Chrome's
+    `DOMParser` builds it: scripting off, template contents kept out of the tree, and no form
+    association by the parser. Chrome skips that in a document with no frame, so a control's form
+    is its `form` attribute or the nearest form around it. Measured, not assumed: with a
+    `<form>` opened inside a `<table>` (the parser leaves it empty), a checked radio in the table
+    and one after it share a group in Chrome (only the second stays checked), so the form owns
+    neither.
+  - `state.rs`: what each state pseudo-class matches in a parsed page (`:checked`, `:default`,
+    `:disabled`, `:read-only`, `:placeholder-shown`, `:lang`, `:dir`, …), following Blink. For
+    example: the last selected option wins, the first non-disabled option is selected with display
+    size 1, a radio group is (form, name), and `:dir(auto)` is the first strong character.
+  - `select.rs`: Servo's `selectors` (Firefox's matcher), told which pseudo-classes and
+    pseudo-elements Chrome accepts, so the same selectors are rejected.
+  - Not ported: constraint validation (`:valid`, `:invalid`, `:in-range`, `:out-of-range`). It
+    fails with "can't be matched outside the browser" instead of guessing.
+- **A new kind of truth: a table recorded in Chrome.** happy-dom isn't Chrome (different parser,
+  different selector engine), so its recordings can't say what HTML Select does.
+  - The cases live in `tests/chrome/htmlSelectCases.ts`.
+  - `tests/chrome/htmlSelect.ts`, run in the app's console on a dev server, puts each through the
+    app's `selectHtml` and posts the answers to `tests/pixels/receiver.mjs`, which writes
+    `native/defs/html-select.json` (committed, so CI needs no Chrome).
+  - `tests/unit/native/chromeTables.test.ts` fails while the table was recorded from other cases
+    than the file's. `latch-html/tests/chrome.rs` checks every case.
+  - Result: 508 cases from Chrome 150, 500 exact. The 8 that differ are listed in `KNOWN` with
+    reasons, and the test fails if one stops differing:
+    - constraint validation (6);
+    - an `s` flag inside `:is()`: Chrome drops that one selector from the forgiving list, native
+      rejects the list;
+    - a button opened inside a button: Chrome 150 nests it, html5ever closes the first as the
+      standard says. I found no change to the standard. Worth a look if Chrome's parser changes.
+  - The node's unit test and stories are still recorded in happy-dom, on pages both read alike,
+    for the wiring (memo, wired over typed, no page): 458/458 frames exact.
+  - The pattern is in native/README ("How the two sides stay one behaviour"). Use it for any
+    other node whose truth is the browser's and not the app's code.
+- **An app-side change on this branch:** `selectHtml` gives an invalid selector one message,
+  `'<selector>' isn't a valid CSS selector`, instead of the engine's. The engine's wording
+  differs between Chrome, Firefox and happy-dom (and names `Document`, `HTMLDocument` or
+  `Element` by engine), so the Error output was never the same twice. Native says the same.
+- **Licences:** html5ever is MIT/Apache. `selectors` and `cssparser` are MPL-2.0, file-level
+  copyleft like `serialport`, already in the tree: using them unmodified is fine for a closed or
+  open binary. Changing their files would mean publishing those files.
+- **Checks:**
+  - Sabotages: 13 of 13 caught. One needed new cases: `:read-only` on SVG and MathML inside an
+    editable `div`, without which dropping the HTML-only rule passed.
+  - Whole suite: vitest 574 files; native replay of a fresh full recording, all 40 test binaries
+    pass. eslint over the repo, typecheck, the tests' typecheck.
+- **Next:** E, Canvas 2D, with text-overlay first. With eeg-classify (pure,
+  `@hackbuild/biosignal`), it completes muse-brain-states, whose only other blockers those are
+  (24 of 107). It is a Muse flow, and Muse is native. Then tracking-overlay. The bellows-theory
+  nodes complete no flow until audio (every flow with them has audio-output). The design note
+  comes first: `docs/agents/plans/CANVAS2D_2026-12-16.md`.
+- **The disk is short:** 4.8 GiB free, down from 8.3 GiB this afternoon. None of it is build
+  output (cargo targets are cleaned). It's Chrome's cache (4.9 GiB), Messages (2.4 GiB) and App
+  Translocation (1.8 GiB). A full native build needs about 4.4 GiB, so I build single crates
+  until he frees space.
+- **Waiting on him:** unchanged from the last entry (B.2 DMX, the asset contract and PNGs,
+  decision 3, ICU, camera, CI libs, the browser-only proposal, the Store decision, hardware
+  checks, PRs #34–#37, `native/mutants.out`).
+
+---
+
 ## 2026-12-16 (evening): Schedule; the code nodes' `Date` in the frame's zone (branch `rust-rework`)
 
 - **State:** 227 of 408 node types native (+1), 23 of 107 shipped flows (unchanged). Commits:
