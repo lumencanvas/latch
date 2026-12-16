@@ -6,6 +6,46 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-17 (early): Canvas 2D E.3, the raster, checked on pictures from Chrome (branch `rust-rework`)
+
+- **State:** node counts unchanged (231 of 408, 24 of 107 flows); the overlays still draw no text
+  natively. Commits:
+  - b098ca37, CSS colours as Chrome's canvas reads them (455 cases, 0 wrong);
+  - f99e3f4e, `latch-canvas`'s `Surface`: the drawing state, paths, shadows, compositing, images;
+  - f6d37542, the pixel table and what measuring it changed.
+- **What `latch-canvas` is now** (layer 3 of the CANVAS2D plan), modules by concern:
+  - `state`: the drawing state and each setter's rules from the standard (ignored values).
+  - `path`: the current path; arcs sweep as Blink's `AdjustEndAngle`.
+  - `coverage`: each pixel's coverage by a path, the exact area, nonzero. A stroke is the
+    outline tiny-skia's stroker makes, filled.
+  - `blur`: shadows' Gaussian. `blend`: the four non-separable modes. `color`: CSS colours.
+  - `surface`: the ops in order onto a tiny-skia pixmap. tiny-skia only composites and samples
+    images.
+  - `latch_core::canvas::Op::from_value` reads an op back from its log form.
+- **The Chrome table:** `native/defs/canvas-pixels/`, 56 cases (`tests/chrome/canvasPixelCases.ts`),
+  PNGs with their source images, 388 KB. `tests/pixels.rs` compares premultiplied pixels: within
+  2, except the listed pictures with edges, each with its bound and why. A listed picture that
+  comes into line fails until it's taken off the list. `chromeTables.test.ts` fails on cases
+  changed without a new recording.
+- **What measuring Chrome 150 on this Mac settled** (details in the plan, step 3):
+  - Edges can't be matched pixel for pixel. Chrome (Graphite) anti-aliases rects and circles
+    analytically and other paths with 4× MSAA, and other GPUs differ. Exact area is what both
+    approach: each picture's total coverage agrees to within 1% of an edge pixel.
+  - tiny-skia's own AA quantizes to quarters and draws 1 px strokes as hairlines without joins
+    (missing corners). Its `clip_color` tests the wrong channel (hue/color 20 levels off).
+  - Shadows: σ = blur/2 capped at 128; kernel weights integrated over each pixel; the shape's
+    drawn alpha. All shadows are within 2, small and huge blurs included.
+  - `clearRect` isn't anti-aliased. Images at whole-pixel rectangles are exact, scaled up or far
+    down. `drawImage` at fractional edges isn't matched (Chrome AAs two edges and snaps two);
+    no node draws one.
+- **Checks:** latch-canvas's unit tests and the pixel check pass; 24 of 24 sabotages caught (one
+  equivalent arc branch rewritten away, with a test of where a long arc ends); clippy and fmt
+  clean; eslint clean on the new TS. CI's last failure was a macOS arm64 runner never acquired
+  (every code job passed).
+- **Next:** E.4 text (cosmic-text, the font shorthand, families and widths measured in Chrome),
+  then E.5 (surfaces in the wgpu renderer; `latch run --png` on muse-brain-states).
+- **Waiting on him:** unchanged.
+
 ## 2026-12-16 (late night): Canvas 2D E.1–E.2, the overlays; EEG Classify, completing Muse Brain States (branch `rust-rework`)
 
 - **State:** 231 of 408 node types native (+3), 24 of 107 shipped flows (+1, muse-brain-states).
