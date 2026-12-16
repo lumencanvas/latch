@@ -303,7 +303,7 @@ impl Readings {
 pub struct RecordedClock {
     date: Readings,
     perf: Readings,
-    zone: latch_core::clock::TimeZone,
+    zone: latch_core::TimeZone,
 }
 
 impl RecordedClock {
@@ -312,12 +312,12 @@ impl RecordedClock {
         RecordedClock {
             date: Readings::new("Date.now()", &frame["dateNow"]),
             perf: Readings::new("performance.now()", &frame["perfNow"]),
-            zone: latch_core::clock::TimeZone::utc(),
+            zone: latch_core::TimeZone::utc(),
         }
     }
 
     /// In the zone a vector file was recorded in (its `timeZone`; UTC in files from before it).
-    pub fn in_zone(mut self, zone: &latch_core::clock::TimeZone) -> Self {
+    pub fn in_zone(mut self, zone: &latch_core::TimeZone) -> Self {
         self.zone = zone.clone();
         self
     }
@@ -335,7 +335,7 @@ impl latch_core::Clock for RecordedClock {
     fn performance_now(&mut self) -> f64 {
         self.perf.take()
     }
-    fn time_zone(&self) -> &latch_core::clock::TimeZone {
+    fn time_zone(&self) -> &latch_core::TimeZone {
         &self.zone
     }
 }
@@ -344,9 +344,9 @@ impl latch_core::Clock for RecordedClock {
 ///
 /// # Panics
 /// When the system's time-zone database doesn't know the name.
-pub fn recorded_zone(doc: &serde_json::Value) -> latch_core::clock::TimeZone {
+pub fn recorded_zone(doc: &serde_json::Value) -> latch_core::TimeZone {
     match doc["timeZone"].as_str() {
-        Some(name) => latch_core::clock::TimeZone::named(name).unwrap_or_else(|| panic!("no time zone {name}")),
-        None => latch_core::clock::TimeZone::utc(),
+        Some(name) => latch_core::TimeZone::named(name).unwrap_or_else(|| panic!("no time zone {name}")),
+        None => latch_core::TimeZone::utc(),
     }
 }

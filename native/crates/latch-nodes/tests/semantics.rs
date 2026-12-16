@@ -222,7 +222,7 @@ fn parse_int_table() {
 /// zones must be compared.
 #[test]
 fn dates_in_time_zones() {
-    use latch_core::clock::TimeZone;
+    use latch_core::TimeZone;
     use latch_value::date::{Zone, local_fields, new_local, timezone_offset};
 
     let Some(dir) = vectors_dir() else { return };

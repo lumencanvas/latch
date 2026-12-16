@@ -19,11 +19,13 @@ pub mod net;
 pub mod random;
 pub mod registry;
 pub mod shared;
+pub mod time_zone;
 pub mod trigger;
 pub mod window_host;
 
-pub use clock::{Clock, SystemClock, TimeZone};
+pub use clock::{Clock, SystemClock};
 pub use random::{RandomSource, Rng};
+pub use time_zone::TimeZone;
 pub use trigger::{EdgeState, is_high};
 
 use latch_value::number::{number_to_string, parse_float};
