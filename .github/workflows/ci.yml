@@ -119,6 +119,62 @@ jobs:
         working-directory: native
         run: cargo test --locked -- --nocapture
 
+  # The same replay on arm64 Linux (where a Pi runs it: float maths can differ by architecture),
+  # and the `latch` a Pi would run, built on Ubuntu 22.04 so its glibc (2.35) is older than Pi
+  # OS Bookworm's (docs/agents/plans/RUST_REMAINING_2026-12-15.md, D). Without `ble` and
+  # `gamepad`, which need libdbus and libudev.
+  native-arm64:
+    name: Native Replay (Rust, arm64)
+    runs-on: ubuntu-22.04-arm
+    needs: [test]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download vectors
+        uses: actions/download-artifact@v8
+        with:
+          name: vectors
+          path: native/vectors
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: cargo-${{ runner.os }}-arm64-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}
+
+      - name: ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+
+      # The arm64 images may come without rustup; it then reads native/rust-toolchain.toml.
+      - name: Rustup
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Replay vectors
+        working-directory: native
+        run: cargo test --locked -- --nocapture
+
+      - name: Build latch for a Pi
+        working-directory: native
+        run: cargo build --locked --release -p latch-cli --features window
+
+      - name: Upload latch
+        uses: actions/upload-artifact@v7
+        with:
+          name: latch-linux-arm64
+          path: native/target/release/latch
+          retention-days: 7
+          if-no-files-found: error
+
   build-web:
     name: Build Web
     runs-on: ubuntu-latest
