@@ -178,6 +178,7 @@ fn pictures_match_chrome() {
     for case in table["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         if name.starts_with("text-") && !text_here {
+            println!("{name}: skipped, its text is in macOS's fonts");
             continue;
         }
         let mut sources = Sources(HashMap::new());

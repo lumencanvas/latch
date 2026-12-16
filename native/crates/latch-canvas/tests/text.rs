@@ -45,17 +45,19 @@ fn fonts_read_as_chrome_reads_them() {
 
 /// How far the ink's box may be from Chrome's: Chrome reaches it through Core Text's variable
 /// outlines and single floats in an order native doesn't replay (`text`'s doc).
-#[cfg(target_os = "macos")]
 const INK: f64 = 1.0 / 4096.0;
 
 /// `measureText` against Chrome's, case by case: the table was measured on macOS, in its fonts.
-#[cfg(target_os = "macos")]
 #[test]
 fn text_measures_as_chrome_measures_it() {
     use latch_canvas::{Fonts, NoImages, Surface, TextMetrics};
     use latch_core::canvas::{Op, Prop};
 
     let t = table();
+    if !cfg!(target_os = "macos") {
+        println!("skipped: canvas-text.json was measured on {}, in its fonts", t["os"]);
+        return;
+    }
     let mut fonts = Fonts::system();
     type Field = (&'static str, fn(&TextMetrics) -> f64);
     let fields: [Field; 10] = [

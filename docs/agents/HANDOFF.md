@@ -6,7 +6,45 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-17 (early): Canvas 2D E.3, the raster, checked on pictures from Chrome (branch `rust-rework`)
+## 2026-12-16 (morning): Canvas 2D E.4, text, measured and drawn as Chrome does (branch `rust-rework`)
+
+- **State:** node counts unchanged (231 of 408, 24 of 107 flows). The overlays' text is ready in
+  `latch-canvas` but drawn by no host until E.5. Commits:
+  - 8651f52f, the Chrome text table (`native/defs/canvas-text.json`: 111 font strings, 275
+    measures, Chrome 150 on macOS) and the `font` shorthand;
+  - 5c2f88d2, fonts, shaping, metrics and `fillText`;
+  - bbeea1aa, four text pictures in the pixel table;
+  - the docs commit after them.
+- **What `latch-canvas` gained**, by concern:
+  - `font`: the `font` shorthand as Chrome reads it (cssparser's tokenizer).
+  - `fonts`: `Fonts`, the system's faces (fontdb), a family list resolved as Chrome on macOS
+    resolves it (the generics measured), CSS face matching, variable faces at the weight and
+    size, Skia's synthetic bold, and Core Text's fallback by the primary face's class and
+    script. Tables are read from the file per table (Apple Color Emoji is 180 MB). Elsewhere it
+    takes fontconfig's generics, unmeasured.
+  - `text`: a line split by bidi, script and face, shaped by harfrust 0.16 as Blink drives
+    HarfBuzz, with Blink's `TextMetrics` and the glyphs' outlines for `fillText`.
+  - `Surface::apply` and `measure` take `&mut Fonts`, which a host keeps (loading the system's
+    faces takes about 230 ms).
+- **Why not cosmic-text** (the plan of record named it): its harfrust 0.2 drops a variable face's
+  GPOS deltas (bold SF's kerning was off), and its fallback, layout and rasterizer aren't Blink's.
+  Its parts are used directly instead. Recorded in the plan.
+- **Checks:** every measure exact but the ink's box, within 1/4096 px (Chrome reaches it through
+  Core Text's variable outlines in single floats); the font grammar exact but viewport units and
+  `calc`. Text pictures: layout agrees, edges bounded. Core Text's font smoothing makes glyphs
+  ~0.3 px fatter a side, and Skia's mask gamma depends on the text's colour; Chrome on Linux
+  does neither. Off macOS both text checks print that they skip. 6 of 6 sabotages caught (a
+  pixel's shift, unrounded advances, the mono fallback, the taller Mac fonts, the small-font
+  rule, `larger`). clippy, fmt, eslint and the table guard clean.
+- **Not ported:** drawing colour emoji (measured right, drawn as nothing), synthetic oblique,
+  `font-stretch` (normal-width faces are taken), `direction`, `letterSpacing` and the text
+  settings no overlay sets. The Core Text probes are in `docs/agents/spikes/coretext-2026-12-16/`.
+- **Next:** E.5, surfaces in the wgpu renderer (`latch-gfx`, feature `gpu`): keep a `Fonts` in
+  the host, read a texture source back, apply the ops at publish, upload with `flipY`; then
+  `latch run --png` on muse-brain-states.
+- **Waiting on him:** unchanged.
+
+## 2026-12-16 (early): Canvas 2D E.3, the raster, checked on pictures from Chrome (branch `rust-rework`)
 
 - **State:** node counts unchanged (231 of 408, 24 of 107 flows); the overlays still draw no text
   natively. Commits:
@@ -42,8 +80,8 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   equivalent arc branch rewritten away, with a test of where a long arc ends); clippy and fmt
   clean; eslint clean on the new TS. CI's last failure was a macOS arm64 runner never acquired
   (every code job passed).
-- **Next:** E.4 text (cosmic-text, the font shorthand, families and widths measured in Chrome),
-  then E.5 (surfaces in the wgpu renderer; `latch run --png` on muse-brain-states).
+- **Next:** E.4 text (the font shorthand, families and widths measured in Chrome), then E.5
+  (surfaces in the wgpu renderer; `latch run --png` on muse-brain-states).
 - **Waiting on him:** unchanged.
 
 ## 2026-12-16 (late night): Canvas 2D E.1–E.2, the overlays; EEG Classify, completing Muse Brain States (branch `rust-rework`)

@@ -332,7 +332,8 @@ the two copies in step.
   - **Unsupported features:** wireframe, dithering, premultiplied alpha and an unblurred
     equirectangular background. Nodes or controls that use them are marked "browser only" in
     the capabilities (R0), so the planner (R5) keeps them in the browser.
-- **2D canvas (51 files):** tiny-skia (CPU). Text uses `cosmic-text`. These get vectors of
+- **2D canvas (51 files):** tiny-skia (CPU). Text uses fontdb and harfrust, cosmic-text's own
+  parts (2026-12-16: its harfrust is too old; `CANVAS2D_2026-12-16.md`). These get vectors of
   their own: pixel diffs with a tolerance.
 - **One GPU device per process.** Textures are handles in it, which ends the "three WebGL
   contexts" problem (memory `latch-webgl-contexts`).

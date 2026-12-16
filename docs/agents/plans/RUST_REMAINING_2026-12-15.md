@@ -179,9 +179,10 @@ recorded on. What's left is his: the binary on a Pi.
 shaper. Chrome's text rasterizer can't be matched pixel for pixel, so the pixel check takes a
 tolerance and a by-eye check for text; the logic still replays exactly. Designed 2026-12-16 in
 `CANVAS2D_2026-12-16.md` (three layers: the calls a node makes, replayed exactly; the nodes on
-`latch_core::canvas`; pixels in a new `latch-canvas` crate, text through cosmic-text, widths
-checked against Chrome's), steps E.1–E.5. E.1 and E.2 are done: both nodes are native and replay
-exactly, drawing nothing yet (the raster is E.3–E.5). EEG Classify followed the same day, its own
+`latch_core::canvas`; pixels in a new `latch-canvas` crate, text through fontdb and harfrust,
+widths checked against Chrome's), steps E.1–E.5. E.1 and E.2 are done: both nodes are native and
+replay exactly, drawing nothing yet. E.3 (the raster) and E.4 (text: every `measureText` exact)
+are done in `latch-canvas`, which E.5 puts in the renderer. EEG Classify followed the same day, its own
 port on `hackbuild-biosignal`'s core (the Rust the app runs as wasm), and completed
 muse-brain-states.
 
