@@ -22,6 +22,7 @@ pub fn install(js: &Js<'_>) -> rquickjs::Result<()> {
     let host = Object::new(js.clone())?;
     host.set("random", Function::new(js.clone(), random)?)?;
     host.set("dateNow", Function::new(js.clone(), date_now)?)?;
+    host.set("newDate", Function::new(js.clone(), new_date)?)?;
     host.set("performanceNow", Function::new(js.clone(), performance_now)?)?;
     host.set("localField", Function::new(js.clone(), local_field)?)?;
     host.set("timezoneOffset", Function::new(js.clone(), timezone_offset)?)?;
@@ -81,6 +82,11 @@ fn random() -> f64 {
 
 fn date_now() -> f64 {
     with(|c| c.date_now()).unwrap_or(f64::NAN)
+}
+
+/// What `new Date()` and `Date()` read.
+fn new_date() -> f64 {
+    with(|c| c.new_date()).unwrap_or(f64::NAN)
 }
 
 fn performance_now() -> f64 {

@@ -1,6 +1,7 @@
-//! Sunrise and sunset: src/renderer/services/time/sun.ts, and the part of suncalc 2.1.4's
-//! `getTimes` it uses (the sun's upper edge at the horizon, -0.833°, at sea level, on the solar
-//! day nearest the date), ported line for line so the arithmetic rounds as it does in V8.
+//! Sunrise and sunset, for Clock and Schedule: src/renderer/services/time/sun.ts, and the part of
+//! suncalc 2.1.4's `getTimes` it uses (the sun's upper edge at the horizon, -0.833°, at sea level,
+//! on the solar day nearest the date), ported line for line so the arithmetic rounds as it does
+//! in V8.
 //!
 //! Two differences. The app keeps its last answer for the local day and place; this works it out
 //! again, which gives the same answer unless the system's zone changes during the day (the app's

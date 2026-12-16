@@ -13,7 +13,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | logic, math, string, code, subflows, messaging, conduyt | all (90) | none |
 | data | 33/42 | array-sort, format-number (ICU), csv, xml, yaml, html-select, store, scene-morph, texture-to-data |
 | connectivity, clasp | 22/27 | midi-file-player, midi-file-recorder, thermal-printer, clasp-video-send/-receive |
-| timing | 14/23 | the bellows-theory nodes (scale-quantize, chord, progression, arpeggiator, melody-walk, cellular-rhythm, chord-detect, lsystem-melody) and schedule (time zones) |
+| timing | 15/23 | the bellows-theory nodes (scale-quantize, chord, progression, arpeggiator, melody-walk, cellular-rhythm, chord-detect, lsystem-melody); ~~schedule~~ (2026-12-16) |
 | inputs | 9/19 | clock (sun times), key-input, pointer, file-open, location, device-motion, screen-capture, stream-deck, xr-input, audio-input |
 | visual | 34/52 | shader, feedback, frame-delay, image-fx-lut, image-fx-pixel-sort, color, color-ramp, pixel-at, analyze-image, blob-track, snapshot, text-overlay, tracking-overlay, texture-display, image-loader, video-player, webcam, webcam-snapshot |
 | outputs | 0/7 | main-output, output-window, dmx-out, dmx-fixture, file-save, record-audio, record-video |
@@ -198,8 +198,9 @@ no light native route, so its nodes may stay in the browser.
   (`latch_value::date`, `latch_core::TimeZone` on jiff, checked against V8 in 16 zones) and a port
   of suncalc's sunrise and sunset (`latch_nodes_pure::sun`, exact on 15,732 days and places);
   completes light-painter;
-- schedule: its cron is croner's (port it with a table of next runs, as for suncalc), and its sun
-  events are `latch_nodes_pure::sun::sun_event_at`;
+- schedule: done 2026-12-16 (`latch_code::schedule`): times and sun events in Rust, cron patterns
+  through the app's cron.ts and croner in QuickJS on a `Date` in the frame's zone (`clock.js`,
+  which the code nodes use too); checked in eight zones around their 2026 clock changes;
 - midi-file nodes and file-save (the asset contract);
 - thermal-printer;
 - console (stdout), graph and equalizer (stdout, or browser-only);

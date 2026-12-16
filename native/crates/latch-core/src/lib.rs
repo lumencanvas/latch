@@ -267,6 +267,14 @@ impl<'a> Ctx<'a> {
         self.clock().date_now()
     }
 
+    /// The time `new Date()` and `Date()` take ([`Clock::new_date`]).
+    ///
+    /// # Panics
+    /// As [`Ctx::date_now`].
+    pub fn new_date(&mut self) -> f64 {
+        self.clock().new_date()
+    }
+
     /// The zone `Date`'s local time is in, for [`latch_value::date`]: `local_fields(t, zone)` is
     /// `getHours()` and the rest, `new_local(…, zone)` is `new Date(y, m, d, …)`.
     ///

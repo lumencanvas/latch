@@ -34,12 +34,13 @@
     return out
   }
 
-  // `new Date()` is the frame's now; `new Date(y, m, …)` is local time; one argument (a time
+  // `new Date()` is the frame's now (host.newDate: V8 reads it without Date.now, which a replay
+  // allows for, see Clock::new_date); `new Date(y, m, …)` is local time; one argument (a time
   // value, a Date, a string) is QuickJS's. As a function, Date() is the frame's now as text.
   const Date = function Date(...args) {
-    if (new.target === undefined) return host.dateString(host.dateNow(), 0)
+    if (new.target === undefined) return host.dateString(host.newDate(), 0)
     if (args.length === 1) return construct(NativeDate, args, new.target)
-    const value = args.length === 0 ? host.dateNow() : host.newLocal(numbers(args, 7))
+    const value = args.length === 0 ? host.newDate() : host.newLocal(numbers(args, 7))
     return construct(NativeDate, [value], new.target)
   }
   define(Date, 'length', { value: 7 })

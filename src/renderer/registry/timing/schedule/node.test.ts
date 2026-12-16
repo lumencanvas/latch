@@ -8,6 +8,11 @@ import { TRIGGER } from '@/engine/trigger'
 import { __setWakeDepsForTest } from '@/services/time/schedule'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// It mocks the runtime store Fire now reads (an editor button the native engine has no
+// counterpart for) and the wake's timers: the stories in node.vectors.ts, and Schedule in
+// services.test.ts's zones, are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const holds: string[] = []
 const at = (d: number, hh: number, m = 0, s = 0) => new Date(2026, 11, d, hh, m, s) // Tue 1 Dec 2026, local
 const frame = async (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>

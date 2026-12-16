@@ -286,6 +286,11 @@ impl Readings {
         }
     }
 
+    /// The reading last handed out, else the next one, without taking it; NaN when there are none.
+    fn current(&self) -> f64 {
+        self.values.get(self.next.saturating_sub(1)).copied().unwrap_or(f64::NAN)
+    }
+
     fn mismatch(&self) -> Option<String> {
         let (what, n) = (self.what, self.values.len());
         if self.overrun {
@@ -331,6 +336,10 @@ impl RecordedClock {
 impl latch_core::Clock for RecordedClock {
     fn date_now(&mut self) -> f64 {
         self.date.take()
+    }
+    /// V8's `new Date()` read its own clock, unrecorded: the frame's `Date.now()`, not counted.
+    fn new_date(&mut self) -> f64 {
+        self.date.current()
     }
     fn performance_now(&mut self) -> f64 {
         self.perf.take()

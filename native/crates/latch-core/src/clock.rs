@@ -10,6 +10,12 @@ pub trait Clock: Send {
     fn frame(&mut self, _now_ms: f64) {}
     /// `Date.now()`: whole milliseconds since 1970.
     fn date_now(&mut self) -> f64;
+    /// The time `new Date()` and `Date()` take. The same clock, but V8 reads it without calling
+    /// `Date.now()`, so a recording of a node has no reading for it: a replay gives the frame's
+    /// `Date.now()` instead and doesn't count it.
+    fn new_date(&mut self) -> f64 {
+        self.date_now()
+    }
     /// `performance.now()`: milliseconds on the engine's frame clock.
     fn performance_now(&mut self) -> f64;
     /// The zone `Date`'s local time is in (`getHours()`, `new Date(y, m, d)`): the system's, as

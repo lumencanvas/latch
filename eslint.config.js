@@ -10,7 +10,7 @@ const production = process.env.NODE_ENV === 'production'
 export default tseslint.config(
   {
     // public/vendor holds third-party builds (opencv.js, minified emscripten/UMD) served verbatim.
-    ignores: ['dist', 'dist-electron', 'out', 'node_modules', '**/*.config.ts', 'public/vendor', 'src/renderer/vendor', 'public/webmcp/widget.js', 'public/coi-serviceworker.min.js', 'coverage', 'native/target', 'native/crates/latch-code/src/formats.js'],
+    ignores: ['dist', 'dist-electron', 'out', 'node_modules', '**/*.config.ts', 'public/vendor', 'src/renderer/vendor', 'public/webmcp/widget.js', 'public/coi-serviceworker.min.js', 'coverage', 'native/target', 'native/crates/latch-code/src/formats.js', 'native/crates/latch-code/src/cron.js'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

@@ -1,6 +1,6 @@
 [package]
 name = "latch-code"
-description = "LATCH's nodes that run JavaScript in QuickJS: the code nodes (Function, Expression) and the data formats (CSV, XML, YAML) on the app's own formats.ts"
+description = "LATCH's nodes that run JavaScript in QuickJS: the code nodes (Function, Expression), the data formats (CSV, XML, YAML) on the app's own formats.ts, and Schedule on croner"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 latch-value.workspace = true
 latch-core.workspace = true
+# Sunrise and sunset, for Schedule.
+latch-nodes-pure = { path = "../latch-nodes-pure" }
 # QuickJS (the quickjs-ng fork), built from C by its -sys crate. Not for wasm32: the browser
 # runs this code in its own engine.
 rquickjs = { version = "0.15", default-features = false, features = ["std", "parallel"] }

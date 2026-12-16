@@ -21,8 +21,8 @@
 //! bytes through `atob`. (Under Node, where the vector recorder runs, yaml makes a `Buffer`
 //! instead, so the stories leave it out.)
 //!
-//! formats.js is generated, with the libraries' licences at its top: `npm run native:formats`
-//! rebuilds it from `formats.entry.js` (tests/unit/native/formatsBundle.test.ts, which fails
+//! formats.js is generated, with the libraries' licences at its top: `npm run native:bundles`
+//! rebuilds it from `formats.entry.js` (tests/unit/native/bundles.test.ts, which fails
 //! while the one checked in is out of date).
 
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};

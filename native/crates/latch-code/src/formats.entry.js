@@ -1,8 +1,8 @@
 // The entry of formats.js: the app's src/renderer/services/data/formats.ts and the libraries it
 // loads (papaparse, fast-xml-parser, yaml), bundled for formats.rs to run in QuickJS. It loads
 // them as the app does (`loadFormat`; `__latchFormatsReady` settles when it has), then leaves what
-// formats.rs calls on `globalThis.__latchFormats`. tests/unit/native/formatsBundle.test.ts builds the bundle
-// (`npm run native:formats`) and fails while the one checked in is out of date.
+// formats.rs calls on `globalThis.__latchFormats`. tests/unit/native/bundles.test.ts builds the bundle
+// (`npm run native:bundles`) and fails while the one checked in is out of date.
 import { formatLib, formatLoadError, loadFormat, parseCsv, parseXml, parseYaml, writeCsv, writeXml, writeYaml } from '@/services/data/formats'
 
 const KINDS = ['csv', 'xml', 'yaml']

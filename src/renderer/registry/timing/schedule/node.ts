@@ -148,7 +148,8 @@ const executor = (ctx: ExecutionContext) => {
         st.error = (e as Error).message
       }
     }
-    st.wake.arm(st.nextAt)
+    // With this frame's now, so a frame reads the clock once.
+    st.wake.arm(st.nextAt, now)
   }
 
   const next = st.nextAt !== null ? describeNext(new Date(st.nextAt), new Date(now)) : enabled ? '' : 'off'

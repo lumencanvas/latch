@@ -23,7 +23,8 @@ snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match
    combinations, multi-frame stories; `tests/helpers/vectorScenarios.ts`).
    `tests/unit/vectors/semantics.test.ts` writes a table of JavaScript conversions (`Number(v)`,
    `parseFloat`, `String(v)`, `JSON.stringify`, `+`, `ctx.num/bool/str`) and of `Date`'s local
-   time in 16 zones; `services.test.ts` one of the services nodes share (sunrise and sunset).
+   time in 16 zones (and a Function node's dates in six); `services.test.ts` tables of the
+   services nodes share (sunrise and sunset) and of Schedule's next time in eight zones.
    `tests/unit/vectors/flows.test.ts` runs whole flows (`native/flows/*.latch`, and any gallery
    snippet made only of ported nodes) through the real `ExecutionEngine` on a mocked clock (and a
    wall clock moving with it, from a few seconds before a new year in UTC, noted in the file with its
@@ -114,7 +115,10 @@ CSV, XML and YAML run the app's own `services/data/formats.ts` and the libraries
 (papaparse, fast-xml-parser, yaml) in one QuickJS runtime they share, so documents parse with the
 same quirks and error messages as in the app. The bundle, `latch-code/src/formats.js`, is
 generated with the libraries' licences at its top: after changing formats.ts or upgrading a
-library, run `npm run native:formats` and commit the result (the unit tests fail until then).
+library, run `npm run native:bundles` and commit the result (the unit tests fail until then).
+Schedule's cron patterns go the same way: the app's `services/time/cron.ts` and croner, bundled
+into `cron.js`, in a runtime every Schedule shares, on the frame's `Date`; its times and sun
+events are Rust.
 MIDI In and MIDI Out use the system's MIDI (CoreMIDI, ALSA, WinMM) in a `--realtime` run,
 choosing ports by the name saved in the node, as in the browser; on Linux the build needs
 `libasound2-dev`. A Serial Port node opens the port given by `--serial <path>` (in the app the
@@ -207,7 +211,9 @@ draws from `latch_core::Rng` (xoshiro256**), seeded by `latch run --seed`.
 
 Clock readings work the same way. `Date.now()` is `ctx.date_now()` and `performance.now()` is
 `ctx.performance_now()`; each frame keeps what its executor read (`dateNow`, `perfNow`), and the
-replay hands them back, failing if a node reads more or fewer. When running, the engine's
+replay hands them back, failing if a node reads more or fewer. `new Date()` and `Date()` read
+the clock without `Date.now()` in V8, so the recording has nothing for them: the replay gives
+the frame's `Date.now()` reading and doesn't count it (`Clock::new_date`). When running, the engine's
 `SystemClock` gives the wall clock for `Date.now()` and the frame's own reading for
 `performance.now()`, so a simulated run (the CLI's) reads the time its frames carry. The zone
 `Date`'s local time is in comes from the clock too (`ctx.time_zone()`): the system's when running,
