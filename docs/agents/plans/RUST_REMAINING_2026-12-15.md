@@ -4,16 +4,16 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after Store)
+## 1. Where it stands (measured 2026-12-16, after Stream Deck)
 
-**Nodes:** 249 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 250 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
 | logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
 | data | 39/42 | array-sort, format-number (ICU), texture-to-data |
 | connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
-| inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
+| inputs | 13/19 | audio-input, device-motion, file-open, location, screen-capture, xr-input |
 | visual | 46/52 | image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 4/7 | file-save, record-audio, record-video |
 | debug | 4/5 | equalizer (N6) |
@@ -281,6 +281,9 @@ no light native route, so its nodes may stay in the browser.
 
 ## 4. What's his
 
+All of it, ordered by what each unblocks and with a recommendation each, is gathered in
+`DECISIONS_2026-12-16.md`.
+
 1. Decision 3: the 3D route (three.c or another).
 2. ICU, for format-number and array-sort.
 3. The asset contract: how native flows reach files and the app's stored assets.
@@ -289,7 +292,8 @@ no light native route, so its nodes may stay in the browser.
    runs in CI.
 6. The sin-free hash for Film Grain and Watercolor (a change on `main`; their look shifts
    slightly).
-7. The hardware checks (BLE, gamepads) and a Pi to run on.
+7. The hardware checks (BLE, gamepads, and a Stream Deck once a live HID adapter is built:
+   the port runs on host calls, which a live host doesn't answer yet) and a Pi to run on.
 8. The browser-only list: the proposal is `BROWSER_ONLY_2026-12-16.md`.
 9. PRs #34, #35 and #36.
 10. Audio (G): moving the app to bellowsjs 1.0.0 (the C++ kernel as wasm), and how the native

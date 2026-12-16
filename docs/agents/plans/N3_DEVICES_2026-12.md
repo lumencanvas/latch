@@ -25,7 +25,7 @@ how it gets recorded and replayed, and the order to build in.
 | MIDI | `midir` 0.11 | CoreMIDI, ALSA, WinMM. Virtual ports on macOS and Linux: a **live test without hardware** (ALSA needs `libasound2-dev` on CI). |
 | CONDUYT | `conduyt` 1.0.0 (his, same repo as `conduyt-js` 1.0.0) | No transport dependencies: we give it the serial bytes. Use it as published; don't change it without asking him. |
 | BLE | `btleplug` 0.13 | CoreBluetooth, BlueZ (D-Bus: `libdbus-1-dev` on CI), WinRT. No loopback, so BLE is checked on his hardware (Muse, Buzz, the printers). On macOS the binary's terminal gets the Bluetooth permission prompt: his to answer, not ours. |
-| HID | `hidapi` 2.6 (C, bundled) or `nusb` 0.2 (pure Rust, USB) | Only stream-deck uses HID, and its images are textures, so it waits for N4. |
+| HID | `hidapi` 2.6 (C, bundled) or `nusb` 0.2 (pure Rust, USB) | Only stream-deck uses HID. Its port is native since 2026-12-16 on the host's deck calls (`Net::deck_*`); a live adapter on one of these, which needs his deck to check, is not built. |
 | Gamepad | `gilrs` | An input, not N3 proper; small, after the rest. |
 
 ## 3. The host contract
@@ -133,7 +133,7 @@ frame.
    exit test ("sensor → logic → MQTT → CLASP on a Pi") needs it.
 4. **BLE**: the adapter and profiles; generic `ble`/`ble-characteristic` first, then Muse, Buzz
    and the printer, each checked on his hardware.
-5. Gamepad (`gilrs`). stream-deck goes to N4 with textures.
+5. Gamepad (`gilrs`). stream-deck went to N4 with textures (native 2026-12-16; the live HID adapter is left).
 
 ## 6. His calls
 

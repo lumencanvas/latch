@@ -314,6 +314,7 @@ impl Engine {
         self.events.gc(|id| valid.contains(id));
         if old.index.keys().any(|id| !valid.contains(id.as_str())) {
             self.shared.gc(&|id| valid.contains(id), self.net.as_mut());
+            self.shared.gc_places(&|flow, node| store.holds(flow, node), self.net.as_mut());
             self.overrides.retain(|id, _| valid.contains(id.as_str()));
             self.dormant.retain(|(id, _), n| {
                 let keep = valid.contains(id.as_str());
@@ -603,11 +604,11 @@ impl Engine {
             shared: &mut self.shared,
             net: self.net.as_mut(),
         };
-        // `flowOfNode`: an expanded node's subflow, else the flow running.
-        let flow = origin.as_ref().map_or(self.store.flow.id.as_str(), |(f, _)| f.as_str());
-        let mut ctx = Ctx::running(id, &inputs, controls, overrides, edges, env)
-            .with_scenes(self.store.scenes())
-            .in_flow(Some(flow));
+        // `placeOfNode`: an expanded node's place in its subflow, else its own in the flow running.
+        let place =
+            origin.as_ref().map_or((self.store.flow.id.as_str(), id.as_str()), |(f, n)| (f.as_str(), n.as_str()));
+        let mut ctx =
+            Ctx::running(id, &inputs, controls, overrides, edges, env).with_scenes(self.store.scenes()).at(Some(place));
         let result = node.as_mut().expect("checked above").run(&mut ctx);
         let requests = ctx.take_requests();
         let mut special = None;
@@ -939,6 +940,10 @@ mod tests {
                 self.0.retain(|s| s.strip_prefix("run:").is_none_or(valid));
                 self.0.push("gc".into());
             }
+            fn gc_places(&mut self, alive: &dyn Fn(&str, &str) -> bool, _net: &mut dyn crate::net::Net) {
+                let seen = |n: &str| if alive("f", n) { "kept" } else { "gone" };
+                self.0.push(format!("places a:{} b:{} other-flow:{}", seen("a"), seen("b"), alive("g", "a")));
+            }
             fn dispose_all(&mut self, _net: &mut dyn crate::net::Net) {
                 self.0 = vec!["disposed".into()];
             }
@@ -969,9 +974,12 @@ mod tests {
         // An edit that removes nothing runs no gc; the state carries on.
         e.update_graph(&flow(&["a", "b", "c"]), &[]).unwrap();
         assert_eq!(e.shared.get::<Log>().0.len(), 5);
-        // One that removes b does, over the ids left.
+        // One that removes b does, over the ids left, and over the places the flows still hold.
         e.update_graph(&flow(&["a", "c"]), &[]).unwrap();
-        assert_eq!(e.shared.get::<Log>().0, ["start", "begin", "run:a", "end", "gc"]);
+        assert_eq!(
+            e.shared.get::<Log>().0,
+            ["start", "begin", "run:a", "end", "gc", "places a:kept b:gone other-flow:false"]
+        );
         e.stop();
         assert_eq!(e.shared.get::<Log>().0, ["disposed"]);
     }

@@ -17,6 +17,7 @@ import { FakeSerialPort, type PortScript } from './fakeSerial'
 import { FakeConduytBoard } from './fakeConduyt'
 import { FakeBluetooth } from './fakeBluetooth'
 import { FakeGfx } from './fakeGfx'
+import { FakeDecks } from './fakeStreamDeck'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
@@ -148,6 +149,21 @@ export class FakeNet {
   readonly bluetooth = new FakeBluetooth((call) => this.calls.push(call as NetCall))
   /** The shader renderer (`getThreeShaderRenderer()` while a vector test mocks it in). */
   readonly gfx = new FakeGfx((call) => this.calls.push(call))
+  /** Stream Decks (`@elgato-stream-deck/webhid` while a vector test mocks it in). */
+  readonly decks = new FakeDecks((call) => this.calls.push(call))
+  /** The page's localStorage (stubbed in by the stories): writes are logged, reads aren't. */
+  private locals = new Map<string, string>()
+  readonly localStorage = ((net: FakeNet) => ({
+    getItem: (key: string) => net.locals.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      net.calls.push(['localSet', key, String(value)])
+      net.locals.set(key, String(value))
+    },
+    removeItem: (key: string) => {
+      net.locals.delete(key)
+    },
+    clear: () => net.locals.clear(),
+  }))(this)
   /** A CONDUYT board behind the serial ports (`conduyt` events), and its rounds of answers per frame. */
   private conduyt: FakeConduytBoard | null = null
   private conduytRounds: number | null = null
@@ -160,6 +176,11 @@ export class FakeNet {
   /** Web Serial on from here (the stories install it). */
   serialOn(): void {
     this.before.push({ serialOn: true })
+  }
+
+  /** WebHID on from here (the stories install `navigator.hid`). */
+  hidOn(): void {
+    this.before.push({ hidOn: true })
   }
 
   /** What `navigator.serial` is while the fake is installed. */
@@ -318,6 +339,12 @@ export class FakeNet {
       }
       for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
     }
+    // Stream Deck calls from the last frame, in order: a USB write takes its time.
+    for (const w of this.decks.takeWaiting()) {
+      this.before.push({ deckSettled: w.fail })
+      w.settle()
+      for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
+    }
     for (const e of events) {
       if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
       if ('assetUrl' in e) throw new Error("story: the library's answers are logged by the fake; script `asset`")
@@ -333,6 +360,19 @@ export class FakeNet {
       }
       if ('storeOff' in e) {
         this.rowsOff = true
+        continue
+      }
+      if ('hidOn' in e) throw new Error('story: WebHID is installed by the stories, not scripted')
+      if ('deckSettled' in e) throw new Error('story: how deck calls end is logged by the fake, not scripted')
+      if ('local' in e) {
+        if (e.local[1] === null) this.locals.delete(e.local[0])
+        else this.locals.set(e.local[0], e.local[1])
+        this.before.push(e)
+        continue
+      }
+      // A deck's script, which the replay applies too.
+      if (this.decks.script(e)) {
+        this.before.push(e)
         continue
       }
       // The story runner puts the node in its flow; the replay reads it from here.
@@ -814,6 +854,8 @@ export class FakeNet {
     this.rows.clear()
     this.rowsOff = false
     this.rowAsks = []
+    this.decks.reset()
+    this.locals.clear()
     this.midiRefusal = null
     this.serialPick = false
     this.serialOpenFail = null

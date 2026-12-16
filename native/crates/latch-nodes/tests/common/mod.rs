@@ -1,6 +1,7 @@
 //! Shared by the replay tests (each test crate uses part of it).
 #![allow(dead_code)]
 
+pub mod decks;
 pub mod net;
 
 use latch_value::Value;

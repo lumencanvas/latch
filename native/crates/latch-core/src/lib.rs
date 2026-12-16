@@ -8,6 +8,7 @@
 
 pub mod canvas;
 pub mod clock;
+pub mod colors;
 pub mod engine;
 pub mod errors;
 mod expand;
@@ -108,8 +109,8 @@ pub struct Ctx<'a> {
     net: Option<&'a mut dyn net::Net>,
     /// The running flow's scenes, as the runner gives them ([`scenes::SceneView::NONE`] if not).
     scenes: scenes::SceneView<'a>,
-    /// The id of the flow holding the node, as the runner gives it.
-    flow: Option<&'a str>,
+    /// Where the node is kept, as the runner gives it: see [`Ctx::at`].
+    place: Option<(&'a str, &'a str)>,
     /// What the node asked of the engine this frame, for the runner to apply as it returns.
     requests: Vec<Request>,
 }
@@ -162,7 +163,7 @@ impl<'a> Ctx<'a> {
             own_shared: shared::SharedState::new(),
             net: Some(net),
             scenes: scenes::SceneView::NONE,
-            flow: None,
+            place: None,
             requests: Vec::new(),
         }
     }
@@ -186,7 +187,7 @@ impl<'a> Ctx<'a> {
             own_shared: shared::SharedState::new(),
             net: None,
             scenes: scenes::SceneView::NONE,
-            flow: None,
+            place: None,
             requests: Vec::new(),
         }
     }
@@ -202,17 +203,26 @@ impl<'a> Ctx<'a> {
         self.scenes
     }
 
-    /// This context with the id of the flow holding the node (for a node inside a subflow
-    /// instance, the subflow's), as the engine knows it.
-    pub fn in_flow(mut self, flow: Option<&'a str>) -> Self {
-        self.flow = flow;
+    /// This context with where the node is kept (`placeOfNode`, services/flowOfNode.ts): the id
+    /// of the flow holding it and its id there. For a node inside a subflow instance that is the
+    /// subflow and the node's id in it, shared by every instance.
+    pub fn at(mut self, place: Option<(&'a str, &'a str)>) -> Self {
+        self.place = place;
         self
     }
 
-    /// `flowOfNode(ctx.nodeId)` (services/flowOfNode.ts): the id of the flow holding the node;
-    /// `None` where none is known (a node run alone), as while the app's flows store isn't reached.
+    /// `flowOfNode(ctx.nodeId)`: the id of the flow holding the node; `None` where none is known
+    /// (a node run alone), as while the app's flows store isn't reached.
     pub fn flow_of_node(&self) -> Option<&'a str> {
-        self.flow
+        self.place.map(|(flow, _)| flow)
+    }
+
+    /// `placeOfNode(ctx.nodeId)`: the flow's id and the node's id there. What a resource kept
+    /// beyond Stop (a device the node chose) is kept under (`resourceKey`). The app keys by a
+    /// token it makes for each flow object, so a flow deleted and imported again starts with
+    /// nothing; an engine holds one flow object per id, so its id does.
+    pub fn place(&self) -> Option<(&'a str, &'a str)> {
+        self.place
     }
 
     /// `setOverride(ctx.nodeId, control, value)`: applied as the node returns (its reads this

@@ -29,6 +29,7 @@ import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { __resetHandleClaimForTest } from '@/services/output/handleDrag'
 import { clearAllOverrides } from '@/engine/overrides'
 import { __resetStoreForTest } from '@/services/data/store'
+import { __resetDecksForTest } from '@/services/hardware/streamDeck'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
 // Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
 import '@/engine/executors/clasp'
@@ -66,6 +67,11 @@ const output = vi.hoisted(() => ({
 vi.mock('@/services/assets/AssetStorage', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   assetStorageManager: { getAssetUrl: (id: string) => output.fake!.assetUrl(id) },
+}))
+// Stream Decks: the fake's (tests/helpers/fakeStreamDeck.ts).
+vi.mock('@elgato-stream-deck/webhid', () => ({
+  requestStreamDecks: () => output.fake!.decks.lib.requestStreamDecks(),
+  getStreamDecks: () => output.fake!.decks.lib.getStreamDecks(),
 }))
 // Store's table: the fake's, which logs each read and write and answers reads before the next frame.
 vi.mock('@/services/database', async (importOriginal) => ({
@@ -220,9 +226,9 @@ describe.skipIf(!recorder)('network stories', () => {
     Object.defineProperty(navigator, 'serial', { value: fake.serial, configurable: true })
     Object.defineProperty(navigator, 'bluetooth', { value: fake.bluetooth.api, configurable: true })
     Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
+    Object.defineProperty(navigator, 'hid', { value: {}, configurable: true })
+    vi.stubGlobal('localStorage', fake.localStorage)
     const spec = (await mods[file]()).default
-    // What a running flow has ready and the native port always has (a lazily loaded library).
-    await VECTORS[id].prepare?.()
     const stories = VECTORS[id].net ?? []
     // Whether the last story put its node in a flow of its own (`{ flow }`), to take it out.
     let inFlow = false
@@ -237,11 +243,16 @@ describe.skipIf(!recorder)('network stories', () => {
       __resetHandleClaimForTest()
       clearAllOverrides()
       __resetStoreForTest()
+      __resetDecksForTest()
+      // What a running flow has ready and the native port always has (a lazily loaded library),
+      // after the resets (the Stream Deck's lets go of its library).
+      await VECTORS[id].prepare?.()
       // Web MIDI is the fake's, a fresh page's access each story.
       __setMidiAccessForTest(() => fake.requestMidi() as never)
       fake.midiOn()
       fake.serialOn()
       fake.bleOn()
+      fake.hidOn()
       BleAdapter.resetForTest()
       epoch += 10_000_000
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -252,8 +263,12 @@ describe.skipIf(!recorder)('network stories', () => {
       const boardId = `${nodeId}-board`
       // A story may put its node in a flow (`{ flow }`, Store's "This flow"), from its first frame.
       const flow = stories[i][0]?.net?.find((e): e is { flow: string } => 'flow' in e)?.flow
-      if (flow !== undefined) __setFlowsForTest({ activeFlowId: flow, flows: [{ id: flow, nodes: [{ id: nodeId }] }] })
-      else if (inFlow) __setFlowsForTest(null)
+      if (flow !== undefined) {
+        __setFlowsForTest({ activeFlowId: flow, flows: [{ id: flow, nodes: [{ id: nodeId }] }] })
+        // The flow's session token (resourceKey's) is drawn at its first lookup: the page's, before
+        // any frame, not the node's draw.
+        resourceKey(nodeId)
+      } else if (inFlow) __setFlowsForTest(null)
       inFlow = flow !== undefined
       if (conduyt) {
         __setFlowsForTest({ activeFlowId: 'F', flows: [{ id: 'F', nodes: [{ id: nodeId }, { id: boardId }] }] })
@@ -295,7 +310,15 @@ describe.skipIf(!recorder)('network stories', () => {
             await fake.apply(step.net ?? [])
             // The node's Choose button: its action, recorded with the frame when it has one.
             const actions = step.choose && spec.actions?.choose ? ['choose'] : undefined
-            if (step.choose) await spec.actions?.choose?.(nodeId, {})
+            if (step.choose) {
+              // The runner awaits the action, so what it awaits settles at once (a Stream Deck's calls).
+              fake.decks.acting = true
+              try {
+                await spec.actions?.choose?.(nodeId, {})
+              } finally {
+                fake.decks.acting = false
+              }
+            }
             if (step.board && !boardChosen) {
               boardChosen = true
               await boardSpec.actions?.choose?.(boardId, {})
@@ -340,6 +363,7 @@ describe.skipIf(!recorder)('network stories', () => {
     delete (navigator as { serial?: unknown }).serial
     delete (navigator as { bluetooth?: unknown }).bluetooth
     delete (navigator as { getGamepads?: unknown }).getGamepads
+    delete (navigator as { hid?: unknown }).hid
     vi.unstubAllGlobals()
     // All of a node's stories in one test: the Thermal Printer's 274 frames take about 4 s alone,
     // past the default 5 s once the whole suite shares the machine.

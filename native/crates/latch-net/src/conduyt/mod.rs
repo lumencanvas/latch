@@ -28,7 +28,7 @@ pub use board::*;
 
 use latch_core::registry::Ported;
 use latch_value::Value;
-use latch_value::number::{js_max, js_min, js_round, parse_int};
+use latch_value::number::parse_int;
 
 /// `new Uint8Array([x])[0]`: `ToUint8`.
 pub fn u8_of(x: f64) -> u8 {
@@ -247,43 +247,8 @@ pub fn module_reply_data(reply: &[u8], size: usize) -> Option<&[u8]> {
     (reply.len() >= size).then(|| &reply[reply.len() - size..])
 }
 
-/// `toColors`: "#ff8000", [255,128,0], {r,g,b} (0–255, or 0–1) or a list of those.
-pub fn to_colors(value: &Value) -> Vec<[f64; 3]> {
-    fn one(c: &Value) -> Option<[f64; 3]> {
-        match c {
-            Value::Str(s) => {
-                let t = latch_value::number::js_trim(s);
-                let hex = t.strip_prefix('#').unwrap_or(t);
-                if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    return None;
-                }
-                let n = u32::from_str_radix(hex, 16).ok()?;
-                Some([f64::from((n >> 16) & 255), f64::from((n >> 8) & 255), f64::from(n & 255)])
-            }
-            Value::Array(a) if a.len() >= 3 => {
-                let xs: Vec<f64> =
-                    a[..3].iter().map_while(|x| if let Value::Num(n) = x { Some(*n) } else { None }).collect();
-                if xs.len() < 3 {
-                    return None;
-                }
-                let k = if xs.iter().all(|x| *x <= 1.0) { 255.0 } else { 1.0 };
-                Some([0, 1, 2].map(|i| js_round(js_max(0.0, js_min(255.0, xs[i] * k)))))
-            }
-            Value::Object(o) if o.contains_key("r") => {
-                let get = |k: &str| o.get(k).cloned().unwrap_or(Value::Undefined);
-                one(&Value::array(vec![get("r"), get("g"), get("b")]))
-            }
-            _ => None,
-        }
-    }
-    if let Some(c) = one(value) {
-        return vec![c];
-    }
-    match value {
-        Value::Array(a) => a.iter().filter_map(one).collect(),
-        _ => Vec::new(),
-    }
-}
+/// `toColors`, which the Stream Deck shares: in `latch_core::colors`.
+pub use latch_core::colors::to_colors;
 
 /// Colours as a JavaScript array of arrays.
 pub fn colors_value(colors: &[[f64; 3]]) -> Value {

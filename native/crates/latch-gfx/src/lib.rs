@@ -20,6 +20,7 @@ pub mod presets;
 pub mod probe;
 pub mod projection;
 pub mod shader;
+pub mod stream_deck;
 pub mod text_overlay;
 pub mod tracking_overlay;
 
@@ -37,6 +38,7 @@ pub const NODES: &[&[Ported]] = &[
     tracking_overlay::NODES,
     blob_track::NODES,
     image_fx_lut::NODES,
+    stream_deck::NODES,
 ];
 
 /// Every ported node of this crate.

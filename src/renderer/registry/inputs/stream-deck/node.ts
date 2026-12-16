@@ -19,8 +19,8 @@ export const streamDeckState = defineNodeState<{ key: number; sentAt: number; no
   },
 })
 
-/** The source texture as-is (the panel's size is set by the target). */
-const PASS = `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+/** The source texture as-is (the panel's size is set by the target). Exported for the native defs. */
+export const PASS = `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = texture2D(iChannel0, fragCoord / iResolution.xy);
 }`
 

@@ -57,6 +57,11 @@ vi.mock('@/services/assets/AssetStorage', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   assetStorageManager: { getAssetUrl: (id: string) => output.fake!.assetUrl(id) },
 }))
+// Stream Decks: the fake's (none plugged in; a grid case's node is in no flow, so has no deck).
+vi.mock('@elgato-stream-deck/webhid', () => ({
+  requestStreamDecks: () => output.fake!.decks.lib.requestStreamDecks(),
+  getStreamDecks: () => output.fake!.decks.lib.getStreamDecks(),
+}))
 // Store's table: the fake's, which logs each read and write and answers reads before the next frame.
 vi.mock('@/services/database', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

@@ -6,6 +6,54 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (evening): Stream Deck native on host deck calls (branch `rust-rework`)
+
+- **State:** 250 of 408 nodes; flows still 25 of 107 (no shipped flow uses a Stream Deck). This
+  was the last of BROWSER_ONLY §4 row J and the last port needing no call of his.
+- **New host calls** (`latch-core/src/net.rs`, a "Stream Decks" section): `hid_supported`,
+  `deck_request` (the chooser) → `DeckInfo { handle, model, buttons, panel }`, `deck_list` /
+  `deck_listed`, `deck_events` → `DeckEvent { Down, Up, Error }`, `deck_fill_key`,
+  `deck_fill_panel`, `deck_clear`, `deck_close`, each answered later through `deck_done`, and
+  `deck_wait` for an action that awaits. Also `local_get` / `local_set` (localStorage: the owner
+  entry). The defaults are a page without WebHID, so a live host has no decks yet.
+- **Where a node is kept:** `Ctx::place()` (`placeOfNode`: its flow and its id there, a
+  subflow's node shared by its instances) replaces `in_flow`; `flow_of_node()` reads it. A new
+  shared hook, `Shared::gc_places(alive)` (`resourceAlive`), runs after `gc` when an edit
+  removes ids, asking `Store::holds(flow, node)`. The replay calls it at Stop with "the story's
+  flow holds the node", as testNode's GC reads the flows store.
+- **The port** (`latch-gfx/src/stream_deck.rs`):
+  - `DeckTable` is the module's state as shared state behind an `Arc<Mutex>`, which the node
+    holds too, for its dispose. Dispose only records the node's place: Stop blanks those decks
+    (`dispose_all`); an edit that removed the node closes its deck without blanking it, as the
+    app's `peekDeck` finds nothing once the node is out of its flow.
+  - The service's promise chains are `Step`s carried on as each call ends, in the order the
+    calls were made: a colour round a key at a time, a panel send, a reopen's listing, then its
+    blank or its closes. A chain touches the deck it started on, by serial, so a deck chosen in
+    its place isn't changed.
+  - `to_colors` moved to `latch-core::colors` (CONDUYT re-exports it). `probe::Probe` is shared
+    within the crate; the pass shader is in `native/defs/node-shaders.json` as `stream-deck`.
+- **Recording:** `tests/helpers/fakeStreamDeck.ts` scripts the library (mocked in both vector
+  runners): `deckPlug`, `deckAllow`, `deckPick`, `deckFail`, `deckKey`, `deckError`, `local`.
+  A call settles at the fake's next apply, so a chain goes a step a frame, and an action's calls
+  settle at once (`acting`). How each waiting call ended is logged before the frame
+  (`deckSettled`), so the replay takes outcomes from the recording rather than recomputing the
+  fake's failure rules, whose timing it can't see. `prepare` now runs per story after the
+  resets (it preloads the library).
+- **Checks:** 8 stories, 321 frames exact (grid included). 46 sabotages: 43 caught, 2 more
+  after adding frames for them (a picture while colours are being sent; a 0.07 s panel gap), 1
+  equivalent (null colours: the page sends null through `toColors` to nothing, as undefined).
+  Three are caught only by unit tests: a reopen for a node an edit removed, an edit's blank of a
+  node still in its flow, and the round's end on a deck with no keys. One story per node can't
+  show those, nor another node's deck blocking a reopen.
+- **His:** a live HID adapter. Either the `elgato-streamdeck` crate (0.14, hidapi, MPL-2.0: a
+  licence call) or a port of the MIT `@elgato-stream-deck/core` protocol onto `hidapi`. Either
+  needs his deck to check (RUST_REMAINING §4 item 7).
+- **Next:** every port left waits on a call of his. They are gathered, ordered by what each
+  unblocks, in `plans/DECISIONS_2026-12-16.md`: audio (34 flows on audio-output alone), the 3D
+  route, and the asset contract with the camera come first.
+
+---
+
 ## 2026-12-16 (afternoon): Store native, its table a host call (branch `rust-rework`)
 
 - **State:** 249 of 408 nodes; flows still 25 of 107 (the one flow Store helps also waits on a

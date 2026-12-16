@@ -182,6 +182,10 @@ fn replay() {
                         node.dispose(&mut net);
                         shared.dispose_all(&mut net);
                         shared.gc(&|_| false, &mut net);
+                        // What is kept by place goes only if the story's flow lost the node
+                        // (`resourceAlive` reads the flows store, which still holds it).
+                        let flow = net.flow.clone();
+                        shared.gc_places(&|f, n| flow.as_deref() == Some(f) && n == node_id, &mut net);
                         node = (p.create)();
                         edges = EdgeState::default();
                         held.clear();
@@ -242,8 +246,8 @@ fn replay() {
                         net: &mut net,
                     };
                     let overrides = (!held.is_empty()).then_some(&held);
-                    let mut ctx =
-                        Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env).in_flow(flow.as_deref());
+                    let place = flow.as_deref().map(|f| (f, node_id));
+                    let mut ctx = Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env).at(place);
                     let got = node.run(&mut ctx);
                     // Only the node's own overrides: a case runs no other node, and no flow to write.
                     for r in ctx.take_requests() {

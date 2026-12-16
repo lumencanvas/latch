@@ -3,6 +3,7 @@
 //! settling); during the frame it logs what the node did, as the fake logged it, for the replay
 //! to compare with the recorded calls.
 
+use super::decks::ReplayDecks;
 use latch_core::canvas::{CanvasId, ImageData, Op, Prop};
 use latch_core::gfx::{
     Effects, Gfx, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture_name,
@@ -13,6 +14,7 @@ use latch_core::net::{
     Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
     Socket, SocketEvent, Status, StoreRead, Ticket,
 };
+use latch_core::net::{DeckEvent, DeckInfo};
 use latch_value::Value;
 use latch_value::object::get as prop;
 use latch_value::tagged::decode;
@@ -61,6 +63,11 @@ pub struct RecordedNet {
     store_reads: Vec<(String, Option<Option<StoreRead>>)>,
     /// The flow holding the node (`{ flow }`, the story's first event): what `flowOfNode` gives.
     pub flow: Option<String>,
+    /// WebHID (`hidOn`) and the Stream Decks on it.
+    hid: bool,
+    decks: ReplayDecks,
+    /// The page's localStorage (`{ local }`: as an earlier visit left it).
+    locals: HashMap<String, String>,
     /// Each AI Endpoint reply: the steps recorded that the node hasn't taken, and whether the node
     /// aborted it (then what comes later goes nowhere, as the fake's reply ends quietly).
     chats: Vec<(Vec<ChatStep>, bool)>,
@@ -694,6 +701,15 @@ impl RecordedNet {
                 self.keys.push(KeyEvent::Up(text(k)));
             } else if e.get("windowBlur").is_some() {
                 self.keys.push(KeyEvent::Blur);
+            } else if e.get("hidOn").is_some() {
+                self.hid = true;
+            } else if let Some(l) = e.get("local") {
+                match l[1].as_str() {
+                    Some(v) => self.locals.insert(text(&l[0]), v.to_owned()),
+                    None => self.locals.remove(&text(&l[0])),
+                };
+            } else if self.decks.apply(e) {
+                // A deck plugged in, a key pressed, a call ended: common/decks.rs.
             } else {
                 panic!("unknown net event {e}");
             }
@@ -1057,6 +1073,67 @@ impl Net for RecordedNet {
                 None
             }
         }
+    }
+
+    fn hid_supported(&self) -> bool {
+        self.hid
+    }
+
+    fn deck_request(&mut self) -> Option<DeckInfo> {
+        self.call("deckRequest", []);
+        self.decks.request()
+    }
+
+    fn deck_list(&mut self) -> Ticket {
+        self.call("deckList", []);
+        self.decks.list()
+    }
+
+    fn deck_listed(&mut self, ticket: Ticket) -> Option<Vec<DeckInfo>> {
+        self.decks.listed(ticket)
+    }
+
+    fn deck_events(&mut self, deck: u64) -> Vec<DeckEvent> {
+        self.decks.events(deck)
+    }
+
+    fn deck_fill_key(&mut self, deck: u64, key: u32, rgb: [f64; 3]) -> Ticket {
+        let [r, g, b] = rgb.map(Value::Num);
+        self.call("deckKeyColor", [Value::Num(deck as f64), Value::Num(f64::from(key)), r, g, b]);
+        self.decks.call()
+    }
+
+    fn deck_fill_panel(&mut self, deck: u64, rgba: &[u8]) -> Ticket {
+        let hash = latch_gfx::presets::bytes_hash(rgba);
+        self.call("deckPanel", [Value::Num(deck as f64), Value::Num(rgba.len() as f64), hash.into()]);
+        self.decks.call()
+    }
+
+    fn deck_clear(&mut self, deck: u64) -> Ticket {
+        self.call("deckClear", [Value::Num(deck as f64)]);
+        self.decks.call()
+    }
+
+    fn deck_close(&mut self, deck: u64) -> Ticket {
+        self.call("deckClose", [Value::Num(deck as f64)]);
+        self.decks.close(deck)
+    }
+
+    fn deck_done(&mut self, ticket: Ticket) -> Option<Result<(), String>> {
+        self.decks.done(ticket)
+    }
+
+    fn deck_wait(&mut self, ticket: Ticket) -> Result<(), String> {
+        self.decks.wait(ticket)
+    }
+
+    fn local_get(&self, key: &str) -> Option<String> {
+        self.locals.get(key).cloned()
+    }
+
+    fn local_set(&mut self, key: &str, value: &str) {
+        self.call("localSet", [Value::from(key), Value::from(value)]);
+        self.locals.insert(key.to_owned(), value.to_owned());
     }
 
     /// The list the recorded call gave (a throw: none, as the node reads it).

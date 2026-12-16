@@ -359,6 +359,70 @@ pub trait Net: Send {
         None
     }
 
+    // ── Stream Decks (services/hardware/streamDeck.ts, through @elgato-stream-deck/webhid) ─────
+    //
+    // A deck is known by the handle the library gave out: each request or listing gives a new
+    // one, which hears its deck's keys until it's closed. A call to a deck answers later, as a USB
+    // write takes its time ([`Net::deck_done`]); an action awaiting one holds until it has
+    // ([`Net::deck_wait`]).
+
+    /// Whether the page has WebHID (`navigator.hid`).
+    fn hid_supported(&self) -> bool {
+        false
+    }
+    /// `requestStreamDecks()`, the HID chooser a click opens: the deck picked, none when the
+    /// chooser was cancelled.
+    fn deck_request(&mut self) -> Option<DeckInfo> {
+        None
+    }
+    /// `getStreamDecks()`: the decks this site may already open, answered later.
+    fn deck_list(&mut self) -> Ticket {
+        0
+    }
+    /// The listing's answer, once it has come (then the host forgets the ticket).
+    fn deck_listed(&mut self, _ticket: Ticket) -> Option<Vec<DeckInfo>> {
+        Some(Vec::new())
+    }
+    /// What a handle heard since the last call (its `down`, `up` and `error` events), in order.
+    fn deck_events(&mut self, _deck: u64) -> Vec<DeckEvent> {
+        Vec::new()
+    }
+    /// `fillKeyColor(key, r, g, b)`.
+    fn deck_fill_key(&mut self, _deck: u64, _key: u32, _rgb: [f64; 3]) -> Ticket {
+        0
+    }
+    /// `fillPanelBuffer(rgba, { format: 'rgba' })`: every key's screen at once, top row first.
+    fn deck_fill_panel(&mut self, _deck: u64, _rgba: &[u8]) -> Ticket {
+        0
+    }
+    /// `clearPanel()`.
+    fn deck_clear(&mut self, _deck: u64) -> Ticket {
+        0
+    }
+    /// `close()`: the handle hears nothing more, and calls on it fail.
+    fn deck_close(&mut self, _deck: u64) -> Ticket {
+        0
+    }
+    /// How a call ended, once it has (then the host forgets the ticket): its error's message if
+    /// it failed.
+    fn deck_done(&mut self, _ticket: Ticket) -> Option<Result<(), String>> {
+        Some(Err(NO_DECK.into()))
+    }
+    /// How a call ended, waiting for it.
+    fn deck_wait(&mut self, ticket: Ticket) -> Result<(), String> {
+        self.deck_done(ticket).unwrap_or_else(|| Err(NO_DECK.into()))
+    }
+
+    // ── localStorage ───────────────────────────────────────────────────────────────────────────
+
+    /// `localStorage.getItem(key)`: what the page keeps across reloads (none in private mode, or
+    /// on a host that keeps nothing).
+    fn local_get(&self, _key: &str) -> Option<String> {
+        None
+    }
+    /// `localStorage.setItem(key, value)`.
+    fn local_set(&mut self, _key: &str, _value: &str) {}
+
     /// A node gone (Stop, deleted) with work still in flight: the browser runs a promise chain
     /// on after its node is gone (a connect landing after dispose lets its link go). A live host
     /// keeps running `work` between frames until it's done. Replays drop it: nothing after a
@@ -452,6 +516,32 @@ pub struct Gamepad {
 /// Work a gone node left going (see [`Net::linger`]): run with the network and the time (ms, on
 /// the nodes' total-time clock), it says whether there is more to do.
 pub type Lingering = Box<dyn FnMut(&mut dyn Net, f64) -> bool + Send>;
+
+/// What a deck call fails with on a host without Stream Decks.
+pub const NO_DECK: &str = "no Stream Deck";
+
+/// A Stream Deck as a handle shows it: `PRODUCT_NAME`, its `CONTROLS` and
+/// `calculateFillPanelDimensions()`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeckInfo {
+    pub handle: u64,
+    pub model: String,
+    /// Its buttons: each one's index, and whether it shows anything (a `feedbackType` other than
+    /// `none`; a Pedal's show nothing).
+    pub buttons: Vec<(u32, bool)>,
+    /// The size of every key's screen together, in pixels, if they have screens.
+    pub panel: Option<(u32, u32)>,
+}
+
+/// What a deck handle hears.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DeckEvent {
+    /// A button went down (its index).
+    Down(u32),
+    Up(u32),
+    /// The library's `error` event: its message.
+    Error(String),
+}
 
 /// How a Web Bluetooth promise settled when it was asked: at once, or not yet, its answer then
 /// coming from [`Net::ble_answer`] with this ticket.

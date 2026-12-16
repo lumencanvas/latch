@@ -33,6 +33,11 @@ pub(crate) struct Written {
 }
 
 impl Store {
+    /// Whether flow `flow` (the one running or a subflow) holds node `node` (`resourceAlive`).
+    pub fn holds(&self, flow: &str, node: &str) -> bool {
+        std::iter::once(&self.flow).chain(&self.subflows).any(|f| f.id == flow && f.nodes.iter().any(|n| n.id == node))
+    }
+
     /// The flows as a load leaves them: migrated ([`crate::graph::migrated`]) and synced.
     pub fn new(flow: &Flow, subflows: &[Flow], make: &dyn Executors) -> Store {
         Store::loaded(flow, subflows, make, Stash::default())

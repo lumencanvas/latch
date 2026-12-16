@@ -92,7 +92,7 @@ native voice.
 be QuickJS at 48 kHz: workable on a desktop, doubtful on a Pi. Recommendation: native with
 QuickJS behind a frame-time budget that reports overruns; browser-only if he would rather not.
 
-## 4. Native, planned (91 when proposed; the 27 struck through are native since)
+## 4. Native, planned (91 when proposed; the 28 struck through are native since)
 
 | Batch | Nodes |
 |---|---|
@@ -102,7 +102,7 @@ QuickJS behind a frame-time budget that reports overruns; browser-only if he wou
 | G / N6 | 44 audio nodes (all but the 8 placed elsewhere here), audio-input (cpal), ~~the 8 bellows-theory timing nodes~~ (native 2026-12-16) |
 | I first | ~~llm, llm-json~~ (native 2026-12-16) and character-chat through their endpoint backend (Ollama, llama-server, a hosted API: HTTP, already native). Natively, their WebLLM and Chrome built-in backends report themselves unavailable. |
 | I / N7 | through ort: depth-estimation, feature-extraction, image-captioning, image-classification, object-detection(-live, -yolo), segment-anything, segment-everything, sentiment-analysis, text-generation, text-transformation, text-to-image, vla, speech-recognition, stem-split, audio-to-midi |
-| J | ~~csv, xml, yaml~~ (native 2026-12-16), ~~html-select~~ (native 2026-12-16), ~~store~~ (native 2026-12-16; its table is a host call, kept in memory by a live host until the files call), ~~scene-morph~~ (native 2026-12-16), ~~schedule~~ and ~~clock~~ (native 2026-12-16), ~~console~~ (native 2026-12-16), ~~retrieve and vector-memory~~ (native 2026-12-16), ~~eeg-classify~~ (native 2026-12-16), ~~thermal-printer~~ (native 2026-12-16), stream-deck (hidapi in place of WebHID; needs his deck to check) |
+| J | ~~csv, xml, yaml~~ (native 2026-12-16), ~~html-select~~ (native 2026-12-16), ~~store~~ (native 2026-12-16; its table is a host call, kept in memory by a live host until the files call), ~~scene-morph~~ (native 2026-12-16), ~~schedule~~ and ~~clock~~ (native 2026-12-16), ~~console~~ (native 2026-12-16), ~~retrieve and vector-memory~~ (native 2026-12-16), ~~eeg-classify~~ (native 2026-12-16), ~~thermal-printer~~ (native 2026-12-16), ~~stream-deck~~ (native 2026-12-16: the decks are host calls; a live host has none until a hidapi adapter, which needs his deck to check) |
 
 ## 5. What it means for the shipped flows
 

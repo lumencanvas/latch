@@ -23,23 +23,23 @@ const SIZE: u32 = 64;
 
 /// `ProbeResult`: the bytes of a read that finished this frame (RGBA, bottom row first), whether
 /// there was a source, and the error.
-struct Probed {
-    data: Option<Vec<u8>>,
-    has_source: bool,
-    error: Option<String>,
+pub(crate) struct Probed {
+    pub data: Option<Vec<u8>>,
+    pub has_source: bool,
+    pub error: Option<String>,
 }
 
 /// What `probeTexture` keeps for a node: the compiled shader (`compileFxMaterial` under
 /// `${id}_probe`) and `probeState`, its reader and the size it reads.
 #[derive(Default)]
-struct Probe {
+pub(crate) struct Probe {
     shader: Option<Shader>,
     reader: Option<(Reader, u32, u32)>,
 }
 
 impl Probe {
     /// `probeTexture(ctx, w, h, code, uniforms, values)`.
-    fn texture(&mut self, ctx: &mut Ctx<'_>, w: u32, h: u32, preset: &Preset, values: Vec<Uniform>) -> Probed {
+    pub fn texture(&mut self, ctx: &mut Ctx<'_>, w: u32, h: u32, preset: &Preset, values: Vec<Uniform>) -> Probed {
         let input = ctx.inputs.get("source").cloned().unwrap_or(Value::Undefined);
         let key = format!("{}_probe", ctx.node_id);
         let gfx = ctx.net().and_then(|n| n.gfx());
@@ -82,7 +82,7 @@ impl Probe {
     }
 
     /// `probeState`'s dispose (the reader's buffer freed), and the shader with it, on Stop.
-    fn dispose(&mut self, net: &mut dyn Net) {
+    pub fn dispose(&mut self, net: &mut dyn Net) {
         let (reader, shader) = (self.reader.take(), self.shader.take());
         if let Some(g) = net.gfx() {
             if let Some((r, _, _)) = reader {

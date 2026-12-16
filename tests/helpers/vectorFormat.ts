@@ -79,6 +79,16 @@ export interface GamepadScript {
   axes?: number[]
 }
 
+/** A Stream Deck a story plugs in (`deckPlug`); the defaults are an MK.2's. */
+export interface DeckScript {
+  model?: string
+  keys?: number
+  /** Each key's feedback: 'lcd' and 'rgb' show colours and pictures; 'none' (a Pedal) doesn't. */
+  feedback?: 'lcd' | 'rgb' | 'none'
+  /** `calculateFillPanelDimensions()`: the keys' screens as one picture, or null. */
+  panel?: [number, number] | null
+}
+
 export type NetEvent =
   | { conn: string; protocol?: string; status?: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; canConnect?: boolean; config?: Record<string, unknown> }
   | { drop: string }
@@ -106,6 +116,25 @@ export type NetEvent =
   | { storeGot: [string, unknown] | [string]; failed?: true }
   /** The story's node is in flow `flow` (`flowOfNode`), from its first frame. */
   | { flow: string }
+  /**
+   * Stream Decks (tests/helpers/fakeStreamDeck.ts): a deck plugged in (numbered from 1), one the
+   * page may already open (allowed on an earlier visit), what the chooser picks next (null:
+   * cancelled), deck calls failing from now with a message (null: not), a key pressed (or
+   * released, `up`) on a deck (1 unless `deck` says), and an error event on it.
+   */
+  | { deckPlug: DeckScript }
+  | { deckAllow: number }
+  | { deckPick: number | null }
+  | { deckFail: string | null }
+  | { deckKey: number; up?: true; deck?: number }
+  | { deckError: string; deck?: number }
+  /** A deck call made before this frame ended (the error's message, or null): logged by the fake
+   *  in the order the calls were made, never scripted. */
+  | { deckSettled: string | null }
+  /** WebHID (`navigator.hid`) is there, from here: logged by the fake, never scripted. */
+  | { hidOn: true }
+  /** The page's localStorage as an earlier visit left it (null: no entry). */
+  | { local: [string, string | null] }
   /** Fetch n was aborted: its node's timeout fired. Logged by the fake, never scripted. */
   | { abort: number }
   /** A request through an HTTP connection's handle answers with data, or refuses. */
@@ -388,6 +417,20 @@ export type NetCall =
   | ['storeGet', string]
   | ['storePut', string, unknown]
   | ['storeDelete', string]
+  /**
+   * Stream Decks: the chooser (`requestStreamDecks`), the listing of decks the page may open
+   * (`getStreamDecks`), and each handle's calls, handles numbered from 1 as the library gives
+   * them out: a key's colour (`fillKeyColor(key, r, g, b)`), a picture over the keys (its byte
+   * count and FNV-1a), `clearPanel`, `close`.
+   */
+  | ['deckRequest']
+  | ['deckList']
+  | ['deckKeyColor', number, number, number, number, number]
+  | ['deckPanel', number, number, string]
+  | ['deckClear', number]
+  | ['deckClose', number]
+  /** `localStorage.setItem(key, value)`. */
+  | ['localSet', string, string]
   /** `printToConsole(line, value)`: a Console node's print, `[label]` and the value. */
   | ['consoleLog', string, unknown]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */

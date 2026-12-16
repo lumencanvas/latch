@@ -21,6 +21,7 @@ import { glslUniformDefs } from '@/services/visual/fxUniforms'
 import { ThreeShaderRenderer, hasOwnMain } from '@/services/visual/ThreeShaderRenderer'
 import { PICK, PICK_UNIFORMS } from '@/registry/visual/pixel-at/node'
 import { DOWNSAMPLE } from '@/registry/visual/analyze-image/node'
+import { PASS as STREAM_DECK_PASS } from '@/registry/inputs/stream-deck/node'
 import { FACE_CONTOURS, HAND_CONNECTIONS, POSE_CONNECTIONS } from '@/registry/ai/utils/mediapipe-drawing'
 import { FRAGMENT as CORNER_PIN_FRAGMENT, UNIFORMS as CORNER_PIN_UNIFORMS } from '@/registry/projection/corner-pin/node'
 import { FRAGMENT as MESH_WARP_FRAGMENT, UNIFORMS as MESH_WARP_UNIFORMS } from '@/registry/projection/mesh-warp/node'
@@ -312,6 +313,7 @@ describe('native node definitions (npm run docs:native)', () => {
       { id: 'analyze-image', code: DOWNSAMPLE, uniforms: [] },
       { id: 'corner-pin', code: CORNER_PIN_FRAGMENT, uniforms: CORNER_PIN_UNIFORMS },
       { id: 'mesh-warp', code: MESH_WARP_FRAGMENT, uniforms: MESH_WARP_UNIFORMS },
+      { id: 'stream-deck', code: STREAM_DECK_PASS, uniforms: [] },
     ].map((p) => ({
       id: p.id,
       uniforms: p.uniforms.map((u) => tagged(u)),

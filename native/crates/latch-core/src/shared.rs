@@ -23,6 +23,10 @@ pub trait Shared: Any + Send {
     /// An edit removed nodes (`gc`); `valid` says whether an id is still in the flow. `net`: the
     /// host's connections, for state that holds sockets (CLASP's).
     fn gc(&mut self, _valid: &dyn Fn(&str) -> bool, _net: &mut dyn Net) {}
+    /// An edit removed nodes: what is kept for a place, a flow's id and a node's id there
+    /// (`resourceKey`, services/flowOfNode.ts), goes if `alive` says that flow no longer holds that
+    /// node (`resourceAlive`). The app asks of every flow it has; an engine, of the flows it runs.
+    fn gc_places(&mut self, _alive: &dyn Fn(&str, &str) -> bool, _net: &mut dyn Net) {}
     /// Stop (`disposeAll`).
     fn dispose_all(&mut self, _net: &mut dyn Net) {}
     /// While a live host waits for the next frame: what the browser handles as it arrives, between
@@ -76,6 +80,10 @@ impl SharedState {
 
     pub fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
         self.items.iter_mut().for_each(|(_, s)| s.gc(valid, net));
+    }
+
+    pub fn gc_places(&mut self, alive: &dyn Fn(&str, &str) -> bool, net: &mut dyn Net) {
+        self.items.iter_mut().for_each(|(_, s)| s.gc_places(alive, net));
     }
 
     pub fn dispose_all(&mut self, net: &mut dyn Net) {
