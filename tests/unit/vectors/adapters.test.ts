@@ -15,7 +15,10 @@ import { cases } from '@/services/connections/adapters/HttpAdapter.vectors'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 import { decode as claspDecode, encodeMessage as claspEncode } from '@clasp-to/core'
 import { decodes as claspDecodes, encodes as claspEncodes } from '@/engine/executors/clasp/codec.vectors'
-import type { AdapterReply, AdapterVectorFile } from '../../helpers/vectorFormat'
+import type { AdapterReply, AdapterVectorFile, AiEndpointVectorFile, ChatReplyScript } from '../../helpers/vectorFormat'
+import { AiEndpointAdapterImpl, type AiEndpointConfig } from '@/services/connections/adapters/AiEndpointAdapter'
+import { cases as aiCases } from '@/services/connections/adapters/AiEndpointAdapter.vectors'
+import type { ChatEvent, ChatMessage, ChatResult, StreamOptions } from '@hackbuild/chat'
 
 const dir = process.env.LATCH_VECTORS
 
@@ -50,6 +53,30 @@ function answer(reply: AdapterReply | undefined): Promise<unknown> {
     json: async () => JSON.parse(r.body),
     text: async () => r.body,
   })
+}
+
+/** A response whose body arrives in the scripted chunks, one per read, as a server streams it. */
+function streamed(r: Extract<ChatReplyScript, { status: number }>): unknown {
+  const bytes = r.chunks.map((c) => (typeof c === 'string' ? new TextEncoder().encode(c) : new Uint8Array(c)))
+  let next = 0
+  return {
+    ok: r.status >= 200 && r.status <= 299,
+    status: r.status,
+    text: async () => new TextDecoder().decode(new Uint8Array(bytes.flatMap((b) => [...b]))),
+    body: {
+      getReader: () => ({
+        read: async () => (next < bytes.length ? { done: false, value: bytes[next++] } : { done: true, value: undefined }),
+        releaseLock: () => {},
+      }),
+    },
+  }
+}
+
+/** A reply's result without its timings, which no node reads. */
+function resultOf(r: ChatResult): unknown {
+  const rest: Partial<ChatResult> = { ...r }
+  delete rest.stats
+  return rest
 }
 
 describe.skipIf(!dir)('adapter vectors', () => {
@@ -105,6 +132,55 @@ describe.skipIf(!dir)('adapter vectors', () => {
     const where = path.join(dir!, '_adapters')
     fs.mkdirSync(where, { recursive: true })
     fs.writeFileSync(path.join(where, 'http.json'), JSON.stringify({ format: VECTOR_FORMAT, protocol: 'http', cases: out } satisfies AdapterVectorFile))
+  })
+
+  it('ai-endpoint', async () => {
+    const out: AiEndpointVectorFile['cases'] = []
+    try {
+      for (const c of aiCases) {
+        const config = { id: 'ai', name: c.name, protocol: 'ai-endpoint', autoConnect: false, ...c.config } as unknown as AiEndpointConfig
+        const adapter = new AiEndpointAdapterImpl(config)
+        const turns: AiEndpointVectorFile['cases'][number]['turns'] = []
+        // One fetch for the case: the engine binds the global `fetch` when it is made, and the
+        // adapter keeps its engine from turn to turn. Each request goes to the turn now running.
+        let fetches: AiEndpointVectorFile['cases'][number]['turns'][number]['fetches'] = []
+        let replies: ChatReplyScript[] = []
+        vi.stubGlobal('fetch', async (url: unknown, init?: RequestInit) => {
+          fetches.push({ url: encodeValue(url), method: encodeValue(init?.method), headers: encodeValue(init?.headers), body: encodeValue(init?.body) })
+          const r = replies[fetches.length - 1]
+          if (!r) throw new Error(`${c.name}: no reply scripted for request ${fetches.length}`)
+          if ('fail' in r) throw new TypeError(r.fail)
+          return streamed(r)
+        })
+        for (const t of c.turns) {
+          fetches = []
+          replies = t.replies
+          const events: unknown[] = []
+          let end: AiEndpointVectorFile['cases'][number]['turns'][number]['end']
+          try {
+            const reply = adapter.stream(t.messages as ChatMessage[], t.opts as StreamOptions)
+            for (;;) {
+              const step: IteratorResult<ChatEvent, ChatResult> = await reply.next()
+              if (step.done) {
+                end = { ok: encodeValue(resultOf(step.value)) }
+                break
+              }
+              if (step.value.type !== 'done') events.push(encodeValue(step.value))
+            }
+          } catch (e) {
+            end = { err: errText(e) }
+          }
+          turns.push({ messages: encodeValue(t.messages), opts: encodeValue(t.opts), replies: t.replies, fetches, events, end })
+        }
+        vi.unstubAllGlobals()
+        out.push({ name: c.name, config: encodeValue(c.config), turns })
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    const where = path.join(dir!, '_adapters')
+    fs.mkdirSync(where, { recursive: true })
+    fs.writeFileSync(path.join(where, 'ai-endpoint.json'), JSON.stringify({ format: VECTOR_FORMAT, protocol: 'ai-endpoint', cases: out } satisfies AiEndpointVectorFile))
   })
 
   it('clasp-codec', () => {

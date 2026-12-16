@@ -401,6 +401,40 @@ export interface AdapterCase {
  * `fetch` is null when the adapter threw before fetching; `timeout` is what it gave
  * `AbortSignal.timeout`.
  */
+/**
+ * What one request to an AI Endpoint gets back: a status and its body in the chunks it arrives in
+ * (text, or bytes, to split a character), or no response (fetch rejects with this message).
+ */
+export type ChatReplyScript = { status: number; chunks: Array<string | number[]> } | { fail: string }
+
+/** A case of AiEndpointAdapter.vectors.ts: replies streamed in turn on one connection. */
+export interface AiEndpointCase {
+  name: string
+  config: { api: 'openai' | 'anthropic'; baseUrl: string; model: string; apiKey?: string }
+  turns: Array<{ messages: Array<{ role: string; content: string }>; opts: Record<string, unknown>; replies: ChatReplyScript[] }>
+}
+
+/** `_adapters/ai-endpoint.json`: each case's turns as the adapter ran them. */
+export interface AiEndpointVectorFile {
+  format: number
+  protocol: 'ai-endpoint'
+  cases: Array<{
+    name: string
+    config: unknown
+    turns: Array<{
+      messages: unknown
+      opts: unknown
+      replies: ChatReplyScript[]
+      /** Each request, as fetch got it. */
+      fetches: Array<{ url: unknown; method: unknown; headers: unknown; body: unknown }>
+      /** The reply's events but its last (`done`, whose result is `end`). */
+      events: unknown[]
+      /** How it ended: the result without its timings (`stats`), or the error's message. */
+      end: { ok: unknown } | { err: string }
+    }>
+  }>
+}
+
 export interface AdapterVectorFile {
   format: number
   protocol: string
