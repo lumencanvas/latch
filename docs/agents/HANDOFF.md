@@ -6,6 +6,74 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (midday): I.1, the LLM nodes and a live AI Endpoint (branch `rust-rework`)
+
+- **State:** LLM and LLM → JSON are native: 241 of 408 nodes. They replay exactly (915 and 942
+  cases). `latch run --connections` now runs AI Endpoint connections with the app's own chat code.
+  Still 24 of 107 shipped flows: no shipped flow is LLM-on-an-endpoint alone (llm-poem uses
+  text-generation).
+- **Commits** (not pushed when written): b3e992a2 and a5ce71eb (LLM), 4971ed1a (LLM → JSON),
+  214656a4 (the app's side), 08a4b90d (the live AI Endpoint), b4974245 (harness), 678d0737 (docs).
+- **The pieces:**
+  - `latch_net::chat` has one file per TypeScript file:
+    - `engines` is `chatEngines.ts`;
+    - `runs` is `chatRuns.ts`, kept through Stop and dropped on delete, as in the app;
+    - `webllm` is the WebLLM service in a browser without WebGPU;
+    - `llm` is the LLM node.
+  - LLM → JSON is `latch_code::llm_json`. Its shape checks and loose JSON reading are the app's own
+    (`shape.ts`, `@hackbuild/structured`), bundled as `structured.js`.
+  - The app side: an AI Endpoint's chat moved out of `AiEndpointAdapter` into
+    `aiEndpointChat.ts`, which imports nothing of the connection's. The adapter keeps the
+    connection and its engine cache.
+  - The native side: `aiEndpointChat.ts` and `@hackbuild/chat` are bundled as `ai_endpoint.js`,
+    run in QuickJS with one runtime per connection on its own thread. The host supplies:
+    - `fetch`: ureq, the body handed over read by read;
+    - a streaming `TextDecoder` that holds back a split character and drops a leading BOM;
+    - `URL`'s host, from the `url` crate.
+  - The seam is `latch_net::chat::host`, because latch-net can't depend on latch-code.
+    `latch-cli` plugs the chat in through `LiveNet::with_chat`.
+  - A dialled endpoint is connecting until the next frame starts. Then it is connected if it has
+    a URL and a model, an error if not (`doConnect`).
+- **Findings about the harness:**
+  - **Leak between node types.** In a whole-suite recording, LLM's stories started on what LLM →
+    JSON's had left. Node ids repeat across node types (`net-0`, `grid-0`), and the harness reset
+    was only Stop, which keeps chat states, as the app does. Recording one node at a time hid
+    this. Fix: `freshNodeState` stops, then garbage-collects every lifecycle with no node left.
+    The whole suite now replays exactly.
+  - **happy-dom's Event constructor reads `performance.now`** (it fired on the abort event). The
+    recorder now ignores reads from there.
+  - **The chat engine binds `fetch` when it is made**, and the adapter caches the engine. So the
+    adapter recorder stubs fetch once per case and routes each request to the turn that is
+    running.
+- **Checked:**
+  - **LLM and LLM → JSON:** 19 sabotages; 16 caught at once. Stop now has unit tests (ChatRuns'
+    stop and gc). The temperature default now has a story frame. One mutant can't be caught:
+    Loading and Generating both read as `generating`.
+  - **AI Endpoint replay:** 14 cases, 18 replies, all exact, including:
+    - bytes that aren't UTF-8;
+    - a BOM split across reads;
+    - a refused schema staying off;
+    - Anthropic's events;
+    - a key scrubbed from a 401.
+  - **AI Endpoint sabotages:** 9 caught by the replay, and 2 on the abort paths caught by unit
+    tests.
+  - **End to end:** `live_ai_endpoint.rs` runs both nodes through the binary against a streaming
+    server.
+  - **Gates:** full replay, clippy, fmt, `eslint .` and vue-tsc are clean.
+- **Not native:**
+  - A picture sent to an endpoint: LLM's Image input needs a JPEG encoder, as
+    `canvas.toDataURL('image/jpeg')` makes. Image Captioning and Vision-Language on an endpoint
+    (`ask`) need the same.
+  - Character Chat, which needs its character wasm and assets.
+  - Agent: it edits its own flow and asks the person before each change. It belongs to the
+    editor, so it is a browser-only candidate.
+- **Next:** the in-page models (I) need ort, the ONNX exports and the asset contract, all his
+  calls. Work that needs no call from him:
+  - Scene Morph: the flow's saved scenes, applied through native overrides.
+  - Thermal Printer: its protocols in `printerProtocols.ts`. Needs his hardware check after.
+  - The image path to an endpoint, once we agree how close to Chrome's JPEG it has to be.
+- **Waiting on him:** as before, including §4 item 10 (bellowsjs 1.0.0 and the C++).
+
 ## 2026-12-16 (late morning): the bellows-theory timing nodes; recording past a thrown frame (branch `rust-rework`)
 
 - **State:** G's first step is done. Scale Quantize, Chord, Progression, Arpeggiator, Melody
