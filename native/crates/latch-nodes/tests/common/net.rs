@@ -53,6 +53,9 @@ pub struct RecordedNet {
     fetches: Vec<Option<Fetched>>,
     /// Each handle request's end, once recorded.
     answers: Vec<Option<Result<Value, String>>>,
+    /// Asset library lookups (`getAssetUrl`), in the order asked: the id, and whether it's still
+    /// waiting (`None`), answered (`assetUrl`, before the next frame) or taken by the node.
+    asset_asks: Vec<(String, Option<Option<Option<String>>>)>,
     /// Each AI Endpoint reply: the steps recorded that the node hasn't taken, and whether the node
     /// aborted it (then what comes later goes nowhere, as the fake's reply ends quietly).
     chats: Vec<(Vec<ChatStep>, bool)>,
@@ -272,6 +275,12 @@ fn status(s: &str) -> Status {
 }
 
 impl RecordedNet {
+    /// Where the recorded end of fetch `n` goes: the node must have made it.
+    fn fetch_slot(&mut self, n: &J) -> &mut Option<Fetched> {
+        let (n, made) = (index(n), self.fetches.len());
+        self.fetches.get_mut(n).unwrap_or_else(|| panic!("the recording ends fetch {n}, but the node made {made}"))
+    }
+
     /// An event on socket `n`; its node hears nothing once it closed the socket.
     fn socket_event(&mut self, n: usize, e: SocketEvent) {
         let (events, closed) = &mut self.sockets[n];
@@ -483,15 +492,25 @@ impl RecordedNet {
                 self.publishes[n] = Some(Settled { seq: self.settled, result });
                 self.settled += 1;
             } else if let Some(n) = e.get("respond") {
-                self.fetches[index(n)] = Some(Fetched::Response {
+                *self.fetch_slot(n) = Some(Fetched::Response {
                     status: e["status"].as_f64().unwrap(),
                     content_type: e.get("contentType").map(text).unwrap_or_default(),
                     text: text(&e["body"]),
                 });
             } else if let Some(n) = e.get("fail") {
-                self.fetches[index(n)] = Some(Fetched::Failed(text(&e["error"])));
+                *self.fetch_slot(n) = Some(Fetched::Failed(text(&e["error"])));
+            } else if let Some(a) = e.get("assetUrl") {
+                // The library's answer to the oldest ask for that id still waiting.
+                let id = text(&a[0]);
+                let url = a[1].as_str().map(str::to_owned);
+                let ask = self
+                    .asset_asks
+                    .iter_mut()
+                    .find(|(asked, state)| *asked == id && state.is_none())
+                    .unwrap_or_else(|| panic!("recording: the library answered {id}, which no node asked for"));
+                ask.1 = Some(Some(url));
             } else if let Some(n) = e.get("abort") {
-                self.fetches[index(n)] = Some(Fetched::TimedOut);
+                *self.fetch_slot(n) = Some(Fetched::TimedOut);
             } else if let Some(n) = e.get("when") {
                 self.held.entry(index(n)).or_default().extend(e["then"].as_array().unwrap().iter().cloned());
             } else if e.get("midiOn").is_some() {
@@ -746,6 +765,18 @@ impl Net for RecordedNet {
 
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
         self.answers.get_mut(ticket as usize).and_then(Option::take)
+    }
+
+    /// As the fake logs it (`assetUrl`); answered when the recording says.
+    fn asset_ask(&mut self, id: &str) -> Ticket {
+        self.calls.push(Value::array(vec!["assetUrl".into(), id.into()]));
+        self.asset_asks.push((id.to_owned(), None));
+        (self.asset_asks.len() - 1) as Ticket
+    }
+
+    fn asset_answer(&mut self, ticket: Ticket) -> Option<Option<String>> {
+        // Answered once; then taken (`Some(None)`).
+        self.asset_asks.get_mut(ticket as usize).and_then(|(_, state)| state.as_mut().and_then(Option::take))
     }
 
     fn chat(&mut self, reply: Ticket) -> Vec<ChatStep> {
@@ -1496,6 +1527,31 @@ impl Gfx for RecordedNet {
         if let Some(t) = self.canvases.remove(&canvas).and_then(|c| c.texture) {
             self.gfx.canvas_freed(&t);
         }
+    }
+
+    /// As fakeGfx logs it (`gfxDataTexture`): the texture, its size and its pixels' hash.
+    fn data_texture(&mut self, owner: &str, width: u32, height: u32, rgba: &[u8]) -> Option<Value> {
+        if self.gfx_expected.front().is_some_and(|c| c[0] == "gfxDataTexture") {
+            self.gfx_expected.pop_front();
+        }
+        let (w, h) = (f64::from(width), f64::from(height));
+        let texture = self.gfx.data(owner, w, h);
+        let details = obj(vec![
+            ("w", Value::Num(w)),
+            ("h", Value::Num(h)),
+            ("pixels", latch_gfx::presets::bytes_hash(rgba).into()),
+        ]);
+        self.calls.push(Value::array(vec!["gfxDataTexture".into(), texture.clone(), details]));
+        Some(texture)
+    }
+
+    /// As fakeGfx logs it (`gfxDispose`).
+    fn data_texture_free(&mut self, texture: &Value) {
+        if self.gfx_expected.front().is_some_and(|c| c[0] == "gfxDispose") {
+            self.gfx_expected.pop_front();
+        }
+        self.gfx.data_freed(texture);
+        self.calls.push(Value::array(vec!["gfxDispose".into(), texture.clone()]));
     }
 
     /// A read as fakeGfx logs it (`gfxCanvasRead`): its number, what was done since the canvas was

@@ -1121,6 +1121,18 @@ impl Gfx for Renderer {
         }
     }
 
+    fn data_texture(&mut self, owner: &str, width: u32, height: u32, rgba: &[u8]) -> Option<Value> {
+        let texture = self.targets.data(owner, f64::from(width), f64::from(height));
+        // three uploads a DataTexture as given (`flipY` off): its first row is the bottom one.
+        self.put_texture(texture_name(&texture)?, width, height, rgba);
+        Some(texture)
+    }
+
+    fn data_texture_free(&mut self, texture: &Value) {
+        self.targets.data_freed(texture);
+        self.prune();
+    }
+
     fn canvas_read(&mut self, canvas: CanvasId, rect: Result<[i64; 4], &str>) -> Option<ImageData> {
         let rect = rect.ok()?;
         self.canvas_reads += 1;
@@ -1178,6 +1190,47 @@ mod tests {
         assert_eq!(r.reader_poll(reader), None, "once");
         r.reader_free(reader);
         assert_eq!(r.reader_poll(reader), None);
+    }
+
+    /// LUT FX's table, a texture of pixels, the right way round: through the `lut` preset the
+    /// identity table gives the picture back and the mono one its luma. A table stored upside down
+    /// (its green axis reversed) or with red and blue swapped misses both.
+    #[test]
+    fn a_lut_table_is_read_the_right_way_round() {
+        let Some(mut r) = renderer() else { return };
+        let (w, h) = (16u32, 16u32);
+        let px: Vec<u8> =
+            (0..w * h).flat_map(|i| [(i * 16 % 256) as u8, (i * 7 % 256) as u8, (255 - i) as u8, 255]).collect();
+        let src = r.upload("p", w, h, &px);
+        let preset = crate::presets::get("lut").unwrap();
+        let shader = r.compile(&preset.stages[0].code, &preset.defs).unwrap();
+        let lum = |p: &[u8]| 0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]);
+        for look in ["identity", "mono"] {
+            let (tw, th, table) = crate::lut::lut_pixels(&crate::lut::builtin_lut(look).unwrap());
+            let t = r.data_texture("n", tw, th, &table).expect("a table");
+            let num = |name: &str, ty, value| Uniform { name: name.into(), ty, value };
+            let u = [
+                num("u_mix", "float", UniformValue::Num(1.0)),
+                num("u_size", "float", UniformValue::Num(17.0)),
+                num("u_dmin", "vec3", UniformValue::Nums(vec![0.0; 3])),
+                num("u_dmax", "vec3", UniformValue::Nums(vec![1.0; 3])),
+                num("iChannel0", "sampler2D", UniformValue::Texture(Some(src.clone()))),
+                num("iChannel1", "sampler2D", UniformValue::Texture(Some(t.clone()))),
+            ];
+            let out = r.render(shader, &u, look, Some(f64::from(w)), Some(f64::from(h))).unwrap();
+            let got = r.read(&out).unwrap().2;
+            for (a, b) in px.chunks(4).zip(got.chunks(4)) {
+                let want: [f64; 3] =
+                    if look == "mono" { [lum(a); 3] } else { [f64::from(a[0]), f64::from(a[1]), f64::from(a[2])] };
+                for c in 0..3 {
+                    // The table's levels are rounded to bytes: within 2 of the look, after blending.
+                    assert!((f64::from(b[c]) - want[c]).abs() <= 2.0, "{look}: {a:?} gave {b:?}, not {want:?}");
+                }
+            }
+            r.data_texture_free(&t);
+            assert_eq!(r.texture_size(&t), Some((289.0, 17.0)), "its size readable a while, as a target's");
+            assert!(!r.textures.contains_key(texture_name(&t).unwrap()), "freed on the GPU");
+        }
     }
 
     /// Declarations as WebGL takes them however the lines fall: a tab after `uniform`, two on a

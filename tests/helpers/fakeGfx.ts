@@ -36,6 +36,10 @@
  * (`canvasRead`, the reader the recorders give fakeCanvas) logs what was done to it since it was
  * last taken (`gfxCanvasRead`) and holds noise seeded by the read's number in the case.
  *
+ * A texture of pixels made on the CPU (`createDataTexture`, LUT FX's table) is named for its owner,
+ * `texture#<owner>/data<n>`, and logged with its size and its pixels' hash (`gfxDataTexture`);
+ * its `dispose()` is logged too (`gfxDispose`).
+ *
  * Textures carry what three's carry that a node reads: `isRenderTargetTexture` on a render's
  * output and a story's (an upstream node's output, as a shader's would be), and `version`, which
  * three bumps at each upload of a canvas (`createTexture` makes it 1, `updateTexture` adds one).
@@ -64,6 +68,16 @@ type Material = {
 export function sourceHash(text: string): string {
   let h = 0x811c9dc5
   for (const b of new TextEncoder().encode(text)) {
+    h ^= b
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(16).padStart(8, '0')
+}
+
+/** `sourceHash` over bytes themselves: FNV-1a, as eight hex digits. */
+export function bytesHash(bytes: Uint8Array): string {
+  let h = 0x811c9dc5
+  for (const b of bytes) {
     h ^= b
     h = Math.imul(h, 0x01000193) >>> 0
   }
@@ -127,6 +141,8 @@ export class FakeGfx {
   private stories = new Map<string, THREE.Texture>()
   /** How many canvases each owner has made textures of. */
   private canvases = new Map<string, number>()
+  /** How many textures of pixels each owner has made. */
+  private datas = new Map<string, number>()
   /** Effect materials by key (`_blur`…), and the blank texture an unset sampler holds (1×1). */
   private effects = new Map<string, Material>()
   private readonly blank = (() => {
@@ -152,6 +168,7 @@ export class FakeGfx {
     this.made.clear()
     this.stories.clear()
     this.canvases.clear()
+    this.datas.clear()
     this.effects.clear()
   }
 
@@ -391,6 +408,17 @@ export class FakeGfx {
      */
     renderToCanvas: (texture: THREE.Texture, canvas: HTMLCanvasElement): void => {
       if (isFakeCanvas(canvas)) holdTexture(canvas, texture)
+    },
+    /** A texture of pixels made on the CPU, named by its owner; its `dispose()` logged. */
+    createDataTexture: (pixels: Uint8Array, width: number, height: number, name?: string): THREE.Texture => {
+      if (!name) throw new Error('fakeGfx: a texture of pixels is named by its owner here')
+      const n = (this.datas.get(name) ?? 0) + 1
+      this.datas.set(name, n)
+      const texture = named(`${name}/data${n}`, width, height, false)
+      texture.version = 1 // needsUpdate
+      Object.defineProperty(texture, 'dispose', { value: () => this.log(['gfxDispose', texture]) })
+      this.log(['gfxDataTexture', texture, { w: width, h: height, pixels: bytesHash(pixels) }])
+      return texture
     },
     createTextureFromWebGL: (): null => null,
     /** `disposeVisualNode`: every target whose key starts `${id}_` (its passes' too). */

@@ -51,6 +51,11 @@ vi.mock('@/services/visual/readback', () => ({
 const output = vi.hoisted(() => ({
   fake: undefined as undefined | FakeNet,
 }))
+// The asset library: the fake's, which logs each lookup and answers it before the next frame.
+vi.mock('@/services/assets/AssetStorage', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  assetStorageManager: { getAssetUrl: (id: string) => output.fake!.assetUrl(id) },
+}))
 // A Console node's print: logged as the fake's call.
 vi.mock('@/services/debugPrint', () => ({
   printToConsole: (line: string, value: unknown) => output.fake?.consoleLog(line, value),

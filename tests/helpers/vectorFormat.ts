@@ -88,6 +88,13 @@ export type NetEvent =
   | { respond: number; status: number; contentType?: string; body: string }
   /** Fetch n rejects, with this message. */
   | { fail: number; error: string }
+  /**
+   * The asset library (tests/helpers/fakeNet.ts, `getAssetUrl`): `asset` scripts what an id answers
+   * from now on (not logged: the answers are); `assetUrl` is an ask from the last frame answered,
+   * the URL or `null` (not in the library), logged by the fake, never scripted.
+   */
+  | { asset: [string, string | null] }
+  | { assetUrl: [string, string | null] }
   /** Fetch n was aborted: its node's timeout fired. Logged by the fake, never scripted. */
   | { abort: number }
   /** A request through an HTTP connection's handle answers with data, or refuses. */
@@ -351,6 +358,18 @@ export type NetCall =
    * refused (its arguments). Its pixels are noise from the number.
    */
   | ['gfxCanvasRead', number, unknown[][], [number, number, number, number] | string]
+  /**
+   * A texture of pixels made on the CPU (`createDataTexture`, LUT FX's table): the texture, its
+   * size, and its pixels' hash (`bytesHash`, FNV-1a over the RGBA bytes).
+   */
+  | ['gfxDataTexture', unknown, { w: number; h: number; pixels: string }]
+  /** Such a texture's `dispose()`. */
+  | ['gfxDispose', unknown]
+  /**
+   * `assetStorageManager.getAssetUrl(id)`: the library asked for a file. The answer comes after
+   * the frame, as IndexedDB's does, logged before the next (`assetUrl` event).
+   */
+  | ['assetUrl', string]
   /** `printToConsole(line, value)`: a Console node's print, `[label]` and the value. */
   | ['consoleLog', string, unknown]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */

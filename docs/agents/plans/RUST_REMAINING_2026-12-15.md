@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after Blob Track)
+## 1. Where it stands (measured 2026-12-16, after LUT FX)
 
-**Nodes:** 246 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 247 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -14,7 +14,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | data | 38/42 | array-sort, format-number (ICU), store, texture-to-data |
 | connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
-| visual | 45/52 | image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
+| visual | 46/52 | image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 4/7 | file-save, record-audio, record-video |
 | debug | 3/5 | graph, equalizer |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
@@ -105,8 +105,17 @@ entry, and a push when CI is idle.
      canvas read back as the Thermal Printer's is (noise named by the read, both sides), so the
      blobs, ids and drawing replay exactly (856 frames, 29 of 30 sabotages; the miss is luma
      compared unrounded, under 1e-5 against thresholds of 8 to 60). Its flow also needs webcam.
-   - image-fx-lut: built-in looks need a texture uploaded from CPU pixels (`DataTexture`) and
-     the `.cube` parser; a file comes by URL (Net) or from the asset store (the asset contract).
+   - image-fx-lut: **Done 2026-12-16** (`latch-gfx/src/lut.rs`, `image_fx_lut.rs`). The table
+     is a texture of CPU pixels, a new host call (`Gfx::data_texture`, `data_texture_free`;
+     recorded as `gfxDataTexture` with the pixels' FNV-1a, and `gfxDispose`). A `.cube` comes by
+     URL through the host's fetch, or from the asset library: `Net::asset_ask`/`asset_answer`,
+     recorded as `assetUrl` and answered before the next frame as the app's IndexedDB answers.
+     A live host answers "not there" until the asset contract (ASSETS_2026-12-16.md) says
+     where files live. Loads are promise chains that outlive Stop and a new file (they still
+     fetch; only the result is dropped), so they live in shared state (`Luts`), moved on at
+     each LUT FX run and between frames. 965 frames exact; sabotages in HANDOFF. The replay's
+     Stop now also runs every GC with no node left, as testNode's `stopNodes` does (the first
+     story to render before a Stop showed the gap).
    - snapshot, texture-to-data: canvas 2D copies out as `ImageData` and PNG data URLs. Needs a
      native value for image data and a decision on PNG bytes (Chrome's encoder can't be matched
      byte for byte). After the asset contract. **Waiting on him (2026-12-15):** both rest on

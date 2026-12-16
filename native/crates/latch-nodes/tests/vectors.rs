@@ -175,10 +175,13 @@ fn replay() {
                     // Stopped and played again before the frame (net.test.ts's `stop`), once the
                     // timers due by then have fired: every node's state disposed, as the engine's
                     // stop() does, the shared state's included; what that did is this frame's.
+                    // testNode's `stopNodes` then runs every GC with no node left, which the
+                    // engine's stop() doesn't (a node's render target goes with that: `gfxFree`).
                     if frame["stopped"] == json!(true) {
                         shared.between_frames(&mut net, num(&frame["t"]) * 1000.0);
                         node.dispose(&mut net);
                         shared.dispose_all(&mut net);
+                        shared.gc(&|_| false, &mut net);
                         node = (p.create)();
                         edges = EdgeState::default();
                         held.clear();

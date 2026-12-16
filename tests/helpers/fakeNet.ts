@@ -17,6 +17,7 @@ import { FakeSerialPort, type PortScript } from './fakeSerial'
 import { FakeConduytBoard } from './fakeConduyt'
 import { FakeBluetooth } from './fakeBluetooth'
 import { FakeGfx } from './fakeGfx'
+import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
 /** `initialState()` of services/input/pointer.ts: a pointer never moved. */
@@ -75,6 +76,15 @@ export async function settle(): Promise<void> {
   }
 }
 
+/**
+ * What the library answers for an id no story scripted: nothing, but for a sample this browser
+ * hasn't kept, which the app reads from the site (`getAssetUrl`).
+ */
+function sampleAnswer(id: string): string | null {
+  const sample = isSampleId(id) ? sampleById(id) : undefined
+  return sample ? sampleUrl(sample) : null
+}
+
 /** An event handler, as the browser runs one: what it throws is reported, not passed on. */
 const handle = (f: () => void): void => {
   try {
@@ -107,6 +117,9 @@ export class FakeNet {
   private midi = new FakeAccess()
   /** Requests waiting for the next frame's events; refused with this error name when set. */
   private midiAsks: Array<{ resolve: (a: FakeAccess) => void; reject: (e: Error) => void }> = []
+  /** The asset library's answers a story scripted (`asset`), and the asks waiting for the next frame. */
+  private assets = new Map<string, string | null>()
+  private assetAsks: Array<{ id: string; resolve: (url: string | null) => void }> = []
   private midiRefusal: string | null = null
   /** Web Serial: the story's settings for the chooser, opens and writes, and the port opened last. */
   private serialPick: boolean | number = false
@@ -215,6 +228,15 @@ export class FakeNet {
     this.before.push({ midiOn: true })
   }
 
+  /**
+   * What `assetStorageManager.getAssetUrl(id)` does while the fake is installed: logged, and answered
+   * before the next frame, as IndexedDB answers after the frame.
+   */
+  assetUrl(id: string): Promise<string | null> {
+    this.calls.push(['assetUrl', id])
+    return new Promise((resolve) => this.assetAsks.push({ id, resolve }))
+  }
+
   /** What `requestMIDIAccess` does while the fake is installed: settles before the next frame. */
   requestMidi(): Promise<FakeAccess> {
     this.calls.push(['midiAccess'])
@@ -249,8 +271,20 @@ export class FakeNet {
       }
       for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
     }
+    // Asset lookups from the last frame too: IndexedDB answers after the frame.
+    for (const ask of this.assetAsks.splice(0)) {
+      const url = this.assets.has(ask.id) ? this.assets.get(ask.id)! : sampleAnswer(ask.id)
+      this.before.push({ assetUrl: [ask.id, url] })
+      ask.resolve(url)
+      for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
+    }
     for (const e of events) {
       if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
+      if ('assetUrl' in e) throw new Error("story: the library's answers are logged by the fake; script `asset`")
+      if ('asset' in e) {
+        this.assets.set(e.asset[0], e.asset[1])
+        continue
+      }
       if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e)) continue
       if (this.gfx.script(e)) {
         // A story texture's size is a fact the replay needs; the rest show in the calls' outcomes.
@@ -720,6 +754,8 @@ export class FakeNet {
     this.taken = []
     this.midi = new FakeAccess()
     this.midiAsks = []
+    this.assets.clear()
+    this.assetAsks = []
     this.midiRefusal = null
     this.serialPick = false
     this.serialOpenFail = null

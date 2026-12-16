@@ -965,6 +965,20 @@ export class ThreeShaderRenderer {
   }
 
   /**
+   * A texture of RGBA8 pixels made on the CPU (LUT FX's table), sampled linearly with no mipmaps.
+   * `name` is what made it, as for `createTexture`.
+   */
+  createDataTexture(pixels: Uint8Array, width: number, height: number, name = ''): THREE.DataTexture {
+    const texture = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat)
+    texture.name = name
+    texture.magFilter = THREE.LinearFilter
+    texture.minFilter = THREE.LinearFilter
+    texture.generateMipmaps = false
+    texture.needsUpdate = true
+    return texture
+  }
+
+  /**
    * Update an existing texture with new content.
    *
    * If the source's dimensions changed since the last upload, the texture's GPU

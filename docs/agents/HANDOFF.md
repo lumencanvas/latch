@@ -6,6 +6,54 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (small hours): LUT FX native, and the asset library as a host call (branch `rust-rework`)
+
+- **State:** 247 of 408 nodes; flows still 25 of 107 (no shipped flow uses LUT FX).
+- **Why this one:** he asked for the native route wherever it's bounded ("shouldn't have to be
+  browser only"). LUT FX was the one node in the asset-contract group that needed no contract to
+  start, and building it settled how a library lookup is recorded (ASSETS_2026-12-16.md, "How
+  it's recorded", now describes what was built).
+- **New host calls:**
+  - `Gfx::data_texture(owner, w, h, rgba)` / `data_texture_free`: a texture of CPU pixels
+    (three's `DataTexture`, first row at the bottom, linear, no mipmaps). Bookkept by
+    `Targets::data` / `data_freed` as `<owner>/data<n>`. The wgpu renderer has it. A GPU test
+    (`a_lut_table_is_read_the_right_way_round`) runs identity and mono tables through the `lut`
+    preset; a flipped table fails it. The preset itself was already in the Chrome pixel check.
+  - `Net::asset_ask(id)` / `asset_answer(ticket)`: `assetStorageManager.getAssetUrl`. The
+    recorders log `['assetUrl', id]` and answer when the fake next applies a frame (as IndexedDB
+    answers after the frame), recorded as the before-event `{ assetUrl: [id, url | null] }`. A
+    story scripts the library with `{ asset: [id, url] }`. A live host answers null until the
+    contract, as a browser without the file does.
+  - The app gained `ThreeShaderRenderer.createDataTexture` (LUT FX used `new THREE.DataTexture`
+    itself), so the fake can log the upload. Same texture, same settings.
+- **The node** (`latch-gfx/src/lut.rs`, the `.cube` parser, looks and pixel layout;
+  `image_fx_lut.rs`):
+  - The table is held as f32, as the app's `Float32Array` (a story level rounds a byte apart
+    otherwise).
+  - A look named like an Object key (`toString`, `__proto__`) throws V8's message.
+  - Loads are promise chains that outlive the node state that began them: after Stop or a new
+    file they still fetch once the library answers, and only their result is dropped. So they
+    live in a shared `Luts`, moved on at each LUT FX run and between frames, and let go of on
+    Stop or delete once they settle. Unit tests cover what the recordings can't see (a dropped
+    load still fetching, then going).
+- **Replay fix:** testNode's `stopNodes` runs every GC with no node left after disposing; the
+  engine's Stop doesn't, and neither did the replay. The first story to render before a Stop
+  showed it (`gfxFree`). The replay now runs it too. RecordedNet also names an unmade fetch when a
+  recording ends one (it was an index panic).
+- **Checks:** 973 frames exact (5 stories with the grid's). 43 sabotages:
+  - 35 caught by the replay, 4 of them after adding cases for them (a `data:` URL, a 300, size 65,
+    lines of four numbers). The f32 one was a weak stand-in, so it was rewritten as the real
+    mistake: the table kept as f64.
+  - 3 only change what's kept: a dropped load kept, Stop not letting go, no pump between frames.
+    The `Luts` unit tests catch them.
+  - 5 equivalent: the CR the trim already takes, a `#` line's key matching nothing, a NaN clamp
+    NaN can't reach, an error already empty, and a "choose" message only a renderer without
+    data textures could show.
+- **Open:** the flows recorder has no library fake (no shipped flow needs it yet). A live host's
+  library waits on his contract call (ASSETS §"His calls").
+
+---
+
 ## 2026-12-16 (late night, later): Blob Track native, and CI red on Console (branch `rust-rework`)
 
 - **State:** 246 of 408 nodes; flows still 25 of 107. DMX Out pushed (33282e50).

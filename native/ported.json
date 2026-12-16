@@ -104,6 +104,7 @@
   "image-fx-lens",
   "image-fx-levels",
   "image-fx-luma-key",
+  "image-fx-lut",
   "image-fx-mirror",
   "image-fx-normal-map",
   "image-fx-painterly",

@@ -62,8 +62,9 @@ sends landmarks over CLASP, which is the split-flow case N5 was planned for.
 
 **The asset contract (14; touches 31 flows, more than any other group):**
 - files: file-open, file-save, midi-file-player, midi-file-recorder, image-loader, video-player,
-  audio-player, sfz-instrument, bellows-soundfont, and image-fx-lut's `.cube` files (its
-  built-in looks are native-able now);
+  audio-player, sfz-instrument, bellows-soundfont, and image-fx-lut's library `.cube` files
+  (LUT FX itself is native since 2026-12-16: its looks, `.cube` files by URL, and the library
+  lookup, which a native host answers "not there" until the contract says where files live);
 - PNG bytes: snapshot and texture-to-data. Chrome's encoder can't be matched byte for byte, so
   he must decide whether the pixels or the bytes are the contract;
 - camera: webcam and webcam-snapshot, which also need his OK for the macOS camera prompt.

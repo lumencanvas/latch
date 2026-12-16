@@ -58,6 +58,24 @@ pub trait Net: Send {
     /// How a request through an [`Http`] handle ended, once: the response's data, or the error's
     /// message. Numbered apart from fetches and publishes.
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>>;
+
+    // ── The asset library (services/assets/AssetStorage.ts) ─────────────────────────────────────
+    //
+    // A node names a file in the library by id (an asset picker's value); the app's library gives
+    // a URL the node then fetches. How a native host finds the files is the asset contract
+    // (docs/agents/plans/ASSETS_2026-12-16.md): until it's settled, a host has no library, and
+    // every id answers that the file isn't there, as a browser without it does.
+
+    /// `assetStorageManager.getAssetUrl(id)`, asked now; [`Net::asset_answer`] says once the
+    /// library has looked, which the browser's does after the frame (IndexedDB).
+    fn asset_ask(&mut self, _id: &str) -> Ticket {
+        0
+    }
+    /// The answer to ask `ticket`, once it's there: a URL, or `None` for a file the library
+    /// doesn't have.
+    fn asset_answer(&mut self, _ticket: Ticket) -> Option<Option<String>> {
+        Some(None)
+    }
     /// What reply `reply` from an [`AiEndpoint`] brought since the node last asked, in order: its
     /// text, then its end or failure, said once.
     fn chat(&mut self, _reply: Ticket) -> Vec<ChatStep> {

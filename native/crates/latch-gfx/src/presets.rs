@@ -49,9 +49,14 @@ pub struct Preset {
 
 /// FNV-1a (32-bit) over the UTF-8 bytes, as 8 hex digits (`tests/helpers/fakeGfx.ts` `sourceHash`).
 pub fn source_hash(text: &str) -> String {
+    bytes_hash(text.as_bytes())
+}
+
+/// FNV-1a (32-bit) over bytes, as 8 hex digits (fakeGfx's `bytesHash`).
+pub fn bytes_hash(bytes: &[u8]) -> String {
     let mut h: u32 = 0x811c_9dc5;
-    for b in text.bytes() {
-        h ^= u32::from(b);
+    for b in bytes {
+        h ^= u32::from(*b);
         h = h.wrapping_mul(0x0100_0193);
     }
     format!("{h:08x}")

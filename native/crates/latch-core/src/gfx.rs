@@ -154,6 +154,14 @@ pub trait Gfx: Send {
     }
     /// `canvas` and its texture freed (`disposeSurface`).
     fn canvas_free(&mut self, _canvas: CanvasId) {}
+    /// `createDataTexture(pixels, w, h, owner)`: a texture of RGBA8 pixels made on the CPU (LUT
+    /// FX's table), top row first, sampled linearly with no mipmaps: its value, or `None` from a
+    /// renderer that has none.
+    fn data_texture(&mut self, _owner: &str, _width: u32, _height: u32, _rgba: &[u8]) -> Option<Value> {
+        None
+    }
+    /// Such a texture's `dispose()`.
+    fn data_texture_free(&mut self, _texture: &Value) {}
     /// `getImageData` of `rect` (`[x, y, w, h]`, both sides positive, as
     /// [`crate::canvas::image_data_rect`] gives it) on `canvas` as it stands: RGBA, unpremultiplied,
     /// top row first, transparent black outside the canvas. `Err` is a read the browser refused (the
@@ -205,6 +213,9 @@ pub struct Targets {
     /// Canvas textures not yet freed, and how many each owner has had.
     canvases: std::collections::HashSet<String>,
     canvases_made: HashMap<String, u64>,
+    /// Textures of pixels not yet freed, and how many each owner has had.
+    datas: std::collections::HashSet<String>,
+    datas_made: HashMap<String, u64>,
     /// Every canvas texture's `version` (freed ones too, as a held three texture keeps its own).
     versions: HashMap<String, f64>,
     /// Freed textures, oldest first: each keeps its size (a freed three texture keeps its `image`)
@@ -242,7 +253,10 @@ impl Targets {
 
     /// Whether texture `name` is still held: a target or canvas not yet freed, or one from outside.
     pub fn holds(&self, name: &str) -> bool {
-        self.outside.contains(name) || self.canvases.contains(name) || self.targets.values().any(|n| n == name)
+        self.outside.contains(name)
+            || self.canvases.contains(name)
+            || self.datas.contains(name)
+            || self.targets.values().any(|n| n == name)
     }
 
     /// A new canvas texture for `owner`, at its first upload: `<owner>/canvas<n>`, n counting the
@@ -256,6 +270,27 @@ impl Targets {
         // `createTexture` flags it for upload once (`needsUpdate`).
         self.versions.insert(name.clone(), 1.0);
         texture(&name)
+    }
+
+    /// A new texture of pixels for `owner`: `<owner>/data<n>`, n counting the owner's, as fakeGfx
+    /// names them. Uploaded once (`needsUpdate`), and no render target.
+    pub fn data(&mut self, owner: &str, w: f64, h: f64) -> Value {
+        let n = self.datas_made.entry(owner.to_owned()).or_insert(0);
+        *n += 1;
+        let name = format!("{owner}/data{n}");
+        self.sizes.insert(name.clone(), (w, h));
+        self.datas.insert(name.clone());
+        self.versions.insert(name.clone(), 1.0);
+        texture(&name)
+    }
+
+    /// A texture of pixels freed: its size stays readable for a while, as a target's does.
+    pub fn data_freed(&mut self, texture: &Value) {
+        if let Some(name) = texture_name(texture)
+            && self.datas.remove(name)
+        {
+            self.forget(name.to_owned());
+        }
     }
 
     /// A canvas texture uploaded again (`updateTexture`), at the canvas's size now (`texture.image`
