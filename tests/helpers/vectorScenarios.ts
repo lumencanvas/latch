@@ -12,6 +12,9 @@
  * - `net`: sequences on a scripted network (tests/helpers/fakeNet.ts), for the nodes that use
  *   connections: each frame can say what happened before it (`net`: connections, messages,
  *   publishes settling). tests/unit/vectors/net.test.ts runs them, not the grid.
+ * - `prepare`: run before the grid records the node, for what a running flow has ready and the
+ *   native port always has: a library the node loads lazily (CSV's papaparse), which the first
+ *   frames of a case would otherwise race.
  *
  * The grid checks every input and control id named here against the node's definition.
  */
@@ -45,6 +48,7 @@ export interface NodeVectors {
   extra?: Scenario[]
   sequences?: Step[][]
   net?: Step[][]
+  prepare?: () => Promise<unknown>
 }
 
 /** A node's scenarios (typed; returns them as given). */

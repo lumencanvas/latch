@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unused-expressions -- QuickJS evaluates this file for its value */
 // The code nodes' executors as they are in src/renderer/engine/executors/code.ts, run inside the
-// node's own QuickJS runtime. Evaluated once per runtime; `host` is the frame's clock and random
-// source (Rust), `math` the shared libm functions. Returns what the Rust side calls.
+// node's own QuickJS runtime. Evaluated once per runtime, after bridge.js; `host` is the frame's
+// clock and random source (Rust), `math` the shared libm functions. Returns the two executors'
+// makers, which code.rs calls.
 (function (host, math, PREAMBLE) {
   'use strict'
 
@@ -15,48 +16,6 @@
   Math.random = () => host.random()
   Date.now = () => host.dateNow()
   globalThis.performance = { now: () => host.performanceNow() }
-  // Node code may log; nothing reads it here.
-  const quiet = () => undefined
-  globalThis.console = { log: quiet, info: quiet, warn: quiet, error: quiet, debug: quiet, trace: quiet }
-
-  // A host value that isn't data (a texture, a Map, …), as a JavaScript object of its class.
-  const classes = new Map()
-  const opaque = (name) => {
-    let proto = classes.get(name)
-    if (!proto) {
-      proto = ({ [name]: function () {} })[name].prototype
-      classes.set(name, proto)
-    }
-    return Object.create(proto)
-  }
-  // A value's object (own properties, `__proto__` too, as JSON.parse makes them).
-  const fromEntries = (pairs) => Object.fromEntries(pairs)
-  // The executor's `inputs` and `controls`, filled by assignment as `forEach` fills them.
-  const assign = (pairs) => {
-    const o = {}
-    for (const [k, v] of pairs) o[k] = v
-    return o
-  }
-
-  // How the recorder writes a value (tests/helpers/vectorRecorder.ts encodeValue).
-  const kind = (v) => {
-    if (Array.isArray(v)) {
-      if (Object.getPrototypeOf(v) !== Array.prototype) return 'array subclass'
-      const keys = Object.keys(v)
-      if (keys.length !== v.length || keys.some((k, i) => k !== String(i))) return 'array with holes or properties'
-      return 'array'
-    }
-    const proto = Object.getPrototypeOf(v)
-    if (proto === Uint8Array.prototype) return 'bytes'
-    if (proto === Float32Array.prototype) return 'f32'
-    if (proto !== Object.prototype && proto !== null) return v.constructor?.name ?? 'object'
-    return 'plain'
-  }
-  const entries = (v) => Object.keys(v).map((k) => [k, v[k]])
-  // A Uint8Array (and a Float32Array) both ways.
-  const bytes = (list) => Uint8Array.from(list)
-  const f32s = (list) => Float32Array.from(list)
-  const byteList = (v) => Array.from(v)
 
   // ── Function ──────────────────────────────────────────────────────────────────────────────
   const functionNode = () => {
@@ -173,5 +132,5 @@
     }
   }
 
-  return { opaque, fromEntries, assign, kind, entries, bytes, f32s, byteList, functionNode, expressionNode }
+  return { functionNode, expressionNode }
 })

@@ -1,6 +1,6 @@
 [package]
 name = "latch-code"
-description = "Native executors for LATCH's code nodes (Function, Expression): their JavaScript in QuickJS, with memory and time limits"
+description = "LATCH's nodes that run JavaScript in QuickJS: the code nodes (Function, Expression) and the data formats (CSV, XML, YAML) on the app's own formats.ts"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

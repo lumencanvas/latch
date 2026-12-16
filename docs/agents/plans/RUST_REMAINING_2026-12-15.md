@@ -182,7 +182,12 @@ needs the camera, which raises a macOS permission prompt. Both are his to approv
 no light native route, so its nodes may stay in the browser.
 
 **J. The small remainder:**
-- data parsers (csv, xml, yaml, html-select), store, schedule (time zones), scene-morph;
+- data parsers: csv, xml and yaml done 2026-12-16 (the app's formats.ts and its libraries in
+  QuickJS, `latch_code::formats`); html-select needs an HTML parser and CSS selectors
+  (html5ever and Servo's `selectors` are the browser-grade pair); store, schedule (time zones),
+  scene-morph;
+- retrieve and vector-memory: done 2026-12-16 (`latch_nodes_pure::ai`, on a port of V8's sort,
+  `latch_value::sort`);
 - format-number and array-sort once ICU is decided;
 - clock with sun times;
 - midi-file nodes and file-save (the asset contract);

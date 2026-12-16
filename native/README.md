@@ -105,6 +105,11 @@ Function and Expression run their code in QuickJS (`latch-code`), one runtime pe
 64 MiB heap and a second per frame; the executor's body runs as the TypeScript has it, and only
 the error output's wording (QuickJS's, not V8's) is compared loosely. The crate docs list what
 QuickJS lacks (`Intl`, locale-aware comparison and formatting).
+CSV, XML and YAML run the app's own `services/data/formats.ts` and the libraries it loads
+(papaparse, fast-xml-parser, yaml) in one QuickJS runtime they share, so documents parse with the
+same quirks and error messages as in the app. The bundle, `latch-code/src/formats.js`, is
+generated with the libraries' licences at its top: after changing formats.ts or upgrading a
+library, run `npm run native:formats` and commit the result (the unit tests fail until then).
 MIDI In and MIDI Out use the system's MIDI (CoreMIDI, ALSA, WinMM) in a `--realtime` run,
 choosing ports by the name saved in the node, as in the browser; on Linux the build needs
 `libasound2-dev`. A Serial Port node opens the port given by `--serial <path>` (in the app the
@@ -293,7 +298,7 @@ Known differences, all documented where they live:
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus |
 | `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
-| `latch-code` | The code nodes, Function and Expression, in QuickJS (`rquickjs`) with memory and time limits; not for wasm32 |
+| `latch-code` | The nodes that run JavaScript in QuickJS (`rquickjs`): Function and Expression with memory and time limits, and CSV, XML and YAML on the app's `formats.ts`; not for wasm32 |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |
 

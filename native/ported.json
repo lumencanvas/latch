@@ -55,6 +55,7 @@
   "copy-index",
   "corner-pin",
   "counter",
+  "csv",
   "cue-list",
   "debounce",
   "default-value",
@@ -220,5 +221,7 @@
   "vector-memory",
   "websocket",
   "wrap",
-  "xy-pad"
+  "xml",
+  "xy-pad",
+  "yaml"
 ]

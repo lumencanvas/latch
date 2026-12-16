@@ -311,6 +311,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   it.each(ids)('$id', async ({ file, id }) => {
     const spec = (await mods[file]()).default
     if (spec.definition.id !== id) throw new Error(`${file} defines ${spec.definition.id}, not ${id}`)
+    await VECTORS[id]?.prepare?.()
     const cases = [...gridCases(spec.definition), ...extraCases(id), ...sequenceCases(id)]
     const textured = spec.definition.inputs.some((p) => p.type === 'texture')
     const withTextures = (inputs: Record<string, unknown> | undefined) =>

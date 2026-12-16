@@ -172,6 +172,14 @@ pub fn strict_eq(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// SameValue, `Object.is`: `===`, except that NaN equals NaN and 0 is not -0.
+pub fn same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Num(x), Value::Num(y)) => x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan()),
+        _ => strict_eq(a, b),
+    }
+}
+
 /// SameValueZero, the equality of `Map` keys, `Set`s and `includes`: `===`, except that NaN equals
 /// NaN.
 pub fn same_value_zero(a: &Value, b: &Value) -> bool {
@@ -239,4 +247,19 @@ pub fn js_le(a: &Value, b: &Value) -> bool {
 }
 pub fn js_ge(a: &Value, b: &Value) -> bool {
     js_less(a, b) == Some(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn object_is_tells_zeros_apart_and_nan_from_nothing() {
+        let (zero, neg, nan) = (Value::Num(0.0), Value::Num(-0.0), Value::Num(f64::NAN));
+        assert!(!same_value(&zero, &neg) && same_value_zero(&zero, &neg) && strict_eq(&zero, &neg));
+        assert!(same_value(&nan, &Value::Num(-f64::NAN)) && !strict_eq(&nan, &nan));
+        let list = Value::array(vec![Value::Num(1.0)]);
+        assert!(same_value(&list, &list.clone()) && !same_value(&list, &Value::array(vec![Value::Num(1.0)])));
+        assert!(same_value(&Value::from("a"), &Value::from("a")) && !same_value(&Value::Null, &Value::Undefined));
+    }
 }
