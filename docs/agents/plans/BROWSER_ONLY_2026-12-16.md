@@ -94,7 +94,7 @@ QuickJS behind a frame-time budget that reports overruns; browser-only if he wou
 | G / N6 | 44 audio nodes (all but the 8 placed elsewhere here), audio-input (cpal), the 8 bellows-theory timing nodes |
 | I first | llm, llm-json and character-chat through their endpoint backend (Ollama, llama-server, a hosted API: HTTP, already native). Natively, their WebLLM and Chrome built-in backends report themselves unavailable. |
 | I / N7 | through ort: depth-estimation, feature-extraction, image-captioning, image-classification, object-detection(-live, -yolo), segment-anything, segment-everything, sentiment-analysis, text-generation, text-transformation, text-to-image, vla, speech-recognition, stem-split, audio-to-midi |
-| J | ~~csv, xml, yaml~~ (native 2026-12-16), html-select, store, scene-morph, schedule, clock, console, ~~retrieve and vector-memory~~ (native 2026-12-16), eeg-classify (`@hackbuild/biosignal`, pure; Muse is already native), thermal-printer (BLE is already native), stream-deck (hidapi in place of WebHID; needs his deck to check) |
+| J | ~~csv, xml, yaml~~ (native 2026-12-16), html-select, store, scene-morph, schedule, ~~clock~~ (native 2026-12-16), console, ~~retrieve and vector-memory~~ (native 2026-12-16), eeg-classify (`@hackbuild/biosignal`, pure; Muse is already native), thermal-printer (BLE is already native), stream-deck (hidapi in place of WebHID; needs his deck to check) |
 
 ## 5. What it means for the shipped flows
 

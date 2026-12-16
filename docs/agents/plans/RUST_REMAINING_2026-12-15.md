@@ -162,6 +162,12 @@ compositor, so it waits for the Pi).
 
 **D. The Pi.** Cross-build for aarch64 Linux and run N3's exit test (an IoT flow as one binary)
 and a visual flow on the Pi's GPU (Vulkan through Mesa's V3D). Needs his Pi; CI gets the cross-build.
+CI's part is done (2026-12-16): the Native Replay (Rust, arm64) job replays every vector on arm64
+Linux (Ubuntu 22.04, so the binary's glibc 2.35 is older than Pi OS Bookworm's) and uploads
+`latch-linux-arm64`, the `latch` binary with `window` (about 10 MB). The only architecture
+difference it met is V8's own: `parseInt` past 2^53 rounds differently on arm64 and x86-64. The
+port already followed the machine it runs on; the check now follows the machine a table was
+recorded on. What's left is his: the binary on a Pi.
 
 **E. Canvas 2D:** text-overlay (15 flows) and tracking-overlay on tiny-skia with a font
 shaper. Chrome's text rasterizer can't be matched pixel for pixel, so the pixel check takes a
