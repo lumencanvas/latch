@@ -17,3 +17,5 @@ latch-net = { path = "../latch-net" }
 # QuickJS (the quickjs-ng fork), built from C by its -sys crate. Not for wasm32: the browser
 # runs this code in its own engine.
 rquickjs = { version = "0.15", default-features = false, features = ["std", "parallel"] }
+# `new URL(u).host` for an AI Endpoint's chat: the WHATWG parser, as a browser's.
+url = "2.5"

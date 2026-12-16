@@ -25,6 +25,8 @@ pub mod websocket;
 pub mod live;
 #[cfg(feature = "ble")]
 mod live_ble;
+#[cfg(feature = "live")]
+pub mod live_chat;
 #[cfg(feature = "gamepad")]
 mod live_gamepad;
 #[cfg(feature = "live")]

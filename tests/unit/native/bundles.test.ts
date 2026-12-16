@@ -10,8 +10,9 @@ import { STANDARD_TEXT_FILES, formatThirdPartyLicenses, isLicenseAllowed } from 
  * The app's code the native binary runs in QuickJS (native/crates/latch-code), each bundled into
  * one script with the libraries it loads, built here from an entry beside it: the CSV, XML and YAML
  * nodes' services/data/formats.ts (formats.js, for formats.rs), Schedule's cron patterns,
- * services/time/cron.ts and croner (cron.js, for cron.rs), and LLM → JSON's shape checks
- * (structured.js, for llm_json.rs). A failure means the app's code or a
+ * services/time/cron.ts and croner (cron.js, for cron.rs), LLM → JSON's shape checks
+ * (structured.js, for llm_json.rs), and an AI Endpoint's chat (ai_endpoint.js, for ai_endpoint.rs).
+ * A failure means the app's code or a
  * library changed without its bundle: run `npm run native:bundles` (this file with `-u`) and commit
  * the result. The binary embeds the bundles, so each carries its packages' licences, in the form the
  * app's THIRD_PARTY_LICENSES.txt has them (scripts/thirdPartyLicenses.ts).
@@ -47,6 +48,12 @@ const BUNDLES: Bundle[] = [
     out: 'structured.js',
     name: 'latchStructured',
     about: ["LLM → JSON's shape (src/renderer/registry/ai/llm-json/shape.ts) and @hackbuild/structured's parseLooseJSON, bundled from structured.entry.js", 'for llm_json.rs, which the native binary embeds.'],
+  },
+  {
+    entry: 'ai_endpoint.entry.js',
+    out: 'ai_endpoint.js',
+    name: 'latchAiEndpoint',
+    about: ["An AI Endpoint's chat (src/renderer/services/connections/adapters/aiEndpointChat.ts and @hackbuild/chat's remote engines), bundled from ai_endpoint.entry.js", 'for ai_endpoint.rs, which the native binary embeds.'],
   },
 ]
 

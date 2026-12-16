@@ -6,9 +6,11 @@
 //! One file per TypeScript file: `engines` (engine/executors/chatEngines.ts), `runs`
 //! (services/ai/chatRuns.ts), `webllm` (the WebLLM service without WebGPU) and the LLM node.
 //! LLM → JSON reads its replies with the app's own code in QuickJS, so it is latch-code's
-//! (`llm_json`), on these engines.
+//! (`llm_json`), on these engines. `host`: what a live host runs an AI Endpoint's chat with
+//! (the chat is latch-code's `ai_endpoint`, the HTTP `live_chat`'s).
 
 pub mod engines;
+pub mod host;
 mod llm;
 pub mod runs;
 pub mod webllm;

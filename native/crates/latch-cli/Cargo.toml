@@ -27,6 +27,8 @@ latch-value.workspace = true
 latch-defs.workspace = true
 latch-nodes = { path = "../latch-nodes" }
 latch-net = { path = "../latch-net", features = ["live"] }
+# AI Endpoint connections' chat (the app's own, in QuickJS), for the live host.
+latch-code = { path = "../latch-code" }
 serde_json.workspace = true
 latch-gfx = { path = "../latch-gfx", optional = true }
 flate2 = { version = "1.1", optional = true }

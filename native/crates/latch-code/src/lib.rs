@@ -8,12 +8,15 @@
 //!   every Schedule shares.
 //! - [`llm_json`]: LLM → JSON, on the LLM nodes' engines (`latch_net::chat`), its shape and the
 //!   reading of its replies on the app's own code, in one runtime every such node shares.
+//! - [`ai_endpoint`]: not a node, an AI Endpoint connection's chat for a live host (the app's
+//!   aiEndpointChat.ts and `@hackbuild/chat`), one runtime on its own thread per connection.
 //!
 //! [`js`] is what the runtimes share: their limits, and how values cross into and out of them
 //! (`bridge.js`), as the vector recorder writes them. [`host`] gives a runtime that runs node code
 //! or a library on dates the frame's clock, random source and zone (`clock.js`). Not for wasm32:
 //! the browser runs all of this in its own engine.
 
+pub mod ai_endpoint;
 pub mod code;
 mod cron;
 pub mod formats;

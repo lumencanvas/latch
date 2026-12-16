@@ -2151,6 +2151,7 @@ version = "0.0.0"
 dependencies = [
  "clasp-router",
  "flate2",
+ "latch-code",
  "latch-core",
  "latch-defs",
  "latch-gfx",
@@ -2178,6 +2179,7 @@ dependencies = [
  "latch-nodes-pure",
  "latch-value",
  "rquickjs",
+ "url",
 ]
 
 [[package]]

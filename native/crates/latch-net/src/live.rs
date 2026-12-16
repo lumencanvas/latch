@@ -1,8 +1,9 @@
 //! Real connections for a host (`latch run --connections`): what the app's connections store and
 //! adapters do (services/connections/adapters/MqttAdapter.ts, HttpAdapter.ts), behind [`Net`].
 //! MQTT over TCP (`transport: "mqtt"`) or WebSocket (`"ws"`, the app's default), HTTP
-//! connections (base URL, headers, templates) and WebSocket connections (`ws://`), so one connections file serves the browser and the
-//! binary alike. Direct fetches (HTTP Request with a full URL) and nodes' own sockets (OSC's
+//! connections (base URL, headers, templates), WebSocket connections (`ws://`) and AI Endpoints
+//! (their chat run by the host's [`ChatHost`], over [`UreqPost`](crate::live_chat::UreqPost)), so
+//! one connections file serves the browser and the binary alike. Direct fetches (HTTP Request with a full URL) and nodes' own sockets (OSC's
 //! `new WebSocket(url)`) need no connection.
 //!
 //! Each connection, once dialled, runs its client on a thread of its own. The thread files what
@@ -15,9 +16,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use crate::chat::host::{ChatConnection, ChatHost, NoChat};
 use crate::http_conn;
 use latch_core::net::{
-    Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket, SocketEvent, Status, Ticket,
+    AiEndpoint, ChatStep, Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket,
+    SocketEvent, Status, Ticket,
 };
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Value, json};
@@ -144,6 +147,11 @@ pub enum LiveConfig {
         id: String,
         config: Value,
     },
+    /// An AI Endpoint: its config as the app has it (api, baseUrl, model, apiKey).
+    AiEndpoint {
+        id: String,
+        config: Value,
+    },
 }
 
 impl LiveConfig {
@@ -152,13 +160,14 @@ impl LiveConfig {
             LiveConfig::Mqtt(c) => &c.id,
             LiveConfig::Http(c) => &c.id,
             LiveConfig::WebSocket(c) => &c.id,
-            LiveConfig::Clasp { id, .. } => id,
+            LiveConfig::Clasp { id, .. } | LiveConfig::AiEndpoint { id, .. } => id,
         }
     }
 }
 
 /// Read a connections file: a list of the app's connection configs, or `{ "connections": [...] }`.
-/// MQTT, HTTP, WebSocket and CLASP ones are kept; the rest are named in the second list.
+/// MQTT, HTTP, WebSocket, CLASP and AI Endpoint ones are kept; the rest are named in the second
+/// list.
 pub fn read_connections(text: &str) -> Result<(Vec<LiveConfig>, Vec<String>), String> {
     let doc: J = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let list = doc.get("connections").unwrap_or(&doc).as_array().ok_or("expected a list of connections")?;
@@ -168,13 +177,13 @@ pub fn read_connections(text: &str) -> Result<(Vec<LiveConfig>, Vec<String>), St
         match c["protocol"].as_str() {
             Some("mqtt") => kept.push(LiveConfig::Mqtt(MqttConfig::from_json(c)?)),
             Some("websocket") => kept.push(LiveConfig::WebSocket(WsConfig::from_json(c)?)),
-            Some(p @ ("http" | "clasp")) => {
+            Some(p @ ("http" | "clasp" | "ai-endpoint")) => {
                 let id = c["id"].as_str().filter(|s| !s.is_empty()).ok_or("a connection needs an id")?.to_owned();
                 let config = json::parse(&c.to_string()).map_err(|e| format!("{id}: {e}"))?;
-                kept.push(if p == "http" {
-                    LiveConfig::Http(HttpConfig { id, config })
-                } else {
-                    LiveConfig::Clasp { id, config }
+                kept.push(match p {
+                    "http" => LiveConfig::Http(HttpConfig { id, config }),
+                    "clasp" => LiveConfig::Clasp { id, config },
+                    _ => LiveConfig::AiEndpoint { id, config },
                 });
             }
             other => skipped.push(format!("{} ({})", c["id"].as_str().unwrap_or("?"), other.unwrap_or("no protocol"))),
@@ -206,6 +215,8 @@ struct LiveConn {
     stop: Arc<AtomicBool>,
     /// A WebSocket connection's way to its thread: what the nodes send.
     outgoing: Option<mpsc::Sender<String>>,
+    /// An AI Endpoint's chat, made at its first reply.
+    chat: Option<Box<dyn ChatConnection>>,
 }
 
 fn lock(filed: &Mutex<Filed>) -> MutexGuard<'_, Filed> {
@@ -250,6 +261,13 @@ pub struct LiveNet {
     gfx: Option<Box<dyn latch_core::gfx::Gfx>>,
     /// The windows' shared state (pointers, keys, open Output Windows), if the host has windows.
     windows: Option<latch_core::window_host::SharedWindowHost>,
+    /// What runs AI Endpoints' chats, if the host gave one (none: their replies fail).
+    chat_host: Option<Arc<dyn ChatHost>>,
+    /// Each reply still coming: its connection.
+    replies: Tickets<usize>,
+    /// AI Endpoints dialled this frame: their connect settles as the next frame starts, as
+    /// `doConnect`'s promise does in a page.
+    settling: Vec<usize>,
 }
 
 impl LiveNet {
@@ -273,6 +291,9 @@ impl LiveNet {
             lingering: Vec::new(),
             gfx: None,
             windows: None,
+            chat_host: None,
+            replies: Tickets::default(),
+            settling: Vec::new(),
         };
         for config in configs {
             net.current.insert(config.id().to_owned(), net.conns.len());
@@ -283,6 +304,7 @@ impl LiveNet {
                 thread: None,
                 stop: Arc::default(),
                 outgoing: None,
+                chat: None,
             });
         }
         net
@@ -303,6 +325,12 @@ impl LiveNet {
     /// The windows' state, locked (a panicked holder's state is still the pointers').
     fn windows(&self) -> Option<std::sync::MutexGuard<'_, latch_core::window_host::WindowHost>> {
         self.windows.as_ref().map(|w| w.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// What runs AI Endpoint connections' chats (none: every reply fails, saying the host can't).
+    pub fn with_chat(mut self, chat: Option<Arc<dyn ChatHost>>) -> LiveNet {
+        self.chat_host = chat;
+        self
     }
 
     /// The shader renderer visual nodes draw with (none: they draw nothing).
@@ -650,6 +678,7 @@ impl Net for LiveNet {
     }
 
     fn frame(&mut self, now_ms: f64) {
+        self.settle_ai_endpoints();
         self.midi.frame(now_ms);
         // The renderer's `iMouse` reads the output pointer as the frame starts: events land
         // between frames, as a browser's handlers run between animation frames.
@@ -715,6 +744,23 @@ impl Net for LiveNet {
 
     fn linger(&mut self, work: latch_core::net::Lingering) {
         self.lingering.push(work);
+    }
+
+    fn chat(&mut self, reply: Ticket) -> Vec<ChatStep> {
+        let Some(&i) = self.replies.get(reply) else { return Vec::new() };
+        let steps = self.conns[i].chat.as_mut().map(|c| c.take(reply)).unwrap_or_default();
+        if steps.iter().any(|s| !matches!(s, ChatStep::Text(_))) {
+            self.replies.remove(reply);
+        }
+        steps
+    }
+
+    fn chat_abort(&mut self, reply: Ticket) {
+        if let Some(i) = self.replies.remove(reply)
+            && let Some(c) = self.conns[i].chat.as_mut()
+        {
+            c.abort(reply);
+        }
     }
 
     fn between_frames(&mut self, now_ms: f64) {
@@ -871,12 +917,15 @@ impl Connection for LiveNet {
             LiveConfig::Http(_) => "http",
             LiveConfig::WebSocket(_) => "websocket",
             LiveConfig::Clasp { .. } => "clasp",
+            LiveConfig::AiEndpoint { .. } => "ai-endpoint",
         }
     }
 
     fn config(&self) -> Value {
         match &self.conns[self.selected].config {
-            LiveConfig::Clasp { config, .. } | LiveConfig::Http(HttpConfig { config, .. }) => config.clone(),
+            LiveConfig::Clasp { config, .. }
+            | LiveConfig::Http(HttpConfig { config, .. })
+            | LiveConfig::AiEndpoint { config, .. } => config.clone(),
             _ => Value::Undefined,
         }
     }
@@ -898,6 +947,13 @@ impl Connection for LiveNet {
         }
         let config = match &c.config {
             LiveConfig::Clasp { .. } => return,
+            LiveConfig::AiEndpoint { .. } => {
+                // `doConnect`: nothing to hold open; it checks the config, settling next frame.
+                lock(&c.filed).status = Some(Status::Connecting);
+                let i = self.selected;
+                self.settling.push(i);
+                return;
+            }
             LiveConfig::WebSocket(w) => {
                 lock(&c.filed).status = Some(Status::Connecting);
                 let (tx, rx) = mpsc::channel();
@@ -959,6 +1015,52 @@ impl Connection for LiveNet {
 
     fn socket(&mut self) -> Option<&mut dyn Socket> {
         matches!(self.conns[self.selected].config, LiveConfig::WebSocket(_)).then_some(self as &mut dyn Socket)
+    }
+
+    fn ai_endpoint(&mut self) -> Option<&mut dyn AiEndpoint> {
+        matches!(self.conns[self.selected].config, LiveConfig::AiEndpoint { .. }).then_some(self as &mut dyn AiEndpoint)
+    }
+}
+
+impl LiveNet {
+    /// AiEndpointAdapter's `doConnect` settling: connected once it has a URL and a model, an error
+    /// (its message logged, as the connections store does) without.
+    fn settle_ai_endpoints(&mut self) {
+        for i in std::mem::take(&mut self.settling) {
+            let c = &self.conns[i];
+            let LiveConfig::AiEndpoint { id, config } = &c.config else { continue };
+            let set = |k: &str| latch_value::object::get(config, k).truthy();
+            let missing = if !set("baseUrl") {
+                Some("Set the endpoint URL")
+            } else if !set("model") {
+                Some("Set the model name")
+            } else {
+                None
+            };
+            if let Some(why) = missing {
+                eprintln!("latch: [AI Endpoint] {id}: {why}");
+            }
+            lock(&c.filed).status = Some(if missing.is_some() { Status::Error } else { Status::Connected });
+        }
+    }
+}
+
+/// AiEndpointAdapter's `stream`: the connection's chat, made at its first reply, starts it.
+impl AiEndpoint for LiveNet {
+    fn stream(&mut self, messages: &Value, opts: &Value) -> Ticket {
+        let i = self.selected;
+        let reply = self.replies.add(i);
+        let host = self.chat_host.clone();
+        let c = &mut self.conns[i];
+        let LiveConfig::AiEndpoint { config, .. } = &c.config else {
+            unreachable!("ai_endpoint() hands out AI Endpoints only")
+        };
+        let chat = c.chat.get_or_insert_with(|| match host {
+            Some(h) => h.connect(config, Arc::new(crate::live_chat::UreqPost)),
+            None => Box::new(NoChat::default()),
+        });
+        chat.stream(reply, messages, opts);
+        reply
     }
 }
 
@@ -1055,7 +1157,7 @@ fn native_roots() -> &'static [rustls::pki_types::CertificateDer<'static>] {
 
 /// The same roots for HTTP fetches (ureq would bring Mozilla's own), or ureq's when the system
 /// gave none.
-fn fetch_tls() -> ureq::tls::TlsConfig {
+pub(crate) fn fetch_tls() -> ureq::tls::TlsConfig {
     static ROOTS: std::sync::OnceLock<Option<Arc<Vec<ureq::tls::Certificate<'static>>>>> = std::sync::OnceLock::new();
     let roots = ROOTS.get_or_init(|| {
         let certs: Vec<_> =
@@ -1314,6 +1416,44 @@ impl Mqtt for LiveNet {
 mod tests {
     use super::*;
     use std::time::Instant;
+
+    /// AI Endpoints are kept from a connections file; one dialled is connecting until the next
+    /// frame starts, then connected with a URL and a model or an error without (`doConnect`).
+    /// Without a chat host, a reply fails saying so, once, and is forgotten.
+    #[test]
+    fn an_ai_endpoint_connects_as_the_adapter_does() {
+        let file = r#"[
+            {"id": "ai", "protocol": "ai-endpoint", "api": "openai", "baseUrl": "http://localhost:11434/v1", "model": "m"},
+            {"id": "no-url", "protocol": "ai-endpoint", "api": "openai", "baseUrl": "", "model": "m"},
+            {"id": "no-model", "protocol": "ai-endpoint", "api": "openai", "baseUrl": "http://x", "model": ""}
+        ]"#;
+        let (configs, skipped) = read_connections(file).unwrap();
+        assert!(skipped.is_empty());
+        let mut net = LiveNet::new(configs);
+        for id in ["ai", "no-url", "no-model"] {
+            let c = net.connection(id).unwrap();
+            assert_eq!((c.protocol(), c.status()), ("ai-endpoint", Status::Disconnected));
+            assert!(c.ai_endpoint().is_some() && c.http().is_none());
+            c.dial();
+            assert_eq!(c.status(), Status::Connecting);
+        }
+        net.frame(0.0);
+        let status = |net: &mut LiveNet, id: &str| net.connection(id).unwrap().status();
+        assert_eq!(status(&mut net, "ai"), Status::Connected);
+        assert_eq!(status(&mut net, "no-url"), Status::Error);
+        assert_eq!(status(&mut net, "no-model"), Status::Error);
+        let none = Value::Undefined;
+        let reply = net.connection("ai").unwrap().ai_endpoint().unwrap().stream(&none, &none);
+        assert_eq!(net.chat(reply), vec![ChatStep::Failed(crate::chat::host::NO_CHAT.into())]);
+        assert_eq!(net.chat(reply), Vec::new());
+        assert!(net.replies.get(reply).is_none());
+        // Replies are numbered apart: a second one is another number; aborting it forgets it.
+        let next = net.connection("ai").unwrap().ai_endpoint().unwrap().stream(&none, &none);
+        assert_ne!(next, reply);
+        net.chat_abort(next);
+        assert!(net.replies.get(next).is_none());
+        assert_eq!(net.chat(next), Vec::new());
+    }
 
     #[test]
     fn a_username_goes_to_the_broker_and_none_sends_no_login() {

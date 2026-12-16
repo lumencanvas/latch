@@ -217,3 +217,146 @@ fn replay_clasp_codec() {
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A server for the AI Endpoint replay: each request gets the turn's next scripted reply
+/// (`ChatReplyScript`), its body in the recorded chunks; what was sent is kept.
+#[derive(Default)]
+struct Script {
+    replies: Vec<J>,
+    sent: Vec<Sent>,
+}
+
+/// A request as the scripted server got it.
+struct Sent {
+    url: String,
+    method: String,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+struct Scripted(std::sync::Arc<std::sync::Mutex<Script>>);
+
+struct Chunks(std::collections::VecDeque<Vec<u8>>);
+
+impl latch_net::chat::host::BodyReader for Chunks {
+    fn next(&mut self) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.0.pop_front())
+    }
+}
+
+impl latch_net::chat::host::StreamingPost for Scripted {
+    fn post(
+        &self,
+        url: &str,
+        method: &str,
+        headers: &[(String, String)],
+        body: &str,
+    ) -> Result<(u16, Box<dyn latch_net::chat::host::BodyReader>), String> {
+        let mut s = self.0.lock().unwrap();
+        s.sent.push(Sent { url: url.into(), method: method.into(), headers: headers.to_vec(), body: body.into() });
+        let n = s.sent.len();
+        let Some(r) = s.replies.get(n - 1) else { return Err(format!("no reply scripted for request {n}")) };
+        if let Some(why) = r.get("fail") {
+            return Err(why.as_str().unwrap().into());
+        }
+        let chunks = r["chunks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| match c {
+                J::String(t) => t.as_bytes().to_vec(),
+                bytes => bytes.as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect(),
+            })
+            .collect();
+        Ok((r["status"].as_u64().unwrap() as u16, Box::new(Chunks(chunks))))
+    }
+}
+
+/// Replay the AI Endpoint (tests/unit/vectors/adapters.test.ts, `ai-endpoint`): each case's
+/// replies streamed in turn on one connection, through the app's own chat code in QuickJS
+/// (`latch_code::ai_endpoint`). Each request must be the one the adapter handed `fetch`, the text
+/// must come in the chunks the adapter yielded, and each reply must end as the adapter's did (or
+/// fail with its message). The rest of a reply's result (its think text, tool calls, finish) no
+/// node reads; the text is what the nodes see.
+#[test]
+fn replay_ai_endpoint() {
+    use latch_core::net::ChatStep;
+    use latch_net::chat::host::ChatHost;
+    use std::time::{Duration, Instant};
+
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_adapters/ai-endpoint.json");
+    let doc: J =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
+            .unwrap();
+    let cases = doc["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    let mut failures = Vec::new();
+    let mut turns = 0;
+    let mut reply = 0;
+    for c in cases {
+        let script = std::sync::Arc::new(std::sync::Mutex::new(Script::default()));
+        let mut chat = latch_code::ai_endpoint::QuickJsChat
+            .connect(&decode(&c["config"]).unwrap(), std::sync::Arc::new(Scripted(script.clone())));
+        for (t, turn) in c["turns"].as_array().unwrap().iter().enumerate() {
+            turns += 1;
+            reply += 1;
+            let label = format!("{} turn {t}", c["name"]);
+            {
+                let mut s = script.lock().unwrap();
+                s.replies = turn["replies"].as_array().unwrap().clone();
+                s.sent.clear();
+            }
+            chat.stream(reply, &decode(&turn["messages"]).unwrap(), &decode(&turn["opts"]).unwrap());
+            let mut steps = Vec::new();
+            let until = Instant::now() + Duration::from_secs(20);
+            while !steps.iter().any(|s| !matches!(s, ChatStep::Text(_))) {
+                assert!(Instant::now() < until, "{label}: no end after {steps:?}");
+                steps.extend(chat.take(reply));
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let sent = std::mem::take(&mut script.lock().unwrap().sent);
+            let fetches = turn["fetches"].as_array().unwrap();
+            if fetches.len() != sent.len() {
+                failures.push(format!("{label}: {} requests, the port sent {}", fetches.len(), sent.len()));
+            }
+            for (k, (f, Sent { url, method, headers, body })) in fetches.iter().zip(&sent).enumerate() {
+                let d = |key: &str| decode(&f[key]).unwrap();
+                let headers: latch_value::Map =
+                    headers.iter().map(|(k, v)| (k.clone(), Value::Str(v.clone()))).collect();
+                same(&format!("{label} request {k} url"), &d("url"), &Value::Str(url.clone()), &mut failures);
+                same(&format!("{label} request {k} method"), &d("method"), &Value::Str(method.clone()), &mut failures);
+                same(
+                    &format!("{label} request {k} headers"),
+                    &d("headers"),
+                    &Value::Object(headers.into()),
+                    &mut failures,
+                );
+                same(&format!("{label} request {k} body"), &d("body"), &Value::Str(body.clone()), &mut failures);
+            }
+            let texts: Vec<Value> = turn["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| decode(e).unwrap())
+                .filter(|e| latch_value::object::get(e, "type").as_ref() == &Value::Str("text".into()))
+                .map(|e| latch_value::object::get(&e, "text").into_owned())
+                .collect();
+            let got: Vec<Value> = steps
+                .iter()
+                .filter_map(|s| if let ChatStep::Text(t) = s { Some(Value::Str(t.clone())) } else { None })
+                .collect();
+            if texts != got {
+                failures.push(format!("{label}: text {texts:?}, the port streamed {got:?}"));
+            }
+            let end = steps.last().unwrap();
+            match (turn["end"].get("err"), end) {
+                (None, ChatStep::End) => {}
+                (Some(err), ChatStep::Failed(e)) if err.as_str() == Some(e.as_str()) => {}
+                (_, got) => failures.push(format!("{label}: ended {}, the port {got:?}", turn["end"])),
+            }
+        }
+    }
+    println!("ai-endpoint adapter: {} cases, {turns} replies, {} differ", cases.len(), failures.len());
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

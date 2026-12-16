@@ -285,12 +285,16 @@ fn prepare(
             (configs, skipped) = live::read_connections(&text).map_err(|e| format!("{path}: {e}"))?;
             if !skipped.is_empty() {
                 eprintln!(
-                    "latch: only MQTT, HTTP and WebSocket connections run natively so far; skipped {}",
+                    "latch: only MQTT, HTTP, WebSocket, CLASP and AI Endpoint connections run natively so far; skipped {}",
                     skipped.join(", ")
                 );
             }
         }
-        let net = live::LiveNet::new(configs).with_serial(args.serial.clone()).with_gfx(gfx).with_windows(windows);
+        let net = live::LiveNet::new(configs)
+            .with_serial(args.serial.clone())
+            .with_gfx(gfx)
+            .with_windows(windows)
+            .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)));
         #[cfg(feature = "ble")]
         let net = net.with_ble(args.ble.clone());
         engine.set_net(Box::new(net));

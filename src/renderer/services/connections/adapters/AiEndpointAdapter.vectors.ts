@@ -57,6 +57,15 @@ export const cases: AiEndpointCase[] = [
     }],
   },
   {
+    name: 'bytes that are not UTF-8, one split across reads',
+    config: ollama,
+    turns: [{
+      messages: user('x'),
+      opts,
+      replies: [ok(['data: {"choices":[{"delta":{"content":"a', [0xff, 0xe2, 0x41, 0xe0], [0x80, 0x42, 0xf0, 0x9f], [0x98], [0x80, 0xc0, 0xaf], '"}}]}\n\n', 'data: [DONE]\n\n'])],
+    }],
+  },
+  {
     name: 'reasoning, think tags split across chunks, markers',
     config: ollama,
     turns: [{
@@ -84,6 +93,14 @@ export const cases: AiEndpointCase[] = [
         { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
       ))],
     }],
+  },
+  {
+    name: 'a byte-order mark split across reads, then one in an error page',
+    config: ollama,
+    turns: [
+      { messages: user('x'), opts, replies: [ok([[0xef, 0xbb], [0xbf], ...oai(delta('\ufeffkept'))])] },
+      { messages: user('y'), opts, replies: [{ status: 500, chunks: [[0xef, 0xbb, 0xbf], 'oops'] }] },
+    ],
   },
   {
     name: 'an error in the stream',
