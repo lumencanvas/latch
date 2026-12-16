@@ -20,7 +20,7 @@
 import { describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
-import { runNode, resetNodeState } from '../../helpers/testNode'
+import { runNode, freshNodeState } from '../../helpers/testNode'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
@@ -197,7 +197,7 @@ describe.skipIf(!recorder)('network stories', () => {
     await VECTORS[id].prepare?.()
     const stories = VECTORS[id].net ?? []
     for (let i = 0; i < stories.length; i++) {
-      resetNodeState()
+      freshNodeState()
       // What the last story's Stop set going (a CONDUYT node's cleanup) lands before the reset,
       // not in this story's first frame.
       await settle()
@@ -282,7 +282,7 @@ describe.skipIf(!recorder)('network stories', () => {
         // mistake, and would otherwise cut it short without a word.
         if (!nodeThrew || e instanceof HeldForGood) throw e
       } finally {
-        resetNodeState()
+        freshNodeState()
         vi.useRealTimers()
       }
     }

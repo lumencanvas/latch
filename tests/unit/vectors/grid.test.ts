@@ -17,7 +17,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
+import { runNode, freshNodeState, type RunNodeOptions } from '../../helpers/testNode'
 import { type FakeNet, installFakeNet } from '../../helpers/fakeNet'
 import { clearAllOverrides } from '@/engine/overrides'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
@@ -320,7 +320,7 @@ describe.skipIf(!recorder)('vector grid', () => {
     const withTextures = (inputs: Record<string, unknown> | undefined) =>
       inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v === GRID_TEXTURE ? fake.gfx.texture(GRID_TEXTURE.$texture) : v]))
     for (let i = 0; i < cases.length; i++) {
-      resetNodeState()
+      freshNodeState()
       fake.reset()
       clearAllOverrides()
       // The grid texture's size, which the replay learns from the case's first frame.
@@ -335,7 +335,7 @@ describe.skipIf(!recorder)('vector grid', () => {
         }
       }
     }
-    resetNodeState()
+    freshNodeState()
     fake.reset()
     // A node whose file imports its editor component (Function's) takes a while to load.
   }, 60_000)

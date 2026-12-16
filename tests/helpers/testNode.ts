@@ -134,3 +134,15 @@ export function resetNodeState(): void {
   for (const l of collectedLifecycles()) l.disposeAll()
   vectors()?.reset()
 }
+
+/**
+ * Stop, then every node gone (each lifecycle's `gc` with none left): what a fresh page has. Stop
+ * alone keeps what a deleted node would lose (a chat reply's state, kept after Stop as in the
+ * app). The vector harnesses use this between cases, which reuse node ids from one node type to
+ * the next, so no case starts on what another left: the native replay starts each on fresh state.
+ */
+export function freshNodeState(): void {
+  for (const l of collectedLifecycles()) l.disposeAll()
+  for (const l of collectedLifecycles()) l.gc(new Set())
+  vectors()?.reset()
+}
