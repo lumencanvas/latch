@@ -3,17 +3,20 @@
 use latch_core::errors::ErrorEvents;
 use latch_core::net::NoNet;
 use latch_core::shared::SharedState;
-use latch_core::{Clock, Ctx, EdgeState, Env, Node, NodeError, Outputs, RandomSource};
+use latch_core::{Clock, Ctx, EdgeState, Env, Node, NodeError, Outputs, RandomSource, TimeZone};
 use latch_value::{Map, Value};
 
-/// A clock fixed at known readings.
-struct Fixed;
+/// A clock fixed at known readings: 2027-01-15 08:00 UTC, in St. John's (UTC−3:30).
+struct Fixed(TimeZone);
 impl Clock for Fixed {
     fn date_now(&mut self) -> f64 {
         1_800_000_000_000.0
     }
     fn performance_now(&mut self) -> f64 {
         1234.5
+    }
+    fn time_zone(&self) -> &TimeZone {
+        &self.0
     }
 }
 /// Random numbers 0.125, 0.25, 0.375, …
@@ -25,6 +28,10 @@ impl RandomSource for Counting {
     }
 }
 
+fn zone() -> TimeZone {
+    TimeZone::named("America/St_Johns").expect("the system's time-zone database has St. John's")
+}
+
 pub fn map(pairs: &[(&str, Value)]) -> Map {
     pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
 }
@@ -33,7 +40,7 @@ pub fn map(pairs: &[(&str, Value)]) -> Map {
 pub fn run(node: &mut dyn Node, inputs: &[(&str, Value)], controls: &[(&str, Value)]) -> Result<Outputs, NodeError> {
     let (inputs, controls) = (map(inputs), map(controls));
     let (mut random, mut clock, errors, mut shared, mut net) =
-        (Counting(0.0), Fixed, ErrorEvents::default(), SharedState::default(), NoNet);
+        (Counting(0.0), Fixed(zone()), ErrorEvents::default(), SharedState::default(), NoNet);
     let mut edges = EdgeState::default();
     let env = Env {
         delta_time: 0.016,

@@ -1,21 +1,18 @@
 /* eslint-disable @typescript-eslint/no-unused-expressions -- QuickJS evaluates this file for its value */
 // The code nodes' executors as they are in src/renderer/engine/executors/code.ts, run inside the
-// node's own QuickJS runtime. Evaluated once per runtime, after bridge.js; `host` is the frame's
-// clock and random source (Rust), `math` the shared libm functions. Returns the two executors'
-// makers, which code.rs calls.
-(function (host, math, PREAMBLE) {
+// node's own QuickJS runtime. Evaluated once per runtime, after bridge.js and clock.js (the
+// frame's clock, random source and zone); `math` is the shared libm functions. Returns the two
+// executors' makers, which code.rs calls.
+(function (math, PREAMBLE) {
   'use strict'
 
-  // The browser's globals the node code can reach, on the frame's clock and random source.
-  // Rust's functions take numbers; ToNumber first, as Math's own do.
+  // Math as V8 computes it, on Rust's functions, which take numbers: ToNumber first, as Math's
+  // own do.
   const binary = new Set(['atan2', 'pow'])
   for (const k of Object.keys(math)) {
     const f = math[k]
     Math[k] = binary.has(k) ? (y, x) => f(+y, +x) : (x) => f(+x)
   }
-  Math.random = () => host.random()
-  Date.now = () => host.dateNow()
-  globalThis.performance = { now: () => host.performanceNow() }
 
   // ── Function ──────────────────────────────────────────────────────────────────────────────
   const functionNode = () => {

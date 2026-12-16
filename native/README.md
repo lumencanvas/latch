@@ -106,8 +106,10 @@ Not ported: decoding the legacy MessagePack frames (no 4.x relay sends them), vi
 (N4).
 Function and Expression run their code in QuickJS (`latch-code`), one runtime per node with a
 64 MiB heap and a second per frame; the executor's body runs as the TypeScript has it, and only
-the error output's wording (QuickJS's, not V8's) is compared loosely. The crate docs list what
-QuickJS lacks (`Intl`, locale-aware comparison and formatting).
+the error output's wording (QuickJS's, not V8's) is compared loosely. The code's `Math.random`,
+`Date.now`, `new Date()` and Date's local time are the frame's random source, clock and zone
+(`clock.js`). The crate docs list what QuickJS lacks (`Intl`, locale-aware comparison and
+formatting).
 CSV, XML and YAML run the app's own `services/data/formats.ts` and the libraries it loads
 (papaparse, fast-xml-parser, yaml) in one QuickJS runtime they share, so documents parse with the
 same quirks and error messages as in the app. The bundle, `latch-code/src/formats.js`, is
@@ -252,7 +254,7 @@ against tables recorded from V8 (`tests/unit/vectors/semantics.test.ts`, replaye
 | `object` | V8's key order (array-index keys first, ascending) and property reads on objects, arrays and strings |
 | `jsstr` | String operations by UTF-16 code unit: `slice`, `split`, `indexOf`, `padStart`/`padEnd`, trims, case |
 | `regexp` | `new RegExp`, `exec`, `replace` with `$` substitutions, `split`, on the `regress` crate |
-| `date` | `Date`'s calendar arithmetic: local fields, `getTimezoneOffset`, `new Date(y, m, d, …)` across DST gaps and overlaps, in a zone from the system's IANA database (`latch_core::TimeZone`, on `jiff`) |
+| `date` | `Date`'s calendar arithmetic: local fields, `getTimezoneOffset`, `new Date(y, m, d, …)` and the local setters across DST gaps and overlaps, `toString`, in a zone from the system's IANA database (`latch_core::TimeZone`, on `jiff`). The code nodes' `Date` runs on it (`code-dates.json`: a Function node's code in six zones) |
 
 `parseInt` in radixes other than 2, 4, 8, 10, 16 and 32 depends on the CPU above 2^53. V8 folds
 digits in with `result * multiplier + part`, and its arm64 builds compile that to one fused

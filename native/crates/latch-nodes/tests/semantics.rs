@@ -223,7 +223,9 @@ fn parse_int_table() {
 #[test]
 fn dates_in_time_zones() {
     use latch_core::TimeZone;
-    use latch_value::date::{Zone, local_fields, new_local, timezone_offset};
+    use latch_value::date::{
+        Setter, Shown, Zone, local_fields, new_local, set_local, time_clip, timezone_offset, to_date_string,
+    };
 
     let Some(dir) = vectors_dir() else { return };
     let path = dir.join("_semantics/dates.json");
@@ -264,6 +266,32 @@ fn dates_in_time_zones() {
             if !got.iter().zip(&want).all(|(g, w)| same(*g, *w)) {
                 failures.push(format!("{name} {t}: expected {want:?}, got {got:?}"));
             }
+            let strings = [Shown::DateAndTime, Shown::Date, Shown::Time].map(|s| to_date_string(t, s, &zone));
+            checks += 1;
+            if row["strings"].as_array().unwrap().iter().zip(&strings).any(|(w, g)| w.as_str() != Some(g.as_str())) {
+                failures.push(format!("{name} {t}: expected {}, got {strings:?}", row["strings"]));
+            }
+        }
+        for row in z["sets"].as_array().unwrap() {
+            // `new Date(t)`: past the range, an invalid date.
+            let t = time_clip(num(&row["t"]));
+            let set = row["set"].as_str().unwrap();
+            let setter = match set {
+                "setMilliseconds" => Setter::Milliseconds,
+                "setSeconds" => Setter::Seconds,
+                "setMinutes" => Setter::Minutes,
+                "setHours" => Setter::Hours,
+                "setDate" => Setter::Date,
+                "setMonth" => Setter::Month,
+                "setFullYear" => Setter::FullYear,
+                other => panic!("no setter {other}"),
+            };
+            let args: Vec<f64> = row["args"].as_array().unwrap().iter().map(num).collect();
+            let (got, want) = (set_local(t, setter, &args, &zone), num(&row["to"]));
+            checks += 1;
+            if !same(got, want) {
+                failures.push(format!("{name} new Date({t}).{set}{args:?}: expected {want}, got {got}"));
+            }
         }
         for row in z["built"].as_array().unwrap() {
             let a: Vec<f64> = row["args"].as_array().unwrap().iter().map(num).collect();
@@ -287,6 +315,77 @@ fn dates_in_time_zones() {
         "the offsets differ in too many zones to be data: {skipped:?}"
     );
     failures.truncate(40);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The code nodes' `Date` against V8 (`_semantics/code-dates.json`): a Function node running the
+/// same code in each zone, its local time from the engine's clock (latch-code's clock.js).
+#[test]
+fn code_dates_in_time_zones() {
+    use latch_core::errors::ErrorEvents;
+    use latch_core::net::NoNet;
+    use latch_core::shared::SharedState;
+    use latch_core::{Clock, Env, RandomSource, TimeZone};
+
+    struct At(f64, TimeZone);
+    impl Clock for At {
+        fn date_now(&mut self) -> f64 {
+            self.0
+        }
+        fn performance_now(&mut self) -> f64 {
+            0.0
+        }
+        fn time_zone(&self) -> &TimeZone {
+            &self.1
+        }
+    }
+    struct NoDraws;
+    impl RandomSource for NoDraws {
+        fn next_f64(&mut self) -> f64 {
+            panic!("the code draws no random numbers")
+        }
+    }
+
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/code-dates.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        assert!(common::skip_allowed(), "{} missing", path.display());
+        return;
+    };
+    let doc: J = serde_json::from_str(&text).unwrap();
+    let controls: Map = [("code".to_owned(), Value::from(doc["code"].as_str().unwrap()))].into_iter().collect();
+    let mut failures = Vec::new();
+    for z in doc["zones"].as_array().unwrap() {
+        let name = z["zone"].as_str().unwrap();
+        let mut node = (latch_nodes::find("function").expect("function is ported").create)();
+        let (inputs, mut edges, errors, mut shared) =
+            (Map::new(), EdgeState::default(), ErrorEvents::default(), SharedState::default());
+        let mut clock = At(doc["now"].as_f64().unwrap(), TimeZone::named(name).unwrap());
+        let env = Env {
+            delta_time: 0.0,
+            total_time: 0.0,
+            frame_count: 0.0,
+            random: &mut NoDraws,
+            clock: &mut clock,
+            errors: &errors,
+            shared: &mut shared,
+            net: &mut NoNet,
+        };
+        let id = format!("code-dates-{name}");
+        let mut ctx = Ctx::running(&id, &inputs, &controls, None, &mut edges, env);
+        let out = node.run(&mut ctx).unwrap();
+        assert_eq!(out["error"], Value::Null, "{name}");
+        let (Value::Array(got), Ok(Value::Array(want))) = (&out["result"], decode(&z["result"])) else {
+            panic!("{name}: no array")
+        };
+        assert_eq!(got.len(), want.len(), "{name}");
+        for (i, (g, w)) in got.iter().zip(want.iter()).enumerate() {
+            if !matches!(compare(w, g, 0), Cmp::Exact) {
+                failures.push(format!("{name} [{i}]: expected {w:?}, got {g:?}"));
+            }
+        }
+    }
+    println!("code dates: {} zones, {} differ", doc["zones"].as_array().unwrap().len(), failures.len());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

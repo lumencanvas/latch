@@ -12,13 +12,19 @@
 //!   read properties of null (reading 'x')`): the replay compares the error output for being a
 //!   message or not ([`Ported::messages`]).
 //! - **Math** (`sin`, `pow`, …) comes from `latch_value::math`, the same bits on every platform,
-//!   so within a few ulps of V8's, as the math nodes are. `Math.random`, `Date.now` and
-//!   `performance.now` read the frame's random source and clock ([`crate::host`]).
+//!   so within a few ulps of V8's, as the math nodes are.
+//! - **The clock.** `Math.random`, `Date.now`, `performance.now`, `new Date()` and Date's local
+//!   time (getters, setters, `new Date(y, m, …)`, `toString`) read the frame's random source,
+//!   clock and zone ([`crate::host`], `clock.js`), on `latch_value::date` as V8 does it, so a DST
+//!   change lands where V8's does. Still QuickJS's: `Date.parse` and `new Date(string)`, which
+//!   read a string without an offset in the system's zone (the frame's, except under a replay's
+//!   clock).
 //! - **Globals** are QuickJS's plus `performance` and a silent `console`; there are no timers.
 //!   QuickJS has no `Intl`, `structuredClone` or `TextEncoder`; `localeCompare` compares code
 //!   units (`'a'.localeCompare('B')` is 1, V8 says -1), `toLocaleString` doesn't group digits,
-//!   `Date#toString` has no zone name, and `new Date()` reads the system clock, not the frame's
-//!   (`Date.now()` reads the frame's). Locale is the open ICU question in the plan.
+//!   `Date#toString` has no zone name, and `toLocaleString` on a date is QuickJS's `07/01/2026,
+//!   01:05:09 PM` (V8's en-US is `7/1/2026, 1:05:09 PM`). Locale is the open ICU question in the
+//!   plan.
 //!
 //! The `_codeDisabled` trust flag works as in the browser: a node imported with its code
 //! disabled never compiles it.
@@ -81,10 +87,7 @@ impl Engine {
             watch.lock().map_or(true, |d| d.is_some_and(|d| Instant::now() >= d))
         })));
         context.with(|js| -> rquickjs::Result<()> {
-            let host = Object::new(js.clone())?;
-            host.set("random", Function::new(js.clone(), host::random)?)?;
-            host.set("dateNow", Function::new(js.clone(), host::date_now)?)?;
-            host.set("performanceNow", Function::new(js.clone(), host::performance_now)?)?;
+            host::install(&js)?;
             let math = Object::new(js.clone())?;
             macro_rules! unary {
                 ($($f:ident),*) => {$(
@@ -95,7 +98,7 @@ impl Engine {
             math.set("atan2", Function::new(js.clone(), |y: f64, x: f64| latch_value::math::atan2(y, x))?)?;
             math.set("pow", Function::new(js.clone(), |x: f64, y: f64| latch_value::number::js_pow(x, y))?)?;
             let make: Function = js.eval(CODE)?;
-            let makers: Object = make.call((host, math, PREAMBLE))?;
+            let makers: Object = make.call((math, PREAMBLE))?;
             let run: Function = makers.get::<_, Function>(executor)?.call(())?;
             js.globals().prop(RUN_GLOBAL, Property::from(run))
         })?;
@@ -312,6 +315,75 @@ mod tests {
                 num(2.0),
                 num(0.016),
                 num(7.0)
+            ])
+        );
+    }
+
+    // What V8 gives in St. John's (testing.rs's clock), from `TZ=America/St_Johns node`.
+    #[test]
+    fn dates_are_on_the_frame_s_clock_and_zone() {
+        let out = function(
+            "return [new Date().getTime(), Date(), new Date().getHours(), new Date().getTimezoneOffset()]",
+            &[],
+        );
+        assert_eq!(
+            out["result"],
+            Value::array(vec![
+                num(1_800_000_000_000.0),
+                Value::from("Fri Jan 15 2027 04:30:00 GMT-0330"),
+                num(4.0),
+                num(210.0)
+            ])
+        );
+        // The locale strings keep QuickJS's layout (V8's en-US is 7/1/2026, 1:05:09 PM).
+        let out = function(
+            "const d = new Date(2026, 6, 1, 13, 5, 9); return [d.getTime(), d.toLocaleString(), d.toLocaleDateString(), \
+             d.toLocaleTimeString(), new Date(-5, 0, 1).toLocaleDateString(), new Date(NaN).toLocaleString()]",
+            &[],
+        );
+        assert_eq!(
+            out["result"],
+            Value::array(vec![
+                num(1_782_920_109_000.0),
+                Value::from("07/01/2026, 01:05:09 PM"),
+                Value::from("07/01/2026"),
+                Value::from("01:05:09 PM"),
+                Value::from("01/01/-0005"),
+                Value::from("Invalid Date"),
+            ])
+        );
+    }
+
+    #[test]
+    fn dates_survive_node_code_replacing_the_builtins_they_use() {
+        let out = function(
+            "const saved = [Array.prototype.map, Function.prototype.call, Function.prototype.apply, \
+               Array.prototype[Symbol.iterator], Date.prototype.setTime, Date.prototype.valueOf, Math.trunc, \
+               Reflect.construct, Reflect.apply, Object.defineProperty]
+             const restore = () => {
+               Array.prototype.map = saved[0]; Function.prototype.call = saved[1]; Function.prototype.apply = saved[2]
+               Array.prototype[Symbol.iterator] = saved[3]; Date.prototype.setTime = saved[4]
+               Date.prototype.valueOf = saved[5]; Math.trunc = saved[6]; Reflect.construct = saved[7]
+               Reflect.apply = saved[8]; Object.defineProperty = saved[9]
+             }
+             const broken = () => { throw new Error('replaced') }
+             Array.prototype.map = Function.prototype.call = Function.prototype.apply = broken
+             Array.prototype[Symbol.iterator] = Date.prototype.setTime = Date.prototype.valueOf = broken
+             Math.trunc = Reflect.construct = Reflect.apply = Object.defineProperty = broken
+             let r
+             try { r = [new Date(2026, 0).getTime(), new Date(0).setHours(1), new Date(0).setYear(5), String(new Date(0))] }
+             finally { restore() }
+             return r",
+            &[],
+        );
+        assert_eq!(out["error"], Value::Null);
+        assert_eq!(
+            out["result"],
+            Value::array(vec![
+                num(1_767_238_200_000.0),
+                num(-68_400_000.0),
+                num(-2_019_686_348_000.0),
+                Value::from("Wed Dec 31 1969 20:30:00 GMT-0330"),
             ])
         );
     }

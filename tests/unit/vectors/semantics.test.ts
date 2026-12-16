@@ -5,11 +5,12 @@
  * awkward values. Written to `<LATCH_VECTORS>/_semantics/values.json`; `latch-value` replays it.
  * Only runs with LATCH_VECTORS=<dir>.
  */
-import { describe, it } from 'vitest'
+import { describe, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import { isHigh } from '@/engine/trigger'
+import { functionExecutor } from '@/engine/executors/code'
 import { toStr } from '@/registry/string/strHelpers'
 import { encodeValue, VECTOR_FORMAT, wellFormed } from '../../helpers/vectorRecorder'
 
@@ -178,7 +179,48 @@ const DATE_ARGS: number[][] = [
   // Fractions truncate towards zero, before the sum.
   [2026, 0, 1, 0, 0, 0, -0.5], [1960, 0, 1, 0, 0, 0, 0.5], [1960, 0, 1, 0, 0, 0.5, 0], [2026, 0, -0.5, 12],
 ]
-const DATE_INSTANTS = [0, -1, 8.64e15, -8.64e15, Date.UTC(20000, 6, 1), Date.UTC(-5000, 6, 1), Date.UTC(1500, 6, 1), Date.UTC(1800, 0, 1), Date.UTC(2026, 11, 16, 9, 30, 15, 250)]
+/** Midsummer of year `y`, UTC (Date.UTC reads 0–99 as 1900–1999). */
+const midsummer = (y: number) => new Date(0).setUTCFullYear(y, 6, 1)
+const DATE_INSTANTS = [
+  0, -1, 8.64e15, -8.64e15, Date.UTC(20000, 6, 1), Date.UTC(-5000, 6, 1), Date.UTC(1500, 6, 1), Date.UTC(1800, 0, 1),
+  Date.UTC(2026, 11, 16, 9, 30, 15, 250), ...[-5, -50, -500, 0, 5, 50].map(midsummer),
+]
+/** Local setters and the arguments each is given: rollover both ways, fractions, NaN, the edges. */
+const DATE_SETS: Array<[string, number[][]]> = [
+  ['setMilliseconds', [[500], [-1], [1000.7], [NaN]]],
+  ['setSeconds', [[30], [61, 5], [-0.5]]],
+  ['setMinutes', [[30], [-1, 0, 0], [59, 59, 999]]],
+  ['setHours', [[2, 30], [24], [-1], [2.9, 30.5], [1, 30, 0, 0]]],
+  ['setDate', [[0], [31], [15], [-0.5]]],
+  ['setMonth', [[1, 29], [12], [-1], [NaN]]],
+  ['setFullYear', [[2024, 1, 29], [99], [NaN], [275760, 8, 13], [-271821, 3, 20], [2026, 2, 8]]],
+]
+
+const CODE_DATES_ZONES = ['UTC', 'America/New_York', 'Australia/Lord_Howe', 'Asia/Kathmandu', 'America/St_Johns', 'Pacific/Chatham']
+/** 2026-03-08 06:59:59.875 UTC: just before New York's clocks go forward. */
+const CODE_DATES_NOW = Date.UTC(2026, 2, 8, 6, 59, 59, 875)
+/** Every local method of Date once at least, the constructor's corners, and what kind of thing Date is. */
+const CODE_DATES = `
+const out = []
+const at = (d) => [d.getTime(), d.getFullYear(), d.getMonth(), d.getDate(), d.getDay(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds(), d.getTimezoneOffset(), d.getYear()]
+const now = new Date(Date.now())
+out.push(at(now), now.toString(), now.toDateString(), now.toTimeString(), String(now), \`\${now}\`)
+out.push(at(new Date(2026, 2, 8, 2, 30)), at(new Date(2026, 10, 1, 1, 30)), at(new Date(2026, 3, 5, 1, 45)), at(new Date(2026, 8, 27, 2, 45)))
+out.push(at(new Date(99, 0)), at(new Date(2026, 0, 1, 0, 0, 0, 0.9)), at(new Date(2026, '1')), at(new Date(2026, 0, 1, NaN)), at(new Date(-1, 0)), at(new Date(275760, 8, 13)))
+const set = (name, ...args) => { const d = new Date(Date.now()); const r = d[name](...args); return [r, d.getTime()] }
+out.push(set('setMilliseconds', 1000), set('setSeconds', 61, 5), set('setMinutes', -1), set('setHours', 2, 30), set('setHours', 24), set('setDate', 0), set('setMonth', 1, 29), set('setFullYear', 99), set('setFullYear', 2024, 1, 29), set('setYear', 5), set('setYear', 2026.5), set('setYear', NaN), set('setHours', '3'), set('setHours'))
+const bad = new Date(NaN)
+out.push(bad.getHours(), bad.getTimezoneOffset(), bad.toString(), bad.setHours(1), bad.setFullYear(2026), bad.getTime())
+class Later extends Date {}
+const later = new Later(2026, 5)
+out.push(later instanceof Later, later instanceof Date, later.getMonth(), later.getTime(), new Later(0) instanceof Later, new Later() instanceof Later, new Later(now).getTime())
+out.push(Date.length, Date.name, typeof Date, Object.prototype.toString.call(now), Date.prototype.constructor === Date, now.constructor === Date, Object.keys(Date).length)
+out.push(Date.prototype.getHours.name, Date.prototype.setHours.length, Date.prototype.setFullYear.length, Object.keys(Date.prototype).length)
+for (const f of [() => new now.getHours(), () => Date.prototype.getHours.call({}), () => now.setHours(1n), () => now.setHours(Symbol())]) {
+  try { f(); out.push('no throw') } catch (e) { out.push(e.name) }
+}
+return out
+`
 
 describe.skipIf(!dir)('dates in time zones', () => {
   it('writes the table', () => {
@@ -211,9 +253,27 @@ describe.skipIf(!dir)('dates in time zones', () => {
             for (const min of [-90, -60, -30, -1, 0, 1, 30, 60, 90]) built.push([w.getFullYear(), w.getMonth(), w.getDate(), w.getHours(), w.getMinutes() + 1 + min])
           }
         }
+        // Setters from a few instants of each kind: the edges, an invalid date, and either side of
+        // this zone's first changes.
+        const changes = [...instants].filter((t) => offset(t - 1) !== offset(t)).slice(0, 6)
+        const from = [...DATE_INSTANTS, NaN, ...changes.flatMap((t) => [t - 1, t + 1_800_000])]
+        const sets = from.flatMap((t) =>
+          DATE_SETS.flatMap(([name, lists]) =>
+            lists.map((args) => {
+              const d = new Date(t) as unknown as Record<string, (...a: number[]) => number>
+              return { t: encodeValue(t), set: name, args: args.map((a) => encodeValue(a)), to: encodeValue(d[name](...args)) }
+            }),
+          ),
+        )
+        // V8 ends each with the zone's name from ICU, in brackets; the port leaves it out.
+        const unnamed = (s: string) => s.replace(/ \([^)]*\)$/, '')
         return {
           zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          instants: [...instants].map((t) => ({ t: encodeValue(t), fields: fields(t) })),
+          instants: [...instants].map((t) => {
+            const d = new Date(t)
+            return { t: encodeValue(t), fields: fields(t), strings: [unnamed(d.toString()), d.toDateString(), unnamed(d.toTimeString())] }
+          }),
+          sets,
           built: built.map((args) => ({ args: args.map((a) => encodeValue(a)), t: encodeValue(new (Date as unknown as new (...a: number[]) => Date)(...args).getTime()) })),
         }
       })
@@ -222,6 +282,40 @@ describe.skipIf(!dir)('dates in time zones', () => {
       // The tz database V8 read (ICU's own copy, not the system's), for when the native side's differs.
       fs.writeFileSync(path.join(out, 'dates.json'), JSON.stringify({ format: VECTOR_FORMAT, tz: process.versions.tz, zones }))
     } finally {
+      if (before === undefined) delete process.env.TZ
+      else process.env.TZ = before
+    }
+  })
+
+  // The same arithmetic as the code nodes' users reach it: a Function node's code, in a few of the
+  // zones, at a fixed Date.now(). (`new Date()` and `Date()` read V8's own clock, not Date.now, so
+  // the code leaves them out; the native unit tests have them.)
+  it("writes the code nodes' table", () => {
+    const before = process.env.TZ
+    const now = vi.spyOn(Date, 'now').mockReturnValue(CODE_DATES_NOW)
+    // V8 ends a date's text with the zone's name from ICU, in brackets; the port leaves it out.
+    const unnamed = (v: unknown): unknown => (typeof v === 'string' ? v.replace(/ \([^)]*\)$/, '') : Array.isArray(v) ? v.map(unnamed) : v)
+    try {
+      const zones = CODE_DATES_ZONES.map((zone) => {
+        process.env.TZ = zone
+        const ctx = createExecutionContext({
+          nodeId: `code-dates-${zone}`,
+          inputs: new Map(),
+          controls: new Map([['code', CODE_DATES]]),
+          definition: {} as never,
+          deltaTime: 0,
+          totalTime: 0,
+          frameCount: 0,
+        })
+        const out = functionExecutor(ctx) as Map<string, unknown>
+        if (out.get('error')) throw new Error(`${zone}: ${String(out.get('error'))}`)
+        return { zone, result: encodeValue(unnamed(out.get('result'))) }
+      })
+      const out = path.join(dir!, '_semantics')
+      fs.mkdirSync(out, { recursive: true })
+      fs.writeFileSync(path.join(out, 'code-dates.json'), JSON.stringify({ format: VECTOR_FORMAT, tz: process.versions.tz, now: CODE_DATES_NOW, code: CODE_DATES, zones }))
+    } finally {
+      now.mockRestore()
       if (before === undefined) delete process.env.TZ
       else process.env.TZ = before
     }

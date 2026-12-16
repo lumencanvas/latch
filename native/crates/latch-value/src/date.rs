@@ -5,7 +5,8 @@
 //! arguments roll over (`month` 12 is next January, `date` 0 the month's last day before).
 //! Where V8 goes its own way it is followed: whole minutes from `getTimezoneOffset`, and its
 //! bounds on `new Date`'s year and month. latch-nodes' `dates_in_time_zones` checks all of it
-//! against V8 in 16 zones (`_semantics/dates.json`); `latch_core::TimeZone` is the zone.
+//! against V8 in 16 zones (`_semantics/dates.json`); `latch_core::TimeZone` is the zone. The code
+//! nodes' `Date` is this too (latch-code's `clock.js`), checked by `code_dates_in_time_zones`.
 
 /// Milliseconds in a day.
 pub const MS_PER_DAY: f64 = 86_400_000.0;
@@ -98,7 +99,7 @@ pub fn fields(t: f64) -> Fields {
     let within = t.rem_euclid(MS_PER_DAY);
     // `+ 0.0`: JavaScript's getters never give -0.
     Fields {
-        year,
+        year: year + 0.0,
         month: month as f64,
         date: in_year - month_start(month, leap) + 1.0,
         hours: (within / MS_PER_HOUR).floor() + 0.0,
@@ -192,6 +193,111 @@ pub fn new_local(
     };
     let local = make_date(make_day(year, month, date), make_time(hours, minutes, seconds, ms));
     time_clip(utc(local, zone))
+}
+
+/// A `Date` setter on local time, by the field its first argument sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setter {
+    Milliseconds,
+    Seconds,
+    Minutes,
+    Hours,
+    Date,
+    Month,
+    FullYear,
+}
+
+impl Setter {
+    /// In this order, as numbered from 0.
+    pub const ALL: [Setter; 7] = [
+        Setter::Milliseconds,
+        Setter::Seconds,
+        Setter::Minutes,
+        Setter::Hours,
+        Setter::Date,
+        Setter::Month,
+        Setter::FullYear,
+    ];
+
+    /// How many arguments it reads (`setHours(h, m, s, ms)` reads four).
+    pub fn arity(self) -> usize {
+        match self {
+            Setter::Milliseconds | Setter::Date => 1,
+            Setter::Seconds | Setter::Month => 2,
+            Setter::Minutes | Setter::FullYear => 3,
+            Setter::Hours => 4,
+        }
+    }
+}
+
+/// `setMilliseconds` … `setFullYear` (ECMA-262 §21.4.4.20–27): the time value a date of value `t`
+/// gets, from the arguments given (already numbers; one at least, and no more than the setter
+/// reads). An invalid date stays invalid, except under `setFullYear`, which starts from +0.
+pub fn set_local(t: f64, setter: Setter, args: &[f64], zone: &dyn Zone) -> f64 {
+    let arg = |i: usize, unset: f64| args.get(i).copied().unwrap_or(unset);
+    let t = if t.is_nan() {
+        if setter != Setter::FullYear {
+            return f64::NAN;
+        }
+        0.0
+    } else {
+        local_time(t, zone)
+    };
+    let f = fields(t);
+    let within = t.rem_euclid(MS_PER_DAY);
+    let date = match setter {
+        Setter::Milliseconds => make_date(day(t), make_time(f.hours, f.minutes, f.seconds, arg(0, f64::NAN))),
+        Setter::Seconds => make_date(day(t), make_time(f.hours, f.minutes, arg(0, f64::NAN), arg(1, f.ms))),
+        Setter::Minutes => make_date(day(t), make_time(f.hours, arg(0, f64::NAN), arg(1, f.seconds), arg(2, f.ms))),
+        Setter::Hours => {
+            make_date(day(t), make_time(arg(0, f64::NAN), arg(1, f.minutes), arg(2, f.seconds), arg(3, f.ms)))
+        }
+        Setter::Date => make_date(make_day(f.year, f.month, arg(0, f64::NAN)), within),
+        Setter::Month => make_date(make_day(f.year, arg(0, f64::NAN), arg(1, f.date)), within),
+        Setter::FullYear => make_date(make_day(arg(0, f64::NAN), arg(1, f.month), arg(2, f.date)), within),
+    };
+    time_clip(utc(date, zone))
+}
+
+/// Which part of a date `toString` gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    /// `toString()`
+    DateAndTime,
+    /// `toDateString()`
+    Date,
+    /// `toTimeString()`
+    Time,
+}
+
+const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/// `toString()`, `toDateString()` and `toTimeString()` as V8 writes them (`Wed Dec 16 2026
+/// 02:30:00 GMT-0700`), without the zone's name V8 adds in brackets, which comes from ICU.
+pub fn to_date_string(t: f64, shown: Shown, zone: &dyn Zone) -> String {
+    if t.is_nan() {
+        return "Invalid Date".into();
+    }
+    let f = local_fields(t, zone);
+    // Four digits at least, and the sign besides (-0005).
+    let year = if f.year < 0.0 { format!("-{:04}", -f.year) } else { format!("{:04}", f.year) };
+    let date = format!("{} {} {:02} {year}", WEEKDAYS[f.weekday as usize], MONTHS[f.month as usize], f.date);
+    let east = -timezone_offset(t, zone);
+    let sign = if east < 0.0 { '-' } else { '+' };
+    let time = format!(
+        "{:02}:{:02}:{:02} GMT{sign}{:02}{:02}",
+        f.hours,
+        f.minutes,
+        f.seconds,
+        (east.abs() / 60.0).floor(),
+        east.abs() % 60.0
+    );
+    match shown {
+        Shown::DateAndTime => format!("{date} {time}"),
+        Shown::Date => date,
+        Shown::Time => time,
+    }
 }
 
 #[cfg(test)]
